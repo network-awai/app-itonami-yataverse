@@ -821,13 +821,17 @@ async function handleCore(request, env, deps = {}) {
   const m = /^\/ipfs\/([A-Za-z0-9]+)$/.exec(url.pathname);
   if (!m) return fail(404, 'not-found');
   const cid = m[1];
+  const isRead = request.method === 'GET' || request.method === 'HEAD';
   const parsed = parseCid(cid);
-  if (!parsed || parsed.hashCode !== SHA2_256) return fail(400, 'bad-cid');
+  if (!parsed || parsed.hashCode !== SHA2_256) {
+    const headers = isRead && readDenyList(env).set?.size ? DENY_HEADERS : undefined;
+    return fail(400, 'bad-cid', headers);
+  }
   const store = b2(env, deps);
   if (!store) return fail(503, 'store-not-configured');
   try {
     if (request.method === 'PUT') return await writeBlock(request, cid, parsed, env, deps, store);
-    if (request.method === 'GET' || request.method === 'HEAD') {
+    if (isRead) {
       const denied = readDenied(cid, env);
       if (denied) return fail(...denied, DENY_HEADERS);
       const car = wantsCar(request, url);

@@ -2,11 +2,12 @@
 // path, before B2 or the fallback reader is asked. Writes are unaffected.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { TOKEN, ENV, NOW, fakeStore } from './worker-fixtures.mjs';
 import { handle } from '../worker/src/index.mjs';
 import { clearNameCache } from '../worker/src/names.mjs';
 import { readDenyList, readDenied, READ_DENIED_HEADER } from '../worker/src/read-deny.mjs';
-import { rawCid, parseCid, normalizeCid, cidFor, CODEC_RAW, CODEC_DAG_PB } from '../src/cid.mjs';
+import { base32, rawCid, parseCid, normalizeCid, cidFor, CODEC_RAW, CODEC_DAG_PB } from '../src/cid.mjs';
 import { packFiles } from '../src/unixfs.mjs';
 import { encodeCarV1, CAR_CONTENT_TYPE } from '../src/car.mjs';
 import { base58btc } from '../src/cacao.mjs';
@@ -21,6 +22,9 @@ const OK = Buffer.from('a block that stays public');
 const BAD = Buffer.from('ISCO-08 full table stand-in');
 const okCid = rawCid(OK); const badCid = rawCid(BAD);
 const DENV = { ...ENV, READ_DENY_CIDS: badCid };
+const malformedCid = 'notacid';
+// An unrelated synthetic CIDv1/raw address with a sha2-512 multihash.
+const unsupportedCid = `b${base32(Buffer.concat([Buffer.from([1, CODEC_RAW, 0x13, 64]), Buffer.alloc(64)]))}`;
 
 function storeWith(...blocks) {
   const s = fakeStore();
@@ -48,14 +52,62 @@ test('the list is parsed by multihash; CIDv0 and CIDv1 of one digest are one ent
   assert.deepEqual(readDenyList({ READ_DENY_CIDS: `${badCid},bafytypo` }).invalid, ['bafytypo']);
 });
 
-test('the AWAI-3629 entry in wrangler.jsonc parses', async () => {
-  const fs = await import('node:fs');
-  const text = fs.readFileSync(new URL('../worker/wrangler.jsonc', import.meta.url), 'utf8');
-  const m = /"READ_DENY_CIDS":\s*"([^"]*)"/.exec(text);
-  assert.ok(m, 'READ_DENY_CIDS is set');
-  const list = readDenyList({ READ_DENY_CIDS: m[1] });
-  assert.equal(list.invalid, undefined);
-  assert.ok(readDenied('bafkreigyi4fpsxzufdfxwbr5zcw4wai5jnuwjpqbonsyfcvo6bsuvjsmke', { READ_DENY_CIDS: m[1] }));
+test('the deny log and Wrangler configuration agree in both directions', async (t) => {
+  const config = readFileSync(new URL('../worker/wrangler.jsonc', import.meta.url), 'utf8');
+  const matches = [...config.matchAll(/^\s*"READ_DENY_CIDS"\s*:\s*("(?:[^"\\]|\\.)*")/gm)];
+  assert.equal(matches.length, 1, 'expected one READ_DENY_CIDS setting');
+  const configured = readDenyList({ READ_DENY_CIDS: JSON.parse(matches[0][1]) });
+  assert.equal(configured.invalid, undefined);
+
+  const log = readFileSync(new URL('../docs/read-deny-log.md', import.meta.url), 'utf8');
+  const rows = log.split('\n').filter((line) => line.startsWith('|')).slice(2);
+  const logged = new Map();
+  for (const row of rows) {
+    const [, , action, cell] = row.split('|').map((field) => field.trim());
+    assert.match(cell, /^`[A-Za-z0-9]+`$/);
+    const cid = cell.slice(1, -1);
+    const entry = readDenyList({ READ_DENY_CIDS: cid });
+    assert.equal(entry.invalid, undefined, `invalid CID in the read deny log: ${cid}`);
+    const [multihash] = entry.set;
+    assert.ok(action === 'deny' || action === 'remove', `unknown read deny log action: ${action}`);
+    if (action === 'deny') logged.set(multihash, cid);
+    else logged.delete(multihash);
+  }
+
+  await t.test('every configured multihash has an active deny in the log', () => {
+    for (const multihash of configured.set) assert.ok(logged.has(multihash), `missing deny log entry: ${multihash}`);
+  });
+  await t.test('every active deny in the log is configured', () => {
+    for (const [multihash, cid] of logged) assert.ok(configured.set.has(multihash), `missing configured deny: ${cid}`);
+  });
+});
+
+test('the policy refuses CIDs it cannot check when a valid deny list is active', () => {
+  for (const cid of [malformedCid, unsupportedCid, null]) {
+    assert.deepEqual(readDenied(cid, DENV), [400, 'bad-cid']);
+    for (const env of [{}, { READ_DENY_CIDS: '' }, { READ_DENY_CIDS: ' , ' }]) {
+      assert.equal(readDenied(cid, env), null);
+    }
+    assert.deepEqual(readDenied(cid, { READ_DENY_CIDS: `${badCid},${malformedCid}` }), [503, 'read-deny-list-invalid']);
+  }
+});
+
+test('malformed and unsupported IPFS reads under an active deny list are not cached', async () => {
+  const s = fakeStore();
+  for (const cid of [malformedCid, unsupportedCid]) {
+    for (const method of ['GET', 'HEAD']) {
+      const request = () => get(`/ipfs/${cid}`, { method });
+      const r = await handle(request(), DENV, deps(s));
+      assertDenied(r, 400);
+      if (method === 'GET') assert.equal(await err(r), 'bad-cid');
+      for (const env of [ENV, { ...ENV, READ_DENY_CIDS: '' }, { ...ENV, READ_DENY_CIDS: malformedCid }]) {
+        const rejected = await handle(request(), env, deps(s));
+        assert.equal(rejected.status, 400);
+        assert.equal(rejected.headers.get('cache-control'), null);
+      }
+    }
+  }
+  assert.deepEqual(s.log, []);
 });
 
 test('GET and HEAD of a denied CID are 451 without asking B2; other CIDs are unchanged', async () => {
@@ -146,7 +198,7 @@ test('CAR export: a denied root or a denied block anywhere in the DAG is 451, ne
   }
 });
 
-test('name hosts: a file holding a denied block is 451 on GET and HEAD; other files are served', async () => {
+test('Store name host: a file holding a denied block is 451 on GET, HEAD and revalidation', async () => {
   const s = siteStore();
   const base = { NAME_PLANE_SUFFIXES: '.itonami.app', MAX_BLOCK_BYTES: '4096' };
   const fetchImpl = async (url, init) => {
@@ -156,7 +208,7 @@ test('name hosts: a file holding a denied block is 451 on GET and HEAD; other fi
     return new Response(JSON.stringify({ Status: 0, Answer: [{ name, type: 16, TTL: 60, data: `"dnslink=/ipfs/${SITE.root}"` }] }), { status: 200 });
   };
   const d = { fetchImpl, now: NOW };
-  const host = 'demo.itonami.app';
+  const host = 'store.itonami.app';
   for (const [deny, path] of [[LEAF, '/data.bin'], [SMALL, '/small.txt'], [v0(SMALL), '/small.txt']]) {
     clearNameCache();
     const env = { ...ENV, ...base, READ_DENY_CIDS: deny };
@@ -171,6 +223,8 @@ test('name hosts: a file holding a denied block is 451 on GET and HEAD; other fi
     assert.equal(fine.status, 200);
     assert.equal(await fine.text(), 'home');
   }
+  const conditional = get('/small.txt', { headers: { 'if-none-match': `"${SMALL}"` } }, host);
+  assertDenied(await handle(conditional, { ...ENV, ...base, READ_DENY_CIDS: SMALL }, d));
   clearNameCache();
   const control = await handle(get('/data.bin', {}, host), { ...ENV, ...base }, d);
   assert.equal(control.status, 200);
