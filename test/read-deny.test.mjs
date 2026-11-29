@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TOKEN, ENV, NOW, fakeStore } from './worker-fixtures.mjs';
 import { handle } from '../worker/src/index.mjs';
-import { clearNameCache } from '../worker/src/names.mjs';
+import { clearNameCache, handleName } from '../worker/src/names.mjs';
 import { readDenyList, readDenied, READ_DENIED_HEADER } from '../worker/src/read-deny.mjs';
 import { base32, rawCid, parseCid, normalizeCid, cidFor, CODEC_RAW, CODEC_DAG_PB } from '../src/cid.mjs';
 import { packFiles } from '../src/unixfs.mjs';
@@ -52,14 +52,10 @@ test('the list is parsed by multihash; CIDv0 and CIDv1 of one digest are one ent
   assert.deepEqual(readDenyList({ READ_DENY_CIDS: `${badCid},bafytypo` }).invalid, ['bafytypo']);
 });
 
-test('the deny log and Wrangler configuration agree in both directions', async (t) => {
-  const config = readFileSync(new URL('../worker/wrangler.jsonc', import.meta.url), 'utf8');
-  const matches = [...config.matchAll(/^\s*"READ_DENY_CIDS"\s*:\s*("(?:[^"\\]|\\.)*")/gm)];
-  assert.equal(matches.length, 1, 'expected one READ_DENY_CIDS setting');
-  const configured = readDenyList({ READ_DENY_CIDS: JSON.parse(matches[0][1]) });
+function assertDenyLogMatches(configuredCids, log) {
+  const configured = readDenyList({ READ_DENY_CIDS: configuredCids });
   assert.equal(configured.invalid, undefined);
 
-  const log = readFileSync(new URL('../docs/read-deny-log.md', import.meta.url), 'utf8');
   const rows = log.split('\n').filter((line) => line.startsWith('|')).slice(2);
   const logged = new Map();
   for (const row of rows) {
@@ -74,17 +70,54 @@ test('the deny log and Wrangler configuration agree in both directions', async (
     else logged.delete(multihash);
   }
 
-  await t.test('every configured multihash has an active deny in the log', () => {
-    for (const multihash of configured.set) assert.ok(logged.has(multihash), `missing deny log entry: ${multihash}`);
+  const missingFromLog = [...configured.set].filter((multihash) => !logged.has(multihash));
+  const missingFromConfig = [...logged]
+    .filter(([multihash]) => !configured.set.has(multihash))
+    .map(([, cid]) => cid);
+  assert.deepEqual({ missingFromLog, missingFromConfig }, { missingFromLog: [], missingFromConfig: [] });
+}
+
+test('the deny log and Wrangler configuration agree in both directions', () => {
+  const config = readFileSync(new URL('../worker/wrangler.jsonc', import.meta.url), 'utf8');
+  const matches = [...config.matchAll(/^\s*"READ_DENY_CIDS"\s*:\s*("(?:[^"\\]|\\.)*")/gm)];
+  assert.equal(matches.length, 1, 'expected one READ_DENY_CIDS setting');
+  const log = readFileSync(new URL('../docs/read-deny-log.md', import.meta.url), 'utf8');
+  assertDenyLogMatches(JSON.parse(matches[0][1]), log);
+});
+
+function syntheticDenyLog(...entries) {
+  return [
+    '| Date (UTC) | Action | CID |',
+    '|---|---|---|',
+    ...entries.map(([action, cid]) => `| 2026-01-01 | ${action} | \`${cid}\` |`),
+  ].join('\n');
+}
+
+test('deny log parity rejects a configured CID missing from the log', () => {
+  assert.throws(() => assertDenyLogMatches(badCid, syntheticDenyLog()), {
+    actual: { missingFromLog: [...readDenyList(DENV).set], missingFromConfig: [] },
   });
-  await t.test('every active deny in the log is configured', () => {
-    for (const [multihash, cid] of logged) assert.ok(configured.set.has(multihash), `missing configured deny: ${cid}`);
+});
+
+test('deny log parity rejects an active log entry missing from the configuration', () => {
+  assert.throws(() => assertDenyLogMatches('', syntheticDenyLog(['deny', badCid])), {
+    actual: { missingFromLog: [], missingFromConfig: [badCid] },
   });
+});
+
+test('deny log parity rejects a different CID on each side', () => {
+  assert.throws(() => assertDenyLogMatches(badCid, syntheticDenyLog(['deny', okCid])), {
+    actual: { missingFromLog: [...readDenyList(DENV).set], missingFromConfig: [okCid] },
+  });
+});
+
+test('deny log parity accepts a matching multihash and accounts for removals', () => {
+  assertDenyLogMatches(badCid, syntheticDenyLog(['deny', okCid], ['remove', okCid], ['deny', v0(badCid)]));
 });
 
 test('the policy refuses CIDs it cannot check when a valid deny list is active', () => {
   for (const cid of [malformedCid, unsupportedCid, null]) {
-    assert.deepEqual(readDenied(cid, DENV), [400, 'bad-cid']);
+    assert.deepEqual(readDenied(cid, DENV), [400, 'read-deny-cid-unsupported']);
     for (const env of [{}, { READ_DENY_CIDS: '' }, { READ_DENY_CIDS: ' , ' }]) {
       assert.equal(readDenied(cid, env), null);
     }
@@ -92,17 +125,14 @@ test('the policy refuses CIDs it cannot check when a valid deny list is active',
   }
 });
 
-test('malformed and unsupported IPFS reads under an active deny list are not cached', async () => {
+test('direct IPFS parsing retains its bad-cid response', async () => {
   const s = fakeStore();
   for (const cid of [malformedCid, unsupportedCid]) {
     for (const method of ['GET', 'HEAD']) {
-      const request = () => get(`/ipfs/${cid}`, { method });
-      const r = await handle(request(), DENV, deps(s));
-      assertDenied(r, 400);
-      if (method === 'GET') assert.equal(await err(r), 'bad-cid');
-      for (const env of [ENV, { ...ENV, READ_DENY_CIDS: '' }, { ...ENV, READ_DENY_CIDS: malformedCid }]) {
-        const rejected = await handle(request(), env, deps(s));
+      for (const env of [DENV, ENV, { ...ENV, READ_DENY_CIDS: '' }, { ...ENV, READ_DENY_CIDS: malformedCid }]) {
+        const rejected = await handle(get(`/ipfs/${cid}`, { method }), env, deps(s));
         assert.equal(rejected.status, 400);
+        if (method === 'GET') assert.equal(await err(rejected), 'bad-cid');
         assert.equal(rejected.headers.get('cache-control'), null);
       }
     }
@@ -171,6 +201,41 @@ const SITE = packFiles(FILES, { chunkBytes: 8 });
 const LEAF = rawCid(BAD.subarray(0, 8));                         // the middle chunk of data.bin
 const SMALL = rawCid(Buffer.from('tiny'));                       // a one-chunk file: the raw leaf itself
 const siteStore = () => { const s = fakeStore(); for (const [c, b] of SITE.blocks) s.objects.set(`ipld/${c}`, Buffer.from(b)); return s; };
+
+test('the name handler propagates unsupported and malformed CID policy refusals with no-store', async () => {
+  const host = 'policy.example.test';
+  const env = { ...DENV, NAME_PLANE_DOH_URL: 'https://dns.example.test/dns-query' };
+  const fetchImpl = async (url) => {
+    const query = new URL(url);
+    assert.equal(query.hostname, 'dns.example.test');
+    assert.equal(query.searchParams.get('name'), `_dnslink.${host}`);
+    return new Response(JSON.stringify({ Status: 0, Answer: [{ type: 16, data: `"dnslink=/ipfs/${SITE.root}"` }] }));
+  };
+  clearNameCache();
+  for (const candidate of [unsupportedCid, malformedCid]) {
+    for (const method of ['GET', 'HEAD']) {
+      const request = get('/data.bin', { method }, host);
+      const loaded = [];
+      const checked = [];
+      const load = async (cid) => {
+        loaded.push(cid);
+        return { bytes: SITE.blocks.get(cid) };
+      };
+      // The request uses ordinary UnixFS data. Supply the invalid input directly to the policy
+      // at the callback boundary so the test exercises the handler's refusal contract.
+      const denied = (cid) => {
+        checked.push(cid);
+        return readDenied(candidate, env);
+      };
+      const r = await handleName(request, new URL(request.url), env, { fetchImpl, now: NOW }, load, denied);
+      assertDenied(r, 400);
+      if (method === 'GET') assert.equal(await err(r), 'read-deny-cid-unsupported');
+      assert.deepEqual(checked, [rawCid(FILES['data.bin'].subarray(0, 8))]);
+      assert.equal(loaded.length, 2, 'only the directory and file nodes are loaded');
+      assert.ok(!loaded.includes(checked[0]), 'the rejected chunk is never loaded');
+    }
+  }
+});
 
 test('CAR export: a denied root or a denied block anywhere in the DAG is 451, never a partial CAR', async () => {
   const s = siteStore();
