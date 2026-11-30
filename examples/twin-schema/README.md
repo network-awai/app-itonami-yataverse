@@ -40,3 +40,12 @@ node bin/yataverse.mjs ontology view /tmp/twin-schema.car --format svg -o /tmp/t
 All operations are read-only except the separately approved publish
 (`car-put`). The SQL/SPARQL surfaces are bounded and refuse writes; see
 `docs/ontology-sql-sparql-viewer.md` for the engine contract.
+
+## v2: DM2取込 (2026-11-30)
+
+DM2投影（196クラス・83 shapes、PIN digest一致確認済み）を加え、計434 facts・4872 quads・5 joins。v1 root を `basisCid` とする派生スナップショット。
+
+* spec: `spec-v2.json`（生成器 `gen-dm2.py`＋`gen-spec.py` の合成）
+* root: `bafyreid5qi5tiw2kwpj6swqo4ouqbif3ndanmdnv4bqufx5i7hpyyx42vm`（5 blocks）
+* receipt: `publish-receipt-v2.json`（storeClass 1、verified）
+* interop の `ontology.mith`/`library.mith` は未発見のまま残ギャップ（MITHRIL-2325 が追跡）
