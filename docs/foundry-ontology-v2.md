@@ -64,3 +64,13 @@ node test/foundry/run-sdk.mjs .agent-output/foundry-http .agent-output/maker
 ```
 
 For separate storage, add `--store-dir <package-store> --package-import-method=copy` to the pnpm installs and pass the external output directory as the first argument to `run-sdk.mjs`.
+
+## Additional OAuth snapshot
+
+An operator can publish one extra reviewed public CAR through
+`FOUNDRY_ADDITIONAL_SNAPSHOT_CID` after verifying its bytes and storage receipt.
+The existing OAuth reader scope authorizes the same metadata read for this CID.
+Use the CID with `fetchOne`, an exact `basisCid` object-set filter, or
+`countSnapshotQuads`. Unfiltered listings retain the configured primary
+snapshot. The configured parent applies to the primary snapshot. A stored CID
+outside these bindings is unavailable through the OAuth Foundry endpoint.
