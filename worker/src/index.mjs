@@ -75,6 +75,7 @@ import { isCacao, verifyCacao, issueNonce, blockResource, carResource, claimedCa
 import { isNameHost, underNameSuffix, handleName } from './names.mjs';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mjs';
 import { handleOntology, isOntologyRoute } from './ontology.mjs';
+import { FOUNDRY_ONTOLOGIES, handleFoundryOntologies } from './foundry-v2.mts';
 
 export const DEFAULT_MAX_BLOCK_BYTES = 16 * 1024 * 1024;
 // Each imported block costs two store subrequests (PUT, readback GET) and each exported block
@@ -737,6 +738,9 @@ async function handleCore(request, env, deps = {}) {
   // with another object as `this` (as `deps.fetchImpl(...)` would).
   deps = { fetchImpl: (input, init) => fetch(input, init), now: () => new Date(), ...deps };
   const url = new URL(request.url);
+  if (url.pathname === FOUNDRY_ONTOLOGIES || url.pathname.startsWith(FOUNDRY_ONTOLOGIES + '/')) {
+    return handleFoundryOntologies(request, url, env);
+  }
   if (url.pathname === '/auth/nonce') {
     if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
     const n = issueNonce(env, deps);

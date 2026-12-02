@@ -17,14 +17,15 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs test/*.test.mts"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kotoba-lang/yataverse.git"
   },
   "dependencies": {
-    "@noble/curves": "1.9.7"
+    "@noble/curves": "1.9.7",
+    "jose": "6.2.19"
   },
   "packageManager": "pnpm@10.17.1"
 }

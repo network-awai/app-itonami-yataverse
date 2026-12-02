@@ -11,6 +11,9 @@ importers:
       '@noble/curves':
         specifier: 1.9.7
         version: 1.9.7
+      jose:
+        specifier: 6.2.19
+        version: 6.2.19
 
 packages:
 
@@ -22,6 +25,9 @@ packages:
     resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
     engines: {node: ^14.21.3 || >=16}
 
+  jose@6.2.19:
+    resolution: {integrity: sha512-NnThKzdK4dJTUQOBoMB0bF3Xmw4EtbFTo4xzeLaoBwcuOdBVDQcKB3/86DUTWjVMXkZOdaqZVo2OU6DllhS+9Q==}
+
 snapshots:
 
   '@noble/curves@1.9.7':
@@ -29,3 +35,5 @@ snapshots:
       '@noble/hashes': 1.8.0
 
   '@noble/hashes@1.8.0': {}
+
+  jose@6.2.19: {}
