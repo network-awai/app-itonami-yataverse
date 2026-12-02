@@ -17,14 +17,21 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs test/*.test.mts"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kotoba-lang/yataverse.git"
   },
   "dependencies": {
-    "@noble/curves": "1.9.7"
+    "@noble/curves": "1.9.7",
+    "jose": "6.2.19"
   },
-  "packageManager": "pnpm@10.17.1"
+  "packageManager": "pnpm@10.17.1",
+  "devDependencies": {
+    "@osdk/client": "2.95.0",
+    "@osdk/foundry.ontologies": "2.90.0",
+    "@osdk/generator": "2.95.0",
+    "esbuild": "0.28.2"
+  }
 }

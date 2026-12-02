@@ -17,7 +17,7 @@
   // Deploy with `wrangler deploy --var SOURCE_COMMIT:<merged main commit>`; the commit is part of
   // the policy each receipt names.
   "name": "yataverse-bytes",
-  "main": "src/index.mjs",
+  "main": "src/entry.mts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
