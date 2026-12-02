@@ -31,6 +31,8 @@ The store lives on the internal APFS Data volume under `~/Library/Application Su
 
 Run from a checkout that stays in place. The plist records the checkout path, so do not use a task worktree that will be removed. Until #93 and #94 merge, the checkout is `~/github/wt/yataverse/osdk-resident` at #94's head; after they merge, move it to the default branch and re-run `load`.
 
+The server serves whatever `src/osdk/fixtures` holds in that checkout, so the checkout changes only by moving it to a merged commit. `pnpm osdk:compile` refuses to write there: it reads the `WorkingDirectory` of every `com.yataverse.osdk-loopback.*.plist` in `~/Library/LaunchAgents` and exits with status 2 if it matches. `pnpm osdk:compile:check` still runs. Starting the server, `osdk:backup`, `osdk:verify-backup`, `osdk:restore` and `osdk:import` only read the models. Do not point agents or workers at this checkout as their working tree (Yataverse item 521).
+
 ```sh
 cd ~/github/wt/yataverse/osdk-resident
 pnpm install --frozen-lockfile

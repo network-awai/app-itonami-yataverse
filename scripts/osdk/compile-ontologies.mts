@@ -14,11 +14,22 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fromMakerIr } from '../../src/osdk/model.mts';
+import { residentCheckoutFor } from '../../src/osdk/resident.mts';
 import { SOURCES } from '../../src/osdk/sources.mts';
 
 const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const check = process.argv.includes('--check');
 const sha256 = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
+
+// The resident server's checkout serves whatever src/osdk/fixtures holds.
+// Recompiling there replaces the served models with unreviewed ones, so only
+// --check may run in it (Yataverse item 521).
+const resident = process.argv[2] === '--child' || check ? undefined : residentCheckoutFor(root);
+if (resident) {
+  console.error(`osdk:compile refuses to write models in ${root}: it is the resident server's checkout (${resident.plist}).`);
+  console.error('Compile in a task worktree, merge the models through a PR, then move this checkout to the merged commit and reload the server.');
+  process.exit(2);
+}
 
 if (process.argv[2] === '--child') {
   // Child mode: compile one copied source with the maker CLI entry point.
