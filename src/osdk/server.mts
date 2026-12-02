@@ -196,7 +196,10 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
   const stores = new Map<string, OntologyStore>();
   for (const model of options.models) {
     const store = new OntologyStore(model, options.dataDir);
-    if (!store.load() && options.seed !== false) store.replaceAll(syntheticRows(model));
+    if (!store.load()) {
+      if (options.seed !== false) store.replaceAll(syntheticRows(model));
+      else store.snapshot(); // an empty store still gets objects.json, so it can be backed up
+    }
     stores.set(model.id, store);
   }
   const temporary = new Map<string, Json>();
