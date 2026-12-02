@@ -1,10 +1,13 @@
 import { createLocalJWKSet, jwtVerify } from 'jose';
-import { countSnapshotQuads, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
+import { countSnapshotQuads, importCarAction, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
 export const FOUNDRY_ONTOLOGIES = '/api/v2/ontologies';
 const issuer = 'https://auth.awai.network';
 const audience = 'https://yataverse.com';
 const readScope = 'api:ontologies-read';
+const writeScope = 'api:ontologies-write';
+const maxActionCarBytes = 1024 * 1024;
+const maxCarBase64 = 4 * Math.ceil(maxActionCarBytes / 3);
 const algorithms = ['ES256', 'RS256', 'EdDSA'];
 
 function reply(body, status = 200, headers = {}) {
@@ -32,18 +35,20 @@ function configuredKeys(env) {
   return createLocalJWKSet(jwks);
 }
 
-export async function handleFoundryOntologies(request, url, env, readCapped, loadSnapshot) {
+export async function handleFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar) {
   const detail = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
   const objects = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot(?:\/([a-z0-9]+))?$/.exec(url.pathname);
   const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
+  const action = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actions\/([a-zA-Z0-9_-]+)\/apply$/.exec(url.pathname);
+  const actionType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actionTypes\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
   const query = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queries\/([a-zA-Z0-9_-]+)\/execute$/.exec(url.pathname);
   const queryType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queryTypes\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
   const load = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectSets\/loadObjects$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/OntologySnapshot\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !detail && !objects && !links && !load && !metadata && !query && !queryType) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !detail && !objects && !links && !load && !metadata && !query && !queryType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
-  const method = load || query ? 'POST' : 'GET';
+  const method = load || query || action ? 'POST' : 'GET';
   if (request.method !== method) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: method });
   }
@@ -71,14 +76,29 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
   } catch {
     return error(401, 'UNAUTHORIZED', 'Unauthorized', { 'www-authenticate': 'Bearer error="invalid_token"' });
   }
-  if (typeof claims.scope !== 'string' || !claims.scope.split(' ').includes(readScope)) {
+  const scopes = typeof claims.scope === 'string' ? claims.scope.split(' ') : [];
+  if (!scopes.includes(readScope)) {
     return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
       'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope}"`,
     });
   }
-  const selector = (objects ?? links ?? load ?? metadata ?? query ?? queryType ?? detail)?.[1];
+  const selector = (objects ?? links ?? load ?? metadata ?? query ?? queryType ?? action ?? actionType ?? detail)?.[1];
   if (selector && selector !== ontology.apiName && selector !== ontology.rid) {
     return error(404, 'NOT_FOUND', 'OntologyNotFound');
+  }
+  const actionName = (action ?? actionType)?.[2];
+  if (actionName) {
+    if (actionName !== importCarAction.apiName) return error(404, 'NOT_FOUND', 'ActionTypeNotFound');
+    if (url.search) return unsupportedQuery();
+    if (actionType) return reply(importCarAction);
+    if (!scopes.includes(writeScope)) {
+      return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
+        'www-authenticate': `Bearer error="insufficient_scope", scope="${writeScope}"`,
+      });
+    }
+    if (!env.FOUNDRY_CAR_WRITER_CLIENT_ID || claims.client_id !== env.FOUNDRY_CAR_WRITER_CLIENT_ID
+        || claims.sub !== claims.client_id) return error(403, 'PERMISSION_DENIED', 'PermissionDenied');
+    return applyImportCar(request, readCapped, importCar, claims.sub);
   }
   const functionName = (query ?? queryType)?.[2];
   if (functionName) {
@@ -88,7 +108,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
       return unsupportedQuery();
     }
     if (queryType) return reply(countSnapshotQuads);
-    return executeSnapshotCount(request, env.FOUNDRY_SNAPSHOT_CID, readCapped, loadSnapshot);
+    return executeSnapshotCount(request, env.FOUNDRY_SNAPSHOT_CID, readCapped, loadSnapshot, importCar);
   }
   if (metadata) {
     if (url.search && url.search !== '?preview=true') return unsupportedQuery();
@@ -206,15 +226,15 @@ async function readSnapshotSelection(request, readCapped) {
   }
 }
 
-async function readBoundedJson(request, readCapped) {
+async function readBoundedJson(request, readCapped, cap = 4096) {
   if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return null;
-  const bytes = await readCapped(request, 4096);
+  const bytes = await readCapped(request, cap);
   if (!bytes) return null;
   const body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   return body && typeof body === 'object' && !Array.isArray(body) ? body : null;
 }
 
-async function executeSnapshotCount(request, cid, readCapped, loadSnapshot) {
+async function executeSnapshotCount(request, cid, readCapped, loadSnapshot, importCar) {
   let body;
   try {
     body = await readBoundedJson(request, readCapped);
@@ -231,4 +251,46 @@ async function executeSnapshotCount(request, cid, readCapped, loadSnapshot) {
   } catch (failure) {
     return snapshotError(failure);
   }
+}
+
+async function applyImportCar(request, readCapped, importCar, subject) {
+  let body;
+  try {
+    body = await readBoundedJson(request, readCapped, maxCarBase64 + 4096);
+  } catch {
+    return error(400, 'INVALID_ARGUMENT', 'InvalidActionParameters');
+  }
+  const encoded = body?.parameters?.carBase64;
+  const options = body?.options ?? {};
+  const mode = options.mode ?? 'VALIDATE_AND_EXECUTE';
+  if (!body || Object.keys(body).some(key => key !== 'parameters' && key !== 'options')
+      || typeof encoded !== 'string' || Object.keys(body.parameters).length !== 1
+      || !encoded.length || encoded.length > maxCarBase64 || encoded.length % 4 !== 0
+      || !/^[a-zA-Z0-9+/]+={0,2}$/.test(encoded)
+      || typeof options !== 'object' || Array.isArray(options)
+      || Object.keys(options).some(key => key !== 'mode' && key !== 'returnEdits')
+      || !['VALIDATE_AND_EXECUTE', 'VALIDATE_ONLY'].includes(mode)
+      || (options.returnEdits !== undefined && options.returnEdits !== 'NONE')) {
+    return error(400, 'INVALID_ARGUMENT', 'InvalidActionParameters');
+  }
+  const car = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+  if (car.length > maxActionCarBytes) return error(413, 'INVALID_ARGUMENT', 'CarTooLarge');
+  const headers = new Headers({ 'content-type': 'application/vnd.ipld.car' });
+  for (const name of ['cf-connecting-ip', 'yataverse-request-id']) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  const carRequest = new Request(request.url, { method: 'POST', headers, body: car });
+  const response = await importCar(carRequest, { subject, validateOnly: mode === 'VALIDATE_ONLY' });
+  if (!response.ok) {
+    const status = response.status;
+    if (status === 429) return error(status, 'RATE_LIMITED', 'TooManyRequests', { 'retry-after': '60' });
+    if (status >= 500) return error(status, 'UNAVAILABLE', 'CarImportUnavailable');
+    if (status === 409) return error(status, 'CONFLICT', 'CarImportConflict');
+    return error(status, 'INVALID_ARGUMENT', 'InvalidCar');
+  }
+  const validation = { result: 'VALID', submissionCriteria: [], parameters: {} };
+  if (mode === 'VALIDATE_ONLY') return reply({ validation });
+  const { receiptCid } = await response.json();
+  return reply({ validation }, 200, { 'yataverse-receipt-cid': receiptCid });
 }

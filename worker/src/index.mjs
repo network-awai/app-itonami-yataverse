@@ -526,23 +526,23 @@ async function serveStatus(store, leaseIdHex, head) {
  * each block's CID/codec/canonical form, roots present, closure complete (in the CAR or
  * already stored) and no unreachable blocks. Then each block is stored and read back.
  */
-async function importCar(request, env, deps, store) {
+async function importCar(request, env, deps, store, oauth) {
   if (contentType(request) !== CAR_CONTENT_TYPE) return fail(415, 'content-type-must-be-ipld-car');
-  // Two ways to write a CAR: a write token (WRITE_TOKEN_SHA256) or a person's ATProto service
-  // auth (service-auth.mjs, AWAI-3274). Service auth needs network lookups, so it is checked
-  // after the request is counted by the rate limiter.
+  // Foundry supplies a verified OAuth principal from its separate Action route.
+  // Direct CAR requests keep their existing write-token, ATProto, and CACAO checks.
+  // ATProto verification does network lookups and runs after rate admission.
   const authorization = request.headers.get('authorization');
-  const viaServiceAuth = isServiceAuth(authorization);
+  const viaServiceAuth = !oauth && isServiceAuth(authorization);
   // A CACAO names the SHA-256 of the CAR body it authorizes (cacao-auth.mjs). Signature, nonce,
   // audience and writer are checked here, before the body is read; the body is compared below.
-  const viaCacao = isCacao(authorization);
+  const viaCacao = !oauth && isCacao(authorization);
   let cacaoDid = null; let cacaoDigest = null;
   if (viaCacao) {
     cacaoDigest = claimedCarDigest(authorization);
     const v = verifyCacao(authorization, carResource(cacaoDigest ?? ''), env, deps);
     if (v.error) return fail(...v.error, v.error[0] === 401 ? { 'www-authenticate': 'CACAO' } : {});
     cacaoDid = v.did;
-  } else if (!viaServiceAuth) {
+  } else if (!oauth && !viaServiceAuth) {
     const denied = writeAuthFailure(request, env);
     if (denied) return denied;
   }
@@ -553,7 +553,8 @@ async function importCar(request, env, deps, store) {
     const v = await verifyServiceAuth(authorization, IMPORT_CAR_LXM, env, deps);
     if (v.error) return fail(...v.error, v.error[0] === 401 ? { 'www-authenticate': 'Bearer' } : {});
     requester = sha256(v.did);
-  } else if (viaCacao) requester = sha256(cacaoDid);
+  } else if (oauth) requester = sha256(`oauth:https://auth.awai.network:${oauth.subject}`);
+  else if (viaCacao) requester = sha256(cacaoDid);
   else requester = tokenDigest(authorization);
   const limits = carLimits(env);
   const body = await readCapped(request, limits.maxBytes);
@@ -581,6 +582,7 @@ async function importCar(request, env, deps, store) {
       throw new DagError(`store-head-failed-${r.status}`, cid);
     });
   } catch (e) { if (e instanceof DagError) return fail(e.code.startsWith('store-') ? 502 : 400, `${e.code}:${String(e.message).split(': ')[1] ?? ''}`); throw e; }
+  if (oauth?.validateOnly) return json(200, { valid: true });
   let total = 0;
   for (const bytes of blocks.values()) total += bytes.length;
   const contentDigest = blockSetDigest([...blocks.keys(), ...closure.external]);
@@ -597,7 +599,7 @@ async function importCar(request, env, deps, store) {
   }
   const receipt = await ops.finish(begun, claim);
   if (receipt.error) return fail(...receipt.error);
-  logWrite(deps, viaServiceAuth ? 'service-auth' : viaCacao ? 'cacao' : 'token', 'car', requester, total);
+  logWrite(deps, oauth ? 'oauth' : viaServiceAuth ? 'service-auth' : viaCacao ? 'cacao' : 'token', 'car', requester, total);
   return json(201, { roots: car.roots, carVersion: car.version, blocks: blocks.size, bytes: total,
                      external: closure.external, verified: true, receipt: receipt.json, receiptCid: receipt.cid },
               writeHeaders([...blocks.keys()], env));
@@ -748,6 +750,14 @@ async function handleCore(request, env, deps = {}) {
         readDenyInvalid: Boolean(readDenyList(env).invalid),
         denyHeaders: DENY_HEADERS,
       });
+    }, async (carRequest, authorization) => {
+      try {
+        const store = b2(env, deps);
+        if (!store) return fail(503, 'store-not-configured');
+        return await importCar(carRequest, env, deps, store, authorization);
+      } catch (failure) {
+        return storeFailure(failure);
+      }
     });
   }
   if (url.pathname === '/auth/nonce') {

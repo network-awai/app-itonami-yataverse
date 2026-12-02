@@ -1,3 +1,5 @@
+import type { ActionTypeV2 } from '@osdk/foundry.ontologies';
+
 export const ontologySnapshot = {
   apiName: 'OntologySnapshot',
   displayName: 'Ontology Snapshot',
@@ -54,3 +56,15 @@ export const countSnapshotQuads = {
   output: { type: 'integer' },
   typeReferences: {},
 } as const;
+
+export const importCarAction: ActionTypeV2 = {
+  apiName: 'importCar',
+  displayName: 'Import CAR',
+  description: 'Verify and store a content-addressed CAR archive using the Yataverse receipt protocol.',
+  status: 'ACTIVE',
+  rid: 'ri.actions.main.action-type.988f3a85-af14-474c-ac22-6b3bfb493a83',
+  parameters: {
+    carBase64: { displayName: 'CAR (base64)', dataType: { type: 'string' }, required: true, typeClasses: [] },
+  },
+  operations: [],
+};

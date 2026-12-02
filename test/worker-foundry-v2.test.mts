@@ -6,9 +6,12 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { generateYataverseSdk } from '../ontology/generate-sdk.mts';
+import { encodeCarV1 } from '../src/car.mjs';
+import { rawCid } from '../src/cid.mjs';
+import { blockSetDigest, envelopeFromDagCbor, envelopeToDagCbor, KIND, rootsCommitment, verifyReceipt } from '../src/receipt.mjs';
 import { buildOntologySnapshot } from '../src/ontology.mjs';
 import { createDefaultOntologySnapshot } from '../src/ontology-viz.mjs';
-import { ENV, NOW, fakeStore } from './worker-fixtures.mjs';
+import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mjs';
 import { createClient, createPlatformClient } from '@osdk/client';
 import { OntologiesV2 } from '@osdk/foundry.ontologies';
 import { handle } from '../worker/src/index.mjs';
@@ -28,8 +31,9 @@ async function token({
   typ = 'at+jwt',
   expiry = '5m',
   key = privateKey,
+  clientId = 'test-user',
 } = {}) {
-  return new SignJWT({ scope })
+  return new SignJWT({ scope, client_id: clientId })
     .setProtectedHeader({ alg: 'ES256', kid: 'test', typ })
     .setIssuer(issuer).setAudience(audience).setSubject('test-user')
     .setIssuedAt().setExpirationTime(expiry).sign(key);
@@ -94,7 +98,7 @@ test('Palantir Platform SDK reads ontology discovery through the Worker', async 
 });
 
 
-test('generated OSDK lists and fetches the verified published snapshot', async (t) => {
+test('generated OSDK reads verified snapshots and imports a CAR with write authorization', async (t) => {
   const parent = createDefaultOntologySnapshot();
   const snapshot = buildOntologySnapshot({ id: 'published-child', basisCid: parent.basisCid });
   const store = fakeStore();
@@ -118,7 +122,7 @@ test('generated OSDK lists and fetches the verified published snapshot', async (
     platform: 'node',
     bundle: true,
   });
-  const { OntologySnapshot, countSnapshotQuads } = await import(pathToFileURL(bundle).href);
+  const { OntologySnapshot, countSnapshotQuads, importCar } = await import(pathToFileURL(bundle).href);
   const client = createClient('https://yataverse.com', rid, async () => bearer, undefined,
     (input, init) => handle(new Request(input, init), bindings, deps));
   const page = await client(OntologySnapshot).fetchPage({ $pageSize: 1 });
@@ -155,4 +159,36 @@ test('generated OSDK lists and fetches the verified published snapshot', async (
     headers: { authorization: 'Bearer ' + bearer },
   }), { ...bindings, READ_DENY_CIDS: snapshot.blockCids.facts }, deps);
   assert.equal(blocked.status, 451);
+
+  const bytes = new TextEncoder().encode('generated OSDK action CAR');
+  const carRoot = rawCid(bytes);
+  const carBase64 = Buffer.from(encodeCarV1([carRoot], [{ cid: carRoot, bytes }])).toString('base64');
+  const writable = { ...bindings, FOUNDRY_CAR_WRITER_CLIENT_ID: 'test-user' };
+  const writeToken = await token({ scope: 'api:ontologies-read api:ontologies-write' });
+  const actionRequest = (accessToken) => new Request(base + '/yataverse/actions/importCar/apply', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + accessToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ parameters: { carBase64 } }),
+  });
+  assert.equal((await handle(actionRequest(bearer), writable, deps)).status, 403);
+  assert.equal((await handle(actionRequest(writeToken), bindings, deps)).status, 403);
+
+  let receiptCid;
+  const writer = createClient('https://yataverse.com', rid, async () => writeToken, undefined,
+    async (input, init) => {
+      const response = await handle(new Request(input, init), writable, { ...deps, log() {} });
+      receiptCid = response.headers.get('yataverse-receipt-cid');
+      return response;
+    });
+  assert.equal((await writer(importCar).applyAction({ carBase64 }, { $validateOnly: true })).result, 'VALID');
+  assert.equal(store.objects.has('ipld/' + carRoot), false);
+  await writer(importCar).applyAction({ carBase64 });
+  assert.deepEqual(store.objects.get('ipld/' + carRoot), Buffer.from(bytes));
+  const digest = blockSetDigest([carRoot]);
+  const receipt = envelopeFromDagCbor(store.objects.get('ipld/receipts/by-request/' + Buffer.from(digest).toString('hex')));
+  assert.equal(envelopeToDagCbor(receipt).cid, receiptCid);
+  await verifyReceipt(receipt, RECEIPT_KEY.keys, { kind: KIND.car, subject: rootsCommitment([carRoot]), contentDigest: digest });
+  const firstReceiptCid = receiptCid;
+  await writer(importCar).applyAction({ carBase64 });
+  assert.equal(receiptCid, firstReceiptCid);
 });
