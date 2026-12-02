@@ -273,6 +273,20 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
     if (key) params[key] = pk;
     return params;
   };
+  const NUMERIC = new Set(['integer', 'long', 'short', 'byte', 'double', 'float', 'decimal']);
+  const modifiable = (action: ActionTypeModel, kind: 'string' | 'number'): [string, string, string | number] | undefined => {
+    const target = model.objectTypes[action.rules[0].objectType];
+    for (const [prop, source] of Object.entries(action.rules[0].propertyValues ?? {}) as Array<[string, Json]>) {
+      if (source.type !== 'parameterId' || prop === target.primaryKey) continue;
+      const type = target.properties[prop]?.dataType.type;
+      if (kind === 'string' && type === 'string') return [prop, source.parameterId, 'modified-by-conformance'];
+      if (kind === 'number' && NUMERIC.has(type)) return [prop, source.parameterId, 4242];
+    }
+    return undefined;
+  };
+  // The first modify action with a parameter-backed string (or, failing
+  // that, numeric) property; a model's only modify action may set numbers.
+  const modify = modifies.find((action) => modifiable(action, 'string')) ?? modifies.find((action) => modifiable(action, 'number'));
   const createdPk = `conf-${model.id}-${unique}`;
   const createdType = create?.rules[0].objectType;
 
@@ -319,20 +333,17 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
   });
 
   await run('action-modify', async () => {
-    const modify = modifies[0];
-    if (!modify) throw new Skip('ontology defines no modify action');
+    if (!modify) throw new Skip(modifies.length ? 'no modify action sets a string or numeric property' : 'ontology defines no modify action');
     const target = modify.rules[0].objectType;
     const maker = creates.find((action) => action.rules[0].objectType === target);
     if (!maker) throw new Skip(`no create action for ${target}`);
     const pk = `conf-${model.id}-${unique}-m`;
     await client(actionDef(maker.apiName)).applyAction(paramsFor(maker, pk));
-    const changed = Object.entries(modify.rules[0].propertyValues).find(([prop, source]) => source.type === 'parameterId'
-      && model.objectTypes[target].properties[prop]?.dataType.type === 'string' && prop !== model.objectTypes[target].primaryKey)!;
-    const [prop, source] = changed;
-    const response: Json = await client(actionDef(modify.apiName)).applyAction({ [modify.rules[0].objectParameter!]: pk, [(source as Json).parameterId]: 'modified-by-conformance' }, { $returnEdits: true });
+    const [prop, source, value] = (modifiable(modify, 'string') ?? modifiable(modify, 'number'))!;
+    const response: Json = await client(actionDef(modify.apiName)).applyAction({ [modify.rules[0].objectParameter!]: pk, [source]: value }, { $returnEdits: true });
     assert.deepEqual(response.modifiedObjects, [{ objectType: target, primaryKey: pk }]);
     const object: Json = await client(objectDef(target)).fetchOne(pk);
-    assert.equal(object[prop], 'modified-by-conformance');
+    assert.equal(object[prop], value);
     let missing = false;
     try { await client(actionDef(modify.apiName)).applyAction({ [modify.rules[0].objectParameter!]: `missing-${unique}` }); } catch (error) { missing = error instanceof ActionValidationError; }
     assert.ok(missing, 'modify of a missing object was not rejected by validation');
@@ -419,7 +430,9 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
       assert.ok(await waitFor(() => events.some((event) => event.pk === `${createdPk}-d` && event.state === 'REMOVED')) || deleted, 'no REMOVED event after delete');
       detail += '; REMOVED after delete';
     }
-    if (modifies.length) {
+    // The subscription watches the created type; a modify of another type
+    // emits no event on it.
+    if (modify && modify.rules[0].objectType === createdType) {
       assert.ok(await waitFor(() => events.filter((event) => event.pk === `${createdPk}-m`).length >= 2), 'no update event after modify');
       detail += '; update after modify';
     }
