@@ -74,7 +74,7 @@ import { signV4, regionFromEndpoint } from './sigv4.mjs';
 import { isCacao, verifyCacao, issueNonce, blockResource, carResource, claimedCarDigest } from './cacao-auth.mjs';
 import { isNameHost, underNameSuffix, handleName } from './names.mjs';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mjs';
-import { handleOntology, isOntologyRoute } from './ontology.mjs';
+import { handleOntology, isOntologyRoute, loadSnapshotFromStore } from './ontology.mjs';
 import { FOUNDRY_ONTOLOGIES, handleFoundryOntologies } from './foundry-v2.mts';
 
 export const DEFAULT_MAX_BLOCK_BYTES = 16 * 1024 * 1024;
@@ -739,7 +739,16 @@ async function handleCore(request, env, deps = {}) {
   deps = { fetchImpl: (input, init) => fetch(input, init), now: () => new Date(), ...deps };
   const url = new URL(request.url);
   if (url.pathname === FOUNDRY_ONTOLOGIES || url.pathname.startsWith(FOUNDRY_ONTOLOGIES + '/')) {
-    return handleFoundryOntologies(request, url, env);
+    return handleFoundryOntologies(request, url, env, readCapped, (cid) => {
+      const store = b2(env, deps);
+      return loadSnapshotFromStore(cid, {
+        hasStore: Boolean(store),
+        readPublicBlock: (blockCid) => readPublicBlock(blockCid, env, deps, store),
+        readDenied: (blockCid) => readDenied(blockCid, env),
+        readDenyInvalid: Boolean(readDenyList(env).invalid),
+        denyHeaders: DENY_HEADERS,
+      });
+    });
   }
   if (url.pathname === '/auth/nonce') {
     if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });

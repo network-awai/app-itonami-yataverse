@@ -131,7 +131,7 @@ function assertCidsAllowed(cids, storeCtx) {
  * Consistent with verifyOntologySnapshot closure policy: does NOT traverse external parentBasis
  * chains, enforces READ_DENY_CIDS on root, all 4 child CIDs, and parentBasis (when declared).
  */
-async function loadSnapshotFromStore(cid, storeCtx) {
+export async function loadSnapshotFromStore(cid, storeCtx) {
   const parsed = parseCid(cid);
   if (!parsed || parsed.version !== 1 || parsed.codec !== CODEC_DAG_CBOR || parsed.hashCode !== SHA2_256) {
     throw new LoaderHttpError(400, 'invalid-basis-cid');

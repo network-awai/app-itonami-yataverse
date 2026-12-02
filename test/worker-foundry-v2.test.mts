@@ -1,7 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { createPlatformClient } from '@osdk/client';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
+import { generateYataverseSdk } from '../ontology/generate-sdk.mts';
+import { createDefaultOntologySnapshot } from '../src/ontology-viz.mjs';
+import { ENV, NOW, fakeStore } from './worker-fixtures.mjs';
+import { createClient, createPlatformClient } from '@osdk/client';
 import { OntologiesV2 } from '@osdk/foundry.ontologies';
 import { handle } from '../worker/src/index.mjs';
 
@@ -83,4 +90,40 @@ test('Palantir Platform SDK reads ontology discovery through the Worker', async 
   assert.equal(ontology.rid, rid);
   assert.deepEqual(ontology, listed.data?.[0]);
   assert.deepEqual(requests, ['/api/v2/ontologies', '/api/v2/ontologies/' + rid]);
+});
+
+
+test('generated OSDK lists and fetches the verified published snapshot', async (t) => {
+  const snapshot = createDefaultOntologySnapshot();
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const bindings = { ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid };
+  const deps = { fetchImpl: store.fetchImpl, now: NOW };
+  const bearer = await token();
+  const output = join(import.meta.dirname, '..', '.agent-output');
+  await mkdir(output, { recursive: true });
+  const generated = await mkdtemp(join(output, 'yataverse-osdk-'));
+  t.after(() => rm(generated, { recursive: true, force: true }));
+  await generateYataverseSdk(generated, rid);
+  const bundle = join(generated, 'snapshot.mjs');
+  await build({
+    entryPoints: [join(generated, 'ontology', 'objects', 'OntologySnapshot.ts')],
+    outfile: bundle,
+    format: 'esm',
+    platform: 'node',
+    bundle: true,
+  });
+  const { OntologySnapshot } = await import(pathToFileURL(bundle).href);
+  const client = createClient('https://yataverse.com', rid, async () => bearer, undefined,
+    (input, init) => handle(new Request(input, init), bindings, deps));
+  const page = await client(OntologySnapshot).fetchPage({ $pageSize: 1 });
+  assert.equal(page.data.length, 1);
+  assert.equal(page.data[0].basisCid, snapshot.basisCid);
+  assert.equal(page.data[0].factCount, snapshot.stats.facts);
+  assert.equal((await client(OntologySnapshot).fetchOne(snapshot.basisCid)).basisCid, snapshot.basisCid);
+
+  const blocked = await handle(new Request(base + '/yataverse/objects/OntologySnapshot', {
+    headers: { authorization: 'Bearer ' + bearer },
+  }), { ...bindings, READ_DENY_CIDS: snapshot.blockCids.facts }, deps);
+  assert.equal(blocked.status, 451);
 });
