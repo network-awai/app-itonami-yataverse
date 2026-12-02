@@ -14,6 +14,17 @@ Owner: **Yataverse** (item 518). Kanji uses it as a client; Kanji runs its own `
 | Start state | empty store; synthetic seed rows are never loaded by the service |
 | Restart | `KeepAlive` on a non-zero exit, `ThrottleInterval` 10 s |
 
+## Served ontologies (registry)
+
+The server serves every ontology listed in [`src/osdk/registry.json`](../../src/osdk/registry.json): `pc-7735hs-shipment`, `bot-execution`, `storage-worktree`, `flow-needs-you` and `patrol-ontology`. Each is served under its own apiName (the registry `id`) and RID `ri.ontology.yataverse.ontology.<id>`, with its own store directory `<data>/<id>/`. A newly registered ontology starts with an empty store; the other ontologies' stores are not touched.
+
+To add one:
+
+1. In a task worktree, append `{ "id", "source", "displayName", "description" }` to the registry. `source` is the folder under `~/github/workspaces` that holds the owner's `ontology.mts` (read and hashed, never written).
+2. `pnpm osdk:compile <id>` writes `src/osdk/fixtures/<id>.model.json`; check that it reports `folder IR match true`.
+3. `pnpm test` (the registry test requires one committed model per entry and nothing unregistered), PR, merge.
+4. Back up (`pnpm osdk:backup` from the resident checkout), move the resident checkout to the merged commit, `unload`, `load`. `/healthz` lists the new apiName with 0 objects.
+
 ## Port: 8788
 
 Checked on 21mbp with `lsof -nP -iTCP:8788` and `lsof -nP -iTCP:8790` (2026-12-02):

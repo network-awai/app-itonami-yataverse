@@ -1,0 +1,2325 @@
+{
+  "id": "flow-needs-you",
+  "apiName": "flow-needs-you",
+  "rid": "ri.ontology.yataverse.ontology.flow-needs-you",
+  "displayName": "Flow needs-you routing",
+  "description": "Flow inventory, routing and 24h reversible auto-advance of pending bot decisions",
+  "source": {
+    "label": "flow/needs-you-ontology",
+    "path": "flow/needs-you-ontology/ontology.mts",
+    "sha256": "3412232cbe4a4885d3ebc9e711605227defbeb647bdd61d14ae3f5f359a54968",
+    "makerVersion": "0.94.0",
+    "irSha256": "b5a39bf09859493381f2d9699133461288e335e9b1f59da22a69e7ee2964b836",
+    "matchesFolderIr": true
+  },
+  "objectTypes": {
+    "BotQueue": {
+      "apiName": "BotQueue",
+      "displayName": "Bot Queue",
+      "pluralDisplayName": "Bot Queues",
+      "primaryKey": "botName",
+      "titleProperty": "botName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "agent": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "collectError": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "host": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "inProgressCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        },
+        "lastRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "needsYouCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        },
+        "oldestNeedsYouHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ThresholdHours"
+        },
+        "paused": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Reversible"
+        },
+        "waitingCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        }
+      }
+    },
+    "DeadlinePolicy": {
+      "apiName": "DeadlinePolicy",
+      "displayName": "Deadline Policy",
+      "pluralDisplayName": "Deadline Policies",
+      "primaryKey": "policyId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "appliesToRoutes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "authority": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "excludes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "requiresRecommended": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Reversible"
+        },
+        "thresholdHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ThresholdHours"
+        }
+      }
+    },
+    "FlowDigestRun": {
+      "apiName": "FlowDigestRun",
+      "displayName": "Flow Digest Run",
+      "pluralDisplayName": "Flow Digest Runs",
+      "primaryKey": "runId",
+      "titleProperty": "runId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "autoAdvanceEligible": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        },
+        "botCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        },
+        "botErrors": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        },
+        "digestPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "finishedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "host": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "maxNeedsYouHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ThresholdHours"
+        },
+        "medianNeedsYouHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ThresholdHours"
+        },
+        "needsYouCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        },
+        "over24h": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        },
+        "rawSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "routedDecision": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        },
+        "routedLegal": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        },
+        "routedOwnerBot": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        },
+        "routedOwnerPerson": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        },
+        "routedSpec": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "slot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "storeRoute": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "waitingCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        }
+      }
+    },
+    "PendingDecisionItem": {
+      "apiName": "PendingDecisionItem",
+      "displayName": "Pending Decision Item",
+      "pluralDisplayName": "Pending Decision Items",
+      "primaryKey": "itemKey",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "ageHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ThresholdHours"
+        },
+        "ageSource": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "firstSeenRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "itemKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "itemNumber": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        },
+        "itemUid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "lastRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "links": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "open": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Reversible"
+        },
+        "optionCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "question": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "recommendedOption": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "routeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "routeReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "specGap": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Reversible"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "timeoutReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "timeoutState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        }
+      }
+    },
+    "RoutingRoute": {
+      "apiName": "RoutingRoute",
+      "displayName": "Routing Route",
+      "pluralDisplayName": "Routing Routes",
+      "primaryKey": "routeId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "priority": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        },
+        "reversible": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Reversible"
+        },
+        "routeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "rule": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        },
+        "targetBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "items",
+      "displayName": "Items",
+      "linkTypeId": "queue-items",
+      "sourceType": "BotQueue",
+      "targetType": "PendingDecisionItem",
+      "cardinality": "MANY",
+      "sourceKey": "botName",
+      "targetKey": "botName",
+      "foreignKeyProperty": "botName"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "run-queues",
+      "sourceType": "BotQueue",
+      "targetType": "FlowDigestRun",
+      "cardinality": "ONE",
+      "sourceKey": "lastRunId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "lastRunId"
+    },
+    {
+      "apiName": "items",
+      "displayName": "Items",
+      "linkTypeId": "policy-items",
+      "sourceType": "DeadlinePolicy",
+      "targetType": "PendingDecisionItem",
+      "cardinality": "MANY",
+      "sourceKey": "policyId",
+      "targetKey": "policyId",
+      "foreignKeyProperty": "policyId"
+    },
+    {
+      "apiName": "items",
+      "displayName": "Items",
+      "linkTypeId": "run-items",
+      "sourceType": "FlowDigestRun",
+      "targetType": "PendingDecisionItem",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "lastRunId",
+      "foreignKeyProperty": "lastRunId"
+    },
+    {
+      "apiName": "queues",
+      "displayName": "Queues",
+      "linkTypeId": "run-queues",
+      "sourceType": "FlowDigestRun",
+      "targetType": "BotQueue",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "lastRunId",
+      "foreignKeyProperty": "lastRunId"
+    },
+    {
+      "apiName": "policy",
+      "displayName": "Policy",
+      "linkTypeId": "policy-items",
+      "sourceType": "PendingDecisionItem",
+      "targetType": "DeadlinePolicy",
+      "cardinality": "ONE",
+      "sourceKey": "policyId",
+      "targetKey": "policyId",
+      "foreignKeyProperty": "policyId"
+    },
+    {
+      "apiName": "queue",
+      "displayName": "Queue",
+      "linkTypeId": "queue-items",
+      "sourceType": "PendingDecisionItem",
+      "targetType": "BotQueue",
+      "cardinality": "ONE",
+      "sourceKey": "botName",
+      "targetKey": "botName",
+      "foreignKeyProperty": "botName"
+    },
+    {
+      "apiName": "route",
+      "displayName": "Route",
+      "linkTypeId": "route-items",
+      "sourceType": "PendingDecisionItem",
+      "targetType": "RoutingRoute",
+      "cardinality": "ONE",
+      "sourceKey": "routeId",
+      "targetKey": "routeId",
+      "foreignKeyProperty": "routeId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "run-items",
+      "sourceType": "PendingDecisionItem",
+      "targetType": "FlowDigestRun",
+      "cardinality": "ONE",
+      "sourceKey": "lastRunId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "lastRunId"
+    },
+    {
+      "apiName": "items",
+      "displayName": "Items",
+      "linkTypeId": "route-items",
+      "sourceType": "RoutingRoute",
+      "targetType": "PendingDecisionItem",
+      "cardinality": "MANY",
+      "sourceKey": "routeId",
+      "targetKey": "routeId",
+      "foreignKeyProperty": "routeId"
+    }
+  ],
+  "actionTypes": {
+    "apply-24h-timeout": {
+      "apiName": "apply-24h-timeout",
+      "displayName": "Apply 24h Timeout",
+      "description": "24h 可逆期限ポリシーの判定（自動進行可否と理由）を記録する。",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "botName",
+        "itemNumber",
+        "itemUid",
+        "title",
+        "status",
+        "question",
+        "optionCount",
+        "recommendedOption",
+        "links",
+        "ageHours",
+        "ageSource",
+        "routeId",
+        "routeReason",
+        "specGap",
+        "timeoutState",
+        "timeoutReason",
+        "policyId",
+        "open",
+        "firstSeenRunId",
+        "lastRunId",
+        "updatedAt"
+      ],
+      "parameters": {
+        "ageHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ThresholdHours"
+        },
+        "ageSource": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "firstSeenRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "itemNumber": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "itemUid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "lastRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "links": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "PendingDecisionItem",
+            "objectTypeApiName": "PendingDecisionItem"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "open": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Reversible"
+        },
+        "optionCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "question": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "recommendedOption": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "routeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "routeReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "specGap": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Reversible"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "timeoutReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "timeoutState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "PendingDecisionItem",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "botName": {
+              "type": "parameterId",
+              "parameterId": "botName"
+            },
+            "itemNumber": {
+              "type": "parameterId",
+              "parameterId": "itemNumber"
+            },
+            "itemUid": {
+              "type": "parameterId",
+              "parameterId": "itemUid"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "question": {
+              "type": "parameterId",
+              "parameterId": "question"
+            },
+            "optionCount": {
+              "type": "parameterId",
+              "parameterId": "optionCount"
+            },
+            "recommendedOption": {
+              "type": "parameterId",
+              "parameterId": "recommendedOption"
+            },
+            "links": {
+              "type": "parameterId",
+              "parameterId": "links"
+            },
+            "ageHours": {
+              "type": "parameterId",
+              "parameterId": "ageHours"
+            },
+            "ageSource": {
+              "type": "parameterId",
+              "parameterId": "ageSource"
+            },
+            "routeId": {
+              "type": "parameterId",
+              "parameterId": "routeId"
+            },
+            "routeReason": {
+              "type": "parameterId",
+              "parameterId": "routeReason"
+            },
+            "specGap": {
+              "type": "parameterId",
+              "parameterId": "specGap"
+            },
+            "timeoutState": {
+              "type": "parameterId",
+              "parameterId": "timeoutState"
+            },
+            "timeoutReason": {
+              "type": "parameterId",
+              "parameterId": "timeoutReason"
+            },
+            "policyId": {
+              "type": "parameterId",
+              "parameterId": "policyId"
+            },
+            "open": {
+              "type": "parameterId",
+              "parameterId": "open"
+            },
+            "firstSeenRunId": {
+              "type": "parameterId",
+              "parameterId": "firstSeenRunId"
+            },
+            "lastRunId": {
+              "type": "parameterId",
+              "parameterId": "lastRunId"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "close-pending-item": {
+      "apiName": "close-pending-item",
+      "displayName": "Close Pending Item",
+      "description": "今回の実測で open でなくなった item を閉じる。",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "botName",
+        "itemNumber",
+        "itemUid",
+        "title",
+        "status",
+        "question",
+        "optionCount",
+        "recommendedOption",
+        "links",
+        "ageHours",
+        "ageSource",
+        "routeId",
+        "routeReason",
+        "specGap",
+        "timeoutState",
+        "timeoutReason",
+        "policyId",
+        "open",
+        "firstSeenRunId",
+        "lastRunId",
+        "updatedAt"
+      ],
+      "parameters": {
+        "ageHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ThresholdHours"
+        },
+        "ageSource": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "firstSeenRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "itemNumber": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "itemUid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "lastRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "links": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "PendingDecisionItem",
+            "objectTypeApiName": "PendingDecisionItem"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "open": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Reversible"
+        },
+        "optionCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "question": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "recommendedOption": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "routeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "routeReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "specGap": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Reversible"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "timeoutReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "timeoutState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "PendingDecisionItem",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "botName": {
+              "type": "parameterId",
+              "parameterId": "botName"
+            },
+            "itemNumber": {
+              "type": "parameterId",
+              "parameterId": "itemNumber"
+            },
+            "itemUid": {
+              "type": "parameterId",
+              "parameterId": "itemUid"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "question": {
+              "type": "parameterId",
+              "parameterId": "question"
+            },
+            "optionCount": {
+              "type": "parameterId",
+              "parameterId": "optionCount"
+            },
+            "recommendedOption": {
+              "type": "parameterId",
+              "parameterId": "recommendedOption"
+            },
+            "links": {
+              "type": "parameterId",
+              "parameterId": "links"
+            },
+            "ageHours": {
+              "type": "parameterId",
+              "parameterId": "ageHours"
+            },
+            "ageSource": {
+              "type": "parameterId",
+              "parameterId": "ageSource"
+            },
+            "routeId": {
+              "type": "parameterId",
+              "parameterId": "routeId"
+            },
+            "routeReason": {
+              "type": "parameterId",
+              "parameterId": "routeReason"
+            },
+            "specGap": {
+              "type": "parameterId",
+              "parameterId": "specGap"
+            },
+            "timeoutState": {
+              "type": "parameterId",
+              "parameterId": "timeoutState"
+            },
+            "timeoutReason": {
+              "type": "parameterId",
+              "parameterId": "timeoutReason"
+            },
+            "policyId": {
+              "type": "parameterId",
+              "parameterId": "policyId"
+            },
+            "open": {
+              "type": "parameterId",
+              "parameterId": "open"
+            },
+            "firstSeenRunId": {
+              "type": "parameterId",
+              "parameterId": "firstSeenRunId"
+            },
+            "lastRunId": {
+              "type": "parameterId",
+              "parameterId": "lastRunId"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-digest-run": {
+      "apiName": "record-digest-run",
+      "displayName": "Record Digest Run",
+      "description": "朝夕巡回 1 回分の集計と保存先を記録する。",
+      "parameterOrdering": [
+        "runId",
+        "slot",
+        "startedAt",
+        "finishedAt",
+        "host",
+        "botCount",
+        "botErrors",
+        "needsYouCount",
+        "waitingCount",
+        "routedOwnerBot",
+        "routedDecision",
+        "routedLegal",
+        "routedOwnerPerson",
+        "routedSpec",
+        "autoAdvanceEligible",
+        "over24h",
+        "medianNeedsYouHours",
+        "maxNeedsYouHours",
+        "storeRoute",
+        "rawSha256",
+        "digestPath"
+      ],
+      "parameters": {
+        "autoAdvanceEligible": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "botCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "botErrors": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "digestPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "finishedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "host": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "maxNeedsYouHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ThresholdHours"
+        },
+        "medianNeedsYouHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ThresholdHours"
+        },
+        "needsYouCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "over24h": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "rawSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "routedDecision": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "routedLegal": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "routedOwnerBot": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "routedOwnerPerson": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "routedSpec": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "slot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "storeRoute": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "waitingCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "FlowDigestRun",
+          "propertyValues": {
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "slot": {
+              "type": "parameterId",
+              "parameterId": "slot"
+            },
+            "startedAt": {
+              "type": "parameterId",
+              "parameterId": "startedAt"
+            },
+            "finishedAt": {
+              "type": "parameterId",
+              "parameterId": "finishedAt"
+            },
+            "host": {
+              "type": "parameterId",
+              "parameterId": "host"
+            },
+            "botCount": {
+              "type": "parameterId",
+              "parameterId": "botCount"
+            },
+            "botErrors": {
+              "type": "parameterId",
+              "parameterId": "botErrors"
+            },
+            "needsYouCount": {
+              "type": "parameterId",
+              "parameterId": "needsYouCount"
+            },
+            "waitingCount": {
+              "type": "parameterId",
+              "parameterId": "waitingCount"
+            },
+            "routedOwnerBot": {
+              "type": "parameterId",
+              "parameterId": "routedOwnerBot"
+            },
+            "routedDecision": {
+              "type": "parameterId",
+              "parameterId": "routedDecision"
+            },
+            "routedLegal": {
+              "type": "parameterId",
+              "parameterId": "routedLegal"
+            },
+            "routedOwnerPerson": {
+              "type": "parameterId",
+              "parameterId": "routedOwnerPerson"
+            },
+            "routedSpec": {
+              "type": "parameterId",
+              "parameterId": "routedSpec"
+            },
+            "autoAdvanceEligible": {
+              "type": "parameterId",
+              "parameterId": "autoAdvanceEligible"
+            },
+            "over24h": {
+              "type": "parameterId",
+              "parameterId": "over24h"
+            },
+            "medianNeedsYouHours": {
+              "type": "parameterId",
+              "parameterId": "medianNeedsYouHours"
+            },
+            "maxNeedsYouHours": {
+              "type": "parameterId",
+              "parameterId": "maxNeedsYouHours"
+            },
+            "storeRoute": {
+              "type": "parameterId",
+              "parameterId": "storeRoute"
+            },
+            "rawSha256": {
+              "type": "parameterId",
+              "parameterId": "rawSha256"
+            },
+            "digestPath": {
+              "type": "parameterId",
+              "parameterId": "digestPath"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "route-decision": {
+      "apiName": "route-decision",
+      "displayName": "Route Decision",
+      "description": "Owner / Decision / Legal / 本人 / 仕様担当への回送先と理由を記録する。",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "botName",
+        "itemNumber",
+        "itemUid",
+        "title",
+        "status",
+        "question",
+        "optionCount",
+        "recommendedOption",
+        "links",
+        "ageHours",
+        "ageSource",
+        "routeId",
+        "routeReason",
+        "specGap",
+        "timeoutState",
+        "timeoutReason",
+        "policyId",
+        "open",
+        "firstSeenRunId",
+        "lastRunId",
+        "updatedAt"
+      ],
+      "parameters": {
+        "ageHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ThresholdHours"
+        },
+        "ageSource": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "firstSeenRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "itemNumber": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "itemUid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "lastRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "links": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "PendingDecisionItem",
+            "objectTypeApiName": "PendingDecisionItem"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "open": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Reversible"
+        },
+        "optionCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "question": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "recommendedOption": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "routeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "routeReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "specGap": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Reversible"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "timeoutReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "timeoutState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "PendingDecisionItem",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "botName": {
+              "type": "parameterId",
+              "parameterId": "botName"
+            },
+            "itemNumber": {
+              "type": "parameterId",
+              "parameterId": "itemNumber"
+            },
+            "itemUid": {
+              "type": "parameterId",
+              "parameterId": "itemUid"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "question": {
+              "type": "parameterId",
+              "parameterId": "question"
+            },
+            "optionCount": {
+              "type": "parameterId",
+              "parameterId": "optionCount"
+            },
+            "recommendedOption": {
+              "type": "parameterId",
+              "parameterId": "recommendedOption"
+            },
+            "links": {
+              "type": "parameterId",
+              "parameterId": "links"
+            },
+            "ageHours": {
+              "type": "parameterId",
+              "parameterId": "ageHours"
+            },
+            "ageSource": {
+              "type": "parameterId",
+              "parameterId": "ageSource"
+            },
+            "routeId": {
+              "type": "parameterId",
+              "parameterId": "routeId"
+            },
+            "routeReason": {
+              "type": "parameterId",
+              "parameterId": "routeReason"
+            },
+            "specGap": {
+              "type": "parameterId",
+              "parameterId": "specGap"
+            },
+            "timeoutState": {
+              "type": "parameterId",
+              "parameterId": "timeoutState"
+            },
+            "timeoutReason": {
+              "type": "parameterId",
+              "parameterId": "timeoutReason"
+            },
+            "policyId": {
+              "type": "parameterId",
+              "parameterId": "policyId"
+            },
+            "open": {
+              "type": "parameterId",
+              "parameterId": "open"
+            },
+            "firstSeenRunId": {
+              "type": "parameterId",
+              "parameterId": "firstSeenRunId"
+            },
+            "lastRunId": {
+              "type": "parameterId",
+              "parameterId": "lastRunId"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "sync-needs-you": {
+      "apiName": "sync-needs-you",
+      "displayName": "Sync Needs You",
+      "description": "bot の open item（Needs you/Waiting 等）を実測どおり記録する。",
+      "parameterOrdering": [
+        "itemKey",
+        "botName",
+        "itemNumber",
+        "itemUid",
+        "title",
+        "status",
+        "question",
+        "optionCount",
+        "recommendedOption",
+        "links",
+        "ageHours",
+        "ageSource",
+        "routeId",
+        "routeReason",
+        "specGap",
+        "timeoutState",
+        "timeoutReason",
+        "policyId",
+        "open",
+        "firstSeenRunId",
+        "lastRunId",
+        "updatedAt"
+      ],
+      "parameters": {
+        "ageHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ThresholdHours"
+        },
+        "ageSource": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "firstSeenRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "itemKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "itemNumber": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "itemUid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "lastRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "links": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "open": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Reversible"
+        },
+        "optionCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "question": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "recommendedOption": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "routeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "routeReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "specGap": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Reversible"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "timeoutReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "timeoutState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "PendingDecisionItem",
+          "propertyValues": {
+            "itemKey": {
+              "type": "parameterId",
+              "parameterId": "itemKey"
+            },
+            "botName": {
+              "type": "parameterId",
+              "parameterId": "botName"
+            },
+            "itemNumber": {
+              "type": "parameterId",
+              "parameterId": "itemNumber"
+            },
+            "itemUid": {
+              "type": "parameterId",
+              "parameterId": "itemUid"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "question": {
+              "type": "parameterId",
+              "parameterId": "question"
+            },
+            "optionCount": {
+              "type": "parameterId",
+              "parameterId": "optionCount"
+            },
+            "recommendedOption": {
+              "type": "parameterId",
+              "parameterId": "recommendedOption"
+            },
+            "links": {
+              "type": "parameterId",
+              "parameterId": "links"
+            },
+            "ageHours": {
+              "type": "parameterId",
+              "parameterId": "ageHours"
+            },
+            "ageSource": {
+              "type": "parameterId",
+              "parameterId": "ageSource"
+            },
+            "routeId": {
+              "type": "parameterId",
+              "parameterId": "routeId"
+            },
+            "routeReason": {
+              "type": "parameterId",
+              "parameterId": "routeReason"
+            },
+            "specGap": {
+              "type": "parameterId",
+              "parameterId": "specGap"
+            },
+            "timeoutState": {
+              "type": "parameterId",
+              "parameterId": "timeoutState"
+            },
+            "timeoutReason": {
+              "type": "parameterId",
+              "parameterId": "timeoutReason"
+            },
+            "policyId": {
+              "type": "parameterId",
+              "parameterId": "policyId"
+            },
+            "open": {
+              "type": "parameterId",
+              "parameterId": "open"
+            },
+            "firstSeenRunId": {
+              "type": "parameterId",
+              "parameterId": "firstSeenRunId"
+            },
+            "lastRunId": {
+              "type": "parameterId",
+              "parameterId": "lastRunId"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-bot-queue": {
+      "apiName": "upsert-bot-queue",
+      "displayName": "Upsert Bot Queue",
+      "description": "bot ごとの件数と取得エラーを記録する。",
+      "parameterOrdering": [
+        "botName",
+        "botId",
+        "host",
+        "agent",
+        "paused",
+        "needsYouCount",
+        "waitingCount",
+        "inProgressCount",
+        "oldestNeedsYouHours",
+        "collectError",
+        "lastRunId"
+      ],
+      "parameters": {
+        "agent": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "collectError": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "host": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "inProgressCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "lastRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "needsYouCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "oldestNeedsYouHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ThresholdHours"
+        },
+        "paused": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Reversible"
+        },
+        "waitingCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "BotQueue",
+          "propertyValues": {
+            "botName": {
+              "type": "parameterId",
+              "parameterId": "botName"
+            },
+            "botId": {
+              "type": "parameterId",
+              "parameterId": "botId"
+            },
+            "host": {
+              "type": "parameterId",
+              "parameterId": "host"
+            },
+            "agent": {
+              "type": "parameterId",
+              "parameterId": "agent"
+            },
+            "paused": {
+              "type": "parameterId",
+              "parameterId": "paused"
+            },
+            "needsYouCount": {
+              "type": "parameterId",
+              "parameterId": "needsYouCount"
+            },
+            "waitingCount": {
+              "type": "parameterId",
+              "parameterId": "waitingCount"
+            },
+            "inProgressCount": {
+              "type": "parameterId",
+              "parameterId": "inProgressCount"
+            },
+            "oldestNeedsYouHours": {
+              "type": "parameterId",
+              "parameterId": "oldestNeedsYouHours"
+            },
+            "collectError": {
+              "type": "parameterId",
+              "parameterId": "collectError"
+            },
+            "lastRunId": {
+              "type": "parameterId",
+              "parameterId": "lastRunId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-deadline-policy": {
+      "apiName": "upsert-deadline-policy",
+      "displayName": "Upsert Deadline Policy",
+      "description": "期限ポリシーを記録する。",
+      "parameterOrdering": [
+        "policyId",
+        "name",
+        "thresholdHours",
+        "appliesToRoutes",
+        "requiresRecommended",
+        "authority",
+        "excludes"
+      ],
+      "parameters": {
+        "appliesToRoutes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "authority": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "excludes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "requiresRecommended": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Reversible"
+        },
+        "thresholdHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ThresholdHours"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "DeadlinePolicy",
+          "propertyValues": {
+            "policyId": {
+              "type": "parameterId",
+              "parameterId": "policyId"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "thresholdHours": {
+              "type": "parameterId",
+              "parameterId": "thresholdHours"
+            },
+            "appliesToRoutes": {
+              "type": "parameterId",
+              "parameterId": "appliesToRoutes"
+            },
+            "requiresRecommended": {
+              "type": "parameterId",
+              "parameterId": "requiresRecommended"
+            },
+            "authority": {
+              "type": "parameterId",
+              "parameterId": "authority"
+            },
+            "excludes": {
+              "type": "parameterId",
+              "parameterId": "excludes"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-routing-route": {
+      "apiName": "upsert-routing-route",
+      "displayName": "Upsert Routing Route",
+      "description": "回送先の定義を記録する。",
+      "parameterOrdering": [
+        "routeId",
+        "name",
+        "targetBot",
+        "rule",
+        "reversible",
+        "priority"
+      ],
+      "parameters": {
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "priority": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "reversible": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Reversible"
+        },
+        "routeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "rule": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        },
+        "targetBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "RoutingRoute",
+          "propertyValues": {
+            "routeId": {
+              "type": "parameterId",
+              "parameterId": "routeId"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "targetBot": {
+              "type": "parameterId",
+              "parameterId": "targetBot"
+            },
+            "rule": {
+              "type": "parameterId",
+              "parameterId": "rule"
+            },
+            "reversible": {
+              "type": "parameterId",
+              "parameterId": "reversible"
+            },
+            "priority": {
+              "type": "parameterId",
+              "parameterId": "priority"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

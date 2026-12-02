@@ -1,0 +1,35 @@
+{
+  "$comment": "Ontologies the loopback OSDK server serves. Each entry names an @osdk/maker source under YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces). To add one: append an entry, run `pnpm osdk:compile <id>` in a task worktree, commit src/osdk/fixtures/<id>.model.json through a PR, then move the resident checkout to the merged commit and reload. The id is the ontology apiName; the RID is ri.ontology.yataverse.ontology.<id>. A new ontology starts with an empty store.",
+  "ontologies": [
+    {
+      "id": "pc-7735hs-shipment",
+      "source": "kanji/pc-7735hs-shipment-ontology",
+      "displayName": "PC-7735HS shipment and job ledger",
+      "description": "Kanji desktop shipment, phase, resource and job-control ontology"
+    },
+    {
+      "id": "bot-execution",
+      "source": "shared/bot-execution-ontology",
+      "displayName": "Bot execution gate",
+      "description": "Shared pre-flight execution admission, lease and receipt ontology"
+    },
+    {
+      "id": "storage-worktree",
+      "source": "kanji/storage-worktree-ontology",
+      "displayName": "Storage and worktree hygiene",
+      "description": "Host storage headroom, consumers, worktree retirement and SSD placement ontology"
+    },
+    {
+      "id": "flow-needs-you",
+      "source": "flow/needs-you-ontology",
+      "displayName": "Flow needs-you routing",
+      "description": "Flow inventory, routing and 24h reversible auto-advance of pending bot decisions"
+    },
+    {
+      "id": "patrol-ontology",
+      "source": "junkai-kantoku/patrol-ontology",
+      "displayName": "Junkai-kantoku patrol",
+      "description": "Bot patrol snapshots, stall incidents and recovery dispatches"
+    }
+  ]
+}
