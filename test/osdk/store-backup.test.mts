@@ -171,6 +171,19 @@ test('submission criteria can compare a stored property of an object parameter',
   }
 });
 
+test('an empty start writes an empty snapshot that backs up', async () => {
+  const dataDir = scratch();
+  try {
+    const server = await startOsdkServer({ models: [deleteProbe()], token: randomBytes(32).toString('base64url'), dataDir, seed: false });
+    await server.close();
+    const manifest = backupStores([deleteProbe()], dataDir, path.join(dataDir, 'backup'));
+    assert.equal(manifest.ontologies['delete-probe'].rowCount, 0);
+    assert.equal(manifest.ontologies['delete-probe'].headSeq, 0);
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
 test('the official client round-trips against a server started empty', async () => {
   const token = randomBytes(32).toString('base64url');
   const server = await startOsdkServer({ models: [deleteProbe()], token, seed: false });
