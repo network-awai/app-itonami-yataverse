@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { generateYataverseSdk } from '../ontology/generate-sdk.mts';
+import { buildOntologySnapshot } from '../src/ontology.mjs';
 import { createDefaultOntologySnapshot } from '../src/ontology-viz.mjs';
 import { ENV, NOW, fakeStore } from './worker-fixtures.mjs';
 import { createClient, createPlatformClient } from '@osdk/client';
@@ -94,10 +95,14 @@ test('Palantir Platform SDK reads ontology discovery through the Worker', async 
 
 
 test('generated OSDK lists and fetches the verified published snapshot', async (t) => {
-  const snapshot = createDefaultOntologySnapshot();
+  const parent = createDefaultOntologySnapshot();
+  const snapshot = buildOntologySnapshot({ id: 'published-child', basisCid: parent.basisCid });
   const store = fakeStore();
-  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
-  const bindings = { ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid };
+  for (const [cid, bytes] of [...parent.blocks, ...snapshot.blocks]) store.objects.set('ipld/' + cid, bytes);
+  const bindings = {
+    ...ENV, ...env, MAX_BLOCK_BYTES: '16777216',
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_PARENT_SNAPSHOT_CID: parent.basisCid,
+  };
   const deps = { fetchImpl: store.fetchImpl, now: NOW };
   const bearer = await token();
   const output = join(import.meta.dirname, '..', '.agent-output');
@@ -120,7 +125,22 @@ test('generated OSDK lists and fetches the verified published snapshot', async (
   assert.equal(page.data.length, 1);
   assert.equal(page.data[0].basisCid, snapshot.basisCid);
   assert.equal(page.data[0].factCount, snapshot.stats.facts);
-  assert.equal((await client(OntologySnapshot).fetchOne(snapshot.basisCid)).basisCid, snapshot.basisCid);
+  const child = await client(OntologySnapshot).fetchOne(snapshot.basisCid);
+  assert.equal(child.basisCid, snapshot.basisCid);
+  const linked = await child.$link.parentSnapshot.fetchOne();
+  assert.equal(linked.basisCid, parent.basisCid);
+  assert.equal(linked.factCount, parent.stats.facts);
+
+  const linkRequest = () => new Request(base + '/yataverse/objects/OntologySnapshot/' + child.basisCid + '/links/parentSnapshot', {
+    headers: { authorization: 'Bearer ' + bearer },
+  });
+  const link = await handle(linkRequest(), bindings, deps);
+  assert.equal(link.status, 200);
+  assert.equal((await link.json()).data[0].basisCid, parent.basisCid);
+  const hidden = await handle(linkRequest(), { ...bindings, FOUNDRY_PARENT_SNAPSHOT_CID: snapshot.basisCid }, deps);
+  assert.deepEqual(await hidden.json(), { data: [], totalCount: '0' });
+  const parentDenied = await handle(linkRequest(), { ...bindings, READ_DENY_CIDS: parent.blockCids.facts }, deps);
+  assert.equal(parentDenied.status, 451);
 
   const blocked = await handle(new Request(base + '/yataverse/objects/OntologySnapshot', {
     headers: { authorization: 'Bearer ' + bearer },

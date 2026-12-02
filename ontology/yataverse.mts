@@ -11,6 +11,15 @@ export const ontologySnapshot = {
   },
 } as const;
 
+export const parentSnapshotLink = {
+  apiName: 'parentSnapshot',
+  displayName: 'Parent Snapshot',
+  objectTypeApiName: ontologySnapshot.apiName,
+  linkTypeRid: 'ri.ontology.main.link-type.5e98e0d7-17ae-4f28-90ed-d37c9bfc0d1e',
+  cardinality: 'ONE',
+  status: 'ACTIVE',
+} as const;
+
 export function snapshotTypeMetadata() {
   const definition = ontologySnapshot;
   const objectType = {
@@ -30,5 +39,5 @@ export function snapshotTypeMetadata() {
       { apiName: name, displayName: property.displayName, dataType: { type: property.type } },
     ])),
   };
-  return { objectType, linkTypes: [], implementsInterfaces: [], implementsInterfaces2: {}, sharedPropertyTypeMapping: {} };
+  return { objectType, linkTypes: [parentSnapshotLink], implementsInterfaces: [], implementsInterfaces2: {}, sharedPropertyTypeMapping: {} };
 }

@@ -1,5 +1,5 @@
 import { createLocalJWKSet, jwtVerify } from 'jose';
-import { ontologySnapshot, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
+import { ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
 export const FOUNDRY_ONTOLOGIES = '/api/v2/ontologies';
 const issuer = 'https://auth.awai.network';
@@ -35,9 +35,10 @@ function configuredKeys(env) {
 export async function handleFoundryOntologies(request, url, env, readCapped, loadSnapshot) {
   const detail = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
   const objects = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot(?:\/([a-z0-9]+))?$/.exec(url.pathname);
+  const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
   const load = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectSets\/loadObjects$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/OntologySnapshot\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !detail && !objects && !load && !metadata) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !detail && !objects && !links && !load && !metadata) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = load ? 'POST' : 'GET';
@@ -73,7 +74,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
       'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope}"`,
     });
   }
-  const selector = (objects ?? load ?? metadata ?? detail)?.[1];
+  const selector = (objects ?? links ?? load ?? metadata ?? detail)?.[1];
   if (selector && selector !== ontology.apiName && selector !== ontology.rid) {
     return error(404, 'NOT_FOUND', 'OntologyNotFound');
   }
@@ -87,8 +88,16 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     const selection = await readSnapshotSelection(request, readCapped);
     if (!selection) return unsupportedQuery();
     const cid = env.FOUNDRY_SNAPSHOT_CID;
-    if (cid && selection.basisCid !== undefined && selection.basisCid !== cid) return reply({ data: [], totalCount: '0' });
+    if (cid && selection.basisCid !== undefined && selection.basisCid !== cid) return emptyPage();
+    if (selection.parent) return linkedParent(cid, env.FOUNDRY_PARENT_SNAPSHOT_CID, loadSnapshot);
     return snapshotObjects(url, cid, undefined, loadSnapshot);
+  }
+  if (links) {
+    if (url.search && (url.searchParams.size !== 1 || !/^[1-9][0-9]{0,2}$/.test(url.searchParams.get('pageSize') ?? ''))) {
+      return unsupportedQuery();
+    }
+    if (links[2] !== env.FOUNDRY_SNAPSHOT_CID) return error(404, 'NOT_FOUND', 'ObjectNotFound');
+    return linkedParent(env.FOUNDRY_SNAPSHOT_CID, env.FOUNDRY_PARENT_SNAPSHOT_CID, loadSnapshot);
   }
   if (objects) return snapshotObjects(url, env.FOUNDRY_SNAPSHOT_CID, objects[2], loadSnapshot);
   const params = [...url.searchParams];
@@ -110,20 +119,42 @@ async function snapshotObjects(url, cid, primaryKey, loadSnapshot) {
     }
   }
 
-  let snapshot;
   try {
-    snapshot = await loadSnapshot(cid);
+    const object = projectSnapshot(await loadSnapshot(cid));
+    return reply(primaryKey ? object : { data: [object], totalCount: '1' });
   } catch (failure) {
-    if (failure?.status === 451) return error(451, 'PERMISSION_DENIED', 'SnapshotUnavailable');
-    return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
+    return snapshotError(failure);
   }
-  const object = {
+}
+
+function projectSnapshot(snapshot) {
+  return {
     __apiName: ontologySnapshot.apiName,
     __primaryKey: snapshot.basisCid,
     basisCid: snapshot.basisCid,
     factCount: snapshot.stats.facts,
   };
-  return reply(primaryKey ? object : { data: [object], totalCount: '1' });
+}
+
+function snapshotError(failure) {
+  if (failure?.status === 451) return error(451, 'PERMISSION_DENIED', 'SnapshotUnavailable');
+  return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
+}
+
+function emptyPage() {
+  return reply({ data: [], totalCount: '0' });
+}
+
+async function linkedParent(cid, approvedParentCid, loadSnapshot) {
+  if (!cid) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
+  try {
+    const child = await loadSnapshot(cid);
+    if (!approvedParentCid || child.parentBasisCid !== approvedParentCid) return emptyPage();
+    const parent = projectSnapshot(await loadSnapshot(approvedParentCid));
+    return reply({ data: [parent], totalCount: '1' });
+  } catch (failure) {
+    return snapshotError(failure);
+  }
 }
 
 function unsupportedQuery() {
@@ -136,7 +167,10 @@ async function readSnapshotSelection(request, readCapped) {
     const bytes = await readCapped(request, 4096);
     if (!bytes) return null;
     const body = JSON.parse(new TextDecoder().decode(bytes));
-    const { objectSet, ...options } = body;
+    const { objectSet: root, ...options } = body;
+    const parent = root?.type === 'searchAround';
+    if (parent && (root.link !== parentSnapshotLink.apiName || Object.keys(root).length !== 3)) return null;
+    const objectSet = parent ? root.objectSet : root;
     const base = objectSet?.type === 'filter' ? objectSet.objectSet : objectSet;
     if (base?.type !== 'base' || base.objectType !== ontologySnapshot.apiName || Object.keys(base).length !== 2) return null;
     const validOptions = Object.entries(options).every(([key, value]) => {
@@ -151,12 +185,12 @@ async function readSnapshotSelection(request, readCapped) {
         }
       });
     if (!validOptions) return null;
-    if (objectSet === base) return {};
+    if (objectSet === base) return { parent };
     const where = objectSet.where;
     if (Object.keys(objectSet).length !== 3 || where?.type !== 'eq'
         || where.field !== ontologySnapshot.primaryKeyPropertyApiName
         || typeof where.value !== 'string' || Object.keys(where).length !== 3) return null;
-    return { basisCid: where.value };
+    return { basisCid: where.value, parent };
   } catch {
     return null;
   }
