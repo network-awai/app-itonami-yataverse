@@ -22,7 +22,8 @@ const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const SERVE = path.join(root, 'scripts/osdk/serve.mts');
 const FALLBACK = path.join(root, 'scripts/osdk/deps-fallback.mts');
 
-const [command = 'status', ...rest] = process.argv.slice(2);
+// pnpm 10 forwards a literal `--` from `pnpm osdk:x -- --flag`; ignore it.
+const [command = 'status', ...rest] = process.argv.slice(2).filter((arg) => arg !== '--');
 const { values } = parseArgs({
   args: rest,
   options: {

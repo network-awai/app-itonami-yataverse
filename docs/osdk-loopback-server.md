@@ -86,6 +86,8 @@ Invalid submissions return HTTP 200 with `validation.result = "INVALID"`, which 
 
 [`osdk-conformance.md`](osdk-conformance.md) is the latest in-process run. `pnpm test:osdk` runs the same cases plus the loopback, authentication and persistence tests. Every case uses only the official client. Expectations are computed from data the client listed, so the suite also runs against a resident server that holds imported history. Writes use unique primary keys, so the resident run leaves those objects in place.
 
+[`osdk-conformance-resident-synthetic.md`](osdk-conformance-resident-synthetic.md) is a run against the resident server on 21mbp (`pnpm osdk:start -- --criteria-overlay test/osdk/criteria-overlay.json`, data and logs on the Extreme SSD, synthetic seed). The delete-probe cases are in-process only, because the resident server loads only the three ontologies.
+
 ## Spec-Gaps
 
 1. **Submission criteria.** None of the three ontologies defines any. Every action-level rule is `true`. The server evaluates IR conditions `true`, `false`, `and`, `or`, `not` and `comparison` (`EQUALS`, `NOT_EQUALS`, `GREATER_THAN[_OR_EQUALS]`, `LESS_THAN[_OR_EQUALS]`, `INTERSECTS`, `MATCHES`) over parameters and static values. Any other operand, including user, group, marking and object-property operands, fails closed. The rejection case runs against a loopback overlay, `test/osdk/criteria-overlay.json`, in the IR condition shape.
@@ -98,4 +100,4 @@ Invalid submissions return HTTP 200 with `validation.result = "INVALID"`, which 
 8. **Subscriptions.** Object-set subscriptions only. Link subscriptions (`linkTypeSubscriptions`) and reference-property updates are not served. `refreshObjectSet` and `qos` are never sent. Membership is recomputed for each commit.
 9. **Identity.** There is one bearer token per start, with no users, OAuth scopes, markings or property security. RIDs are gateway-local and are not Foundry RIDs. The WebSocket handshake echoes the selected `Bearer-<token>` subprotocol, as the client protocol requires, over loopback only.
 10. **History import.** Rows are matched heuristically by schema. Types with no matching history rows stay empty after an import.
-11. **Lockfile.** `pnpm-lock.yaml` does not yet include `@osdk/client`, `@osdk/maker` or `ws`. On 21mbp the dependency install is held by the bot-execution gate's internal-disk floor. Run `pnpm install` where the gate allows it and commit the lockfile.
+11. **Worker route overlap.** On `main`, #92 serves an OAuth-protected `/api/v2/ontologies` from `worker/src/foundry-v2.mts`, which shadows the public device-app read routes from #89. This branch carries only main's CI changes (#90, #91), not #92, so #89 still needs a rebase and a route decision before it merges. The loopback server does not depend on either Worker route.

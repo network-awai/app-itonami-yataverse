@@ -19,6 +19,7 @@ import { conformanceModels, loadOverlay } from '../../test/osdk/load.mts';
 
 const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const { values } = parseArgs({
+  args: process.argv.slice(2).filter((arg) => arg !== '--'), // pnpm 10 forwards a literal `--`
   options: {
     resident: { type: 'boolean', default: false },
     port: { type: 'string', default: process.env.YATAVERSE_OSDK_PORT ?? '8788' },

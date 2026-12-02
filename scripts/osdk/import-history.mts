@@ -17,6 +17,7 @@ import { SOURCES } from '../../src/osdk/sources.mts';
 import { OntologyStore } from '../../src/osdk/store.mts';
 
 const { values } = parseArgs({
+  args: process.argv.slice(2).filter((arg) => arg !== '--'), // pnpm 10 forwards a literal `--`
   options: {
     'data-dir': { type: 'string', default: process.env.YATAVERSE_OSDK_DATA_DIR ?? DEFAULT_DATA_DIR },
     port: { type: 'string', default: process.env.YATAVERSE_OSDK_PORT ?? '8788' },
