@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os",
     "path": "examples/android-os/ontology.mts",
-    "sha256": "aec09f19a8679004d192cd6d66309efe7cc05b36b1b6bb995b84d5499757cc5f",
+    "sha256": "1e149fcc73146c2f7bc59235ce91176219982717e1273aeee0ce83c696127dbe",
     "makerVersion": "0.94.0",
-    "irSha256": "d68ba8597703e59f802b3089b5b859a41430bcf3736affd192f8c660cf01f314",
+    "irSha256": "aba542f25b18e03ec5f6a2d397417915438cf86d7fc3d3af9f32cf1e8cb5b8db",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -641,6 +641,77 @@
         }
       }
     },
+    "AndroidRuntimeObservation": {
+      "apiName": "AndroidRuntimeObservation",
+      "displayName": "Android runtime observation",
+      "pluralDisplayName": "Android runtime observations",
+      "primaryKey": "observationId",
+      "titleProperty": "finding",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "bootMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "capability": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "finding": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "fingerprint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "verificationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
     "AndroidSource": {
       "apiName": "AndroidSource",
       "displayName": "Android source",
@@ -1197,6 +1268,39 @@
       "foreignKeyProperty": "repositoryId"
     },
     {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-runtime-observations",
+      "sourceType": "AndroidRuntimeObservation",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "target",
+      "displayName": "Target",
+      "linkTypeId": "target-runtime-observations",
+      "sourceType": "AndroidRuntimeObservation",
+      "targetType": "AndroidTarget",
+      "cardinality": "ONE",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    },
+    {
+      "apiName": "verification",
+      "displayName": "Verification",
+      "linkTypeId": "verification-runtime-observations",
+      "sourceType": "AndroidRuntimeObservation",
+      "targetType": "AndroidVerification",
+      "cardinality": "ONE",
+      "sourceKey": "verificationId",
+      "targetKey": "verificationId",
+      "foreignKeyProperty": "verificationId"
+    },
+    {
       "apiName": "concepts",
       "displayName": "Concepts",
       "linkTypeId": "source-concepts",
@@ -1274,6 +1378,17 @@
       "foreignKeyProperty": "sourceId"
     },
     {
+      "apiName": "runtimeObservations",
+      "displayName": "RuntimeObservations",
+      "linkTypeId": "source-runtime-observations",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidRuntimeObservation",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
       "apiName": "targets",
       "displayName": "Targets",
       "linkTypeId": "source-targets",
@@ -1301,6 +1416,17 @@
       "linkTypeId": "target-builds",
       "sourceType": "AndroidTarget",
       "targetType": "AndroidBuild",
+      "cardinality": "MANY",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    },
+    {
+      "apiName": "runtimeObservations",
+      "displayName": "RuntimeObservations",
+      "linkTypeId": "target-runtime-observations",
+      "sourceType": "AndroidTarget",
+      "targetType": "AndroidRuntimeObservation",
       "cardinality": "MANY",
       "sourceKey": "targetId",
       "targetKey": "targetId",
@@ -1338,6 +1464,17 @@
       "sourceKey": "requirementId",
       "targetKey": "requirementId",
       "foreignKeyProperty": "requirementId"
+    },
+    {
+      "apiName": "runtimeObservations",
+      "displayName": "RuntimeObservations",
+      "linkTypeId": "verification-runtime-observations",
+      "sourceType": "AndroidVerification",
+      "targetType": "AndroidRuntimeObservation",
+      "cardinality": "MANY",
+      "sourceKey": "verificationId",
+      "targetKey": "verificationId",
+      "foreignKeyProperty": "verificationId"
     },
     {
       "apiName": "source",

@@ -62,6 +62,16 @@ export const androidEvidence = defineObject({
   properties: { evidenceId: string, verificationId: string, artifactId: string, result: string, observedAt: { type: 'timestamp' }, receiptUri: string },
 });
 
+export const androidRuntimeObservation = defineObject({
+  apiName: 'AndroidRuntimeObservation', displayName: 'Android runtime observation', pluralDisplayName: 'Android runtime observations',
+  primaryKeyPropertyApiName: 'observationId', titlePropertyApiName: 'finding',
+  properties: {
+    observationId: string, targetId: string, verificationId: string, sourceId: string,
+    bootMode: string, fingerprint: string, observedAt: { type: 'timestamp' },
+    capability: string, outcome: string, finding: string,
+  },
+});
+
 export const androidOrganization = defineObject({
   apiName: 'AndroidOrganization', displayName: 'Android organization', pluralDisplayName: 'Android organizations',
   primaryKeyPropertyApiName: 'organizationId', titlePropertyApiName: 'label',
@@ -187,6 +197,25 @@ defineLink({
   one: { object: androidVerification, metadata: { apiName: 'evidence' } },
   toMany: { object: androidEvidence, metadata: { apiName: 'verification' } },
   manyForeignKeyProperty: 'verificationId',
+});
+
+defineLink({
+  apiName: 'target-runtime-observations',
+  one: { object: androidTarget, metadata: { apiName: 'runtimeObservations' } },
+  toMany: { object: androidRuntimeObservation, metadata: { apiName: 'target' } },
+  manyForeignKeyProperty: 'targetId',
+});
+defineLink({
+  apiName: 'verification-runtime-observations',
+  one: { object: androidVerification, metadata: { apiName: 'runtimeObservations' } },
+  toMany: { object: androidRuntimeObservation, metadata: { apiName: 'verification' } },
+  manyForeignKeyProperty: 'verificationId',
+});
+defineLink({
+  apiName: 'source-runtime-observations',
+  one: { object: androidSource, metadata: { apiName: 'runtimeObservations' } },
+  toMany: { object: androidRuntimeObservation, metadata: { apiName: 'source' } },
+  manyForeignKeyProperty: 'sourceId',
 });
 
 defineLink({
