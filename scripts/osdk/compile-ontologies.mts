@@ -50,6 +50,14 @@ try {
 // Repository-owned maker definitions.
 const LOCAL_SOURCES = [
   {
+    id: 'yataverse-architecture',
+    label: 'examples/yataverse-architecture',
+    path: path.join(root, 'examples/yataverse-architecture/ontology.mts'),
+    displayName: 'Yataverse architecture',
+    description: 'Storage design, verification paths, and evidence-bound efficiency metrics',
+    out: path.join(root, 'examples/yataverse-architecture/yataverse-architecture.model.json'),
+  },
+  {
     id: 'android-os-development',
     label: 'examples/android-os',
     path: path.join(root, 'examples/android-os/ontology.mts'),
