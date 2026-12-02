@@ -74,8 +74,11 @@ import { signV4, regionFromEndpoint } from './sigv4.mjs';
 import { isCacao, verifyCacao, issueNonce, blockResource, carResource, claimedCarDigest } from './cacao-auth.mjs';
 import { isNameHost, underNameSuffix, handleName } from './names.mjs';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mjs';
-import { handleOntology, isOntologyRoute, loadSnapshotFromStore } from './ontology.mjs';
+import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mjs';
 import { FOUNDRY_ONTOLOGIES, handleFoundryOntologies } from './foundry-v2.mts';
+
+// Authenticated Foundry reads resolve only the deployment's pinned public CIDs.
+const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({ ...WORKER_SNAPSHOT_LIMITS, maxBytes: 2 * 1024 * 1024 });
 
 export const DEFAULT_MAX_BLOCK_BYTES = 16 * 1024 * 1024;
 // Each imported block costs two store subrequests (PUT, readback GET) and each exported block
@@ -749,7 +752,7 @@ async function handleCore(request, env, deps = {}) {
         readDenied: (blockCid) => readDenied(blockCid, env),
         readDenyInvalid: Boolean(readDenyList(env).invalid),
         denyHeaders: DENY_HEADERS,
-      });
+      }, FOUNDRY_SNAPSHOT_LIMITS);
     }, async (carRequest, authorization) => {
       try {
         const store = b2(env, deps);

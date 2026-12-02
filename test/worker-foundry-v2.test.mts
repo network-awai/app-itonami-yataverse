@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
@@ -10,7 +10,6 @@ import { encodeCarV1 } from '../src/car.mjs';
 import { rawCid } from '../src/cid.mjs';
 import { blockSetDigest, envelopeFromDagCbor, envelopeToDagCbor, KIND, rootsCommitment, verifyReceipt } from '../src/receipt.mjs';
 import { buildOntologySnapshot } from '../src/ontology.mjs';
-import { createDefaultOntologySnapshot } from '../src/ontology-viz.mjs';
 import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mjs';
 import { createClient, createPlatformClient } from '@osdk/client';
 import { OntologiesV2 } from '@osdk/foundry.ontologies';
@@ -100,8 +99,9 @@ test('Palantir Platform SDK reads ontology discovery through the Worker', async 
 
 
 test('generated OSDK reads verified snapshots and imports a CAR with write authorization', async (t) => {
-  const parent = createDefaultOntologySnapshot();
-  const snapshot = buildOntologySnapshot({ id: 'published-child', basisCid: parent.basisCid });
+  const readExample = async name => buildOntologySnapshot(JSON.parse(
+    await readFile(new URL('../examples/twin-schema/' + name, import.meta.url), 'utf8')));
+  const [parent, snapshot] = await Promise.all(['spec.json', 'spec-v2.json'].map(readExample));
   const store = fakeStore();
   for (const [cid, bytes] of [...parent.blocks, ...snapshot.blocks]) store.objects.set('ipld/' + cid, bytes);
   const bindings = {
@@ -110,6 +110,9 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
     FOUNDRY_BROWSER_ORIGIN: browserOrigin,
   };
   const deps = { fetchImpl: store.fetchImpl, now: NOW };
+  const publicGraph = await handle(new Request('https://yataverse.com/ontology/graph?cid=' + snapshot.basisCid), bindings, deps);
+  assert.equal(publicGraph.status, 422);
+  assert.equal((await publicGraph.json()).error, 'limit-exceeded');
   const bearer = await token();
   const output = join(import.meta.dirname, '..', '.agent-output');
   await mkdir(output, { recursive: true });
