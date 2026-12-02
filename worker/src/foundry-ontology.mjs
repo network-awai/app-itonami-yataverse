@@ -66,6 +66,27 @@ function paginate(url, basis, fields, data, json, objects = false) {
   return json(200, result);
 }
 
+/**
+ * Route selection for `/api/v2/ontologies`, shared with the OAuth handler in foundry-v2.mts.
+ * A request reaches this public, read-only handler only when it carries no Authorization and no
+ * Origin header and either lists the catalog or names a public device-app ontology by API name or
+ * gateway RID. Every other request, including any token (valid or not) and any browser request,
+ * goes to the OAuth handler, so a bad token is never downgraded to an anonymous read.
+ */
+export function isPublicFoundryRequest(request, url) {
+  if (request.headers.has('authorization') || request.headers.has('origin')) return false;
+  if (url.pathname === FOUNDRY_ONTOLOGIES_PATH) return true;
+  if (!url.pathname.startsWith(FOUNDRY_ONTOLOGIES_PATH + '/')) return false;
+  let selector;
+  try {
+    selector = decodeURIComponent(url.pathname.slice(FOUNDRY_ONTOLOGIES_PATH.length + 1).split('/')[0]);
+  } catch {
+    return false;
+  }
+  return loadDeviceAppOntologies().some((entry) =>
+    entry.apiName === selector || ontologyMetadata(entry).rid === selector);
+}
+
 export function handleFoundryOntology(request, url, { assertAllowed, json }) {
   const error = (status, errorCode, errorName) => json(status, { errorCode, errorName });
   const missing = (name) => error(404, 'NOT_FOUND', name);
