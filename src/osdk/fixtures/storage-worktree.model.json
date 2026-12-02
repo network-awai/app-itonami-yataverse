@@ -7,9 +7,9 @@
   "source": {
     "label": "kanji/storage-worktree-ontology",
     "path": "kanji/storage-worktree-ontology/ontology.mts",
-    "sha256": "dfbc587501af97431828620efd7dbfd93e0b8a54ce3c65af821706783763b864",
+    "sha256": "5ee4961ab24a1a90406d2481216c5e5844968e36a13f6a073fa79eaa69cad01a",
     "makerVersion": "0.94.0",
-    "irSha256": "cbfe0bb37e9e6d349e70022bb83751a854b6358c18fb3677011359c0ce9eacef",
+    "irSha256": "24a342c0baf5101047f85ebc9da0c92d75ac90a076d5d610cccedfc120e6526d",
     "matchesFolderIr": true
   },
   "objectTypes": {
@@ -34,6 +34,12 @@
           },
           "displayName": "PolicyId"
         },
+        "actualReleaseBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
         "at": {
           "dataType": {
             "type": "timestamp"
@@ -46,11 +52,23 @@
           },
           "displayName": "PolicyId"
         },
+        "evidenceJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
         "evidenceSha256": {
           "dataType": {
             "type": "string"
           },
           "displayName": "PolicyId"
+        },
+        "expectedReleaseBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
         },
         "fromState": {
           "dataType": {
@@ -158,6 +176,12 @@
             "type": "string"
           },
           "displayName": "PolicyId"
+        },
+        "lastTransitionSeq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
         },
         "method": {
           "dataType": {
@@ -2307,6 +2331,639 @@
     }
   ],
   "actionTypes": {
+    "apply-capacity-job-transition": {
+      "apiName": "apply-capacity-job-transition",
+      "displayName": "Apply Capacity Job Transition",
+      "description": "Guarded state change: records the CapacityJobTransition and moves the CapacityRecoveryJob (state, updatedAt, lastTransitionSeq, blockers) only if the job exists, its stored state equals fromState, the edge is allowed, seq is newer and gated states carry a gate admission.",
+      "parameterOrdering": [
+        "job",
+        "transitionId",
+        "jobId",
+        "seq",
+        "fromState",
+        "toState",
+        "actor",
+        "actorMode",
+        "gateAdmissionId",
+        "gateReceiptId",
+        "evidenceSha256",
+        "blockers",
+        "at",
+        "evidenceJson",
+        "expectedReleaseBytes",
+        "actualReleaseBytes"
+      ],
+      "parameters": {
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "actorMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "actualReleaseBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "at": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "blockers": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "evidenceJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "evidenceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "expectedReleaseBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "fromState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "gateAdmissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "gateReceiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "job": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "CapacityRecoveryJob",
+            "objectTypeApiName": "CapacityRecoveryJob"
+          },
+          "required": true,
+          "displayName": "Job",
+          "description": "The job being transitioned (its stored state is checked)."
+        },
+        "jobId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        },
+        "toState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "transitionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CapacityJobTransition",
+          "propertyValues": {
+            "transitionId": {
+              "type": "parameterId",
+              "parameterId": "transitionId"
+            },
+            "jobId": {
+              "type": "parameterId",
+              "parameterId": "jobId"
+            },
+            "seq": {
+              "type": "parameterId",
+              "parameterId": "seq"
+            },
+            "fromState": {
+              "type": "parameterId",
+              "parameterId": "fromState"
+            },
+            "toState": {
+              "type": "parameterId",
+              "parameterId": "toState"
+            },
+            "actor": {
+              "type": "parameterId",
+              "parameterId": "actor"
+            },
+            "actorMode": {
+              "type": "parameterId",
+              "parameterId": "actorMode"
+            },
+            "gateAdmissionId": {
+              "type": "parameterId",
+              "parameterId": "gateAdmissionId"
+            },
+            "gateReceiptId": {
+              "type": "parameterId",
+              "parameterId": "gateReceiptId"
+            },
+            "evidenceSha256": {
+              "type": "parameterId",
+              "parameterId": "evidenceSha256"
+            },
+            "blockers": {
+              "type": "parameterId",
+              "parameterId": "blockers"
+            },
+            "at": {
+              "type": "parameterId",
+              "parameterId": "at"
+            },
+            "evidenceJson": {
+              "type": "parameterId",
+              "parameterId": "evidenceJson"
+            },
+            "expectedReleaseBytes": {
+              "type": "parameterId",
+              "parameterId": "expectedReleaseBytes"
+            },
+            "actualReleaseBytes": {
+              "type": "parameterId",
+              "parameterId": "actualReleaseBytes"
+            }
+          }
+        },
+        {
+          "type": "modifyObject",
+          "objectType": "CapacityRecoveryJob",
+          "objectParameter": "job",
+          "propertyValues": {
+            "state": {
+              "type": "parameterId",
+              "parameterId": "toState"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "at"
+            },
+            "lastTransitionSeq": {
+              "type": "parameterId",
+              "parameterId": "seq"
+            },
+            "blockers": {
+              "type": "parameterId",
+              "parameterId": "blockers"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "EQUALS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "jobId"
+              },
+              "right": {
+                "type": "objectParameterPropertyValue",
+                "objectParameterPropertyValue": {
+                  "parameterId": "job",
+                  "propertyTypeId": "jobId"
+                }
+              }
+            }
+          },
+          "failureMessage": "job-unknown-or-mismatch: jobId must name the job object",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "EQUALS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "fromState"
+              },
+              "right": {
+                "type": "objectParameterPropertyValue",
+                "objectParameterPropertyValue": {
+                  "parameterId": "job",
+                  "propertyTypeId": "state"
+                }
+              }
+            }
+          },
+          "failureMessage": "stale-from-state: fromState must equal the job's current state",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "or",
+            "or": {
+              "conditions": [
+                {
+                  "type": "and",
+                  "and": {
+                    "conditions": [
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "EQUALS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "fromState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "string",
+                              "string": "planned"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "INTERSECTS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "toState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "stringList",
+                              "stringList": {
+                                "strings": [
+                                  "admitted",
+                                  "blocked"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "and",
+                  "and": {
+                    "conditions": [
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "EQUALS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "fromState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "string",
+                              "string": "admitted"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "INTERSECTS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "toState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "stringList",
+                              "stringList": {
+                                "strings": [
+                                  "running",
+                                  "blocked"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "and",
+                  "and": {
+                    "conditions": [
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "EQUALS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "fromState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "string",
+                              "string": "running"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "INTERSECTS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "toState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "stringList",
+                              "stringList": {
+                                "strings": [
+                                  "collected",
+                                  "blocked"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "and",
+                  "and": {
+                    "conditions": [
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "EQUALS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "fromState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "string",
+                              "string": "collected"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "INTERSECTS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "toState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "stringList",
+                              "stringList": {
+                                "strings": [
+                                  "archived",
+                                  "blocked"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "and",
+                  "and": {
+                    "conditions": [
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "EQUALS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "fromState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "string",
+                              "string": "archived"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "INTERSECTS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "toState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "stringList",
+                              "stringList": {
+                                "strings": [
+                                  "removed"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "and",
+                  "and": {
+                    "conditions": [
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "EQUALS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "fromState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "string",
+                              "string": "blocked"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "INTERSECTS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "toState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "stringList",
+                              "stringList": {
+                                "strings": [
+                                  "planned"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "failureMessage": "illegal-transition: (fromState, toState) is not an allowed edge; removed is terminal",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "GREATER_THAN",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "seq"
+              },
+              "right": {
+                "type": "objectParameterPropertyValue",
+                "objectParameterPropertyValue": {
+                  "parameterId": "job",
+                  "propertyTypeId": "lastTransitionSeq"
+                }
+              }
+            }
+          },
+          "failureMessage": "stale-seq: seq must be newer than the job's lastTransitionSeq",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "or",
+            "or": {
+              "conditions": [
+                {
+                  "type": "not",
+                  "not": {
+                    "type": "comparison",
+                    "comparison": {
+                      "operator": "INTERSECTS",
+                      "left": {
+                        "type": "parameterId",
+                        "parameterId": "toState"
+                      },
+                      "right": {
+                        "type": "staticValue",
+                        "staticValue": {
+                          "type": "stringList",
+                          "stringList": {
+                            "strings": [
+                              "admitted"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "comparison",
+                  "comparison": {
+                    "operator": "MATCHES",
+                    "left": {
+                      "type": "parameterId",
+                      "parameterId": "gateAdmissionId"
+                    },
+                    "right": {
+                      "type": "staticValue",
+                      "staticValue": {
+                        "type": "string",
+                        "string": ".+"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "failureMessage": "gate-admission-missing: gated states need a gateAdmissionId",
+          "origin": "ontology"
+        }
+      ]
+    },
     "apply-storage-retention-rule": {
       "apiName": "apply-storage-retention-rule",
       "displayName": "Apply Storage Retention Rule",
@@ -2939,7 +3596,8 @@
         "actualReleaseBytes",
         "blockers",
         "requiresOwnerL4",
-        "updatedAt"
+        "updatedAt",
+        "lastTransitionSeq"
       ],
       "parameters": {
         "actualReleaseBytes": {
@@ -3004,6 +3662,13 @@
           },
           "required": false,
           "displayName": "PolicyId"
+        },
+        "lastTransitionSeq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
         },
         "method": {
           "dataType": {
@@ -3123,6 +3788,10 @@
             "updatedAt": {
               "type": "parameterId",
               "parameterId": "updatedAt"
+            },
+            "lastTransitionSeq": {
+              "type": "parameterId",
+              "parameterId": "lastTransitionSeq"
             }
           }
         }
@@ -5845,7 +6514,10 @@
         "gateReceiptId",
         "evidenceSha256",
         "blockers",
-        "at"
+        "at",
+        "evidenceJson",
+        "expectedReleaseBytes",
+        "actualReleaseBytes"
       ],
       "parameters": {
         "actor": {
@@ -5862,6 +6534,13 @@
           "required": false,
           "displayName": "PolicyId"
         },
+        "actualReleaseBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
         "at": {
           "dataType": {
             "type": "timestamp"
@@ -5876,12 +6555,26 @@
           "required": false,
           "displayName": "PolicyId"
         },
+        "evidenceJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
         "evidenceSha256": {
           "dataType": {
             "type": "string"
           },
           "required": false,
           "displayName": "PolicyId"
+        },
+        "expectedReleaseBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
         },
         "fromState": {
           "dataType": {
@@ -5985,6 +6678,83 @@
             "at": {
               "type": "parameterId",
               "parameterId": "at"
+            },
+            "evidenceJson": {
+              "type": "parameterId",
+              "parameterId": "evidenceJson"
+            },
+            "expectedReleaseBytes": {
+              "type": "parameterId",
+              "parameterId": "expectedReleaseBytes"
+            },
+            "actualReleaseBytes": {
+              "type": "parameterId",
+              "parameterId": "actualReleaseBytes"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-capacity-job-release": {
+      "apiName": "update-capacity-job-release",
+      "displayName": "Update Capacity Job Release",
+      "description": "Record the expected and actual release bytes and updatedAt of a CapacityRecoveryJob after removal evidence is collected.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "expectedReleaseBytes",
+        "actualReleaseBytes",
+        "updatedAt"
+      ],
+      "parameters": {
+        "actualReleaseBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "expectedReleaseBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "CapacityRecoveryJob",
+            "objectTypeApiName": "CapacityRecoveryJob"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "CapacityRecoveryJob",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "expectedReleaseBytes": {
+              "type": "parameterId",
+              "parameterId": "expectedReleaseBytes"
+            },
+            "actualReleaseBytes": {
+              "type": "parameterId",
+              "parameterId": "actualReleaseBytes"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
             }
           }
         }

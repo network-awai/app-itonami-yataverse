@@ -7,9 +7,9 @@
   "source": {
     "label": "shared/bot-execution-ontology",
     "path": "shared/bot-execution-ontology/ontology.mts",
-    "sha256": "22fb3be4e6db62c9a3755fe029214fb48d4c9616fdf69260e18fea2a011609c3",
+    "sha256": "7ceed65acd57bb4923687314580fee77c6e61ed2282defeb73d7bca528b63403",
     "makerVersion": "0.94.0",
-    "irSha256": "edf7d2c82e96e479b8a3870c528cdf8b4e3134b3e886fa85a494197ad66bad5b",
+    "irSha256": "f91b5ec46ce0a8a40d6079b9a656411169392de051d3c8342ce5b7b2770f5942",
     "matchesFolderIr": true
   },
   "objectTypes": {
@@ -2617,6 +2617,12 @@
           },
           "displayName": "MeasuredAt"
         },
+        "releasedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
         "requestId": {
           "dataType": {
             "type": "string"
@@ -3177,7 +3183,8 @@
         "state",
         "acquiredAt",
         "expiresAt",
-        "releasedAt"
+        "releasedAt",
+        "releasedBy"
       ],
       "parameters": {
         "acquiredAt": {
@@ -3242,6 +3249,13 @@
           },
           "required": false,
           "displayName": "MeasuredAt"
+        },
+        "releasedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
         },
         "requestId": {
           "dataType": {
@@ -3339,6 +3353,10 @@
             "releasedAt": {
               "type": "parameterId",
               "parameterId": "releasedAt"
+            },
+            "releasedBy": {
+              "type": "parameterId",
+              "parameterId": "releasedBy"
             }
           }
         }
@@ -4641,6 +4659,252 @@
             "summary": {
               "type": "parameterId",
               "parameterId": "summary"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-execution-request": {
+      "apiName": "record-execution-request",
+      "displayName": "Record Execution Request",
+      "description": "Record the bot/worker execution request (actor, operation, target, estimates, verification and rollback plans) that an admission evaluates.",
+      "parameterOrdering": [
+        "requestId",
+        "actorType",
+        "actorName",
+        "hostId",
+        "operation",
+        "targetPath",
+        "targetRepo",
+        "targetScope",
+        "estimatedWriteGib",
+        "estimatedRamGib",
+        "processCategory",
+        "targetPid",
+        "requiresExternalSsd",
+        "itemRef",
+        "dispatchId",
+        "requestedAt",
+        "authorityBasis",
+        "verificationPlan",
+        "onFailurePlan"
+      ],
+      "parameters": {
+        "actorName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "actorType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "authorityBasis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "dispatchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "estimatedRamGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "estimatedWriteGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "itemRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "onFailurePlan": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "operation": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "processCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "requestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "requestedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "requiresExternalSsd": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "targetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "targetPid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "targetRepo": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "targetScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "verificationPlan": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ExecutionRequest",
+          "propertyValues": {
+            "requestId": {
+              "type": "parameterId",
+              "parameterId": "requestId"
+            },
+            "actorType": {
+              "type": "parameterId",
+              "parameterId": "actorType"
+            },
+            "actorName": {
+              "type": "parameterId",
+              "parameterId": "actorName"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "operation": {
+              "type": "parameterId",
+              "parameterId": "operation"
+            },
+            "targetPath": {
+              "type": "parameterId",
+              "parameterId": "targetPath"
+            },
+            "targetRepo": {
+              "type": "parameterId",
+              "parameterId": "targetRepo"
+            },
+            "targetScope": {
+              "type": "parameterId",
+              "parameterId": "targetScope"
+            },
+            "estimatedWriteGib": {
+              "type": "parameterId",
+              "parameterId": "estimatedWriteGib"
+            },
+            "estimatedRamGib": {
+              "type": "parameterId",
+              "parameterId": "estimatedRamGib"
+            },
+            "processCategory": {
+              "type": "parameterId",
+              "parameterId": "processCategory"
+            },
+            "targetPid": {
+              "type": "parameterId",
+              "parameterId": "targetPid"
+            },
+            "requiresExternalSsd": {
+              "type": "parameterId",
+              "parameterId": "requiresExternalSsd"
+            },
+            "itemRef": {
+              "type": "parameterId",
+              "parameterId": "itemRef"
+            },
+            "dispatchId": {
+              "type": "parameterId",
+              "parameterId": "dispatchId"
+            },
+            "requestedAt": {
+              "type": "parameterId",
+              "parameterId": "requestedAt"
+            },
+            "authorityBasis": {
+              "type": "parameterId",
+              "parameterId": "authorityBasis"
+            },
+            "verificationPlan": {
+              "type": "parameterId",
+              "parameterId": "verificationPlan"
+            },
+            "onFailurePlan": {
+              "type": "parameterId",
+              "parameterId": "onFailurePlan"
             }
           }
         }
@@ -6471,7 +6735,8 @@
         "state",
         "acquiredAt",
         "expiresAt",
-        "releasedAt"
+        "releasedAt",
+        "releasedBy"
       ],
       "parameters": {
         "acquiredAt": {
@@ -6538,6 +6803,13 @@
           },
           "required": false,
           "displayName": "MeasuredAt"
+        },
+        "releasedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
         },
         "requestId": {
           "dataType": {
@@ -6632,6 +6904,10 @@
             "releasedAt": {
               "type": "parameterId",
               "parameterId": "releasedAt"
+            },
+            "releasedBy": {
+              "type": "parameterId",
+              "parameterId": "releasedBy"
             }
           }
         }
