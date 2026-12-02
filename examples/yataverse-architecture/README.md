@@ -4,7 +4,7 @@ Yataverse の構成要素、保存と読み出しの手順、効率に関する�
 
 ## ビルド
 
-リポジトリルートで実行します。Node.js はリポジトリの `package.json` に指定されたバージョンを使用します。
+リポジトリルートで実行します。Node.js 22.18 以降と pnpm を使用します。
 
 ```sh
 pnpm install --frozen-lockfile
