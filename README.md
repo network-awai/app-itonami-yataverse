@@ -617,9 +617,8 @@ for WNFS, Kotobase and the host capability boundary.
 ## Test
 
 ```sh
-npm test        # CLI: CID vectors, redirect policy, Authn exchange/caching, sign-in CACAO verified by a fake Authn, admin flow, config permissions, MCP
-                # Worker: write/read/verify against a fake B2, fallback verification, SigV4 vector from the AWS docs
-                # Range / If-Range on /ipfs/<cid> (test/worker-range.test.mjs); scripts/migrate-fallback.mjs (test/migrate-fallback.test.mjs)
+pnpm install --frozen-lockfile
+pnpm test
 ```
 
 Apache-2.0.
