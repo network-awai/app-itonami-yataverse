@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { createPlatformClient } from '@osdk/client';
+import { OntologiesV2 } from '@osdk/foundry.ontologies';
 import { handle } from '../worker/src/index.mjs';
 
 const base = 'https://yataverse.com/api/v2/ontologies';
@@ -63,4 +65,22 @@ test('Foundry v2 challenges unauthenticated clients and rejects invalid OAuth ac
   }
   assert.equal((await get('', await token({ scope: 'other' }))).status, 403);
   assert.equal((await get('', await token(), {})).status, 503);
+});
+
+
+test('Palantir Platform SDK reads ontology discovery through the Worker', async () => {
+  const bearer = await token();
+  const requests = [];
+  const client = createPlatformClient('https://yataverse.com', async () => bearer, undefined,
+    async (input, init) => {
+      const request = new Request(input, init);
+      requests.push(new URL(request.url).pathname);
+      return handle(request, env);
+    });
+  const listed = await OntologiesV2.list(client);
+  assert.equal(listed.data?.length, 1);
+  const ontology = await OntologiesV2.get(client, rid);
+  assert.equal(ontology.rid, rid);
+  assert.deepEqual(ontology, listed.data?.[0]);
+  assert.deepEqual(requests, ['/api/v2/ontologies', '/api/v2/ontologies/' + rid]);
 });

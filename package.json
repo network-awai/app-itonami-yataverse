@@ -27,5 +27,9 @@
     "@noble/curves": "1.9.7",
     "jose": "6.2.19"
   },
-  "packageManager": "pnpm@10.17.1"
+  "packageManager": "pnpm@10.17.1",
+  "devDependencies": {
+    "@osdk/client": "2.95.0",
+    "@osdk/foundry.ontologies": "2.90.0"
+  }
 }
