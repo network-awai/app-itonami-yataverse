@@ -53,6 +53,13 @@ test('Android catalog compiles into a verified SQL snapshot with traceable relat
   assert.equal(starRows.find(row => row.repository === 'LineageOS/android_device_virt_virtio_arm64').star_count, 0);
   assert.equal(executeSql(snapshot, milestones, opts).rows[0].occurred, '1978-06-08');
   assert.deepEqual(executeSql(snapshot, 'SELECT evidence_id FROM android_evidence', opts).rows, []);
+  const liveConstraints = executeSql(snapshot,
+    "SELECT capability, outcome FROM android_runtime_observation WHERE boot_mode = 'optical-ram-live' ORDER BY capability", opts).rows;
+  assert.deepEqual(liveConstraints.map(row => [row.capability, row.outcome]), [
+    ['ab-ota', 'unavailable'], ['boot-trust', 'limited'], ['feed-https', 'available'],
+    ['nvme-access', 'unavailable'], ['volatile-data', 'limited'], ['wired-adb', 'unavailable'],
+    ['wireless-adb', 'available'],
+  ]);
   assert.throws(() => executeSql(snapshot, coverage, { basisCid: 'wrong-basis' }), /basis-cid-mismatch/);
   assert.throws(() => verifiedCatalog({
     ...catalog, AndroidRelationship: [{ ...catalog.AndroidRelationship[0], objectId: 'missing' }],
@@ -67,7 +74,8 @@ test('generated Android OSDK reads the same catalog over Yataverse Foundry v2', 
   assert.deepEqual(JSON.parse(await readFile(output.rowsPath, 'utf8')), catalog);
   const bundle = join(output.output, 'sdk.mjs');
   await build({ entryPoints: [join(output.sdkDirectory, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-  const { AndroidDomain, AndroidConcept, AndroidEvidence, AndroidVerification, AndroidRepository } = await import(pathToFileURL(bundle).href);
+  const { AndroidDomain, AndroidConcept, AndroidEvidence, AndroidVerification, AndroidRepository, AndroidRuntimeObservation } =
+    await import(pathToFileURL(bundle).href);
   const server = await startAndroidCatalog(join(output.output, 'readback-store'));
   t.after(() => server.close());
   const client = createClient(server.url, model.rid, async () => server.token);
@@ -84,6 +92,13 @@ test('generated Android OSDK reads the same catalog over Yataverse Foundry v2', 
   const requirement = await verification.$link.requirement.fetchOne();
   assert.equal(requirement.requirementId, 'boot-physical');
   assert.deepEqual((await client(AndroidEvidence).fetchPage({ $pageSize: 10 })).data, []);
+  const nvme = await client(AndroidRuntimeObservation).fetchOne('7735-261203:nvme-access');
+  assert.equal(nvme.outcome, 'unavailable');
+  assert.equal((await nvme.$link.target.fetchOne()).targetId, 'awai-desktop-7735hs');
+  assert.equal((await nvme.$link.source.fetchOne()).sourceId, 'awai-live-io');
+  assert.equal((await nvme.$link.verification.fetchOne()).verificationId, 'live-7735-io');
+  const nvmeAcceptance = await client(AndroidVerification).fetchOne('ab-7735-boot');
+  assert.deepEqual((await nvmeAcceptance.$link.runtimeObservations.fetchPage()).data, []);
   const repo = await client(AndroidRepository).fetchOne('lineage-virtio-arm64');
   const observations = await repo.$link.starObservations.fetchPage({ $pageSize: 100 });
   assert.equal(observations.data[0].starCount, 0);

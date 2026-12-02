@@ -67,6 +67,9 @@ const sources = [
   ['awai-build', 'Awai OS LineageOS build base', `${awaiDecision}/docs/adr/20261129-lineageos-build-base.md`, 'c7a6360fd1f6f5f7bb1b3bd2861baa4841f49c80'],
   ['awai-ota', 'Awai PC OTA feed', `${awaiDecision}/deploy/ota-feed/README.md`, 'c7a6360fd1f6f5f7bb1b3bd2861baa4841f49c80'],
   ['awai-aosp', 'Awai Desktop Android architecture', `${awaiDecision}/android/desktop/aosp-architecture.md`, 'c7a6360fd1f6f5f7bb1b3bd2861baa4841f49c80'],
+  ['awai-live-io', '7735HS optical RAM Live runtime readback', 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-2e96ac84-855a-41cc-940a-59260f2adb75', '2026-12-03 JST device session'],
+  ['awai-live-https', '7735HS Android HTTPS feed readback and RAM test-data decision', 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-bc0ec173-a542-4f49-868e-740cc9770939', '2026-12-03 JST device session'],
+  ['awai-ab-migration', '7735HS Mainline Generic A/B migration', 'https://github.com/network-awai/awai-os/blob/127a56fd088548fc6ac29e9365bf411ebbdc0664/android/desktop/mainline-generic/ab-migration.md', '127a56fd088548fc6ac29e9365bf411ebbdc0664'],
 ].map(([sourceId, label, path, revision = 'rolling documentation']) => ({
   sourceId, label, url: path.startsWith('https://') ? path : aosp + path, revision, reviewedOn,
   publisher: sourceId.startsWith('awai-') ? 'Awai Network' : sourceId === 'perfetto' ? 'Perfetto' : 'Android Open Source Project',
@@ -173,6 +176,8 @@ const concepts = [
   ['awai-lineage-desktop', 'Awai Desktop LineageOS target', 'configuration', 'awai', 'awai-build', 'Tracks the pinned LineageOS-based desktop product build and signing criteria.'],
   ['awai-aosp-desktop', 'Awai Desktop Android integration', 'process', 'awai', 'awai-aosp', 'Describes the integration of Android platform, device-specific adaptation and Awai user experience.'],
   ['awai-ota', 'Awai signed update feed', 'process', 'awai', 'awai-ota', 'Tracks signed updates, interruption recovery and downgrade or wrong-key rejection.'],
+  ['awai-ram-live', '7735HS optical RAM Live', 'boot-mode', 'awai', 'awai-live-io', 'Comet virtual optical media starts a temporary Mainline Generic Android environment with volatile data and metadata.'],
+  ['awai-nvme-ab', '7735HS NVMe A/B', 'boot-mode', 'awai', 'awai-ab-migration', 'Persistent Mainline Generic boot with two slots, a verified UEFI-to-Android handoff and boot control for OTA.'],
 ].map(([conceptId, label, kind, domainId, sourceId, summary]) => ({ conceptId, label, kind, domainId, sourceId, summary }));
 
 const relationships = [
@@ -212,6 +217,7 @@ const relationships = [
   ['awai-android', 'has_build_path', 'awai-lineage-desktop', 'awai-build'],
   ['awai-android', 'has_integration_path', 'awai-aosp-desktop', 'awai-aosp'],
   ['awai-ota', 'uses', 'release-signing', 'awai-ota'],
+  ['awai-nvme-ab', 'requires', 'verified-boot', 'awai-ab-migration'],
 ].map(([subjectId, predicate, objectId, sourceId]) => ({
   relationshipId: `${subjectId}:${predicate}:${objectId}`, subjectId, predicate, objectId, sourceId,
 }));
@@ -233,6 +239,8 @@ const requirements = [
   ['ota-signed', 'Qualify signed desktop OTA', 'awai-ota', 'awai-ota', 'Awai Desktop OTA candidate', 'Bind the payload and feed metadata to build identity and expected signing material.', 'engineering-check'],
   ['ota-base', 'Qualify the exact incremental base', 'incremental-ota', 'ota-tools', 'Incremental OTA', 'Use the exact source and target builds that produced the delta.', 'engineering-check'],
   ['boot-physical', 'Verify persistent desktop boot', 'awai-android', 'awai-platform', 'Awai OS physical desktop candidate', 'Record persistent boot and cold restart with display, input and network on the model being qualified.', 'engineering-check'],
+  ['live-capabilities', 'Record capabilities of the running RAM Live session', 'awai-ram-live', 'awai-live-io', 'Physical 7735HS optical RAM Live session', 'Record storage mounts, disk enumeration, A/B state, ADB transports and HTTPS reachability against its runtime fingerprint.', 'engineering-check'],
+  ['ab-acceptance', 'Qualify persistent A/B boot on the 7735HS', 'awai-nvme-ab', 'awai-ab-migration', 'Physical 7735HS NVMe installation', 'Record cold boot from NVMe, verified boot, selected slot and boot success, signed OTA slot switch, data retention across OTA and rollback. RAM Live test data may be discarded.', 'engineering-check'],
   ['setup-physical', 'Verify Welcome through Home', 'awai-android', 'awai-platform', 'Awai OS physical desktop or phone candidate', 'Record first-run setup, retry or resume behavior, and arrival at the intended Home.', 'engineering-check'],
   ['release-artifact', 'Trace installation and OTA artifacts to the signed build', 'release-signing', 'signing', 'Release candidate', 'Record the signed target files, public signing identity and output digests.', 'engineering-check'],
 ].map(([requirementId, label, conceptId, sourceId, scope, criterion, authority]) => ({
@@ -256,6 +264,8 @@ const verifications = [
   ['ota-physical', 'Exercise OTA on the physical target', 'ota-signed', 'awai-ota', 'physical', 'Record payload identity, pre-update build, post-reboot build and slot state.'],
   ['ota-base-check', 'Verify incremental source build', 'ota-base', 'ota-tools', 'physical', 'Compare the installed build and required OTA source before recording update outcome.'],
   ['boot-7735hs', 'Verify 7735HS cold boot and I/O', 'boot-physical', 'awai-platform', 'physical', 'Capture installed image digest, cold-start result, display, input and network observations.'],
+  ['live-7735-io', 'Read back RAM Live capabilities on the physical 7735HS', 'live-capabilities', 'awai-live-io', 'physical', 'Read Android properties, mounts, PCI and block devices, ADB transports and the pilot feed over HTTPS.'],
+  ['ab-7735-boot', 'Read back 7735HS NVMe A/B boot and OTA', 'ab-acceptance', 'awai-ab-migration', 'physical', 'Boot with virtual optical media disconnected and record boot device, slot, verification state, first setup and the post-OTA and rollback results.'],
   ['setup-welcome-home', 'Observe the first-run flow', 'setup-physical', 'awai-platform', 'physical', 'Record setup screens, recovery paths and the Home transition on the selected target.'],
   ['signing-readback', 'Verify signing identity and digests', 'release-artifact', 'signing', 'build-host', 'Read back the public signing identity and hash the outputs produced from signed target files.'],
 ].map(([verificationId, label, requirementId, sourceId, environment, procedure]) => ({
@@ -266,6 +276,40 @@ const targets = [
   ['cuttlefish-x86-64', 'AOSP Cuttlefish x86_64', 'virtual', 'x86_64', 'cuttlefish'],
   ['awai-desktop-7735hs', 'Awai Desktop Ryzen 7 7735HS', 'physical', 'x86_64', 'awai-build'],
 ].map(([targetId, label, environment, architecture, sourceId]) => ({ targetId, label, environment, architecture, sourceId }));
+
+const liveSession = {
+  targetId: 'awai-desktop-7735hs',
+  bootMode: 'optical-ram-live',
+  fingerprint: 'Generic/lineage_Generic_x86_64/Generic_x86_64:17/CP2A.260605.016/eng.root:userdebug/test-keys',
+};
+const runtimeObservations = [
+  ['volatile-data', 'limited', 'Android mounted /data and /metadata on tmpfs. Data written there is confined to the current boot.'],
+  ['nvme-access', 'unavailable', 'PCI enumerated the NVMe controller. The NVMe driver was unbound and Android exposed no NVMe block device.'],
+  ['ab-ota', 'unavailable', 'Android advertised ro.build.ab_update=false and reported no active A/B slot.'],
+  ['boot-trust', 'limited', 'The running optical image reported orange Verified Boot and a userdebug test-keys fingerprint.'],
+  ['wireless-adb', 'available', 'Authenticated Android Wireless debugging connected over Wi-Fi after the owner enabled pairing.'],
+  ['wired-adb', 'unavailable', 'Ethernet showed carrier and IPv6 link-local only, without IPv4. The TCP ADB port was disabled.'],
+].map(([capability, outcome, finding]) => ({
+  ...liveSession,
+  observationId: `7735-261203:${capability}`,
+  verificationId: 'live-7735-io',
+  sourceId: 'awai-live-io',
+  observedAt: '2026-12-02T22:41:10Z',
+  capability,
+  outcome,
+  finding,
+}));
+
+runtimeObservations.push({
+  ...liveSession,
+  observationId: '7735-261203:feed-https',
+  verificationId: 'live-7735-io',
+  sourceId: 'awai-live-https',
+  observedAt: '2026-12-02T22:44:29Z',
+  capability: 'feed-https',
+  outcome: 'available',
+  finding: 'Android returned HTTP 200 over TLS. The pilot feed offered zero update builds for this target.',
+});
 
 export const catalog = {
   AndroidSource: [...sources, ...upstreamSources],
@@ -278,5 +322,6 @@ export const catalog = {
   AndroidBuild: [],
   AndroidArtifact: [],
   AndroidEvidence: [],
+  AndroidRuntimeObservation: runtimeObservations,
   ...upstreamCatalog,
 };
