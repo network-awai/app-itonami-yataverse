@@ -257,7 +257,7 @@ function exploreExhaustive({ cap = Number(process.env.EX_CAP ?? 0) || 120_000, r
   const restore = installClaimRule(rule);
   try {
     const init = new World();
-    const seen = new Map([[init.serialize(), null]]);
+    const seen = new Set([init.serialize()]);
     let queue = [init], explored = 0, filled = 0, violations = [], violationCount = 0;
     const deadline = Date.now() + (Number(process.env.EX_DEADLINE_MS ?? 0) || 150_000);
     while (queue.length && explored < cap) {
@@ -265,6 +265,9 @@ function exploreExhaustive({ cap = Number(process.env.EX_CAP ?? 0) || 120_000, r
       for (const w of queue) {
         for (const [label, c] of exhaustiveActions(w)) {
           explored++;
+          // Finish checking this frontier even after crossing the budget.
+          // The next frontier will never run once we reach the budget.
+          if (explored >= cap && nextQ.length) nextQ.length = 0;
           // A synchronous runaway is not interruptible by the runner's
           // timeout; this deadline turns it into a recorded test failure.
           if ((explored & 1023) === 0 && Date.now() > deadline) {
@@ -272,7 +275,7 @@ function exploreExhaustive({ cap = Number(process.env.EX_CAP ?? 0) || 120_000, r
           }
           const key = c.serialize();
           if (seen.has(key)) continue;
-          seen.set(key, label);
+          seen.add(key);
           const bad = c.checkInvariants();
           bad.push(...c.checkQuiet().problems.map((x) => `quiet:${x}`));
           if (bad.length) {
@@ -285,7 +288,7 @@ function exploreExhaustive({ cap = Number(process.env.EX_CAP ?? 0) || 120_000, r
             continue;
           }
           if (c.anyIndex()) filled++;
-          nextQ.push(c);
+          if (explored < cap) nextQ.push(c);
         }
       }
       queue = nextQ;
