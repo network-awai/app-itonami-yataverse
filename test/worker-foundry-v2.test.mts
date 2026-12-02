@@ -17,6 +17,7 @@ import { OntologiesV2 } from '@osdk/foundry.ontologies';
 import { handle } from '../worker/src/index.mjs';
 
 const base = 'https://yataverse.com/api/v2/ontologies';
+const browserOrigin = 'https://example.com';
 const rid = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
 const { privateKey, publicKey } = await generateKeyPair('ES256');
 const env = {
@@ -106,6 +107,7 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
   const bindings = {
     ...ENV, ...env, MAX_BLOCK_BYTES: '16777216',
     FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_PARENT_SNAPSHOT_CID: parent.basisCid,
+    FOUNDRY_BROWSER_ORIGIN: browserOrigin,
   };
   const deps = { fetchImpl: store.fetchImpl, now: NOW };
   const bearer = await token();
@@ -124,7 +126,21 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
   });
   const { OntologySnapshot, countSnapshotQuads, importCar } = await import(pathToFileURL(bundle).href);
   const client = createClient('https://yataverse.com', rid, async () => bearer, undefined,
-    (input, init) => handle(new Request(input, init), bindings, deps));
+    async (input, init) => {
+      const request = new Request(input, init);
+      const preflight = await handle(new Request(request.url, { method: 'OPTIONS', headers: {
+        origin: browserOrigin,
+        'access-control-request-method': request.method,
+        'access-control-request-headers': [...request.headers.keys()].join(','),
+      } }), bindings, deps);
+      assert.equal(preflight.status, 204, [...request.headers.keys()].join(','));
+      assert.equal(preflight.headers.get('access-control-allow-origin'), browserOrigin);
+      request.headers.set('origin', browserOrigin);
+      const response = await handle(request, bindings, deps);
+      assert.equal(response.headers.get('access-control-allow-origin'), browserOrigin);
+      assert.equal(response.headers.get('access-control-allow-credentials'), null);
+      return response;
+    });
   const page = await client(OntologySnapshot).fetchPage({ $pageSize: 1 });
   assert.equal(page.data.length, 1);
   assert.equal(page.data[0].basisCid, snapshot.basisCid);
@@ -172,6 +188,9 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
   });
   assert.equal((await handle(actionRequest(bearer), writable, deps)).status, 403);
   assert.equal((await handle(actionRequest(writeToken), bindings, deps)).status, 403);
+  const browserWrite = actionRequest(writeToken);
+  browserWrite.headers.set('origin', browserOrigin);
+  assert.equal((await handle(browserWrite, writable, deps)).status, 403);
 
   let receiptCid;
   const writer = createClient('https://yataverse.com', rid, async () => writeToken, undefined,
@@ -191,4 +210,18 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
   const firstReceiptCid = receiptCid;
   await writer(importCar).applyAction({ carBase64 });
   assert.equal(receiptCid, firstReceiptCid);
+});
+
+
+test('Foundry browser preflight fails closed for unknown origins, headers and Actions', async () => {
+  const bindings = { ...env, FOUNDRY_BROWSER_ORIGIN: browserOrigin };
+  const check = (origin, names, path = '') => handle(new Request(base + path, { method: 'OPTIONS', headers: {
+    origin, 'access-control-request-method': 'POST', 'access-control-request-headers': names,
+  } }), bindings);
+  assert.equal((await check('https://unrelated.example', 'authorization')).headers.get('access-control-allow-origin'), null);
+  assert.equal((await check(browserOrigin, 'authorization, x-unrecognized')).status, 403);
+  assert.equal((await check(browserOrigin, 'authorization', '/yataverse/actions/importCar/apply')).status, 403);
+  const denied = await handle(new Request(base, { headers: { origin: browserOrigin } }), env);
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get('access-control-allow-origin'), null);
 });

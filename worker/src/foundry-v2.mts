@@ -9,9 +9,12 @@ const writeScope = 'api:ontologies-write';
 const maxActionCarBytes = 1024 * 1024;
 const maxCarBase64 = 4 * Math.ceil(maxActionCarBytes / 3);
 const algorithms = ['ES256', 'RS256', 'EdDSA'];
+const browserHeaders = ['accept', 'authorization', 'content-type', 'fetch-user-agent', 'x-osdk-request-context'];
 
 function reply(body, status = 200, headers = {}) {
-  return Response.json(body, { status, headers: { 'cache-control': 'no-store', ...headers } });
+  const responseHeaders = new Headers(headers);
+  responseHeaders.set('cache-control', 'no-store');
+  return Response.json(body, { status, headers: responseHeaders });
 }
 
 function error(status, errorCode, errorName, headers) {
@@ -36,6 +39,38 @@ function configuredKeys(env) {
 }
 
 export async function handleFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar) {
+  const origin = request.headers.get('origin');
+  const headers = new Headers({ vary: 'Origin', 'cache-control': 'no-store' });
+  if (origin !== null) {
+    const configured = URL.parse(env.FOUNDRY_BROWSER_ORIGIN ?? '');
+    if (configured?.protocol !== 'https:' || configured.origin !== env.FOUNDRY_BROWSER_ORIGIN || origin !== configured.origin) {
+      return error(403, 'PERMISSION_DENIED', 'BrowserOriginNotAllowed', headers);
+    }
+    if (/\/actions\/[^/]+\/apply$/.test(url.pathname)) {
+      return error(403, 'PERMISSION_DENIED', 'BrowserActionNotAllowed', headers);
+    }
+    headers.set('access-control-allow-origin', origin);
+  }
+  if (request.method === 'OPTIONS') {
+    headers.set('vary', 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers');
+    const requested = request.headers.get('access-control-request-method');
+    const names = (request.headers.get('access-control-request-headers') ?? '')
+      .split(',').map(name => name.trim().toLowerCase()).filter(Boolean);
+    if (origin === null || !['GET', 'POST'].includes(requested) || names.some(name => !browserHeaders.includes(name))) {
+      return error(403, 'PERMISSION_DENIED', 'BrowserPreflightNotAllowed', headers);
+    }
+    headers.set('access-control-allow-methods', requested);
+    headers.set('access-control-allow-headers', browserHeaders.join(', '));
+    headers.set('access-control-max-age', '600');
+    return new Response(null, { status: 204, headers });
+  }
+  const response = await serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar);
+  const responseHeaders = new Headers(response.headers);
+  for (const [key, value] of headers) responseHeaders.set(key, value);
+  return new Response(response.body, { status: response.status, headers: responseHeaders });
+}
+
+async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar) {
   const detail = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
   const objects = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot(?:\/([a-z0-9]+))?$/.exec(url.pathname);
   const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
@@ -108,7 +143,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
       return unsupportedQuery();
     }
     if (queryType) return reply(countSnapshotQuads);
-    return executeSnapshotCount(request, env.FOUNDRY_SNAPSHOT_CID, readCapped, loadSnapshot, importCar);
+    return executeSnapshotCount(request, env.FOUNDRY_SNAPSHOT_CID, readCapped, loadSnapshot);
   }
   if (metadata) {
     if (url.search && url.search !== '?preview=true') return unsupportedQuery();
@@ -234,7 +269,7 @@ async function readBoundedJson(request, readCapped, cap = 4096) {
   return body && typeof body === 'object' && !Array.isArray(body) ? body : null;
 }
 
-async function executeSnapshotCount(request, cid, readCapped, loadSnapshot, importCar) {
+async function executeSnapshotCount(request, cid, readCapped, loadSnapshot) {
   let body;
   try {
     body = await readBoundedJson(request, readCapped);
