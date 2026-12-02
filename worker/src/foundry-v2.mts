@@ -143,7 +143,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       return unsupportedQuery();
     }
     if (queryType) return reply(countSnapshotQuads);
-    return executeSnapshotCount(request, env.FOUNDRY_SNAPSHOT_CID, readCapped, loadSnapshot);
+    return executeSnapshotCount(request, env, readCapped, loadSnapshot);
   }
   if (metadata) {
     if (url.search && url.search !== '?preview=true') return unsupportedQuery();
@@ -154,19 +154,23 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     if (url.search) return unsupportedQuery();
     const selection = await readSnapshotSelection(request, readCapped);
     if (!selection) return unsupportedQuery();
-    const cid = env.FOUNDRY_SNAPSHOT_CID;
-    if (cid && selection.basisCid !== undefined && selection.basisCid !== cid) return emptyPage();
-    if (selection.parent) return linkedParent(cid, env.FOUNDRY_PARENT_SNAPSHOT_CID, loadSnapshot);
+    const cid = approvedSnapshot(env, selection.basisCid);
+    if (env.FOUNDRY_SNAPSHOT_CID && !cid) return emptyPage();
+    if (selection.parent) return linkedParent(cid, approvedParent(env, cid), loadSnapshot);
     return snapshotObjects(url, cid, undefined, loadSnapshot);
   }
   if (links) {
     if (url.search && (url.searchParams.size !== 1 || !/^[1-9][0-9]{0,2}$/.test(url.searchParams.get('pageSize') ?? ''))) {
       return unsupportedQuery();
     }
-    if (links[2] !== env.FOUNDRY_SNAPSHOT_CID) return error(404, 'NOT_FOUND', 'ObjectNotFound');
-    return linkedParent(env.FOUNDRY_SNAPSHOT_CID, env.FOUNDRY_PARENT_SNAPSHOT_CID, loadSnapshot);
+    const cid = approvedSnapshot(env, links[2]);
+    if (!cid) return error(404, 'NOT_FOUND', 'ObjectNotFound');
+    return linkedParent(cid, approvedParent(env, cid), loadSnapshot);
   }
-  if (objects) return snapshotObjects(url, env.FOUNDRY_SNAPSHOT_CID, objects[2], loadSnapshot);
+  if (objects) {
+    const cid = approvedSnapshot(env, objects[2]) ?? env.FOUNDRY_SNAPSHOT_CID;
+    return snapshotObjects(url, cid, objects[2], loadSnapshot);
+  }
   const params = [...url.searchParams];
   // List returns the single configured ontology. Accept pageSize as an SDK convention.
   if (params.length && (detail || params.length !== 1 || params[0][0] !== 'pageSize' || !/^[1-9][0-9]{0,2}$/.test(params[0][1]))) {
@@ -176,8 +180,18 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   return reply(ontology);
 }
 
+function approvedSnapshot(env, requested = env.FOUNDRY_SNAPSHOT_CID) {
+  if (!env.FOUNDRY_SNAPSHOT_CID) return undefined;
+  return requested === env.FOUNDRY_SNAPSHOT_CID || requested === env.FOUNDRY_ADDITIONAL_SNAPSHOT_CID
+    ? requested
+    : undefined;
+}
+
+function approvedParent(env, cid) {
+  return cid === env.FOUNDRY_SNAPSHOT_CID ? env.FOUNDRY_PARENT_SNAPSHOT_CID : undefined;
+}
+
 async function snapshotObjects(url, cid, primaryKey, loadSnapshot) {
-  // One explicitly published snapshot. Never resolve an arbitrary CID from a request.
   if (!cid) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
   if (primaryKey && primaryKey !== cid) return error(404, 'NOT_FOUND', 'ObjectNotFound');
   for (const [key, value] of url.searchParams) {
@@ -269,7 +283,7 @@ async function readBoundedJson(request, readCapped, cap = 4096) {
   return body && typeof body === 'object' && !Array.isArray(body) ? body : null;
 }
 
-async function executeSnapshotCount(request, cid, readCapped, loadSnapshot) {
+async function executeSnapshotCount(request, env, readCapped, loadSnapshot) {
   let body;
   try {
     body = await readBoundedJson(request, readCapped);
@@ -279,8 +293,9 @@ async function executeSnapshotCount(request, cid, readCapped, loadSnapshot) {
   const parameters = body?.parameters;
   if (!body || Object.keys(body).length !== 1 || !parameters || typeof parameters.basisCid !== 'string'
       || Object.keys(parameters).length !== 1) return error(400, 'INVALID_ARGUMENT', 'InvalidQueryParameters');
-  if (!cid) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
-  if (parameters.basisCid !== cid) return error(404, 'NOT_FOUND', 'ObjectNotFound');
+  if (!env.FOUNDRY_SNAPSHOT_CID) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
+  const cid = approvedSnapshot(env, parameters.basisCid);
+  if (!cid) return error(404, 'NOT_FOUND', 'ObjectNotFound');
   try {
     return reply({ value: (await loadSnapshot(cid)).stats.quads });
   } catch (failure) {

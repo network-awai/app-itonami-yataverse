@@ -248,21 +248,51 @@ test('Foundry browser preflight fails closed for unknown origins, headers and Ac
   assert.equal(denied.headers.get('access-control-allow-origin'), null);
 });
 
-test('Android catalog CAR is readable through the Worker snapshot and Ontology SQL routes', async () => {
+test('additional Android catalog is readable by CID without changing the primary Foundry snapshot', async () => {
   const { verifiedCatalog } = await import('../examples/android-os/build.mts');
   const snapshot = verifiedCatalog();
+  const primary = buildOntologySnapshot(JSON.parse(
+    await readFile(new URL('../examples/twin-schema/spec.json', import.meta.url), 'utf8')));
   const store = fakeStore();
-  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  for (const [cid, bytes] of [...primary.blocks, ...snapshot.blocks]) store.objects.set('ipld/' + cid, bytes);
   const bindings = {
-    ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: primary.basisCid,
+    FOUNDRY_ADDITIONAL_SNAPSHOT_CID: snapshot.basisCid,
   };
   const deps = { fetchImpl: store.fetchImpl, now: NOW };
-  const request = new Request(base + '/yataverse/objects/OntologySnapshot/' + snapshot.basisCid, {
-    headers: { authorization: 'Bearer ' + await token() },
+  const bearer = await token();
+  const objectRequest = (cid = '') => new Request(base + '/yataverse/objects/OntologySnapshot' + (cid ? '/' + cid : ''), {
+    headers: { authorization: 'Bearer ' + bearer },
   });
-  const metadata = await handle(request, bindings, deps);
-  assert.equal(metadata.status, 200);
-  assert.equal((await metadata.json()).basisCid, snapshot.basisCid);
+  const listed = await handle(objectRequest(), bindings, deps);
+  assert.equal(listed.status, 200);
+  assert.deepEqual((await listed.json()).data.map(row => row.basisCid), [primary.basisCid]);
+  const registered = await handle(objectRequest(snapshot.basisCid), bindings, deps);
+  assert.equal(registered.status, 200);
+  assert.equal((await registered.json()).basisCid, snapshot.basisCid);
+  assert.equal((await handle(objectRequest(snapshot.basisCid), {
+    ...bindings, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: undefined,
+  }, deps)).status, 404);
+  assert.equal((await handle(objectRequest(snapshot.basisCid), {
+    ...bindings, READ_DENY_CIDS: snapshot.blockCids.quads,
+  }, deps)).status, 451);
+  const count = await handle(new Request(base + '/yataverse/queries/countSnapshotQuads/execute', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
+    body: JSON.stringify({ parameters: { basisCid: snapshot.basisCid } }),
+  }), bindings, deps);
+  assert.equal(count.status, 200);
+  assert.equal((await count.json()).value, snapshot.stats.quads);
+  const filtered = await handle(new Request(base + '/yataverse/objectSets/loadObjects', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
+    body: JSON.stringify({ objectSet: { type: 'filter',
+      objectSet: { type: 'base', objectType: 'OntologySnapshot' },
+      where: { type: 'eq', field: 'basisCid', value: snapshot.basisCid },
+    } }),
+  }), bindings, deps);
+  assert.equal(filtered.status, 200);
+  assert.deepEqual((await filtered.json()).data.map(row => row.basisCid), [snapshot.basisCid]);
 
   const sql = await handle(new Request('https://yataverse.com/ontology/sql', {
     method: 'POST',
