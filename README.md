@@ -616,10 +616,13 @@ for WNFS, Kotobase and the host capability boundary.
 
 ## Test
 
+The [CI workflow](.github/workflows/ci-node22-24.yml) runs the full suite on
+Node 22.23.5 and 24.20.0 for pull requests and pushes to `main`. It uses
+pnpm 10.17.1, keeps the default Node heap, and records peak RSS for each job.
+
 ```sh
-npm test        # CLI: CID vectors, redirect policy, Authn exchange/caching, sign-in CACAO verified by a fake Authn, admin flow, config permissions, MCP
-                # Worker: write/read/verify against a fake B2, fallback verification, SigV4 vector from the AWS docs
-                # Range / If-Range on /ipfs/<cid> (test/worker-range.test.mjs); scripts/migrate-fallback.mjs (test/migrate-fallback.test.mjs)
+pnpm install --frozen-lockfile
+pnpm test
 ```
 
 Apache-2.0.
