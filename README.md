@@ -614,6 +614,25 @@ AwaiFS envelope or snapshot reader to authenticate and open locally.
 See [the shared Awai app storage contract](https://github.com/network-awai/awai-os/blob/main/docs/otehon/app-storage.md)
 for WNFS, Kotobase and the host capability boundary.
 
+## OSDK loopback server (Foundry Ontology API v2 with Actions)
+
+`src/osdk/` is a resident loopback server for the official `@osdk/client` 2.95.0. It serves the
+`pc-7735hs-shipment`, `bot-execution` and `storage-worktree` `@osdk/maker` ontologies with reads,
+search, aggregation, links, Actions and WebSocket subscriptions. It binds `127.0.0.1` only and
+needs a per-start bearer token kept in the login Keychain. Data and logs go to the Extreme SSD
+direct mount.
+
+```sh
+pnpm osdk:start      # 127.0.0.1:8788, data in "/Volumes/Extreme SSD/yataverse-osdk"
+pnpm osdk:status
+pnpm osdk:logs
+pnpm osdk:stop
+pnpm test:osdk       # official-client conformance + loopback/auth/persistence tests (Node 22.18+)
+```
+
+[Operation, data placement, API surface and Spec-Gaps](docs/osdk-loopback-server.md) ·
+[latest conformance matrix](docs/osdk-conformance.md)
+
 ## Test
 
 ```sh

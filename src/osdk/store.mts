@@ -1,0 +1,288 @@
+// Object store for one ontology: in-memory rows, persisted as a snapshot plus
+// an append-only edit journal under <dataDir>/<ontologyId>/.
+//
+// Writes go through `commit`, which validates every edit before applying any
+// of them, appends one journal line, then notifies subscribers. Files are
+// plain JSON so the data directory may sit on exFAT (no links, no locks).
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import type { ObjectTypeModel, OntologyModel, WireDataType } from './model.mts';
+
+export type Row = Record<string, unknown>;
+export type PrimaryKey = string | number | boolean;
+
+export type Edit =
+  | { type: 'addObject'; objectType: string; row: Row }
+  | { type: 'modifyObject'; objectType: string; primaryKey: PrimaryKey; values: Row }
+  | { type: 'deleteObject'; objectType: string; primaryKey: PrimaryKey };
+
+export interface Change {
+  objectType: string;
+  primaryKey: PrimaryKey;
+  before: Row | undefined;
+  after: Row | undefined;
+}
+
+export class StoreError extends Error {
+  status: number;
+  errorCode: string;
+  errorName: string;
+  parameters: Record<string, unknown>;
+  constructor(status: number, errorCode: string, errorName: string, parameters: Record<string, unknown> = {}) {
+    super(errorName);
+    this.status = status;
+    this.errorCode = errorCode;
+    this.errorName = errorName;
+    this.parameters = parameters;
+  }
+}
+
+const JOURNAL_COMPACT_LINES = 500;
+
+/** Coerce a wire value to a property's data type; throws a message on mismatch. */
+export function coerceValue(dataType: WireDataType, value: unknown): unknown {
+  if (value === null || value === undefined) return undefined;
+  switch (dataType.type) {
+    case 'string':
+      if (typeof value !== 'string') throw new Error('expected a string');
+      return value;
+    case 'integer':
+    case 'short':
+    case 'byte':
+    case 'long':
+      if (typeof value === 'string' && /^-?\d+$/.test(value)) value = Number(value);
+      if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw new Error(`expected ${dataType.type}`);
+      if (dataType.type === 'integer' && (value > 2147483647 || value < -2147483648)) throw new Error('integer out of range');
+      return value;
+    case 'double':
+    case 'float':
+    case 'decimal':
+      if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) value = Number(value);
+      if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`expected ${dataType.type}`);
+      return value;
+    case 'boolean':
+      if (typeof value !== 'boolean') throw new Error('expected a boolean');
+      return value;
+    case 'timestamp': {
+      if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) throw new Error('expected an ISO-8601 timestamp');
+      return new Date(value).toISOString();
+    }
+    case 'date':
+      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error('expected a YYYY-MM-DD date');
+      return value;
+    case 'array': {
+      if (!Array.isArray(value)) throw new Error('expected an array');
+      return value.map((item) => coerceValue(dataType.subType as WireDataType, item));
+    }
+    default:
+      throw new Error(`unsupported data type ${dataType.type}`);
+  }
+}
+
+export function pkKey(value: unknown): string {
+  return JSON.stringify(value);
+}
+
+export class OntologyStore {
+  readonly model: OntologyModel;
+  readonly dir: string | undefined;
+  #rows = new Map<string, Map<string, Row>>();
+  #listeners = new Set<(changes: Change[]) => void>();
+  #journalLines = 0;
+  version = 0;
+
+  constructor(model: OntologyModel, dataDir?: string) {
+    this.model = model;
+    this.dir = dataDir ? path.join(dataDir, model.id) : undefined;
+    for (const name of Object.keys(model.objectTypes)) this.#rows.set(name, new Map());
+  }
+
+  type(name: string): ObjectTypeModel {
+    const type = this.model.objectTypes[name];
+    if (!type) throw new StoreError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: name });
+    return type;
+  }
+
+  /** Normalize a primary key given as a path segment or wire value. */
+  primaryKey(typeName: string, raw: unknown): PrimaryKey {
+    const type = this.type(typeName);
+    const dataType = type.properties[type.primaryKey].dataType;
+    try {
+      const value = coerceValue(dataType, typeof raw === 'string' && dataType.type === 'boolean' ? raw === 'true' : raw);
+      if (value === undefined) throw new Error('missing');
+      return value as PrimaryKey;
+    } catch {
+      throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPrimaryKey', { objectType: typeName, primaryKey: raw });
+    }
+  }
+
+  all(typeName: string): Row[] {
+    this.type(typeName);
+    return [...this.#rows.get(typeName)!.values()];
+  }
+
+  get(typeName: string, pk: PrimaryKey): Row | undefined {
+    this.type(typeName);
+    return this.#rows.get(typeName)!.get(pkKey(pk));
+  }
+
+  count(): number {
+    let n = 0;
+    for (const rows of this.#rows.values()) n += rows.size;
+    return n;
+  }
+
+  onChange(listener: (changes: Change[]) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  /** Validate a full row for `typeName`; returns the stored form (nulls dropped). */
+  normalizeRow(typeName: string, row: Row, { partial = false } = {}): Row {
+    const type = this.type(typeName);
+    const out: Row = {};
+    for (const [name, value] of Object.entries(row)) {
+      const prop = type.properties[name];
+      if (!prop) throw new StoreError(400, 'INVALID_ARGUMENT', 'PropertyNotFound', { objectType: typeName, property: name });
+      try {
+        const coerced = coerceValue(prop.dataType, value);
+        if (coerced !== undefined) out[name] = coerced;
+        else if (partial) out[name] = null;
+      } catch (error) {
+        throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPropertyValue', { objectType: typeName, property: name, reason: (error as Error).message });
+      }
+    }
+    if (!partial && out[type.primaryKey] === undefined) {
+      throw new StoreError(400, 'INVALID_ARGUMENT', 'MissingPrimaryKey', { objectType: typeName, property: type.primaryKey });
+    }
+    return out;
+  }
+
+  /** Apply edits atomically. Returns the changes, in order. */
+  commit(edits: Edit[], { persist = true } = {}): Change[] {
+    const staged = new Map<string, Map<string, Row | undefined>>();
+    const read = (typeName: string, key: string) => {
+      const pending = staged.get(typeName);
+      if (pending?.has(key)) return pending.get(key);
+      return this.#rows.get(typeName)!.get(key);
+    };
+    const write = (typeName: string, key: string, row: Row | undefined) => {
+      if (!staged.has(typeName)) staged.set(typeName, new Map());
+      staged.get(typeName)!.set(key, row);
+    };
+    const changes: Change[] = [];
+    for (const edit of edits) {
+      const type = this.type(edit.objectType);
+      if (edit.type === 'addObject') {
+        const row = this.normalizeRow(edit.objectType, edit.row);
+        const pk = row[type.primaryKey] as PrimaryKey;
+        const key = pkKey(pk);
+        if (read(edit.objectType, key)) {
+          throw new StoreError(409, 'CONFLICT', 'ObjectAlreadyExists', { objectType: edit.objectType, primaryKey: pk });
+        }
+        write(edit.objectType, key, row);
+        changes.push({ objectType: edit.objectType, primaryKey: pk, before: undefined, after: row });
+      } else {
+        const key = pkKey(edit.primaryKey);
+        const before = read(edit.objectType, key);
+        if (!before) throw new StoreError(404, 'NOT_FOUND', 'ObjectNotFound', { objectType: edit.objectType, primaryKey: edit.primaryKey });
+        if (edit.type === 'deleteObject') {
+          write(edit.objectType, key, undefined);
+          changes.push({ objectType: edit.objectType, primaryKey: edit.primaryKey, before, after: undefined });
+        } else {
+          const values = this.normalizeRow(edit.objectType, edit.values, { partial: true });
+          if (type.primaryKey in values && pkKey(values[type.primaryKey]) !== key) {
+            throw new StoreError(400, 'INVALID_ARGUMENT', 'PrimaryKeyImmutable', { objectType: edit.objectType, primaryKey: edit.primaryKey });
+          }
+          const after: Row = { ...before };
+          for (const [name, value] of Object.entries(values)) {
+            if (value === null) delete after[name];
+            else after[name] = value;
+          }
+          write(edit.objectType, key, after);
+          changes.push({ objectType: edit.objectType, primaryKey: edit.primaryKey, before, after });
+        }
+      }
+    }
+    if (persist && this.dir) this.#appendJournal(edits);
+    for (const [typeName, pending] of staged) {
+      const rows = this.#rows.get(typeName)!;
+      for (const [key, row] of pending) {
+        if (row) rows.set(key, row);
+        else rows.delete(key);
+      }
+    }
+    if (changes.length) {
+      this.version += 1;
+      for (const listener of this.#listeners) {
+        try { listener(changes); } catch { /* a listener failure must not undo a commit */ }
+      }
+    }
+    return changes;
+  }
+
+  /** Replace all rows (seeding / import). Persists a fresh snapshot. */
+  replaceAll(rowsByType: Record<string, Row[]>): void {
+    for (const name of Object.keys(this.model.objectTypes)) this.#rows.set(name, new Map());
+    for (const [typeName, rows] of Object.entries(rowsByType)) {
+      const type = this.type(typeName);
+      const target = this.#rows.get(typeName)!;
+      for (const raw of rows) {
+        const row = this.normalizeRow(typeName, raw);
+        target.set(pkKey(row[type.primaryKey]), row);
+      }
+    }
+    this.version += 1;
+    if (this.dir) this.snapshot();
+  }
+
+  snapshotData(): Record<string, Row[]> {
+    return Object.fromEntries([...this.#rows].map(([name, rows]) => [name, [...rows.values()]]));
+  }
+
+  /** Write the snapshot atomically and truncate the journal. */
+  snapshot(): void {
+    if (!this.dir) return;
+    mkdirSync(this.dir, { recursive: true });
+    const file = path.join(this.dir, 'objects.json');
+    const temp = `${file}.${process.pid}.tmp`;
+    writeFileSync(temp, JSON.stringify({ ontology: this.model.id, source: this.model.source?.sha256 ?? null, objects: this.snapshotData() }));
+    renameSync(temp, file);
+    writeFileSync(path.join(this.dir, 'edits.jsonl'), '');
+    this.#journalLines = 0;
+  }
+
+  /** Load snapshot + journal. Returns false when the directory holds no snapshot. */
+  load(): boolean {
+    if (!this.dir) return false;
+    const file = path.join(this.dir, 'objects.json');
+    if (!existsSync(file)) return false;
+    const saved = JSON.parse(readFileSync(file, 'utf8'));
+    if (saved.ontology !== this.model.id) throw new Error(`${file} belongs to ${saved.ontology}`);
+    for (const name of Object.keys(this.model.objectTypes)) this.#rows.set(name, new Map());
+    for (const [typeName, rows] of Object.entries<Row[]>(saved.objects ?? {})) {
+      if (!this.model.objectTypes[typeName]) continue; // type removed from the model since the snapshot
+      const type = this.type(typeName);
+      const target = this.#rows.get(typeName)!;
+      for (const row of rows) target.set(pkKey(row[type.primaryKey]), row);
+    }
+    const journal = path.join(this.dir, 'edits.jsonl');
+    if (existsSync(journal)) {
+      for (const line of readFileSync(journal, 'utf8').split('\n')) {
+        if (!line.trim()) continue;
+        let entry;
+        try { entry = JSON.parse(line); } catch { break; } // torn final line after a crash
+        this.commit(entry.edits, { persist: false });
+        this.#journalLines += 1;
+      }
+    }
+    return true;
+  }
+
+  #appendJournal(edits: Edit[]): void {
+    mkdirSync(this.dir!, { recursive: true });
+    appendFileSync(path.join(this.dir!, 'edits.jsonl'), JSON.stringify({ at: new Date().toISOString(), edits }) + '\n');
+    this.#journalLines += 1;
+    if (this.#journalLines >= JOURNAL_COMPACT_LINES) queueMicrotask(() => this.snapshot());
+  }
+}
