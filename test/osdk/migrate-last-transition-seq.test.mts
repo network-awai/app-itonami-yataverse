@@ -9,7 +9,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { migrateLastTransitionSeq } from '../../src/osdk/migrate-last-transition-seq.mts';
+import { migrateLastTransitionSeq, runMigration } from '../../src/osdk/migrate-last-transition-seq.mts';
 import { loadModels } from '../../src/osdk/models.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { OntologyStore, type Edit } from '../../src/osdk/store.mts';
@@ -137,43 +137,62 @@ test('after the fill, the next seq applies and the same seq is rejected', async 
   }
 });
 
-const cli = (args: string[]) => exec(process.execPath, ['--import', './scripts/osdk/deps-fallback.mts', 'scripts/osdk/migrate-last-transition-seq.mts', '--allow-internal-disk', ...args], { cwd: root });
-
 test('--apply refuses while the port has a listener, and otherwise backs up first', async () => {
   const dataDir = scratch();
   const busy = net.createServer();
   await new Promise<void>((resolve) => busy.listen(0, '127.0.0.1', resolve));
-  const port = String((busy.address() as net.AddressInfo).port);
+  const port = (busy.address() as net.AddressInfo).port;
+  const backupOut = path.join(dataDir, '..', `${path.basename(dataDir)}-backup`);
+  const logged: string[] = [];
+  const log = (line: string) => logged.push(line);
   try {
     seedLegacy(dataDir);
     const before = fileHashes(dataDir);
-    await assert.rejects(cli(['--apply', '--data-dir', dataDir, '--port', port]), /something listens on 127\.0\.0\.1/);
+    await assert.rejects(runMigration(models, dataDir, { apply: true, port, backupOut, log }), /something listens on 127\.0\.0\.1/);
     assert.deepEqual(fileHashes(dataDir), before);
+    assert.equal(existsSync(backupOut), false);
 
-    const dry = JSON.parse((await cli(['--data-dir', dataDir, '--port', port])).stdout);
+    const dry = await runMigration(models, dataDir, { port, log });
     assert.equal(dry.apply, false, 'a dry run does not need the server stopped');
     assert.equal(dry.changed, 3);
+    assert.equal(dry.backup, null);
     assert.deepEqual(fileHashes(dataDir), before);
 
     await new Promise((resolve) => busy.close(resolve));
-    const backupOut = path.join(dataDir, '..', `${path.basename(dataDir)}-backup`);
-    try {
-      const { stdout, stderr } = await cli(['--apply', '--data-dir', dataDir, '--port', port, '--backup-out', backupOut]);
-      const out = JSON.parse(stdout);
-      assert.equal(out.backup, backupOut);
-      assert.match(stderr, /backup: /);
-      assert.equal(out.changed, 3);
-      const manifest = JSON.parse(readFileSync(path.join(backupOut, 'manifest.json'), 'utf8'));
-      assert.equal(manifest.ontologies[SHIPMENT].rowCount, 5, 'the backup holds the rows before the fill');
-      const second = await cli(['--apply', '--data-dir', dataDir, '--port', port, '--backup-out', `${backupOut}-2`]);
-      assert.equal(JSON.parse(second.stdout).changed, 0);
-      assert.match(second.stderr, /nothing to change; no backup taken/);
-      assert.equal(existsSync(`${backupOut}-2`), false);
-    } finally {
-      rmSync(backupOut, { recursive: true, force: true });
-    }
+    const out = await runMigration(models, dataDir, { apply: true, port, backupOut, log });
+    assert.equal(out.backup, path.resolve(backupOut));
+    assert.ok(logged.includes(`backup: ${path.resolve(backupOut)}`));
+    assert.equal(out.changed, 3);
+    const manifest = JSON.parse(readFileSync(path.join(backupOut, 'manifest.json'), 'utf8'));
+    assert.equal(manifest.ontologies[SHIPMENT].rowCount, 5, 'the backup holds the rows before the fill');
+    assert.equal(manifest.ontologies[SHIPMENT].stateSha256 !== undefined, true);
+    const second = await runMigration(models, dataDir, { apply: true, port, backupOut: `${backupOut}-2`, log });
+    assert.equal(second.changed, 0);
+    assert.equal(second.backup, null);
+    assert.ok(logged.includes('nothing to change; no backup taken'));
+    assert.equal(existsSync(`${backupOut}-2`), false);
   } finally {
     if (busy.listening) await new Promise((resolve) => busy.close(resolve));
+    rmSync(backupOut, { recursive: true, force: true });
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+// The CLI's placement check reads macOS mount tables.
+test('the CLI prints the dry-run plan and the apply backup path', { skip: process.platform !== 'darwin' && 'placement check is macOS-only' }, async () => {
+  const dataDir = scratch();
+  const backupOut = path.join(dataDir, '..', `${path.basename(dataDir)}-cli-backup`);
+  const cli = (args: string[]) => exec(process.execPath, ['--import', './scripts/osdk/deps-fallback.mts', 'scripts/osdk/migrate-last-transition-seq.mts', '--allow-internal-disk', '--data-dir', dataDir, '--port', '1', ...args], { cwd: root });
+  try {
+    seedLegacy(dataDir);
+    const dry = JSON.parse((await cli([])).stdout);
+    assert.deepEqual([dry.apply, dry.changed, dry.backup], [false, 3, null]);
+    assert.equal(dry.ontologies[0].changes.length, 2);
+    const applied = await cli(['--apply', '--backup-out', backupOut]);
+    assert.equal(JSON.parse(applied.stdout).backup, backupOut);
+    assert.match(applied.stderr, /backup: /);
+  } finally {
+    rmSync(backupOut, { recursive: true, force: true });
     rmSync(dataDir, { recursive: true, force: true });
   }
 });

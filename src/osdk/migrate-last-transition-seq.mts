@@ -10,7 +10,9 @@
 // added or deleted. Any job whose state differs from its last transition's
 // toState, or whose highest seq is ambiguous, stops the whole migration.
 import { existsSync } from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
+import { backupStores } from './backup.mts';
 import type { OntologyModel } from './model.mts';
 import { OntologyStore, type Edit, type Row } from './store.mts';
 
@@ -116,4 +118,39 @@ export function migrateLastTransitionSeq(models: OntologyModel[], dataDir: strin
     }
   }
   return { apply, plans: loaded.map(({ plan }) => plan), changed: loaded.reduce((n, { plan }) => n + plan.changes.length, 0), written };
+}
+
+/** True when anything accepts (or holds) a TCP connection on 127.0.0.1:port. */
+export function listening(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: '127.0.0.1', port });
+    socket.setTimeout(1000);
+    socket.once('connect', () => { socket.destroy(); resolve(true); });
+    socket.once('timeout', () => { socket.destroy(); resolve(true); });
+    socket.once('error', () => resolve(false));
+  });
+}
+
+export interface RunOptions { apply?: boolean; port: number; backupOut?: string; log?: (line: string) => void }
+
+/**
+ * The command: a dry run by default. With `apply`, refuse while the port has
+ * a listener, plan (a mismatch stops here), back up when anything will
+ * change, check the port again, then write.
+ */
+export async function runMigration(models: OntologyModel[], dataDir: string, options: RunOptions): Promise<MigrationResult & { backup: string | null }> {
+  const log = options.log ?? (() => {});
+  let backup: string | null = null;
+  if (options.apply) {
+    if (await listening(options.port)) throw new Error(`something listens on 127.0.0.1:${options.port}; stop the server (ops/launchd/osdk-resident.sh unload) before --apply`);
+    if (migrateLastTransitionSeq(models, dataDir).changed === 0) {
+      log('nothing to change; no backup taken');
+    } else {
+      backup = path.resolve(options.backupOut ?? `${dataDir}-backups/${new Date().toISOString().replace(/[:.]/g, '-')}`);
+      backupStores(models, dataDir, backup);
+      log(`backup: ${backup}`);
+      if (await listening(options.port)) throw new Error(`a server started on 127.0.0.1:${options.port} during the backup; nothing was written`);
+    }
+  }
+  return { ...migrateLastTransitionSeq(models, dataDir, { apply: options.apply }), backup };
 }
