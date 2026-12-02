@@ -1,0 +1,1355 @@
+{
+  "id": "android-os-development",
+  "apiName": "android-os-development",
+  "rid": "ri.ontology.yataverse.ontology.android-os-development",
+  "displayName": "Android OS development",
+  "description": "Source-backed AOSP and Awai OS engineering knowledge",
+  "source": {
+    "label": "examples/android-os",
+    "path": "examples/android-os/ontology.mts",
+    "sha256": "aec09f19a8679004d192cd6d66309efe7cc05b36b1b6bb995b84d5499757cc5f",
+    "makerVersion": "0.94.0",
+    "irSha256": "d68ba8597703e59f802b3089b5b859a41430bcf3736affd192f8c660cf01f314",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "AndroidArtifact": {
+      "apiName": "AndroidArtifact",
+      "displayName": "Android artifact",
+      "pluralDisplayName": "Android artifacts",
+      "primaryKey": "artifactId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "buildId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "signingClass": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidBuild": {
+      "apiName": "AndroidBuild",
+      "displayName": "Android build",
+      "pluralDisplayName": "Android builds",
+      "primaryKey": "buildId",
+      "titleProperty": "fingerprint",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "buildId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "fingerprint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "manifestSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "variant": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidConcept": {
+      "apiName": "AndroidConcept",
+      "displayName": "Android concept",
+      "pluralDisplayName": "Android concepts",
+      "primaryKey": "conceptId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "conceptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "domainId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidContribution": {
+      "apiName": "AndroidContribution",
+      "displayName": "Android contribution",
+      "pluralDisplayName": "Android contributions",
+      "primaryKey": "contributionId",
+      "titleProperty": "role",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "conceptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "contributionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "engineerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "organizationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "period": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "role": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidDomain": {
+      "apiName": "AndroidDomain",
+      "displayName": "Android domain",
+      "pluralDisplayName": "Android domains",
+      "primaryKey": "domainId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "domainId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "nextCoverage": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidEngineer": {
+      "apiName": "AndroidEngineer",
+      "displayName": "Android engineer",
+      "pluralDisplayName": "Android engineers",
+      "primaryKey": "engineerId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "engineerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidEvidence": {
+      "apiName": "AndroidEvidence",
+      "displayName": "Android evidence",
+      "pluralDisplayName": "Android evidence records",
+      "primaryKey": "evidenceId",
+      "titleProperty": "result",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "evidenceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "receiptUri": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "result": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "verificationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidMilestone": {
+      "apiName": "AndroidMilestone",
+      "displayName": "Android milestone",
+      "pluralDisplayName": "Android milestones",
+      "primaryKey": "milestoneId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "conceptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "milestoneId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "occurred": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidOrganization": {
+      "apiName": "AndroidOrganization",
+      "displayName": "Android organization",
+      "pluralDisplayName": "Android organizations",
+      "primaryKey": "organizationId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "organizationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidRelationship": {
+      "apiName": "AndroidRelationship",
+      "displayName": "Android relationship",
+      "pluralDisplayName": "Android relationships",
+      "primaryKey": "relationshipId",
+      "titleProperty": "predicate",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "objectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "predicate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "relationshipId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "subjectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidRepository": {
+      "apiName": "AndroidRepository",
+      "displayName": "Android repository",
+      "pluralDisplayName": "Android repositories",
+      "primaryKey": "repositoryId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "conceptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "host": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "organizationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "repositoryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "url": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidRepositoryObservation": {
+      "apiName": "AndroidRepositoryObservation",
+      "displayName": "Android repository observation",
+      "pluralDisplayName": "Android repository observations",
+      "primaryKey": "observationId",
+      "titleProperty": "observedAt",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "repositoryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "starCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "StarCount"
+        },
+        "url": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidRequirement": {
+      "apiName": "AndroidRequirement",
+      "displayName": "Android requirement",
+      "pluralDisplayName": "Android requirements",
+      "primaryKey": "requirementId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "authority": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "conceptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "criterion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "requirementId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidRevision": {
+      "apiName": "AndroidRevision",
+      "displayName": "Android revision",
+      "pluralDisplayName": "Android revisions",
+      "primaryKey": "revisionId",
+      "titleProperty": "sha",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "authorName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "committedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "CommittedAt"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "ref": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "repositoryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "revisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sha": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "url": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidSource": {
+      "apiName": "AndroidSource",
+      "displayName": "Android source",
+      "pluralDisplayName": "Android sources",
+      "primaryKey": "sourceId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "publisher": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "reviewedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "displayName": "ReviewedOn"
+        },
+        "revision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "url": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidTarget": {
+      "apiName": "AndroidTarget",
+      "displayName": "Android target",
+      "pluralDisplayName": "Android targets",
+      "primaryKey": "targetId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "architecture": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "environment": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidVerification": {
+      "apiName": "AndroidVerification",
+      "displayName": "Android verification",
+      "pluralDisplayName": "Android verifications",
+      "primaryKey": "verificationId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "environment": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "procedure": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "requirementId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "verificationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "build",
+      "displayName": "Build",
+      "linkTypeId": "build-artifacts",
+      "sourceType": "AndroidArtifact",
+      "targetType": "AndroidBuild",
+      "cardinality": "ONE",
+      "sourceKey": "buildId",
+      "targetKey": "buildId",
+      "foreignKeyProperty": "buildId"
+    },
+    {
+      "apiName": "evidence",
+      "displayName": "Evidence",
+      "linkTypeId": "artifact-evidence",
+      "sourceType": "AndroidArtifact",
+      "targetType": "AndroidEvidence",
+      "cardinality": "MANY",
+      "sourceKey": "artifactId",
+      "targetKey": "artifactId",
+      "foreignKeyProperty": "artifactId"
+    },
+    {
+      "apiName": "artifacts",
+      "displayName": "Artifacts",
+      "linkTypeId": "build-artifacts",
+      "sourceType": "AndroidBuild",
+      "targetType": "AndroidArtifact",
+      "cardinality": "MANY",
+      "sourceKey": "buildId",
+      "targetKey": "buildId",
+      "foreignKeyProperty": "buildId"
+    },
+    {
+      "apiName": "target",
+      "displayName": "Target",
+      "linkTypeId": "target-builds",
+      "sourceType": "AndroidBuild",
+      "targetType": "AndroidTarget",
+      "cardinality": "ONE",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    },
+    {
+      "apiName": "contributions",
+      "displayName": "Contributions",
+      "linkTypeId": "concept-contributions",
+      "sourceType": "AndroidConcept",
+      "targetType": "AndroidContribution",
+      "cardinality": "MANY",
+      "sourceKey": "conceptId",
+      "targetKey": "conceptId",
+      "foreignKeyProperty": "conceptId"
+    },
+    {
+      "apiName": "domain",
+      "displayName": "Domain",
+      "linkTypeId": "domain-concepts",
+      "sourceType": "AndroidConcept",
+      "targetType": "AndroidDomain",
+      "cardinality": "ONE",
+      "sourceKey": "domainId",
+      "targetKey": "domainId",
+      "foreignKeyProperty": "domainId"
+    },
+    {
+      "apiName": "incomingRelationships",
+      "displayName": "IncomingRelationships",
+      "linkTypeId": "concept-incoming",
+      "sourceType": "AndroidConcept",
+      "targetType": "AndroidRelationship",
+      "cardinality": "MANY",
+      "sourceKey": "conceptId",
+      "targetKey": "objectId",
+      "foreignKeyProperty": "objectId"
+    },
+    {
+      "apiName": "milestones",
+      "displayName": "Milestones",
+      "linkTypeId": "concept-milestones",
+      "sourceType": "AndroidConcept",
+      "targetType": "AndroidMilestone",
+      "cardinality": "MANY",
+      "sourceKey": "conceptId",
+      "targetKey": "conceptId",
+      "foreignKeyProperty": "conceptId"
+    },
+    {
+      "apiName": "outgoingRelationships",
+      "displayName": "OutgoingRelationships",
+      "linkTypeId": "concept-outgoing",
+      "sourceType": "AndroidConcept",
+      "targetType": "AndroidRelationship",
+      "cardinality": "MANY",
+      "sourceKey": "conceptId",
+      "targetKey": "subjectId",
+      "foreignKeyProperty": "subjectId"
+    },
+    {
+      "apiName": "repositories",
+      "displayName": "Repositories",
+      "linkTypeId": "concept-repositories",
+      "sourceType": "AndroidConcept",
+      "targetType": "AndroidRepository",
+      "cardinality": "MANY",
+      "sourceKey": "conceptId",
+      "targetKey": "conceptId",
+      "foreignKeyProperty": "conceptId"
+    },
+    {
+      "apiName": "requirements",
+      "displayName": "Requirements",
+      "linkTypeId": "concept-requirements",
+      "sourceType": "AndroidConcept",
+      "targetType": "AndroidRequirement",
+      "cardinality": "MANY",
+      "sourceKey": "conceptId",
+      "targetKey": "conceptId",
+      "foreignKeyProperty": "conceptId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-concepts",
+      "sourceType": "AndroidConcept",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "concept",
+      "displayName": "Concept",
+      "linkTypeId": "concept-contributions",
+      "sourceType": "AndroidContribution",
+      "targetType": "AndroidConcept",
+      "cardinality": "ONE",
+      "sourceKey": "conceptId",
+      "targetKey": "conceptId",
+      "foreignKeyProperty": "conceptId"
+    },
+    {
+      "apiName": "engineer",
+      "displayName": "Engineer",
+      "linkTypeId": "engineer-contributions",
+      "sourceType": "AndroidContribution",
+      "targetType": "AndroidEngineer",
+      "cardinality": "ONE",
+      "sourceKey": "engineerId",
+      "targetKey": "engineerId",
+      "foreignKeyProperty": "engineerId"
+    },
+    {
+      "apiName": "organization",
+      "displayName": "Organization",
+      "linkTypeId": "organization-contributions",
+      "sourceType": "AndroidContribution",
+      "targetType": "AndroidOrganization",
+      "cardinality": "ONE",
+      "sourceKey": "organizationId",
+      "targetKey": "organizationId",
+      "foreignKeyProperty": "organizationId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-contributions",
+      "sourceType": "AndroidContribution",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "concepts",
+      "displayName": "Concepts",
+      "linkTypeId": "domain-concepts",
+      "sourceType": "AndroidDomain",
+      "targetType": "AndroidConcept",
+      "cardinality": "MANY",
+      "sourceKey": "domainId",
+      "targetKey": "domainId",
+      "foreignKeyProperty": "domainId"
+    },
+    {
+      "apiName": "contributions",
+      "displayName": "Contributions",
+      "linkTypeId": "engineer-contributions",
+      "sourceType": "AndroidEngineer",
+      "targetType": "AndroidContribution",
+      "cardinality": "MANY",
+      "sourceKey": "engineerId",
+      "targetKey": "engineerId",
+      "foreignKeyProperty": "engineerId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-engineers",
+      "sourceType": "AndroidEngineer",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "artifact",
+      "displayName": "Artifact",
+      "linkTypeId": "artifact-evidence",
+      "sourceType": "AndroidEvidence",
+      "targetType": "AndroidArtifact",
+      "cardinality": "ONE",
+      "sourceKey": "artifactId",
+      "targetKey": "artifactId",
+      "foreignKeyProperty": "artifactId"
+    },
+    {
+      "apiName": "verification",
+      "displayName": "Verification",
+      "linkTypeId": "verification-evidence",
+      "sourceType": "AndroidEvidence",
+      "targetType": "AndroidVerification",
+      "cardinality": "ONE",
+      "sourceKey": "verificationId",
+      "targetKey": "verificationId",
+      "foreignKeyProperty": "verificationId"
+    },
+    {
+      "apiName": "concept",
+      "displayName": "Concept",
+      "linkTypeId": "concept-milestones",
+      "sourceType": "AndroidMilestone",
+      "targetType": "AndroidConcept",
+      "cardinality": "ONE",
+      "sourceKey": "conceptId",
+      "targetKey": "conceptId",
+      "foreignKeyProperty": "conceptId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-milestones",
+      "sourceType": "AndroidMilestone",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "contributions",
+      "displayName": "Contributions",
+      "linkTypeId": "organization-contributions",
+      "sourceType": "AndroidOrganization",
+      "targetType": "AndroidContribution",
+      "cardinality": "MANY",
+      "sourceKey": "organizationId",
+      "targetKey": "organizationId",
+      "foreignKeyProperty": "organizationId"
+    },
+    {
+      "apiName": "repositories",
+      "displayName": "Repositories",
+      "linkTypeId": "organization-repositories",
+      "sourceType": "AndroidOrganization",
+      "targetType": "AndroidRepository",
+      "cardinality": "MANY",
+      "sourceKey": "organizationId",
+      "targetKey": "organizationId",
+      "foreignKeyProperty": "organizationId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-organizations",
+      "sourceType": "AndroidOrganization",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "relatedConcept",
+      "displayName": "RelatedConcept",
+      "linkTypeId": "concept-incoming",
+      "sourceType": "AndroidRelationship",
+      "targetType": "AndroidConcept",
+      "cardinality": "ONE",
+      "sourceKey": "objectId",
+      "targetKey": "conceptId",
+      "foreignKeyProperty": "objectId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-relationships",
+      "sourceType": "AndroidRelationship",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "subject",
+      "displayName": "Subject",
+      "linkTypeId": "concept-outgoing",
+      "sourceType": "AndroidRelationship",
+      "targetType": "AndroidConcept",
+      "cardinality": "ONE",
+      "sourceKey": "subjectId",
+      "targetKey": "conceptId",
+      "foreignKeyProperty": "subjectId"
+    },
+    {
+      "apiName": "concept",
+      "displayName": "Concept",
+      "linkTypeId": "concept-repositories",
+      "sourceType": "AndroidRepository",
+      "targetType": "AndroidConcept",
+      "cardinality": "ONE",
+      "sourceKey": "conceptId",
+      "targetKey": "conceptId",
+      "foreignKeyProperty": "conceptId"
+    },
+    {
+      "apiName": "organization",
+      "displayName": "Organization",
+      "linkTypeId": "organization-repositories",
+      "sourceType": "AndroidRepository",
+      "targetType": "AndroidOrganization",
+      "cardinality": "ONE",
+      "sourceKey": "organizationId",
+      "targetKey": "organizationId",
+      "foreignKeyProperty": "organizationId"
+    },
+    {
+      "apiName": "revisions",
+      "displayName": "Revisions",
+      "linkTypeId": "repository-revisions",
+      "sourceType": "AndroidRepository",
+      "targetType": "AndroidRevision",
+      "cardinality": "MANY",
+      "sourceKey": "repositoryId",
+      "targetKey": "repositoryId",
+      "foreignKeyProperty": "repositoryId"
+    },
+    {
+      "apiName": "starObservations",
+      "displayName": "StarObservations",
+      "linkTypeId": "repository-observations",
+      "sourceType": "AndroidRepository",
+      "targetType": "AndroidRepositoryObservation",
+      "cardinality": "MANY",
+      "sourceKey": "repositoryId",
+      "targetKey": "repositoryId",
+      "foreignKeyProperty": "repositoryId"
+    },
+    {
+      "apiName": "repository",
+      "displayName": "Repository",
+      "linkTypeId": "repository-observations",
+      "sourceType": "AndroidRepositoryObservation",
+      "targetType": "AndroidRepository",
+      "cardinality": "ONE",
+      "sourceKey": "repositoryId",
+      "targetKey": "repositoryId",
+      "foreignKeyProperty": "repositoryId"
+    },
+    {
+      "apiName": "concept",
+      "displayName": "Concept",
+      "linkTypeId": "concept-requirements",
+      "sourceType": "AndroidRequirement",
+      "targetType": "AndroidConcept",
+      "cardinality": "ONE",
+      "sourceKey": "conceptId",
+      "targetKey": "conceptId",
+      "foreignKeyProperty": "conceptId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-requirements",
+      "sourceType": "AndroidRequirement",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "verifications",
+      "displayName": "Verifications",
+      "linkTypeId": "requirement-verifications",
+      "sourceType": "AndroidRequirement",
+      "targetType": "AndroidVerification",
+      "cardinality": "MANY",
+      "sourceKey": "requirementId",
+      "targetKey": "requirementId",
+      "foreignKeyProperty": "requirementId"
+    },
+    {
+      "apiName": "repository",
+      "displayName": "Repository",
+      "linkTypeId": "repository-revisions",
+      "sourceType": "AndroidRevision",
+      "targetType": "AndroidRepository",
+      "cardinality": "ONE",
+      "sourceKey": "repositoryId",
+      "targetKey": "repositoryId",
+      "foreignKeyProperty": "repositoryId"
+    },
+    {
+      "apiName": "concepts",
+      "displayName": "Concepts",
+      "linkTypeId": "source-concepts",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidConcept",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "contributions",
+      "displayName": "Contributions",
+      "linkTypeId": "source-contributions",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidContribution",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "engineers",
+      "displayName": "Engineers",
+      "linkTypeId": "source-engineers",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidEngineer",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "milestones",
+      "displayName": "Milestones",
+      "linkTypeId": "source-milestones",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidMilestone",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "organizations",
+      "displayName": "Organizations",
+      "linkTypeId": "source-organizations",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidOrganization",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "relationships",
+      "displayName": "Relationships",
+      "linkTypeId": "source-relationships",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidRelationship",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "requirements",
+      "displayName": "Requirements",
+      "linkTypeId": "source-requirements",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidRequirement",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "targets",
+      "displayName": "Targets",
+      "linkTypeId": "source-targets",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidTarget",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "verifications",
+      "displayName": "Verifications",
+      "linkTypeId": "source-verifications",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidVerification",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "builds",
+      "displayName": "Builds",
+      "linkTypeId": "target-builds",
+      "sourceType": "AndroidTarget",
+      "targetType": "AndroidBuild",
+      "cardinality": "MANY",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-targets",
+      "sourceType": "AndroidTarget",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "evidence",
+      "displayName": "Evidence",
+      "linkTypeId": "verification-evidence",
+      "sourceType": "AndroidVerification",
+      "targetType": "AndroidEvidence",
+      "cardinality": "MANY",
+      "sourceKey": "verificationId",
+      "targetKey": "verificationId",
+      "foreignKeyProperty": "verificationId"
+    },
+    {
+      "apiName": "requirement",
+      "displayName": "Requirement",
+      "linkTypeId": "requirement-verifications",
+      "sourceType": "AndroidVerification",
+      "targetType": "AndroidRequirement",
+      "cardinality": "ONE",
+      "sourceKey": "requirementId",
+      "targetKey": "requirementId",
+      "foreignKeyProperty": "requirementId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-verifications",
+      "sourceType": "AndroidVerification",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    }
+  ],
+  "actionTypes": {}
+}

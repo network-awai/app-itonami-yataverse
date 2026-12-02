@@ -1,0 +1,312 @@
+{
+  "AndroidRepository": [
+    {
+      "repositoryId": "lineage-manifest",
+      "label": "LineageOS/android",
+      "conceptId": "lineageos",
+      "organizationId": "lineage-team",
+      "host": "GitHub",
+      "url": "https://github.com/LineageOS/android"
+    },
+    {
+      "repositoryId": "lineage-framework",
+      "label": "LineageOS/android_frameworks_base",
+      "conceptId": "lineage-24",
+      "organizationId": "lineage-team",
+      "host": "GitHub",
+      "url": "https://github.com/LineageOS/android_frameworks_base"
+    },
+    {
+      "repositoryId": "lineage-virtio-common",
+      "label": "LineageOS/android_device_virt_virtio-common",
+      "conceptId": "virtio",
+      "organizationId": "lineage-team",
+      "host": "GitHub",
+      "url": "https://github.com/LineageOS/android_device_virt_virtio-common"
+    },
+    {
+      "repositoryId": "lineage-virtio-arm64",
+      "label": "LineageOS/android_device_virt_virtio_arm64",
+      "conceptId": "lineage-virtio-arm64",
+      "organizationId": "lineage-team",
+      "host": "GitHub",
+      "url": "https://github.com/LineageOS/android_device_virt_virtio_arm64"
+    },
+    {
+      "repositoryId": "lineage-virtio-x86-64",
+      "label": "LineageOS/android_device_virt_virtio_x86_64",
+      "conceptId": "lineage-virtio-x86-64",
+      "organizationId": "lineage-team",
+      "host": "GitHub",
+      "url": "https://github.com/LineageOS/android_device_virt_virtio_x86_64"
+    },
+    {
+      "repositoryId": "virtio-spec",
+      "label": "oasis-tcs/virtio-spec",
+      "conceptId": "virtio",
+      "organizationId": "oasis-virtio-tc",
+      "host": "GitHub",
+      "url": "https://github.com/oasis-tcs/virtio-spec"
+    },
+    {
+      "repositoryId": "arm-abi",
+      "label": "ARM-software/abi-aa",
+      "conceptId": "arm64",
+      "organizationId": "arm-ltd",
+      "host": "GitHub",
+      "url": "https://github.com/ARM-software/abi-aa"
+    },
+    {
+      "repositoryId": "cuttlefish-host",
+      "label": "google/android-cuttlefish",
+      "conceptId": "cuttlefish",
+      "organizationId": "google",
+      "host": "GitHub",
+      "url": "https://github.com/google/android-cuttlefish"
+    },
+    {
+      "repositoryId": "aosp-manifest",
+      "label": "platform/manifest",
+      "conceptId": "aosp",
+      "organizationId": "google",
+      "host": "Gitiles",
+      "url": "https://android.googlesource.com/platform/manifest"
+    },
+    {
+      "repositoryId": "aosp-framework",
+      "label": "platform/frameworks/base",
+      "conceptId": "framework",
+      "organizationId": "google",
+      "host": "Gitiles",
+      "url": "https://android.googlesource.com/platform/frameworks/base"
+    }
+  ],
+  "AndroidRevision": [
+    {
+      "revisionId": "lineage-manifest:lineage-24.0:2026-12-02T19:14:59.831Z",
+      "repositoryId": "lineage-manifest",
+      "ref": "lineage-24.0",
+      "sha": "2e157d012282049c6fd0b78245b30d739c06b310",
+      "committedAt": "2026-12-02T13:30:35Z",
+      "observedAt": "2026-12-02T19:14:59.831Z",
+      "authorName": "Nolen Johnson",
+      "kind": "branch-head",
+      "url": "https://github.com/LineageOS/android/commit/2e157d012282049c6fd0b78245b30d739c06b310",
+      "sourceUrl": "https://api.github.com/repos/LineageOS/android/commits/lineage-24.0"
+    },
+    {
+      "revisionId": "lineage-framework:lineage-24.0:2026-12-02T19:15:01.095Z",
+      "repositoryId": "lineage-framework",
+      "ref": "lineage-24.0",
+      "sha": "d544295f8ee9eaf83fb3dbc32aee11d496712b9b",
+      "committedAt": "2026-12-02T13:31:16Z",
+      "observedAt": "2026-12-02T19:15:01.095Z",
+      "authorName": "Sanjana Sunil",
+      "kind": "branch-head",
+      "url": "https://github.com/LineageOS/android_frameworks_base/commit/d544295f8ee9eaf83fb3dbc32aee11d496712b9b",
+      "sourceUrl": "https://api.github.com/repos/LineageOS/android_frameworks_base/commits/lineage-24.0"
+    },
+    {
+      "revisionId": "lineage-virtio-common:lineage-24.0:2026-12-02T19:15:02.494Z",
+      "repositoryId": "lineage-virtio-common",
+      "ref": "lineage-24.0",
+      "sha": "9d5c9307434bba31d19030fcc61086efcd248997",
+      "committedAt": "2026-09-06T18:50:13Z",
+      "observedAt": "2026-12-02T19:15:02.494Z",
+      "authorName": "Yumi Yukimura",
+      "kind": "branch-head",
+      "url": "https://github.com/LineageOS/android_device_virt_virtio-common/commit/9d5c9307434bba31d19030fcc61086efcd248997",
+      "sourceUrl": "https://api.github.com/repos/LineageOS/android_device_virt_virtio-common/commits/lineage-24.0"
+    },
+    {
+      "revisionId": "lineage-virtio-arm64:lineage-24.0:2026-12-02T19:15:03.701Z",
+      "repositoryId": "lineage-virtio-arm64",
+      "ref": "lineage-24.0",
+      "sha": "e333e1459d5430dcf5d364adce60edfaa00f6823",
+      "committedAt": "2026-09-04T19:24:07Z",
+      "observedAt": "2026-12-02T19:15:03.701Z",
+      "authorName": "Yumi Yukimura",
+      "kind": "branch-head",
+      "url": "https://github.com/LineageOS/android_device_virt_virtio_arm64/commit/e333e1459d5430dcf5d364adce60edfaa00f6823",
+      "sourceUrl": "https://api.github.com/repos/LineageOS/android_device_virt_virtio_arm64/commits/lineage-24.0"
+    },
+    {
+      "revisionId": "lineage-virtio-x86-64:lineage-24.0:2026-12-02T19:15:04.867Z",
+      "repositoryId": "lineage-virtio-x86-64",
+      "ref": "lineage-24.0",
+      "sha": "0e8571a0d7fce749856e9dea72e99a8a83f8f9b4",
+      "committedAt": "2026-09-04T19:26:03Z",
+      "observedAt": "2026-12-02T19:15:04.867Z",
+      "authorName": "Yumi Yukimura",
+      "kind": "branch-head",
+      "url": "https://github.com/LineageOS/android_device_virt_virtio_x86_64/commit/0e8571a0d7fce749856e9dea72e99a8a83f8f9b4",
+      "sourceUrl": "https://api.github.com/repos/LineageOS/android_device_virt_virtio_x86_64/commits/lineage-24.0"
+    },
+    {
+      "revisionId": "virtio-spec:master:2026-12-02T19:15:06.062Z",
+      "repositoryId": "virtio-spec",
+      "ref": "master",
+      "sha": "bb1dd2e1fe89b862f38f15873d835a698b196f89",
+      "committedAt": "2026-06-01T12:28:47Z",
+      "observedAt": "2026-12-02T19:15:06.062Z",
+      "authorName": "Peter Hilber",
+      "kind": "branch-head",
+      "url": "https://github.com/oasis-tcs/virtio-spec/commit/bb1dd2e1fe89b862f38f15873d835a698b196f89",
+      "sourceUrl": "https://api.github.com/repos/oasis-tcs/virtio-spec/commits/master"
+    },
+    {
+      "revisionId": "arm-abi:main:2026-12-02T19:15:07.576Z",
+      "repositoryId": "arm-abi",
+      "ref": "main",
+      "sha": "47ff1c95a125e34ada367b497684e5b3fd4670a9",
+      "committedAt": "2026-11-30T17:08:56Z",
+      "observedAt": "2026-12-02T19:15:07.576Z",
+      "authorName": "Vimal Patel",
+      "kind": "branch-head",
+      "url": "https://github.com/ARM-software/abi-aa/commit/47ff1c95a125e34ada367b497684e5b3fd4670a9",
+      "sourceUrl": "https://api.github.com/repos/ARM-software/abi-aa/commits/main"
+    },
+    {
+      "revisionId": "cuttlefish-host:main:2026-12-02T19:15:08.901Z",
+      "repositoryId": "cuttlefish-host",
+      "ref": "main",
+      "sha": "fc7b2ba00488a282c95f26e713324a41b579c82b",
+      "committedAt": "2026-12-02T14:01:05Z",
+      "observedAt": "2026-12-02T19:15:08.901Z",
+      "authorName": "dependabot[bot]",
+      "kind": "branch-head",
+      "url": "https://github.com/google/android-cuttlefish/commit/fc7b2ba00488a282c95f26e713324a41b579c82b",
+      "sourceUrl": "https://api.github.com/repos/google/android-cuttlefish/commits/main"
+    },
+    {
+      "revisionId": "aosp-manifest:android-latest-release:2026-12-02T19:15:09.137Z",
+      "repositoryId": "aosp-manifest",
+      "ref": "android-latest-release",
+      "sha": "4d72de2fe043005a7b716283d562c4211bd9f02c",
+      "committedAt": "2026-11-24T04:04:55.000Z",
+      "observedAt": "2026-12-02T19:15:09.137Z",
+      "authorName": "Bill Yi",
+      "kind": "branch-head",
+      "url": "https://android.googlesource.com/platform/manifest/+/4d72de2fe043005a7b716283d562c4211bd9f02c",
+      "sourceUrl": "https://android.googlesource.com/platform/manifest/+/refs/heads/android-latest-release?format=JSON"
+    },
+    {
+      "revisionId": "aosp-framework:main:2026-12-02T19:15:09.320Z",
+      "repositoryId": "aosp-framework",
+      "ref": "main",
+      "sha": "1cdfff555f4a21f71ccc978290e2e212e2f8b168",
+      "committedAt": "2025-03-27T03:38:51.000Z",
+      "observedAt": "2026-12-02T19:15:09.320Z",
+      "authorName": "Treehugger Robot",
+      "kind": "branch-head",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/1cdfff555f4a21f71ccc978290e2e212e2f8b168",
+      "sourceUrl": "https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main?format=JSON"
+    },
+    {
+      "revisionId": "lineage-manifest:awai:913c6baa35ffa32be9ae33368cac69dbec6ead4b",
+      "repositoryId": "lineage-manifest",
+      "ref": "lineage-24.0",
+      "sha": "913c6baa35ffa32be9ae33368cac69dbec6ead4b",
+      "committedAt": "2026-11-14T13:37:25Z",
+      "observedAt": "2026-12-02T19:15:09.973Z",
+      "authorName": "LuK1337",
+      "kind": "awai-manifest-pin",
+      "url": "https://github.com/LineageOS/android/commit/913c6baa35ffa32be9ae33368cac69dbec6ead4b",
+      "sourceUrl": "https://github.com/network-awai/awai-os/blob/c7a6360fd1f6f5f7bb1b3bd2861baa4841f49c80/android/desktop/manifest/README.md"
+    },
+    {
+      "revisionId": "lineage-framework:awai:0a607d06a1d6990fe6eaabd8e027c1f8d693a330",
+      "repositoryId": "lineage-framework",
+      "ref": "lineage-24.0",
+      "sha": "0a607d06a1d6990fe6eaabd8e027c1f8d693a330",
+      "committedAt": "2026-11-24T21:13:28Z",
+      "observedAt": "2026-12-02T19:15:10.569Z",
+      "authorName": "Reed Koser",
+      "kind": "awai-manifest-pin",
+      "url": "https://github.com/LineageOS/android_frameworks_base/commit/0a607d06a1d6990fe6eaabd8e027c1f8d693a330",
+      "sourceUrl": "https://github.com/network-awai/awai-os/blob/c7a6360fd1f6f5f7bb1b3bd2861baa4841f49c80/android/desktop/manifest/pinned-manifest.xml"
+    },
+    {
+      "revisionId": "lineage-virtio-common:awai:9d5c9307434bba31d19030fcc61086efcd248997",
+      "repositoryId": "lineage-virtio-common",
+      "ref": "lineage-24.0",
+      "sha": "9d5c9307434bba31d19030fcc61086efcd248997",
+      "committedAt": "2026-09-06T18:50:13Z",
+      "observedAt": "2026-12-02T19:15:11.115Z",
+      "authorName": "Yumi Yukimura",
+      "kind": "awai-manifest-pin",
+      "url": "https://github.com/LineageOS/android_device_virt_virtio-common/commit/9d5c9307434bba31d19030fcc61086efcd248997",
+      "sourceUrl": "https://github.com/network-awai/awai-os/blob/c7a6360fd1f6f5f7bb1b3bd2861baa4841f49c80/android/desktop/manifest/pinned-manifest.xml"
+    },
+    {
+      "revisionId": "lineage-virtio-x86-64:awai:0e8571a0d7fce749856e9dea72e99a8a83f8f9b4",
+      "repositoryId": "lineage-virtio-x86-64",
+      "ref": "lineage-24.0",
+      "sha": "0e8571a0d7fce749856e9dea72e99a8a83f8f9b4",
+      "committedAt": "2026-09-04T19:26:03Z",
+      "observedAt": "2026-12-02T19:15:11.644Z",
+      "authorName": "Yumi Yukimura",
+      "kind": "awai-manifest-pin",
+      "url": "https://github.com/LineageOS/android_device_virt_virtio_x86_64/commit/0e8571a0d7fce749856e9dea72e99a8a83f8f9b4",
+      "sourceUrl": "https://github.com/network-awai/awai-os/blob/c7a6360fd1f6f5f7bb1b3bd2861baa4841f49c80/android/desktop/manifest/pinned-manifest.xml"
+    }
+  ],
+  "AndroidRepositoryObservation": [
+    {
+      "observationId": "lineage-manifest:2026-12-02T19:14:59.286Z",
+      "repositoryId": "lineage-manifest",
+      "observedAt": "2026-12-02T19:14:59.286Z",
+      "starCount": 4788,
+      "url": "https://api.github.com/repos/LineageOS/android"
+    },
+    {
+      "observationId": "lineage-framework:2026-12-02T19:15:00.451Z",
+      "repositoryId": "lineage-framework",
+      "observedAt": "2026-12-02T19:15:00.451Z",
+      "starCount": 441,
+      "url": "https://api.github.com/repos/LineageOS/android_frameworks_base"
+    },
+    {
+      "observationId": "lineage-virtio-common:2026-12-02T19:15:01.760Z",
+      "repositoryId": "lineage-virtio-common",
+      "observedAt": "2026-12-02T19:15:01.760Z",
+      "starCount": 13,
+      "url": "https://api.github.com/repos/LineageOS/android_device_virt_virtio-common"
+    },
+    {
+      "observationId": "lineage-virtio-arm64:2026-12-02T19:15:03.124Z",
+      "repositoryId": "lineage-virtio-arm64",
+      "observedAt": "2026-12-02T19:15:03.124Z",
+      "starCount": 0,
+      "url": "https://api.github.com/repos/LineageOS/android_device_virt_virtio_arm64"
+    },
+    {
+      "observationId": "lineage-virtio-x86-64:2026-12-02T19:15:04.372Z",
+      "repositoryId": "lineage-virtio-x86-64",
+      "observedAt": "2026-12-02T19:15:04.372Z",
+      "starCount": 2,
+      "url": "https://api.github.com/repos/LineageOS/android_device_virt_virtio_x86_64"
+    },
+    {
+      "observationId": "virtio-spec:2026-12-02T19:15:05.495Z",
+      "repositoryId": "virtio-spec",
+      "observedAt": "2026-12-02T19:15:05.495Z",
+      "starCount": 307,
+      "url": "https://api.github.com/repos/oasis-tcs/virtio-spec"
+    },
+    {
+      "observationId": "arm-abi:2026-12-02T19:15:06.997Z",
+      "repositoryId": "arm-abi",
+      "observedAt": "2026-12-02T19:15:06.997Z",
+      "starCount": 1287,
+      "url": "https://api.github.com/repos/ARM-software/abi-aa"
+    },
+    {
+      "observationId": "cuttlefish-host:2026-12-02T19:15:08.272Z",
+      "repositoryId": "cuttlefish-host",
+      "observedAt": "2026-12-02T19:15:08.272Z",
+      "starCount": 762,
+      "url": "https://api.github.com/repos/google/android-cuttlefish"
+    }
+  ]
+}
