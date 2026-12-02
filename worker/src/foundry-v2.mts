@@ -1,5 +1,5 @@
 import { createLocalJWKSet, jwtVerify } from 'jose';
-import { ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
+import { countSnapshotQuads, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
 export const FOUNDRY_ONTOLOGIES = '/api/v2/ontologies';
 const issuer = 'https://auth.awai.network';
@@ -36,12 +36,14 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
   const detail = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
   const objects = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot(?:\/([a-z0-9]+))?$/.exec(url.pathname);
   const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
+  const query = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queries\/([a-zA-Z0-9_-]+)\/execute$/.exec(url.pathname);
+  const queryType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queryTypes\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
   const load = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectSets\/loadObjects$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/OntologySnapshot\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !detail && !objects && !links && !load && !metadata) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !detail && !objects && !links && !load && !metadata && !query && !queryType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
-  const method = load ? 'POST' : 'GET';
+  const method = load || query ? 'POST' : 'GET';
   if (request.method !== method) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: method });
   }
@@ -74,9 +76,19 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
       'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope}"`,
     });
   }
-  const selector = (objects ?? links ?? load ?? metadata ?? detail)?.[1];
+  const selector = (objects ?? links ?? load ?? metadata ?? query ?? queryType ?? detail)?.[1];
   if (selector && selector !== ontology.apiName && selector !== ontology.rid) {
     return error(404, 'NOT_FOUND', 'OntologyNotFound');
+  }
+  const functionName = (query ?? queryType)?.[2];
+  if (functionName) {
+    if (functionName !== countSnapshotQuads.apiName) return error(404, 'NOT_FOUND', 'QueryTypeNotFound');
+    const versions = url.searchParams.getAll('version');
+    if (url.searchParams.size && (url.searchParams.size !== 1 || versions[0] !== countSnapshotQuads.version)) {
+      return unsupportedQuery();
+    }
+    if (queryType) return reply(countSnapshotQuads);
+    return executeSnapshotCount(request, env.FOUNDRY_SNAPSHOT_CID, readCapped, loadSnapshot);
   }
   if (metadata) {
     if (url.search && url.search !== '?preview=true') return unsupportedQuery();
@@ -163,10 +175,8 @@ function unsupportedQuery() {
 
 async function readSnapshotSelection(request, readCapped) {
   try {
-    if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return null;
-    const bytes = await readCapped(request, 4096);
-    if (!bytes) return null;
-    const body = JSON.parse(new TextDecoder().decode(bytes));
+    const body = await readBoundedJson(request, readCapped);
+    if (!body) return null;
     const { objectSet: root, ...options } = body;
     const parent = root?.type === 'searchAround';
     if (parent && (root.link !== parentSnapshotLink.apiName || Object.keys(root).length !== 3)) return null;
@@ -193,5 +203,32 @@ async function readSnapshotSelection(request, readCapped) {
     return { basisCid: where.value, parent };
   } catch {
     return null;
+  }
+}
+
+async function readBoundedJson(request, readCapped) {
+  if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return null;
+  const bytes = await readCapped(request, 4096);
+  if (!bytes) return null;
+  const body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  return body && typeof body === 'object' && !Array.isArray(body) ? body : null;
+}
+
+async function executeSnapshotCount(request, cid, readCapped, loadSnapshot) {
+  let body;
+  try {
+    body = await readBoundedJson(request, readCapped);
+  } catch {
+    return error(400, 'INVALID_ARGUMENT', 'InvalidQueryParameters');
+  }
+  const parameters = body?.parameters;
+  if (!body || Object.keys(body).length !== 1 || !parameters || typeof parameters.basisCid !== 'string'
+      || Object.keys(parameters).length !== 1) return error(400, 'INVALID_ARGUMENT', 'InvalidQueryParameters');
+  if (!cid) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
+  if (parameters.basisCid !== cid) return error(404, 'NOT_FOUND', 'ObjectNotFound');
+  try {
+    return reply({ value: (await loadSnapshot(cid)).stats.quads });
+  } catch (failure) {
+    return snapshotError(failure);
   }
 }

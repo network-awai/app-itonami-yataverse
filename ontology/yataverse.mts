@@ -41,3 +41,16 @@ export function snapshotTypeMetadata() {
   };
   return { objectType, linkTypes: [parentSnapshotLink], implementsInterfaces: [], implementsInterfaces2: {}, sharedPropertyTypeMapping: {} };
 }
+
+export const countSnapshotQuads = {
+  apiName: 'countSnapshotQuads',
+  displayName: 'Count Snapshot Quads',
+  description: 'Count RDF quads in the verified published Yataverse snapshot.',
+  rid: 'ri.function-registry.main.function.10e1cf56-ba82-4b33-8fe9-b75a3273a429',
+  version: '1.0.0',
+  parameters: {
+    basisCid: { dataType: { type: 'string' }, required: true },
+  },
+  output: { type: 'integer' },
+  typeReferences: {},
+} as const;

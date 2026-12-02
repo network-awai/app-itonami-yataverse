@@ -112,13 +112,13 @@ test('generated OSDK lists and fetches the verified published snapshot', async (
   await generateYataverseSdk(generated, rid);
   const bundle = join(generated, 'snapshot.mjs');
   await build({
-    entryPoints: [join(generated, 'ontology', 'objects', 'OntologySnapshot.ts')],
+    entryPoints: [join(generated, 'index.ts')],
     outfile: bundle,
     format: 'esm',
     platform: 'node',
     bundle: true,
   });
-  const { OntologySnapshot } = await import(pathToFileURL(bundle).href);
+  const { OntologySnapshot, countSnapshotQuads } = await import(pathToFileURL(bundle).href);
   const client = createClient('https://yataverse.com', rid, async () => bearer, undefined,
     (input, init) => handle(new Request(input, init), bindings, deps));
   const page = await client(OntologySnapshot).fetchPage({ $pageSize: 1 });
@@ -130,6 +130,15 @@ test('generated OSDK lists and fetches the verified published snapshot', async (
   const linked = await child.$link.parentSnapshot.fetchOne();
   assert.equal(linked.basisCid, parent.basisCid);
   assert.equal(linked.factCount, parent.stats.facts);
+
+  assert.equal(await client(countSnapshotQuads).executeFunction({ basisCid: child.basisCid }), snapshot.stats.quads);
+  const executeCount = (basisCid, configuration = bindings) => handle(new Request(base + '/yataverse/queries/countSnapshotQuads/execute', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
+    body: JSON.stringify({ parameters: { basisCid } }),
+  }), configuration, deps);
+  assert.equal((await executeCount(parent.basisCid)).status, 404);
+  assert.equal((await executeCount(child.basisCid, { ...bindings, READ_DENY_CIDS: snapshot.blockCids.quads })).status, 451);
 
   const linkRequest = () => new Request(base + '/yataverse/objects/OntologySnapshot/' + child.basisCid + '/links/parentSnapshot', {
     headers: { authorization: 'Bearer ' + bearer },
