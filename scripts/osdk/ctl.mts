@@ -1,15 +1,19 @@
 // Control the resident loopback OSDK server.
 //
-//   pnpm osdk:start  [--port 8788] [--data-dir <dir>] [--criteria-overlay <file>]
+//   pnpm osdk:start  [--port 8788] [--data-dir <dir>] [--criteria-overlay <file>] [--seed-synthetic]
 //   pnpm osdk:stop   [--port 8788] [--data-dir <dir>]
 //   pnpm osdk:status [--port 8788] [--data-dir <dir>]
 //   pnpm osdk:logs   [--data-dir <dir>] [--lines 100] [--follow]
 //   pnpm osdk:plist  [--port 8788] [--data-dir <dir>]   (prints a launchd template; never loads it)
 //   pnpm osdk:check  [--data-dir <dir>]                 (placement check only; writes nothing)
 //
-// Data and logs live under the data directory, by default on the Extreme SSD
-// direct mount. Start refuses a data directory on the internal disk or on a
-// disk image (sparsebundle), and refuses to run when the volume is missing.
+// Data and logs live under the data directory, by default
+// ~/Library/Application Support/yataverse/osdk on the internal APFS volume.
+// Start refuses other internal paths unless --allow-internal-disk is passed,
+// refuses a disk image (sparsebundle), and refuses to run when a /Volumes
+// path's volume is missing. A new data directory starts empty unless
+// --seed-synthetic is passed. For the resident launchd service see
+// ops/launchd/README.md.
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -31,6 +35,7 @@ const { values } = parseArgs({
     'data-dir': { type: 'string', default: process.env.YATAVERSE_OSDK_DATA_DIR ?? DEFAULT_DATA_DIR },
     'criteria-overlay': { type: 'string' },
     'allow-internal-disk': { type: 'boolean', default: false },
+    'seed-synthetic': { type: 'boolean', default: false },
     lines: { type: 'string', default: '100' },
     follow: { type: 'boolean', default: false },
   },
@@ -81,7 +86,8 @@ async function start() {
   const out = openSync(logFile, 'a');
   const args = [...(process.env.YATAVERSE_OSDK_DEPS_FROM ? ['--import', FALLBACK] : []), SERVE,
     '--port', String(port), '--data-dir', dataDir, '--token-stdin',
-    ...(values['criteria-overlay'] ? ['--criteria-overlay', path.resolve(values['criteria-overlay'])] : [])];
+    ...(values['criteria-overlay'] ? ['--criteria-overlay', path.resolve(values['criteria-overlay'])] : []),
+    ...(values['seed-synthetic'] ? ['--seed-synthetic'] : [])];
   const child = spawn(process.execPath, args, { cwd: root, detached: true, stdio: ['pipe', out, out], env: { ...process.env, YATAVERSE_OSDK_TOKEN: '' } });
   closeSync(out);
   child.stdin!.end(`${token}\n`);
