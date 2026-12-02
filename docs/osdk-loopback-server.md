@@ -4,7 +4,7 @@ A resident Node server on 21mbp that the official `@osdk/client` 2.95.0 connects
 
 ## Ontologies
 
-The models are compiled from each source `ontology.mts` exactly as it is on disk. `pnpm osdk:compile` reads each source, records its SHA-256 and copies it into `.agent-output/osdk-src/<id>/`. It then runs `@osdk/maker` 0.94.0 on the copy and writes a compact model to `src/osdk/fixtures/<id>.model.json`. The source folders are never written. `pnpm osdk:compile:check` fails if a committed model is stale.
+The models are compiled from each source `ontology.mts` exactly as it is on disk. `pnpm osdk:compile` reads each source, records its SHA-256 and copies it into `.agent-output/osdk-src/<id>/`. It then runs `@osdk/maker` 0.94.0 on the copy and writes a compact model to `src/osdk/fixtures/<id>.model.json`. The source folders are never written. `pnpm osdk:compile:check` fails if a committed model is stale. Compile runs in a task worktree: it refuses to write in the checkout that the resident server's LaunchAgent runs from (see [`ops/launchd/README.md`](../ops/launchd/README.md)).
 
 | Ontology API name | Source | Source SHA-256 | Types | Directed links | Actions | Maker IR equals the folder's `ontology.json` |
 | --- | --- | --- | --- | --- | --- | --- |
