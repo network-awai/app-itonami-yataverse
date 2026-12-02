@@ -19,3 +19,9 @@ JOIN android_concept t ON e.object_id = t.concept_id
 JOIN android_source s ON e.source_id = s.source_id
 WHERE c.domain_id = 'updates'
 ORDER BY c.label, e.predicate, t.label;
+
+-- Track scoped CDD requirements by edition
+SELECT s.revision, r.requirement_id, r.label, r.scope
+FROM android_requirement r JOIN android_source s ON r.source_id = s.source_id
+WHERE r.authority = 'android-cdd'
+ORDER BY s.revision, r.requirement_id;

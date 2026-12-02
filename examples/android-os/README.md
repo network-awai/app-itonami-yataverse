@@ -3,7 +3,7 @@
 AOSP の構成要素、互換性要件、検証手順と、Awai OS の製品候補を同じモデルで追跡する。スキーマの正本は [ontology.mts](ontology.mts)、出典と知識の正本は [catalog.mts](catalog.mts)。派生するコンパクトモデルは [android-os-development.model.json](android-os-development.model.json)。
 
 - 分野 → 概念 → 出典。概念間の関係には方向と述語があり、関係そのものにも出典が付く。
-- 概念 → 要件 → 検証手順。Android 16 CDD の条項は適用条件と版を持ち、開発チェックは `engineering-check` として記録する。
+- 概念 → 要件 → 検証手順。Android 16・17 CDD の収録条項は適用条件と版を持ち、開発チェックは `engineering-check` として記録する。
 - 対象 → ビルド → 署名・ハッシュ付き成果物 → 検証証拠。検証証拠には対応する手順と観測時刻が付く。初版は対象と手順までを収録し、ビルド、成果物、証拠は 0 件。
 - 出典は公式 URL、版または rolling の区分、確認日を持つ。実機結果を追加する際は対象、ビルド fingerprint、マニフェストと成果物の SHA-256、結果、観測日時と証拠 URI を記録する。
 

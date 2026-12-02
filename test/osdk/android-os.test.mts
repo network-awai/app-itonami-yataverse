@@ -22,7 +22,7 @@ test('Android catalog compiles into a verified SQL snapshot with traceable relat
   assert.equal(verifiedCatalog().basisCid, opts.basisCid);
   assert.equal(snapshot.stats.facts, Object.values(catalog).flat().length);
   assert.equal(snapshot.stats.joins, model.links.filter(link => link.cardinality === 'ONE').length);
-  const [coverage, verification, dependencies] = (await readFile(new URL('queries.sql', example), 'utf8'))
+  const [coverage, verification, dependencies, editionCoverage] = (await readFile(new URL('queries.sql', example), 'utf8'))
     .replace(/^--.*$/gm, '').split(';').map(sql => sql.trim()).filter(Boolean);
   const domains = executeSql(snapshot, coverage, opts).rows;
   assert.equal(domains.length, catalog.AndroidDomain.length);
@@ -32,6 +32,10 @@ test('Android catalog compiles into a verified SQL snapshot with traceable relat
   assert.ok(physical.some(row => row.verification_id === 'boot-7735hs' && row.url.endsWith('aosp-platform-decision-20261117.md')));
   assert.ok(executeSql(snapshot, dependencies, opts).rows.some(row =>
     row.label === 'Incremental OTA' && row.predicate === 'built_from' && row.dependency === 'target-files archive'));
+  const cdd = executeSql(snapshot, editionCoverage, opts).rows;
+  assert.ok(cdd.some(row => row.revision === 'Android 16' && row.requirement_id === 'cdd16-9.7-c-1-2'));
+  assert.ok(cdd.some(row => row.revision === 'Android 17' && row.requirement_id === 'cdd17-9.7-c-1-2'));
+  assert.equal(cdd.length, catalog.AndroidRequirement.filter(row => row.authority === 'android-cdd').length);
   assert.deepEqual(executeSql(snapshot, 'SELECT evidence_id FROM android_evidence', opts).rows, []);
   assert.throws(() => executeSql(snapshot, coverage, { basisCid: 'wrong-basis' }), /basis-cid-mismatch/);
   assert.throws(() => verifiedCatalog({
