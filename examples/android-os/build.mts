@@ -38,10 +38,12 @@ export function verifiedCatalog(rows: Record<string, Row[]> = catalog) {
     keys.set(type.apiName, primaryKeys);
 
     for (const row of rows[type.apiName] ?? []) {
-      for (const property of Object.keys(type.properties)) {
-        if (typeof row[property] !== 'string' || !row[property].trim()) {
-          throw new Error(`Missing or invalid ${type.apiName}.${property}`);
-        }
+      for (const [property, metadata] of Object.entries(type.properties)) {
+        const value = row[property];
+        const valid = metadata.dataType.type === 'integer'
+          ? typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+          : typeof value === 'string' && value.trim().length > 0;
+        if (!valid) throw new Error(`Missing or invalid ${type.apiName}.${property}`);
       }
       const normalized = store.normalizeRow(type.apiName, row);
       const id = normalized[type.primaryKey];
@@ -71,7 +73,7 @@ export function verifiedCatalog(rows: Record<string, Row[]> = catalog) {
 
   const snapshot = buildOntologySnapshot({
     id: model.id,
-    baseIri: 'https://yataverse.com/ontology/android-os-development#',
+    baseIri: 'urn:yataverse:android-os:',
     includeDefaults: false,
     objectTypes,
     connectors,

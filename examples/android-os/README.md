@@ -54,3 +54,15 @@ WHERE domainId = 'updates';
 ## 収録範囲の拡張
 
 各分野の `nextCoverage` に次に必要な情報を記録した。版の異なる CDD 条項、HAL・パーティション・モジュールの機種別インベントリ、CTS/VTS 等のテスト結果と配布時の物理端末の結果を追加し、概念・要件・手順・観測結果をそれぞれ数える。仮想端末の結果は対象とともに記録し、7735HS 実機の受入には実機の証拠を紐づける。
+
+## 上流開発の系譜
+
+[upstream.mts](upstream.mts) では、AOSP と LineageOS、CyanogenMod の系譜に、Virtio、Arm と x86 のアーキテクチャ、Cuttlefish、Awai Desktop の接点を記録する。Arm64 と x86-64 の Virtio デバイス設定は、一次資料の `BoardConfig.mk` をコミットに固定して参照する。
+
+- `AndroidContribution` はエンジニア、役割を担った組織、対象技術、出典、時期をつなぐ。委員会やプロジェクトでの役割を記録し、雇用関係は属性に含めない。
+- `AndroidMilestone` の日付は資料の精度に合わせる。`1985-04` は月単位の記録。
+- [repository-observations.json](repository-observations.json) は公開 GitHub REST API と Gitiles の観測。コミットには SHA、Git の著者表示名、コミッター時刻、観測時刻、読取元を付ける。`branch-head` は観測時点のブランチ先端。`awai-manifest-pin` は固定版の Awai Desktop マニフェストで照合した入力。
+- `AndroidRepositoryObservation.starCount` は観測時点の GitHub リポジトリの整数値。Gitiles には観測行を作らない。SQL の LEFT JOIN では未観測が `NULL` になり、観測値の `0` と区別できる。
+- 再収集には GitHub の `GET /repos/{owner}/{repo}` と `GET /repos/{owner}/{repo}/commits/{ref}`、Gitiles の `/+/refs/heads/{ref}?format=JSON` を使い、スター数とブランチ先端は、新しい観測時刻の行として追加する。既存の観測と固定 SHA は履歴として保持する。
+
+この版の RDF 名前空間は `urn:yataverse:android-os:`。短い名前空間を使い、追加データを含む CAR を Yataverse Worker の既存サイズ上限内に収めている。以前の CAR は対応する旧 CID で照会できる。

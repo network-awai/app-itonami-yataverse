@@ -269,10 +269,10 @@ test('Android catalog CAR is readable through the Worker snapshot and Ontology S
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       basisCid: snapshot.basisCid,
-      query: "SELECT predicate, object_id FROM android_relationship WHERE subject_id = 'incremental-ota'",
+      query: "SELECT star_count FROM android_repository_observation WHERE repository_id = 'lineage-virtio-arm64'",
     }),
   }), bindings, deps);
   const result = await sql.json();
   assert.equal(sql.status, 200, JSON.stringify(result));
-  assert.deepEqual(result.result.rows, [{ predicate: 'built_from', object_id: 'target-files' }]);
+  assert.deepEqual(result.result.rows, [{ star_count: 0 }]);
 });

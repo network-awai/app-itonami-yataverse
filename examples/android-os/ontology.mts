@@ -62,6 +62,48 @@ export const androidEvidence = defineObject({
   properties: { evidenceId: string, verificationId: string, artifactId: string, result: string, observedAt: { type: 'timestamp' }, receiptUri: string },
 });
 
+export const androidOrganization = defineObject({
+  apiName: 'AndroidOrganization', displayName: 'Android organization', pluralDisplayName: 'Android organizations',
+  primaryKeyPropertyApiName: 'organizationId', titlePropertyApiName: 'label',
+  properties: { organizationId: string, label: string, kind: string, sourceId: string },
+});
+
+export const androidEngineer = defineObject({
+  apiName: 'AndroidEngineer', displayName: 'Android engineer', pluralDisplayName: 'Android engineers',
+  primaryKeyPropertyApiName: 'engineerId', titlePropertyApiName: 'label',
+  properties: { engineerId: string, label: string, sourceId: string },
+});
+
+export const androidContribution = defineObject({
+  apiName: 'AndroidContribution', displayName: 'Android contribution', pluralDisplayName: 'Android contributions',
+  primaryKeyPropertyApiName: 'contributionId', titlePropertyApiName: 'role',
+  properties: { contributionId: string, engineerId: string, organizationId: string, conceptId: string, sourceId: string, role: string, period: string },
+});
+
+export const androidMilestone = defineObject({
+  apiName: 'AndroidMilestone', displayName: 'Android milestone', pluralDisplayName: 'Android milestones',
+  primaryKeyPropertyApiName: 'milestoneId', titlePropertyApiName: 'label',
+  properties: { milestoneId: string, label: string, conceptId: string, sourceId: string, occurred: string },
+});
+
+export const androidRepository = defineObject({
+  apiName: 'AndroidRepository', displayName: 'Android repository', pluralDisplayName: 'Android repositories',
+  primaryKeyPropertyApiName: 'repositoryId', titlePropertyApiName: 'label',
+  properties: { repositoryId: string, label: string, conceptId: string, organizationId: string, host: string, url: string },
+});
+
+export const androidRevision = defineObject({
+  apiName: 'AndroidRevision', displayName: 'Android revision', pluralDisplayName: 'Android revisions',
+  primaryKeyPropertyApiName: 'revisionId', titlePropertyApiName: 'sha',
+  properties: { revisionId: string, repositoryId: string, sha: string, ref: string, kind: string, authorName: string, committedAt: { type: 'timestamp' }, observedAt: { type: 'timestamp' }, url: string, sourceUrl: string },
+});
+
+export const androidRepositoryObservation = defineObject({
+  apiName: 'AndroidRepositoryObservation', displayName: 'Android repository observation', pluralDisplayName: 'Android repository observations',
+  primaryKeyPropertyApiName: 'observationId', titlePropertyApiName: 'observedAt',
+  properties: { observationId: string, repositoryId: string, observedAt: { type: 'timestamp' }, starCount: { type: 'integer' }, url: string },
+});
+
 defineLink({
   apiName: 'domain-concepts',
   one: { object: androidDomain, metadata: { apiName: 'concepts' } },
@@ -145,4 +187,88 @@ defineLink({
   one: { object: androidVerification, metadata: { apiName: 'evidence' } },
   toMany: { object: androidEvidence, metadata: { apiName: 'verification' } },
   manyForeignKeyProperty: 'verificationId',
+});
+
+defineLink({
+  apiName: 'source-organizations',
+  one: { object: androidSource, metadata: { apiName: 'organizations' } },
+  toMany: { object: androidOrganization, metadata: { apiName: 'source' } },
+  manyForeignKeyProperty: 'sourceId',
+});
+
+defineLink({
+  apiName: 'source-engineers',
+  one: { object: androidSource, metadata: { apiName: 'engineers' } },
+  toMany: { object: androidEngineer, metadata: { apiName: 'source' } },
+  manyForeignKeyProperty: 'sourceId',
+});
+
+defineLink({
+  apiName: 'engineer-contributions',
+  one: { object: androidEngineer, metadata: { apiName: 'contributions' } },
+  toMany: { object: androidContribution, metadata: { apiName: 'engineer' } },
+  manyForeignKeyProperty: 'engineerId',
+});
+
+defineLink({
+  apiName: 'organization-contributions',
+  one: { object: androidOrganization, metadata: { apiName: 'contributions' } },
+  toMany: { object: androidContribution, metadata: { apiName: 'organization' } },
+  manyForeignKeyProperty: 'organizationId',
+});
+
+defineLink({
+  apiName: 'concept-contributions',
+  one: { object: androidConcept, metadata: { apiName: 'contributions' } },
+  toMany: { object: androidContribution, metadata: { apiName: 'concept' } },
+  manyForeignKeyProperty: 'conceptId',
+});
+
+defineLink({
+  apiName: 'source-contributions',
+  one: { object: androidSource, metadata: { apiName: 'contributions' } },
+  toMany: { object: androidContribution, metadata: { apiName: 'source' } },
+  manyForeignKeyProperty: 'sourceId',
+});
+
+defineLink({
+  apiName: 'concept-milestones',
+  one: { object: androidConcept, metadata: { apiName: 'milestones' } },
+  toMany: { object: androidMilestone, metadata: { apiName: 'concept' } },
+  manyForeignKeyProperty: 'conceptId',
+});
+
+defineLink({
+  apiName: 'source-milestones',
+  one: { object: androidSource, metadata: { apiName: 'milestones' } },
+  toMany: { object: androidMilestone, metadata: { apiName: 'source' } },
+  manyForeignKeyProperty: 'sourceId',
+});
+
+defineLink({
+  apiName: 'concept-repositories',
+  one: { object: androidConcept, metadata: { apiName: 'repositories' } },
+  toMany: { object: androidRepository, metadata: { apiName: 'concept' } },
+  manyForeignKeyProperty: 'conceptId',
+});
+
+defineLink({
+  apiName: 'organization-repositories',
+  one: { object: androidOrganization, metadata: { apiName: 'repositories' } },
+  toMany: { object: androidRepository, metadata: { apiName: 'organization' } },
+  manyForeignKeyProperty: 'organizationId',
+});
+
+defineLink({
+  apiName: 'repository-revisions',
+  one: { object: androidRepository, metadata: { apiName: 'revisions' } },
+  toMany: { object: androidRevision, metadata: { apiName: 'repository' } },
+  manyForeignKeyProperty: 'repositoryId',
+});
+
+defineLink({
+  apiName: 'repository-observations',
+  one: { object: androidRepository, metadata: { apiName: 'starObservations' } },
+  toMany: { object: androidRepositoryObservation, metadata: { apiName: 'repository' } },
+  manyForeignKeyProperty: 'repositoryId',
 });
