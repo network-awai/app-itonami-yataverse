@@ -13,6 +13,17 @@ The gateway serves the [versioned OpenAPI contract](foundry-ontology-v2.openapi.
 | Access and errors | Difference | Uses the gateway's public CID read policy. A denied dependency hides the ontology from discovery and blocks scoped reads with 451, including page continuation. Malformed deny configuration returns 503. Those refusals preserve the existing gateway error payload. |
 | Other Foundry APIs and options | Unsupported | Actions, writes, search, interfaces, branch and scenario selection, SDK telemetry parameters, dynamic tenant or private ontology registration, and Foundry OAuth scopes are outside this contract. |
 
+## Routing
+
+The Worker also serves an OAuth-protected Foundry v2 API under the same prefix (`worker/src/foundry-v2.mts`, #92). One rule picks the handler for each request to `/api/v2/ontologies`:
+
+| Request | Handler |
+| --- | --- |
+| No `Authorization` and no `Origin` header, and the path is the catalog root or names `device-app-v0.1-initial` or `device-app-v0.1-updated` by API name or gateway RID | This public, read-only contract |
+| Any other request: an `Authorization` header (valid or not), an `Origin` header (browsers), `OPTIONS` preflight, or another ontology selector | The OAuth API |
+
+So an anonymous catalog list returns the public device-app ontologies, and a catalog list with a token returns the OAuth ontology. A token is never downgraded to an anonymous read: an invalid token gets 401 and a valid token gets 404 for a device-app ontology. Browser requests stay under the OAuth API's origin allowlist, as this contract has no CORS support.
+
 | Source type | Link | Destination | Reverse |
 | --- | --- | --- | --- |
 | `device` (`deviceId`) | `hasInstallation` | `installation` (`installationId`) | `device` |

@@ -134,7 +134,7 @@ function assertCidsAllowed(cids, storeCtx) {
  * Consistent with verifyOntologySnapshot closure policy: does NOT traverse external parentBasis
  * chains, enforces READ_DENY_CIDS on root, all 4 child CIDs, and parentBasis (when declared).
  */
-async function loadSnapshotFromStore(cid, storeCtx) {
+export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPSHOT_LIMITS) {
   const parsed = parseCid(cid);
   if (!parsed || parsed.version !== 1 || parsed.codec !== CODEC_DAG_CBOR || parsed.hashCode !== SHA2_256) {
     throw new LoaderHttpError(400, 'invalid-basis-cid');
@@ -180,12 +180,12 @@ async function loadSnapshotFromStore(cid, storeCtx) {
     if (blocks.has(childCid)) continue;
     const b = await fetchOne(childCid, false);
     totalBytes += b.length;
-    if (totalBytes > WORKER_SNAPSHOT_LIMITS.maxBytes) {
-      throw new OntologyError('limit-exceeded', `maxBytes (${WORKER_SNAPSHOT_LIMITS.maxBytes})`);
+    if (totalBytes > limits.maxBytes) {
+      throw new OntologyError('limit-exceeded', `maxBytes (${limits.maxBytes})`);
     }
     blocks.set(childCid, b);
   }
-  return verifyOntologySnapshot(blocks, { rootCid: cid, expectedBasisCid: cid, limits: WORKER_SNAPSHOT_LIMITS });
+  return verifyOntologySnapshot(blocks, { rootCid: cid, expectedBasisCid: cid, limits });
 }
 
 async function resolveSnapshotByQuery(cidParam, storeCtx) {
