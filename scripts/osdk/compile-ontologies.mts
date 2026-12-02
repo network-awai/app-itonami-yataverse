@@ -36,8 +36,16 @@ try {
   makerVersion = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')).version;
 } catch { /* version stays unknown */ }
 
-// Local maker definitions used only by the test suite.
+// Repository-owned maker definitions.
 const LOCAL_SOURCES = [
+  {
+    id: 'android-os-development',
+    label: 'examples/android-os',
+    path: path.join(root, 'examples/android-os/ontology.mts'),
+    displayName: 'Android OS development',
+    description: 'Source-backed AOSP and Awai OS engineering knowledge',
+    out: path.join(root, 'examples/android-os/android-os-development.model.json'),
+  },
   {
     id: 'delete-probe',
     label: 'test/osdk/fixtures/delete-probe',
@@ -48,8 +56,13 @@ const LOCAL_SOURCES = [
   },
 ];
 
+const allSources: Array<(typeof SOURCES)[number] & { out?: string }> = [...SOURCES, ...LOCAL_SOURCES];
+const selector = process.argv.slice(2).find((arg) => arg !== '--check');
+const selected = selector ? allSources.filter((source) => source.id === selector) : allSources;
+if (!selected.length) throw new Error(`Unknown ontology source: ${selector}`);
+
 let failed = false;
-for (const source of [...SOURCES, ...LOCAL_SOURCES] as Array<(typeof SOURCES)[number] & { out?: string }>) {
+for (const source of selected) {
   const bytes = readFileSync(source.path);
   const digest = sha256(bytes);
   const scratch = path.join(root, '.agent-output', 'osdk-src', source.id);

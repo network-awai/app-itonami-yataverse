@@ -247,3 +247,32 @@ test('Foundry browser preflight fails closed for unknown origins, headers and Ac
   assert.equal(denied.status, 403);
   assert.equal(denied.headers.get('access-control-allow-origin'), null);
 });
+
+test('Android catalog CAR is readable through the Worker snapshot and Ontology SQL routes', async () => {
+  const { verifiedCatalog } = await import('../examples/android-os/build.mts');
+  const snapshot = verifiedCatalog();
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const bindings = {
+    ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+  };
+  const deps = { fetchImpl: store.fetchImpl, now: NOW };
+  const request = new Request(base + '/yataverse/objects/OntologySnapshot/' + snapshot.basisCid, {
+    headers: { authorization: 'Bearer ' + await token() },
+  });
+  const metadata = await handle(request, bindings, deps);
+  assert.equal(metadata.status, 200);
+  assert.equal((await metadata.json()).basisCid, snapshot.basisCid);
+
+  const sql = await handle(new Request('https://yataverse.com/ontology/sql', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      basisCid: snapshot.basisCid,
+      query: "SELECT predicate, object_id FROM android_relationship WHERE subject_id = 'incremental-ota'",
+    }),
+  }), bindings, deps);
+  const result = await sql.json();
+  assert.equal(sql.status, 200, JSON.stringify(result));
+  assert.deepEqual(result.result.rows, [{ predicate: 'built_from', object_id: 'target-files' }]);
+});
