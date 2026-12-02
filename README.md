@@ -635,6 +635,10 @@ pnpm test:osdk       # official-client conformance + loopback/auth/persistence t
 
 ## Test
 
+The [CI workflow](.github/workflows/ci-node22-24.yml) runs the full suite on
+Node 22.23.5 and 24.20.0 for pull requests and pushes to `main`. It uses
+pnpm 10.17.1, keeps the default Node heap, and records peak RSS for each job.
+
 ```sh
 pnpm install --frozen-lockfile
 pnpm test
