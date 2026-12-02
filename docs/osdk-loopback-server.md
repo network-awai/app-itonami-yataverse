@@ -8,11 +8,11 @@ The models are compiled from each source `ontology.mts` exactly as it is on disk
 
 | Ontology API name | Source | Source SHA-256 | Types | Directed links | Actions | Maker IR equals the folder's `ontology.json` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `pc-7735hs-shipment` | `kanji/pc-7735hs-shipment-ontology/ontology.mts` (includes the Kanji job ledger types used by `job-control.mts`) | `ca13890ce2d2f9a8c378810ed0f33c6b956f72660ba6571a41027185cfebaf99` | 50 | 134 | 20 | yes |
+| `pc-7735hs-shipment` | `kanji/pc-7735hs-shipment-ontology/ontology.mts` (includes the Kanji job ledger types used by `job-control.mts`) | `4280ee0068c9b0d9b7603eeba62e2ca4a7960b5f5d0575bdc0fb5d7b10c2a8c2` | 51 | 136 | 21 | yes |
 | `bot-execution` | `shared/bot-execution-ontology/ontology.mts` (`gate.mts`) | `22fb3be4e6db62c9a3755fe029214fb48d4c9616fdf69260e18fea2a011609c3` | 22 | 46 | 15 | yes |
-| `storage-worktree` | `kanji/storage-worktree-ontology/ontology.mts` | `588d524248bebb5ce0fdfe1486c8eeab320f20cbcb2917bd6f407802155aef82` | 15 | 34 | 10 | yes |
+| `storage-worktree` | `kanji/storage-worktree-ontology/ontology.mts` | `dfbc587501af97431828620efd7dbfd93e0b8a54ce3c65af821706783763b864` | 20 | 42 | 18 | yes |
 
-The sources keep changing under active use. During this work `storage-worktree` moved from `51788b2e…ef9a1288` (10 types, 5 actions) to the hash above, and the models were recompiled. Re-run `pnpm osdk:compile` after a source changes, and restart the server so it serves the new model. Rows stored for a type that has since been removed are dropped when the snapshot loads.
+The sources keep changing under active use. During this work `storage-worktree` moved from `51788b2e…ef9a1288` (10 types, 5 actions) to `588d5242…`, and the models were recompiled. On 2026-12-02 (Kanji #512) `pc-7735hs-shipment` moved from `ca13890c…` (50 types, 20 actions) and `storage-worktree` from `588d5242…` (15 types, 10 actions) to the hashes above; their `@osdk/client` clients need the new actions. Re-run `pnpm osdk:compile` after a source changes, and restart the server so it serves the new model. Rows stored for a type that has since been removed are dropped when the snapshot loads.
 
 The ontology RID is `ri.ontology.yataverse.ontology.<api name>`. `createClient` requires the RID form. URL paths accept either the RID or the API name.
 

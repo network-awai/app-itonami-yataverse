@@ -7,9 +7,9 @@
   "source": {
     "label": "kanji/pc-7735hs-shipment-ontology",
     "path": "kanji/pc-7735hs-shipment-ontology/ontology.mts",
-    "sha256": "ca13890ce2d2f9a8c378810ed0f33c6b956f72660ba6571a41027185cfebaf99",
+    "sha256": "4280ee0068c9b0d9b7603eeba62e2ca4a7960b5f5d0575bdc0fb5d7b10c2a8c2",
     "makerVersion": "0.94.0",
-    "irSha256": "4e17a98cb99a645184dde2407c9a8dbfa2b60fb50e1f9388d2232ee296c33462",
+    "irSha256": "ca8cb761af54c1585907d1a090ee65497fc85c344f57b34c8a4b504a50dab3b6",
     "matchesFolderIr": true
   },
   "objectTypes": {
@@ -3471,6 +3471,89 @@
         }
       }
     },
+    "KanjiReleaseCoordinationEvent": {
+      "apiName": "KanjiReleaseCoordinationEvent",
+      "displayName": "Release Coordination Event",
+      "pluralDisplayName": "Release Coordination Events",
+      "primaryKey": "eventId",
+      "titleProperty": "kind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "candidateId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "dispatchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "eventId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "gateAdmissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "jobId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "occurredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "owner": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "phaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "shipmentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "sourceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "sourceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        }
+      }
+    },
     "KanjiShipmentJudgement": {
       "apiName": "KanjiShipmentJudgement",
       "displayName": "Shipment Judgement",
@@ -4937,6 +5020,17 @@
       "foreignKeyProperty": "jobId"
     },
     {
+      "apiName": "coordinationEvents",
+      "displayName": "CoordinationEvents",
+      "linkTypeId": "kanji-job-coordination-events",
+      "sourceType": "KanjiJob",
+      "targetType": "KanjiReleaseCoordinationEvent",
+      "cardinality": "MANY",
+      "sourceKey": "jobId",
+      "targetKey": "jobId",
+      "foreignKeyProperty": "jobId"
+    },
+    {
       "apiName": "dependents",
       "displayName": "Dependents",
       "linkTypeId": "kanji-job-dependents",
@@ -5144,6 +5238,17 @@
       "sourceKey": "runId",
       "targetKey": "runId",
       "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "job",
+      "displayName": "Job",
+      "linkTypeId": "kanji-job-coordination-events",
+      "sourceType": "KanjiReleaseCoordinationEvent",
+      "targetType": "KanjiJob",
+      "cardinality": "ONE",
+      "sourceKey": "jobId",
+      "targetKey": "jobId",
+      "foreignKeyProperty": "jobId"
     },
     {
       "apiName": "job",
@@ -7453,6 +7558,168 @@
             "requiredState": {
               "type": "parameterId",
               "parameterId": "requiredState"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-kanji-release-coordination-event": {
+      "apiName": "record-kanji-release-coordination-event",
+      "displayName": "Record Release Coordination Event",
+      "description": "Bind an observed local Kanji dispatch, record a SHA-verified report, or record a gate or telemetry event for the same candidate. This does not qualify a product phase.",
+      "parameterOrdering": [
+        "eventId",
+        "shipmentId",
+        "phaseId",
+        "jobId",
+        "candidateId",
+        "kind",
+        "occurredAt",
+        "owner",
+        "sourceRef",
+        "sourceSha256",
+        "dispatchId",
+        "gateAdmissionId"
+      ],
+      "parameters": {
+        "candidateId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ShipmentId"
+        },
+        "dispatchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ShipmentId"
+        },
+        "eventId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ShipmentId"
+        },
+        "gateAdmissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ShipmentId"
+        },
+        "jobId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ShipmentId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ShipmentId"
+        },
+        "occurredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ObservedAt"
+        },
+        "owner": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ShipmentId"
+        },
+        "phaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ShipmentId"
+        },
+        "shipmentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ShipmentId"
+        },
+        "sourceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ShipmentId"
+        },
+        "sourceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ShipmentId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KanjiReleaseCoordinationEvent",
+          "propertyValues": {
+            "eventId": {
+              "type": "parameterId",
+              "parameterId": "eventId"
+            },
+            "shipmentId": {
+              "type": "parameterId",
+              "parameterId": "shipmentId"
+            },
+            "phaseId": {
+              "type": "parameterId",
+              "parameterId": "phaseId"
+            },
+            "jobId": {
+              "type": "parameterId",
+              "parameterId": "jobId"
+            },
+            "candidateId": {
+              "type": "parameterId",
+              "parameterId": "candidateId"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "occurredAt": {
+              "type": "parameterId",
+              "parameterId": "occurredAt"
+            },
+            "owner": {
+              "type": "parameterId",
+              "parameterId": "owner"
+            },
+            "sourceRef": {
+              "type": "parameterId",
+              "parameterId": "sourceRef"
+            },
+            "sourceSha256": {
+              "type": "parameterId",
+              "parameterId": "sourceSha256"
+            },
+            "dispatchId": {
+              "type": "parameterId",
+              "parameterId": "dispatchId"
+            },
+            "gateAdmissionId": {
+              "type": "parameterId",
+              "parameterId": "gateAdmissionId"
             }
           }
         }
