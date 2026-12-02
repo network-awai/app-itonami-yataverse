@@ -2,11 +2,15 @@
 //
 //   node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/serve.mts \
 //     --port 8788 --data-dir "/Volumes/Extreme SSD/yataverse-osdk" \
-//     (--token-stdin | --token-keychain) [--criteria-overlay <file>]
+//     (--token-stdin | --token-keychain) [--criteria-overlay <file>] [--seed-synthetic]
 //
 // --token-stdin   read the bearer token from the first stdin line (ctl start).
 // --token-keychain generate a fresh token and store it in the login Keychain
 //                 (launchd template); it is never printed.
+// --seed-synthetic fill an ontology that has no snapshot with 12 synthetic rows
+//                 per type (conformance runs). Without it a new data
+//                 directory starts empty, which is the default for the
+//                 resident server.
 // Logs are JSON lines on stdout: method, path, status, duration. No headers,
 // bodies, query strings or tokens are logged.
 import { readFileSync } from 'node:fs';
@@ -23,6 +27,7 @@ const { values } = parseArgs({
     'token-stdin': { type: 'boolean', default: false },
     'token-keychain': { type: 'boolean', default: false },
     'criteria-overlay': { type: 'string' },
+    'seed-synthetic': { type: 'boolean', default: false },
   },
 });
 
@@ -38,9 +43,9 @@ const overlay = values['criteria-overlay'] ? JSON.parse(readFileSync(values['cri
 const models = loadModels().map((model) => withCriteriaOverlay(model, overlay[model.id]));
 const log = (entry: Record<string, unknown>) => process.stdout.write(JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n');
 
-const server = await startOsdkServer({ models, token, dataDir: values['data-dir'], port, log });
+const server = await startOsdkServer({ models, token, dataDir: values['data-dir'], port, log, seed: values['seed-synthetic'] });
 token = '';
-log({ event: 'listening', url: server.url, pid: process.pid, ontologies: models.map((model) => model.rid), overlay: Object.keys(overlay) });
+log({ event: 'listening', url: server.url, pid: process.pid, ontologies: models.map((model) => model.rid), overlay: Object.keys(overlay), seed: values['seed-synthetic'] ? 'synthetic' : 'none' });
 
 let closing = false;
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {

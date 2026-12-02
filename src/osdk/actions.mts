@@ -51,8 +51,22 @@ function parameterValue(store: OntologyStore, dataType: WireDataType, value: unk
   return coerceValue(dataType, value);
 }
 
-function conditionValue(side: Json, values: Record<string, unknown>): unknown {
+/**
+ * Reads a property of an object passed as an action parameter, as it is
+ * stored now. Criteria that compare it (for example `job.state == fromState`)
+ * are how an ontology states a transition guard.
+ */
+export type ObjectPropertyReader = (parameterId: string, propertyTypeId: string) => unknown;
+
+function conditionValue(side: Json, values: Record<string, unknown>, readProperty?: ObjectPropertyReader): unknown {
   if (side?.type === 'parameterId') return values[side.parameterId];
+  if (side?.type === 'objectParameterPropertyValue') {
+    const ref = side.objectParameterPropertyValue;
+    if (!readProperty || typeof ref?.parameterId !== 'string' || typeof ref?.propertyTypeId !== 'string') {
+      throw new Error('objectParameterPropertyValue needs an object parameter and a property');
+    }
+    return readProperty(ref.parameterId, ref.propertyTypeId);
+  }
   if (side?.type === 'staticValue') {
     const sv = side.staticValue;
     const inner = sv?.[sv?.type];
@@ -84,17 +98,17 @@ function compare(operator: string, left: unknown, right: unknown): boolean {
 }
 
 /** Evaluate an ontology IR condition. Unsupported shapes fail closed. */
-export function evaluateCondition(condition: IrCondition, values: Record<string, unknown>): boolean {
+export function evaluateCondition(condition: IrCondition, values: Record<string, unknown>, readProperty?: ObjectPropertyReader): boolean {
   const body = (condition as Json)[condition.type];
   switch (condition.type) {
     case 'true': return true;
     case 'false': return false;
-    case 'and': return (body.conditions as IrCondition[]).every((item) => evaluateCondition(item, values));
-    case 'or': return (body.conditions as IrCondition[]).some((item) => evaluateCondition(item, values));
-    case 'not': return !evaluateCondition(body.condition ?? body, values);
+    case 'and': return (body.conditions as IrCondition[]).every((item) => evaluateCondition(item, values, readProperty));
+    case 'or': return (body.conditions as IrCondition[]).some((item) => evaluateCondition(item, values, readProperty));
+    case 'not': return !evaluateCondition(body.condition ?? body, values, readProperty);
     case 'comparison': {
-      const left = conditionValue(body.left, values);
-      const right = conditionValue(body.right, values);
+      const left = conditionValue(body.left, values, readProperty);
+      const right = conditionValue(body.right, values, readProperty);
       return compare(body.operator, left, right);
     }
     default:
@@ -138,10 +152,19 @@ export function validateAction(store: OntologyStore, action: ActionTypeModel, ra
       parameters[source.parameterId] = { result: 'INVALID', evaluatedConstraints: [{ type: 'required', reason: 'primary key of the created object' }], required: true };
     }
   }
+  const readProperty: ObjectPropertyReader = (parameterId, propertyTypeId) => {
+    const dataType = action.parameters[parameterId]?.dataType;
+    if (dataType?.type !== 'object') throw new Error(`${parameterId} is not an object parameter`);
+    const typeName = String(dataType.objectTypeApiName);
+    const type = store.type(typeName);
+    if (!type.properties[propertyTypeId]) throw new Error(`${typeName} has no property ${propertyTypeId}`);
+    const pk = values[parameterId] as PrimaryKey | undefined;
+    return pk === undefined ? undefined : store.get(typeName, pk)?.[propertyTypeId];
+  };
   const submissionCriteria = action.criteria.map((criterion) => {
     let ok: boolean;
     try {
-      ok = valid ? evaluateCondition(criterion.condition, values) : true;
+      ok = valid ? evaluateCondition(criterion.condition, values, readProperty) : true;
     } catch {
       ok = false; // unsupported condition: fail closed
     }

@@ -4,6 +4,12 @@
 // Writes go through `commit`, which validates every edit before applying any
 // of them, appends one journal line, then notifies subscribers. Files are
 // plain JSON so the data directory may sit on exFAT (no links, no locks).
+//
+// Every commit gets a sequence number. The snapshot records the last sequence
+// it contains and each journal line carries its own, so replay skips lines the
+// snapshot already holds (a crash between the snapshot rename and the journal
+// truncation) and a copy of the two files can be checked for consistency
+// without stopping the server (see backup.mts).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ObjectTypeModel, OntologyModel, WireDataType } from './model.mts';
@@ -89,6 +95,7 @@ export class OntologyStore {
   #rows = new Map<string, Map<string, Row>>();
   #listeners = new Set<(changes: Change[]) => void>();
   #journalLines = 0;
+  #seq = 0;
   version = 0;
 
   constructor(model: OntologyModel, dataDir?: string) {
@@ -124,6 +131,11 @@ export class OntologyStore {
   get(typeName: string, pk: PrimaryKey): Row | undefined {
     this.type(typeName);
     return this.#rows.get(typeName)!.get(pkKey(pk));
+  }
+
+  /** Sequence number of the last committed edit batch. */
+  get seq(): number {
+    return this.#seq;
   }
 
   count(): number {
@@ -204,7 +216,10 @@ export class OntologyStore {
         }
       }
     }
-    if (persist && this.dir) this.#appendJournal(edits);
+    if (persist) {
+      if (this.dir) this.#appendJournal(this.#seq + 1, edits);
+      this.#seq += 1;
+    }
     for (const [typeName, pending] of staged) {
       const rows = this.#rows.get(typeName)!;
       for (const [key, row] of pending) {
@@ -233,6 +248,7 @@ export class OntologyStore {
       }
     }
     this.version += 1;
+    this.#seq += 1;
     if (this.dir) this.snapshot();
   }
 
@@ -246,14 +262,22 @@ export class OntologyStore {
     mkdirSync(this.dir, { recursive: true });
     const file = path.join(this.dir, 'objects.json');
     const temp = `${file}.${process.pid}.tmp`;
-    writeFileSync(temp, JSON.stringify({ ontology: this.model.id, source: this.model.source?.sha256 ?? null, objects: this.snapshotData() }));
+    writeFileSync(temp, JSON.stringify({ ontology: this.model.id, source: this.model.source?.sha256 ?? null, seq: this.#seq, objects: this.snapshotData() }));
     renameSync(temp, file);
     writeFileSync(path.join(this.dir, 'edits.jsonl'), '');
     this.#journalLines = 0;
   }
 
-  /** Load snapshot + journal. Returns false when the directory holds no snapshot. */
-  load(): boolean {
+  /**
+   * Load snapshot + journal. Returns false when the directory holds no snapshot.
+   *
+   * Journal lines at or below the snapshot's sequence are skipped. A torn
+   * final line (a crash mid-append) ends the replay; unless `readOnly`, the
+   * store then rewrites the snapshot so later appends do not land behind the
+   * torn bytes. A snapshot written before sequence numbers existed is
+   * rewritten the same way.
+   */
+  load({ readOnly = false } = {}): boolean {
     if (!this.dir) return false;
     const file = path.join(this.dir, 'objects.json');
     if (!existsSync(file)) return false;
@@ -266,22 +290,36 @@ export class OntologyStore {
       const target = this.#rows.get(typeName)!;
       for (const row of rows) target.set(pkKey(row[type.primaryKey]), row);
     }
+    const legacy = typeof saved.seq !== 'number';
+    this.#seq = legacy ? 0 : saved.seq;
+    let rewrite = legacy;
     const journal = path.join(this.dir, 'edits.jsonl');
     if (existsSync(journal)) {
-      for (const line of readFileSync(journal, 'utf8').split('\n')) {
+      const text = readFileSync(journal, 'utf8');
+      const lines = text.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
         if (!line.trim()) continue;
         let entry;
-        try { entry = JSON.parse(line); } catch { break; } // torn final line after a crash
+        try { entry = JSON.parse(line); } catch { entry = undefined; }
+        const complete = i < lines.length - 1; // followed by a newline
+        if (!entry || !complete) { rewrite = true; break; } // torn final line after a crash
+        if (typeof entry.seq === 'number') {
+          if (entry.seq <= this.#seq) { rewrite = true; continue; } // already in the snapshot
+          if (entry.seq !== this.#seq + 1) throw new Error(`${journal}: sequence gap, expected ${this.#seq + 1} but found ${entry.seq}`);
+        }
         this.commit(entry.edits, { persist: false });
+        this.#seq = typeof entry.seq === 'number' ? entry.seq : this.#seq + 1;
         this.#journalLines += 1;
       }
     }
+    if (rewrite && !readOnly) this.snapshot();
     return true;
   }
 
-  #appendJournal(edits: Edit[]): void {
+  #appendJournal(seq: number, edits: Edit[]): void {
     mkdirSync(this.dir!, { recursive: true });
-    appendFileSync(path.join(this.dir!, 'edits.jsonl'), JSON.stringify({ at: new Date().toISOString(), edits }) + '\n');
+    appendFileSync(path.join(this.dir!, 'edits.jsonl'), JSON.stringify({ seq, at: new Date().toISOString(), edits }) + '\n');
     this.#journalLines += 1;
     if (this.#journalLines >= JOURNAL_COMPACT_LINES) queueMicrotask(() => this.snapshot());
   }

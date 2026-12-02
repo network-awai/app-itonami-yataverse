@@ -28,7 +28,12 @@
     "osdk:check": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts check",
     "osdk:plist": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts plist",
     "osdk:import-history": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/import-history.mts",
-    "osdk:conformance": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/conformance.mts"
+    "osdk:conformance": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/conformance.mts",
+    "osdk:backup": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/backup.mts backup",
+    "osdk:verify-backup": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/backup.mts verify",
+    "osdk:restore": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/restore.mts",
+    "osdk:import": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/import.mts",
+    "osdk:resident": "ops/launchd/osdk-resident.sh"
   },
   "repository": {
     "type": "git",

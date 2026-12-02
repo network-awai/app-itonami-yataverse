@@ -1,15 +1,21 @@
 // Data-directory placement checks for the resident server (macOS).
 //
-// Data and logs belong on the Extreme SSD direct mount. A path under /Volumes
-// whose volume is missing resolves to the internal Data volume, so it is
-// refused instead of silently filling the internal disk. Disk images
-// (sparsebundles) are refused too. exFAT is accepted: the store writes plain
-// files and renames only.
+// The default data directory is on the internal APFS volume, under the
+// application-data folder `~/Library/Application Support/yataverse/osdk`
+// (Yataverse item 518). The store is small (a few MB for the Kanji history)
+// and APFS gives the snapshot rename the crash safety the journal relies on.
+// Other internal paths still need --allow-internal-disk. A path under
+// /Volumes whose volume is missing resolves to the internal Data volume, so it
+// is refused instead of silently filling the internal disk. Disk images
+// (sparsebundles) are refused too. exFAT is accepted when chosen explicitly:
+// the store writes plain files and renames only.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
-export const DEFAULT_DATA_DIR = '/Volumes/Extreme SSD/yataverse-osdk';
+export const APP_SUPPORT_DIR = path.join(os.homedir(), 'Library', 'Application Support', 'yataverse');
+export const DEFAULT_DATA_DIR = path.join(APP_SUPPORT_DIR, 'osdk');
 
 export interface VolumeInfo { mountPoint: string; fsType: string; device: string; diskImage: boolean }
 
@@ -35,7 +41,8 @@ export function checkDataDir(dataDir: string, allowInternal = false): VolumeInfo
   if (dir.startsWith('/Volumes/') && !(volume.mountPoint.startsWith('/Volumes/') && (dir + '/').startsWith(volume.mountPoint + '/'))) {
     throw new Error(`${dir}: its volume is not mounted (would land on ${volume.mountPoint}); mount it first`);
   }
-  if (internal && !allowInternal) throw new Error(`${dir} is on the internal disk; pass --allow-internal-disk to accept that`);
+  const appSupport = (dir + '/').startsWith(APP_SUPPORT_DIR + '/');
+  if (internal && !allowInternal && !appSupport) throw new Error(`${dir} is on the internal disk; pass --allow-internal-disk to accept that`);
   if (volume.diskImage) throw new Error(`${dir} is on a disk image (${volume.device}); use the direct mount`);
   return volume;
 }

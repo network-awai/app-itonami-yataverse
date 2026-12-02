@@ -22,36 +22,46 @@ Use Node.js 22.18 or later (tested on 24.20 and 26.0). Install with `pnpm instal
 
 ```sh
 pnpm osdk:check        # placement check for the data directory; writes nothing
-pnpm osdk:start        # start on 127.0.0.1:8788 (add --criteria-overlay test/osdk/criteria-overlay.json for conformance)
+pnpm osdk:start        # start on 127.0.0.1:8788 with an empty store (add --seed-synthetic --criteria-overlay test/osdk/criteria-overlay.json for conformance)
 pnpm osdk:status       # pid, /healthz, authenticated probe, volume and file-system type
 pnpm osdk:logs -- --lines 200 [--follow]
 pnpm osdk:stop         # SIGTERM to the recorded pid if, and only if, it runs serve.mts for this port
 pnpm osdk:plist        # print a launchd template; it is never loaded by these scripts
-pnpm osdk:import-history   # replace synthetic rows with rows matched from each source's history/ (server stopped)
+pnpm osdk:import -- --ontology <id> --file <rows.json|jsonl>   # add-only row import into a stopped store
+pnpm osdk:import-history   # replace a store with rows matched from each source's history/ (server stopped; --replace if it holds rows)
+pnpm osdk:backup [-- --out <dir>]           # consistent copy while the server runs, with a sha256 manifest
+pnpm osdk:verify-backup -- --from <dir>     # check a backup against its manifest
+pnpm osdk:restore -- --from <dir> [--replace]   # verified restore into a stopped data directory
 pnpm osdk:conformance -- --resident    # official-client suite against the resident server
 ```
 
-Options: `--port` (default 8788), `--data-dir` (default `/Volumes/Extreme SSD/yataverse-osdk`), or `YATAVERSE_OSDK_PORT` / `YATAVERSE_OSDK_DATA_DIR`.
+Options: `--port` (default 8788), `--data-dir` (default `~/Library/Application Support/yataverse/osdk`), or `YATAVERSE_OSDK_PORT` / `YATAVERSE_OSDK_DATA_DIR`.
 
-Starting or loading the launchd template creates a resident process. On 21mbp, first run the bot-execution gate with `--op process-spawn` and proceed only on `allow`.
+Starting or loading the launchd service creates a resident process. On 21mbp, first run the bot-execution gate with `--op process-spawn` and proceed only on `allow`.
+
+### Resident service (launchd)
+
+The resident server on 21mbp is a LaunchAgent owned by Yataverse: label `com.yataverse.osdk-loopback.8788`, port 8788, loopback only, data in `~/Library/Application Support/yataverse/osdk` (internal APFS), empty store at start. See [`ops/launchd/README.md`](../ops/launchd/README.md) for install, load, unload, status, the port decision and the backup and restore procedure.
 
 ### Data and logs
 
 | Path under the data directory | Content |
 | --- | --- |
-| `<ontology>/objects.json` | Snapshot of all objects, rewritten atomically by temp file and rename |
-| `<ontology>/edits.jsonl` | Append-only Action edits since the snapshot. Compacted after 500 lines and on stop |
+| `<ontology>/objects.json` | Snapshot of all objects with `seq`, the last commit it contains. Rewritten atomically by temp file and rename |
+| `<ontology>/edits.jsonl` | Append-only Action edits since the snapshot, one line per commit with its `seq`. Compacted after 500 lines and on stop |
 | `logs/server-<port>.log` | JSON lines: time, method, path, status, duration. No headers, query strings, bodies or tokens |
 | `run/server-<port>.json` | pid, port and start time |
 
-The default data directory is on the Extreme SSD direct mount. That volume is exFAT, which holds only these plain files; `node_modules` and git stay in the worktree on the internal disk. `start` and `import-history` refuse to run in four cases:
+Replay skips journal lines whose `seq` the snapshot already holds, so a crash between the snapshot rename and the journal truncation does not apply edits twice. A torn final line from a crash mid-append ends the replay, and the store then rewrites its snapshot so later appends are not lost behind it. A snapshot from before `seq` existed is rewritten on first load.
+
+The default data directory is on the internal APFS volume, under `~/Library/Application Support/yataverse/`. The store is small, and the Extreme SSD is not approved for it. exFAT still works when chosen explicitly with `--data-dir`, because the store writes plain files and renames only. `start`, `import` and `import-history` refuse to run in four cases:
 
 - A `/Volumes/...` path whose volume is not mounted. It would otherwise resolve to the internal Data volume.
-- A path on the internal disk, unless you pass `--allow-internal-disk`.
+- Another path on the internal disk, outside `~/Library/Application Support/yataverse/`, unless you pass `--allow-internal-disk`.
 - A path on a disk image, such as a sparsebundle.
-- `import-history` also refuses while a server is listening on the port.
+- `import`, `import-history` and `restore` also refuse while a server is listening on the port.
 
-A fresh data directory is seeded with deterministic synthetic rows: 12 per type, with foreign keys that follow the links. `osdk:import-history` replaces them with rows from the source workspaces' `history/` JSON files, read only. It matches rows to object types by schema and prints counts, never values. Imported host data stays in the data directory and is never committed.
+A fresh data directory starts empty. `--seed-synthetic` fills it instead with deterministic synthetic rows, 12 per type, with foreign keys that follow the links; use that only for conformance runs on a scratch directory. A running server takes rows through its Actions, which is how Kanji's `backfill` loads its history. `osdk:import` adds rows to a stopped store: it is add-only and idempotent, and any row that differs from a stored row with the same primary key aborts the whole import. `osdk:import-history` replaces a store with rows from the source workspaces' `history/` JSON files, read only. It matches rows to object types by schema and prints counts, never values. Imported host data stays in the data directory and is never committed.
 
 ### Authentication
 
@@ -90,14 +100,19 @@ Invalid submissions return HTTP 200 with `validation.result = "INVALID"`, which 
 
 ## Spec-Gaps
 
-1. **Submission criteria.** None of the three ontologies defines any. Every action-level rule is `true`. The server evaluates IR conditions `true`, `false`, `and`, `or`, `not` and `comparison` (`EQUALS`, `NOT_EQUALS`, `GREATER_THAN[_OR_EQUALS]`, `LESS_THAN[_OR_EQUALS]`, `INTERSECTS`, `MATCHES`) over parameters and static values. Any other operand, including user, group, marking and object-property operands, fails closed. The rejection case runs against a loopback overlay, `test/osdk/criteria-overlay.json`, in the IR condition shape.
+1. **Submission criteria.** None of the three ontologies defines any. Every action-level rule is `true`. The server evaluates IR conditions `true`, `false`, `and`, `or`, `not` and `comparison` (`EQUALS`, `NOT_EQUALS`, `GREATER_THAN[_OR_EQUALS]`, `LESS_THAN[_OR_EQUALS]`, `INTERSECTS`, `MATCHES`) over parameters and static values. It also evaluates `objectParameterPropertyValue`, which reads the current stored value of an object parameter's property, so an ontology can state a transition guard such as `job.state == fromState`. Any other operand, including user, group and marking operands, fails closed. The Kanji transition actions cannot use it yet: `transition-kanji-job` and `transition-capacity-job` take `jobId` as a string, not an object reference, and no action updates `state` (see item 12). The rejection case runs against a loopback overlay, `test/osdk/criteria-overlay.json`, in the IR condition shape.
 2. **Modify and delete actions.** Only `bot-execution` has a modify action (`release-workspace-lease`). None of the three has a delete action. A test-only maker ontology, `test/osdk/fixtures/delete-probe`, covers `deleteObject` and the `REMOVED` subscription event.
 3. **Optional primary keys.** Maker emits create-action primary-key parameters as `notRequired`. The server reports a missing primary key as an invalid parameter rather than creating a keyless object.
 4. **Invalid submissions.** These return 200 with an `INVALID` validation. This matches what the client checks, but the HTTP status a Foundry stack uses for `VALIDATE_AND_EXECUTE` failures has not been compared. `applyBatch` returns 400 `ActionValidationFailed`.
-5. **Storage model.** Objects live in a JSON snapshot plus edit journal on the SSD. They are not content-addressed in the Yataverse IPLD ontology store (#83). The Worker's CID read-deny policy does not apply to them, and edits are neither signed nor CID-addressed. Pages use offsets with no snapshot isolation, so concurrent writes can shift later pages.
+5. **Storage model.** Objects live in a JSON snapshot plus edit journal. They are not content-addressed in the Yataverse IPLD ontology store (#83). The Worker's CID read-deny policy does not apply to them, and edits are neither signed nor CID-addressed. Pages use offsets with no snapshot isolation, so concurrent writes can shift later pages.
 6. **Not implemented.** Branches, scenarios and transactions (`branch`, `scenarioRid`, `transactionId` return 400). Interfaces, queries, value types, attachments, media, time series, ciphertext and `editsHistory`. Object sets `interfaceBase`, `methodInput`, `withProperties`, `nearestNeighbors`, `text` and `vector`. Group-by `duration`. Geo and `interval` filters. Many-to-many and object-backed links. Link edits; the ontologies define no link rules.
 7. **Search semantics.** Term filters tokenize and match exactly, with no fuzzy or phonetic analyzers. `approximateDistinct` is exact and `approximatePercentile` uses nearest rank.
 8. **Subscriptions.** Object-set subscriptions only. Link subscriptions (`linkTypeSubscriptions`) and reference-property updates are not served. `refreshObjectSet` and `qos` are never sent. Membership is recomputed for each commit.
 9. **Identity.** There is one bearer token per start, with no users, OAuth scopes, markings or property security. RIDs are gateway-local and are not Foundry RIDs. The WebSocket handshake echoes the selected `Bearer-<token>` subprotocol, as the client protocol requires, over loopback only.
 10. **History import.** Rows are matched heuristically by schema. Types with no matching history rows stay empty after an import.
 11. **Worker route overlap.** On `main`, #92 serves an OAuth-protected `/api/v2/ontologies` from `worker/src/foundry-v2.mts`, which shadows the public device-app read routes from #89. This branch carries only main's CI changes (#90, #91), not #92, so #89 still needs a rebase and a route decision before it merges. The loopback server does not depend on either Worker route.
+12. **Kanji #512 gaps owned by the ontology specs, not this server** (Yataverse item 518). Reproduction and expected spec:
+    - **(a) No transition guards.** Every `criteria` in the three models is empty, so the server accepts any `fromState`/`toState`. Reproduce: apply `transition-kanji-job` twice with the same `jobId` and `fromState: "planned"`, or with `toState` equal to `fromState`; both pass. Expected: the transition actions take the job as an object parameter and define criteria such as `job.state == fromState`, an allowed `(fromState, toState)` set and a non-null `gateAdmissionId` for gated states. The server evaluates these now; sequence and blocker rules that need other objects than the parameter remain local.
+    - **(b) No modify action for `KanjiJob` or `CapacityRecoveryJob`.** Reproduce: the only actions writing these types are `plan-kanji-job` and `plan-capacity-job` (create); a second apply with the same `jobId` returns 409, and nothing updates `state`, `expectedReleaseBytes`, `actualReleaseBytes` or `updatedAt`. Expected: the transition actions also modify the job (`state`, `updatedAt`), plus a modify action for the late release fields.
+    - **(c) Transition evidence is only `evidenceSha256`.** Reproduce: `KanjiJobTransition` and `CapacityRecoveryJobTransition` have no property for the evidence body or its release bytes. Expected: either evidence properties on the transition (or an evidence object type linked to it), or a content address the server can resolve.
+    - **(d) Gate history keys are dropped.** Reproduce: in `bot-execution`, `ExecutionRequest` has `targetPath`, `actorName` and `operation`, but no action creates an `ExecutionRequest`; `releasedBy` is not a property of any type, and `release-workspace-lease` has no parameter for it. Expected: a `record-execution-request` create action with those parameters, and `releasedBy` on `WorkspaceLease` with a matching parameter on `release-workspace-lease`.

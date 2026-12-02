@@ -7,6 +7,9 @@
 // schema (see rowsFromHistory) and written as a fresh snapshot. Host data
 // stays in the data directory; this script prints counts, never values.
 // Stop the server first: it holds the store in memory.
+// This replaces the whole store, so it refuses an ontology that already holds
+// rows unless --replace is given; take `pnpm osdk:backup` first. To add rows
+// without replacing, use `pnpm osdk:import`.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -24,6 +27,7 @@ const { values } = parseArgs({
     ontology: { type: 'string', multiple: true },
     'max-file-mb': { type: 'string', default: '20' },
     'allow-internal-disk': { type: 'boolean', default: false },
+    replace: { type: 'boolean', default: false },
   },
 });
 const dataDir = path.resolve(values['data-dir']!);
@@ -58,6 +62,10 @@ for (const model of loadModels()) {
   })();
   const rows = rowsFromHistory(model, documents);
   const store = new OntologyStore(model, dataDir);
+  if (store.load() && store.count() && !values.replace) {
+    console.error(`${model.id}: the store already holds ${store.count()} rows; back it up and pass --replace to overwrite`);
+    process.exit(1);
+  }
   store.replaceAll(rows);
   const counts = Object.fromEntries(Object.entries(rows).map(([type, list]) => [type, list.length]).sort());
   console.log(JSON.stringify({ ontology: model.id, files, objects: store.count(), typesWithRows: Object.keys(counts).length, typesTotal: Object.keys(model.objectTypes).length, counts }));
