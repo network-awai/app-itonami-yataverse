@@ -62,7 +62,7 @@ test('Foundry v2 lists and resolves the configured ontology by name and RID', as
 });
 
 test('Foundry v2 challenges unauthenticated clients and rejects invalid OAuth access tokens', async () => {
-  const response = await get();
+  const response = await get('/yataverse');
   assert.equal(response.status, 401);
   assert.equal(response.headers.get('www-authenticate'), 'Bearer');
   const body = await response.json();
@@ -77,6 +77,25 @@ test('Foundry v2 challenges unauthenticated clients and rejects invalid OAuth ac
   }
   assert.equal((await get('', await token({ scope: 'other' }))).status, 403);
   assert.equal((await get('', await token(), {})).status, 503);
+});
+
+
+test('Foundry v2 routes by credentials and ontology selector between OAuth and public reads', async () => {
+  const publicName = 'device-app-v0.1-initial';
+  const anonymous = await get();
+  assert.equal(anonymous.status, 200);
+  const { data } = await anonymous.json();
+  assert.ok(data.some(({ apiName }) => apiName === publicName));
+  assert.ok(!data.some(({ rid: listed }) => listed === rid));
+  assert.equal((await get('/' + publicName)).status, 200);
+  assert.equal((await get('/' + rid)).status, 401);
+  // A token always selects the OAuth API: never downgraded to an anonymous read.
+  assert.equal((await get('/' + publicName, await token())).status, 404);
+  assert.equal((await get('/' + publicName, 'not-a-jwt')).status, 401);
+  assert.equal((await get('', 'not-a-jwt')).status, 401);
+  // Browser requests stay under the OAuth handler's origin policy.
+  const browser = await handle(new Request(`${base}/${publicName}`, { headers: { origin: browserOrigin } }), env);
+  assert.equal(browser.status, 403);
 });
 
 

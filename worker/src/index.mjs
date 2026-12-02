@@ -76,6 +76,7 @@ import { isNameHost, underNameSuffix, handleName } from './names.mjs';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mjs';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mjs';
 import { FOUNDRY_ONTOLOGIES, handleFoundryOntologies } from './foundry-v2.mts';
+import { isPublicFoundryRequest } from './foundry-ontology.mjs';
 
 // Authenticated Foundry reads resolve only the deployment's pinned public CIDs.
 const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({ ...WORKER_SNAPSHOT_LIMITS, maxBytes: 2 * 1024 * 1024 });
@@ -743,7 +744,11 @@ async function handleCore(request, env, deps = {}) {
   // with another object as `this` (as `deps.fetchImpl(...)` would).
   deps = { fetchImpl: (input, init) => fetch(input, init), now: () => new Date(), ...deps };
   const url = new URL(request.url);
-  if (url.pathname === FOUNDRY_ONTOLOGIES || url.pathname.startsWith(FOUNDRY_ONTOLOGIES + '/')) {
+  // Two handlers share /api/v2/ontologies. Anonymous non-browser reads of the catalog or of a
+  // public device-app ontology fall through to handleOntology (foundry-ontology.mjs); the rest
+  // is the OAuth-protected API (foundry-v2.mts). See docs/foundry-ontology-v2.md#routing.
+  if ((url.pathname === FOUNDRY_ONTOLOGIES || url.pathname.startsWith(FOUNDRY_ONTOLOGIES + '/'))
+      && !isPublicFoundryRequest(request, url)) {
     return handleFoundryOntologies(request, url, env, readCapped, (cid) => {
       const store = b2(env, deps);
       return loadSnapshotFromStore(cid, {
