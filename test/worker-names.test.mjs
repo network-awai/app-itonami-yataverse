@@ -86,6 +86,46 @@ test('HEAD, If-None-Match, directory redirect and misses', async () => {
   assert.equal((await handle(req('/app.js/under'), NAME_ENV, deps)).status, 404);
 });
 
+test('Store file responses preserve published bytes through cache revalidation', async () => {
+  const hosts = ['store.itonami.app', 'demo.itonami.app', 'store-preview.itonami.app'];
+  const { deps } = world(Object.fromEntries(hosts.map((host) => [host, [`"dnslink=/ipfs/${SITE.root}"`]])));
+  const host = hosts[0];
+  const cacheControl = 'public, max-age=300, no-transform';
+  let indexEtag;
+  for (const [path, expected] of [['/', FILES['index.html']], ['/index.html', FILES['index.html']], ['/app.js', FILES['app.js']]]) {
+    const full = await handle(req(path, { host }), NAME_ENV, deps);
+    assert.equal(full.status, 200, path);
+    assert.equal(full.headers.get('cache-control'), cacheControl, path);
+    assert.equal(full.headers.get('content-encoding'), null, path);
+    assert.equal(full.headers.get('x-ipfs-roots'), SITE.root, path);
+    assert.deepEqual(Buffer.from(await full.arrayBuffer()), Buffer.from(expected), path);
+    const etag = full.headers.get('etag');
+    if (path === '/') indexEtag = etag;
+    if (path === '/index.html') assert.equal(etag, indexEtag);
+    const head = await handle(req(path, { host, method: 'HEAD' }), NAME_ENV, deps);
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get('cache-control'), cacheControl);
+    assert.equal(head.headers.get('etag'), etag);
+    assert.equal(await head.text(), '');
+    const cached = await handle(req(path, { host, headers: { 'if-none-match': etag } }), NAME_ENV, deps);
+    assert.equal(cached.status, 304);
+    assert.equal(cached.headers.get('cache-control'), cacheControl);
+    assert.equal(cached.headers.get('etag'), etag);
+    assert.equal(await cached.text(), '');
+  }
+  for (const other of hosts.slice(1)) {
+    const response = await handle(req('/', { host: other }), NAME_ENV, deps);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'public, max-age=300', other);
+  }
+  const missing = await handle(req('/missing', { host }), NAME_ENV, deps);
+  assert.equal(missing.status, 404);
+  assert.equal(missing.headers.get('cache-control'), 'no-store');
+  const redirect = await handle(req('/docs', { host }), NAME_ENV, deps);
+  assert.equal(redirect.status, 301);
+  assert.equal(redirect.headers.get('cache-control'), 'public, max-age=300');
+});
+
 test('paths that try to leave the site are refused before any lookup', async () => {
   const { deps, dns } = world();
   for (const p of ['/docs/%2Fetc', '/docs/%2e%2e%2fx', '/x%00y', '/a//b', '/bad%zz', '/a%5Cb'])

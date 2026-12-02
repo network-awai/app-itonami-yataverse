@@ -173,7 +173,10 @@ export async function handleName(request, url, env, deps, readBlock, denied = nu
     if (denied) await checkChunks(at.node, load, denied);
     const headers = {
       'content-type': typeOf(name), 'content-length': String(at.node.size), etag: `"${at.cid}"`,
-      'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff',
+      // Store publishes digests of the decoded files resolved by DNSLink (AWAI-4208).
+      'cache-control': url.hostname === 'store.itonami.app'
+        ? 'public, max-age=300, no-transform' : 'public, max-age=300',
+      'x-content-type-options': 'nosniff',
       'x-ipfs-path': `/ipfs/${link.root}${[...link.base, ...segments].map((s) => `/${encodeURIComponent(s)}`).join('')}`,
       'x-ipfs-roots': link.root,
     };
