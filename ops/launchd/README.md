@@ -77,3 +77,11 @@ ops/launchd/osdk-resident.sh load
 - **Restore.** It verifies every sha256 and the replayed state against the manifest before writing. It refuses a data directory that already holds the ontology, unless `--replace` is given; the old directory is then renamed to `<id>.pre-restore-<timestamp>`, never deleted. After writing, it replays the restored directory and checks row count, `headSeq` and `stateSha256` again.
 
 The demonstration with synthetic data is in [`docs/osdk-backup-restore-demo.md`](../../docs/osdk-backup-restore-demo.md).
+
+## Verified on 21mbp (2026-12-02)
+
+- Gate: `gate.mts admit --actor Yataverse --op process-spawn` → `allow` (`adm-2026-12-02T13-27-31-369Z-013806b417ea`); receipt `rcpt-2026-12-02T13-30-31-154Z-92e0f56dc197` (verified), lease released.
+- `load` from `~/github/wt/yataverse/osdk-resident` (detached at #94's head): launchd `running`, `lsof` shows only `node <pid> 127.0.0.1:8788`, `/healthz` reports 0 / 0 / 0 objects.
+- Official `@osdk/client` 2.95.0, token read from the Keychain: `fetchPage` and `aggregate $count` on `WorkspaceLease`, `KanjiJob` and `CapacityRecoveryJob` return 0 rows; `GET /api/v2/ontologies` without the token returns 401.
+- `unload`: launchd `not loaded`, nothing listening on 8788, Keychain item gone. `load` again came back healthy with the store intact.
+- `pnpm osdk:backup` against the running service wrote `~/Library/Application Support/yataverse/osdk-backups/<timestamp>` with 0 rows and `headSeq` 0 for each ontology.
