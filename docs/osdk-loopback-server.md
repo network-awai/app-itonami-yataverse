@@ -131,4 +131,21 @@ Invalid submissions return HTTP 200 with `validation.result = "INVALID"`, which 
 
 Checked on a restored copy of the resident store's backup of 2026-12-02T14:09Z (`pnpm osdk:restore -- --from <backup> --data-dir <scratch copy>`; the resident store was not touched). All 47, 5,215 and 3,802 rows load under the new models with the same `stateSha256`, and `release-workspace-lease` with `releasedBy`, `record-execution-request` and `update-capacity-job-release` validate against existing rows. Guarded transitions do not: none of the 15 `KanjiJob` or 646 `CapacityRecoveryJob` rows has `lastTransitionSeq`, the `stale-seq` comparison against null fails closed, and every guarded transition of an existing job is rejected. After setting `lastTransitionSeq` to the highest `seq` among each job's transitions (and `KanjiJob.updatedAt` to that transition's `at`), the next seq validates and applies, and a replay of the last seq is rejected. In that copy every job's `state` already equals its last transition's `toState`.
 
-So switching the resident server to these models needs a migration before clients use the guarded actions: either that one-time `lastTransitionSeq` fill on the existing store, or a fresh store backfilled through the guarded actions (Kanji ran this on a scratch server). No action can set `lastTransitionSeq` on an existing job, so the fill has to be an offline store edit made with the service stopped and after a backup. 1,646 existing leases have no `releasedBy`, which is optional.
+So the resident store needs a one-time fill before clients use the guarded actions. That keeps the existing rows, and with them Kanji's reconcile result. 1,646 existing leases have no `releasedBy`, which is optional and stays empty.
+
+### Migration: `pnpm osdk:migrate:last-transition-seq`
+
+```sh
+pnpm osdk:migrate:last-transition-seq                  # dry run: counts and, per job, before/after
+ops/launchd/osdk-resident.sh unload
+pnpm osdk:migrate:last-transition-seq -- --apply       # backs up first, prints the backup path
+ops/launchd/osdk-resident.sh load
+```
+
+- **Rule.** For each `KanjiJob` and `CapacityRecoveryJob` without `lastTransitionSeq`, the highest `seq` among the job's transitions, or 0 when it has none. For a `KanjiJob` without `updatedAt`, the `at` of that same transition. A value that is already present is never changed, so a second run plans nothing and writes nothing. Rows are only modified, never added or deleted.
+- **Stop conditions.** Every ontology is planned before anything is written. If any job's `state` differs from its last transition's `toState`, or two transitions share its highest `seq` with different `toState`, the command lists those jobs and writes nothing.
+- **`--apply`.** It refuses while anything listens on the port (default 8788). It then takes an `osdk:backup` (default `<data dir>-backups/<UTC timestamp>`, or `--backup-out`) and prints its path, and checks the port again. Only then does it write each changed ontology as one commit with a new sequence number, through a single atomic snapshot rename (`objects.json` via a temporary file, then the journal is emptied, as compaction does). When nothing needs to change it takes no backup.
+- **On the copy of the 2026-12-02T14:09Z backup.**
+  - The dry run planned 661 jobs, 15 `KanjiJob` (12 `updatedAt` filled, 3 jobs with no transitions set to 0) and 646 `CapacityRecoveryJob`, with no mismatch.
+  - `--apply` wrote seq 48 and 3,803, and a second run changed nothing.
+  - With the new models, all 47 / 5,215 / 3,802 rows read back and no job lacks `lastTransitionSeq`. On four jobs per ontology, through the official client, the next seq applied and the same seq again was rejected.

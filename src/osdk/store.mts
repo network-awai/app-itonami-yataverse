@@ -236,6 +236,18 @@ export class OntologyStore {
     return changes;
   }
 
+  /**
+   * Offline edit of a stopped store: apply the edits as one commit, advance
+   * the sequence and persist through a single snapshot rename (no journal
+   * line), so a crash leaves either the old or the new snapshot.
+   */
+  commitSnapshot(edits: Edit[]): Change[] {
+    const changes = this.commit(edits, { persist: false });
+    this.#seq += 1;
+    this.snapshot();
+    return changes;
+  }
+
   /** Replace all rows (seeding / import). Persists a fresh snapshot. */
   replaceAll(rowsByType: Record<string, Row[]>): void {
     for (const name of Object.keys(this.model.objectTypes)) this.#rows.set(name, new Map());
