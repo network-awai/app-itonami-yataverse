@@ -1,0 +1,3368 @@
+{
+  "id": "storage-worktree",
+  "apiName": "storage-worktree",
+  "rid": "ri.ontology.yataverse.ontology.storage-worktree",
+  "displayName": "Storage and worktree hygiene",
+  "description": "Host storage headroom, consumers, worktree retirement and SSD placement ontology",
+  "source": {
+    "label": "kanji/storage-worktree-ontology",
+    "path": "kanji/storage-worktree-ontology/ontology.mts",
+    "sha256": "588d524248bebb5ce0fdfe1486c8eeab320f20cbcb2917bd6f407802155aef82",
+    "makerVersion": "0.94.0",
+    "irSha256": "3f618d38f09bf605aa379993fe14fde7c9dbb1f76e914efe6d9907c9dec99b50",
+    "matchesFolderIr": true
+  },
+  "objectTypes": {
+    "CapacityJobTransition": {
+      "apiName": "CapacityJobTransition",
+      "displayName": "Capacity Job Transition",
+      "pluralDisplayName": "Capacity Job Transitions",
+      "primaryKey": "transitionId",
+      "titleProperty": "toState",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "actorMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "at": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "blockers": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "evidenceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "fromState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "gateAdmissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "gateReceiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "jobId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "toState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "transitionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        }
+      }
+    },
+    "CapacityRecoveryJob": {
+      "apiName": "CapacityRecoveryJob",
+      "displayName": "Capacity Recovery Job",
+      "pluralDisplayName": "Capacity Recovery Jobs",
+      "primaryKey": "jobId",
+      "titleProperty": "sourcePath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actualReleaseBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "blockers": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "destinationPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "estimateBasis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "expectedReleaseBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "expiresAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "itemRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "jobId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "method": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "ownerActor": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "requiresOwnerL4": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "sourcePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "GrowthAttribution": {
+      "apiName": "GrowthAttribution",
+      "displayName": "Growth Attribution",
+      "pluralDisplayName": "Growth Attributions",
+      "primaryKey": "attributionId",
+      "titleProperty": "groupPath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "attributionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "bornBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "fileCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "groupPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "recurring": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "retentionRuleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "rewrittenBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "windowEnd": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "windowStart": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "HygieneBlocker": {
+      "apiName": "HygieneBlocker",
+      "displayName": "Hygiene Blocker",
+      "pluralDisplayName": "Hygiene Blockers",
+      "primaryKey": "blockerId",
+      "titleProperty": "reasonCode",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "blockerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "detail": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "reasonCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "requiresL4Owner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "unlockCondition": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        }
+      }
+    },
+    "HygieneRun": {
+      "apiName": "HygieneRun",
+      "displayName": "Hygiene Run",
+      "pluralDisplayName": "Hygiene Runs",
+      "primaryKey": "runId",
+      "titleProperty": "status",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "apfsSnapshotCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "candidateWorktreeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "digestSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "dryRun": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "extremeSsdFreeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "mode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "openBlockerCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "orcaWorktreeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "reclaimedTargetBytesTotal": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "rootDfDeltaBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "rootFreeAfterMinBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "rootFreeBeforeMinBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "safeRemoveWorktreeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "sparsebundleCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "totalWorktrees": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        }
+      }
+    },
+    "LocalWorktreeAsset": {
+      "apiName": "LocalWorktreeAsset",
+      "displayName": "Local Worktree Asset",
+      "pluralDisplayName": "Local Worktree Assets",
+      "primaryKey": "assetId",
+      "titleProperty": "worktreePath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "assetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "branch": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "classification": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "hasAgentOutput": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "headSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "leasedActive": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "localOnlyCommits": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "protectedBoundary": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "reasons": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "scanClass": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "scanVerdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "sizeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "trackedChanges": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "untrackedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "worktreePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        }
+      }
+    },
+    "RelocationArchive": {
+      "apiName": "RelocationArchive",
+      "displayName": "Relocation Archive",
+      "pluralDisplayName": "Relocation Archives",
+      "primaryKey": "archiveId",
+      "titleProperty": "archivePath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "archiveId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "archivePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "compareOk": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "destinationFs": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "entries": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "jobId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "sha256CheckOk": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "sourcePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "tarBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "tarSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        }
+      }
+    },
+    "SsdPlacementDecision": {
+      "apiName": "SsdPlacementDecision",
+      "displayName": "SSD Placement Decision",
+      "pluralDisplayName": "SSD Placement Decisions",
+      "primaryKey": "decisionId",
+      "titleProperty": "workloadKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actionApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "blockerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "chosenTargetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "decidedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "decisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "rationale": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "verdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "workloadKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        }
+      }
+    },
+    "StorageConsumer": {
+      "apiName": "StorageConsumer",
+      "displayName": "Storage Consumer",
+      "pluralDisplayName": "Storage Consumers",
+      "primaryKey": "consumerId",
+      "titleProperty": "canonicalPath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "canonicalPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "consumerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "measuredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "offloadTarget": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "protectedReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "reclaimCommand": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "safeAutoReclaim": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "sizeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "tier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "volumeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        }
+      }
+    },
+    "StorageHostPolicy": {
+      "apiName": "StorageHostPolicy",
+      "displayName": "Storage Host Policy",
+      "pluralDisplayName": "Storage Host Policies",
+      "primaryKey": "policyId",
+      "titleProperty": "hostId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "criticalFreeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "exfatGitProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "forbiddenPackageManager": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "hardFloorGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "historyRetentionCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "packageManager": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "sparsebundleProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "warnFreeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "worktreeCap": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "worktreeTarget": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        }
+      }
+    },
+    "StoragePlacementRoute": {
+      "apiName": "StoragePlacementRoute",
+      "displayName": "Storage Placement Route",
+      "pluralDisplayName": "Storage Placement Routes",
+      "primaryKey": "routeId",
+      "titleProperty": "workloadKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "blockerReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "compatible": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "currentEffectivePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "recommendedSsdPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "requiredBacking": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "requiredFs": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "routeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "settingMechanism": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "targetVolumeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "workloadKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        }
+      }
+    },
+    "StorageReclaimAction": {
+      "apiName": "StorageReclaimAction",
+      "displayName": "Storage Reclaim Action",
+      "pluralDisplayName": "Storage Reclaim Actions",
+      "primaryKey": "reclaimId",
+      "titleProperty": "targetPath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actionApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "bytesAfter": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "bytesBefore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "command": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "dryRun": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "executed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "executedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "reclaimId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "reclaimedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "targetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        }
+      }
+    },
+    "StorageRetentionRule": {
+      "apiName": "StorageRetentionRule",
+      "displayName": "Storage Retention Rule",
+      "pluralDisplayName": "Storage Retention Rules",
+      "primaryKey": "ruleId",
+      "titleProperty": "sourcePath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "budgetBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "disposition": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "evaluatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "observedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "requiresOwnerL4": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "ruleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "sourcePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        }
+      }
+    },
+    "StorageVolumeState": {
+      "apiName": "StorageVolumeState",
+      "displayName": "Storage Volume State",
+      "pluralDisplayName": "Storage Volume States",
+      "primaryKey": "volumeId",
+      "titleProperty": "mountPoint",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "backingImagePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "backingKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "deviceNode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "flatArtifactCompatible": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "freeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "fsType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "gitCompatible": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "gradleLockCompatible": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "measuredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "mountPoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "sparsebundleProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "threePointMinFreeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "totalBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "usedPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "volumeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        }
+      }
+    },
+    "WorktreeRetirementPlan": {
+      "apiName": "WorktreeRetirementPlan",
+      "displayName": "Worktree Retirement Plan",
+      "pluralDisplayName": "Worktree Retirement Plans",
+      "primaryKey": "planId",
+      "titleProperty": "worktreePath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actionApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "branch": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "disposition": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "prerequisite": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "requiresOwnerL4": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "verifyMethod": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "worktreePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "job",
+      "displayName": "Job",
+      "linkTypeId": "capacity-job-transitions",
+      "sourceType": "CapacityJobTransition",
+      "targetType": "CapacityRecoveryJob",
+      "cardinality": "ONE",
+      "sourceKey": "jobId",
+      "targetKey": "jobId",
+      "foreignKeyProperty": "jobId"
+    },
+    {
+      "apiName": "archives",
+      "displayName": "Archives",
+      "linkTypeId": "capacity-job-archives",
+      "sourceType": "CapacityRecoveryJob",
+      "targetType": "RelocationArchive",
+      "cardinality": "MANY",
+      "sourceKey": "jobId",
+      "targetKey": "jobId",
+      "foreignKeyProperty": "jobId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "run-capacity-jobs",
+      "sourceType": "CapacityRecoveryJob",
+      "targetType": "HygieneRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "transitions",
+      "displayName": "Transitions",
+      "linkTypeId": "capacity-job-transitions",
+      "sourceType": "CapacityRecoveryJob",
+      "targetType": "CapacityJobTransition",
+      "cardinality": "MANY",
+      "sourceKey": "jobId",
+      "targetKey": "jobId",
+      "foreignKeyProperty": "jobId"
+    },
+    {
+      "apiName": "retentionRule",
+      "displayName": "RetentionRule",
+      "linkTypeId": "retention-rule-attributions",
+      "sourceType": "GrowthAttribution",
+      "targetType": "StorageRetentionRule",
+      "cardinality": "ONE",
+      "sourceKey": "retentionRuleId",
+      "targetKey": "ruleId",
+      "foreignKeyProperty": "retentionRuleId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "run-growth-attributions",
+      "sourceType": "GrowthAttribution",
+      "targetType": "HygieneRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "run-blockers",
+      "sourceType": "HygieneBlocker",
+      "targetType": "HygieneRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "ssdDecisions",
+      "displayName": "SsdDecisions",
+      "linkTypeId": "blocker-ssd-decisions",
+      "sourceType": "HygieneBlocker",
+      "targetType": "SsdPlacementDecision",
+      "cardinality": "MANY",
+      "sourceKey": "blockerId",
+      "targetKey": "blockerId",
+      "foreignKeyProperty": "blockerId"
+    },
+    {
+      "apiName": "blockers",
+      "displayName": "Blockers",
+      "linkTypeId": "run-blockers",
+      "sourceType": "HygieneRun",
+      "targetType": "HygieneBlocker",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "capacityJobs",
+      "displayName": "CapacityJobs",
+      "linkTypeId": "run-capacity-jobs",
+      "sourceType": "HygieneRun",
+      "targetType": "CapacityRecoveryJob",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "consumers",
+      "displayName": "Consumers",
+      "linkTypeId": "run-consumers",
+      "sourceType": "HygieneRun",
+      "targetType": "StorageConsumer",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "growthAttributions",
+      "displayName": "GrowthAttributions",
+      "linkTypeId": "run-growth-attributions",
+      "sourceType": "HygieneRun",
+      "targetType": "GrowthAttribution",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "placementRoutes",
+      "displayName": "PlacementRoutes",
+      "linkTypeId": "run-placement-routes",
+      "sourceType": "HygieneRun",
+      "targetType": "StoragePlacementRoute",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "policy",
+      "displayName": "Policy",
+      "linkTypeId": "policy-runs",
+      "sourceType": "HygieneRun",
+      "targetType": "StorageHostPolicy",
+      "cardinality": "ONE",
+      "sourceKey": "policyId",
+      "targetKey": "policyId",
+      "foreignKeyProperty": "policyId"
+    },
+    {
+      "apiName": "reclaimActions",
+      "displayName": "ReclaimActions",
+      "linkTypeId": "run-reclaim-actions",
+      "sourceType": "HygieneRun",
+      "targetType": "StorageReclaimAction",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "ssdDecisions",
+      "displayName": "SsdDecisions",
+      "linkTypeId": "run-ssd-decisions",
+      "sourceType": "HygieneRun",
+      "targetType": "SsdPlacementDecision",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "worktreePlans",
+      "displayName": "WorktreePlans",
+      "linkTypeId": "run-worktree-plans",
+      "sourceType": "HygieneRun",
+      "targetType": "WorktreeRetirementPlan",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "worktrees",
+      "displayName": "Worktrees",
+      "linkTypeId": "run-worktrees",
+      "sourceType": "HygieneRun",
+      "targetType": "LocalWorktreeAsset",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "run-worktrees",
+      "sourceType": "LocalWorktreeAsset",
+      "targetType": "HygieneRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "job",
+      "displayName": "Job",
+      "linkTypeId": "capacity-job-archives",
+      "sourceType": "RelocationArchive",
+      "targetType": "CapacityRecoveryJob",
+      "cardinality": "ONE",
+      "sourceKey": "jobId",
+      "targetKey": "jobId",
+      "foreignKeyProperty": "jobId"
+    },
+    {
+      "apiName": "blocker",
+      "displayName": "Blocker",
+      "linkTypeId": "blocker-ssd-decisions",
+      "sourceType": "SsdPlacementDecision",
+      "targetType": "HygieneBlocker",
+      "cardinality": "ONE",
+      "sourceKey": "blockerId",
+      "targetKey": "blockerId",
+      "foreignKeyProperty": "blockerId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "run-ssd-decisions",
+      "sourceType": "SsdPlacementDecision",
+      "targetType": "HygieneRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "run-consumers",
+      "sourceType": "StorageConsumer",
+      "targetType": "HygieneRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "volume",
+      "displayName": "Volume",
+      "linkTypeId": "volume-consumers",
+      "sourceType": "StorageConsumer",
+      "targetType": "StorageVolumeState",
+      "cardinality": "ONE",
+      "sourceKey": "volumeId",
+      "targetKey": "volumeId",
+      "foreignKeyProperty": "volumeId"
+    },
+    {
+      "apiName": "runs",
+      "displayName": "Runs",
+      "linkTypeId": "policy-runs",
+      "sourceType": "StorageHostPolicy",
+      "targetType": "HygieneRun",
+      "cardinality": "MANY",
+      "sourceKey": "policyId",
+      "targetKey": "policyId",
+      "foreignKeyProperty": "policyId"
+    },
+    {
+      "apiName": "volumes",
+      "displayName": "Volumes",
+      "linkTypeId": "policy-volumes",
+      "sourceType": "StorageHostPolicy",
+      "targetType": "StorageVolumeState",
+      "cardinality": "MANY",
+      "sourceKey": "policyId",
+      "targetKey": "policyId",
+      "foreignKeyProperty": "policyId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "run-placement-routes",
+      "sourceType": "StoragePlacementRoute",
+      "targetType": "HygieneRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "targetVolume",
+      "displayName": "TargetVolume",
+      "linkTypeId": "volume-placement-routes",
+      "sourceType": "StoragePlacementRoute",
+      "targetType": "StorageVolumeState",
+      "cardinality": "ONE",
+      "sourceKey": "targetVolumeId",
+      "targetKey": "volumeId",
+      "foreignKeyProperty": "targetVolumeId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "run-reclaim-actions",
+      "sourceType": "StorageReclaimAction",
+      "targetType": "HygieneRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "attributions",
+      "displayName": "Attributions",
+      "linkTypeId": "retention-rule-attributions",
+      "sourceType": "StorageRetentionRule",
+      "targetType": "GrowthAttribution",
+      "cardinality": "MANY",
+      "sourceKey": "ruleId",
+      "targetKey": "retentionRuleId",
+      "foreignKeyProperty": "retentionRuleId"
+    },
+    {
+      "apiName": "consumers",
+      "displayName": "Consumers",
+      "linkTypeId": "volume-consumers",
+      "sourceType": "StorageVolumeState",
+      "targetType": "StorageConsumer",
+      "cardinality": "MANY",
+      "sourceKey": "volumeId",
+      "targetKey": "volumeId",
+      "foreignKeyProperty": "volumeId"
+    },
+    {
+      "apiName": "placementRoutes",
+      "displayName": "PlacementRoutes",
+      "linkTypeId": "volume-placement-routes",
+      "sourceType": "StorageVolumeState",
+      "targetType": "StoragePlacementRoute",
+      "cardinality": "MANY",
+      "sourceKey": "volumeId",
+      "targetKey": "targetVolumeId",
+      "foreignKeyProperty": "targetVolumeId"
+    },
+    {
+      "apiName": "policy",
+      "displayName": "Policy",
+      "linkTypeId": "policy-volumes",
+      "sourceType": "StorageVolumeState",
+      "targetType": "StorageHostPolicy",
+      "cardinality": "ONE",
+      "sourceKey": "policyId",
+      "targetKey": "policyId",
+      "foreignKeyProperty": "policyId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "run-worktree-plans",
+      "sourceType": "WorktreeRetirementPlan",
+      "targetType": "HygieneRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    }
+  ],
+  "actionTypes": {
+    "apply-storage-retention-rule": {
+      "apiName": "apply-storage-retention-rule",
+      "displayName": "Apply Storage Retention Rule",
+      "description": "Evaluate a recurring growth source against its budget and route it to reclaim, relocation or an owner L4 decision.",
+      "parameterOrdering": [
+        "ruleId",
+        "sourcePath",
+        "category",
+        "budgetBytes",
+        "observedBytes",
+        "disposition",
+        "ownerBot",
+        "requiresOwnerL4",
+        "status",
+        "evaluatedAt"
+      ],
+      "parameters": {
+        "budgetBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "disposition": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "evaluatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "observedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "requiresOwnerL4": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SparsebundleProhibited"
+        },
+        "ruleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "sourcePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "StorageRetentionRule",
+          "propertyValues": {
+            "ruleId": {
+              "type": "parameterId",
+              "parameterId": "ruleId"
+            },
+            "sourcePath": {
+              "type": "parameterId",
+              "parameterId": "sourcePath"
+            },
+            "category": {
+              "type": "parameterId",
+              "parameterId": "category"
+            },
+            "budgetBytes": {
+              "type": "parameterId",
+              "parameterId": "budgetBytes"
+            },
+            "observedBytes": {
+              "type": "parameterId",
+              "parameterId": "observedBytes"
+            },
+            "disposition": {
+              "type": "parameterId",
+              "parameterId": "disposition"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "requiresOwnerL4": {
+              "type": "parameterId",
+              "parameterId": "requiresOwnerL4"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "evaluatedAt": {
+              "type": "parameterId",
+              "parameterId": "evaluatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "escalate-storage-blocker": {
+      "apiName": "escalate-storage-blocker",
+      "displayName": "Escalate Storage Blocker",
+      "description": "Record and route storage/worktree L4 or structural blockers to the responsible owner or bot.",
+      "parameterOrdering": [
+        "blockerId",
+        "runId",
+        "reasonCode",
+        "severity",
+        "ownerBot",
+        "requiresL4Owner",
+        "unlockCondition",
+        "detail",
+        "status",
+        "recordedAt"
+      ],
+      "parameters": {
+        "blockerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "detail": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "reasonCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "requiresL4Owner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SparsebundleProhibited"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "unlockCondition": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HygieneBlocker",
+          "propertyValues": {
+            "blockerId": {
+              "type": "parameterId",
+              "parameterId": "blockerId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "reasonCode": {
+              "type": "parameterId",
+              "parameterId": "reasonCode"
+            },
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "requiresL4Owner": {
+              "type": "parameterId",
+              "parameterId": "requiresL4Owner"
+            },
+            "unlockCondition": {
+              "type": "parameterId",
+              "parameterId": "unlockCondition"
+            },
+            "detail": {
+              "type": "parameterId",
+              "parameterId": "detail"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "execute-safe-storage-reclaim": {
+      "apiName": "execute-safe-storage-reclaim",
+      "displayName": "Execute Safe Storage Reclaim",
+      "description": "Reclaim allowlisted regenerable local caches or trim bounded OSDK history with before/after verification.",
+      "parameterOrdering": [
+        "reclaimId",
+        "runId",
+        "actionApiName",
+        "targetPath",
+        "command",
+        "dryRun",
+        "executed",
+        "bytesBefore",
+        "bytesAfter",
+        "reclaimedBytes",
+        "outcome",
+        "summary",
+        "executedAt"
+      ],
+      "parameters": {
+        "actionApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "bytesAfter": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "bytesBefore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "command": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "dryRun": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SparsebundleProhibited"
+        },
+        "executed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SparsebundleProhibited"
+        },
+        "executedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "reclaimId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "reclaimedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "targetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "StorageReclaimAction",
+          "propertyValues": {
+            "reclaimId": {
+              "type": "parameterId",
+              "parameterId": "reclaimId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "actionApiName": {
+              "type": "parameterId",
+              "parameterId": "actionApiName"
+            },
+            "targetPath": {
+              "type": "parameterId",
+              "parameterId": "targetPath"
+            },
+            "command": {
+              "type": "parameterId",
+              "parameterId": "command"
+            },
+            "dryRun": {
+              "type": "parameterId",
+              "parameterId": "dryRun"
+            },
+            "executed": {
+              "type": "parameterId",
+              "parameterId": "executed"
+            },
+            "bytesBefore": {
+              "type": "parameterId",
+              "parameterId": "bytesBefore"
+            },
+            "bytesAfter": {
+              "type": "parameterId",
+              "parameterId": "bytesAfter"
+            },
+            "reclaimedBytes": {
+              "type": "parameterId",
+              "parameterId": "reclaimedBytes"
+            },
+            "outcome": {
+              "type": "parameterId",
+              "parameterId": "outcome"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "executedAt": {
+              "type": "parameterId",
+              "parameterId": "executedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "plan-capacity-job": {
+      "apiName": "plan-capacity-job",
+      "displayName": "Plan Capacity Recovery Job",
+      "description": "Plan a capacity recovery job (Tier-0 reclaim, SSD relocation, worktree retirement) with owner, expiry, namespace and hardlink-aware estimate.",
+      "parameterOrdering": [
+        "jobId",
+        "runId",
+        "kind",
+        "method",
+        "state",
+        "ownerActor",
+        "itemRef",
+        "expiresAt",
+        "sourcePath",
+        "destinationPath",
+        "estimateBasis",
+        "expectedReleaseBytes",
+        "actualReleaseBytes",
+        "blockers",
+        "requiresOwnerL4",
+        "updatedAt"
+      ],
+      "parameters": {
+        "actualReleaseBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "blockers": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "destinationPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "estimateBasis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "expectedReleaseBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "expiresAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "itemRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "jobId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "method": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "ownerActor": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "requiresOwnerL4": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SparsebundleProhibited"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "sourcePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CapacityRecoveryJob",
+          "propertyValues": {
+            "jobId": {
+              "type": "parameterId",
+              "parameterId": "jobId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "method": {
+              "type": "parameterId",
+              "parameterId": "method"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "ownerActor": {
+              "type": "parameterId",
+              "parameterId": "ownerActor"
+            },
+            "itemRef": {
+              "type": "parameterId",
+              "parameterId": "itemRef"
+            },
+            "expiresAt": {
+              "type": "parameterId",
+              "parameterId": "expiresAt"
+            },
+            "sourcePath": {
+              "type": "parameterId",
+              "parameterId": "sourcePath"
+            },
+            "destinationPath": {
+              "type": "parameterId",
+              "parameterId": "destinationPath"
+            },
+            "estimateBasis": {
+              "type": "parameterId",
+              "parameterId": "estimateBasis"
+            },
+            "expectedReleaseBytes": {
+              "type": "parameterId",
+              "parameterId": "expectedReleaseBytes"
+            },
+            "actualReleaseBytes": {
+              "type": "parameterId",
+              "parameterId": "actualReleaseBytes"
+            },
+            "blockers": {
+              "type": "parameterId",
+              "parameterId": "blockers"
+            },
+            "requiresOwnerL4": {
+              "type": "parameterId",
+              "parameterId": "requiresOwnerL4"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "propose-worktree-retirement": {
+      "apiName": "propose-worktree-retirement",
+      "displayName": "Propose Worktree Retirement",
+      "description": "Classify and route eligible local Git worktrees for safe archive-and-remove without touching WIP.",
+      "parameterOrdering": [
+        "planId",
+        "runId",
+        "actionApiName",
+        "worktreePath",
+        "branch",
+        "disposition",
+        "ownerBot",
+        "prerequisite",
+        "verifyMethod",
+        "requiresOwnerL4",
+        "createdAt"
+      ],
+      "parameters": {
+        "actionApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "branch": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "disposition": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "prerequisite": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "requiresOwnerL4": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SparsebundleProhibited"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "verifyMethod": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "worktreePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "WorktreeRetirementPlan",
+          "propertyValues": {
+            "planId": {
+              "type": "parameterId",
+              "parameterId": "planId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "actionApiName": {
+              "type": "parameterId",
+              "parameterId": "actionApiName"
+            },
+            "worktreePath": {
+              "type": "parameterId",
+              "parameterId": "worktreePath"
+            },
+            "branch": {
+              "type": "parameterId",
+              "parameterId": "branch"
+            },
+            "disposition": {
+              "type": "parameterId",
+              "parameterId": "disposition"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "prerequisite": {
+              "type": "parameterId",
+              "parameterId": "prerequisite"
+            },
+            "verifyMethod": {
+              "type": "parameterId",
+              "parameterId": "verifyMethod"
+            },
+            "requiresOwnerL4": {
+              "type": "parameterId",
+              "parameterId": "requiresOwnerL4"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-growth-attribution": {
+      "apiName": "record-growth-attribution",
+      "displayName": "Record Growth Attribution",
+      "description": "Attribute internal-disk growth in a time window to its source path and category from file birth times.",
+      "parameterOrdering": [
+        "attributionId",
+        "runId",
+        "windowStart",
+        "windowEnd",
+        "groupPath",
+        "category",
+        "bornBytes",
+        "rewrittenBytes",
+        "fileCount",
+        "recurring",
+        "retentionRuleId"
+      ],
+      "parameters": {
+        "attributionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "bornBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "fileCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        },
+        "groupPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "recurring": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SparsebundleProhibited"
+        },
+        "retentionRuleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "rewrittenBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "windowEnd": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "windowStart": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "GrowthAttribution",
+          "propertyValues": {
+            "attributionId": {
+              "type": "parameterId",
+              "parameterId": "attributionId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "windowStart": {
+              "type": "parameterId",
+              "parameterId": "windowStart"
+            },
+            "windowEnd": {
+              "type": "parameterId",
+              "parameterId": "windowEnd"
+            },
+            "groupPath": {
+              "type": "parameterId",
+              "parameterId": "groupPath"
+            },
+            "category": {
+              "type": "parameterId",
+              "parameterId": "category"
+            },
+            "bornBytes": {
+              "type": "parameterId",
+              "parameterId": "bornBytes"
+            },
+            "rewrittenBytes": {
+              "type": "parameterId",
+              "parameterId": "rewrittenBytes"
+            },
+            "fileCount": {
+              "type": "parameterId",
+              "parameterId": "fileCount"
+            },
+            "recurring": {
+              "type": "parameterId",
+              "parameterId": "recurring"
+            },
+            "retentionRuleId": {
+              "type": "parameterId",
+              "parameterId": "retentionRuleId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-hygiene-run": {
+      "apiName": "record-hygiene-run",
+      "displayName": "Record Hygiene Run",
+      "description": "Record 21mbp storage headroom, volume compatibility, consumer inventory, and worktree state.",
+      "parameterOrdering": [
+        "runId",
+        "policyId",
+        "hostId",
+        "mode",
+        "dryRun",
+        "status",
+        "rootFreeBeforeMinBytes",
+        "rootFreeAfterMinBytes",
+        "rootDfDeltaBytes",
+        "reclaimedTargetBytesTotal",
+        "extremeSsdFreeBytes",
+        "apfsSnapshotCount",
+        "sparsebundleCount",
+        "totalWorktrees",
+        "orcaWorktreeCount",
+        "safeRemoveWorktreeCount",
+        "candidateWorktreeCount",
+        "openBlockerCount",
+        "digestSha256",
+        "observedAt"
+      ],
+      "parameters": {
+        "apfsSnapshotCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        },
+        "candidateWorktreeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        },
+        "digestSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "dryRun": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SparsebundleProhibited"
+        },
+        "extremeSsdFreeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "mode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "openBlockerCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        },
+        "orcaWorktreeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "reclaimedTargetBytesTotal": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "rootDfDeltaBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "rootFreeAfterMinBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "rootFreeBeforeMinBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "safeRemoveWorktreeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        },
+        "sparsebundleCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "totalWorktrees": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HygieneRun",
+          "propertyValues": {
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "policyId": {
+              "type": "parameterId",
+              "parameterId": "policyId"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "mode": {
+              "type": "parameterId",
+              "parameterId": "mode"
+            },
+            "dryRun": {
+              "type": "parameterId",
+              "parameterId": "dryRun"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "rootFreeBeforeMinBytes": {
+              "type": "parameterId",
+              "parameterId": "rootFreeBeforeMinBytes"
+            },
+            "rootFreeAfterMinBytes": {
+              "type": "parameterId",
+              "parameterId": "rootFreeAfterMinBytes"
+            },
+            "rootDfDeltaBytes": {
+              "type": "parameterId",
+              "parameterId": "rootDfDeltaBytes"
+            },
+            "reclaimedTargetBytesTotal": {
+              "type": "parameterId",
+              "parameterId": "reclaimedTargetBytesTotal"
+            },
+            "extremeSsdFreeBytes": {
+              "type": "parameterId",
+              "parameterId": "extremeSsdFreeBytes"
+            },
+            "apfsSnapshotCount": {
+              "type": "parameterId",
+              "parameterId": "apfsSnapshotCount"
+            },
+            "sparsebundleCount": {
+              "type": "parameterId",
+              "parameterId": "sparsebundleCount"
+            },
+            "totalWorktrees": {
+              "type": "parameterId",
+              "parameterId": "totalWorktrees"
+            },
+            "orcaWorktreeCount": {
+              "type": "parameterId",
+              "parameterId": "orcaWorktreeCount"
+            },
+            "safeRemoveWorktreeCount": {
+              "type": "parameterId",
+              "parameterId": "safeRemoveWorktreeCount"
+            },
+            "candidateWorktreeCount": {
+              "type": "parameterId",
+              "parameterId": "candidateWorktreeCount"
+            },
+            "openBlockerCount": {
+              "type": "parameterId",
+              "parameterId": "openBlockerCount"
+            },
+            "digestSha256": {
+              "type": "parameterId",
+              "parameterId": "digestSha256"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-relocation-archive": {
+      "apiName": "record-relocation-archive",
+      "displayName": "Record Relocation Archive",
+      "description": "Record a pax tar on the direct SSD with stream and re-read SHA-256 and the tar-vs-source compare that gates internal removal.",
+      "parameterOrdering": [
+        "archiveId",
+        "jobId",
+        "sourcePath",
+        "archivePath",
+        "destinationFs",
+        "tarSha256",
+        "tarBytes",
+        "entries",
+        "sha256CheckOk",
+        "compareOk",
+        "recordedAt"
+      ],
+      "parameters": {
+        "archiveId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "archivePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "compareOk": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SparsebundleProhibited"
+        },
+        "destinationFs": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "entries": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        },
+        "jobId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "sha256CheckOk": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SparsebundleProhibited"
+        },
+        "sourcePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "tarBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "tarSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "RelocationArchive",
+          "propertyValues": {
+            "archiveId": {
+              "type": "parameterId",
+              "parameterId": "archiveId"
+            },
+            "jobId": {
+              "type": "parameterId",
+              "parameterId": "jobId"
+            },
+            "sourcePath": {
+              "type": "parameterId",
+              "parameterId": "sourcePath"
+            },
+            "archivePath": {
+              "type": "parameterId",
+              "parameterId": "archivePath"
+            },
+            "destinationFs": {
+              "type": "parameterId",
+              "parameterId": "destinationFs"
+            },
+            "tarSha256": {
+              "type": "parameterId",
+              "parameterId": "tarSha256"
+            },
+            "tarBytes": {
+              "type": "parameterId",
+              "parameterId": "tarBytes"
+            },
+            "entries": {
+              "type": "parameterId",
+              "parameterId": "entries"
+            },
+            "sha256CheckOk": {
+              "type": "parameterId",
+              "parameterId": "sha256CheckOk"
+            },
+            "compareOk": {
+              "type": "parameterId",
+              "parameterId": "compareOk"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-ssd-placement-decision": {
+      "apiName": "record-ssd-placement-decision",
+      "displayName": "Record SSD Placement Decision",
+      "description": "Bind workload placement to direct physical SSD routes or hold when required APFS backing is absent.",
+      "parameterOrdering": [
+        "decisionId",
+        "runId",
+        "blockerId",
+        "actionApiName",
+        "workloadKind",
+        "chosenTargetPath",
+        "verdict",
+        "rationale",
+        "decidedAt"
+      ],
+      "parameters": {
+        "actionApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "blockerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "chosenTargetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "decidedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "decisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "rationale": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "verdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "workloadKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "SsdPlacementDecision",
+          "propertyValues": {
+            "decisionId": {
+              "type": "parameterId",
+              "parameterId": "decisionId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "blockerId": {
+              "type": "parameterId",
+              "parameterId": "blockerId"
+            },
+            "actionApiName": {
+              "type": "parameterId",
+              "parameterId": "actionApiName"
+            },
+            "workloadKind": {
+              "type": "parameterId",
+              "parameterId": "workloadKind"
+            },
+            "chosenTargetPath": {
+              "type": "parameterId",
+              "parameterId": "chosenTargetPath"
+            },
+            "verdict": {
+              "type": "parameterId",
+              "parameterId": "verdict"
+            },
+            "rationale": {
+              "type": "parameterId",
+              "parameterId": "rationale"
+            },
+            "decidedAt": {
+              "type": "parameterId",
+              "parameterId": "decidedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "transition-capacity-job": {
+      "apiName": "transition-capacity-job",
+      "displayName": "Transition Capacity Recovery Job",
+      "description": "Append one journaled state change (planned→admitted→running→collected→archived→removed / blocked) after gate admission and evidence checks.",
+      "parameterOrdering": [
+        "transitionId",
+        "jobId",
+        "seq",
+        "fromState",
+        "toState",
+        "actor",
+        "actorMode",
+        "gateAdmissionId",
+        "gateReceiptId",
+        "evidenceSha256",
+        "blockers",
+        "at"
+      ],
+      "parameters": {
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "actorMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "at": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "blockers": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "evidenceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "fromState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "gateAdmissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "gateReceiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "jobId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        },
+        "toState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "transitionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CapacityJobTransition",
+          "propertyValues": {
+            "transitionId": {
+              "type": "parameterId",
+              "parameterId": "transitionId"
+            },
+            "jobId": {
+              "type": "parameterId",
+              "parameterId": "jobId"
+            },
+            "seq": {
+              "type": "parameterId",
+              "parameterId": "seq"
+            },
+            "fromState": {
+              "type": "parameterId",
+              "parameterId": "fromState"
+            },
+            "toState": {
+              "type": "parameterId",
+              "parameterId": "toState"
+            },
+            "actor": {
+              "type": "parameterId",
+              "parameterId": "actor"
+            },
+            "actorMode": {
+              "type": "parameterId",
+              "parameterId": "actorMode"
+            },
+            "gateAdmissionId": {
+              "type": "parameterId",
+              "parameterId": "gateAdmissionId"
+            },
+            "gateReceiptId": {
+              "type": "parameterId",
+              "parameterId": "gateReceiptId"
+            },
+            "evidenceSha256": {
+              "type": "parameterId",
+              "parameterId": "evidenceSha256"
+            },
+            "blockers": {
+              "type": "parameterId",
+              "parameterId": "blockers"
+            },
+            "at": {
+              "type": "parameterId",
+              "parameterId": "at"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

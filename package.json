@@ -17,7 +17,23 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/*.test.mjs test/*.test.mts"
+    "test": "node --test test/*.test.mjs test/*.test.mts test/osdk/*.test.mts",
+    "test:osdk": "node --import ./scripts/osdk/deps-fallback.mts --test test/osdk/*.test.mts",
+    "osdk:compile": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts",
+    "osdk:compile:check": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts --check",
+    "osdk:start": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts start",
+    "osdk:stop": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts stop",
+    "osdk:status": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts status",
+    "osdk:logs": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts logs",
+    "osdk:check": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts check",
+    "osdk:plist": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts plist",
+    "osdk:import-history": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/import-history.mts",
+    "osdk:conformance": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/conformance.mts",
+    "osdk:backup": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/backup.mts backup",
+    "osdk:verify-backup": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/backup.mts verify",
+    "osdk:restore": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/restore.mts",
+    "osdk:import": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/import.mts",
+    "osdk:resident": "ops/launchd/osdk-resident.sh"
   },
   "repository": {
     "type": "git",
@@ -32,6 +48,8 @@
     "@osdk/client": "2.95.0",
     "@osdk/foundry.ontologies": "2.90.0",
     "@osdk/generator": "2.95.0",
-    "esbuild": "0.28.2"
+    "@osdk/maker": "0.94.0",
+    "esbuild": "0.28.2",
+    "ws": "8.23.1"
   }
 }

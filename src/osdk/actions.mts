@@ -1,0 +1,204 @@
+// applyAction for maker-defined action types: parameter validation,
+// submission criteria (ontology IR conditions plus optional loopback
+// overlays), and create / modify / delete object edits.
+import type { ActionTypeModel, IrCondition, WireDataType } from './model.mts';
+import { OntologyStore, StoreError, coerceValue, type Edit, type PrimaryKey, type Row } from './store.mts';
+import { parseObjectRid } from './query.mts';
+
+type Json = Record<string, any>;
+
+export interface ParameterResult {
+  result: 'VALID' | 'INVALID';
+  evaluatedConstraints: Json[];
+  required: boolean;
+}
+
+export interface ValidationResult {
+  result: 'VALID' | 'INVALID';
+  submissionCriteria: Array<{ configuredFailureMessage?: string; result: 'VALID' | 'INVALID' }>;
+  parameters: Record<string, ParameterResult>;
+}
+
+/** Turn a wire parameter value into its stored form; throws a message on mismatch. */
+function parameterValue(store: OntologyStore, dataType: WireDataType, value: unknown): unknown {
+  if (value === null || value === undefined) return undefined;
+  if (dataType.type === 'object') {
+    const typeName = String(dataType.objectTypeApiName);
+    let pk: PrimaryKey | undefined;
+    if (typeof value === 'string') {
+      const parsed = parseObjectRid(store.model, value);
+      if (parsed) {
+        if (parsed.type !== typeName) throw new Error(`expected a ${typeName} reference`);
+        pk = parsed.pk;
+      }
+    }
+    if (pk === undefined && value && typeof value === 'object') {
+      const ref = value as Json;
+      const raw = ref.$primaryKey ?? ref.__primaryKey;
+      if (raw === undefined) throw new Error(`expected a ${typeName} reference`);
+      pk = store.primaryKey(typeName, raw);
+    }
+    if (pk === undefined) {
+      try { pk = store.primaryKey(typeName, value); } catch { throw new Error(`expected a ${typeName} primary key`); }
+    }
+    if (!store.get(typeName, pk)) throw new Error(`${typeName} object not found`);
+    return pk;
+  }
+  if (dataType.type === 'array') {
+    if (!Array.isArray(value)) throw new Error('expected an array');
+    return value.map((item) => parameterValue(store, dataType.subType as WireDataType, item));
+  }
+  return coerceValue(dataType, value);
+}
+
+/**
+ * Reads a property of an object passed as an action parameter, as it is
+ * stored now. Criteria that compare it (for example `job.state == fromState`)
+ * are how an ontology states a transition guard.
+ */
+export type ObjectPropertyReader = (parameterId: string, propertyTypeId: string) => unknown;
+
+function conditionValue(side: Json, values: Record<string, unknown>, readProperty?: ObjectPropertyReader): unknown {
+  if (side?.type === 'parameterId') return values[side.parameterId];
+  if (side?.type === 'objectParameterPropertyValue') {
+    const ref = side.objectParameterPropertyValue;
+    if (!readProperty || typeof ref?.parameterId !== 'string' || typeof ref?.propertyTypeId !== 'string') {
+      throw new Error('objectParameterPropertyValue needs an object parameter and a property');
+    }
+    return readProperty(ref.parameterId, ref.propertyTypeId);
+  }
+  if (side?.type === 'staticValue') {
+    const sv = side.staticValue;
+    const inner = sv?.[sv?.type];
+    if (inner && typeof inner === 'object' && sv.type in inner) return inner[sv.type];
+    if (sv?.type === 'stringList') return inner?.strings;
+    return inner;
+  }
+  throw new Error(`unsupported condition operand ${side?.type}`);
+}
+
+function compare(operator: string, left: unknown, right: unknown): boolean {
+  switch (operator) {
+    case 'EQUALS': return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+    case 'NOT_EQUALS': return JSON.stringify(left ?? null) !== JSON.stringify(right ?? null);
+    case 'GREATER_THAN': return left != null && right != null && (left as number) > (right as number);
+    case 'GREATER_THAN_OR_EQUALS': return left != null && right != null && (left as number) >= (right as number);
+    case 'LESS_THAN': return left != null && right != null && (left as number) < (right as number);
+    case 'LESS_THAN_OR_EQUALS': return left != null && right != null && (left as number) <= (right as number);
+    case 'INTERSECTS': {
+      const a = Array.isArray(left) ? left : [left];
+      const b = Array.isArray(right) ? right : [right];
+      return a.some((item) => b.includes(item));
+    }
+    case 'MATCHES':
+      return typeof left === 'string' && typeof right === 'string' && right.length <= 200 && new RegExp(`^(?:${right})$`, 'u').test(left);
+    default:
+      throw new Error(`unsupported comparison operator ${operator}`);
+  }
+}
+
+/** Evaluate an ontology IR condition. Unsupported shapes fail closed. */
+export function evaluateCondition(condition: IrCondition, values: Record<string, unknown>, readProperty?: ObjectPropertyReader): boolean {
+  const body = (condition as Json)[condition.type];
+  switch (condition.type) {
+    case 'true': return true;
+    case 'false': return false;
+    case 'and': return (body.conditions as IrCondition[]).every((item) => evaluateCondition(item, values, readProperty));
+    case 'or': return (body.conditions as IrCondition[]).some((item) => evaluateCondition(item, values, readProperty));
+    case 'not': return !evaluateCondition(body.condition ?? body, values, readProperty);
+    case 'comparison': {
+      const left = conditionValue(body.left, values, readProperty);
+      const right = conditionValue(body.right, values, readProperty);
+      return compare(body.operator, left, right);
+    }
+    default:
+      throw new Error(`unsupported condition type ${condition.type}`);
+  }
+}
+
+export function validateAction(store: OntologyStore, action: ActionTypeModel, raw: Record<string, unknown>): { validation: ValidationResult; values: Record<string, unknown> } {
+  const parameters: Record<string, ParameterResult> = {};
+  const values: Record<string, unknown> = {};
+  let valid = true;
+  for (const name of Object.keys(raw)) {
+    if (!action.parameters[name]) {
+      throw new StoreError(400, 'INVALID_ARGUMENT', 'ActionParameterNotFound', { actionType: action.apiName, parameter: name });
+    }
+  }
+  for (const [name, param] of Object.entries(action.parameters)) {
+    const constraints: Json[] = [];
+    let ok = true;
+    try {
+      values[name] = parameterValue(store, param.dataType, raw[name]);
+    } catch (error) {
+      ok = false;
+      constraints.push({ type: 'parameterType', reason: (error as Error).message ?? 'invalid' });
+    }
+    if (ok && param.required && (values[name] === undefined || (Array.isArray(values[name]) && !(values[name] as unknown[]).length))) {
+      ok = false;
+      constraints.push({ type: 'required' });
+    }
+    if (!ok) valid = false;
+    parameters[name] = { result: ok ? 'VALID' : 'INVALID', evaluatedConstraints: constraints, required: param.required };
+  }
+  // Creation needs a primary key even when the maker definition left it optional.
+  for (const rule of action.rules) {
+    if (rule.type !== 'addObject') continue;
+    const pk = store.model.objectTypes[rule.objectType].primaryKey;
+    const source = rule.propertyValues[pk];
+    const pkValue = source?.type === 'parameterId' ? values[source.parameterId] : source?.value;
+    if (pkValue === undefined && source?.type === 'parameterId' && parameters[source.parameterId]?.result === 'VALID') {
+      valid = false;
+      parameters[source.parameterId] = { result: 'INVALID', evaluatedConstraints: [{ type: 'required', reason: 'primary key of the created object' }], required: true };
+    }
+  }
+  const readProperty: ObjectPropertyReader = (parameterId, propertyTypeId) => {
+    const dataType = action.parameters[parameterId]?.dataType;
+    if (dataType?.type !== 'object') throw new Error(`${parameterId} is not an object parameter`);
+    const typeName = String(dataType.objectTypeApiName);
+    const type = store.type(typeName);
+    if (!type.properties[propertyTypeId]) throw new Error(`${typeName} has no property ${propertyTypeId}`);
+    const pk = values[parameterId] as PrimaryKey | undefined;
+    return pk === undefined ? undefined : store.get(typeName, pk)?.[propertyTypeId];
+  };
+  const submissionCriteria = action.criteria.map((criterion) => {
+    let ok: boolean;
+    try {
+      ok = valid ? evaluateCondition(criterion.condition, values, readProperty) : true;
+    } catch {
+      ok = false; // unsupported condition: fail closed
+    }
+    if (!ok) valid = false;
+    return { ...(criterion.failureMessage ? { configuredFailureMessage: criterion.failureMessage } : {}), result: ok ? 'VALID' as const : 'INVALID' as const };
+  });
+  return { validation: { result: valid ? 'VALID' : 'INVALID', submissionCriteria, parameters }, values };
+}
+
+export function planEdits(store: OntologyStore, action: ActionTypeModel, values: Record<string, unknown>): Edit[] {
+  const resolve = (source: { type: string; parameterId?: string; value?: unknown }) =>
+    source.type === 'parameterId' ? values[source.parameterId!] : source.value;
+  return action.rules.map((rule): Edit => {
+    const assigned: Row = {};
+    for (const [prop, source] of Object.entries(rule.propertyValues)) {
+      const value = resolve(source);
+      if (rule.type === 'addObject') { if (value !== undefined) assigned[prop] = value; }
+      else assigned[prop] = value === undefined ? null : value;
+    }
+    if (rule.type === 'addObject') return { type: 'addObject', objectType: rule.objectType, row: assigned };
+    const pk = values[rule.objectParameter!] as PrimaryKey;
+    if (rule.type === 'deleteObject') return { type: 'deleteObject', objectType: rule.objectType, primaryKey: pk };
+    // Foundry modify forms submit every mapped parameter; an omitted optional
+    // parameter leaves the property unchanged here rather than clearing it.
+    for (const [prop, source] of Object.entries(rule.propertyValues)) {
+      if (source.type === 'parameterId' && values[source.parameterId] === undefined) delete assigned[prop];
+    }
+    return { type: 'modifyObject', objectType: rule.objectType, primaryKey: pk, values: assigned };
+  });
+}
+
+export function operations(action: ActionTypeModel): Json[] {
+  return action.rules.map((rule) => ({
+    type: rule.type === 'addObject' ? 'createObject' : rule.type,
+    objectTypeApiName: rule.objectType,
+  }));
+}

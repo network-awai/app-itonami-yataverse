@@ -1,0 +1,85 @@
+// Compile the pinned @osdk/maker ontology.mts sources into the compact models
+// that the loopback OSDK server serves.
+//
+//   node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts [--check]
+//
+// Each source is read, hashed and copied byte for byte into
+// .agent-output/osdk-src/<id>/ (scratch, not committed) so that its
+// `@osdk/maker` import resolves to the same maker instance as this script.
+// The source folders are never written. Maker runs once per source in a child
+// process because its ontology state is a module singleton.
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { fromMakerIr } from '../../src/osdk/model.mts';
+import { SOURCES } from '../../src/osdk/sources.mts';
+
+const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
+const check = process.argv.includes('--check');
+const sha256 = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
+
+if (process.argv[2] === '--child') {
+  // Child mode: compile one copied source with the maker CLI entry point.
+  const [, , , input, output] = process.argv;
+  const maker = await import('@osdk/maker');
+  await maker.default(['node', 'maker', '-i', input, '-o', output, '-s', path.join(path.dirname(output), 'snapshots')]);
+  process.exit(0);
+}
+
+let makerVersion = 'unknown';
+try {
+  const pkgUrl = import.meta.resolve('@osdk/maker');
+  let dir = path.dirname(fileURLToPath(pkgUrl));
+  while (!existsSync(path.join(dir, 'package.json')) || JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')).name !== '@osdk/maker') dir = path.dirname(dir);
+  makerVersion = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')).version;
+} catch { /* version stays unknown */ }
+
+// Local maker definitions used only by the test suite.
+const LOCAL_SOURCES = [
+  {
+    id: 'delete-probe',
+    label: 'test/osdk/fixtures/delete-probe',
+    path: path.join(root, 'test/osdk/fixtures/delete-probe/ontology.mts'),
+    displayName: 'Delete probe',
+    description: 'Test-only ontology with a delete action',
+    out: path.join(root, 'test/osdk/fixtures/delete-probe.model.json'),
+  },
+];
+
+let failed = false;
+for (const source of [...SOURCES, ...LOCAL_SOURCES] as Array<(typeof SOURCES)[number] & { out?: string }>) {
+  const bytes = readFileSync(source.path);
+  const digest = sha256(bytes);
+  const scratch = path.join(root, '.agent-output', 'osdk-src', source.id);
+  mkdirSync(scratch, { recursive: true });
+  const copy = path.join(scratch, 'ontology.mts');
+  writeFileSync(copy, bytes);
+  const irPath = path.join(scratch, 'ontology.ir.json');
+  execFileSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), '--child', copy, irPath], { stdio: ['ignore', 'ignore', 'inherit'] });
+  const irText = readFileSync(irPath, 'utf8');
+  const ir = JSON.parse(irText);
+  let matchesFolderIr: boolean | null = null;
+  const folderIr = path.join(path.dirname(source.path), 'ontology.json');
+  if (existsSync(folderIr)) matchesFolderIr = JSON.stringify(JSON.parse(readFileSync(folderIr, 'utf8')).ontology) === JSON.stringify(ir.ontology);
+  const model = fromMakerIr(ir, {
+    id: source.id,
+    displayName: source.displayName,
+    description: source.description,
+    source: { label: source.label, path: `${source.label}/ontology.mts`, sha256: digest, makerVersion, irSha256: sha256(irText), matchesFolderIr },
+  });
+  const out = source.out ?? path.join(root, 'src', 'osdk', 'fixtures', `${source.id}.model.json`);
+  const text = JSON.stringify(model, null, 2) + '\n';
+  if (check) {
+    const current = existsSync(out) ? readFileSync(out, 'utf8') : '';
+    const same = current === text;
+    if (!same) failed = true;
+    console.log(`${source.id}: ${same ? 'up to date' : 'STALE'} (source sha256 ${digest})`);
+  } else {
+    mkdirSync(path.dirname(out), { recursive: true });
+    writeFileSync(out, text);
+    console.log(`${source.id}: ${Object.keys(model.objectTypes).length} object types, ${model.links.length} directed links, ${Object.keys(model.actionTypes).length} actions; source sha256 ${digest}; folder IR match ${matchesFolderIr}`);
+  }
+}
+if (failed) process.exit(1);
