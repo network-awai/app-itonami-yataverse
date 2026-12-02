@@ -2,6 +2,8 @@
 import { encodeCarV1 } from '../src/car.mjs';
 import { CODEC_DAG_CBOR, SHA2_256, parseCid, rawCid } from '../src/cid.mjs';
 
+import { createAwaiOsdkTokenProvider } from './awai-osdk-token.mts';
+
 const issuer = 'https://auth.awai.network';
 const yataverse = 'https://yataverse.com';
 const ontologyPath = '/api/v2/ontologies';
@@ -163,10 +165,17 @@ async function checkDataOperations(fetcher: typeof fetch, token: string, options
 }
 
 if (import.meta.main) {
-  const result = await checkOsdk(fetch, process.env.OSDK_ACCEPTANCE_ACCESS_TOKEN, {
+  const { OSDK_ACCEPTANCE_CLIENT_ID: clientId, OSDK_ACCEPTANCE_CLIENT_SECRET: clientSecret } = process.env;
+  const validateAction = process.env.OSDK_ACCEPTANCE_VALIDATE_ACTION === '1';
+  let token = process.env.OSDK_ACCEPTANCE_ACCESS_TOKEN;
+  if (clientId || clientSecret) {
+    if (token || !clientId || !clientSecret) throw new Error('Provide either an access token or both Awai client credentials');
+    token = await createAwaiOsdkTokenProvider({ clientId, clientSecret, write: validateAction })();
+  }
+  const result = await checkOsdk(fetch, token, {
     snapshotCid: process.env.OSDK_ACCEPTANCE_SNAPSHOT_CID,
     parentCid: process.env.OSDK_ACCEPTANCE_PARENT_CID,
-    validateAction: process.env.OSDK_ACCEPTANCE_VALIDATE_ACTION === '1',
+    validateAction,
   });
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
   process.exitCode = result.passed === result.total ? 0 : 1;
