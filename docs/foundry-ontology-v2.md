@@ -1,0 +1,55 @@
+# Foundry Ontology API v2 read compatibility
+
+The gateway serves the [versioned OpenAPI contract](foundry-ontology-v2.openapi.yaml) under `/api/v2/ontologies`. The public catalog contains two immutable synthetic snapshots, `device-app-v0.1-initial` and `device-app-v0.1-updated`. The adapter imports the fixture rows into the existing ontology store model. The gateway applies its existing CID read policy to the ontology snapshot closure and the fixture's source, data root and declared release CIDs.
+
+| Foundry operation or capability | Status | Gateway behavior |
+| --- | --- | --- |
+| `listOntologies`, `getOntology` | Supported | Lists readable fixture ontologies in `data`. Get accepts the API name or a gateway-issued RID. |
+| `listObjectTypes`, `getObjectType` | Supported subset | Returns four types with string primary keys and properties. Type names are case-sensitive. Type metadata uses gateway RIDs and omits Foundry-specific icon and datasource metadata. |
+| `listObjects`, `getObject` | Supported subset | Uses Foundry-style identity fields and top-level properties. Gateway-issued RIDs are local identifiers. Percent-encode the complete primary key, including any slash. Null and missing properties are omitted. |
+| `listLinkedObjects` | Supported subset | Resolves declared directional links. A known object with no matches returns an empty `data` array. |
+| `select` | Supported subset | Accepts repeated or comma-separated property names. Omit for all properties. Identity fields are always present. An unknown property is a 400. |
+| `pageSize`, `pageToken` | Supported subset | Object types, objects and linked objects support sizes 1–1000, default 1000. Reuse the path, normalized selection and size. The terminal page omits `nextPageToken`. Objects and links include a decimal-string `totalCount`. |
+| Access and errors | Difference | Uses the gateway's public CID read policy. A denied dependency hides the ontology from discovery and blocks scoped reads with 451, including page continuation. Malformed deny configuration returns 503. Those refusals preserve the existing gateway error payload. |
+| Other Foundry APIs and options | Unsupported | Actions, writes, search, interfaces, branch and scenario selection, SDK telemetry parameters, dynamic tenant or private ontology registration, and Foundry OAuth scopes are outside this contract. |
+
+| Source type | Link | Destination | Reverse |
+| --- | --- | --- | --- |
+| `device` (`deviceId`) | `hasInstallation` | `installation` (`installationId`) | `device` |
+| `installation` (`installationId`) | `usesRelease` | `appRelease` (`releaseCid`) | `installations` |
+| `appRelease` (`releaseCid`) | `releaseOf` | `app` (`appId`) | `releases` |
+
+The endpoint shapes follow Palantir's published reference. [Ontology catalog](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/ontologies/list-ontologies), [object types](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/object-types/get-object-type), [objects](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/ontology-objects/list-objects), [linked objects](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/linked-objects/list-linked-objects)
+
+## Pinned inputs
+
+| Input | Commit | SHA-256 |
+| --- | --- | --- |
+| Synthetic fixture manifest v0.1 | [Kotoba #1386](https://github.com/kotoba-lang/kotoba/tree/d1e26778adad12df5ab9c4a8361b2eb988cb9aaa/examples/device-app-ontology/fixture) | `ed46054657e61250b0402b8d1826ae421becd06b5333ac2c49cbc6be4df786a8` |
+| Maker definition `.mts` | [Kotoba #1387](https://github.com/kotoba-lang/kotoba/tree/5c3ee11049704d218a706d9c0aaacfac823b6b1e/examples/device-app-ontology/sdk/generated) | `e41cbe6208f495ad1c757d0182df45fa59216413f608270395ae3ec68cc513fe` |
+| Generated JSON model | [Kotoba #1387](https://github.com/kotoba-lang/kotoba/tree/5c3ee11049704d218a706d9c0aaacfac823b6b1e/examples/device-app-ontology/sdk/generated/ontology) | `0d518bef6bc7da31f1855157b0afee6e1f2b645f04276d5fe0ddb0b4f00b1e76` |
+
+## Verification
+
+| Input | Execution path | Result |
+| --- | --- | --- |
+| Synthetic v0.1 | Real Worker handler on loopback HTTP | Seven GET operations, projection, continuation and termination, six link directions, and CID denial on direct, linked and continued reads passed. |
+| Synthetic v0.1 | Unmodified generated SDKs via local wire-to-HTTP bridge | TypeScript 9/9, Python 9/9, Java 9/9. Seven cases per SDK sent HTTP requests. Two basis/source mismatch cases were handled by the bridge before HTTP. |
+| Pinned `.mts` | Local Maker 0.94.0 validation, followed by real loopback HTTP readback | Passed. Model matches the pinned JSON, and all four types, properties, object keys and six directed link traversals match both snapshots. |
+| Pinned `.mts` | Official Palantir OSDK direct connection | Unverified. The pin supplies a Maker definition and Kotoba local-executable SDKs. No Palantir-generated client was connected. |
+| Both | Stub responses | No stub runs. The HTTP server dispatches to the production Worker handler. |
+
+The bridge takes basis and observation metadata from the SDK's pinned snapshot inputs. It reads the device issuer and installation rows through HTTP. The seven GETs do not expose the native SDK's distinction between an observed empty inventory and an unobserved scope. The bridge uses the input's observation record for that distinction and checks that the gateway returns no rows for the unobserved scope.
+
+Reproduce with Node.js 24, pnpm, authenticated GitHub CLI access to the pins, Python 3 and JDK 17 or later. Keep the Maker workspace on a volume that supports symlinks and supply a writable executable output directory for the harness.
+
+```sh
+pnpm install --no-lockfile
+pnpm test
+mkdir -p .agent-output/maker
+printf '%s\n' '{"private":true,"type":"module","dependencies":{"@osdk/maker":"0.94.0"}}' > .agent-output/maker/package.json
+pnpm -C .agent-output/maker install --no-lockfile
+node test/foundry/run-sdk.mjs .agent-output/foundry-http .agent-output/maker
+```
+
+For separate storage, add `--store-dir <package-store> --package-import-method=copy` to the pnpm installs and pass the external output directory as the first argument to `run-sdk.mjs`.

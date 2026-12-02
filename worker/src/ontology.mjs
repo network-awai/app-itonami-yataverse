@@ -45,6 +45,7 @@ import {
   createDefaultOntologySnapshot,
 } from '../../src/ontology-viewer.mjs';
 import { DENY_INVALID_ERROR } from './read-deny.mjs';
+import { FOUNDRY_ONTOLOGIES_PATH, handleFoundryOntology } from './foundry-ontology.mjs';
 
 export const ONTOLOGY_PREFIX = '/ontology/v1/';
 export const MAX_OP_BODY_BYTES = 256 * 1024;
@@ -111,7 +112,9 @@ export function isOntologyRoute(pathname) {
     || pathname === '/ontology/graph'
     || pathname === '/ontology/sql'
     || pathname === '/ontology/sparql'
-    || pathname.startsWith(ONTOLOGY_PREFIX);
+    || pathname.startsWith(ONTOLOGY_PREFIX)
+    || pathname === FOUNDRY_ONTOLOGIES_PATH
+    || pathname.startsWith(FOUNDRY_ONTOLOGIES_PATH + '/');
 }
 
 /** Fail-closed check for a list of CIDs against READ_DENY_CIDS. */
@@ -296,6 +299,22 @@ export async function handleOntology(request, url, storeCtx) {
 
   const pathname = url.pathname;
   const head = request.method === 'HEAD';
+
+  if (pathname === FOUNDRY_ONTOLOGIES_PATH || pathname.startsWith(FOUNDRY_ONTOLOGIES_PATH + '/')) {
+    try {
+      return handleFoundryOntology(request, url, {
+        json: jsonRes,
+        assertAllowed(cids, { omitDenied = false } = {}) {
+          try { assertCidsAllowed(cids, storeCtx); }
+          catch (error) {
+            if (omitDenied && error instanceof LoaderHttpError && error.status === 451) return false;
+            throw error;
+          }
+          return true;
+        },
+      });
+    } catch (error) { return errorToResponse(error); }
+  }
 
   // 1. GET / -> Yataverse landing + immediate Ontology Viewer entry (or ?cid=<bafy...> viewer)
   if (pathname === '/') {
