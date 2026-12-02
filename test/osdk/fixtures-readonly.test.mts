@@ -76,7 +76,9 @@ test('server start, backup, verify, restore and import leave src/osdk/fixtures u
     const rows = JSON.parse(readFileSync(path.join(dataDir, model.id, 'objects.json'), 'utf8')).objects;
     const file = path.join(dir, 'rows.json');
     writeFileSync(file, JSON.stringify(rows));
-    for (const extra of [['--dry-run'], []]) {
+    // import checks the data dir's volume with macOS tools (/sbin/mount), so
+    // it only runs on macOS, where the resident server lives.
+    for (const extra of process.platform === 'darwin' ? [['--dry-run'], []] : []) {
       const imported = run('import.mts', ['--ontology', model.id, '--file', file, '--data-dir', restored, '--port', port, '--allow-internal-disk', ...extra]);
       assert.equal(imported.status, 0, imported.stderr);
       assert.deepEqual(fingerprint(), before, `osdk:import ${extra.join(' ')}`);
