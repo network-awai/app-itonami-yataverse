@@ -17,7 +17,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test test/*.test.mjs test/osdk/*.test.mts",
     "test:osdk": "node --import ./scripts/osdk/deps-fallback.mts --test test/osdk/*.test.mts",
     "osdk:compile": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts",
     "osdk:compile:check": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts --check",
