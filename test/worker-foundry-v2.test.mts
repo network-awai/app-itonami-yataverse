@@ -373,3 +373,39 @@ test('authenticated Foundry worker exposes 7735HS release evidence and typed mea
     ['apex-extraction-observed', 'apex-rebuild-observed']);
 
 });
+
+test('loopback and Tauri WebView origins may read through the Worker; others get no ACAO (item 538)', async () => {
+  const preflight = (origin, method = 'GET', names = 'authorization, content-type, fetch-user-agent', path = '') =>
+    handle(new Request(base + path, { method: 'OPTIONS', headers: {
+      origin, 'access-control-request-method': method, 'access-control-request-headers': names,
+    } }), env);
+  const bearer = await token();
+  for (const origin of ['http://127.0.0.1:5173', 'http://localhost:1420', 'http://localhost', 'tauri://localhost', 'http://tauri.localhost']) {
+    const answered = await preflight(origin);
+    assert.equal(answered.status, 204, origin);
+    assert.equal(answered.headers.get('access-control-allow-origin'), origin);
+    assert.match(answered.headers.get('vary'), /\bOrigin\b/);
+    assert.equal(answered.headers.get('access-control-allow-methods'), 'GET, POST');
+    assert.match(answered.headers.get('access-control-allow-headers'), /authorization/);
+    assert.match(answered.headers.get('access-control-allow-headers'), /content-type/);
+    assert.match(answered.headers.get('access-control-allow-headers'), /fetch-user-agent/);
+    const read = await handle(new Request(base, { headers: { origin, authorization: 'Bearer ' + bearer } }), env);
+    assert.equal(read.status, 200, origin);
+    assert.equal(read.headers.get('access-control-allow-origin'), origin);
+    // The OAuth bearer is still required; the browser can read the 401.
+    const anonymous = await handle(new Request(base, { headers: { origin } }), env);
+    assert.equal(anonymous.status, 401);
+    assert.equal(anonymous.headers.get('access-control-allow-origin'), origin);
+    // Actions stay closed to browser pages on the public Worker.
+    assert.equal((await preflight(origin, 'POST', 'authorization', '/yataverse/actions/importCar/apply')).status, 403);
+  }
+  for (const origin of ['https://localhost:5173', 'http://localhost.evil.example', 'http://127.0.0.1.evil.example', 'http://evil.example',
+    'null', 'tauri://evil', 'http://tauri.localhost:8080', 'https://tauri.localhost', 'http://localhost:5173/']) {
+    const refused = await preflight(origin);
+    assert.equal(refused.status, 403, origin);
+    assert.equal(refused.headers.get('access-control-allow-origin'), null, origin);
+    const read = await handle(new Request(base, { headers: { origin, authorization: 'Bearer ' + bearer } }), env);
+    assert.equal(read.status, 403, origin);
+    assert.equal(read.headers.get('access-control-allow-origin'), null, origin);
+  }
+});
