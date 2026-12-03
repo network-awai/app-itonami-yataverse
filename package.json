@@ -23,6 +23,7 @@
     "osdk:compile:check": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts --check",
     "osdk:vendor": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/vendor-ontology.mts",
     "osdk:vendor:check": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/vendor-ontology.mts --check",
+    "osdk:accept": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/accept-ontology.mts",
     "osdk:start": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts start",
     "osdk:stop": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts stop",
     "osdk:status": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts status",
@@ -62,6 +63,7 @@
     "classnames": "2.5.1",
     "esbuild": "0.28.2",
     "happy-dom": "21.0.4",
+    "osdk-client-295": "npm:@osdk/client@2.95.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "ws": "8.23.1"

@@ -256,6 +256,7 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
   const deletes = Object.values(model.actionTypes).filter((action) => action.rules.length === 1 && action.rules[0].type === 'deleteObject');
   const create = creates.find((action) => overlay[action.apiName])
     ?? creates.find((action) => deletes.some((d) => d.rules[0].objectType === action.rules[0].objectType))
+    ?? creates.find((action) => Object.keys(action.parameters).length > 1) // prefer one with a parameter besides its key
     ?? creates[0];
   const existing = (typeName: string) => rows.get(typeName)?.[0]?.$primaryKey;
   const pkParam = (action: ActionTypeModel) => {
@@ -266,7 +267,8 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
   const paramsFor = (action: ActionTypeModel, pk: string) => {
     const params: Json = {};
     for (const [name, param] of Object.entries(action.parameters)) {
-      const value = sampleValue(param.dataType, name, existing);
+      // A closed oneOf set is enforced (Spec Gap #3), so sample from it.
+      const value = param.oneOf?.length ? param.oneOf[0] : sampleValue(param.dataType, name, existing);
       if (value !== undefined) params[name] = value;
     }
     const key = pkParam(action);
@@ -379,7 +381,9 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
 
   await run('reject-params', async () => {
     if (!create) throw new Skip('no create action');
-    const [name, param] = Object.entries(create.parameters).find(([name]) => name !== pkParam(create))!;
+    const found = Object.entries(create.parameters).find(([name]) => name !== pkParam(create));
+    if (!found) throw new Skip(`${create.apiName} has no parameter besides its primary key`);
+    const [name, param] = found;
     await expectInvalid({ ...paramsFor(create, `${createdPk}-p`), [name]: wrongValue(param.dataType) }, (validation) => {
       assert.equal(validation.result, 'INVALID');
       assert.equal(validation.parameters[name].result, 'INVALID');

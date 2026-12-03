@@ -4,8 +4,10 @@
 // delete-contribution-candidate.scope, an out-of-set value is
 // (a) INVALID under VALIDATE_ONLY, (b) refused with 4xx when executed, and
 // neither (a) nor (b) returns edits or changes persisted state (row count,
-// rows and the data directory bytes are unchanged). The fixture mirrors the
-// itonami-browser value sets; see test/osdk/fixtures/oneof-probe/ontology.mts.
+// rows and the data directory bytes are unchanged). It runs against the
+// vendored itonami-browser model itself and against
+// test/osdk/fixtures/oneof-probe, a maker ontology with the same value sets
+// whose create actions also write the checked parameter into a property.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -14,16 +16,24 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fromMakerIr } from '../../src/osdk/model.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
+import { loadModels } from '../../src/osdk/models.mts';
 import { oneOfProbe } from './load.mts';
 
 type Json = any;
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
 const CASES = [
-  { action: 'set-site-permission', parameter: 'decision', allowed: ['allow', 'deny'], outside: 'maybe', base: { origin: 'https://example.com' } },
+  { action: 'set-site-permission', parameter: 'decision', allowed: ['allow', 'deny'], outside: 'maybe', base: { requestId: 1, origin: 'https://example.com' } },
   { action: 'revoke-site-permission', parameter: 'kind', allowed: ['camera', 'microphone', 'location'], outside: 'clipboard', base: { origin: 'https://example.com' } },
   { action: 'delete-contribution-candidate', parameter: 'scope', allowed: ['one', 'all'], outside: 'everything', base: {} },
 ];
+const TARGETS = [
+  { name: 'itonami-browser', model: () => loadModels(['itonami-browser'])[0] },
+  { name: 'oneof-probe', model: oneOfProbe },
+];
+/** Parameters the action declares; the probe has no requestId. */
+const declared = (model: Json, action: string, params: Json) =>
+  Object.fromEntries(Object.entries(params).filter(([name]) => name in model.actionTypes[action].parameters));
 
 /** Every file under the data directory with its bytes, so any persisted write shows up. */
 function snapshotDir(dir: string): Record<string, string> {
@@ -67,17 +77,20 @@ test('fromMakerIr keeps closed oneOf sets and skips open ones', () => {
   assert.deepEqual(model.actionTypes.a.parameters.closed.oneOf, ['x']);
   assert.equal(model.actionTypes.a.parameters.open.oneOf, undefined);
   assert.equal(model.actionTypes.a.parameters.text.oneOf, undefined);
-  // The compiled probe carries the itonami-browser value sets.
-  const probe = oneOfProbe();
-  for (const c of CASES) assert.deepEqual(probe.actionTypes[c.action].parameters[c.parameter].oneOf, c.allowed, c.action);
+  // Both compiled models carry the itonami-browser value sets.
+  for (const target of TARGETS) {
+    const model = target.model();
+    for (const c of CASES) assert.deepEqual(model.actionTypes[c.action].parameters[c.parameter].oneOf, c.allowed, `${target.name} ${c.action}`);
+  }
 });
 
-test('out-of-set oneOf values are INVALID, refused on execute, and write nothing (Spec Gap #3)', async () => {
+for (const target of TARGETS) test(`${target.name}: out-of-set oneOf values are INVALID, refused on execute, and write nothing (Spec Gap #3)`, async () => {
+  const model = target.model();
   const dataDir = path.join(root, '.agent-output', 'osdk-test-data', randomBytes(6).toString('hex'));
   mkdirSync(dataDir, { recursive: true });
   const token = randomBytes(32).toString('base64url');
-  const server = await startOsdkServer({ models: [oneOfProbe()], token, dataDir, seed: false });
-  const base = `${server.url}api/v2/ontologies/oneof-probe`;
+  const server = await startOsdkServer({ models: [model], token, dataDir, seed: false });
+  const base = `${server.url}api/v2/ontologies/${model.id}`;
   const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
   const call = async (method: string, route: string, body?: Json) => {
     const response = await fetch(base + route, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -90,7 +103,7 @@ test('out-of-set oneOf values are INVALID, refused on execute, and write nothing
     for (const c of CASES) {
       // Every allowed value is accepted and creates one object.
       for (const value of c.allowed) {
-        const ok = await call('POST', `/actions/${c.action}/apply`, { parameters: { ...c.base, operationId: `${c.action}-${value}`, [c.parameter]: value }, options: { returnEdits: 'ALL' } });
+        const ok = await call('POST', `/actions/${c.action}/apply`, { parameters: declared(model, c.action, { ...c.base, operationId: `${c.action}-${value}`, [c.parameter]: value }), options: { returnEdits: 'ALL' } });
         assert.equal(ok.status, 200, `${c.action} ${value}: ${JSON.stringify(ok.body)}`);
         assert.equal(ok.body.validation.result, 'VALID');
         assert.equal(ok.body.edits?.addedObjectCount, 1);
@@ -99,7 +112,7 @@ test('out-of-set oneOf values are INVALID, refused on execute, and write nothing
       const beforeRows = await rows();
       assert.equal(beforeRows.length, created);
       const beforeDisk = snapshotDir(dataDir);
-      const parameters = { ...c.base, operationId: `${c.action}-outside`, [c.parameter]: c.outside };
+      const parameters = declared(model, c.action, { ...c.base, operationId: `${c.action}-outside`, [c.parameter]: c.outside });
 
       // (a) VALIDATE_ONLY: 200 with result INVALID on the parameter, no edits.
       const dry = await call('POST', `/actions/${c.action}/apply`, { parameters, options: { mode: 'VALIDATE_ONLY', returnEdits: 'ALL' } });
@@ -119,7 +132,7 @@ test('out-of-set oneOf values are INVALID, refused on execute, and write nothing
         assert.equal(run.body.edits, undefined);
       }
       // applyBatch with one out-of-set request is refused too.
-      const batch = await call('POST', `/actions/${c.action}/applyBatch`, { requests: [{ parameters: { ...c.base, operationId: `${c.action}-batch`, [c.parameter]: c.allowed[0] } }, { parameters }] });
+      const batch = await call('POST', `/actions/${c.action}/applyBatch`, { requests: [{ parameters: declared(model, c.action, { ...c.base, operationId: `${c.action}-batch`, [c.parameter]: c.allowed[0] }) }, { parameters }] });
       assert.equal(batch.status, 400, c.action);
 
       // Nothing changed: same row count, same rows, same bytes on disk.

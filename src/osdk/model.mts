@@ -97,6 +97,8 @@ export interface OntologyModel {
   id: string;
   apiName: string;
   rid: string;
+  /** Other apiNames this ontology also answers to (registry "aliases"); same store, not a copy. */
+  aliases?: string[];
   displayName: string;
   description: string;
   source?: OntologySourceReceipt;
@@ -139,7 +141,7 @@ function valueSource(value: Json): ValueSource {
 }
 
 /** Closed `oneOf` value list of a parameter validation, or undefined when the set is open or absent. */
-function closedOneOf(validation: Json | undefined): unknown[] | undefined {
+export function closedOneOf(validation: Json | undefined): unknown[] | undefined {
   const allowed = validation?.allowedValues;
   if (allowed?.type !== 'oneOf') return undefined;
   const body = allowed.oneOf?.oneOf ?? allowed.oneOf;

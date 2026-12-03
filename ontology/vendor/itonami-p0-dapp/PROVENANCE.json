@@ -1,7 +1,0 @@
-{
-  "id": "itonami-p0-dapp",
-  "upstream": "kanji/itonami-p0-dapp-ontology/ontology.mts",
-  "upstreamRoot": "YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces)",
-  "sha256": "43626879703a190190a908835f48059cc65ef1a1a94eda9b1196e3fb0e32ed4e",
-  "note": "Byte-for-byte copy. Do not edit here; change upstream and run pnpm osdk:vendor <id>, then pnpm osdk:compile <id>."
-}

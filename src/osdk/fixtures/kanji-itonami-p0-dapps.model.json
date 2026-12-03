@@ -1,7 +1,7 @@
 {
-  "id": "itonami-p0-dapp",
-  "apiName": "itonami-p0-dapp",
-  "rid": "ri.ontology.yataverse.ontology.itonami-p0-dapp",
+  "id": "kanji-itonami-p0-dapps",
+  "apiName": "kanji-itonami-p0-dapps",
+  "rid": "ri.ontology.yataverse.ontology.kanji-itonami-p0-dapps",
   "displayName": "Itonami DApp P0",
   "description": "Itonami DApp P0 implementation, QA and design-quality loop with OSDK semantic UI tracks",
   "source": {

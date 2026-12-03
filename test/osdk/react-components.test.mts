@@ -37,7 +37,7 @@ interface Wire { method: string; path: string; body?: Json }
 async function harness() {
   const token = randomBytes(32).toString('base64url');
   const serverLog: Json[] = [];
-  const server = await startOsdkServer({ models: loadModels(['itonami-ui', 'itonami-p0-dapp']), token, seed: false, log: (entry) => serverLog.push(entry) });
+  const server = await startOsdkServer({ models: loadModels(['itonami-ui', 'kanji-itonami-p0-dapps']), token, seed: false, log: (entry) => serverLog.push(entry) });
   const wire: Wire[] = [];
   const pageFetch = globalThis.fetch; // happy-dom: same-origin policy and CORS enforced
   const recordingFetch = (async (input: Json, init?: Json) => {
@@ -150,7 +150,7 @@ test('FilterList aggregates values and narrows the ObjectTable with a where clau
   }
 });
 
-test('ActionForm validates with VALIDATE_ONLY, then applies with VALIDATE_AND_EXECUTE (itonami-ui and itonami-p0-dapp)', async () => {
+test('ActionForm validates with VALIDATE_ONLY, then applies with VALIDATE_AND_EXECUTE (itonami-ui and kanji-itonami-p0-dapps)', async () => {
   const t = await harness();
   try {
     const submit = async (container: Element) => {
@@ -187,10 +187,10 @@ test('ActionForm validates with VALIDATE_ONLY, then applies with VALIDATE_AND_EX
     assert.equal(created?.summary, 'focus ring visible');
     assert.equal(created?.actorKind, 'ai-agent');
 
-    // itonami-p0-dapp: an INVALID dry run (no primary key) stops before execute and is shown.
+    // kanji-itonami-p0-dapps: an INVALID dry run (no primary key) stops before execute and is shown.
     const before = applies().length;
     const p0Outcomes: Json[] = [];
-    const invalid = await t.render('itonami-p0-dapp', h(ActionForm as Json, {
+    const invalid = await t.render('kanji-itonami-p0-dapps', h(ActionForm as Json, {
       actionDefinition: action('record-p0-evidence'), formState: { appId: 'soudan', track: 'qa', outcome: 'pass' }, onFormStateChange: () => {},
       onValidationResponse: (validation: Json) => p0Outcomes.push(validation.result),
       onSuccess: () => p0Outcomes.push('success'),
@@ -203,11 +203,11 @@ test('ActionForm validates with VALIDATE_ONLY, then applies with VALIDATE_AND_EX
     assert.ok([...invalid.querySelectorAll('button')].find((item) => /submit/i.test(item.textContent ?? ''))?.hasAttribute('disabled'));
     assert.deepEqual(p0Outcomes, ['INVALID']);
     assert.deepEqual(applies().slice(before).map((entry) => entry.body.options?.mode), ['VALIDATE_ONLY']);
-    assert.equal(t.server.stores.get('itonami-p0-dapp')!.count(), 0, 'nothing was written');
+    assert.equal(t.server.stores.get('kanji-itonami-p0-dapps')!.count(), 0, 'nothing was written');
 
     // ...and a complete one creates the evidence, which an ObjectTable then lists.
     const done: Json[] = [];
-    const valid = await t.render('itonami-p0-dapp', h(ActionForm as Json, {
+    const valid = await t.render('kanji-itonami-p0-dapps', h(ActionForm as Json, {
       actionDefinition: action('record-p0-evidence'), onFormStateChange: () => {},
       formState: { evidenceId: 'ev-1', appId: 'soudan', gateId: 'soudan-qa-unit', track: 'qa', observedAt: new Date('2026-12-03T01:02:03.000Z'), sourceRef: 'pnpm test', outcome: 'pass', summary: 'unit tests green' },
       onSuccess: () => done.push('success'), onError: (error: Json) => done.push(String(error?.error)),
@@ -217,7 +217,7 @@ test('ActionForm validates with VALIDATE_ONLY, then applies with VALIDATE_AND_EX
     await t.until(() => done.length > 0, 'the P0 submission');
     assert.deepEqual(done, ['success']);
     assert.deepEqual(applies().slice(before + 1).map((entry) => entry.body.options?.mode ?? 'VALIDATE_AND_EXECUTE'), ['VALIDATE_ONLY', 'VALIDATE_AND_EXECUTE']);
-    const table = await t.render('itonami-p0-dapp', h(ObjectTable as Json, { objectType: object('P0DappEvidence'), pageSize: 5 }));
+    const table = await t.render('kanji-itonami-p0-dapps', h(ObjectTable as Json, { objectType: object('P0DappEvidence'), pageSize: 5 }));
     await t.until(() => /unit tests green/.test(table.textContent ?? ''), 'the created evidence', table);
   } finally {
     await t.close();
