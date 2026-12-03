@@ -94,6 +94,15 @@ evidence remain separate. Production readback can compare every recorded
 field and link with the source using the same generated-SDK verifier as the
 Worker integration test.
 
+The same catalog exposes the Awai Launcher #623 comparison under
+`AndroidDemoComparison` with the key `awai-launcher-623-same-image`. Follow its
+artifact, environments and cases. Observations are scoped to the candidate,
+an inspected archive or a historical upstream Cuttlefish control. The
+planned same-image KVM/TCG comparison remains unexecuted until the pilot
+image is available. Environment links identify emulator package inventories
+and SBOM coverage. Performance rows distinguish historical measurements and
+trace metadata from the unmeasured pilot metrics; pending values are absent.
+
 ### 7735HS release measurements
 
 The authenticated reader accepts the `awai-7735hs-distribution` selector and its

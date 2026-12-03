@@ -1,3 +1,4 @@
+import { launcherDemoCatalog } from '../../examples/android-module-control/launcher-demo.mts';
 import storedModel from '../../examples/android-module-control/model.json' with { type: 'json' };
 import shipmentModel from '../../examples/android-os/shipment.model.json' with { type: 'json' };
 import { shipmentRows } from '../../examples/android-os/shipment-data.mts';
@@ -14,6 +15,7 @@ const catalog = {
   AwaiTerm: terms,
   AndroidIntegrationQaItem: integrationQaItems,
   AndroidIntegrationQaEvidence: integrationQaEvidence,
+  ...launcherDemoCatalog,
 };
 const moduleModel: OntologyModel = {
   ...storedModel as OntologyModel,
