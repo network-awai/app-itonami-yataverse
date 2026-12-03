@@ -1,5 +1,6 @@
 // The catalog is a curated set of paraphrases and engineering checks.
 import { upstreamCatalog, upstreamConcepts, upstreamDomains, upstreamRelationships, upstreamSources } from './upstream.mts';
+import { shipmentCheckpoints, shipmentSources } from './shipment.mts';
 const reviewedOn = '2026-12-03';
 const aosp = 'https://source.android.com/docs/';
 const awaiDecision = 'https://github.com/network-awai/awai-os/blob/c7a6360fd1f6f5f7bb1b3bd2861baa4841f49c80';
@@ -312,7 +313,7 @@ runtimeObservations.push({
 });
 
 export const catalog = {
-  AndroidSource: [...sources, ...upstreamSources],
+  AndroidSource: [...sources, ...upstreamSources, ...shipmentSources],
   AndroidDomain: [...domains, ...upstreamDomains],
   AndroidConcept: [...concepts, ...upstreamConcepts],
   AndroidRelationship: [...relationships, ...upstreamRelationships],
@@ -322,6 +323,7 @@ export const catalog = {
   AndroidBuild: [],
   AndroidArtifact: [],
   AndroidEvidence: [],
+  AndroidShipmentCheckpoint: shipmentCheckpoints,
   AndroidRuntimeObservation: runtimeObservations,
   ...upstreamCatalog,
 };

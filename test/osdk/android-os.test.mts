@@ -74,7 +74,8 @@ test('generated Android OSDK reads the same catalog over Yataverse Foundry v2', 
   assert.deepEqual(JSON.parse(await readFile(output.rowsPath, 'utf8')), catalog);
   const bundle = join(output.output, 'sdk.mjs');
   await build({ entryPoints: [join(output.sdkDirectory, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-  const { AndroidDomain, AndroidConcept, AndroidEvidence, AndroidVerification, AndroidRepository, AndroidRuntimeObservation } =
+  const { AndroidDomain, AndroidConcept, AndroidEvidence, AndroidVerification, AndroidRepository, AndroidRuntimeObservation,
+    AndroidShipmentCheckpoint } =
     await import(pathToFileURL(bundle).href);
   const server = await startAndroidCatalog(join(output.output, 'readback-store'));
   t.after(() => server.close());
@@ -99,6 +100,16 @@ test('generated Android OSDK reads the same catalog over Yataverse Foundry v2', 
   assert.equal((await nvme.$link.verification.fetchOne()).verificationId, 'live-7735-io');
   const nvmeAcceptance = await client(AndroidVerification).fetchOne('ab-7735-boot');
   assert.deepEqual((await nvmeAcceptance.$link.runtimeObservations.fetchPage()).data, []);
+  const checkpoints = await client(AndroidShipmentCheckpoint).fetchPage({ $pageSize: 20 });
+  assert.equal(checkpoints.data.length, 9);
+  assert.deepEqual(checkpoints.data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
+    'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
+    'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
+  ]);
+  const ota = await client(AndroidShipmentCheckpoint).fetchOne('ota');
+  assert.equal((await ota.$link.target.fetchOne()).targetId, 'awai-desktop-7735hs');
+  assert.equal((await ota.$link.source.fetchOne()).sourceId, 'awai-shipment-ota');
+  assert.match(ota.device, /未確認/);
   const repo = await client(AndroidRepository).fetchOne('lineage-virtio-arm64');
   const observations = await repo.$link.starObservations.fetchPage({ $pageSize: 100 });
   assert.equal(observations.data[0].starCount, 0);

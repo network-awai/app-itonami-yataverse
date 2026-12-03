@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os",
     "path": "examples/android-os/ontology.mts",
-    "sha256": "1e149fcc73146c2f7bc59235ce91176219982717e1273aeee0ce83c696127dbe",
+    "sha256": "e52736a30e2f5ec4e2c677816c93e53a1a71fa6340ad26916d609c4a606e57f6",
     "makerVersion": "0.94.0",
-    "irSha256": "aba542f25b18e03ec5f6a2d397417915438cf86d7fc3d3af9f32cf1e8cb5b8db",
+    "irSha256": "4dee477e87b58a91349a2c2168c559db3a0e78603d5301099ec40cf235a2cb1d",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -712,6 +712,77 @@
         }
       }
     },
+    "AndroidShipmentCheckpoint": {
+      "apiName": "AndroidShipmentCheckpoint",
+      "displayName": "Android shipment checkpoint",
+      "pluralDisplayName": "Android shipment checkpoints",
+      "primaryKey": "checkpointId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "artifact": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "checkpointId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "device": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "group": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "displayName": "ObservedOn"
+        },
+        "publication": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "subject": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
     "AndroidSource": {
       "apiName": "AndroidSource",
       "displayName": "Android source",
@@ -1301,6 +1372,28 @@
       "foreignKeyProperty": "verificationId"
     },
     {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-shipment-checkpoints",
+      "sourceType": "AndroidShipmentCheckpoint",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "target",
+      "displayName": "Target",
+      "linkTypeId": "target-shipment-checkpoints",
+      "sourceType": "AndroidShipmentCheckpoint",
+      "targetType": "AndroidTarget",
+      "cardinality": "ONE",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    },
+    {
       "apiName": "concepts",
       "displayName": "Concepts",
       "linkTypeId": "source-concepts",
@@ -1389,6 +1482,17 @@
       "foreignKeyProperty": "sourceId"
     },
     {
+      "apiName": "shipmentCheckpoints",
+      "displayName": "ShipmentCheckpoints",
+      "linkTypeId": "source-shipment-checkpoints",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidShipmentCheckpoint",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
       "apiName": "targets",
       "displayName": "Targets",
       "linkTypeId": "source-targets",
@@ -1427,6 +1531,17 @@
       "linkTypeId": "target-runtime-observations",
       "sourceType": "AndroidTarget",
       "targetType": "AndroidRuntimeObservation",
+      "cardinality": "MANY",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    },
+    {
+      "apiName": "shipmentCheckpoints",
+      "displayName": "ShipmentCheckpoints",
+      "linkTypeId": "target-shipment-checkpoints",
+      "sourceType": "AndroidTarget",
+      "targetType": "AndroidShipmentCheckpoint",
       "cardinality": "MANY",
       "sourceKey": "targetId",
       "targetKey": "targetId",

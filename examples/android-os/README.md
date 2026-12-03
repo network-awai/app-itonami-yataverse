@@ -69,3 +69,19 @@ WHERE domainId = 'updates';
 - 再収集には GitHub の `GET /repos/{owner}/{repo}` と `GET /repos/{owner}/{repo}/commits/{ref}`、Gitiles の `/+/refs/heads/{ref}?format=JSON` を使い、スター数とブランチ先端は、新しい観測時刻の行として追加する。既存の観測と固定 SHA は履歴として保持する。
 
 この版の RDF 名前空間は `urn:yataverse:android-os:`。短い名前空間を使い、追加データを含む CAR を Yataverse Worker の既存サイズ上限内に収めている。以前の CAR は対応する旧 CID で照会できる。
+
+## 7735HS shipment view
+
+Build the read-only Japanese release view with the generated Android OSDK:
+
+```sh
+node --import ./scripts/osdk/deps-fallback.mts examples/android-os/build-shipment-view.mts
+```
+
+Open `.agent-output/android-shipment/index.html`. The build reads
+`AndroidShipmentCheckpoint` and its cited `AndroidSource` rows from a
+temporary Yataverse Foundry API compatibility endpoint. The page uses
+Palantir `OsdkProvider` and `useOsdkObjects` against the embedded snapshot.
+It can be opened offline. The dated records describe artifact readiness,
+publication, and physical verification independently. Update the source-linked
+records in `shipment.mts` when the underlying evidence changes.

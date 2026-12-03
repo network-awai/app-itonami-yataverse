@@ -1,5 +1,5 @@
 import { createClient } from '@osdk/client';
-import archive from '@yataverse/architecture-data';
+import archive from '@yataverse/snapshot-data';
 
 const virtualOrigin = 'https://catalog.invalid';
 const api = `/api/v2/ontologies/${archive.ontology.rid}`;
