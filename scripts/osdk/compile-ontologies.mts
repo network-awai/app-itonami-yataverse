@@ -10,7 +10,7 @@
 // process because its ontology state is a module singleton.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fromMakerIr } from '../../src/osdk/model.mts';
@@ -126,7 +126,20 @@ for (const source of selected) {
   const digest = sha256(bytes);
   const scratch = path.join(root, '.agent-output', 'osdk-src', source.id);
   mkdirSync(scratch, { recursive: true });
-  const copy = path.join(scratch, 'ontology.mts');
+  // A vendored folder may hold the entry's relative-import closure (Yataverse
+  // item 543); copy every file with its layout so those imports resolve.
+  let copy = path.join(scratch, 'ontology.mts');
+  if (source.vendoredRoot) {
+    const relativeEntry = path.relative(source.vendoredRoot, source.path);
+    for (const file of readdirSync(source.vendoredRoot, { recursive: true, withFileTypes: true })) {
+      if (!file.isFile() || file.name === 'PROVENANCE.json') continue;
+      const from = path.join(file.parentPath, file.name);
+      const to = path.join(scratch, path.relative(source.vendoredRoot, from));
+      mkdirSync(path.dirname(to), { recursive: true });
+      writeFileSync(to, readFileSync(from));
+    }
+    copy = path.join(scratch, relativeEntry);
+  }
   writeFileSync(copy, bytes);
   const irPath = path.join(scratch, 'ontology.ir.json');
   execFileSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), '--child', copy, irPath], { stdio: ['ignore', 'ignore', 'inherit'] });

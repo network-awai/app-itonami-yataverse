@@ -57,6 +57,9 @@ importers:
       happy-dom:
         specifier: 21.0.4
         version: 21.0.4
+      osdk-client-295:
+        specifier: npm:@osdk/client@2.95.0
+        version: '@osdk/client@2.95.0'
       react:
         specifier: 19.3.0
         version: 19.3.0
@@ -414,6 +417,14 @@ packages:
   '@osdk/client.unstable@2.96.0':
     resolution: {integrity: sha512-ogW83CMpN8g0pDizWx5tQ6NtOf1xZTasAePNjRnWNTYaMPDkMTpYjbk5R1vNSNjfYZsdMzYHp3ImM+OTaWOKlw==}
 
+  '@osdk/client@2.95.0':
+    resolution: {integrity: sha512-P95ke9VKJ9vsSEZpg+LOqjVkEbAWvS8LZAaJMIB1sI1suYuTzd3b9yEE98CFEDqKX89WEQyP9fnf5YVsFFzmzA==}
+    peerDependencies:
+      '@osdk/shared.test': ^2.65.0
+    peerDependenciesMeta:
+      '@osdk/shared.test':
+        optional: true
+
   '@osdk/client@2.96.0':
     resolution: {integrity: sha512-Nc1si/qbVgIFypSTZe9PFsdWIWfoyEnTgvXFsKnQ40OLjH+IvgZdnH+kEyx0JgSSTusF8CVXts/dnpY7CoxO5Q==}
     peerDependencies:
@@ -478,6 +489,9 @@ packages:
 
   '@osdk/generator-converters.ontologyir@2.95.0':
     resolution: {integrity: sha512-Lh+u1yhvrqWr01B2eGxS1YrQ7shkesZ+kq+1OnaRYb6twaHcXrTktjcYOtBdbnyDFnX7FOZO1SJBu6KR7EHSCg==}
+
+  '@osdk/generator-converters@2.95.0':
+    resolution: {integrity: sha512-RuLEwrdOOMJSsjM7l5vVqXDAtk2t83XdLQQMAddo0TAku7nmpSfOY5TuNF6Rlgi9U1iei+c8YNVW0PZHZhwRVg==}
 
   '@osdk/generator-converters@2.96.0':
     resolution: {integrity: sha512-/59eJ9PNOafaftBiEEb+O4mEnm+nDMAozU4qtVGJzviPvdjOmaSSsDGk8Af6y42e3GtQv5gSAqxrt5lYCCXQHA==}
@@ -1639,6 +1653,36 @@ snapshots:
     dependencies:
       conjure-lite: 0.4.4
 
+  '@osdk/client@2.95.0':
+    dependencies:
+      '@osdk/api': 2.95.0
+      '@osdk/client.unstable': 2.95.0
+      '@osdk/foundry.agents': 2.87.0
+      '@osdk/foundry.core': 2.87.0
+      '@osdk/foundry.functions': 2.87.0
+      '@osdk/foundry.mediasets': 2.87.0
+      '@osdk/foundry.ontologies': 2.87.0
+      '@osdk/generator-converters': 2.95.0
+      '@osdk/shared.client': 1.0.1
+      '@osdk/shared.client.impl': 1.15.0
+      '@osdk/shared.client2': 1.0.0
+      '@osdk/shared.net.errors': 2.13.0
+      '@osdk/shared.net.fetch': 1.13.0
+      '@types/geojson': 7946.0.16
+      '@wry/trie': 0.5.0
+      big.js: 5.2.2
+      conjure-lite: 0.7.3
+      fast-deep-equal: 3.1.3
+      isomorphic-ws: 5.0.0(ws@8.23.1)
+      p-defer: 4.0.1
+      rxjs: 7.8.2
+      tiny-invariant: 1.3.3
+      type-fest: 4.41.0
+      ws: 8.23.1
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
+
   '@osdk/client@2.96.0':
     dependencies:
       '@osdk/api': 2.96.0
@@ -1801,6 +1845,11 @@ snapshots:
       '@osdk/foundry.ontologies': 2.87.0
       consola: 3.4.2
       tiny-invariant: 1.3.3
+
+  '@osdk/generator-converters@2.95.0':
+    dependencies:
+      '@osdk/api': 2.95.0
+      '@osdk/foundry.ontologies': 2.87.0
 
   '@osdk/generator-converters@2.96.0':
     dependencies:

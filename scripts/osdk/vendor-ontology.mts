@@ -24,6 +24,18 @@ if (!entries.length) throw new Error(selector ? `${selector} is not a vendored r
 
 let failed = false;
 for (const entry of entries) {
+  if (entry.upstream) {
+    // Pinned to a git commit by `pnpm osdk:accept stage` (Yataverse item 543):
+    // the commit does not drift, so check only that the committed closure
+    // still matches the sha256 of every file PROVENANCE.json lists.
+    const folder = path.join(root, entry.vendored!);
+    const provenance = JSON.parse(readFileSync(path.join(folder, 'PROVENANCE.json'), 'utf8'));
+    const bad = Object.entries<string>(provenance.files ?? {}).filter(([file, digest]) => !existsSync(path.join(folder, file)) || sha256(readFileSync(path.join(folder, file))) !== digest);
+    if (bad.length || provenance.upstream?.commit !== entry.upstream.commit) failed = true;
+    if (!check) console.log(`${entry.id}: pinned to ${entry.upstream.repo}@${entry.upstream.commit}; refresh it with pnpm osdk:accept stage --update`);
+    else console.log(`${entry.id}: ${bad.length ? `files differ from PROVENANCE.json: ${bad.map(([file]) => file).join(', ')}` : `matches ${entry.upstream.repo}@${entry.upstream.commit.slice(0, 12)}`}`);
+    continue;
+  }
   const folder = path.join(root, entry.vendored!);
   const copy = path.join(folder, 'ontology.mts');
   const provenanceFile = path.join(folder, 'PROVENANCE.json');

@@ -29,24 +29,29 @@ test('registry lists exactly the committed models, each with its own apiName and
     const entry = REGISTRY.find((item) => item.id === model.id)!;
     assert.equal(model.displayName, entry.displayName);
     assert.equal(model.source?.label, entry.source);
-    assert.ok(SOURCES.find((item) => item.id === model.id)!.path.endsWith(`/${entry.vendored ?? entry.source}/ontology.mts`));
+    assert.ok(SOURCES.find((item) => item.id === model.id)!.path.endsWith(entry.vendored ? `/${entry.vendored}/${entry.entry ?? 'ontology.mts'}` : `/${entry.source}/ontology.mts`));
   }
-  for (const id of ['pc-7735hs-shipment', 'bot-execution', 'storage-worktree', 'flow-needs-you', 'patrol-ontology', 'itonami-p0-dapp', 'itonami-ui']) assert.ok(MODEL_IDS.includes(id), id);
+  for (const id of ['pc-7735hs-shipment', 'bot-execution', 'storage-worktree', 'flow-needs-you', 'patrol-ontology', 'kanji-itonami-p0-dapps', 'itonami-ui', 'itonami-browser']) assert.ok(MODEL_IDS.includes(id), id);
 });
 
 test('vendored ontologies compile from the committed copy, whose sha256 the model and PROVENANCE.json record', () => {
   for (const entry of REGISTRY.filter((item) => item.vendored)) {
     const source = SOURCES.find((item) => item.id === entry.id)!;
-    assert.equal(source.path, path.join(root, entry.vendored!, 'ontology.mts'), 'no absolute path into another workspace');
+    assert.equal(source.path, path.join(root, entry.vendored!, entry.entry ?? 'ontology.mts'), 'no absolute path into another workspace');
     const bytes = readFileSync(source.path);
     const digest = createHash('sha256').update(bytes).digest('hex');
     const provenance = JSON.parse(readFileSync(path.join(root, entry.vendored!, 'PROVENANCE.json'), 'utf8'));
     assert.equal(provenance.sha256, digest);
-    assert.equal(provenance.upstream, `${entry.source}/ontology.mts`);
+    if (entry.upstream) assert.deepEqual(provenance.upstream, entry.upstream);
+    else assert.equal(provenance.upstream, `${entry.source}/ontology.mts`);
+    for (const [file, sha] of Object.entries<string>(provenance.files ?? {})) {
+      assert.equal(createHash('sha256').update(readFileSync(path.join(root, entry.vendored!, file))).digest('hex'), sha, `${entry.id}/${file}`);
+    }
     const [model] = loadModels([entry.id]);
     assert.equal(model.source?.sha256, digest, `${entry.id} model is stale; run pnpm osdk:compile ${entry.id}`);
   }
-  for (const id of ['itonami-p0-dapp', 'itonami-ui']) assert.ok(REGISTRY.find((item) => item.id === id)?.vendored, id);
+  for (const id of ['kanji-itonami-p0-dapps', 'itonami-ui', 'itonami-browser']) assert.ok(REGISTRY.find((item) => item.id === id)?.vendored, id);
+  assert.deepEqual(REGISTRY.find((item) => item.id === 'itonami-browser')?.upstream, { repo: 'cloud-itonami/app-itonami-browser', commit: '5edfc9c486ffc2541e3285196274e41c971c2ce2', path: 'ontology/ontology.mts' });
 });
 
 test('registry rejects duplicate ids, bad slugs and escaping source paths', () => {
@@ -62,6 +67,12 @@ test('registry rejects duplicate ids, bad slugs and escaping source paths', () =
   assert.throws(() => parseRegistry({ ontologies: [{ ...entry, vendored: '/abs' }] }), /vendored/);
   assert.throws(() => parseRegistry({ ontologies: [{ ...entry, vendored: 'a/../../b' }] }), /vendored/);
   assert.throws(() => parseRegistry({ ontologies: [{ ...entry, vendored: '' }] }), /vendored/);
+  const pinned = { ...entry, vendored: 'ontology/vendor/a-b', entry: 'ontology/ontology.mts', upstream: { repo: 'cloud-itonami/app-x', commit: 'a'.repeat(40), path: 'ontology/ontology.mts' } };
+  assert.equal(parseRegistry({ ontologies: [pinned] })[0].entry, 'ontology/ontology.mts');
+  assert.throws(() => parseRegistry({ ontologies: [{ ...pinned, entry: '../x.mts' }] }), /entry/);
+  assert.throws(() => parseRegistry({ ontologies: [{ ...pinned, vendored: undefined }] }), /entry|upstream/);
+  assert.throws(() => parseRegistry({ ontologies: [{ ...pinned, upstream: { ...pinned.upstream, commit: 'main' } }] }), /commit/);
+  assert.throws(() => parseRegistry({ ontologies: [{ ...pinned, upstream: { ...pinned.upstream, repo: 'x' } }] }), /repo/);
   assert.throws(() => loadModels(['not-registered']), /missing/);
 });
 

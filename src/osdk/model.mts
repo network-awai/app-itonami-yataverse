@@ -91,6 +91,8 @@ export interface OntologyModel {
   id: string;
   apiName: string;
   rid: string;
+  /** Other apiNames this ontology also answers to (registry "aliases"); same store, not a copy. */
+  aliases?: string[];
   displayName: string;
   description: string;
   source?: OntologySourceReceipt;

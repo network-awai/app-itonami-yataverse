@@ -158,6 +158,7 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
   const resolveStore = (name: string): OntologyStore => {
     for (const store of stores.values()) {
       if (store.model.apiName === name || store.model.rid === name) return store;
+      if (store.model.aliases?.some((alias) => alias === name || `ri.ontology.yataverse.ontology.${alias}` === name)) return store;
     }
     throw new HttpError(404, 'NOT_FOUND', 'OntologyNotFound', { ontology: name });
   };

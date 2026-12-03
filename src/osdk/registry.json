@@ -1,5 +1,5 @@
 {
-  "$comment": "Ontologies the loopback OSDK server serves. Each entry names an @osdk/maker source under YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces). To add one: append an entry, run `pnpm osdk:compile <id>` in a task worktree, commit src/osdk/fixtures/<id>.model.json through a PR, then move the resident checkout to the merged commit and reload. The id is the ontology apiName; the RID is ri.ontology.yataverse.ontology.<id>. A new ontology starts with an empty store. An entry with \"vendored\" (a repository-relative folder) is compiled from the committed copy there, so CI reproduces it without other workspaces; refresh the copy with `pnpm osdk:vendor <id>` and check drift with `pnpm osdk:vendor:check`.",
+  "$comment": "Ontologies the loopback OSDK server serves. Each entry names an @osdk/maker source under YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces). To add one: append an entry, run `pnpm osdk:compile <id>` in a task worktree, commit src/osdk/fixtures/<id>.model.json through a PR, then move the resident checkout to the merged commit and reload. The id is the ontology apiName; the RID is ri.ontology.yataverse.ontology.<id>. A new ontology starts with an empty store. An entry with \"vendored\" (a repository-relative folder) is compiled from the committed copy there, so CI reproduces it without other workspaces; refresh the copy with `pnpm osdk:vendor <id>` and check drift with `pnpm osdk:vendor:check`. \"aliases\" lists former apiNames that still resolve to the same ontology and store (kanji-itonami-p0-dapps was itonami-p0-dapp in #132, the itonami-osdk-react-kit default RID). An entry with \"upstream\" is pinned to a git commit and is staged with `pnpm osdk:accept stage` (docs/osdk-ontology-acceptance.md).",
   "ontologies": [
     {
       "id": "pc-7735hs-shipment",
@@ -32,9 +32,12 @@
       "description": "Bot patrol snapshots, stall incidents and recovery dispatches"
     },
     {
-      "id": "itonami-p0-dapp",
+      "id": "kanji-itonami-p0-dapps",
       "source": "kanji/itonami-p0-dapp-ontology",
-      "vendored": "ontology/vendor/itonami-p0-dapp",
+      "vendored": "ontology/vendor/kanji-itonami-p0-dapps",
+      "aliases": [
+        "itonami-p0-dapp"
+      ],
       "displayName": "Itonami DApp P0",
       "description": "Itonami DApp P0 implementation, QA and design-quality loop with OSDK semantic UI tracks"
     },
@@ -44,6 +47,19 @@
       "vendored": "ontology/vendor/itonami-ui",
       "displayName": "Itonami UI review",
       "description": "Itonami app screens and human or AI-agent UI/UX review items from the OSDK React kit"
+    },
+    {
+      "id": "itonami-browser",
+      "source": "github.com/cloud-itonami/app-itonami-browser/ontology",
+      "vendored": "ontology/vendor/itonami-browser",
+      "entry": "ontology/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-browser",
+        "commit": "5edfc9c486ffc2541e3285196274e41c971c2ce2",
+        "path": "ontology/ontology.mts"
+      },
+      "displayName": "Awai Browser",
+      "description": "Awai Browser tabs, navigation, bookmarks, site permissions, downloads, approval cards and validate-only browser operation envelopes (cloud-itonami/app-itonami-browser)"
     }
   ]
 }
