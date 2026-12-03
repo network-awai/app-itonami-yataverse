@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 9);
+      assert.equal(data.length, 10);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -66,6 +66,12 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(ota.artifact, /ce35cc0196e30ebcefa65d9bd3640e0c0e140372b7fa3f8b101e788367a9fd9f/);
       assert.match(ota.publication, /未公開/);
       assert.match(ota.device, /未確認/);
+      const productRoute = await read('objects/AndroidShipmentCheckpoint/ota-product-route');
+      assert.match(productRoute.artifact, /署名前.*Generic_x86_64.*本番署名は未確認/);
+      assert.match(productRoute.publication, /HTTP 200 と空配列.*1796290298 → 1796300684 → 1796301725.*未公開/);
+      assert.match(productRoute.device, /UpdateEngine.*未確認/);
+      const productRouteEvidence = await read('objects/AndroidSource/' + productRoute.sourceId);
+      assert.match(productRouteEvidence.url, /AWAI-3064#comment-66bab0a3-313f-4010-b590-c002de156ce6$/);
       const metadata = await read('fullMetadata');
       const sdk = join(directory, 'sdk');
       await generateClientSdkVersionTwoPointZero({ ...metadata, actionTypesFullMetadata: {} },
