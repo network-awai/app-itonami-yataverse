@@ -8,6 +8,7 @@ import { build } from 'esbuild';
 import { join } from 'node:path';
 import test from 'node:test';
 import { analyzeRelease } from '../../examples/android-os/release-analysis.mts';
+import { evaluateFactoryInstall } from '../../examples/android-os/factory-install-policy.mts';
 import { shipmentModel, startShipmentCatalog } from '../../examples/android-os/shipment.mts';
 
 test('7735HS shipment checkpoints link OTA and signed app progress to sources', async () => {
@@ -29,6 +30,29 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         assert.equal(response.status, 200);
         return response.json();
       };
+      const policy = await read('objects/AndroidFactoryInstallPolicy/awai-production-factory-nvme-overwrite');
+      const policySource = await read('objects/AndroidSource/' + policy.sourceId);
+      assert.match(policySource.url, /AWAI-3600#comment-/);
+      const imageDigest = 'a'.repeat(64);
+      const installRequest = {
+        operation: 'factory-install', devicePurpose: 'shipment', diskScope: 'internal-nvme',
+        imageChannel: 'production', shipmentDeviceId: 'aiueos-6600hs', connectedDeviceId: 'aiueos-6600hs',
+      };
+      assert.deepEqual(evaluateFactoryInstall(policy, installRequest), {
+        policyId: policy.policyId, overwriteApproved: true, installReady: false,
+        reason: 'verified-product-image-required',
+      });
+      const ready = { ...installRequest, verifiedProductImageSha256: imageDigest, installImageSha256: imageDigest };
+      assert.equal(evaluateFactoryInstall(policy, ready).installReady, true);
+      assert.equal(evaluateFactoryInstall(policy, { ...ready, installImageSha256: 'b'.repeat(64) }).installReady, false);
+      for (const outside of [
+        { devicePurpose: 'development' }, { diskScope: 'external-usb' }, { operation: 'ota' },
+        { imageChannel: 'development' }, { connectedDeviceId: 'different-pc' },
+      ]) {
+        assert.deepEqual(evaluateFactoryInstall(policy, { ...ready, ...outside }), {
+          overwriteApproved: false, installReady: false, reason: 'outside-policy',
+        });
+      }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
       assert.equal(data.length, 9);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [

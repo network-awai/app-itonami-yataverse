@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "5ff47f146da9aed484bfa59ee24031d76d1bcbcebf8bb881c80cf190fdb5b4b0",
+    "sha256": "000e88363e8835aed85fbad1c3af774674878bc8550d18eb8300f00018584a9b",
     "makerVersion": "0.94.0",
-    "irSha256": "82392c087bd8b8b143ec1cbdb15dbbc51e401a1f791f632db696480f86974340",
+    "irSha256": "d90d4605a8a4d63e573435abf84d230aed10a32d426a2d52792b84cff1324c25",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -254,6 +254,71 @@
           "displayName": "SourceId"
         },
         "updateRoute": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidFactoryInstallPolicy": {
+      "apiName": "AndroidFactoryInstallPolicy",
+      "displayName": "Android factory install policy",
+      "pluralDisplayName": "Android factory install policies",
+      "primaryKey": "policyId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "approvedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "displayName": "ApprovedOn"
+        },
+        "devicePurpose": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "diskScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "imageChannel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "operation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "status": {
           "dataType": {
             "type": "string"
           },
@@ -1086,6 +1151,17 @@
       "foreignKeyProperty": "sourceId"
     },
     {
+      "apiName": "decisionSource",
+      "displayName": "DecisionSource",
+      "linkTypeId": "source-factory-install-policies",
+      "sourceType": "AndroidFactoryInstallPolicy",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
       "apiName": "configuration",
       "displayName": "Configuration",
       "linkTypeId": "release-configuration-attempts",
@@ -1465,6 +1541,17 @@
       "linkTypeId": "source-build-targets",
       "sourceType": "AndroidSource",
       "targetType": "AndroidBuildTarget",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "factoryInstallPolicies",
+      "displayName": "FactoryInstallPolicies",
+      "linkTypeId": "source-factory-install-policies",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidFactoryInstallPolicy",
       "cardinality": "MANY",
       "sourceKey": "sourceId",
       "targetKey": "sourceId",
