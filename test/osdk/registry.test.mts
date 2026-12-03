@@ -51,7 +51,7 @@ test('vendored ontologies compile from the committed copy, whose sha256 the mode
     assert.equal(model.source?.sha256, digest, `${entry.id} model is stale; run pnpm osdk:compile ${entry.id}`);
   }
   for (const id of ['kanji-itonami-p0-dapps', 'itonami-ui', 'itonami-browser']) assert.ok(REGISTRY.find((item) => item.id === id)?.vendored, id);
-  assert.deepEqual(REGISTRY.find((item) => item.id === 'itonami-browser')?.upstream, { repo: 'cloud-itonami/app-itonami-browser', commit: '5edfc9c486ffc2541e3285196274e41c971c2ce2', path: 'ontology/ontology.mts' });
+  assert.deepEqual(REGISTRY.find((item) => item.id === 'itonami-browser')?.upstream, { repo: 'cloud-itonami/app-itonami-browser', commit: '9177077b5ff2fb9089f7d75fc36cc1683625c749', path: 'ontology/ontology.mts' });
 });
 
 test('registry rejects duplicate ids, bad slugs and escaping source paths', () => {

@@ -133,11 +133,11 @@ export function createBrowserSemantic(audit: (entry: AuditEntry) => void, osdkVa
 }
 
 export function buildBrowserScreen(screen: string, primaryObject: string, count: number, offered: Operation[],
-  pending: { op: Operation; requestId: string; disclosure: string } | null, route: Route) {
+  pending: { op: Operation; requestId: string; disclosure: string } | null, route: Route, nextCursor: string | null = null) {
   return {
     "screen/id": `browser.${screen}`,
     "screen/status": count || pending ? "ready" : "empty",
-    nextCursor: null, error: null, data: { count },
+    nextCursor: screen === "tabs" ? nextCursor : null, error: null, data: { count },
     ops: offered,
     disabledOps: Object.entries(browserActions).filter(([op, action]) =>
       action.target === primaryObject && !offered.some((candidate) => candidate === op))

@@ -7,9 +7,9 @@
   "source": {
     "label": "github.com/cloud-itonami/app-itonami-browser/ontology",
     "path": "github.com/cloud-itonami/app-itonami-browser/ontology/ontology.mts",
-    "sha256": "03fa685d9fbd902314d9351ee74779743e3510742df27a8043784fec75bf3572",
+    "sha256": "95e9d0297edb8e7c61ea6e4dcac6b411860aa46f224dd4555cf6f6f1a1834625",
     "makerVersion": "0.94.0",
-    "irSha256": "9ce9d70aa8216f3c833595ed4c6db546dd2136b29093658cd2c3029d2f40e7ab",
+    "irSha256": "78e06db70eb10e5c2131e93c7ff9cfe758f5cf9f76474634d208a575ee1b28d3",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -26,43 +26,43 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "ActorKind"
         },
         "dryRunPassed": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "IsPrivate"
+          "displayName": "DryRunPassed"
         },
         "impactSummaryJa": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "ImpactSummaryJa"
         },
         "opName": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "OpName"
         },
         "requestId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "RequestId"
         },
         "status": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "Status"
         },
         "targetObjectApiName": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "TargetObjectApiName"
         }
       }
     },
@@ -79,7 +79,7 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "OperationId"
         }
       }
     },
@@ -96,19 +96,19 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "BookmarkId"
         },
         "title": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "Title"
         },
         "url": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "Url"
         }
       }
     },
@@ -125,19 +125,19 @@
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "IsPrivate"
+          "displayName": "Active"
         },
         "canGoBack": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "IsPrivate"
+          "displayName": "CanGoBack"
         },
         "canGoForward": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "IsPrivate"
+          "displayName": "CanGoForward"
         },
         "isPrivate": {
           "dataType": {
@@ -149,13 +149,13 @@
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "IsPrivate"
+          "displayName": "Loading"
         },
         "profileName": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "ProfileName"
         },
         "progress": {
           "dataType": {
@@ -173,13 +173,13 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "Title"
         },
         "url": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "Url"
         }
       }
     },
@@ -196,37 +196,37 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "CandidateId"
         },
         "embeddingStatus": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "EmbeddingStatus"
         },
         "label": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "Label"
         },
         "rules": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "Rules"
         },
         "title": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "Title"
         },
         "url": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "Url"
         }
       }
     },
@@ -243,25 +243,25 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "DownloadId"
         },
         "fileName": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "FileName"
         },
         "mimeType": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "MimeType"
         },
         "status": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "Status"
         },
         "tabId": {
           "dataType": {
@@ -273,7 +273,7 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "Url"
         }
       }
     },
@@ -290,19 +290,19 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "EntryId"
         },
         "title": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "Title"
         },
         "url": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "Url"
         },
         "visitedAt": {
           "dataType": {
@@ -325,31 +325,31 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "Decision"
         },
         "ephemeral": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "IsPrivate"
+          "displayName": "Ephemeral"
         },
         "kind": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "Kind"
         },
         "origin": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "Origin"
         },
         "permissionId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "TabId"
+          "displayName": "PermissionId"
         }
       }
     }
@@ -368,8 +368,8 @@
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "TabId"
+          "required": true,
+          "displayName": "Operation ID"
         }
       },
       "rules": [
@@ -391,16 +391,16 @@
       "displayName": "タブを閉じる",
       "description": "browser.tab.close → BrowserTab. Validate only. Browser effects require local execution.",
       "parameterOrdering": [
-        "tabId",
-        "operationId"
+        "operationId",
+        "tabId"
       ],
       "parameters": {
         "operationId": {
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "TabId"
+          "required": true,
+          "displayName": "Operation ID"
         },
         "tabId": {
           "dataType": {
@@ -429,9 +429,9 @@
       "displayName": "保存するか決める",
       "description": "browser.download.decide → DownloadRequest. Validate only. Browser effects require local execution.",
       "parameterOrdering": [
+        "operationId",
         "downloadId",
-        "accept",
-        "operationId"
+        "accept"
       ],
       "parameters": {
         "accept": {
@@ -452,8 +452,8 @@
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "TabId"
+          "required": true,
+          "displayName": "Operation ID"
         }
       },
       "rules": [
@@ -475,16 +475,16 @@
       "displayName": "協力候補を消す",
       "description": "browser.contribution.delete → ContributionCandidate. Validate only. Browser effects require local execution.",
       "parameterOrdering": [
-        "scope",
-        "operationId"
+        "operationId",
+        "scope"
       ],
       "parameters": {
         "operationId": {
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "TabId"
+          "required": true,
+          "displayName": "Operation ID"
         },
         "scope": {
           "dataType": {
@@ -513,17 +513,17 @@
       "displayName": "移動する",
       "description": "browser.tab.navigate → BrowserTab. Validate only. Browser effects require local execution.",
       "parameterOrdering": [
+        "operationId",
         "tabId",
-        "url",
-        "operationId"
+        "url"
       ],
       "parameters": {
         "operationId": {
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "TabId"
+          "required": true,
+          "displayName": "Operation ID"
         },
         "tabId": {
           "dataType": {
@@ -559,9 +559,9 @@
       "displayName": "タブを開く",
       "description": "browser.tab.open → BrowserTab. Validate only. Browser effects require local execution.",
       "parameterOrdering": [
+        "operationId",
         "url",
-        "isPrivate",
-        "operationId"
+        "isPrivate"
       ],
       "parameters": {
         "isPrivate": {
@@ -575,8 +575,8 @@
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "TabId"
+          "required": true,
+          "displayName": "Operation ID"
         },
         "url": {
           "dataType": {
@@ -605,16 +605,16 @@
       "displayName": "協力候補に加える",
       "description": "browser.contribution.queue → ContributionCandidate. Validate only. Browser effects require local execution.",
       "parameterOrdering": [
-        "url",
-        "operationId"
+        "operationId",
+        "url"
       ],
       "parameters": {
         "operationId": {
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "TabId"
+          "required": true,
+          "displayName": "Operation ID"
         },
         "url": {
           "dataType": {
@@ -643,9 +643,9 @@
       "displayName": "サイト権限を取り消す",
       "description": "browser.permission.revoke → SitePermission. Validate only. Browser effects require local execution.",
       "parameterOrdering": [
+        "operationId",
         "origin",
-        "kind",
-        "operationId"
+        "kind"
       ],
       "parameters": {
         "kind": {
@@ -659,8 +659,8 @@
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "TabId"
+          "required": true,
+          "displayName": "Operation ID"
         },
         "origin": {
           "dataType": {
@@ -689,17 +689,17 @@
       "displayName": "Kumade で探す",
       "description": "browser.search.kumade → NavigationEntry. Validate only. Browser effects require local execution.",
       "parameterOrdering": [
+        "operationId",
         "query",
-        "safeSearch",
-        "operationId"
+        "safeSearch"
       ],
       "parameters": {
         "operationId": {
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "TabId"
+          "required": true,
+          "displayName": "Operation ID"
         },
         "query": {
           "dataType": {
@@ -735,16 +735,16 @@
       "displayName": "タブを選ぶ",
       "description": "browser.tab.select → BrowserTab. Validate only. Browser effects require local execution.",
       "parameterOrdering": [
-        "tabId",
-        "operationId"
+        "operationId",
+        "tabId"
       ],
       "parameters": {
         "operationId": {
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "TabId"
+          "required": true,
+          "displayName": "Operation ID"
         },
         "tabId": {
           "dataType": {
@@ -773,10 +773,10 @@
       "displayName": "サイト権限を設定する",
       "description": "browser.permission.set → SitePermission. Validate only. Browser effects require local execution.",
       "parameterOrdering": [
+        "operationId",
         "requestId",
         "origin",
-        "decision",
-        "operationId"
+        "decision"
       ],
       "parameters": {
         "decision": {
@@ -790,8 +790,8 @@
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "TabId"
+          "required": true,
+          "displayName": "Operation ID"
         },
         "origin": {
           "dataType": {
@@ -827,16 +827,16 @@
       "displayName": "ブックマークを切り替える",
       "description": "browser.bookmark.toggle → BrowserBookmark. Validate only. Browser effects require local execution.",
       "parameterOrdering": [
-        "url",
-        "operationId"
+        "operationId",
+        "url"
       ],
       "parameters": {
         "operationId": {
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "TabId"
+          "required": true,
+          "displayName": "Operation ID"
         },
         "url": {
           "dataType": {
