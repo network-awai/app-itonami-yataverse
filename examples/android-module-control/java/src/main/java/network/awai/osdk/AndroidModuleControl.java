@@ -18,6 +18,8 @@ public final class AndroidModuleControl {
 
     public record Policy(String module, String name, String target, String adoption, String scope,
                          String developmentUpdate, String productionUpdate, String evidence) {}
+    public record Product(String id, String name, String role, String autonomy,
+                          String androidIdentity, String identityStatus) {}
     public record ValidationResult(boolean valid, String requestId) {}
 
     public AndroidModuleControl(URI origin, String token) {
@@ -36,6 +38,12 @@ public final class AndroidModuleControl {
                 row.getString("moduleTarget"),
                 row.getString("adoption"), row.getString("validationScope"),
                 row.getString("developmentUpdate"), row.getString("productionUpdate"), row.getString("evidence"));
+    }
+
+    public Product readProduct(String id) throws Exception {
+        JSONObject row = exchange("/objects/AwaiProduct/" + requireId(id), null);
+        return new Product(row.getString("productId"), row.getString("name"), row.getString("role"),
+                row.getString("autonomy"), row.getString("androidIdentity"), row.getString("identityStatus"));
     }
 
     public ValidationResult request(String module, String id, boolean validateOnly) throws Exception {
@@ -72,9 +80,10 @@ public final class AndroidModuleControl {
         var client = new AndroidModuleControl(URI.create(args[0]), System.getenv("ANDROID_MODULE_TOKEN"));
         switch (args[1]) {
             case "inspect" -> System.out.println(client.read(args[2]));
+            case "product" -> System.out.println(client.readProduct(args[2]));
             case "validate" -> System.out.println(client.request(args[2], args[3], true));
             case "request" -> System.out.println(client.request(args[2], args[3], false));
-            default -> throw new IllegalArgumentException("Expected inspect, validate, or request");
+            default -> throw new IllegalArgumentException("Expected inspect, product, validate, or request");
         }
     }
 }

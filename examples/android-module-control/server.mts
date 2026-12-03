@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { products, productRelationships } from './products.mts';
 import { modulePolicies } from './catalog.mts';
 import type { OntologyModel } from '../../src/osdk/model.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
@@ -9,7 +10,11 @@ export const model: OntologyModel = JSON.parse(readFileSync(new URL('./model.jso
 export async function startModuleControl(token: string) {
   const server = await startOsdkServer({ models: [model], token, seed: false });
   try {
-    server.stores.get(model.id)!.replaceAll({ AndroidModulePolicy: modulePolicies });
+    server.stores.get(model.id)!.replaceAll({
+      AndroidModulePolicy: modulePolicies,
+      AwaiProduct: products,
+      AwaiProductRelationship: productRelationships,
+    });
     return server;
   } catch (error) {
     await server.close();
