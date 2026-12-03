@@ -9,6 +9,7 @@ const revision = '9639d4eda1df27eeba5a49e77ee3ebcca86e4fb5';
 const apps = 'awai-shipment-apps';
 const initialSigningDecision = '7735hs-initial-signing-decision';
 const publisherDecisionId = '7735hs-standard-app-publisher-decision';
+const repositoryDecisionId = '7735hs-fdroid-repository-signer-decision';
 const signedCandidateVersions: Record<string, number> = {
   murakumo: 1000, itonami: 1004, gaka: 1001, dougaka: 1000, drive: 1000, store: 17,
 };
@@ -18,6 +19,8 @@ export const shipmentSources = [
   { sourceId: 'awai-release-timing', label: '7735HS リリースの計測証跡',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4259' },
   { sourceId: apps, label: '標準アプリ署名の出荷入力', url: awai + '/blob/' + revision + '/android/desktop/mainline-standard-apps/README.md' },
+  { sourceId: repositoryDecisionId, label: '7735HS 専用 F-Droid リポジトリ鍵の承認',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-4261#comment-ea510e8d-1d71-467b-87f4-daee5f0b9694' },
   { sourceId: publisherDecisionId, label: '7735HS 初回標準 APK の発行元鍵決定',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4094#comment-5a2cda13-24a1-4f6d-9a24-8f3beb4c028d' },
   { sourceId: initialSigningDecision, label: '7735HS 初回 NVMe 製品版の署名承認',
@@ -96,6 +99,18 @@ export const appPublisherSigning = shipmentCheckpoints.filter(row => row.group =
   }),
 }));
 
+export const repositorySigning = [{
+  repositorySigningId: '7735hs-fdroid-production',
+  checkpointId: 'fdroid',
+  sourceId: repositoryDecisionId,
+  role: 'Awai F-Droid Repository — 7735HS Production',
+  repositoryUrl: 'https://ota.awai.network/v1/pc/standard-apps/fdroid/repo/',
+  certificateSha256: 'c20608ffac16c5aacbdb014586b1b9f406c1ff29b2739c1d1f1085ea8f087e4c',
+  custodyStatus: 'vault-readback-verified',
+  publicationStatus: 'not-yet-published',
+  approvedOn: '2026-12-03',
+}];
+
 export const shipmentRows = {
   AndroidReleaseStage: releaseStages,
   AndroidReleaseDependency: releaseDependencies,
@@ -112,6 +127,7 @@ export const shipmentRows = {
   AndroidBuildLayer: buildLayers,
   AndroidSigningBaseline: signingBaselines,
   AndroidAppPublisherSigning: appPublisherSigning,
+  AndroidRepositorySigning: repositorySigning,
   AndroidTarget: [
     { targetId, label: 'Awai Desktop Ryzen 7 7735HS', environment: 'physical', architecture: 'x86_64' },
     { targetId: 'moto-g05', label: 'Motorola moto g05', environment: 'physical', architecture: 'arm64' },
