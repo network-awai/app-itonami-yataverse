@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 13);
+      assert.equal(data.length, 14);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -82,9 +82,14 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(nvmeBoot.device, /1796312738.*隔離 VM.*初期マウントを通過.*7735HS 実機の冷間起動.*未確認/);
       const androidBootstrap = await read('objects/AndroidShipmentCheckpoint/android-bootstrap');
       assert.match(androidBootstrap.artifact, /1796312738.*マウントに成功.*init_dev_config.*apexd-bootstrap.*停止/);
-      assert.match(androidBootstrap.device, /1796313515.*隔離 VM 再試験.*7735HS 実機.*未確認/);
+      assert.match(androidBootstrap.device, /1796315636.*隔離 VM.*正常終了.*7735HS 実機.*未確認/);
       const bootstrapSource = await read('objects/AndroidSource/' + androidBootstrap.sourceId);
       assert.match(bootstrapSource.url, /AWAI-3612#comment-3d0c5356-f0ab-4b0b-94ad-1f59e4223886$/);
+      const bootControl = await read('objects/AndroidShipmentCheckpoint/boot-control-checkpoint');
+      assert.match(bootControl.artifact, /1796315636.*53 個の APEX.*userdata.*権限エラー.*IBootControl\/default.*待機/);
+      assert.match(bootControl.device, /隔離 VM.*7735HS 実機.*OTA 更新は未確認/);
+      const bootControlSource = await read('objects/AndroidSource/' + bootControl.sourceId);
+      assert.match(bootControlSource.url, /AWAI-3612#comment-0a037f55-4123-4094-9879-d1b61778a93b$/);
       const nvmeEvidence = await read('objects/AndroidSource/' + nvmeBoot.sourceId);
       assert.match(nvmeEvidence.url, /AWAI-3612#comment-6bc85d6c-98ca-4523-b050-8ab115b1f505$/);
       const metadata = await read('fullMetadata');
@@ -125,7 +130,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal(publisherRows.data.length, 6);
       const signedCandidates: Record<string, number> = {
         'network.awai.murakumo': 1000, 'network.itonami.app': 1004, 'network.awai.gaka': 1001,
-        'network.itonami.dougaka': 1000, 'network.awai.drive': 1000, 'network.awai.store': 17,
+        'network.itonami.dougaka': 1000, 'network.awai.drive': 1000, 'network.awai.store': 18,
       };
       for (const app of publisherRows.data) {
         assert.equal(app.signedCandidateVersionCode, signedCandidates[app.packageName]);
@@ -155,6 +160,8 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal(repository.publicationStatus, 'not-yet-published');
       const fdroid = await repository.$link.shipmentCheckpoint.fetchOne();
       assert.equal(fdroid.checkpointId, 'fdroid');
+      assert.match(fdroid.artifact, /保管済み v2.*6本の APK.*SHA-256/);
+      assert.match(fdroid.publication, /公開 HTTPS.*404/);
       assert.equal((await fdroid.$link.repositorySigningRecords.fetchPage()).data[0].repositorySigningId,
         repository.repositorySigningId);
       assert.match((await repository.$link.decisionSource.fetchOne()).url, /AWAI-4261#comment-/);
