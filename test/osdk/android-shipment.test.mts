@@ -8,6 +8,7 @@ import { build } from 'esbuild';
 import { join } from 'node:path';
 import test from 'node:test';
 import { analyzeRelease } from '../../examples/android-os/release-analysis.mts';
+import { estimateReleaseSchedule, releaseStepsReady } from '../../examples/android-os/release-schedule.mts';
 import { shipmentModel, startShipmentCatalog } from '../../examples/android-os/shipment.mts';
 
 test('7735HS shipment checkpoints link OTA and signed app progress to sources', async () => {
@@ -46,7 +47,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         shipmentModel.id, fs, sdk, 'module');
       const bundle = join(directory, 'sdk.mjs');
       await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan } = await import(pathToFileURL(bundle).href);
+      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan, AndroidReleaseScheduleStep, AndroidReleaseResource } = await import(pathToFileURL(bundle).href);
       const client = createClient(server.url, shipmentModel.rid, async () => server.token);
       const family = await client(AndroidBuildFamily).fetchOne('awai-meiji-lineage-24');
       const targets = await family.$link.buildTargets.fetchPage({ $pageSize: 10 });
@@ -58,6 +59,41 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal((await moto.$link.hardware.fetchOne()).architecture, 'arm64');
       const otaCandidate = await client(AndroidBuildTarget).fetchOne('7735hs-generic-awai-ab');
       assert.equal(otaCandidate.priority, 'primary-shipment');
+      const [schedule] = (await otaCandidate.$link.releaseSchedules.fetchPage()).data;
+      assert.equal(schedule.status, 'estimate');
+      assert.deepEqual(
+        [schedule.parallelMinMinutes, schedule.parallelMaxMinutes, schedule.serialMinMinutes, schedule.serialMaxMinutes],
+        [645, 1680, 895, 2370],
+      );
+      assert.match((await schedule.$link.basis.fetchOne()).url, /AWAI-4260$/);
+      const planned = await client(AndroidReleaseScheduleStep).fetchOne('ota-hil');
+      const edges = (await planned.$link.dependencies.fetchPage()).data;
+      assert.deepEqual((await Promise.all(edges.map(row => row.$link.prerequisite.fetchOne())))
+        .map(row => row.stepId).sort(), ['nvme-install', 'sign-ota']);
+      assert.equal((await planned.$link.releaseStage.fetchOne()).stageId, 'ota-canary');
+      const buildStep = await client(AndroidReleaseScheduleStep).fetchOne('aosp-ota');
+      const uses = (await buildStep.$link.resourceUses.fetchPage({ $pageSize: 20 })).data;
+      assert.ok(uses.some(use => use.role === 'lock' && use.resourceId === buildStep.exclusiveResource));
+      const cacheUse = uses.find(use => use.resourceId === 'aosp-cache');
+      assert.equal(cacheUse?.role, 'input');
+      const cache = await cacheUse.$link.resource.fetchOne();
+      assert.match(cache.location, /AOSP_REUSE_ROOT.*\/output$/);
+      assert.equal((await cache.$link.outgoingRelations.fetchPage()).data[0].relatedResourceId, 'aosp-nbd-ro');
+      const otaFile = await client(AndroidReleaseResource).fetchOne('ota-full-1796262941');
+      assert.equal(otaFile.status, 'verified-unpublished');
+      assert.equal(otaFile.sizeBytes, '1251095232');
+      assert.equal(otaFile.fingerprint, 'sha256:be02db76e73430aa1e8dcaf7cee1dd1320ee9215a3395e976cc70606a2355ecd');
+      const generatedFrom = (await otaFile.$link.outgoingRelations.fetchPage()).data
+        .find(edge => edge.relationKind === 'generated-from');
+      const signedFiles = await generatedFrom.$link.relatedResource.fetchOne();
+      assert.equal(signedFiles.resourceId, 'target-files-signed');
+      const signedFrom = (await signedFiles.$link.outgoingRelations.fetchPage()).data
+        .find(edge => edge.relationKind === 'signed-from');
+      assert.match((await signedFrom.$link.relatedResource.fetchOne()).location, /prepared-target-files\.zip$/);
+      const physical = await client(AndroidReleaseResource).fetchOne('7735hs');
+      assert.equal(physical.status, 'acceptance-pending');
+      assert.ok((await physical.$link.incomingRelations.fetchPage()).data
+        .some(edge => edge.resourceId === '7735hs-nvme' && edge.relationKind === 'installed-in'));
       assert.equal((await otaCandidate.$link.hardware.fetchOne()).architecture, 'x86_64');
       const { data: baselines } = await otaCandidate.$link.signingBaselines.fetchPage();
       assert.deepEqual(baselines.map(row => row.baselineId), ['7735hs-nvme-first-product']);
@@ -173,11 +209,38 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      assert.ok(server.snapshot.carBytes.length < 1024 * 1024);
+      assert.ok(server.snapshot.carBytes.length < 2 * 1024 * 1024);
     } finally {
       await server.close();
     }
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('release forecast overlaps independent work and respects resource reservations', () => {
+  const beforePublication = new Set(estimateReleaseSchedule('minMinutes').steps.map(step => step.stepId));
+  beforePublication.delete('ota-publication');
+  assert.ok(!releaseStepsReady(beforePublication, new Set()).some(step => step.stepId === 'ota-publication'));
+  assert.ok(releaseStepsReady(beforePublication, new Set(), 3, new Set(['ota-publication']))
+    .some(step => step.stepId === 'ota-publication'));
+  const firmwareInputs = new Set(['tpm-policy', 'persist']);
+  assert.ok(!releaseStepsReady(firmwareInputs, new Set(['aosp-ota']), 3, new Set(['efi-signing']))
+    .some(step => step.stepId === 'efi-build'));
+  for (const bound of ['minMinutes', 'maxMinutes'] as const) {
+    const { steps } = estimateReleaseSchedule(bound);
+    const get = (id: string) => steps.find(step => step.stepId === id)!;
+    assert.equal(get('tpm-policy').startMinute, get('persist').startMinute);
+    assert.ok(get('aosp-ota').startMinute < get('persist').endMinute);
+    assert.ok(get('efi-build').startMinute >= get('aosp-ota').endMinute);
+    assert.ok(get('ota-publication').startMinute >= get('ota-hil').endMinute);
+    for (const { startMinute } of steps) {
+      const active = steps.filter(step => step.startMinute <= startMinute && startMinute < step.endMinute);
+      assert.ok(active.length <= 3);
+      assert.ok(active.reduce((sum, step) => sum + step.gadThreads, 0) <= 24);
+      assert.ok(active.reduce((sum, step) => sum + step.gadMemoryGiB, 0) <= 64);
+      const locks = active.map(step => step.exclusiveResource).filter(lock => lock !== 'none');
+      assert.equal(new Set(locks).size, locks.length);
+    }
   }
 });

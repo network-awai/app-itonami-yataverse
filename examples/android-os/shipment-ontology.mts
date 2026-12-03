@@ -1,6 +1,7 @@
 import { defineLink, defineObject } from '@osdk/maker';
 
 const string = { type: 'string' } as const;
+const integer = { type: 'integer' } as const;
 
 const androidSource = defineObject({
   apiName: 'AndroidSource', displayName: 'Android source', pluralDisplayName: 'Android sources',
@@ -185,6 +186,86 @@ const releaseMeasurement = defineObject({
   pluralDisplayName: 'Android release measurements', primaryKeyPropertyApiName: 'measurementId', titlePropertyApiName: 'metric',
   properties: { measurementId: string, attemptId: string, metric: string, value: { type: 'integer' }, unit: string },
 });
+
+const releaseSchedule = defineObject({
+  apiName: 'AndroidReleaseSchedule', displayName: 'Android release schedule', pluralDisplayName: 'Android release schedules',
+  primaryKeyPropertyApiName: 'scheduleId', titlePropertyApiName: 'label',
+  properties: { scheduleId: string, buildTargetId: string, sourceId: string, label: string, status: string,
+    gadThreads: integer, gadMemoryGiB: integer, workSlots: integer, assumptions: string,
+    parallelMinMinutes: integer, parallelMaxMinutes: integer, serialMinMinutes: integer, serialMaxMinutes: integer },
+});
+
+const releaseScheduleStep = defineObject({
+  apiName: 'AndroidReleaseScheduleStep', displayName: 'Android release schedule step', pluralDisplayName: 'Android release schedule steps',
+  primaryKeyPropertyApiName: 'stepId', titlePropertyApiName: 'label',
+  properties: { stepId: string, scheduleId: string, stageId: string, label: string,
+    minMinutes: integer, maxMinutes: integer, gadThreads: integer, gadMemoryGiB: integer,
+    exclusiveResource: string, requiredApproval: string, basis: string },
+});
+
+const releaseScheduleDependency = defineObject({
+  apiName: 'AndroidReleaseScheduleDependency', displayName: 'Android release schedule dependency',
+  pluralDisplayName: 'Android release schedule dependencies',
+  primaryKeyPropertyApiName: 'dependencyId', titlePropertyApiName: 'dependencyId',
+  properties: { dependencyId: string, stepId: string, prerequisiteId: string },
+});
+
+defineLink({ apiName: 'build-target-release-schedules',
+  one: { object: buildTarget, metadata: { apiName: 'releaseSchedules' } },
+  toMany: { object: releaseSchedule, metadata: { apiName: 'buildTarget' } }, manyForeignKeyProperty: 'buildTargetId' });
+defineLink({ apiName: 'source-release-schedules',
+  one: { object: androidSource, metadata: { apiName: 'releaseSchedules' } },
+  toMany: { object: releaseSchedule, metadata: { apiName: 'basis' } }, manyForeignKeyProperty: 'sourceId' });
+defineLink({ apiName: 'release-schedule-steps',
+  one: { object: releaseSchedule, metadata: { apiName: 'steps' } },
+  toMany: { object: releaseScheduleStep, metadata: { apiName: 'schedule' } }, manyForeignKeyProperty: 'scheduleId' });
+defineLink({ apiName: 'release-stage-schedule-steps',
+  one: { object: releaseStage, metadata: { apiName: 'scheduleSteps' } },
+  toMany: { object: releaseScheduleStep, metadata: { apiName: 'releaseStage' } }, manyForeignKeyProperty: 'stageId' });
+defineLink({ apiName: 'release-schedule-step-dependencies',
+  one: { object: releaseScheduleStep, metadata: { apiName: 'dependencies' } },
+  toMany: { object: releaseScheduleDependency, metadata: { apiName: 'step' } }, manyForeignKeyProperty: 'stepId' });
+defineLink({ apiName: 'release-schedule-prerequisite-steps',
+  one: { object: releaseScheduleStep, metadata: { apiName: 'requiredBy' } },
+  toMany: { object: releaseScheduleDependency, metadata: { apiName: 'prerequisite' } }, manyForeignKeyProperty: 'prerequisiteId' });
+
+const releaseResource = defineObject({
+  apiName: 'AndroidReleaseResource', displayName: 'Android release resource', pluralDisplayName: 'Android release resources',
+  primaryKeyPropertyApiName: 'resourceId', titlePropertyApiName: 'label',
+  properties: { resourceId: string, label: string, kind: string, location: string, status: string, stageId: string,
+    sourceId: string, detail: string, fingerprint: string, sizeBytes: string },
+});
+
+const releaseResourceUse = defineObject({
+  apiName: 'AndroidReleaseResourceUse', displayName: 'Android release resource use', pluralDisplayName: 'Android release resource uses',
+  primaryKeyPropertyApiName: 'useId', titlePropertyApiName: 'role',
+  properties: { useId: string, stepId: string, resourceId: string, role: string },
+});
+
+const releaseResourceRelation = defineObject({
+  apiName: 'AndroidReleaseResourceRelation', displayName: 'Android release resource relation',
+  pluralDisplayName: 'Android release resource relations', primaryKeyPropertyApiName: 'relationId', titlePropertyApiName: 'relationKind',
+  properties: { relationId: string, resourceId: string, relatedResourceId: string, relationKind: string },
+});
+
+defineLink({ apiName: 'release-stage-resources',
+  one: { object: releaseStage, metadata: { apiName: 'stageResources' } },
+  toMany: { object: releaseResource, metadata: { apiName: 'recordStage' } }, manyForeignKeyProperty: 'stageId' });
+defineLink({ apiName: 'source-release-resources',
+  one: { object: androidSource, metadata: { apiName: 'releaseResources' } },
+  toMany: { object: releaseResource, metadata: { apiName: 'evidence' } }, manyForeignKeyProperty: 'sourceId' });
+defineLink({ apiName: 'release-schedule-step-resource-uses',
+  one: { object: releaseScheduleStep, metadata: { apiName: 'resourceUses' } },
+  toMany: { object: releaseResourceUse, metadata: { apiName: 'step' } }, manyForeignKeyProperty: 'stepId' });
+defineLink({ apiName: 'release-resource-uses',
+  one: { object: releaseResource, metadata: { apiName: 'stepUses' } },
+  toMany: { object: releaseResourceUse, metadata: { apiName: 'resource' } }, manyForeignKeyProperty: 'resourceId' });
+defineLink({ apiName: 'release-resource-outgoing-relations',
+  one: { object: releaseResource, metadata: { apiName: 'outgoingRelations' } },
+  toMany: { object: releaseResourceRelation, metadata: { apiName: 'resource' } }, manyForeignKeyProperty: 'resourceId' });
+defineLink({ apiName: 'release-resource-incoming-relations',
+  one: { object: releaseResource, metadata: { apiName: 'incomingRelations' } },
+  toMany: { object: releaseResourceRelation, metadata: { apiName: 'relatedResource' } }, manyForeignKeyProperty: 'relatedResourceId' });
 
 defineLink({ apiName: 'build-target-release-stages',
   one: { object: buildTarget, metadata: { apiName: 'releaseStages' } },

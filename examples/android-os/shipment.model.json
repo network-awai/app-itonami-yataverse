@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "5ff47f146da9aed484bfa59ee24031d76d1bcbcebf8bb881c80cf190fdb5b4b0",
+    "sha256": "65af6889093905748be360ada2563e8075bf8197a4fc3653d857d446c93b80a6",
     "makerVersion": "0.94.0",
-    "irSha256": "82392c087bd8b8b143ec1cbdb15dbbc51e401a1f791f632db696480f86974340",
+    "irSha256": "1b4b92acc853eb7b88d3543c0d16050aebf2e807966f30f29241f785322e87ed",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -608,6 +608,342 @@
         }
       }
     },
+    "AndroidReleaseResource": {
+      "apiName": "AndroidReleaseResource",
+      "displayName": "Android release resource",
+      "pluralDisplayName": "Android release resources",
+      "primaryKey": "resourceId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "detail": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "fingerprint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "location": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "resourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sizeBytes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidReleaseResourceRelation": {
+      "apiName": "AndroidReleaseResourceRelation",
+      "displayName": "Android release resource relation",
+      "pluralDisplayName": "Android release resource relations",
+      "primaryKey": "relationId",
+      "titleProperty": "relationKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "relatedResourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "relationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "relationKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "resourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidReleaseResourceUse": {
+      "apiName": "AndroidReleaseResourceUse",
+      "displayName": "Android release resource use",
+      "pluralDisplayName": "Android release resource uses",
+      "primaryKey": "useId",
+      "titleProperty": "role",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "resourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "role": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "useId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidReleaseSchedule": {
+      "apiName": "AndroidReleaseSchedule",
+      "displayName": "Android release schedule",
+      "pluralDisplayName": "Android release schedules",
+      "primaryKey": "scheduleId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "assumptions": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "buildTargetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "gadMemoryGiB": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "GadThreads"
+        },
+        "gadThreads": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "GadThreads"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "parallelMaxMinutes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "GadThreads"
+        },
+        "parallelMinMinutes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "GadThreads"
+        },
+        "scheduleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "serialMaxMinutes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "GadThreads"
+        },
+        "serialMinMinutes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "GadThreads"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "workSlots": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "GadThreads"
+        }
+      }
+    },
+    "AndroidReleaseScheduleDependency": {
+      "apiName": "AndroidReleaseScheduleDependency",
+      "displayName": "Android release schedule dependency",
+      "pluralDisplayName": "Android release schedule dependencies",
+      "primaryKey": "dependencyId",
+      "titleProperty": "dependencyId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "dependencyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "prerequisiteId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidReleaseScheduleStep": {
+      "apiName": "AndroidReleaseScheduleStep",
+      "displayName": "Android release schedule step",
+      "pluralDisplayName": "Android release schedule steps",
+      "primaryKey": "stepId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "exclusiveResource": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "gadMemoryGiB": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "GadThreads"
+        },
+        "gadThreads": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "GadThreads"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "maxMinutes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "GadThreads"
+        },
+        "minMinutes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "GadThreads"
+        },
+        "requiredApproval": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "scheduleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
     "AndroidReleaseStage": {
       "apiName": "AndroidReleaseStage",
       "displayName": "Android release stage",
@@ -1053,6 +1389,17 @@
       "foreignKeyProperty": "targetId"
     },
     {
+      "apiName": "releaseSchedules",
+      "displayName": "ReleaseSchedules",
+      "linkTypeId": "build-target-release-schedules",
+      "sourceType": "AndroidBuildTarget",
+      "targetType": "AndroidReleaseSchedule",
+      "cardinality": "MANY",
+      "sourceKey": "buildTargetId",
+      "targetKey": "buildTargetId",
+      "foreignKeyProperty": "buildTargetId"
+    },
+    {
       "apiName": "releaseStages",
       "displayName": "ReleaseStages",
       "linkTypeId": "build-target-release-stages",
@@ -1284,6 +1631,215 @@
       "foreignKeyProperty": "stageId"
     },
     {
+      "apiName": "evidence",
+      "displayName": "Evidence",
+      "linkTypeId": "source-release-resources",
+      "sourceType": "AndroidReleaseResource",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "incomingRelations",
+      "displayName": "IncomingRelations",
+      "linkTypeId": "release-resource-incoming-relations",
+      "sourceType": "AndroidReleaseResource",
+      "targetType": "AndroidReleaseResourceRelation",
+      "cardinality": "MANY",
+      "sourceKey": "resourceId",
+      "targetKey": "relatedResourceId",
+      "foreignKeyProperty": "relatedResourceId"
+    },
+    {
+      "apiName": "outgoingRelations",
+      "displayName": "OutgoingRelations",
+      "linkTypeId": "release-resource-outgoing-relations",
+      "sourceType": "AndroidReleaseResource",
+      "targetType": "AndroidReleaseResourceRelation",
+      "cardinality": "MANY",
+      "sourceKey": "resourceId",
+      "targetKey": "resourceId",
+      "foreignKeyProperty": "resourceId"
+    },
+    {
+      "apiName": "recordStage",
+      "displayName": "RecordStage",
+      "linkTypeId": "release-stage-resources",
+      "sourceType": "AndroidReleaseResource",
+      "targetType": "AndroidReleaseStage",
+      "cardinality": "ONE",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
+      "apiName": "stepUses",
+      "displayName": "StepUses",
+      "linkTypeId": "release-resource-uses",
+      "sourceType": "AndroidReleaseResource",
+      "targetType": "AndroidReleaseResourceUse",
+      "cardinality": "MANY",
+      "sourceKey": "resourceId",
+      "targetKey": "resourceId",
+      "foreignKeyProperty": "resourceId"
+    },
+    {
+      "apiName": "relatedResource",
+      "displayName": "RelatedResource",
+      "linkTypeId": "release-resource-incoming-relations",
+      "sourceType": "AndroidReleaseResourceRelation",
+      "targetType": "AndroidReleaseResource",
+      "cardinality": "ONE",
+      "sourceKey": "relatedResourceId",
+      "targetKey": "resourceId",
+      "foreignKeyProperty": "relatedResourceId"
+    },
+    {
+      "apiName": "resource",
+      "displayName": "Resource",
+      "linkTypeId": "release-resource-outgoing-relations",
+      "sourceType": "AndroidReleaseResourceRelation",
+      "targetType": "AndroidReleaseResource",
+      "cardinality": "ONE",
+      "sourceKey": "resourceId",
+      "targetKey": "resourceId",
+      "foreignKeyProperty": "resourceId"
+    },
+    {
+      "apiName": "resource",
+      "displayName": "Resource",
+      "linkTypeId": "release-resource-uses",
+      "sourceType": "AndroidReleaseResourceUse",
+      "targetType": "AndroidReleaseResource",
+      "cardinality": "ONE",
+      "sourceKey": "resourceId",
+      "targetKey": "resourceId",
+      "foreignKeyProperty": "resourceId"
+    },
+    {
+      "apiName": "step",
+      "displayName": "Step",
+      "linkTypeId": "release-schedule-step-resource-uses",
+      "sourceType": "AndroidReleaseResourceUse",
+      "targetType": "AndroidReleaseScheduleStep",
+      "cardinality": "ONE",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "basis",
+      "displayName": "Basis",
+      "linkTypeId": "source-release-schedules",
+      "sourceType": "AndroidReleaseSchedule",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "buildTarget",
+      "displayName": "BuildTarget",
+      "linkTypeId": "build-target-release-schedules",
+      "sourceType": "AndroidReleaseSchedule",
+      "targetType": "AndroidBuildTarget",
+      "cardinality": "ONE",
+      "sourceKey": "buildTargetId",
+      "targetKey": "buildTargetId",
+      "foreignKeyProperty": "buildTargetId"
+    },
+    {
+      "apiName": "steps",
+      "displayName": "Steps",
+      "linkTypeId": "release-schedule-steps",
+      "sourceType": "AndroidReleaseSchedule",
+      "targetType": "AndroidReleaseScheduleStep",
+      "cardinality": "MANY",
+      "sourceKey": "scheduleId",
+      "targetKey": "scheduleId",
+      "foreignKeyProperty": "scheduleId"
+    },
+    {
+      "apiName": "prerequisite",
+      "displayName": "Prerequisite",
+      "linkTypeId": "release-schedule-prerequisite-steps",
+      "sourceType": "AndroidReleaseScheduleDependency",
+      "targetType": "AndroidReleaseScheduleStep",
+      "cardinality": "ONE",
+      "sourceKey": "prerequisiteId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "prerequisiteId"
+    },
+    {
+      "apiName": "step",
+      "displayName": "Step",
+      "linkTypeId": "release-schedule-step-dependencies",
+      "sourceType": "AndroidReleaseScheduleDependency",
+      "targetType": "AndroidReleaseScheduleStep",
+      "cardinality": "ONE",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "dependencies",
+      "displayName": "Dependencies",
+      "linkTypeId": "release-schedule-step-dependencies",
+      "sourceType": "AndroidReleaseScheduleStep",
+      "targetType": "AndroidReleaseScheduleDependency",
+      "cardinality": "MANY",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "releaseStage",
+      "displayName": "ReleaseStage",
+      "linkTypeId": "release-stage-schedule-steps",
+      "sourceType": "AndroidReleaseScheduleStep",
+      "targetType": "AndroidReleaseStage",
+      "cardinality": "ONE",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
+      "apiName": "requiredBy",
+      "displayName": "RequiredBy",
+      "linkTypeId": "release-schedule-prerequisite-steps",
+      "sourceType": "AndroidReleaseScheduleStep",
+      "targetType": "AndroidReleaseScheduleDependency",
+      "cardinality": "MANY",
+      "sourceKey": "stepId",
+      "targetKey": "prerequisiteId",
+      "foreignKeyProperty": "prerequisiteId"
+    },
+    {
+      "apiName": "resourceUses",
+      "displayName": "ResourceUses",
+      "linkTypeId": "release-schedule-step-resource-uses",
+      "sourceType": "AndroidReleaseScheduleStep",
+      "targetType": "AndroidReleaseResourceUse",
+      "cardinality": "MANY",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "schedule",
+      "displayName": "Schedule",
+      "linkTypeId": "release-schedule-steps",
+      "sourceType": "AndroidReleaseScheduleStep",
+      "targetType": "AndroidReleaseSchedule",
+      "cardinality": "ONE",
+      "sourceKey": "scheduleId",
+      "targetKey": "scheduleId",
+      "foreignKeyProperty": "scheduleId"
+    },
+    {
       "apiName": "attempts",
       "displayName": "Attempts",
       "linkTypeId": "release-stage-attempts",
@@ -1348,6 +1904,28 @@
       "sourceKey": "stageId",
       "targetKey": "prerequisiteId",
       "foreignKeyProperty": "prerequisiteId"
+    },
+    {
+      "apiName": "scheduleSteps",
+      "displayName": "ScheduleSteps",
+      "linkTypeId": "release-stage-schedule-steps",
+      "sourceType": "AndroidReleaseStage",
+      "targetType": "AndroidReleaseScheduleStep",
+      "cardinality": "MANY",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
+      "apiName": "stageResources",
+      "displayName": "StageResources",
+      "linkTypeId": "release-stage-resources",
+      "sourceType": "AndroidReleaseStage",
+      "targetType": "AndroidReleaseResource",
+      "cardinality": "MANY",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
     },
     {
       "apiName": "decisionSource",
@@ -1498,6 +2076,28 @@
       "linkTypeId": "source-release-attempts",
       "sourceType": "AndroidSource",
       "targetType": "AndroidReleaseAttempt",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "releaseResources",
+      "displayName": "ReleaseResources",
+      "linkTypeId": "source-release-resources",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidReleaseResource",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "releaseSchedules",
+      "displayName": "ReleaseSchedules",
+      "linkTypeId": "source-release-schedules",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidReleaseSchedule",
       "cardinality": "MANY",
       "sourceKey": "sourceId",
       "targetKey": "sourceId",

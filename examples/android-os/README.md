@@ -126,6 +126,43 @@ node examples/android-os/release-analysis.mts 7735hs-1796262941 \
 OSDK で追加試行を読めるようにするには、
 `loadReleaseCaptures(paths)` の結果を `startShipmentCatalog(directory, captures)` に渡す。
 BuildTarget → releaseStages → attempts → measurements で読み取れる。
+
+OS 本体優先の並行試算は、BuildTarget → releaseSchedules → steps と依存リンクから
+取得できる。各ステップに分単位の下限・上限、gad の CPU/RAM 予約、排他資源、
+承認条件と見積もり根拠を記録する。実測は従来の attempts と measurements に記録する。
+
+```sh
+node examples/android-os/release-schedule.mts
+```
+
+試算は必要な前提が完了し、担当枠と資源を確保できるステップを開始する。
+gad の既存ビルドロック、同一の7735HS、署名機と公開フィードは、各資源を使う
+ステップ同士で排他。`releaseStepsReady` は完了・稼働中・承認を指定すると
+開始可能な候補を返す。CLI の出力は承認待ちを除いた経過分と開始・終了分のシミュレーションで、
+ジョブ起動、承認、実機受入、公開を実行する権限は持たない。
+
+工程が利用する資源は ScheduleStep → resourceUses → resource、出所は
+resource → evidence、派生・保存先・配信先は outgoingRelations /
+incomingRelations から取得できる。ハッシュ、サイズ、配置、観測状態を
+別のフィールドで保持する。未取得のサイズや指紋は `unknown` とし、
+`planned` や `pending` のレコードを実在・実行済みとして扱わない。
+
+物理パスに含まれる `${…}` は操作側で照合するルート名。観測時の主な解決先は
+次のとおりで、再接続後はパスと媒体を照合してから使用する。
+
+| ルート | 観測時の場所 |
+| --- | --- |
+| AOSP_REUSE_ROOT / AOSP_WORK_ROOT | gad の `~/github/workspaces/codex/awai-3064-mainline-real-build/.agent-output/gad-nbd-client.17YBCYGr/source-ro` / 同じ親の `source-rw` |
+| RELEASE_ARTIFACT_ROOT | 21mbp の `/Volumes/Extreme SSD/awai-7735hs-build.1UuHT71C` |
+| PRODUCT_SIGNING_DIR | 21mbp の `/Volumes/Extreme SSD/awai-7735hs-build.1UuHT71C/signing/generic-a0f15189.OYvPD2Iw/first-product-ram.IIU8NkaR` |
+| AVB_PUBLIC_DIR | 21mbp の `/Volumes/Extreme SSD/awai-7735hs-build.1UuHT71C/signing/avb-public` |
+| GBL_USB_ROOT | gad で UUID `7E0B-CD04` を読み取り専用で接続した作業時のマウント |
+| GBL_RETAINED_SOURCE | gad の `~/github/workspaces/codex/awai-3064-mainline-real-build/.agent-output/awai-3612-exact-stage.AiSkR3qM/source` |
+| GBL_REFERENCE_JOB | gad の `~/github/workspaces/codex/awai-3064-mainline-real-build/.agent-output/awai-3612-exact-stage.AiSkR3qM/bazel-full.2N0ZGzFS` |
+| OS_ONLY_OUT_DIR | 次回の隔離作業出力。配置は未確定 |
+
+署名関係の資源にはロール、公開指紋、署名済み成果物を記録する。鍵の秘密値、
+ペアリングコード、稼働中の署名器の秘密配置は入力にしない。
 既存の出荷チェックポイントと、要求される実機証跡は同じオントロジー上にある。
 集計は入力、工程、計測対象と計測範囲が一致する完了サンプルのみを比較し、
 構成ごとの件数と中央値を返す。中断時は観測できた経過時間を保持する。

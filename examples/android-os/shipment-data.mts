@@ -1,6 +1,8 @@
 import { releaseOptimizationAttempts, releaseOptimizationDependencies, releaseOptimizationEvidence, releaseOptimizationMeasurements, releaseOptimizationPlans, releaseOptimizationSources } from './release-optimization.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
 import { releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseStages } from './release-operations.mts';
+import { releaseSchedule, releaseScheduleDependencies, releaseScheduleSteps, summarizeReleaseSchedule } from './release-schedule.mts';
+import { releaseResourceRelations, releaseResources, releaseResourceUses } from './release-resources.mts';
 
 const targetId = 'awai-desktop-7735hs';
 export const shipmentObservedOn = '2026-12-03';
@@ -18,6 +20,12 @@ export const shipmentSources = [
   ...releaseOptimizationSources,
   { sourceId: 'awai-release-timing', label: '7735HS リリースの計測証跡',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4259' },
+  { sourceId: 'awai-efi-reference-build', label: 'gad の x64 EFI 参照ビルド照合',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-ad386af1-c849-4d6f-9ed1-e732353cefbf' },
+  { sourceId: 'awai-ota-draft-assets', label: '正式 OTA 候補のドラフトと配信ファイル',
+    url: awai + '/releases/tag/untagged-7a7c67f222781cc9e0c6' },
+  { sourceId: 'awai-standard-apps-stage', label: '標準アプリの収録と署名の追跡',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-4094' },
   { sourceId: 'awai-generic-efi-handoff', label: 'AWAI-3612 x64 EFI 実装と製品要件',
     url: awai + '/blob/cf763e3261bf5f5d7b96806129c5b71ea29cd725/android/desktop/mainline-generic/efi/README.md',
     revision: 'cf763e3261bf5f5d7b96806129c5b71ea29cd725' },
@@ -114,8 +122,19 @@ export const repositorySigning = [{
   approvedOn: '2026-12-03',
 }];
 
+const { parallel, sequentialMinutes } = summarizeReleaseSchedule();
+
 export const shipmentRows = {
   AndroidReleaseStage: releaseStages,
+  AndroidReleaseSchedule: [{ ...releaseSchedule,
+    parallelMinMinutes: parallel[0].elapsedMinutes, parallelMaxMinutes: parallel[1].elapsedMinutes,
+    serialMinMinutes: sequentialMinutes[0], serialMaxMinutes: sequentialMinutes[1],
+  }],
+  AndroidReleaseScheduleStep: releaseScheduleSteps,
+  AndroidReleaseScheduleDependency: releaseScheduleDependencies,
+  AndroidReleaseResource: releaseResources,
+  AndroidReleaseResourceUse: releaseResourceUses,
+  AndroidReleaseResourceRelation: releaseResourceRelations,
   AndroidReleaseDependency: releaseDependencies,
   AndroidReleaseConfiguration: releaseConfigurations,
   AndroidReleaseAttempt: [...releaseAttempts, ...releaseOptimizationAttempts],
