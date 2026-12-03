@@ -1,5 +1,8 @@
 # Android OS 開発オントロジー
 
+RRO、SetupWizard とランチャーの採用状況、個別ビルドの検証依頼は
+[Android module control](../android-module-control/README.md) に記録する。
+
 AOSP の構成要素、互換性要件、検証手順と、Awai OS の製品候補を同じモデルで追跡する。スキーマの正本は [ontology.mts](ontology.mts)、出典と知識の正本は [catalog.mts](catalog.mts)。派生するコンパクトモデルは [android-os-development.model.json](android-os-development.model.json)。
 
 - 分野 → 概念 → 出典。概念間の関係には方向と述語があり、関係そのものにも出典が付く。

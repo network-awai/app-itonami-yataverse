@@ -50,6 +50,14 @@ try {
 // Repository-owned maker definitions.
 const LOCAL_SOURCES = [
   {
+    id: 'android-module-control',
+    label: 'examples/android-module-control',
+    path: path.join(root, 'examples/android-module-control/ontology.mts'),
+    displayName: 'Android module control',
+    description: 'Awai 7735HS Android module policies and validation requests',
+    out: path.join(root, 'examples/android-module-control/model.json'),
+  },
+  {
     id: 'yataverse-architecture',
     label: 'examples/yataverse-architecture',
     path: path.join(root, 'examples/yataverse-architecture/ontology.mts'),

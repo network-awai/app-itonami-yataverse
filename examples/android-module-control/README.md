@@ -1,0 +1,34 @@
+# 7735HS の Android モジュール管理
+
+[ontology.mts](ontology.mts) は型と Action の正本。[catalog.mts](catalog.mts) には
+SystemUI PIN RRO の実機実績、7735HS が採用する SetupWizard と Launcher3QuickStep、
+未採用の Trebuchet を出典付きで記録する。開発時の APK 更新条件と製品の A/B OTA
+条件を各モジュールから照会できる。
+
+`request-module-validation` は既存のモジュールを参照し、対象の
+`validationScope` が `isolated` の場合に検証依頼を記録する。
+検証依頼からビルドや NVMe 書き込み、OTA 公開を起動する実行器は未接続。
+例のローカル API では、依頼はプロセスのメモリに保持する。
+
+## Java で照会と Action を試す
+
+リポジトリのルートで実行する。Java 17 以上と Maven が必要。
+
+```sh
+pnpm osdk:compile:check android-module-control
+mkdir -p .agent-output/module-java/classes
+mvn -q -f examples/android-module-control/java/pom.xml \
+  -DoutputDirectory="$PWD/.agent-output/module-java" dependency:copy-dependencies
+javac --release 17 -cp .agent-output/module-java/json-20250517.jar \
+  -d .agent-output/module-java/classes \
+  examples/android-module-control/java/src/main/java/network/awai/osdk/AndroidModuleControl.java
+export ANDROID_MODULE_JAVA_CLASSPATH="$PWD/.agent-output/module-java/classes:$PWD/.agent-output/module-java/json-20250517.jar"
+node --test test/osdk/android-module-control.test.mts
+```
+
+Java クライアントは認証付きの Foundry Ontology API v2 互換のループバック
+エンドポイントで検証した。Palantir Developer Console で生成する Java OSDK を
+使う場合は、対象の Ontology に型と Action を登録し、SDK の Maven group ID、
+artifact、version と OAuth のスコープを設定する。生成されたクライアントで
+同じモジュール照会、許可・拒否、依頼の読み戻しを確認する。
+[Palantir Java OSDK](https://www.palantir.com/docs/foundry/ontology-sdk/java-osdk)

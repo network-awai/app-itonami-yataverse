@@ -1,0 +1,246 @@
+{
+  "id": "android-module-control",
+  "apiName": "android-module-control",
+  "rid": "ri.ontology.yataverse.ontology.android-module-control",
+  "displayName": "Android module control",
+  "description": "Awai 7735HS Android module policies and validation requests",
+  "source": {
+    "label": "examples/android-module-control",
+    "path": "examples/android-module-control/ontology.mts",
+    "sha256": "e45bedb347f1a45c8ade95aed3c0432646ccd5b9c5ab48bf8c5867212bc141ab",
+    "makerVersion": "0.94.0",
+    "irSha256": "03288e684d790d21548a2f7b2e65f519c43573508143670ad24af15e04c39af7",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "AndroidModulePolicy": {
+      "apiName": "AndroidModulePolicy",
+      "displayName": "Android module policy",
+      "pluralDisplayName": "Android module policies",
+      "primaryKey": "moduleId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "adoption": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "applicability": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "developmentUpdate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "implementation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "moduleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "moduleTarget": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "productionUpdate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "upstream": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "validationScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        }
+      }
+    },
+    "AndroidModuleValidationRequest": {
+      "apiName": "AndroidModuleValidationRequest",
+      "displayName": "Android module validation request",
+      "pluralDisplayName": "Android module validation requests",
+      "primaryKey": "requestId",
+      "titleProperty": "requestId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "moduleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "requestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "validationRequests",
+      "displayName": "ValidationRequests",
+      "linkTypeId": "module-validation-requests",
+      "sourceType": "AndroidModulePolicy",
+      "targetType": "AndroidModuleValidationRequest",
+      "cardinality": "MANY",
+      "sourceKey": "moduleId",
+      "targetKey": "moduleId",
+      "foreignKeyProperty": "moduleId"
+    },
+    {
+      "apiName": "policy",
+      "displayName": "Policy",
+      "linkTypeId": "module-validation-requests",
+      "sourceType": "AndroidModuleValidationRequest",
+      "targetType": "AndroidModulePolicy",
+      "cardinality": "ONE",
+      "sourceKey": "moduleId",
+      "targetKey": "moduleId",
+      "foreignKeyProperty": "moduleId"
+    }
+  ],
+  "actionTypes": {
+    "request-module-validation": {
+      "apiName": "request-module-validation",
+      "displayName": "Request isolated Android module validation",
+      "parameterOrdering": [
+        "requestId",
+        "module"
+      ],
+      "parameters": {
+        "module": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AndroidModulePolicy",
+            "objectTypeApiName": "AndroidModulePolicy"
+          },
+          "required": true,
+          "displayName": "Module policy"
+        },
+        "requestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Request identifier"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AndroidModuleValidationRequest",
+          "propertyValues": {
+            "requestId": {
+              "type": "parameterId",
+              "parameterId": "requestId"
+            },
+            "moduleId": {
+              "type": "parameterId",
+              "parameterId": "module"
+            },
+            "scope": {
+              "type": "staticValue",
+              "value": "isolated"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "EQUALS",
+              "left": {
+                "type": "objectParameterPropertyValue",
+                "objectParameterPropertyValue": {
+                  "parameterId": "module",
+                  "propertyTypeId": "validationScope"
+                }
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": {
+                    "string": "isolated"
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "This module has no admitted isolated validation route.",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "requestId"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": {
+                    "string": "[a-z0-9][a-z0-9-]{0,79}"
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "Use a stable lower-case validation request identifier.",
+          "origin": "ontology"
+        }
+      ]
+    }
+  }
+}
