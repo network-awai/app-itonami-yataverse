@@ -52,10 +52,17 @@ export const releaseConfigurations = [
   { configurationId: 'gad-build-nbd', label: 'gad の外付けビルド NBD',
     runner: 'gad Linux', storage: '21mbp の Extreme SSD 上のビルドボリュームを NBD で接続',
     custody: 'ソースとビルド出力。製品鍵は署名環境で管理', qualification: 'readback-failed' },
+  { configurationId: 'gad-isolated-nvme-updater', label: 'gad 隔離 NVMe の Updater',
+    runner: 'gad Linux / KVM / OVMF', storage: '隔離 VM 内の仮想 NVMe',
+    custody: 'AOSP 試験鍵と隔離 VM 向けの EFI 信頼設定', qualification: 'fixture-only' },
   { configurationId: 'native-x86-signer', label: '鍵管理境界内のネイティブ x86_64 ランナー',
     runner: '要資格確認', storage: 'ホストのネイティブブロックデバイス',
     custody: '製品鍵を別ホストへ移す前に鍵管理方針と資格を検証', qualification: 'proposed' },
 ];
+
+export const vmOtaBootBSource = 'awai-shipment-vm-ota-boot-b-readback';
+const vmOtaCanary = 'vm-ota-1796324702-canary';
+const vmOtaDigest = 'dba68901abbdffb4c65b09c9646401e870c8fb2df7d3c05e4742d57bb000409b';
 
 const fixture = { releaseId: '7735hs-1796262941', sourceId: 'awai-release-timing', status: 'succeeded',
   scope: 'fixture', recordedAt: '2026-12-03T04:14:34Z' };
@@ -86,6 +93,11 @@ const signingReadbacks = [
 ] as const;
 
 export const releaseAttempts = [
+  { attemptId: vmOtaCanary, releaseId: '7735hs-qa-1796324702', stageId: 'ota-canary',
+    sourceId: vmOtaBootBSource, configurationId: 'gad-isolated-nvme-updater', status: 'succeeded',
+    scope: 'fixture', recordedAt: '2026-12-03T19:39:12Z', workload: 'local-signed-full-ota-and-reboot',
+    inputIdentity: 'sha256:' + vmOtaDigest,
+    outcome: '隔離 VM の Updater で A から B へ適用。B で AVB green、SELinux Enforcing、検証ファイルの SHA-256 一致を確認。計測はローカル ZIP の取り込み後に開始' },
   ...samples.map(([attemptId, stageId, configurationId, workload, , outcome]) => ({
     ...fixture, attemptId, stageId, configurationId, workload, inputIdentity: workload, outcome,
   })),
@@ -112,6 +124,14 @@ export const releaseAttempts = [
 ];
 
 export const releaseMeasurements = [
+  ...[
+    ['apply-ui-observed', 'apply-ui-elapsed', 71700],
+    ['apply-update-engine', 'update-engine-install-duration', 64156],
+    ['reboot-and-readback', 'reboot-readback-elapsed', 27000],
+  ].map(([suffix, metric, value]) => ({
+    measurementId: `${vmOtaCanary}-${suffix}`, attemptId: vmOtaCanary, metric: String(metric),
+    value: Number(value), unit: 'ms',
+  })),
   ...samples.map(([attemptId, , , , value]) => ({
     measurementId: `${attemptId}-duration`, attemptId, metric: 'run-duration', value, unit: 'ms',
   })),

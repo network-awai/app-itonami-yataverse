@@ -1,7 +1,7 @@
 import { releaseOptimizationAttempts, releaseOptimizationDependencies, releaseOptimizationEvidence, releaseOptimizationMeasurements, releaseOptimizationPlans, releaseOptimizationSources } from './release-optimization.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
 import { factoryInstallPolicies, factoryInstallPolicySourceId } from './factory-install-policy.mts';
-import { releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseStages } from './release-operations.mts';
+import { releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseStages, vmOtaBootBSource } from './release-operations.mts';
 
 const targetId = 'awai-desktop-7735hs';
 export const shipmentObservedOn = '2026-12-03';
@@ -28,6 +28,8 @@ export const shipmentSources = [
   ...releaseOptimizationSources,
   { sourceId: vmOtaReadbackId, label: '隔離 VM の署名検証と Updater の NVMe エラー',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-31188ddb-12b4-4513-824c-b71aedd08150' },
+  { sourceId: vmOtaBootBSource, label: '隔離 NVMe の OTA 再起動とデータ保持の再試験',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-0e202541-c145-4ece-99e1-92a17a3fc65d' },
   { sourceId: factoryInstallPolicySourceId, label: '出荷用セットアップの内蔵 NVMe 上書き承認',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-7a6579df-37af-47b9-b0b2-ef7af4ae66fc' },
   { sourceId: 'awai-release-timing', label: '7735HS リリースの計測証跡',
@@ -108,6 +110,11 @@ export const shipmentCheckpoints = [
     publication: 'AOSP 試験鍵で署名。製品署名・インターネット配信は未実施',
     device: 'update_engine は A から B を選択。fstab の /misc が見つからず、super を開く権限も拒否。B への切替、新しいビルドの起動、検証ファイルの保持は未確認',
     sourceId: vmOtaReadbackId },
+  { checkpointId: 'vm-ota-boot-b', group: 'os', label: '隔離 VM の B スロット起動とデータ保持', subject: 'Awai OS Meiji 7735HS',
+    artifact: '初回起動の状態データに snapshot merge status none を設定し、1796324701 から 1796324702 への署名付きローカル OTA を Updater で再試験',
+    publication: 'AOSP 試験鍵。製品署名、インターネット配信、7735HS 実機での適用は未確認',
+    device: '隔離 NVMe の A から B に切り替わり、新ビルドの起動完了、AVB green、SELinux Enforcing、検証ファイルの SHA-256 一致を確認',
+    sourceId: vmOtaBootBSource },
   { checkpointId: 'fdroid', group: 'os', label: '署名付き F-Droid リポジトリ', subject: '標準アプリ6種',
     artifact: '保管済み v2 インデックスのリポジトリ署名と、6本の APK の発行元署名、版、SHA-256 を再検証',
     publication: 'OS OTA を先行。公開 HTTPS の entry.jar と catalog-envelope.json は 404',

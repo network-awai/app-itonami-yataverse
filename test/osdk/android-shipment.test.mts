@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 17);
+      assert.equal(data.length, 18);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -108,6 +108,10 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(vmOta.device, /A から B.*\/misc.*super.*保持は未確認/);
       const vmOtaSource = await read('objects/AndroidSource/' + vmOta.sourceId);
       assert.match(vmOtaSource.url, /AWAI-3612#comment-31188ddb-12b4-4513-824c-b71aedd08150$/);
+      const vmBootB = await read('objects/AndroidShipmentCheckpoint/vm-ota-boot-b');
+      assert.match(vmBootB.artifact, /snapshot merge status none.*1796324701.*1796324702/);
+      assert.match(vmBootB.device, /A から B.*AVB green.*SELinux Enforcing.*SHA-256 一致/);
+      assert.match(vmBootB.publication, /試験鍵.*7735HS 実機での適用は未確認/);
       const nvmeEvidence = await read('objects/AndroidSource/' + nvmeBoot.sourceId);
       assert.match(nvmeEvidence.url, /AWAI-3612#comment-6bc85d6c-98ca-4523-b050-8ab115b1f505$/);
       const metadata = await read('fullMetadata');
@@ -197,6 +201,11 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const fdroidRequirements = await fdroidPublication.$link.dependencies.fetchPage();
       assert.deepEqual(fdroidRequirements.data.map(row => row.prerequisiteId).sort(), ['app-canary', 'ota-publish']);
       const signed = await client(AndroidReleaseAttempt).fetchOne('test-capture');
+      const vmCanary = await client(AndroidReleaseAttempt).fetchOne('vm-ota-1796324702-canary');
+      assert.equal(vmCanary.scope, 'fixture');
+      assert.equal((await vmCanary.$link.configuration.fetchOne()).configurationId, 'gad-isolated-nvme-updater');
+      assert.deepEqual((await vmCanary.$link.measurements.fetchPage()).data.map(row => [row.metric, row.value]).sort(),
+        [['apply-ui-elapsed', 71700], ['reboot-readback-elapsed', 27000], ['update-engine-install-duration', 64156]]);
       assert.equal((await signed.$link.stage.fetchOne()).stageId, 'sign-apk');
       assert.equal((await signed.$link.configuration.fetchOne()).configurationId, 'vm-ram-signapk');
       assert.deepEqual((await signed.$link.measurements.fetchPage()).data.map(row => [row.metric, row.value]),
