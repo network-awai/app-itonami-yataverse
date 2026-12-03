@@ -158,6 +158,53 @@ test('generated OSDK links each proposed screen capability to Manimani, Itonami 
   assert.match(use.stop, /権限撤回/);
 });
 
+test('generated OSDK reads Android apps, glossary terms, and four QA items with bounded evidence', async (t) => {
+  const server = await startModuleControl(token);
+  t.after(() => server.close());
+  const { AwaiProduct, AwaiAndroidApp, AwaiTerm, AndroidIntegrationQaItem, AndroidIntegrationQaEvidence } =
+    await generatedSdk(t, server);
+  const client = createClient(server.url, model.rid, async () => token);
+
+  const itonami = await client(AwaiProduct).fetchOne('itonami');
+  assert.equal(itonami.name, 'Itonami');
+  const { data: apps } = await itonami.$link.androidApps.fetchPage();
+  assert.equal(apps.length, 1);
+  assert.equal(apps[0].name, 'Itonami');
+  assert.equal(apps[0].packageName, 'network.itonami.app');
+  assert.equal((await client(AwaiTerm).fetchOne('itonami')).name, 'Itonami');
+  assert.ok((await client(AwaiTerm).fetchOne('app')).definition);
+  const manimani = await client(AwaiAndroidApp).fetchOne('manimani-android');
+  assert.equal(manimani.packageName, undefined);
+  assert.equal(manimani.status, 'proposed-package-unassigned');
+
+  const { data: qaItems } = await client(AndroidIntegrationQaItem).fetchPage();
+  assert.deepEqual(Object.fromEntries(qaItems.map(row => [row.qaId, row.status])), {
+    '7735hs-launcher-623-inclusion': 'not-in-inspected-build',
+    '7735hs-itonami-on-demand-load': 'blocked-in-chat-source',
+    '7735hs-murakumo-ipc-signatures': 'product-certificates-unverified',
+    '7735hs-manimani-standalone-apk': 'standalone-not-implemented',
+  });
+  for (const item of qaItems) {
+    assert.ok(item.unverified && item.acceptance);
+    assert.equal((await item.$link.app.fetchOne()).appId, item.appId);
+    assert.equal((await item.$link.term.fetchOne()).termId, item.termId);
+    const { data: evidence } = await item.$link.evidence.fetchPage();
+    assert.equal(evidence.length, item.qaId === '7735hs-murakumo-ipc-signatures' ? 3 : 2);
+    for (const row of evidence) {
+      assert.ok(row.reference && row.finding && row.limitation);
+      assert.equal(new URL(row.sourceUrl).protocol, 'https:');
+      assert.equal((await row.$link.qaItem.fetchOne()).qaId, item.qaId);
+    }
+  }
+  const archive = await client(AndroidIntegrationQaEvidence).fetchOne('launcher-1796262941-target-files');
+  assert.equal(archive.scope, 'target-files-inspection');
+  assert.equal(archive.artifactSha256, '1574835d8c4f883d9c0144143582c8affa3c5e54bac6878b3f173521d82dbb56');
+  const voice = await client(AndroidIntegrationQaEvidence).fetchOne('manimani-old-7735hs-synthetic-voice');
+  assert.equal(voice.scope, 'historical-physical-development');
+  assert.match(voice.limitation, /人の発話/);
+  assert.deepEqual(Object.keys(model.actionTypes), ['request-module-validation']);
+});
+
 const classpath = process.env.ANDROID_MODULE_JAVA_CLASSPATH;
 test('Java client reads module policy and applies the same Action', { skip: !classpath }, async (t) => {
   const server = await startModuleControl(token);

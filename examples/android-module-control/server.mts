@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { designReferences, products, productReferences, productRelationships } from './products.mts';
+import { androidApps, integrationQaEvidence, integrationQaItems, terms } from './integration-qa.mts';
 import { modulePolicies } from './catalog.mts';
 import { screenCapabilities, screenCapabilityBindings } from './screen-capabilities.mts';
 import type { OntologyModel } from '../../src/osdk/model.mts';
@@ -14,6 +15,10 @@ export async function startModuleControl(token: string) {
     server.stores.get(model.id)!.replaceAll({
       AndroidModulePolicy: modulePolicies,
       AwaiProduct: products,
+      AwaiAndroidApp: androidApps,
+      AwaiTerm: terms,
+      AndroidIntegrationQaItem: integrationQaItems,
+      AndroidIntegrationQaEvidence: integrationQaEvidence,
       AwaiProductRelationship: productRelationships,
       AwaiDesignReference: designReferences,
       AwaiProductReference: productReferences,
