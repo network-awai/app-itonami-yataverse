@@ -152,3 +152,61 @@ defineLink({
   toMany: { object: appPublisherSigning, metadata: { apiName: 'decisionSource' } },
   manyForeignKeyProperty: 'sourceId',
 });
+
+const releaseStage = defineObject({
+  apiName: 'AndroidReleaseStage', displayName: 'Android release stage', pluralDisplayName: 'Android release stages',
+  primaryKeyPropertyApiName: 'stageId', titlePropertyApiName: 'label',
+  properties: { stageId: string, label: string, buildTargetId: string, checkpointId: string, acceptance: string },
+});
+
+const stageDependency = defineObject({
+  apiName: 'AndroidReleaseDependency', displayName: 'Android release dependency',
+  pluralDisplayName: 'Android release dependencies', primaryKeyPropertyApiName: 'dependencyId', titlePropertyApiName: 'dependencyId',
+  properties: { dependencyId: string, stageId: string, prerequisiteId: string },
+});
+
+const releaseConfiguration = defineObject({
+  apiName: 'AndroidReleaseConfiguration', displayName: 'Android release configuration',
+  pluralDisplayName: 'Android release configurations', primaryKeyPropertyApiName: 'configurationId', titlePropertyApiName: 'label',
+  properties: { configurationId: string, label: string, runner: string, storage: string, custody: string, qualification: string },
+});
+
+const releaseAttempt = defineObject({
+  apiName: 'AndroidReleaseAttempt', displayName: 'Android release attempt', pluralDisplayName: 'Android release attempts',
+  primaryKeyPropertyApiName: 'attemptId', titlePropertyApiName: 'attemptId',
+  properties: {
+    attemptId: string, releaseId: string, stageId: string, configurationId: string, sourceId: string, status: string,
+    scope: string, workload: string, inputIdentity: string, recordedAt: { type: 'timestamp' }, outcome: string,
+  },
+});
+
+const releaseMeasurement = defineObject({
+  apiName: 'AndroidReleaseMeasurement', displayName: 'Android release measurement',
+  pluralDisplayName: 'Android release measurements', primaryKeyPropertyApiName: 'measurementId', titlePropertyApiName: 'metric',
+  properties: { measurementId: string, attemptId: string, metric: string, value: { type: 'integer' }, unit: string },
+});
+
+defineLink({ apiName: 'build-target-release-stages',
+  one: { object: buildTarget, metadata: { apiName: 'releaseStages' } },
+  toMany: { object: releaseStage, metadata: { apiName: 'buildTarget' } }, manyForeignKeyProperty: 'buildTargetId' });
+defineLink({ apiName: 'checkpoint-release-stages',
+  one: { object: androidShipmentCheckpoint, metadata: { apiName: 'releaseStages' } },
+  toMany: { object: releaseStage, metadata: { apiName: 'checkpoint' } }, manyForeignKeyProperty: 'checkpointId' });
+defineLink({ apiName: 'release-stage-dependencies',
+  one: { object: releaseStage, metadata: { apiName: 'dependencies' } },
+  toMany: { object: stageDependency, metadata: { apiName: 'stage' } }, manyForeignKeyProperty: 'stageId' });
+defineLink({ apiName: 'release-stage-prerequisites',
+  one: { object: releaseStage, metadata: { apiName: 'requiredBy' } },
+  toMany: { object: stageDependency, metadata: { apiName: 'prerequisite' } }, manyForeignKeyProperty: 'prerequisiteId' });
+defineLink({ apiName: 'release-stage-attempts',
+  one: { object: releaseStage, metadata: { apiName: 'attempts' } },
+  toMany: { object: releaseAttempt, metadata: { apiName: 'stage' } }, manyForeignKeyProperty: 'stageId' });
+defineLink({ apiName: 'release-configuration-attempts',
+  one: { object: releaseConfiguration, metadata: { apiName: 'attempts' } },
+  toMany: { object: releaseAttempt, metadata: { apiName: 'configuration' } }, manyForeignKeyProperty: 'configurationId' });
+defineLink({ apiName: 'source-release-attempts',
+  one: { object: androidSource, metadata: { apiName: 'releaseAttempts' } },
+  toMany: { object: releaseAttempt, metadata: { apiName: 'evidence' } }, manyForeignKeyProperty: 'sourceId' });
+defineLink({ apiName: 'release-attempt-measurements',
+  one: { object: releaseAttempt, metadata: { apiName: 'measurements' } },
+  toMany: { object: releaseMeasurement, metadata: { apiName: 'attempt' } }, manyForeignKeyProperty: 'attemptId' });

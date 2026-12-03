@@ -1,5 +1,7 @@
 import { launcherDemoCatalog } from '../../examples/android-module-control/launcher-demo.mts';
 import storedModel from '../../examples/android-module-control/model.json' with { type: 'json' };
+import shipmentModel from '../../examples/android-os/shipment.model.json' with { type: 'json' };
+import { shipmentRows } from '../../examples/android-os/shipment-data.mts';
 import { androidApps, integrationQaEvidence, integrationQaItems, terms } from '../../examples/android-module-control/integration-qa.mts';
 import { products } from '../../examples/android-module-control/products.mts';
 import type { OntologyModel } from '../../src/osdk/model.mts';
@@ -15,18 +17,25 @@ const catalog = {
   AndroidIntegrationQaEvidence: integrationQaEvidence,
   ...launcherDemoCatalog,
 };
-const model: OntologyModel = {
+const moduleModel: OntologyModel = {
   ...storedModel as OntologyModel,
   objectTypes: Object.fromEntries(Object.entries(storedModel.objectTypes).filter(([name]) => Object.hasOwn(catalog, name))),
   links: (storedModel as OntologyModel).links.filter(link => Object.hasOwn(catalog, link.sourceType) && Object.hasOwn(catalog, link.targetType)),
   actionTypes: {},
 };
-const store = new OntologyStore(model);
-store.replaceAll(catalog);
+const catalogs = [
+  { model: moduleModel, rows: catalog },
+  { model: shipmentModel as OntologyModel, rows: shipmentRows },
+].map(({ model, rows }) => {
+  const store = new OntologyStore(model);
+  store.replaceAll(rows);
+  return { model, store };
+});
 
-export function androidModulePath(pathname: string) {
+export function androidOntologyPath(pathname: string) {
   const [, , , , selector, ...parts] = pathname.split('/');
-  return selector === model.apiName || selector === model.rid ? parts : undefined;
+  const catalog = catalogs.find(({ model }) => selector === model.apiName || selector === model.rid);
+  return catalog ? { catalog, parts } : undefined;
 }
 
 function supportedObjectSet(set: any, depth = 0): boolean {
@@ -42,10 +51,10 @@ function supportedObjectSet(set: any, depth = 0): boolean {
   }
 }
 
-export async function readAndroidModule(
+export async function readAndroidOntology(
   request: Request,
   url: URL,
-  parts: string[],
+  { catalog: { model, store }, parts }: NonNullable<ReturnType<typeof androidOntologyPath>>,
   readBody: (request: Request, limit: number) => Promise<Uint8Array | null>,
 ): Promise<object> {
   const [collection, typeName, key, links, linkName, linkedKey] = parts;

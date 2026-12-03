@@ -102,3 +102,14 @@ planned same-image KVM/TCG comparison remains unexecuted until the pilot
 image is available. Environment links identify emulator package inventories
 and SBOM coverage. Performance rows distinguish historical measurements and
 trace metadata from the unmeasured pilot metrics; pending values are absent.
+
+### 7735HS release measurements
+
+The authenticated reader accepts the `awai-7735hs-distribution` selector and its
+ontology RID. The catalog exposes the release stages, dependency links,
+configurations, recorded attempts, and measurements. Read the build target
+`7735hs-generic-awai-ab` and its `releaseStages`, or read an attempt and follow
+its `measurements` and `evidence` links. It uses the existing ontology read
+scope. The Worker serves the reviewed, source-controlled catalog. The
+[local shipment catalog](../examples/android-os/README.md#7735hs-出荷工程の計測)
+can also load additional local captures for a release.
