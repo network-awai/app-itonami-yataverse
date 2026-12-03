@@ -138,7 +138,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal(analysis.observations.filter(row => row.status === 'interrupted').length, 2);
       assert.ok(analysis.stages.some(row => row.stageId === 'ota-publish' && row.productAttemptCount === 0));
       const optimization = await client(AndroidReleaseOptimizationPlan).fetchPage({ $pageSize: 10 });
-      assert.equal(optimization.data.length, 8);
+      assert.equal(optimization.data.length, 9);
       for (const plan of optimization.data) {
         assert.equal(plan.status, 'proposed');
         assert.equal(plan.unit, 'ms');

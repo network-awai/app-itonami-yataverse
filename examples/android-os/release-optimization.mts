@@ -113,6 +113,16 @@ const proposals: Proposal[] = [
       ...compressionReuseRuns.map(run => run.attemptId)],
   },
   {
+    planId: 'native-x86-aosp-build', label: 'AOSP のビルドホストとストレージを比較', stageId: 'build', wave: 2,
+    hypothesis: 'gad は AMD Ryzen AI MAX+ 395、32 論理 CPU の Linux x86_64 ホスト。7735HS 向け x86_64 ターゲットの AOSP ホストツールは gad でネイティブ実行できる。21mbp の ARM64 ゲストで x86_64 ホストツールを変換実行する場合に比べ、変換と共有ストレージの負荷を避けられる可能性がある。',
+    comparison: '同じ 7735HS ターゲット、manifest、ツール版、並列度、出力・キャッシュ条件でクリーンと増分をそれぞれ計測。まず同一 gad でローカル NVMe と 21mbp の有線 SSD を比較。次に同等のストレージ条件で、利用可能なら ARM64 ホストのネイティブ／変換実行を比較し、ツール非対応も記録する。Soong、Ninja、イメージ生成、転送、CPU 実行時間、I/O 待ち、キャッシュヒットを記録する。',
+    metric: 'build-wall-duration',
+    acceptance: '各経路3回以上でクリーンと増分の中央値を個別比較し、対象 ABI、パーティション構成と成果物を照合する。チェックアウト・転送込みの総所要時間で採否を判断する。vendor_boot の圧縮実測から全体短縮率を推定しない。',
+    releaseGate: signedIdentity + ' ビルドホストの変更は未署名工程で検証し、正式署名は承認済みの鍵管理境界で行う。',
+    fallback: 'ストレージ条件を揃えられない場合は経路全体の比較として報告し、CPU の効果は未確定とする。現行の gad ネイティブビルドと既存出力を利用する。',
+    prerequisites: ['build-volume-readback'], observations: ['gad-nbd-read-error', 'transfer-readback-01'],
+  },
+  {
     planId: 'incremental-next-build', label: '次版の増分ビルドと再利用を検証', stageId: 'build', wave: 2,
     hypothesis: 'ツールチェーン、製品ターゲット、依存を固定した入力キャッシュで次版のビルド時間を短縮できる。',
     comparison: '同じ確定済みリビジョン・変種・ツール・APK ロックでクリーンと増分を比較。キャッシュヒット、CPU、壁時計時間、成果物と OTA の出所を検証。',
