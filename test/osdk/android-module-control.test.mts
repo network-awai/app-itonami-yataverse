@@ -24,6 +24,10 @@ test('Android module policy admits only its isolated validation actions', async 
     'launcher3-quickstep': 'selected-7735hs', setupwizard: 'selected-7735hs',
     'systemui-pin-rro': 'physical-qualification-observed', trebuchet: 'not-selected-7735hs',
   });
+  const launcher = await (await get('/objects/AndroidModulePolicy/launcher3-quickstep')).json();
+  assert.equal(launcher.name, 'Itonami Launcher');
+  assert.equal(launcher.moduleTarget, 'Launcher3QuickStep');
+  assert.equal(launcher.validationScope, 'isolated');
   for (const [module, id] of [['trebuchet', 'unsupported'], ['unknown', 'missing'], ['setupwizard', '../bad-id']]) {
     const rejected = await (await apply(module, id)).json();
     assert.equal(rejected.validation.result, 'INVALID', JSON.stringify(rejected));
@@ -45,6 +49,9 @@ test('Java client reads module policy and applies the same Action', { skip: !cla
   t.after(() => server.close());
   const java = (...args: string[]) => run('java', ['-cp', classpath!, 'network.awai.osdk.AndroidModuleControl', server.url, ...args],
     { env: { ...process.env, ANDROID_MODULE_TOKEN: token }, timeout: 20000 });
+  const launcher = await java('inspect', 'launcher3-quickstep');
+  assert.match(launcher.stdout, /Itonami Launcher/);
+  assert.match(launcher.stdout, /target=Launcher3QuickStep/);
   assert.match((await java('inspect', 'setupwizard')).stdout, /target=LineageSetupWizard/);
   assert.match((await java('request', 'setupwizard', 'java-ok')).stdout, /valid=true/);
   assert.match((await java('request', 'trebuchet', 'java-rejected')).stdout, /valid=false/);
