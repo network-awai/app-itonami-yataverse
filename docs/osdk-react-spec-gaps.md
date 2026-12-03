@@ -90,6 +90,7 @@ Status: **resolved**. `shared/itonami-osdk-react-kit/ontology/ontology.mts` and 
 | --- | --- | --- |
 | `itonami-ui` | `c404427b8ca3436825e7d5333a60dedb5fd5bbdf8eff760db8afa28da196ff98` | 11 → 0 |
 | `kanji-itonami-p0-dapps` (alias `itonami-p0-dapp`) | `43626879703a190190a908835f48059cc65ef1a1a94eda9b1196e3fb0e32ed4e` | 163 → 0 |
+| `itonami-browser` (pinned commit `cloud-itonami/app-itonami-browser@9177077b5ff2fb9089f7d75fc36cc1683625c749`, PR #26 head) | `95e9d0297edb8e7c61ea6e4dcac6b411860aa46f224dd4555cf6f6f1a1834625` | 29 → 0 |
 
 Count duplicates in a compiled model (0 means every property of every object type has its own display name):
 
