@@ -9,6 +9,18 @@ import sys
 import time
 
 unit, workspace, device = sys.argv[1:]
+
+
+def log_tail(name):
+    try:
+        with (Path(workspace) / name).open("rb") as stream:
+            size = stream.seek(0, os.SEEK_END)
+            stream.seek(max(0, size - 65536))
+            return stream.read(65536).decode("utf-8", errors="replace").splitlines()
+    except FileNotFoundError:
+        return []
+
+
 mem = {}
 for line in Path("/proc/meminfo").read_text().splitlines():
     key, value = line.split(":", 1)
@@ -24,6 +36,10 @@ stats = [int(value) for value in Path(f"/sys/class/block/{device}/stat").read_te
 state = subprocess.run(
     ["systemctl", "show", unit, "-p", "ActiveState", "--value"], capture_output=True, text=True
 ).stdout.strip()
+target_log = log_tail("target-files.log")
+runner_log = log_tail("runner.log")
+os_only = unit.startswith("awai-3064-os-only-")
+os_verified = "New OS-only build number and unchanged preinstalled Store verified."
 journal = subprocess.run(
     ["journalctl", "-u", unit, "-n", "100", "-o", "cat", "--no-pager"],
     capture_output=True, text=True, check=True,
@@ -31,7 +47,8 @@ journal = subprocess.run(
 family = re.sub(r"(?:-r\d+)?\.service$", "", unit)
 records = subprocess.run(
     ["journalctl", "-u", family + "*.service", "-n", "120", "-o", "json", "--no-pager",
-     "--grep", "AOSP output lock acquired|Build step failed|Failed with result|apksigner:|Packaging target files|Read back six exact product APKs"],
+     "--grep", "AOSP output lock acquired|Build step failed|Failed with result|apksigner:|Packaging target files|Read back six exact product APKs"
+     + ("|^Started awai-3064-os-only-|Deactivated successfully" if os_only else "")],
     capture_output=True, text=True
 )
 if records.returncode not in (0, 1) or records.stderr:
@@ -50,7 +67,9 @@ for record in sorted(records, key=lambda item: int(item.get("__REALTIME_TIMESTAM
         continue
     if not re.fullmatch(re.escape(family) + r"(?:-r\d+)?\.service", job):
         continue
-    kind = ("succeeded" if "Read back six exact" in message else
+    if os_only and "Deactivated successfully" in message and os_verified not in runner_log:
+        continue
+    kind = ("succeeded" if "Read back six exact" in message or "Deactivated successfully" in message else
             "failed" if any(value in message for value in ("Build step failed", "Failed with result", "apksigner:")) else
             "packaging" if "Packaging target files" in message else "running")
     if kind == "failed" and job not in failed_jobs:
@@ -59,6 +78,10 @@ for record in sorted(records, key=lambda item: int(item.get("__REALTIME_TIMESTAM
     # The failing inner step gives the cause. The wrapper and systemd lines repeat it.
     if key not in events:
         detail = message[:260]
+        if os_only and kind == "succeeded":
+            detail = "OS 本体の target-files 生成が完了。ビルド番号と組み込み Store の一致を確認。"
+        if os_only and kind == "running":
+            detail = "OS 本体の後続ビルドを開始。既存出力を再利用。"
         if kind == "failed" and ("tree/out_awai_release" in message and "MAJ:MIN" in message):
             detail = "ビルド出力の NBD デバイス照合で停止。マウント先の照合方法を修正して再実行。"
         if kind == "failed" and "can't find apksigner.jar" in message:
@@ -69,14 +92,14 @@ for record in sorted(records, key=lambda item: int(item.get("__REALTIME_TIMESTAM
             .isoformat(timespec="milliseconds").replace("+00:00", "Z"),
             "detail": detail,
         }
-        if kind == "succeeded":
+        if kind == "succeeded" and not os_only:
             events[f"{job}-app-stage"] = {
                 **events[key], "eventId": f"{job}-app-stage", "stageId": "app-stage",
                 "state": "build-verified",
                 "detail": "署名前の target-files から標準アプリ6本の一致と特権インストーラーの収録を確認。",
             }
 progress = None
-for line in reversed(journal):
+for line in reversed(target_log or journal):
     match = re.match(r"^\[\s*(?:\d+%\s+)?(\d+)/(\d+)(?:\s+[^\]]+)?\]\s+(.+)$", line)
     if match and int(match[2]) > 1 and 0 <= int(match[1]) <= int(match[2]):
         progress = {"done": int(match[1]), "total": int(match[2]), "step": match[3][:220]}
@@ -84,13 +107,15 @@ for line in reversed(journal):
 if state == "inactive":
     if any("Failed with result" in line for line in journal):
         state = "failed"
-    elif any("Read back six exact product APKs" in line for line in journal):
+    elif any(event["state"] == "succeeded" for event in events.values() if event["attempt"] == unit):
         state = "succeeded"
 if state != "active" or progress is None:
     important = ("Build step failed", "Read back six exact product APKs", "Packaging target files",
                  "AOSP output lock",
-                 "Waiting for", "bootstrap blueprint", "Running globs")
-    step = next((line[:220] for line in reversed(journal) if any(word in line for word in important)), "")
+                 "Waiting for", "bootstrap blueprint", "Running globs",
+                 "Running product configuration", "phase=target-files", os_verified)
+    log = runner_log or target_log or journal
+    step = next((line[:220] for line in reversed(log) if any(word in line for word in important)), "")
 else:
     step = progress["step"]
 print(json.dumps({

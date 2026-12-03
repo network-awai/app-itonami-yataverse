@@ -108,10 +108,15 @@ let previous: any;
 let reachable = false;
 const history: Record<string, unknown>[] = [];
 const eventLog = process.env.AWAI_MONITOR_EVENTS;
-async function recordEvents(remote: unknown[]) {
-  const local = eventLog ? (await fs.readFile(eventLog, 'utf8')).split('\n').filter(Boolean)
+const previousEventLog = process.env.AWAI_MONITOR_PREVIOUS_EVENTS;
+async function readEventLog(path: string | undefined) {
+  return path ? (await fs.readFile(path, 'utf8')).split('\n').filter(Boolean)
     .map((line) => JSON.parse(line)) : [];
-  for (const entry of [...remote, ...local]) {
+}
+const previousEvents = await readEventLog(previousEventLog);
+async function recordEvents(remote: unknown[]) {
+  const local = await readEventLog(eventLog);
+  for (const entry of [...remote, ...local, ...previousEvents]) {
     if (!entry || !eventFields.every((key) => typeof entry[key] === 'string' && entry[key].length)
         || !stageIds.has(entry.stageId) || !Number.isFinite(Date.parse(entry.recordedAt))
         || knownEvents.has(entry.eventId)) continue;

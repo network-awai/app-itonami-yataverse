@@ -14,6 +14,8 @@ and evidence links through the same SDK.
 The operator can pass a local JSON Lines file as `AWAI_MONITOR_EVENTS` to record
 verified stages outside the gad build. Use stable event IDs with
 `eventId`, `attempt`, `stageId`, `state`, `recordedAt` and `detail` fields.
+When switching units, export the existing API's `.events[]` as JSON Lines and
+pass the path through `AWAI_MONITOR_PREVIOUS_EVENTS` to keep earlier run events.
 
 Run from the Yataverse checkout with its dependencies installed:
 
@@ -29,7 +31,9 @@ MemAvailable from Linux, filesystem capacity from the specified workspace,
 and I/O counters from that workspace's NBD device. It rejects measurements if
 the workspace's backing device changes.
 
-The gauge represents the most recent Ninja phase. The fleet's OS and standard
+For build wrappers that redirect output, the probe reads bounded tails of
+`target-files.log` and `runner.log` in the selected workspace. The gauge
+represents the most recent Ninja phase with a known task total. The fleet's OS and standard
 app shipment status stays in the separate OSDK stages. If data stops arriving,
 the dashboard labels the last sample and leaves its timestamp visible. Stop
 the monitor with Ctrl+C. Its sampled objects remain in the task's
