@@ -16,6 +16,7 @@ const nvmeBootReadbackId = 'awai-shipment-nvme-vbmeta-readback';
 const signingFstabReadbackId = 'awai-shipment-signing-fstab-readback';
 const androidBootstrapReadbackId = 'awai-shipment-android-bootstrap-readback';
 const bootControlReadbackId = 'awai-shipment-boot-control-readback';
+const drmAuditReadbackId = 'awai-shipment-drm-audit-readback';
 const fdroidSnapshotReadbackId = 'awai-shipment-fdroid-snapshot-readback';
 const signedCandidateVersions: Record<string, number> = {
   murakumo: 1000, itonami: 1004, gaka: 1001, dougaka: 1000, drive: 1000, store: 18,
@@ -47,6 +48,8 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-3d0c5356-f0ab-4b0b-94ad-1f59e4223886' },
   { sourceId: bootControlReadbackId, label: 'APEX の有効化と BootControl の待機を確認した VM ログ',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-0a037f55-4123-4094-9879-d1b61778a93b' },
+  { sourceId: drmAuditReadbackId, label: '隔離 VM の DRM ノード待機と SELinux 監査',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-9bf85de3-3eb6-489e-bad3-db8b09a9c454' },
   { sourceId: fdroidSnapshotReadbackId, label: '保管済み署名付きスナップショットと公開 URL の再検証',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4261#comment-d85aedfa-7ab2-433b-9e74-aa56115f1fb2' },
   { sourceId: 'awai-shipment-fdroid', label: '署名付き F-Droid リポジトリ手順', url: awai + '/blob/' + revision + '/deploy/fdroid/README.md' },
@@ -84,6 +87,11 @@ export const shipmentCheckpoints = [
     publication: '専用 OTA 証明書向けの署名前アーカイブを検証。本番署名と OTA 公開は未実施',
     device: '隔離 VM の APEX 有効化まで確認。7735HS 実機の NVMe 起動、セットアップ、OTA 更新は未確認',
     sourceId: bootControlReadbackId },
+  { checkpointId: 'drm-audit', group: 'os', label: 'DRM デバイス検出と初期画面', subject: 'Awai OS Meiji 7735HS',
+    artifact: '1796318830 の隔離 VM で BootControl の AIDL 登録と Zygote 開始を確認。監査用クローンで init の card0 getattr が拒否され、待機がタイムアウト。hardware_detect の drmGetDevice は失敗し、SurfaceFlinger が異常終了',
+    publication: '署名前アーカイブの SHA-256 は 3e09f50154b991f487844c593fd05b554b55fea7a501f85a63cf1aba773c973d。この候補の製品署名と公開は未実施',
+    device: '隔離 VM の Welcome 画面、7735HS 実機の NVMe 起動と OTA は未確認',
+    sourceId: drmAuditReadbackId },
   { checkpointId: 'fdroid', group: 'os', label: '署名付き F-Droid リポジトリ', subject: '標準アプリ6種',
     artifact: '保管済み v2 インデックスのリポジトリ署名と、6本の APK の発行元署名、版、SHA-256 を再検証',
     publication: 'OS OTA を先行。公開 HTTPS の entry.jar と catalog-envelope.json は 404',
