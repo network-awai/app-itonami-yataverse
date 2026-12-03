@@ -92,11 +92,18 @@ export async function verifyAndroidModuleRead(
 
     const comparison = await client(types.AndroidDemoComparison).fetchOne('awai-launcher-623-same-image');
     const demoArtifact = await comparison.$link.artifact.fetchOne();
-    assert.equal(demoArtifact.status, 'no-build-evidence');
+    assert.equal(comparison.status, 'cancelled-by-owner');
+    assert.equal(demoArtifact.status, 'module-built-image-not-assembled');
     assert.equal(demoArtifact.digest, undefined);
-    const { data: environments } = await comparison.$link.environments.fetchPage({ $pageSize: 10 });
-    assert.deepEqual(environments.filter(row => row.role.startsWith('same-image')).map(row => row.accelerator).sort(), ['KVM', 'TCG']);
-    for (const env of environments) {
+    const armComparison = await client(types.AndroidDemoComparison).fetchOne('awai-launcher-mac-arm64');
+    assert.equal(armComparison.status, 'coordinating-arm64-build');
+    assert.equal((await armComparison.$link.artifact.fetchOne()).status, 'awaiting-verified-arm64-build');
+    const { data: retiredEnvironments } = await comparison.$link.environments.fetchPage({ $pageSize: 10 });
+    const { data: armEnvironments } = await armComparison.$link.environments.fetchPage({ $pageSize: 10 });
+    assert.deepEqual(retiredEnvironments.map(row => row.accelerator).sort(), ['KVM', 'TCG']);
+    assert.equal(retiredEnvironments.find(row => row.accelerator === 'TCG')?.role, 'retired-x86-emulation-control');
+    assert.deepEqual(armEnvironments.map(row => row.guestAbi), ['arm64-v8a']);
+    for (const env of [...retiredEnvironments, ...armEnvironments]) {
       const { data: sboms } = await env.$link.sboms.fetchPage();
       assert.equal(sboms.length, 1);
       const expected = launcherDemoCatalog.AndroidEmulatorSbom.find(row => row.environmentId === env.environmentId);
@@ -106,7 +113,9 @@ export async function verifyAndroidModuleRead(
     assert.equal(macSpdx.format, 'SPDX-2.3');
     assert.equal(JSON.parse(macSpdx.packageInventory).length, 32);
     const { data: cases } = await comparison.$link.cases.fetchPage({ $pageSize: 10 });
-    for (const testCase of cases) {
+    const { data: armCases } = await armComparison.$link.cases.fetchPage({ $pageSize: 10 });
+    assert.equal(armCases.length, 2);
+    for (const testCase of [...cases, ...armCases]) {
       const { data: observations } = await testCase.$link.observations.fetchPage({ $pageSize: 10 });
       const expected = launcherDemoCatalog.AndroidDemoCaseEvidence.filter(row => row.caseId === testCase.caseId);
       assert.deepEqual(observations.map(row => row.observationId).sort(), expected.map(row => row.observationId).sort());

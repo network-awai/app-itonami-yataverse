@@ -7,6 +7,11 @@ const cfBuild = 'https://linear.app/kotobalabs/issue/AWAI-4240#comment-758394e2-
 const utm = 'https://docs.getutm.app/settings-qemu/system/#architecture';
 const androidEmulator = 'https://developer.android.com/studio/run/emulator-acceleration';
 const comparisonId = 'awai-launcher-623-same-image';
+const armComparisonId = 'awai-launcher-mac-arm64';
+const x86ApkId = 'quickstep-623-generic-module-apk';
+const armTargetId = 'awai-launcher-mac-arm64-demo-image';
+const macX86ControlId = 'mac-virtio-1796108160-x86-control';
+const awaiVmPr = 'https://github.com/network-awai/awai-os/pull/632';
 const candidateId = 'quickstep-623-demo-image';
 const archiveId = 'generic-1796262941-unsigned';
 const cfId = 'gad-cuttlefish-cp4a-261205-010';
@@ -18,7 +23,7 @@ const observedOn = '2026-12-03 JST';
 const artifacts = [
   {
     artifactId: candidateId, name: 'Awai Launcher #623 デモイメージ',
-    kind: 'proposed-bootable-demo-image', status: 'no-build-evidence',
+    kind: 'proposed-bootable-demo-image', status: 'module-built-image-not-assembled',
     target: 'Mainline Generic x86_64 / Generic_x86_64',
     revision: 'PR head e982688c87c1b25fcbbc880ebed9eca493975526 / Launcher3 pin 3e0e4f1955992788768547ae2c4115537bc957a6',
     sourceUrl: launcherPr,
@@ -34,14 +39,38 @@ const artifacts = [
     kind: 'upstream-control-image', status: 'historical-kvm-smoke-observed',
     target: 'aosp_cf_x86_64_only_phone/userdebug', revision: 'CP4A.261205.010', sourceUrl: cfSmoke,
   },
+  {
+    artifactId: x86ApkId, name: 'Awai Launcher #623 Quickstep APK',
+    kind: 'isolated-module-apk', status: 'dex-verified-not-booted',
+    target: 'lineage_Generic_x86_64 / cp2a / userdebug / AOSP testkey',
+    revision: 'e982688c87c1b25fcbbc880ebed9eca493975526',
+    digest: '8de2314c6be5e9f05486ace82b9aae4100fc0a28b5feee53746f8dc5eae21270', sourceUrl: launcherPr,
+  },
+  {
+    artifactId: macX86ControlId, name: 'Mac QEMU の VirtIO x86_64 基準ディスク',
+    kind: 'existing-qemu-control', status: 'stopped-before-android-ui',
+    target: 'lineage_virtio_x86_64 / user/test-keys', revision: '1796108160', sourceUrl: launcherPr,
+  },
+  {
+    artifactId: armTargetId, name: 'Awai VM 用 ARM64 開発イメージ',
+    kind: 'proposed-bootable-demo-image', status: 'awaiting-verified-arm64-build',
+    target: 'lineage_sdk_awai_arm64 / Apple Silicon / Android arm64-v8a', revision: 'ビルド成果物の manifest・fingerprint を受領後に固定',
+    sourceUrl: awaiVmPr,
+  },
 ].map(artifact => ({ ...artifact, appId: 'awai-launcher-android' }));
 
 const comparisons = [{
   comparisonId, artifactId: candidateId, name: 'gad KVM と Mac TCG の同一イメージ比較',
-  status: 'not-run-awaiting-pilot-image',
+  status: 'cancelled-by-owner',
   imageAdmission: '同一の #623 収録済み起動イメージを SHA-256 で固定。target-files と Quickstep APK の DEX で ItonamiTaskbar を照合。Generic_x86_64 と主ディスプレイ条件を確認。',
   controls: '元イメージは読み取り専用で各 VM に個別オーバーレイを用意。画面サイズ・DPI、アプリ、マウス・キーボード、操作順、初期状態をそろえる。vCPU、RAM、描画方式、QEMU 版、加速方式、ホスト負荷は記録し、差は比較条件に残す。',
-  procedure: '収録確認 → 両環境で冷間起動 → 各環境で冷間起動を3回、アプリ操作を10回ずつ反復 → ケースごとの動画・WindowManager・Perfetto 証跡を採取。全サンプル、件数と中央値を残し、機能判定と性能を独立に記録。7735HS 実機 NVMe/OTA は別の受入。',
+  procedure: '旧計画は中止。2026-12-03 JST のオーナー指示により、この Mac で x86 エミュレーションを再開せず、Apple Silicon では ARM64 の Awai VM に切り替える。gad の x86_64 KVM は Mac とは別経路。',
+}, {
+  comparisonId: armComparisonId, artifactId: armTargetId, name: 'Apple Silicon 向け Awai VM の ARM64 開発経路',
+  status: 'coordinating-arm64-build',
+  imageAdmission: 'Awai VM のコンテナ構成側と一つの ARM64 ビルドを共有。manifest、lunch、成果物の SHA-256、ゲスト ABI と VM 用起動条件を受領して照合する。',
+  controls: 'この Mac は同一 ISA の ARM64 仮想化を使う。出荷イメージ、製品署名、実機経路から分離する。ARM64 AVD の起動と #623 の左レール表示は独立して判定する。',
+  procedure: '#632 側の ARM64 成果物を照合 → Mac の Awai VM/Android Emulator で起動 → ARM64 デモ用の製品許可条件に合わせ、ゲスト内で Quickstep HOME と主ディスプレイを確認 → 左レール、HOME・Recents、起動・切替、右側の実境界を記録。',
 }];
 
 const environments = [
@@ -54,28 +83,28 @@ const environments = [
     sourceUrl: cfSmoke,
   },
   {
-    environmentId: mac, name: 'M1 Max Mac · QEMU/TCG', role: 'same-image-comparison-local',
+    environmentId: mac, name: 'M1 Max Mac · QEMU/TCG', role: 'retired-x86-emulation-control',
     hostCpu: 'Apple M1 Max / arm64 / 32 GiB', hostOs: 'macOS 26.4 (25E246)', guestAbi: 'x86_64',
     accelerator: 'TCG', executableVersion: 'Homebrew QEMU 11.1.3',
     executableSha256: '0dba441e49c3cda068f3b33916ad9d2146d173d9bb65a6a62ce2e61d3211baaf',
-    scope: 'ローカル QEMU の -accel help は tcg のみ。UTM Emulate は候補 UI。#623 イメージは未起動。',
+    scope: 'QEMU/TCG で VirtIO x86_64 の基準イメージを試行後に停止。オーナー指示によりこの Mac の x86 エミュレーションは中止。#623 は未起動。',
     sourceUrl: utm,
   },
   {
-    environmentId: avd, name: 'M1 Max Mac · Android Emulator', role: 'app-only-control',
+    environmentId: avd, comparisonId: armComparisonId, name: 'M1 Max Mac · Awai VM / Android Emulator', role: 'arm64-demo-target',
     hostCpu: 'Apple M1 Max / arm64 / 32 GiB', hostOs: 'macOS 26.4 (25E246)', guestAbi: 'arm64-v8a',
     accelerator: 'ARM64 同一 ISA 加速の候補', executableVersion: 'Android Emulator 36.3.10.0 / build 14472402',
     executableSha256: 'ef55321a27b3aaaa33f43d6555774546c807fbc8e7028f7fee40e2dae590023d',
-    scope: 'SDK バージョンと実行ファイルを確認。ARM64 AVD は #623 の Generic_x86_64 条件を満たさず、アプリ単体確認に使う。',
+    scope: 'SDK バージョンとホスト実行ファイルを確認。Awai OS ARM64 の起動と左レールは未確認。#623 の現行 Generic_x86_64 制限をそのまま満たす環境ではない。',
     sourceUrl: androidEmulator,
   },
-].map(environment => ({ ...environment, comparisonId, observedOn }));
+].map(environment => ({ comparisonId, ...environment, observedOn }));
 
 const cases = [
-  ['623-image-inclusion', '左レールのビルド収録', 'artifact-admission', 'awaiting-pilot-build',
-    'Soong ビルドを完了し、Quickstep の実 APK に ItonamiTaskbar がある。',
+  ['623-image-inclusion', '左レールのビルド収録', 'artifact-admission', 'module-verified-image-not-assembled',
+    '対象イメージに収録した Quickstep APK と ItonamiTaskbar を照合する。',
     'PR head、Launcher3 pin、target-files・起動イメージ・APK の SHA-256、DEX 照合結果'],
-  ['same-image-boot', '同一イメージの冷間起動', 'vm-bringup', 'not-run',
+  ['same-image-boot', '同一イメージの冷間起動', 'vm-bringup', 'cancelled-not-run',
     'gad と Mac が同じ #623 イメージから起動し、boot_completed=1 と同一のビルド識別を示す。',
     '両環境の起動ログ、ビルド fingerprint、イメージハッシュ、冷間起動時間'],
   ['rail-visible', '左レールの表示', 'launcher-ui', 'not-run',
@@ -93,8 +122,15 @@ const cases = [
   ['rail-safety', 'ロック・設定変更・表示切断', 'launcher-ui', 'not-run',
     'ロック中はレールが非表示になり、タスクバー設定の無効化、回転または再接続でも既存挙動を保つ。',
     'ロック前後、設定変更前後、表示再構成時の動画と状態ログ'],
+  ['mac-arm64-build-admission', 'ARM64 開発イメージの受入', 'artifact-admission', 'awaiting-build',
+    '連携側の ARM64 イメージとビルドの入力を照合し、起動に使う成果物を確定する。',
+    'manifest、lunch、ARM64 guest ABI、ビルド fingerprint、各成果物の SHA-256'],
+  ['mac-arm64-rail-boot', 'Apple Silicon での起動と左レール', 'launcher-ui', 'not-run',
+    'ARM64 の Awai VM を起動し、#623 のデバイス条件を満たすデモ構成で左レールを表示する。',
+    '起動ログ、ゲスト ABI、HOME、Launcher APK と ItonamiTaskbar の照合、実画面'],
 ].map(([caseId, name, phase, status, expected, evidenceRequired]) =>
-  ({ caseId, comparisonId, name, phase, status, expected, evidenceRequired }));
+  ({ caseId, comparisonId: caseId.startsWith('mac-arm64-') ? armComparisonId : comparisonId,
+    name, phase, status, expected, evidenceRequired }));
 
 const evidence = [
   {
@@ -120,6 +156,27 @@ const evidence = [
     name: '上流 Cuttlefish の Launcher3 HOME', scope: 'upstream-kvm-control', result: 'home-observed',
     finding: '上流 Cuttlefish の Launcher3 HOME を確認。',
     limitation: '#623、Recents、直前タスクへの復帰についてはこの記録に測定なし。', sourceUrl: cfSmoke,
+  },
+  {
+    observationId: '623-isolated-quickstep-apk-verified', caseId: '623-image-inclusion', artifactId: x86ApkId,
+    name: '隔離 Quickstep APK のビルドと DEX 照合', scope: 'isolated-linux-module-build', result: 'apk-class-observed',
+    finding: 'gad の隔離 Soong ビルドで Quickstep APK が完成。DEX の ItonamiTaskbar と AOSP testkey の証明書を照合。',
+    limitation: 'x86_64 対象の開発 APK。起動イメージへの収録、ARM64 ビルド、左レールの実画面は未確認。', sourceUrl: launcherPr,
+  },
+  {
+    observationId: 'mac-x86-control-stopped', caseId: 'same-image-boot',
+    artifactId: macX86ControlId, environmentId: mac,
+    name: 'Mac の x86 エミュレーションを停止', scope: 'mac-qemu-tcg-control', result: 'stopped-before-android-ui',
+    finding: '専用 COW ディスクを使った QEMU で UEFI、GRUB、Android init と起動アニメーションを確認後、QMP quit で停止。',
+    limitation: '#623 を含まない基準イメージ。HOME・左レールの表示、起動時間の実測、同一イメージ比較は未完了。',
+    sourceUrl: launcherPr,
+  },
+  {
+    observationId: 'mac-arm64-demo-adapter-fixture', caseId: 'mac-arm64-rail-boot', artifactId: armTargetId,
+    environmentId: avd, name: 'Awai ARM64 AVD 向けデモ許可条件', scope: 'isolated-source-fixture', result: 'patch-reapplication-verified',
+    finding: '既存 Generic_x86_64 条件に lineage_sdk_awai_arm64 の製品名を追加し、主ディスプレイと既存のセットアップ・ピン留め・ウィンドウ条件を維持。隔離 fixture で適用・再適用を確認し、ARM64 ビルド担当と共有。',
+    limitation: 'パッチ適用の試験。ARM64 イメージのビルド、ゲスト起動、左レールの実画面は未確認。',
+    sourceUrl: awaiVmPr,
   },
 ];
 
@@ -182,7 +239,7 @@ const performance = [
     ['peak-host-rss', 'same-image-boot', 'ホスト側 QEMU のピーク RSS', 'MiB', '同じ起動から操作終了までの QEMU プロセスを測定。OS ごとの RSS 定義とサンプル間隔を記録。'],
   ].flatMap(([metric, caseId, name, unit, method]) => [gad, mac].map(environmentId => ({
     metricId: `623-${metric}-${environmentId}`, caseId, artifactId: candidateId, environmentId, name,
-    status: 'not-measured', scope: 'same-image-comparison', unit, method, sourceUrl: launcherPr,
+    status: 'not-measured', scope: 'cancelled-same-image-comparison', unit, method, sourceUrl: launcherPr,
   }))),
 ];
 
