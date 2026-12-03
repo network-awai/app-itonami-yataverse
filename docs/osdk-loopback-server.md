@@ -1,6 +1,6 @@
 # OSDK loopback server (Foundry Ontology API v2)
 
-A resident Node server on 21mbp that the official `@osdk/client` 2.95.0 connects to directly with `createClient(baseUrl, ontologyRid, auth)`. It serves three `@osdk/maker` ontologies that other agents maintain, and accepts Actions as well as reads. It is separate from the Worker's read-only `/api/v2/ontologies` routes for the device-app fixture ([foundry-ontology-v2.md](foundry-ontology-v2.md)).
+A resident Node server on 21mbp that the official `@osdk/client` 2.96.0 (and `@osdk/react` 2.96.0 / `@osdk/react-components` 0.74.0 in a browser or Tauri WebView, see [osdk-react-spec-gaps.md](osdk-react-spec-gaps.md)) connects to directly with `createClient(baseUrl, ontologyRid, auth)`. It serves three `@osdk/maker` ontologies that other agents maintain, and accepts Actions as well as reads. It is separate from the Worker's read-only `/api/v2/ontologies` routes for the device-app fixture ([foundry-ontology-v2.md](foundry-ontology-v2.md)).
 
 ## Ontologies
 
@@ -13,6 +13,8 @@ The models are compiled from each source `ontology.mts` exactly as it is on disk
 | `storage-worktree` | `kanji/storage-worktree-ontology/ontology.mts` | `5ee4961ab24a1a90406d2481216c5e5844968e36a13f6a073fa79eaa69cad01a` | 20 | 42 | 20 | yes |
 
 The sources keep changing under active use. During this work `storage-worktree` moved from `51788b2e…ef9a1288` (10 types, 5 actions) to `588d5242…`, and the models were recompiled. On 2026-12-02 (Kanji #512) `pc-7735hs-shipment` moved from `ca13890c…` (50 types, 20 actions) and `storage-worktree` from `588d5242…` (15 types, 10 actions) to `4280ee00…` (51 types, 21 actions) and `dfbc5875…` (20 types, 18 actions); their `@osdk/client` clients need the new actions. Later on 2026-12-02 Kanji closed gaps 12(a)–(d) in all three sources (bot-execution from `22fb3be4…`, 15 actions), giving the hashes above; see [Guarded job transitions](#guarded-job-transitions). Re-run `pnpm osdk:compile` after a source changes, and restart the server so it serves the new model. Rows stored for a type that has since been removed are dropped when the snapshot loads.
+
+`itonami-p0-dapp` (from `kanji/itonami-p0-dapp-ontology`) and `itonami-ui` (the OSDK React kit's `shared/itonami-osdk-react-kit/ontology`) are vendored (Yataverse item 538). Their registry entries carry `"vendored": "ontology/vendor/<id>"`, and compile reads that committed byte-for-byte copy, so CI and any checkout reproduce the model without other workspaces. `PROVENANCE.json` records the copy's SHA-256. `pnpm osdk:vendor <id>` refreshes the copy from upstream. `pnpm osdk:vendor:check` reports drift on hosts that have the upstream folder and skips the check on hosts that do not. The kit's UI review types are a separate `itonami-ui` ontology and are not merged into `itonami-p0-dapp`, because merging would mean editing Kanji's source rather than copying it.
 
 The ontology RID is `ri.ontology.yataverse.ontology.<api name>`. `createClient` requires the RID form. URL paths accept either the RID or the API name.
 
@@ -69,6 +71,16 @@ A fresh data directory starts empty. `--seed-synthetic` fills it instead with de
 - Clients read the token with `security find-generic-password -s yataverse-osdk-loopback -a 127.0.0.1:8788 -w`, or `clientToken(port)` from `src/osdk/token.mts`. A caller-supplied `YATAVERSE_OSDK_TOKEN` is used instead when set.
 - Every HTTP request except `GET /healthz` needs `Authorization: Bearer <token>`. WebSocket upgrades take the same header or the client's `Bearer-<token>` subprotocol. Comparison is constant time.
 - The server binds `127.0.0.1` only. It answers 421 unless the `Host` header is `127.0.0.1:<port>` or `localhost:<port>`, which guards against DNS rebinding.
+
+### Browser access (CORS)
+
+React and Tauri WebView UIs (`@osdk/react`, `@osdk/react-components`) call the server cross-origin (Yataverse item 538). The rules are in `src/osdk/cors.mts`, and the Worker's `/api/v2/ontologies` route shares them.
+
+- Allowed origins are an explicit list: `http://127.0.0.1[:port]` and `http://localhost[:port]` (dev servers on any port), `tauri://localhost` (macOS, Linux and iOS WebViews) and `http://tauri.localhost` (Windows and Android WebViews). Nothing else matches: not `*`, `null`, `https://localhost`, `http://localhost.example`, or another port on `tauri.localhost`.
+- A preflight (`OPTIONS` with an allowed `Origin`) gets 204 without the bearer token. It carries `Access-Control-Allow-Origin: <that origin>` (never `*`), `Vary: Origin, Access-Control-Request-Method, Access-Control-Request-Headers`, `Access-Control-Allow-Methods: GET, POST`, `Access-Control-Allow-Headers: Authorization, Content-Type, Fetch-User-Agent` and `Access-Control-Max-Age: 600`. It also carries `Access-Control-Allow-Private-Network: true` when the request asks for it. `Fetch-User-Agent` is on the list because `@osdk/client` sends it on every request.
+- Every other response to an allowed origin echoes it in `Access-Control-Allow-Origin` with `Vary: Origin`, errors included, so the page can read a 401. The bearer token is still required.
+- A request or WebSocket upgrade whose `Origin` is not allowed gets 403 `OriginNotAllowed` and no `Access-Control-Allow-Origin`, even when it carries the right token. A token that leaked into a page on another origin is therefore useless there. Requests without `Origin` (CLI, Node, agents) behave as before.
+- The `Host` check comes first, for preflights too, so a DNS-rebound name still gets 421.
 
 ```ts
 import { createClient } from "@osdk/client";

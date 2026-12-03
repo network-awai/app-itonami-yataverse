@@ -1,14 +1,14 @@
 {
-  "client": "@osdk/client@2.95.0",
+  "client": "@osdk/client@2.96.0",
   "node": "v26.0.0",
   "target": "in-process loopback server, synthetic seed (12 rows per type), no data directory",
-  "startedAt": "2026-12-02T10:28:38.595Z",
+  "startedAt": "2026-12-03T13:37:27.932Z",
   "results": [
     {
       "ontology": "pc-7735hs-shipment",
       "operation": "list",
       "status": "pass",
-      "detail": "50 types, 600 objects"
+      "detail": "52 types, 624 objects"
     },
     {
       "ontology": "pc-7735hs-shipment",
@@ -44,13 +44,13 @@
       "ontology": "pc-7735hs-shipment",
       "operation": "action-create",
       "status": "pass",
-      "detail": "plan-kanji-job -> KanjiJob/conf-pc-7735hs-shipment-86879741"
+      "detail": "plan-kanji-job -> KanjiJob/conf-pc-7735hs-shipment-9a8629f0"
     },
     {
       "ontology": "pc-7735hs-shipment",
       "operation": "action-modify",
-      "status": "skip",
-      "detail": "ontology defines no modify action"
+      "status": "pass",
+      "detail": "update-kanji-job: KanjiJob.shipmentId updated; missing target rejected"
     },
     {
       "ontology": "pc-7735hs-shipment",
@@ -74,7 +74,7 @@
       "ontology": "pc-7735hs-shipment",
       "operation": "reject-duplicate",
       "status": "pass",
-      "detail": "plan-kanji-job with existing conf-pc-7735hs-shipment-86879741: 409 ObjectAlreadyExists"
+      "detail": "plan-kanji-job with existing conf-pc-7735hs-shipment-9a8629f0: 409 ObjectAlreadyExists"
     },
     {
       "ontology": "pc-7735hs-shipment",
@@ -86,7 +86,7 @@
       "ontology": "pc-7735hs-shipment",
       "operation": "subscribe",
       "status": "pass",
-      "detail": "ADDED_OR_UPDATED for conf-pc-7735hs-shipment-86879741"
+      "detail": "ADDED_OR_UPDATED for conf-pc-7735hs-shipment-9a8629f0; update after modify"
     },
     {
       "ontology": "bot-execution",
@@ -128,7 +128,7 @@
       "ontology": "bot-execution",
       "operation": "action-create",
       "status": "pass",
-      "detail": "acquire-workspace-lease -> WorkspaceLease/conf-bot-execution-52a2d279"
+      "detail": "acquire-workspace-lease -> WorkspaceLease/conf-bot-execution-a02ce9d9"
     },
     {
       "ontology": "bot-execution",
@@ -158,7 +158,7 @@
       "ontology": "bot-execution",
       "operation": "reject-duplicate",
       "status": "pass",
-      "detail": "acquire-workspace-lease with existing conf-bot-execution-52a2d279: 409 ObjectAlreadyExists"
+      "detail": "acquire-workspace-lease with existing conf-bot-execution-a02ce9d9: 409 ObjectAlreadyExists"
     },
     {
       "ontology": "bot-execution",
@@ -170,13 +170,13 @@
       "ontology": "bot-execution",
       "operation": "subscribe",
       "status": "pass",
-      "detail": "ADDED_OR_UPDATED for conf-bot-execution-52a2d279; update after modify"
+      "detail": "ADDED_OR_UPDATED for conf-bot-execution-a02ce9d9; update after modify"
     },
     {
       "ontology": "storage-worktree",
       "operation": "list",
       "status": "pass",
-      "detail": "15 types, 180 objects"
+      "detail": "24 types, 288 objects"
     },
     {
       "ontology": "storage-worktree",
@@ -212,13 +212,13 @@
       "ontology": "storage-worktree",
       "operation": "action-create",
       "status": "pass",
-      "detail": "record-hygiene-run -> HygieneRun/conf-storage-worktree-42bbd1f9"
+      "detail": "record-hygiene-run -> HygieneRun/conf-storage-worktree-62d11ba2"
     },
     {
       "ontology": "storage-worktree",
       "operation": "action-modify",
-      "status": "skip",
-      "detail": "ontology defines no modify action"
+      "status": "pass",
+      "detail": "update-folder-disposition: ManagedFolderNode.folderCategory updated; missing target rejected"
     },
     {
       "ontology": "storage-worktree",
@@ -242,7 +242,7 @@
       "ontology": "storage-worktree",
       "operation": "reject-duplicate",
       "status": "pass",
-      "detail": "record-hygiene-run with existing conf-storage-worktree-42bbd1f9: 409 ObjectAlreadyExists"
+      "detail": "record-hygiene-run with existing conf-storage-worktree-62d11ba2: 409 ObjectAlreadyExists"
     },
     {
       "ontology": "storage-worktree",
@@ -254,7 +254,343 @@
       "ontology": "storage-worktree",
       "operation": "subscribe",
       "status": "pass",
-      "detail": "ADDED_OR_UPDATED for conf-storage-worktree-42bbd1f9"
+      "detail": "ADDED_OR_UPDATED for conf-storage-worktree-62d11ba2"
+    },
+    {
+      "ontology": "flow-needs-you",
+      "operation": "list",
+      "status": "pass",
+      "detail": "5 types, 60 objects"
+    },
+    {
+      "ontology": "flow-needs-you",
+      "operation": "pagination",
+      "status": "pass",
+      "detail": "BotQueue: 12 rows in pages of 3; forged token rejected"
+    },
+    {
+      "ontology": "flow-needs-you",
+      "operation": "get",
+      "status": "pass",
+      "detail": "BotQueue/botName:000; missing key rejected"
+    },
+    {
+      "ontology": "flow-needs-you",
+      "operation": "where",
+      "status": "pass",
+      "detail": "BotQueue: 9 clauses (eq, in, startsWith, $or, $not, isNull, $and, gt, lt)"
+    },
+    {
+      "ontology": "flow-needs-you",
+      "operation": "aggregate",
+      "status": "pass",
+      "detail": "BotQueue: count, inProgressCount min/max/sum/avg, groupBy agent"
+    },
+    {
+      "ontology": "flow-needs-you",
+      "operation": "link",
+      "status": "pass",
+      "detail": "BotQueue.items -> 3 PendingDecisionItem; reverse queue; pivotTo"
+    },
+    {
+      "ontology": "flow-needs-you",
+      "operation": "action-create",
+      "status": "pass",
+      "detail": "record-digest-run -> FlowDigestRun/conf-flow-needs-you-f4fd034f"
+    },
+    {
+      "ontology": "flow-needs-you",
+      "operation": "action-modify",
+      "status": "pass",
+      "detail": "apply-24h-timeout: PendingDecisionItem.botName updated; missing target rejected"
+    },
+    {
+      "ontology": "flow-needs-you",
+      "operation": "action-delete",
+      "status": "skip",
+      "detail": "ontology defines no delete action"
+    },
+    {
+      "ontology": "flow-needs-you",
+      "operation": "reject-params",
+      "status": "pass",
+      "detail": "record-digest-run.autoAdvanceEligible (integer) given string"
+    },
+    {
+      "ontology": "flow-needs-you",
+      "operation": "reject-missing-pk",
+      "status": "pass",
+      "detail": "record-digest-run without runId"
+    },
+    {
+      "ontology": "flow-needs-you",
+      "operation": "reject-duplicate",
+      "status": "pass",
+      "detail": "record-digest-run with existing conf-flow-needs-you-f4fd034f: 409 ObjectAlreadyExists"
+    },
+    {
+      "ontology": "flow-needs-you",
+      "operation": "reject-criteria",
+      "status": "skip",
+      "detail": "no submission criteria (ontology or overlay) for the create action"
+    },
+    {
+      "ontology": "flow-needs-you",
+      "operation": "subscribe",
+      "status": "pass",
+      "detail": "ADDED_OR_UPDATED for conf-flow-needs-you-f4fd034f"
+    },
+    {
+      "ontology": "patrol-ontology",
+      "operation": "list",
+      "status": "pass",
+      "detail": "9 types, 108 objects"
+    },
+    {
+      "ontology": "patrol-ontology",
+      "operation": "pagination",
+      "status": "pass",
+      "detail": "AutomationJob: 12 rows in pages of 3; forged token rejected"
+    },
+    {
+      "ontology": "patrol-ontology",
+      "operation": "get",
+      "status": "pass",
+      "detail": "AutomationJob/id:000; missing key rejected"
+    },
+    {
+      "ontology": "patrol-ontology",
+      "operation": "where",
+      "status": "pass",
+      "detail": "AutomationJob: 7 clauses (eq, in, startsWith, $or, $not, isNull, $and)"
+    },
+    {
+      "ontology": "patrol-ontology",
+      "operation": "aggregate",
+      "status": "pass",
+      "detail": "AutomationJob: count, groupBy name"
+    },
+    {
+      "ontology": "patrol-ontology",
+      "operation": "link",
+      "status": "pass",
+      "detail": "AutomationJob.runs -> 3 AutomationRun; reverse job; pivotTo"
+    },
+    {
+      "ontology": "patrol-ontology",
+      "operation": "action-create",
+      "status": "pass",
+      "detail": "detect-stall-incident -> StallIncident/conf-patrol-ontology-2b992d70"
+    },
+    {
+      "ontology": "patrol-ontology",
+      "operation": "action-modify",
+      "status": "pass",
+      "detail": "resolve-stall-incident: StallIncident.snapshotId updated; missing target rejected"
+    },
+    {
+      "ontology": "patrol-ontology",
+      "operation": "action-delete",
+      "status": "skip",
+      "detail": "ontology defines no delete action"
+    },
+    {
+      "ontology": "patrol-ontology",
+      "operation": "reject-params",
+      "status": "pass",
+      "detail": "detect-stall-incident.kind (string) given number"
+    },
+    {
+      "ontology": "patrol-ontology",
+      "operation": "reject-missing-pk",
+      "status": "pass",
+      "detail": "detect-stall-incident without id"
+    },
+    {
+      "ontology": "patrol-ontology",
+      "operation": "reject-duplicate",
+      "status": "pass",
+      "detail": "detect-stall-incident with existing conf-patrol-ontology-2b992d70: 409 ObjectAlreadyExists"
+    },
+    {
+      "ontology": "patrol-ontology",
+      "operation": "reject-criteria",
+      "status": "skip",
+      "detail": "no submission criteria (ontology or overlay) for the create action"
+    },
+    {
+      "ontology": "patrol-ontology",
+      "operation": "subscribe",
+      "status": "pass",
+      "detail": "ADDED_OR_UPDATED for conf-patrol-ontology-2b992d70; update after modify"
+    },
+    {
+      "ontology": "itonami-p0-dapp",
+      "operation": "list",
+      "status": "pass",
+      "detail": "16 types, 192 objects"
+    },
+    {
+      "ontology": "itonami-p0-dapp",
+      "operation": "pagination",
+      "status": "pass",
+      "detail": "CloudItonamiAppTrack: 12 rows in pages of 3; forged token rejected"
+    },
+    {
+      "ontology": "itonami-p0-dapp",
+      "operation": "get",
+      "status": "pass",
+      "detail": "CloudItonamiAppTrack/trackId:000; missing key rejected"
+    },
+    {
+      "ontology": "itonami-p0-dapp",
+      "operation": "where",
+      "status": "pass",
+      "detail": "CloudItonamiAppTrack: 9 clauses (eq, in, startsWith, $or, $not, isNull, $and, gt, lt)"
+    },
+    {
+      "ontology": "itonami-p0-dapp",
+      "operation": "aggregate",
+      "status": "pass",
+      "detail": "CloudItonamiAppTrack: count, osdkAdoptionScore min/max/sum/avg, groupBy appId"
+    },
+    {
+      "ontology": "itonami-p0-dapp",
+      "operation": "link",
+      "status": "pass",
+      "detail": "CloudItonamiAppTrack.maturityAssessments -> 3 OsdkMaturityAssessment; reverse track; pivotTo"
+    },
+    {
+      "ontology": "itonami-p0-dapp",
+      "operation": "action-create",
+      "status": "pass",
+      "detail": "record-osdk-maturity-assessment -> OsdkMaturityAssessment/conf-itonami-p0-dapp-6c441004"
+    },
+    {
+      "ontology": "itonami-p0-dapp",
+      "operation": "action-modify",
+      "status": "skip",
+      "detail": "no create action for CloudItonamiAppTrack"
+    },
+    {
+      "ontology": "itonami-p0-dapp",
+      "operation": "action-delete",
+      "status": "skip",
+      "detail": "ontology defines no delete action"
+    },
+    {
+      "ontology": "itonami-p0-dapp",
+      "operation": "reject-params",
+      "status": "pass",
+      "detail": "record-osdk-maturity-assessment.gaps (string) given number"
+    },
+    {
+      "ontology": "itonami-p0-dapp",
+      "operation": "reject-missing-pk",
+      "status": "pass",
+      "detail": "record-osdk-maturity-assessment without assessmentId"
+    },
+    {
+      "ontology": "itonami-p0-dapp",
+      "operation": "reject-duplicate",
+      "status": "pass",
+      "detail": "record-osdk-maturity-assessment with existing conf-itonami-p0-dapp-6c441004: 409 ObjectAlreadyExists"
+    },
+    {
+      "ontology": "itonami-p0-dapp",
+      "operation": "reject-criteria",
+      "status": "skip",
+      "detail": "no submission criteria (ontology or overlay) for the create action"
+    },
+    {
+      "ontology": "itonami-p0-dapp",
+      "operation": "subscribe",
+      "status": "pass",
+      "detail": "ADDED_OR_UPDATED for conf-itonami-p0-dapp-6c441004"
+    },
+    {
+      "ontology": "itonami-ui",
+      "operation": "list",
+      "status": "pass",
+      "detail": "2 types, 24 objects"
+    },
+    {
+      "ontology": "itonami-ui",
+      "operation": "pagination",
+      "status": "pass",
+      "detail": "ItonamiAppScreen: 12 rows in pages of 3; forged token rejected"
+    },
+    {
+      "ontology": "itonami-ui",
+      "operation": "get",
+      "status": "pass",
+      "detail": "ItonamiAppScreen/screenId:000; missing key rejected"
+    },
+    {
+      "ontology": "itonami-ui",
+      "operation": "where",
+      "status": "pass",
+      "detail": "ItonamiAppScreen: 9 clauses (eq, in, startsWith, $or, $not, isNull, $and, gt, lt)"
+    },
+    {
+      "ontology": "itonami-ui",
+      "operation": "aggregate",
+      "status": "pass",
+      "detail": "ItonamiAppScreen: count, groupBy appId"
+    },
+    {
+      "ontology": "itonami-ui",
+      "operation": "link",
+      "status": "pass",
+      "detail": "ItonamiAppScreen.reviews -> 3 ItonamiReviewItem; reverse screen; pivotTo"
+    },
+    {
+      "ontology": "itonami-ui",
+      "operation": "action-create",
+      "status": "pass",
+      "detail": "create-review-item -> ItonamiReviewItem/conf-itonami-ui-d0770a3e"
+    },
+    {
+      "ontology": "itonami-ui",
+      "operation": "action-modify",
+      "status": "pass",
+      "detail": "modify-review-item: ItonamiReviewItem.screenId updated; missing target rejected"
+    },
+    {
+      "ontology": "itonami-ui",
+      "operation": "action-delete",
+      "status": "skip",
+      "detail": "ontology defines no delete action"
+    },
+    {
+      "ontology": "itonami-ui",
+      "operation": "reject-params",
+      "status": "pass",
+      "detail": "create-review-item.actorKind (string) given number"
+    },
+    {
+      "ontology": "itonami-ui",
+      "operation": "reject-missing-pk",
+      "status": "pass",
+      "detail": "create-review-item without reviewId"
+    },
+    {
+      "ontology": "itonami-ui",
+      "operation": "reject-duplicate",
+      "status": "pass",
+      "detail": "create-review-item with existing conf-itonami-ui-d0770a3e: 409 ObjectAlreadyExists"
+    },
+    {
+      "ontology": "itonami-ui",
+      "operation": "reject-criteria",
+      "status": "skip",
+      "detail": "no submission criteria (ontology or overlay) for the create action"
+    },
+    {
+      "ontology": "itonami-ui",
+      "operation": "subscribe",
+      "status": "pass",
+      "detail": "ADDED_OR_UPDATED for conf-itonami-ui-d0770a3e; update after modify"
     },
     {
       "ontology": "delete-probe",
@@ -296,7 +632,7 @@
       "ontology": "delete-probe",
       "operation": "action-create",
       "status": "pass",
-      "detail": "create-probe-item -> ProbeItem/conf-delete-probe-8cb67d0d"
+      "detail": "create-probe-item -> ProbeItem/conf-delete-probe-4c75f3eb"
     },
     {
       "ontology": "delete-probe",
@@ -308,7 +644,7 @@
       "ontology": "delete-probe",
       "operation": "action-delete",
       "status": "pass",
-      "detail": "delete-probe-item: ProbeItem/conf-delete-probe-8cb67d0d-d deleted"
+      "detail": "delete-probe-item: ProbeItem/conf-delete-probe-4c75f3eb-d deleted"
     },
     {
       "ontology": "delete-probe",
@@ -326,7 +662,7 @@
       "ontology": "delete-probe",
       "operation": "reject-duplicate",
       "status": "pass",
-      "detail": "create-probe-item with existing conf-delete-probe-8cb67d0d: 409 ObjectAlreadyExists"
+      "detail": "create-probe-item with existing conf-delete-probe-4c75f3eb: 409 ObjectAlreadyExists"
     },
     {
       "ontology": "delete-probe",
@@ -338,7 +674,7 @@
       "ontology": "delete-probe",
       "operation": "subscribe",
       "status": "pass",
-      "detail": "ADDED_OR_UPDATED for conf-delete-probe-8cb67d0d; REMOVED after delete"
+      "detail": "ADDED_OR_UPDATED for conf-delete-probe-4c75f3eb; REMOVED after delete"
     }
   ]
 }

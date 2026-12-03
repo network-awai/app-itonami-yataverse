@@ -3,6 +3,12 @@
 // Binds 127.0.0.1 only, checks the Host header (DNS-rebinding guard) and a
 // bearer token on every request and WebSocket upgrade. The token lives in
 // memory only; it is never logged or written.
+//
+// Browser access (React / Tauri WebView UIs built on @osdk/react): only the
+// origins in isAllowedOrigin() (./cors.mts) get CORS headers. A preflight (OPTIONS) is
+// answered without the bearer token, but still behind the Host check. A
+// request or WebSocket upgrade that carries any other Origin is refused, so a
+// token that leaked into a page on another origin cannot be used from it.
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
@@ -13,6 +19,7 @@ import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Ro
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
 import { operations, planEdits, validateAction } from './actions.mts';
 import { syntheticRows } from './seed.mts';
+import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
 
 type Json = Record<string, any>;
@@ -51,6 +58,12 @@ function bearer(request: IncomingMessage): string | undefined {
   const header = request.headers.authorization;
   const match = typeof header === 'string' ? /^Bearer (\S+)$/.exec(header) : null;
   return match?.[1];
+}
+
+function corsHeaders(origin: string | undefined): Record<string, string> {
+  const headers: Record<string, string> = { vary: 'Origin' };
+  if (origin !== undefined && isAllowedOrigin(origin)) headers['access-control-allow-origin'] = origin;
+  return headers;
 }
 
 function hostAllowed(request: IncomingMessage, port: number): boolean {
@@ -355,16 +368,39 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
     const started = Date.now();
     let status = 500;
     let pathname = '';
+    const origin = typeof request.headers.origin === 'string' ? request.headers.origin : undefined;
+    const cors = corsHeaders(origin);
     const send = (code: number, body: Json) => {
       status = code;
       const text = JSON.stringify(body);
-      response.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+      response.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...cors });
       response.end(text);
     };
     try {
       const url = new URL(request.url ?? '/', `http://${LOOPBACK}:${port}`);
       pathname = url.pathname;
       if (!hostAllowed(request, port)) { send(421, { errorCode: 'PERMISSION_DENIED', errorName: 'HostNotAllowed', parameters: {} }); return; }
+      if (origin !== undefined && !isAllowedOrigin(origin)) { send(403, { errorCode: 'PERMISSION_DENIED', errorName: 'OriginNotAllowed', parameters: {} }); return; }
+      if (request.method === 'OPTIONS') {
+        // CORS preflight: no bearer token is sent or required. Only allowed
+        // origins reach this point; without an Origin it is not a preflight.
+        if (origin === undefined) { send(405, { errorCode: 'METHOD_NOT_ALLOWED', errorName: 'MethodNotAllowed', parameters: {} }); return; }
+        status = 204;
+        const headers: Record<string, string> = {
+          ...cors,
+          vary: 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
+          'access-control-allow-methods': CORS_ALLOW_METHODS,
+          'access-control-allow-headers': CORS_ALLOW_HEADERS,
+          'access-control-max-age': '600',
+          'cache-control': 'no-store',
+        };
+        // Chrome Private Network Access: the allowed origins are themselves
+        // local, but answer the opt-in when a WebView asks for it.
+        if (request.headers['access-control-request-private-network'] === 'true') headers['access-control-allow-private-network'] = 'true';
+        response.writeHead(204, headers);
+        response.end();
+        return;
+      }
       if (url.pathname === '/healthz' && request.method === 'GET') {
         send(200, { ok: true, ontologies: [...stores.values()].map((store) => ({ apiName: store.model.apiName, objects: store.count(), version: store.version })) });
         return;
@@ -439,6 +475,10 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
       socket.end(`HTTP/1.1 ${code} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
     };
     if (!hostAllowed(request, port)) return reject(421, 'Misdirected Request');
+    // Browsers send Origin on every WebSocket handshake and CORS does not apply
+    // to it, so the allowlist is enforced here directly.
+    const origin = request.headers.origin;
+    if (origin !== undefined && !isAllowedOrigin(origin)) return reject(403, 'Forbidden');
     if (!tokenMatches(expected, presented)) return reject(401, 'Unauthorized');
     if (!store) return reject(404, 'Not Found');
     wss.handleUpgrade(request, socket, head, (ws) => {
