@@ -1,9 +1,10 @@
 # 7735HS の Android モジュール管理
 
 [ontology.mts](ontology.mts) は型と Action の正本。[catalog.mts](catalog.mts) には
-SystemUI PIN RRO の実機実績、7735HS が採用する SetupWizard と Launcher3QuickStep、
-未採用の Trebuchet を出典付きで記録する。開発時の APK 更新条件と製品の A/B OTA
-条件を各モジュールから照会できる。
+SystemUI PIN RRO の既存 SystemUI ビルドでの実機記録、7735HS が採用する
+SetupWizard と Launcher3QuickStep、未採用の Trebuchet を出典付きで記録する。
+SystemUI PIN RRO の 7735HS 実機検証はこれから行う。開発時の APK 更新条件と
+製品の A/B OTA 条件を各モジュールから照会できる。
 
 `request-module-validation` は既存のモジュールを参照し、対象の
 `validationScope` が `isolated` の場合に検証依頼を記録する。

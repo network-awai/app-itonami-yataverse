@@ -1,10 +1,10 @@
-const awai = 'https://github.com/network-awai/awai-os/blob/e79c8c33ee66b7a65c49ce24e8b0ab0226b';
+const awai = 'https://github.com/network-awai/awai-os/blob/e79c8c33ee66b7a65c49ce24e8b0ee09fab0226b';
 const generic = awai + '/android/desktop/mainline-generic/README.md';
 const ota = 'Include the independently built module in the signed 7735HS A/B OTA and verify on the target.';
 const apk = 'An APK-only test requires a matching package ID, compatible signer and version, and target-system compatibility.';
 const rows = [
   ['systemui-pin-rro', 'SystemUI PIN RRO', 'Resource overlay', 'physical-qualification-observed',
-    'network.awai.systemui.pin', 'Awai PIN background and keypad placement passed reboot and existing-PIN unlock; SystemUI resources only.',
+    'network.awai.systemui.pin', 'Awai PIN background and keypad placement passed reboot and existing-PIN unlock on the previously qualified SystemUI build. 7735HS qualification is pending.',
     'Build and validate the overlay APK against the exact SystemUI resource and overlay policy revision.',
     'System image integration and renewed compatibility checks are required for a different SystemUI build.',
     awai + '/android/systemui-pin/device-qualification-20261117.md',
