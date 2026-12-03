@@ -37,7 +37,8 @@ if mount != Path(f"/sys/class/block/{device}/dev").read_text().strip():
 disk = os.statvfs(workspace)
 stats = [int(value) for value in Path(f"/sys/class/block/{device}/stat").read_text().split()]
 status = dict(line.split("=", 1) for line in subprocess.run(
-    ["systemctl", "show", unit, "-p", "ActiveState,InvocationID,ExecMainStartTimestampMonotonic"],
+    ["systemctl", "show", unit, "-p",
+     "ActiveState,InvocationID,ExecMainStartTimestampMonotonic,Result,ExecMainStatus"],
     capture_output=True, text=True,
 ).stdout.splitlines())
 state = status.get("ActiveState", "")
@@ -67,6 +68,7 @@ failed_jobs = {
     for record in records if "Failed with result" in str(record.get("MESSAGE", ""))
 }
 events = {}
+latest_terminal = None
 for record in sorted(records, key=lambda item: int(item.get("__REALTIME_TIMESTAMP", "0"))):
     message = record.get("MESSAGE")
     job = record.get("UNIT") or record.get("_SYSTEMD_UNIT")
@@ -82,6 +84,8 @@ for record in sorted(records, key=lambda item: int(item.get("__REALTIME_TIMESTAM
             "packaging" if "Packaging target files" in message else "running")
     if kind == "failed" and job not in failed_jobs:
         continue
+    if job == unit and kind in ("failed", "succeeded"):
+        latest_terminal = kind
     key = f"{job}-{kind}"
     # The failing inner step gives the cause. The wrapper and systemd lines repeat it.
     if key not in events:
@@ -134,10 +138,10 @@ if not active_log and invocation:
     ).stdout.splitlines()
 ninja_started, progress, step = build_progress(active_log, bool(invocation and invocation == known_ninja_invocation))
 if state == "inactive":
-    if any("Failed with result" in line for line in journal):
-        state = "failed"
-    elif any(event["state"] == "succeeded" for event in events.values() if event["attempt"] == unit):
+    if os_only and status.get("Result") == "success" and status.get("ExecMainStatus") == "0" and os_verified in runner_log:
         state = "succeeded"
+    elif latest_terminal:
+        state = latest_terminal
 if state != "active" or not step:
     important = ("Build step failed", "Read back six exact product APKs", "Packaging target files",
                  "AOSP output lock",

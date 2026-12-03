@@ -199,10 +199,13 @@ function render({ pulse, reachable, stages, history, unit, host, releaseHistory 
   const measured = pulse.total > 0 && pulse.state === 'active';
   $('progress-text').textContent = measured ? `${format.format(pulse.done * 100 / pulse.total)}%` : (stateLabels[pulse.state] || pulse.state);
   const verified = pulse.state === 'succeeded';
+  const verifiedDetail = unit.startsWith('awai-3064-os-only-')
+    ? '署名前の OS 本体 target-files を生成。ビルド番号と組み込み Store を照合済み。'
+    : '標準アプリ6本と特権インストーラーを target-files から確認。';
   $('ninja').hidden = !measured && !verified;
   $('progress-detail').textContent = measured
     ? `Ninja タスク ${pulse.done.toLocaleString()} / ${pulse.total.toLocaleString()} · 現在のビルド工程`
-    : verified ? '標準アプリ6本と特権インストーラーを target-files から確認。'
+    : verified ? verifiedDetail
       : 'Ninja の総タスク数を取得できると、現在の工程の進行率を表示します。';
   if (measured || verified) bar('ninja', verified ? 100 : pulse.done * 100 / pulse.total);
   $('cpu').textContent = pulse.cpuBasisPoints >= 0 ? `${format.format(pulse.cpuBasisPoints / 100)}%` : '—';
