@@ -25,9 +25,20 @@ test('Android module policy admits only its isolated validation actions', async 
     'systemui-pin-rro': 'physical-qualification-observed', trebuchet: 'not-selected-7735hs',
   });
   const launcher = await (await get('/objects/AndroidModulePolicy/launcher3-quickstep')).json();
-  assert.equal(launcher.name, 'Itonami Launcher');
+  assert.equal(launcher.name, 'Awai Launcher');
   assert.equal(launcher.moduleTarget, 'Launcher3QuickStep');
   assert.equal(launcher.validationScope, 'isolated');
+  const { data: products } = await (await get('/objects/AwaiProduct')).json();
+  assert.deepEqual(Object.fromEntries(products.map((row: any) => [row.productId, row.autonomy])), {
+    'awai-os': 'non-autonomous', 'awai-launcher': 'non-autonomous', 'awai-store': 'non-autonomous',
+    itonami: 'autonomous-bots', 'itonami-store': 'unspecified',
+  });
+  assert.equal(products.find((row: any) => row.productId === 'awai-store').androidIdentity, 'network.awai.store');
+  assert.equal(products.find((row: any) => row.productId === 'itonami-store').identityStatus, 'not-established');
+  const relations = await (await get('/objects/AwaiProductRelationship')).json();
+  assert.equal(relations.data.length, 5);
+  assert.ok(relations.data.every((row: any) => products.some((product: any) => product.productId === row.subjectId)
+    && products.some((product: any) => product.productId === row.objectId)));
   for (const [module, id] of [['trebuchet', 'unsupported'], ['unknown', 'missing'], ['setupwizard', '../bad-id']]) {
     const rejected = await (await apply(module, id)).json();
     assert.equal(rejected.validation.result, 'INVALID', JSON.stringify(rejected));
@@ -50,8 +61,11 @@ test('Java client reads module policy and applies the same Action', { skip: !cla
   const java = (...args: string[]) => run('java', ['-cp', classpath!, 'network.awai.osdk.AndroidModuleControl', server.url, ...args],
     { env: { ...process.env, ANDROID_MODULE_TOKEN: token }, timeout: 20000 });
   const launcher = await java('inspect', 'launcher3-quickstep');
-  assert.match(launcher.stdout, /Itonami Launcher/);
+  assert.match(launcher.stdout, /Awai Launcher/);
   assert.match(launcher.stdout, /target=Launcher3QuickStep/);
+  assert.match((await java('product', 'awai-launcher')).stdout, /autonomy=non-autonomous/);
+  assert.match((await java('product', 'itonami')).stdout, /autonomy=autonomous-bots/);
+  assert.match((await java('product', 'itonami-store')).stdout, /identityStatus=not-established/);
   assert.match((await java('inspect', 'setupwizard')).stdout, /target=LineageSetupWizard/);
   assert.match((await java('request', 'setupwizard', 'java-ok')).stdout, /valid=true/);
   assert.match((await java('request', 'trebuchet', 'java-rejected')).stdout, /valid=false/);

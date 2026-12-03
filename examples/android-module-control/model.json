@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-module-control",
     "path": "examples/android-module-control/ontology.mts",
-    "sha256": "e45bedb347f1a45c8ade95aed3c0432646ccd5b9c5ab48bf8c5867212bc141ab",
+    "sha256": "c9f38456477d39ccb60e1e55c62a15a783b7f8e3eba05b0a6df0089a528f115a",
     "makerVersion": "0.94.0",
-    "irSha256": "03288e684d790d21548a2f7b2e65f519c43573508143670ad24af15e04c39af7",
+    "irSha256": "1e9b18a17cf2116f575f0388ed559041c356b96162d648d58e629a8227496ade",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -118,6 +118,100 @@
           "displayName": "ModuleId"
         }
       }
+    },
+    "AwaiProduct": {
+      "apiName": "AwaiProduct",
+      "displayName": "Awai product",
+      "pluralDisplayName": "Awai products",
+      "primaryKey": "productId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "androidIdentity": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "autonomy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "decisionUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "identityStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "productId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "responsibility": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "role": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        }
+      }
+    },
+    "AwaiProductRelationship": {
+      "apiName": "AwaiProductRelationship",
+      "displayName": "Awai product relationship",
+      "pluralDisplayName": "Awai product relationships",
+      "primaryKey": "relationshipId",
+      "titleProperty": "relationship",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "objectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "relationship": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "relationshipId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "subjectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        }
+      }
     }
   },
   "links": [
@@ -142,6 +236,50 @@
       "sourceKey": "moduleId",
       "targetKey": "moduleId",
       "foreignKeyProperty": "moduleId"
+    },
+    {
+      "apiName": "incomingRelationships",
+      "displayName": "IncomingRelationships",
+      "linkTypeId": "product-incoming-relationships",
+      "sourceType": "AwaiProduct",
+      "targetType": "AwaiProductRelationship",
+      "cardinality": "MANY",
+      "sourceKey": "productId",
+      "targetKey": "objectId",
+      "foreignKeyProperty": "objectId"
+    },
+    {
+      "apiName": "outgoingRelationships",
+      "displayName": "OutgoingRelationships",
+      "linkTypeId": "product-outgoing-relationships",
+      "sourceType": "AwaiProduct",
+      "targetType": "AwaiProductRelationship",
+      "cardinality": "MANY",
+      "sourceKey": "productId",
+      "targetKey": "subjectId",
+      "foreignKeyProperty": "subjectId"
+    },
+    {
+      "apiName": "destination",
+      "displayName": "Destination",
+      "linkTypeId": "product-incoming-relationships",
+      "sourceType": "AwaiProductRelationship",
+      "targetType": "AwaiProduct",
+      "cardinality": "ONE",
+      "sourceKey": "objectId",
+      "targetKey": "productId",
+      "foreignKeyProperty": "objectId"
+    },
+    {
+      "apiName": "subject",
+      "displayName": "Subject",
+      "linkTypeId": "product-outgoing-relationships",
+      "sourceType": "AwaiProductRelationship",
+      "targetType": "AwaiProduct",
+      "cardinality": "ONE",
+      "sourceKey": "subjectId",
+      "targetKey": "productId",
+      "foreignKeyProperty": "subjectId"
     }
   ],
   "actionTypes": {
