@@ -123,6 +123,66 @@ defineLink({
   manyForeignKeyProperty: 'capabilityId',
 });
 
+export const androidApp = defineObject({
+  apiName: 'AwaiAndroidApp', displayName: 'Awai Android app', pluralDisplayName: 'Awai Android apps',
+  primaryKeyPropertyApiName: 'appId', titlePropertyApiName: 'name',
+  properties: { appId: text, productId: text, name: text, packageName: text, status: text, definition: text, sourceUrl: text },
+});
+
+export const term = defineObject({
+  apiName: 'AwaiTerm', displayName: 'Awai term', pluralDisplayName: 'Awai terms',
+  primaryKeyPropertyApiName: 'termId', titlePropertyApiName: 'name',
+  properties: { termId: text, name: text, definition: text, sourceUrl: text },
+});
+
+export const qaItem = defineObject({
+  apiName: 'AndroidIntegrationQaItem', displayName: 'Android integration QA item',
+  pluralDisplayName: 'Android integration QA items',
+  primaryKeyPropertyApiName: 'qaId', titlePropertyApiName: 'name',
+  properties: {
+    qaId: text, appId: text, termId: text, name: text, target: text, status: text,
+    unverified: text, acceptance: text, trackingUrl: text,
+  },
+});
+
+export const qaEvidence = defineObject({
+  apiName: 'AndroidIntegrationQaEvidence', displayName: 'Android integration QA evidence',
+  pluralDisplayName: 'Android integration QA evidence records',
+  primaryKeyPropertyApiName: 'evidenceId', titlePropertyApiName: 'evidenceId',
+  properties: {
+    evidenceId: text, qaId: text, scope: text, reference: text, finding: text,
+    limitation: text, sourceUrl: text, artifactSha256: text, recordedOn: text,
+  },
+});
+
+defineLink({
+  apiName: 'product-android-apps',
+  one: { object: product, metadata: { apiName: 'androidApps' } },
+  toMany: { object: androidApp, metadata: { apiName: 'product' } },
+  manyForeignKeyProperty: 'productId',
+});
+
+defineLink({
+  apiName: 'android-app-qa-items',
+  one: { object: androidApp, metadata: { apiName: 'integrationQaItems' } },
+  toMany: { object: qaItem, metadata: { apiName: 'app' } },
+  manyForeignKeyProperty: 'appId',
+});
+
+defineLink({
+  apiName: 'term-android-qa-items',
+  one: { object: term, metadata: { apiName: 'integrationQaItems' } },
+  toMany: { object: qaItem, metadata: { apiName: 'term' } },
+  manyForeignKeyProperty: 'termId',
+});
+
+defineLink({
+  apiName: 'android-qa-item-evidence',
+  one: { object: qaItem, metadata: { apiName: 'evidence' } },
+  toMany: { object: qaEvidence, metadata: { apiName: 'qaItem' } },
+  manyForeignKeyProperty: 'qaId',
+});
+
 const parameter = (parameterId: string) => ({ type: 'parameterId', parameterId }) as const;
 const isolated = { type: 'staticValue', staticValue: { type: 'string', string: { string: 'isolated' } } } as const;
 const scope = {

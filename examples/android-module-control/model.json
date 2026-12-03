@@ -7,12 +7,142 @@
   "source": {
     "label": "examples/android-module-control",
     "path": "examples/android-module-control/ontology.mts",
-    "sha256": "b3220b5b358b90020a8c5a897d32d655d3b56efddb122bdbf8b0d44b7b44b9b5",
+    "sha256": "7f17eacc09afb8150aa2a19d89d1fdcd2ee843ee7f10d977a36a2eeae9125f2f",
     "makerVersion": "0.94.0",
-    "irSha256": "59b4084be9fe10e538579a21aaafa08812106b8a8fba6c788ef1e6ed2f9fc28e",
+    "irSha256": "bc9a7eb5a263943734511eb3c34206052092060e99a8be30f5692244d3f156e9",
     "matchesFolderIr": null
   },
   "objectTypes": {
+    "AndroidIntegrationQaEvidence": {
+      "apiName": "AndroidIntegrationQaEvidence",
+      "displayName": "Android integration QA evidence",
+      "pluralDisplayName": "Android integration QA evidence records",
+      "primaryKey": "evidenceId",
+      "titleProperty": "evidenceId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "artifactSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "evidenceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "finding": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "limitation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "qaId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "recordedOn": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "reference": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "sourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        }
+      }
+    },
+    "AndroidIntegrationQaItem": {
+      "apiName": "AndroidIntegrationQaItem",
+      "displayName": "Android integration QA item",
+      "pluralDisplayName": "Android integration QA items",
+      "primaryKey": "qaId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "acceptance": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "qaId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "target": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "termId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "trackingUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "unverified": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        }
+      }
+    },
     "AndroidModulePolicy": {
       "apiName": "AndroidModulePolicy",
       "displayName": "Android module policy",
@@ -297,6 +427,59 @@
         }
       }
     },
+    "AwaiAndroidApp": {
+      "apiName": "AwaiAndroidApp",
+      "displayName": "Awai Android app",
+      "pluralDisplayName": "Awai Android apps",
+      "primaryKey": "appId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "definition": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "packageName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "productId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "sourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        }
+      }
+    },
     "AwaiDesignReference": {
       "apiName": "AwaiDesignReference",
       "displayName": "Awai design reference",
@@ -508,9 +691,88 @@
           "displayName": "ModuleId"
         }
       }
+    },
+    "AwaiTerm": {
+      "apiName": "AwaiTerm",
+      "displayName": "Awai term",
+      "pluralDisplayName": "Awai terms",
+      "primaryKey": "termId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "definition": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "sourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "termId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        }
+      }
     }
   },
   "links": [
+    {
+      "apiName": "qaItem",
+      "displayName": "QaItem",
+      "linkTypeId": "android-qa-item-evidence",
+      "sourceType": "AndroidIntegrationQaEvidence",
+      "targetType": "AndroidIntegrationQaItem",
+      "cardinality": "ONE",
+      "sourceKey": "qaId",
+      "targetKey": "qaId",
+      "foreignKeyProperty": "qaId"
+    },
+    {
+      "apiName": "app",
+      "displayName": "App",
+      "linkTypeId": "android-app-qa-items",
+      "sourceType": "AndroidIntegrationQaItem",
+      "targetType": "AwaiAndroidApp",
+      "cardinality": "ONE",
+      "sourceKey": "appId",
+      "targetKey": "appId",
+      "foreignKeyProperty": "appId"
+    },
+    {
+      "apiName": "evidence",
+      "displayName": "Evidence",
+      "linkTypeId": "android-qa-item-evidence",
+      "sourceType": "AndroidIntegrationQaItem",
+      "targetType": "AndroidIntegrationQaEvidence",
+      "cardinality": "MANY",
+      "sourceKey": "qaId",
+      "targetKey": "qaId",
+      "foreignKeyProperty": "qaId"
+    },
+    {
+      "apiName": "term",
+      "displayName": "Term",
+      "linkTypeId": "term-android-qa-items",
+      "sourceType": "AndroidIntegrationQaItem",
+      "targetType": "AwaiTerm",
+      "cardinality": "ONE",
+      "sourceKey": "termId",
+      "targetKey": "termId",
+      "foreignKeyProperty": "termId"
+    },
     {
       "apiName": "validationRequests",
       "displayName": "ValidationRequests",
@@ -567,6 +829,28 @@
       "foreignKeyProperty": "productId"
     },
     {
+      "apiName": "integrationQaItems",
+      "displayName": "IntegrationQaItems",
+      "linkTypeId": "android-app-qa-items",
+      "sourceType": "AwaiAndroidApp",
+      "targetType": "AndroidIntegrationQaItem",
+      "cardinality": "MANY",
+      "sourceKey": "appId",
+      "targetKey": "appId",
+      "foreignKeyProperty": "appId"
+    },
+    {
+      "apiName": "product",
+      "displayName": "Product",
+      "linkTypeId": "product-android-apps",
+      "sourceType": "AwaiAndroidApp",
+      "targetType": "AwaiProduct",
+      "cardinality": "ONE",
+      "sourceKey": "productId",
+      "targetKey": "productId",
+      "foreignKeyProperty": "productId"
+    },
+    {
       "apiName": "productComparisons",
       "displayName": "ProductComparisons",
       "linkTypeId": "design-reference-comparisons",
@@ -576,6 +860,17 @@
       "sourceKey": "referenceId",
       "targetKey": "referenceId",
       "foreignKeyProperty": "referenceId"
+    },
+    {
+      "apiName": "androidApps",
+      "displayName": "AndroidApps",
+      "linkTypeId": "product-android-apps",
+      "sourceType": "AwaiProduct",
+      "targetType": "AwaiAndroidApp",
+      "cardinality": "MANY",
+      "sourceKey": "productId",
+      "targetKey": "productId",
+      "foreignKeyProperty": "productId"
     },
     {
       "apiName": "designComparisons",
@@ -664,6 +959,17 @@
       "sourceKey": "subjectId",
       "targetKey": "productId",
       "foreignKeyProperty": "subjectId"
+    },
+    {
+      "apiName": "integrationQaItems",
+      "displayName": "IntegrationQaItems",
+      "linkTypeId": "term-android-qa-items",
+      "sourceType": "AwaiTerm",
+      "targetType": "AndroidIntegrationQaItem",
+      "cardinality": "MANY",
+      "sourceKey": "termId",
+      "targetKey": "termId",
+      "foreignKeyProperty": "termId"
     }
   ],
   "actionTypes": {

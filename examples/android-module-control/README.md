@@ -79,3 +79,18 @@ Itonami は許可された依頼の仲介と監査、Awai OS は権限・対象�
 単発添付、履歴、一般 UI 操作の 7735HS 受け入れは未実施。このローカル API は
 設計レコードを読み出し、画面取得データや操作要求を扱わない。
 [設計の追跡 — AWAI-4250](https://linear.app/kotobalabs/issue/AWAI-4250)
+
+## 7735HS の Android 統合デバッグ・QA
+
+`AwaiProduct` の正式製品名と、`AwaiAndroidApp` の Android パッケージ・実装状態を
+型付きで結ぶ。Itonami の正式表記は **Itonami**、Android アプリの package は
+`network.itonami.app`。独立 Manimani の package は未決定。`AwaiTerm` は
+App、Itonami、ビルド収録、遅延ロード、Android IPC の同一署名、
+独立 Android APK の用語を定義する。
+
+`AndroidIntegrationQaItem` の `unverified` と `acceptance` は未検証項目と受入条件。
+既存記録はリンク `evidence` から `AndroidIntegrationQaEvidence` を照会し、
+出典、対象リビジョンや成果物、確認範囲、その限界を読み出す。
+デバッグ・QA の対象は #623 の収録、Itonami 会話の遅延ロード、
+Murakumo IPC の署名、Manimani 別 APK の4件。旧開発機の試験は
+署名済み製品版の実機受入に加えない。

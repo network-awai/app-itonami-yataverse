@@ -14,7 +14,7 @@ export const products = [
   },
   {
     productId: 'itonami', name: 'Itonami', role: 'bot-economy-runtime', autonomy: 'autonomous-bots',
-    responsibility: 'Manimani を含む Bots の実行と自律経済の基盤。Bot の profile、wallet、DID と個別の権限を扱う。',
+    responsibility: 'Itonami はエージェントハーネスと Bot の自律経済を提供する製品。Android アプリは network.itonami.app。Bot の profile、wallet、DID と個別の権限を扱う。',
     androidIdentity: 'network.itonami.app', identityStatus: 'observed-package',
   },
   {
@@ -25,7 +25,7 @@ export const products = [
   {
     productId: 'murakumo-net', name: 'Murakumo Net', role: 'model-distribution-service', autonomy: 'unspecified',
     responsibility: '明示的な取得操作に対してモデル成果物を配布する。端末内推論へのプロンプトは配布経路に含めない。',
-    androidIdentity: 'not-applicable', identityStatus: 'service',
+    androidIdentity: 'network.awai.murakumo.net', identityStatus: 'source-defined-companion-package',
   },
   {
     productId: 'manimani', name: 'Manimani', role: 'resident-agent', autonomy: 'user-authorized-resident-agent',
