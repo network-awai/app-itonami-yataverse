@@ -14,6 +14,23 @@ const androidTarget = defineObject({
   properties: { targetId: string, label: string, environment: string, architecture: string },
 });
 
+const factoryInstallPolicy = defineObject({
+  apiName: 'AndroidFactoryInstallPolicy', displayName: 'Android factory install policy',
+  pluralDisplayName: 'Android factory install policies',
+  primaryKeyPropertyApiName: 'policyId', titlePropertyApiName: 'label',
+  properties: {
+    policyId: string, label: string, sourceId: string, approvedOn: { type: 'date' },
+    status: string, operation: string, devicePurpose: string, diskScope: string, imageChannel: string,
+  },
+});
+
+defineLink({
+  apiName: 'source-factory-install-policies',
+  one: { object: androidSource, metadata: { apiName: 'factoryInstallPolicies' } },
+  toMany: { object: factoryInstallPolicy, metadata: { apiName: 'decisionSource' } },
+  manyForeignKeyProperty: 'sourceId',
+});
+
 export const androidShipmentCheckpoint = defineObject({
   apiName: 'AndroidShipmentCheckpoint', displayName: 'Android shipment checkpoint',
   pluralDisplayName: 'Android shipment checkpoints',
