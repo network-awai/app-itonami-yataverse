@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 11);
+      assert.equal(data.length, 12);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -68,10 +68,15 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(ota.device, /未確認/);
       const productRoute = await read('objects/AndroidShipmentCheckpoint/ota-product-route');
       assert.match(productRoute.artifact, /署名前.*Generic_x86_64.*本番署名は未確認/);
-      assert.match(productRoute.publication, /HTTP 200 と空配列.*1796290298 → 1796300684 → 1796301725.*未公開/);
+      assert.match(productRoute.publication, /HTTP 200 と空配列.*旧候補 1796290298、1796300684、1796301725.*未公開/);
       assert.match(productRoute.device, /UpdateEngine.*未確認/);
       const productRouteEvidence = await read('objects/AndroidSource/' + productRoute.sourceId);
       assert.match(productRouteEvidence.url, /AWAI-3064#comment-66bab0a3-313f-4010-b590-c002de156ce6$/);
+      const signingInputs = await read('objects/AndroidShipmentCheckpoint/ota-signing-inputs');
+      assert.match(signingInputs.artifact, /1796290298、1796300684、1796301725.*1Password 認証前.*拒否/);
+      assert.match(signingInputs.publication, /旧候補.*対象から除外.*後継版の署名と公開は未確認/);
+      const signingInputSource = await read('objects/AndroidSource/' + signingInputs.sourceId);
+      assert.match(signingInputSource.url, /AWAI-3064#comment-75e4f0e3-9e72-4b7a-b78f-3faf28e653ec$/);
       const nvmeBoot = await read('objects/AndroidShipmentCheckpoint/nvme-boot');
       assert.match(nvmeBoot.artifact, /隔離 VM.*1796290298.*AVB locked green.*Missing vbmeta partitions.*avb=vbmeta/);
       assert.match(nvmeBoot.device, /7735HS 実機の冷間起動.*未確認/);
