@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "560556d44d043cd698e68d1a2c99d164f05687589750f07bacb281278f7de2e8",
+    "sha256": "af282bc3c68143d160d72bf419b450f400f62c278c44351b4b0c5d95857e21ee",
     "makerVersion": "0.94.0",
-    "irSha256": "9d0a195198c534997195035ac9b24382a80c74fc3ece757808a62d76b66439ee",
+    "irSha256": "0aa7facd21f1cf961c0595ff2c3198d2fbf5aec9e9a7e303bc6be3446e336292",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -896,6 +896,12 @@
           "displayName": "AuthenticationObservedAt"
         },
         "baselineId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "credentialAuthorizationId": {
           "dataType": {
             "type": "string"
           },

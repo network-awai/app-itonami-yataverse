@@ -29,7 +29,14 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
     await assert.rejects(async () =>
       startShipmentCatalog(join(directory, 'invalid-store'), [], [{ ...session, baselineId: 'no-baseline' }]),
     /Invalid signing-session observation/);
-    const server = await startShipmentCatalog(join(directory, 'store'), [capture], [session]);
+    const successor = {
+      ...session, sessionId: 'test-signing-successor', inputSha256: '3'.repeat(64),
+      credentialAuthorizationId: session.sessionId, scope: 'os-target-files-and-incremental-ota',
+    } as const;
+    await assert.rejects(async () =>
+      startShipmentCatalog(join(directory, 'invalid-authorization'), [], [successor]),
+    /Invalid signing-session observation/);
+    const server = await startShipmentCatalog(join(directory, 'store'), [capture], [session, successor]);
     try {
       const api = new URL(`/api/v2/ontologies/${shipmentModel.rid}/`, server.url);
       const headers = { authorization: `Bearer ${server.token}` };
@@ -80,7 +87,10 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(baseline.avbSigning, /専用の製品 AVB 鍵/);
       assert.equal((await baseline.$link.buildTarget.fetchOne()).buildTargetId, otaCandidate.buildTargetId);
       const sessions = await baseline.$link.signingSessions.fetchPage();
-      assert.deepEqual(sessions.data.map(row => row.sessionId), [session.sessionId]);
+      assert.deepEqual(sessions.data.map(row => row.sessionId).sort(), [session.sessionId, successor.sessionId]);
+      const reused = await client(AndroidSigningSession).fetchOne(successor.sessionId);
+      assert.equal(reused.credentialAuthorizationId, session.sessionId);
+      assert.equal(reused.scope, 'os-target-files-and-incremental-ota');
       const observedSession = await client(AndroidSigningSession).fetchOne(session.sessionId);
       assert.equal(observedSession.state, 'signing');
       assert.equal(observedSession.maximumRuntimeSeconds, 6900);

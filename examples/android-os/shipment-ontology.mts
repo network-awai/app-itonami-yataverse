@@ -134,6 +134,7 @@ const signingSession = defineObject({
   primaryKeyPropertyApiName: 'sessionId', titlePropertyApiName: 'sessionId',
   properties: {
     sessionId: string, baselineId: string, inputSha256: string, scope: string, state: string,
+    credentialAuthorizationId: string,
     authenticationObservedAt: { type: 'timestamp' }, observedAt: { type: 'timestamp' },
     maximumRuntimeSeconds: { type: 'integer' },
   },
