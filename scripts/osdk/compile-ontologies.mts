@@ -90,6 +90,14 @@ const LOCAL_SOURCES = [
     out: path.join(root, 'examples/android-os/shipment.model.json'),
   },
   {
+    id: 'source-android-ja',
+    label: 'examples/source-android-ja',
+    path: path.join(root, 'examples/source-android-ja/ontology.mts'),
+    displayName: 'source.android.com (?hl=ja) redistributable pack',
+    description: 'Compliant redistributable AOSP ontology/search pack pointers, licenses, and re-crawl guardrails',
+    out: path.join(root, 'examples/source-android-ja/source-android-ja.model.json'),
+  },
+  {
     id: 'delete-probe',
     label: 'test/osdk/fixtures/delete-probe',
     path: path.join(root, 'test/osdk/fixtures/delete-probe/ontology.mts'),
