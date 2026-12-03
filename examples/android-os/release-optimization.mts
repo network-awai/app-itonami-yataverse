@@ -1,6 +1,7 @@
 // Candidate plans and observations are published independently of release acceptance.
 const planSource = 'awai-release-optimization-plan';
 const phaseSource = 'awai-release-signing-phase-observation';
+const compressionReuseSource = 'awai-release-verified-compression-reuse';
 const compressionFollowupSource = 'awai-release-native-compression-roundtrip';
 const compressionSource = 'awai-release-native-x86-compression';
 const storageSource = 'awai-release-storage-incident';
@@ -8,6 +9,7 @@ const storageSource = 'awai-release-storage-incident';
 export const releaseOptimizationSources = [
   { sourceId: planSource, label: '出荷高速化の実験・採用計画', url: 'https://linear.app/kotobalabs/issue/AWAI-4260' },
   { sourceId: phaseSource, label: '正式署名の工程別観測', url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-8c66fac3-ee1e-40c6-8f5a-2a4baf77b16a' },
+  { sourceId: compressionReuseSource, label: '圧縮済み ramdisk の検証付き再利用', url: 'https://github.com/network-awai/awai-os/pull/641' },
   { sourceId: compressionFollowupSource, label: '圧縮の往復と ARM ネイティブの実測', url: 'https://linear.app/kotobalabs/issue/AWAI-4260#comment-cd91b831-78e1-4979-b21c-343d3a1f95f6' },
   { sourceId: compressionSource, label: '同一 vendor_boot 圧縮のホスト実測', url: 'https://linear.app/kotobalabs/issue/AWAI-4260#comment-e34a1e86-9af1-4ae4-b906-aa585df20fb8' },
   { sourceId: storageSource, label: 'gad 外付け NBD の読み取り障害', url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-3dd32dc7-e11c-4658-96c0-e883666eb605' },
@@ -35,6 +37,9 @@ const roundtripMetrics = [
   'run-duration', 'prepare-input-duration', 'upload-duration', 'verify-input-duration',
   'remote-compress-duration', 'download-duration', 'verify-output-duration',
 ];
+const compressionReuseRuns = [520, 320, 350].map((durationMs, index) => ({
+  attemptId: `vendor-boot-lz4-reuse-${index + 1}`, durationMs,
+}));
 const armCompressionId = 'vendor-boot-lz4-21mbp-arm';
 const translatedCompressionId = 'vendor-boot-lz4-lima-product-window';
 const vendorRamdiskInput = 'sha256:3cc5d9665cda7bd332a45c1bf4352de56b7949b0f6ecb1f1e9a76716b1d529a7';
@@ -104,7 +109,8 @@ const proposals: Proposal[] = [
     releaseGate: signedIdentity + ' 圧縮工程にも製品鍵を渡さず、署名・AVB は既存の鍵管理境界内で行う。',
     fallback: '転送込みで改善しない場合、出力差が出る場合、または鍵管理境界を変更する必要がある場合は、既存の製品署名経路を維持。',
     prerequisites: ['signing-baseline'], observations: [translatedCompressionId, ...nativeCompressionRuns.map(run => run.attemptId),
-      ...compressionRoundtrips.map(run => run.attemptId), armCompressionId],
+      ...compressionRoundtrips.map(run => run.attemptId), armCompressionId,
+      ...compressionReuseRuns.map(run => run.attemptId)],
   },
   {
     planId: 'incremental-next-build', label: '次版の増分ビルドと再利用を検証', stageId: 'build', wave: 2,
@@ -159,6 +165,12 @@ const compressionFollowup = {
 };
 
 export const releaseOptimizationAttempts = [
+  ...compressionReuseRuns.map(({ attemptId }) => ({
+    ...vendorCompressionAttempt, attemptId, workload: 'vendor-boot-lz4-verified-reuse',
+    configurationId: 'host-verified-vendor-boot-reuse', sourceId: compressionReuseSource,
+    scope: 'fixture', status: 'succeeded', recordedAt: '2026-12-03T09:38:00Z',
+    outcome: `現在の入力 CPIO と保存済みの圧縮バイトをそれぞれ SHA-256 で照合し、再利用。出力 ${vendorRamdiskOutput}。事前準備・製品署名は計測外。`,
+  })),
   ...compressionRoundtrips.map(({ attemptId }) => ({
     ...compressionFollowup, attemptId, workload: 'vendor-boot-lz4-roundtrip',
     configurationId: 'gad-native-vendor-boot-relay',
@@ -197,6 +209,9 @@ export const releaseOptimizationMeasurements = [
     metrics.map(([metric, value, unit]) => ({ measurementId: `${attemptId}-${metric}`, attemptId, metric, value, unit }))),
   { measurementId: `${translatedCompressionId}-logged-window-duration`, attemptId: translatedCompressionId,
     metric: 'logged-window-duration', value: 719000, unit: 'ms' },
+  ...compressionReuseRuns.map(({ attemptId, durationMs }) => ({
+    measurementId: `${attemptId}-run-duration`, attemptId, metric: 'run-duration', value: durationMs, unit: 'ms',
+  })),
   ...compressionRoundtrips.flatMap(({ attemptId, durationsMs }) =>
     durationsMs.map((value, index) => ({
       measurementId: `${attemptId}-${roundtripMetrics[index]}`, attemptId,
