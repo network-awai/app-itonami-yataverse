@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-module-control",
     "path": "examples/android-module-control/ontology.mts",
-    "sha256": "c9f38456477d39ccb60e1e55c62a15a783b7f8e3eba05b0a6df0089a528f115a",
+    "sha256": "f7cf62c7e766186c84942bf3fa96fe9ac9927ba29d67e5d0321085298d35e0e8",
     "makerVersion": "0.94.0",
-    "irSha256": "1e9b18a17cf2116f575f0388ed559041c356b96162d648d58e629a8227496ade",
+    "irSha256": "fa48a47b3d79a8818c0fb3e80f5e267ed6f457c8a154597ef7b29067a14d54e0",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -119,6 +119,59 @@
         }
       }
     },
+    "AwaiDesignReference": {
+      "apiName": "AwaiDesignReference",
+      "displayName": "Awai design reference",
+      "pluralDisplayName": "Awai design references",
+      "primaryKey": "referenceId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "publisher": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "referenceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "reviewedOn": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "sourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "supplementalUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        }
+      }
+    },
     "AwaiProduct": {
       "apiName": "AwaiProduct",
       "displayName": "Awai product",
@@ -171,6 +224,71 @@
           "displayName": "ModuleId"
         },
         "role": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        }
+      }
+    },
+    "AwaiProductReference": {
+      "apiName": "AwaiProductReference",
+      "displayName": "Awai product reference",
+      "pluralDisplayName": "Awai product references",
+      "primaryKey": "mappingId",
+      "titleProperty": "scope",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "boundary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "decisionUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "mappingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "productId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "referenceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "relationship": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "trackingUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "verificationPending": {
           "dataType": {
             "type": "string"
           },
@@ -238,6 +356,28 @@
       "foreignKeyProperty": "moduleId"
     },
     {
+      "apiName": "productComparisons",
+      "displayName": "ProductComparisons",
+      "linkTypeId": "design-reference-comparisons",
+      "sourceType": "AwaiDesignReference",
+      "targetType": "AwaiProductReference",
+      "cardinality": "MANY",
+      "sourceKey": "referenceId",
+      "targetKey": "referenceId",
+      "foreignKeyProperty": "referenceId"
+    },
+    {
+      "apiName": "designComparisons",
+      "displayName": "DesignComparisons",
+      "linkTypeId": "product-design-comparisons",
+      "sourceType": "AwaiProduct",
+      "targetType": "AwaiProductReference",
+      "cardinality": "MANY",
+      "sourceKey": "productId",
+      "targetKey": "productId",
+      "foreignKeyProperty": "productId"
+    },
+    {
       "apiName": "incomingRelationships",
       "displayName": "IncomingRelationships",
       "linkTypeId": "product-incoming-relationships",
@@ -258,6 +398,28 @@
       "sourceKey": "productId",
       "targetKey": "subjectId",
       "foreignKeyProperty": "subjectId"
+    },
+    {
+      "apiName": "product",
+      "displayName": "Product",
+      "linkTypeId": "product-design-comparisons",
+      "sourceType": "AwaiProductReference",
+      "targetType": "AwaiProduct",
+      "cardinality": "ONE",
+      "sourceKey": "productId",
+      "targetKey": "productId",
+      "foreignKeyProperty": "productId"
+    },
+    {
+      "apiName": "reference",
+      "displayName": "Reference",
+      "linkTypeId": "design-reference-comparisons",
+      "sourceType": "AwaiProductReference",
+      "targetType": "AwaiDesignReference",
+      "cardinality": "ONE",
+      "sourceKey": "referenceId",
+      "targetKey": "referenceId",
+      "foreignKeyProperty": "referenceId"
     },
     {
       "apiName": "destination",

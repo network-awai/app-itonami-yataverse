@@ -55,6 +55,38 @@ defineLink({
   manyForeignKeyProperty: 'objectId',
 });
 
+export const designReference = defineObject({
+  apiName: 'AwaiDesignReference', displayName: 'Awai design reference', pluralDisplayName: 'Awai design references',
+  primaryKeyPropertyApiName: 'referenceId', titlePropertyApiName: 'name',
+  properties: {
+    referenceId: text, name: text, publisher: text, sourceUrl: text, supplementalUrl: text,
+    evidence: text, reviewedOn: text,
+  },
+});
+
+export const productReference = defineObject({
+  apiName: 'AwaiProductReference', displayName: 'Awai product reference', pluralDisplayName: 'Awai product references',
+  primaryKeyPropertyApiName: 'mappingId', titlePropertyApiName: 'scope',
+  properties: {
+    mappingId: text, productId: text, referenceId: text, relationship: text, scope: text,
+    boundary: text, verificationPending: text, decisionUrl: text, trackingUrl: text,
+  },
+});
+
+defineLink({
+  apiName: 'product-design-comparisons',
+  one: { object: product, metadata: { apiName: 'designComparisons' } },
+  toMany: { object: productReference, metadata: { apiName: 'product' } },
+  manyForeignKeyProperty: 'productId',
+});
+
+defineLink({
+  apiName: 'design-reference-comparisons',
+  one: { object: designReference, metadata: { apiName: 'productComparisons' } },
+  toMany: { object: productReference, metadata: { apiName: 'reference' } },
+  manyForeignKeyProperty: 'referenceId',
+});
+
 const parameter = (parameterId: string) => ({ type: 'parameterId', parameterId }) as const;
 const isolated = { type: 'staticValue', staticValue: { type: 'string', string: { string: 'isolated' } } } as const;
 const scope = {

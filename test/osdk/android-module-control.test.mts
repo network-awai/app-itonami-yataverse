@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import * as fs from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import test from 'node:test';
-import { startModuleControl } from '../../examples/android-module-control/server.mts';
+import { createClient } from '@osdk/client';
+import { generateClientSdkVersionTwoPointZero } from '@osdk/generator';
+import { build } from 'esbuild';
+import { model, startModuleControl } from '../../examples/android-module-control/server.mts';
 
 const token = randomBytes(32).toString('base64url');
 const run = promisify(execFile);
@@ -31,12 +37,13 @@ test('Android module policy admits only its isolated validation actions', async 
   const { data: products } = await (await get('/objects/AwaiProduct')).json();
   assert.deepEqual(Object.fromEntries(products.map((row: any) => [row.productId, row.autonomy])), {
     'awai-os': 'non-autonomous', 'awai-launcher': 'non-autonomous', 'awai-store': 'non-autonomous',
-    itonami: 'autonomous-bots', 'itonami-store': 'unspecified',
+    itonami: 'autonomous-bots', 'itonami-store': 'unspecified', murakumo: 'non-autonomous',
+    'murakumo-net': 'unspecified', manimani: 'user-authorized-resident-agent',
   });
   assert.equal(products.find((row: any) => row.productId === 'awai-store').androidIdentity, 'network.awai.store');
   assert.equal(products.find((row: any) => row.productId === 'itonami-store').identityStatus, 'not-established');
   const relations = await (await get('/objects/AwaiProductRelationship')).json();
-  assert.equal(relations.data.length, 5);
+  assert.equal(relations.data.length, 8);
   assert.ok(relations.data.every((row: any) => products.some((product: any) => product.productId === row.subjectId)
     && products.some((product: any) => product.productId === row.objectId)));
   for (const [module, id] of [['trebuchet', 'unsupported'], ['unknown', 'missing'], ['setupwizard', '../bad-id']]) {
@@ -52,6 +59,54 @@ test('Android module policy admits only its isolated validation actions', async 
   assert.equal(record.moduleId, 'launcher3-quickstep');
   assert.equal(record.scope, 'isolated');
   assert.equal((await (await get('/objects/AndroidModuleValidationRequest')).json()).data.length, 1);
+});
+
+test('generated OSDK reads four conceptual product references and their boundaries', async (t) => {
+  const server = await startModuleControl(token);
+  t.after(() => server.close());
+  const scratch = join(import.meta.dirname, '..', '..', '.agent-output');
+  await fs.mkdir(scratch, { recursive: true });
+  const directory = await fs.mkdtemp(join(scratch, 'module-references-test-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const response = await fetch(new URL(`/api/v2/ontologies/${model.rid}/fullMetadata`, server.url),
+    { headers: { authorization: 'Bearer ' + token } });
+  assert.equal(response.status, 200);
+  const metadata = await response.json();
+  const sdk = join(directory, 'sdk');
+  await generateClientSdkVersionTwoPointZero({ ...metadata, actionTypesFullMetadata: {} },
+    model.id, fs, sdk, 'module');
+  const bundle = join(directory, 'sdk.mjs');
+  await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
+  const { AwaiProduct, AwaiProductReference } = await import(pathToFileURL(bundle).href);
+  const client = createClient(server.url, model.rid, async () => token);
+
+  const mappings = await client(AwaiProductReference).fetchPage({ $pageSize: 20 });
+  assert.deepEqual(mappings.data.map(row => [row.productId, row.referenceId]).sort(), [
+    ['awai-launcher', 'orca'], ['itonami', 'codex'], ['manimani', 'openai-dots'], ['murakumo', 'ollama'],
+  ]);
+  for (const mapping of mappings.data) {
+    assert.equal(mapping.relationship, 'conceptual-reference');
+    assert.ok(mapping.scope && mapping.boundary && mapping.verificationPending);
+    assert.match(mapping.decisionUrl, /AWAI-4247$/);
+    assert.equal((await mapping.$link.product.fetchOne()).productId, mapping.productId);
+    const reference = await mapping.$link.reference.fetchOne();
+    assert.equal(reference.referenceId, mapping.referenceId);
+    assert.equal(reference.reviewedOn, '2026-12-03');
+    assert.ok(reference.evidence);
+    if (reference.referenceId === 'openai-dots') {
+      assert.equal(reference.name, 'OpenAI Dots');
+      assert.match(reference.evidence, /Codex Dots/);
+    }
+    assert.equal(new URL(reference.sourceUrl).protocol, 'https:');
+    assert.equal((await reference.$link.productComparisons.fetchPage()).data[0].mappingId, mapping.mappingId);
+  }
+  const murakumo = await client(AwaiProduct).fetchOne('murakumo');
+  const modelDelivery = (await murakumo.$link.outgoingRelationships.fetchPage()).data[0];
+  assert.equal((await modelDelivery.$link.destination.fetchOne()).productId, 'murakumo-net');
+  const ollama = (await murakumo.$link.designComparisons.fetchPage()).data[0];
+  assert.match(ollama.boundary, /インターネットへ接続しない/);
+  assert.equal((await ollama.$link.reference.fetchOne()).supplementalUrl, 'https://docs.ollama.com/api/pull');
+  assert.equal((await (await client(AwaiProduct).fetchOne('awai-os')).$link.designComparisons.fetchPage()).data.length, 0);
 });
 
 const classpath = process.env.ANDROID_MODULE_JAVA_CLASSPATH;
