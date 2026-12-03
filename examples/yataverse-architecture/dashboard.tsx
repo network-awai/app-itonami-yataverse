@@ -5,6 +5,7 @@ import {
   YataverseComponent, YataverseFlow, YataverseFlowStep, YataverseMetric, YataverseSource,
 } from '@yataverse/architecture-sdk';
 import { client, revision } from '../osdk-snapshot-client';
+import { basisCid, readback } from '@yataverse/snapshot-data';
 
 const kinds = [
   { id: 'all', label: 'すべて' },
@@ -79,6 +80,7 @@ function Dashboard() {
           <div>
             <h1>Yataverse の<br />設計と保存</h1>
             <p className="hero-intro">データ経路、読み戻し、効率指標を確認できる設計カタログ。</p>
+            <p className="basis">{readback ? '読戻した CAR の CID' : 'ローカル CAR の CID'} <code>{basisCid}</code></p>
           </div>
           <dl className="hero-counters">
             <div><dt>構成要素</dt><dd>{allComponents.length}</dd></div>

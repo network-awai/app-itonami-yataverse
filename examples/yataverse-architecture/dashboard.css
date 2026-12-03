@@ -103,3 +103,5 @@ tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
   .experiment-card { grid-template-columns: 1fr; gap: .85rem; }
   .search { font-size: .75rem; }
 }
+
+.basis { color: var(--muted); overflow-wrap: anywhere; font-size: .8rem; }

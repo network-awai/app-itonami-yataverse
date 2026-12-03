@@ -3,28 +3,23 @@ import { randomBytes } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { generateClientSdkVersionTwoPointZero, type WireOntologyDefinition } from '@osdk/generator';
-import type { OntologyModel } from '../../src/osdk/model.mts';
+import { verifyOntologySnapshot } from '../../src/ontology.mjs';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { OntologyStore } from '../../src/osdk/store.mts';
-import { createCatalog, revision } from './catalog.mts';
+import { revision } from './catalog.mts';
+import { buildCatalogSnapshot, catalogRows, model } from './snapshot.mts';
 
-const model: OntologyModel = JSON.parse(await fs.readFile(join(import.meta.dirname, 'yataverse-architecture.model.json'), 'utf8'));
-const rows = createCatalog();
 const output = resolve(process.argv[2] || '.agent-output/yataverse-architecture');
+const readbackCar = process.argv[3];
+const local = buildCatalogSnapshot();
+const car = readbackCar ? await fs.readFile(readbackCar) : local.carBytes;
+const snapshot = verifyOntologySnapshot(car, { expectedBasisCid: local.basisCid });
 await fs.mkdir(output, { recursive: true });
+await fs.writeFile(join(output, 'yataverse-architecture.car'), car);
 const workspace = await fs.mkdtemp(join(output, 'build-'));
 const storeDir = join(workspace, 'store');
 const store = new OntologyStore(model, storeDir);
-store.replaceAll(rows);
-if (store.count() !== Object.values(rows).flat().length) throw new Error('Duplicate catalog keys');
-for (const link of model.links.filter(link => link.cardinality === 'ONE')) {
-  for (const row of store.all(link.sourceType)) {
-    const id = row[link.sourceKey];
-    if (typeof id !== 'string' || !store.get(link.targetType, id)) {
-      throw new Error(`Invalid link ${link.sourceType}.${link.sourceKey}`);
-    }
-  }
-}
+store.replaceAll(catalogRows(snapshot));
 
 const token = randomBytes(32).toString('base64url');
 const server = await startOsdkServer({ models: [model], dataDir: storeDir, token, seed: false });
@@ -52,7 +47,7 @@ try {
   const sdk = join(workspace, 'sdk');
   const archive = join(workspace, 'archive.json');
   await generateClientSdkVersionTwoPointZero(metadata, 'yataverse-architecture', fs, sdk, 'module');
-  await fs.writeFile(archive, JSON.stringify({ ontology: metadata.ontology, objectTypes: metadata.objectTypes, objects, revision }));
+  await fs.writeFile(archive, JSON.stringify({ ontology: metadata.ontology, objectTypes: metadata.objectTypes, objects, revision, basisCid: snapshot.basisCid, readback: Boolean(readbackCar) }));
   const { outputFiles } = await build({
     entryPoints: [join(import.meta.dirname, 'dashboard.tsx')],
     alias: { '@yataverse/architecture-sdk': join(sdk, 'index.ts'), '@yataverse/snapshot-data': archive },
@@ -68,7 +63,7 @@ try {
 <title>Yataverse 設計と保存</title><style>${css}</style></head>
 <body><div id="app"></div><noscript>この閲覧画面には JavaScript が必要です。</noscript><script>${script}</script></body></html>`;
   await fs.writeFile(join(output, 'index.html'), html);
-  console.log(JSON.stringify({ path: join(output, 'index.html'), rows: store.count(), revision, types: Object.keys(model.objectTypes).length }));
+  console.log(JSON.stringify({ path: join(output, 'index.html'), revision, basisCid: snapshot.basisCid, ...snapshot.stats }));
 } finally {
   await server.close();
 }
