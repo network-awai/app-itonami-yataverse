@@ -1,11 +1,13 @@
 // Candidate plans and observations are published independently of release acceptance.
 const planSource = 'awai-release-optimization-plan';
 const phaseSource = 'awai-release-signing-phase-observation';
+const compressionSource = 'awai-release-native-x86-compression';
 const storageSource = 'awai-release-storage-incident';
 
 export const releaseOptimizationSources = [
   { sourceId: planSource, label: '出荷高速化の実験・採用計画', url: 'https://linear.app/kotobalabs/issue/AWAI-4260' },
   { sourceId: phaseSource, label: '正式署名の工程別観測', url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-8c66fac3-ee1e-40c6-8f5a-2a4baf77b16a' },
+  { sourceId: compressionSource, label: '同一 vendor_boot 圧縮のホスト実測', url: 'https://linear.app/kotobalabs/issue/AWAI-4260#comment-e34a1e86-9af1-4ae4-b906-aa585df20fb8' },
   { sourceId: storageSource, label: 'gad 外付け NBD の読み取り障害', url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-3dd32dc7-e11c-4658-96c0-e883666eb605' },
 ];
 
@@ -17,6 +19,17 @@ type Proposal = {
   planId: string; label: string; stageId: string; wave: number;
   hypothesis: string; comparison: string; metric: Metric; acceptance: string;
   releaseGate: string; fallback: string; prerequisites: string[]; observations: string[];
+};
+
+const nativeCompressionRuns = [16070, 16100, 16050].map((durationMs, index) => ({
+  attemptId: `vendor-boot-lz4-gad-${index + 1}`, durationMs,
+}));
+const translatedCompressionId = 'vendor-boot-lz4-lima-product-window';
+const vendorRamdiskInput = 'sha256:3cc5d9665cda7bd332a45c1bf4352de56b7949b0f6ecb1f1e9a76716b1d529a7';
+const vendorRamdiskOutput = 'sha256:40575dd05396b280e7786807b42361a99c98e4d191a6638c8fc65ad24e0baa92';
+const vendorCompressionAttempt = {
+  releaseId: '7735hs-1796285576', stageId: 'sign', workload: 'vendor-boot-lz4',
+  sourceId: compressionSource, inputIdentity: vendorRamdiskInput, recordedAt: '2026-12-03T09:30:29Z',
 };
 
 const proposals: Proposal[] = [
@@ -71,6 +84,16 @@ const proposals: Proposal[] = [
     prerequisites: ['signing-baseline'], observations: ['apex-extraction-observed', 'apex-rebuild-observed'],
   },
   {
+    planId: 'native-x86-vendor-boot', label: 'vendor_boot の圧縮を gad のネイティブ x86_64 で検証', stageId: 'sign', wave: 2,
+    hypothesis: 'x86_64 の既存 lz4 をネイティブ実行すると、ARM ゲスト内で Rosetta を通す経路より圧縮時間を短縮できる。',
+    comparison: '同じ lz4 のハッシュ、CPIO、引数を固定。圧縮のみ、入力転送、出力読戻しを別の壁時計区間で計測し、同条件で各ホスト3回以上比較。初回観測では製品ログの区間と gad の圧縮のみを区別する。',
+    metric: 'stage-wall-duration',
+    acceptance: '各ホスト3回以上で圧縮バイトと展開後 CPIO の SHA-256 が一致し、転送・読戻し込みの中央値が短縮。',
+    releaseGate: signedIdentity + ' 圧縮工程にも製品鍵を渡さず、署名・AVB は既存の鍵管理境界内で行う。',
+    fallback: '転送込みで改善しない場合、出力差が出る場合、または鍵管理境界を変更する必要がある場合は、既存の製品署名経路を維持。',
+    prerequisites: ['signing-baseline'], observations: [translatedCompressionId, ...nativeCompressionRuns.map(run => run.attemptId)],
+  },
+  {
     planId: 'incremental-next-build', label: '次版の増分ビルドと再利用を検証', stageId: 'build', wave: 2,
     hypothesis: 'ツールチェーン、製品ターゲット、依存を固定した入力キャッシュで次版のビルド時間を短縮できる。',
     comparison: '同じ確定済みリビジョン・変種・ツール・APK ロックでクリーンと増分を比較。キャッシュヒット、CPU、壁時計時間、成果物と OTA の出所を検証。',
@@ -118,6 +141,16 @@ const observations = [
 ] as const;
 
 export const releaseOptimizationAttempts = [
+  {
+    ...vendorCompressionAttempt, attemptId: translatedCompressionId,
+    configurationId: 'vm-product-ram-virtiofs', scope: 'product', status: 'completed-phase',
+    outcome: `18:16:51–18:28:50 JST の lz4 起動から mkbootimg 起動まで。ストリームと共有ストレージを含む単発のログ区間。製品 ramdisk ${vendorRamdiskOutput}。`,
+  },
+  ...nativeCompressionRuns.map(({ attemptId }) => ({
+    ...vendorCompressionAttempt, attemptId, configurationId: 'gad-native-vendor-boot-fixture',
+    scope: 'fixture', status: 'succeeded',
+    outcome: `gad の Ryzen AI MAX+ 395 Linux x86_64 で同じ lz4 をローカル実行。転送、署名を含めず、出力 ${vendorRamdiskOutput} は製品から抽出した ramdisk と一致。`,
+  })),
   ...observations.map(([attemptId, stageId, workload, status, outcome]) => ({
     attemptId, stageId, workload, status, outcome, releaseId: '7735hs-1796262941',
     configurationId: 'vm-ram-signapk', sourceId: phaseSource, scope: 'product',
@@ -132,5 +165,12 @@ export const releaseOptimizationAttempts = [
   },
 ];
 
-export const releaseOptimizationMeasurements = observations.flatMap(([attemptId, , , , , metrics]) =>
-  metrics.map(([metric, value, unit]) => ({ measurementId: `${attemptId}-${metric}`, attemptId, metric, value, unit })));
+export const releaseOptimizationMeasurements = [
+  ...observations.flatMap(([attemptId, , , , , metrics]) =>
+    metrics.map(([metric, value, unit]) => ({ measurementId: `${attemptId}-${metric}`, attemptId, metric, value, unit }))),
+  { measurementId: `${translatedCompressionId}-logged-window-duration`, attemptId: translatedCompressionId,
+    metric: 'logged-window-duration', value: 719000, unit: 'ms' },
+  ...nativeCompressionRuns.map(({ attemptId, durationMs }) => ({
+    measurementId: `${attemptId}-run-duration`, attemptId, metric: 'run-duration', value: durationMs, unit: 'ms',
+  })),
+];

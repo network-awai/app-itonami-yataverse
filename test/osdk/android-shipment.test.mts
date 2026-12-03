@@ -138,7 +138,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal(analysis.observations.filter(row => row.status === 'interrupted').length, 2);
       assert.ok(analysis.stages.some(row => row.stageId === 'ota-publish' && row.productAttemptCount === 0));
       const optimization = await client(AndroidReleaseOptimizationPlan).fetchPage({ $pageSize: 10 });
-      assert.equal(optimization.data.length, 7);
+      assert.equal(optimization.data.length, 8);
       for (const plan of optimization.data) {
         assert.equal(plan.status, 'proposed');
         assert.equal(plan.unit, 'ms');
@@ -148,6 +148,15 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
           assert.ok((await dependency.$link.prerequisite.fetchOne()).wave < plan.wave);
         }
       }
+      const compression = analyzeRelease('7735hs-1796285576');
+      assert.deepEqual(compression.comparisons.map(row => [row.scope, row.workload, row.configurations]), [
+        ['fixture', 'vendor-boot-lz4', [{ configurationId: 'gad-native-vendor-boot-fixture', sampleCount: 3, medianMs: 16070 }]],
+      ]);
+      const translated = compression.observations.find(row => row.attemptId === 'vendor-boot-lz4-lima-product-window');
+      assert.equal(translated?.scope, 'product');
+      assert.deepEqual(translated.measurements.map(row => [row.metric, row.value]), [['logged-window-duration', 719000]]);
+      const nativePlan = await client(AndroidReleaseOptimizationPlan).fetchOne('native-x86-vendor-boot');
+      assert.equal((await nativePlan.$link.observations.fetchPage()).data.length, 4);
       const apex = await client(AndroidReleaseOptimizationPlan).fetchOne('apex-scratch-layout');
       assert.equal((await apex.$link.stage.fetchOne()).stageId, 'sign');
       const { data: observations } = await apex.$link.observations.fetchPage({ $pageSize: 10 });
