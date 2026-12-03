@@ -1,3 +1,4 @@
+import { releaseOptimizationAttempts, releaseOptimizationDependencies, releaseOptimizationEvidence, releaseOptimizationMeasurements, releaseOptimizationPlans, releaseOptimizationSources } from './release-optimization.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
 import { releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseStages } from './release-operations.mts';
 
@@ -13,6 +14,7 @@ const signedCandidateVersions: Record<string, number> = {
 };
 
 export const shipmentSources = [
+  ...releaseOptimizationSources,
   { sourceId: 'awai-release-timing', label: '7735HS リリースの計測証跡',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4259' },
   { sourceId: apps, label: '標準アプリ署名の出荷入力', url: awai + '/blob/' + revision + '/android/desktop/mainline-standard-apps/README.md' },
@@ -98,8 +100,11 @@ export const shipmentRows = {
   AndroidReleaseStage: releaseStages,
   AndroidReleaseDependency: releaseDependencies,
   AndroidReleaseConfiguration: releaseConfigurations,
-  AndroidReleaseAttempt: releaseAttempts,
-  AndroidReleaseMeasurement: releaseMeasurements,
+  AndroidReleaseAttempt: [...releaseAttempts, ...releaseOptimizationAttempts],
+  AndroidReleaseMeasurement: [...releaseMeasurements, ...releaseOptimizationMeasurements],
+  AndroidReleaseOptimizationPlan: releaseOptimizationPlans,
+  AndroidReleaseOptimizationDependency: releaseOptimizationDependencies,
+  AndroidReleaseOptimizationEvidence: releaseOptimizationEvidence,
   AndroidShipmentCheckpoint: shipmentCheckpoints,
   AndroidSource: [...shipmentSources, ...buildSources],
   AndroidBuildFamily: buildFamilies,

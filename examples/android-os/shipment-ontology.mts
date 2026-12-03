@@ -210,3 +210,47 @@ defineLink({ apiName: 'source-release-attempts',
 defineLink({ apiName: 'release-attempt-measurements',
   one: { object: releaseAttempt, metadata: { apiName: 'measurements' } },
   toMany: { object: releaseMeasurement, metadata: { apiName: 'attempt' } }, manyForeignKeyProperty: 'attemptId' });
+
+const optimizationPlan = defineObject({
+  apiName: 'AndroidReleaseOptimizationPlan',
+  displayName: 'Android release optimization plan', pluralDisplayName: 'Android release optimization plans',
+  primaryKeyPropertyApiName: 'planId', titlePropertyApiName: 'label',
+  properties: {
+    planId: string, label: string, stageId: string, sourceId: string, status: string,
+    wave: { type: 'integer' }, hypothesis: string, comparison: string, metric: string, unit: string,
+    minimumRunsPerArm: { type: 'integer' }, acceptance: string, releaseGate: string, fallback: string,
+  },
+});
+
+const optimizationDependency = defineObject({
+  apiName: 'AndroidReleaseOptimizationDependency',
+  displayName: 'Android release optimization dependency', pluralDisplayName: 'Android release optimization dependencies',
+  primaryKeyPropertyApiName: 'dependencyId', titlePropertyApiName: 'dependencyId',
+  properties: { dependencyId: string, planId: string, prerequisiteId: string },
+});
+
+const optimizationEvidence = defineObject({
+  apiName: 'AndroidReleaseOptimizationEvidence',
+  displayName: 'Android release optimization evidence', pluralDisplayName: 'Android release optimization evidence',
+  primaryKeyPropertyApiName: 'evidenceId', titlePropertyApiName: 'evidenceId',
+  properties: { evidenceId: string, planId: string, attemptId: string },
+});
+
+defineLink({ apiName: 'release-stage-optimization-plans',
+  one: { object: releaseStage, metadata: { apiName: 'optimizationPlans' } },
+  toMany: { object: optimizationPlan, metadata: { apiName: 'stage' } }, manyForeignKeyProperty: 'stageId' });
+defineLink({ apiName: 'source-optimization-plans',
+  one: { object: androidSource, metadata: { apiName: 'optimizationPlans' } },
+  toMany: { object: optimizationPlan, metadata: { apiName: 'planSource' } }, manyForeignKeyProperty: 'sourceId' });
+defineLink({ apiName: 'optimization-plan-dependencies',
+  one: { object: optimizationPlan, metadata: { apiName: 'prerequisites' } },
+  toMany: { object: optimizationDependency, metadata: { apiName: 'plan' } }, manyForeignKeyProperty: 'planId' });
+defineLink({ apiName: 'optimization-plan-prerequisite',
+  one: { object: optimizationPlan, metadata: { apiName: 'requiredBy' } },
+  toMany: { object: optimizationDependency, metadata: { apiName: 'prerequisite' } }, manyForeignKeyProperty: 'prerequisiteId' });
+defineLink({ apiName: 'optimization-plan-evidence',
+  one: { object: optimizationPlan, metadata: { apiName: 'observations' } },
+  toMany: { object: optimizationEvidence, metadata: { apiName: 'plan' } }, manyForeignKeyProperty: 'planId' });
+defineLink({ apiName: 'optimization-evidence-attempt',
+  one: { object: releaseAttempt, metadata: { apiName: 'optimizationEvidence' } },
+  toMany: { object: optimizationEvidence, metadata: { apiName: 'attempt' } }, manyForeignKeyProperty: 'attemptId' });
