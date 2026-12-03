@@ -362,4 +362,14 @@ test('authenticated Foundry worker exposes 7735HS release evidence and typed mea
   const evidence = await get(attempt + '/links/evidence/awai-release-timing', bearer);
   assert.equal(evidence.status, 200);
   assert.match((await evidence.json()).url, /AWAI-4259$/);
+  const plan = shipment + '/objects/AndroidReleaseOptimizationPlan/apex-scratch-layout';
+  assert.equal((await get(plan)).status, 401);
+  const planResult = await get(plan, bearer);
+  assert.equal(planResult.status, 200);
+  assert.equal((await planResult.json()).status, 'proposed');
+  const observations = await get(plan + '/links/observations?pageSize=10', bearer);
+  assert.equal(observations.status, 200);
+  assert.deepEqual((await observations.json()).data.map(row => row.attemptId),
+    ['apex-extraction-observed', 'apex-rebuild-observed']);
+
 });

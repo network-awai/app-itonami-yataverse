@@ -46,7 +46,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         shipmentModel.id, fs, sdk, 'module');
       const bundle = join(directory, 'sdk.mjs');
       await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidReleaseStage, AndroidReleaseAttempt } = await import(pathToFileURL(bundle).href);
+      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan } = await import(pathToFileURL(bundle).href);
       const client = createClient(server.url, shipmentModel.rid, async () => server.token);
       const family = await client(AndroidBuildFamily).fetchOne('awai-meiji-lineage-24');
       const targets = await family.$link.buildTargets.fetchPage({ $pageSize: 10 });
@@ -121,6 +121,27 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         ]);
       assert.equal(analysis.observations.filter(row => row.status === 'interrupted').length, 2);
       assert.ok(analysis.stages.some(row => row.stageId === 'ota-publish' && row.productAttemptCount === 0));
+      const optimization = await client(AndroidReleaseOptimizationPlan).fetchPage({ $pageSize: 10 });
+      assert.equal(optimization.data.length, 7);
+      for (const plan of optimization.data) {
+        assert.equal(plan.status, 'proposed');
+        assert.equal(plan.unit, 'ms');
+        assert.equal(plan.minimumRunsPerArm, 3);
+        const prerequisites = await plan.$link.prerequisites.fetchPage({ $pageSize: 10 });
+        for (const dependency of prerequisites.data) {
+          assert.ok((await dependency.$link.prerequisite.fetchOne()).wave < plan.wave);
+        }
+      }
+      const apex = await client(AndroidReleaseOptimizationPlan).fetchOne('apex-scratch-layout');
+      assert.equal((await apex.$link.stage.fetchOne()).stageId, 'sign');
+      const { data: observations } = await apex.$link.observations.fetchPage({ $pageSize: 10 });
+      const attempts = await Promise.all(observations.map(observation => observation.$link.attempt.fetchOne()));
+      assert.deepEqual(attempts.map(attempt => attempt.status), ['observed-lower-bound', 'observed-lower-bound']);
+      const apexMeasurements = await Promise.all(attempts.map(attempt => attempt.$link.measurements.fetchPage()));
+      assert.deepEqual(apexMeasurements.flatMap(page => page.data.map(row => [row.metric, row.value])),
+        [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
+      assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
+      assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
       assert.ok(server.snapshot.carBytes.length < 1024 * 1024);
     } finally {
       await server.close();

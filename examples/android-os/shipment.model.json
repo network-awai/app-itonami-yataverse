@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "830132a2f4ed7fe7ebbf2b9f7824a59039a1f28c34df03f629c808ebd1521dec",
+    "sha256": "dfdbeafe6f38abfc6824f0f6426844fcf8c7696419e0e281714a5a61c897947c",
     "makerVersion": "0.94.0",
-    "irSha256": "26eac71282552e955f54a998b6daae95ad6232bd3c8a8edcc114063ebf12873e",
+    "irSha256": "2dfeb491ca33c7369b1dd70d88df829440991e1ea907f822e7129e7f2ecef7f2",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -452,6 +452,159 @@
             "type": "integer"
           },
           "displayName": "Value"
+        }
+      }
+    },
+    "AndroidReleaseOptimizationDependency": {
+      "apiName": "AndroidReleaseOptimizationDependency",
+      "displayName": "Android release optimization dependency",
+      "pluralDisplayName": "Android release optimization dependencies",
+      "primaryKey": "dependencyId",
+      "titleProperty": "dependencyId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "dependencyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "prerequisiteId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidReleaseOptimizationEvidence": {
+      "apiName": "AndroidReleaseOptimizationEvidence",
+      "displayName": "Android release optimization evidence",
+      "pluralDisplayName": "Android release optimization evidence",
+      "primaryKey": "evidenceId",
+      "titleProperty": "evidenceId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "attemptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "evidenceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidReleaseOptimizationPlan": {
+      "apiName": "AndroidReleaseOptimizationPlan",
+      "displayName": "Android release optimization plan",
+      "pluralDisplayName": "Android release optimization plans",
+      "primaryKey": "planId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "acceptance": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "comparison": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "fallback": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "hypothesis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "metric": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "minimumRunsPerArm": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MinimumRunsPerArm"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "releaseGate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "unit": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "wave": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Wave"
         }
       }
     },
@@ -901,6 +1054,17 @@
       "foreignKeyProperty": "attemptId"
     },
     {
+      "apiName": "optimizationEvidence",
+      "displayName": "OptimizationEvidence",
+      "linkTypeId": "optimization-evidence-attempt",
+      "sourceType": "AndroidReleaseAttempt",
+      "targetType": "AndroidReleaseOptimizationEvidence",
+      "cardinality": "MANY",
+      "sourceKey": "attemptId",
+      "targetKey": "attemptId",
+      "foreignKeyProperty": "attemptId"
+    },
+    {
       "apiName": "stage",
       "displayName": "Stage",
       "linkTypeId": "release-stage-attempts",
@@ -956,6 +1120,105 @@
       "foreignKeyProperty": "attemptId"
     },
     {
+      "apiName": "plan",
+      "displayName": "Plan",
+      "linkTypeId": "optimization-plan-dependencies",
+      "sourceType": "AndroidReleaseOptimizationDependency",
+      "targetType": "AndroidReleaseOptimizationPlan",
+      "cardinality": "ONE",
+      "sourceKey": "planId",
+      "targetKey": "planId",
+      "foreignKeyProperty": "planId"
+    },
+    {
+      "apiName": "prerequisite",
+      "displayName": "Prerequisite",
+      "linkTypeId": "optimization-plan-prerequisite",
+      "sourceType": "AndroidReleaseOptimizationDependency",
+      "targetType": "AndroidReleaseOptimizationPlan",
+      "cardinality": "ONE",
+      "sourceKey": "prerequisiteId",
+      "targetKey": "planId",
+      "foreignKeyProperty": "prerequisiteId"
+    },
+    {
+      "apiName": "attempt",
+      "displayName": "Attempt",
+      "linkTypeId": "optimization-evidence-attempt",
+      "sourceType": "AndroidReleaseOptimizationEvidence",
+      "targetType": "AndroidReleaseAttempt",
+      "cardinality": "ONE",
+      "sourceKey": "attemptId",
+      "targetKey": "attemptId",
+      "foreignKeyProperty": "attemptId"
+    },
+    {
+      "apiName": "plan",
+      "displayName": "Plan",
+      "linkTypeId": "optimization-plan-evidence",
+      "sourceType": "AndroidReleaseOptimizationEvidence",
+      "targetType": "AndroidReleaseOptimizationPlan",
+      "cardinality": "ONE",
+      "sourceKey": "planId",
+      "targetKey": "planId",
+      "foreignKeyProperty": "planId"
+    },
+    {
+      "apiName": "observations",
+      "displayName": "Observations",
+      "linkTypeId": "optimization-plan-evidence",
+      "sourceType": "AndroidReleaseOptimizationPlan",
+      "targetType": "AndroidReleaseOptimizationEvidence",
+      "cardinality": "MANY",
+      "sourceKey": "planId",
+      "targetKey": "planId",
+      "foreignKeyProperty": "planId"
+    },
+    {
+      "apiName": "planSource",
+      "displayName": "PlanSource",
+      "linkTypeId": "source-optimization-plans",
+      "sourceType": "AndroidReleaseOptimizationPlan",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "prerequisites",
+      "displayName": "Prerequisites",
+      "linkTypeId": "optimization-plan-dependencies",
+      "sourceType": "AndroidReleaseOptimizationPlan",
+      "targetType": "AndroidReleaseOptimizationDependency",
+      "cardinality": "MANY",
+      "sourceKey": "planId",
+      "targetKey": "planId",
+      "foreignKeyProperty": "planId"
+    },
+    {
+      "apiName": "requiredBy",
+      "displayName": "RequiredBy",
+      "linkTypeId": "optimization-plan-prerequisite",
+      "sourceType": "AndroidReleaseOptimizationPlan",
+      "targetType": "AndroidReleaseOptimizationDependency",
+      "cardinality": "MANY",
+      "sourceKey": "planId",
+      "targetKey": "prerequisiteId",
+      "foreignKeyProperty": "prerequisiteId"
+    },
+    {
+      "apiName": "stage",
+      "displayName": "Stage",
+      "linkTypeId": "release-stage-optimization-plans",
+      "sourceType": "AndroidReleaseOptimizationPlan",
+      "targetType": "AndroidReleaseStage",
+      "cardinality": "ONE",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
       "apiName": "attempts",
       "displayName": "Attempts",
       "linkTypeId": "release-stage-attempts",
@@ -994,6 +1257,17 @@
       "linkTypeId": "release-stage-dependencies",
       "sourceType": "AndroidReleaseStage",
       "targetType": "AndroidReleaseDependency",
+      "cardinality": "MANY",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
+      "apiName": "optimizationPlans",
+      "displayName": "OptimizationPlans",
+      "linkTypeId": "release-stage-optimization-plans",
+      "sourceType": "AndroidReleaseStage",
+      "targetType": "AndroidReleaseOptimizationPlan",
       "cardinality": "MANY",
       "sourceKey": "stageId",
       "targetKey": "stageId",
@@ -1093,6 +1367,17 @@
       "linkTypeId": "source-build-targets",
       "sourceType": "AndroidSource",
       "targetType": "AndroidBuildTarget",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "optimizationPlans",
+      "displayName": "OptimizationPlans",
+      "linkTypeId": "source-optimization-plans",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidReleaseOptimizationPlan",
       "cardinality": "MANY",
       "sourceKey": "sourceId",
       "targetKey": "sourceId",

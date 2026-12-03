@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url';
-import { releaseAttempts, releaseConfigurations, releaseMeasurements, releaseStages } from './release-operations.mts';
+import { shipmentRows } from './shipment-data.mts';
 import { loadReleaseCaptures, releaseCaptureRows, type ReleaseCapture } from './release-capture.mts';
 
 function median(values: number[]) {
@@ -10,10 +10,10 @@ function median(values: number[]) {
 
 export function analyzeRelease(releaseId: string, captures: ReleaseCapture[] = []) {
   const captured = releaseCaptureRows(captures);
-  const records = [...releaseAttempts, ...captured.attempts].filter(attempt => attempt.releaseId === releaseId);
+  const records = [...shipmentRows.AndroidReleaseAttempt, ...captured.attempts].filter(attempt => attempt.releaseId === releaseId);
   const attempts = new Map(records.map(attempt => [attempt.attemptId, attempt]));
   if (attempts.size !== records.length) throw new Error('Duplicate release attempt ID');
-  const measurements = [...releaseMeasurements, ...captured.measurements];
+  const measurements = [...shipmentRows.AndroidReleaseMeasurement, ...captured.measurements];
 
   const comparable = new Map<string, {
     scope: string; stageId: string; workload: string; inputIdentity: string; metric: string;
@@ -37,11 +37,11 @@ export function analyzeRelease(releaseId: string, captures: ReleaseCapture[] = [
   }));
   return {
     releaseId,
-    stages: releaseStages.map(stage => ({
+    stages: shipmentRows.AndroidReleaseStage.map(stage => ({
       ...stage,
       productAttemptCount: observations.filter(row => row.stageId === stage.stageId && row.scope === 'product').length,
     })),
-    configurations: releaseConfigurations,
+    configurations: shipmentRows.AndroidReleaseConfiguration,
     observations,
     comparisons: [...comparable.values()].map(({ samples, ...group }) => ({
       ...group,
