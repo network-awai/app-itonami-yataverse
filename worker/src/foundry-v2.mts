@@ -182,9 +182,11 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
 
 function approvedSnapshot(env, requested = env.FOUNDRY_SNAPSHOT_CID) {
   if (!env.FOUNDRY_SNAPSHOT_CID) return undefined;
+  const additional = typeof env.FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS === 'string'
+    ? env.FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS.split(',').map(cid => cid.trim()).filter(Boolean)
+    : [];
   return requested === env.FOUNDRY_SNAPSHOT_CID || requested === env.FOUNDRY_ADDITIONAL_SNAPSHOT_CID
-    ? requested
-    : undefined;
+    || additional.includes(requested) ? requested : undefined;
 }
 
 function approvedParent(env, cid) {
