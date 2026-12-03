@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "5ff47f146da9aed484bfa59ee24031d76d1bcbcebf8bb881c80cf190fdb5b4b0",
+    "sha256": "560556d44d043cd698e68d1a2c99d164f05687589750f07bacb281278f7de2e8",
     "makerVersion": "0.94.0",
-    "irSha256": "82392c087bd8b8b143ec1cbdb15dbbc51e401a1f791f632db696480f86974340",
+    "irSha256": "9d0a195198c534997195035ac9b24382a80c74fc3ece757808a62d76b66439ee",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -880,6 +880,65 @@
         }
       }
     },
+    "AndroidSigningSession": {
+      "apiName": "AndroidSigningSession",
+      "displayName": "Android signing session",
+      "pluralDisplayName": "Android signing sessions",
+      "primaryKey": "sessionId",
+      "titleProperty": "sessionId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "authenticationObservedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "AuthenticationObservedAt"
+        },
+        "baselineId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "inputSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "maximumRuntimeSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MaximumRuntimeSeconds"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
     "AndroidSource": {
       "apiName": "AndroidSource",
       "displayName": "Android source",
@@ -1447,6 +1506,28 @@
       "sourceKey": "sourceId",
       "targetKey": "sourceId",
       "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "signingSessions",
+      "displayName": "SigningSessions",
+      "linkTypeId": "baseline-signing-sessions",
+      "sourceType": "AndroidSigningBaseline",
+      "targetType": "AndroidSigningSession",
+      "cardinality": "MANY",
+      "sourceKey": "baselineId",
+      "targetKey": "baselineId",
+      "foreignKeyProperty": "baselineId"
+    },
+    {
+      "apiName": "baseline",
+      "displayName": "Baseline",
+      "linkTypeId": "baseline-signing-sessions",
+      "sourceType": "AndroidSigningSession",
+      "targetType": "AndroidSigningBaseline",
+      "cardinality": "ONE",
+      "sourceKey": "baselineId",
+      "targetKey": "baselineId",
+      "foreignKeyProperty": "baselineId"
     },
     {
       "apiName": "buildFamilies",
