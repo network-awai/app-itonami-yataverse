@@ -7,9 +7,9 @@
   "source": {
     "label": "kanji/storage-worktree-ontology",
     "path": "kanji/storage-worktree-ontology/ontology.mts",
-    "sha256": "5ee4961ab24a1a90406d2481216c5e5844968e36a13f6a073fa79eaa69cad01a",
+    "sha256": "a0ac23099e7ff44e1fcbba63ef7cccae129f1fe5bc1020beced924c025b9585c",
     "makerVersion": "0.94.0",
-    "irSha256": "24a342c0baf5101047f85ebc9da0c92d75ac90a076d5d610cccedfc120e6526d",
+    "irSha256": "442093c1eb3c649d042f7b7a541b9cf2ae38fa6d61d91597a506eadd6a729a09",
     "matchesFolderIr": true
   },
   "objectTypes": {
@@ -934,6 +934,197 @@
         }
       }
     },
+    "IssueCorrelation": {
+      "apiName": "IssueCorrelation",
+      "displayName": "Issue Correlation",
+      "pluralDisplayName": "Issue Correlations",
+      "primaryKey": "correlationId",
+      "titleProperty": "worktreePath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "branch": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "correlationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "folderId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "githubIssueNumber": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "githubIssueState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "githubIssueUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "githubPrChecks": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "githubPrDraft": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "githubPrHeadSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "githubPrMergeable": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "githubPrNumber": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "githubPrState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "githubPrUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "headSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "linearAssignee": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "linearInitiative": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "linearIssueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "linearState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "linearStateType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "linearTitle": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "linearUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "matchConfidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "rationale": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "recommendedAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "repoSlug": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "volumeScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "worktreeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "worktreePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        }
+      }
+    },
     "LocalWorktreeAsset": {
       "apiName": "LocalWorktreeAsset",
       "displayName": "Local Worktree Asset",
@@ -1041,6 +1232,119 @@
         }
       }
     },
+    "ManagedFolderNode": {
+      "apiName": "ManagedFolderNode",
+      "displayName": "Managed Folder Node",
+      "pluralDisplayName": "Managed Folder Nodes",
+      "primaryKey": "folderId",
+      "titleProperty": "path",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "blockers": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "containsGitCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "disposition": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "folderCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "folderId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "githubRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "itemCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WorktreeCap"
+        },
+        "linearIssueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "path": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "protectedBoundary": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SparsebundleProhibited"
+        },
+        "protectedReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "sizeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "volumeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "volumeScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        }
+      }
+    },
     "ProgressSnapshot": {
       "apiName": "ProgressSnapshot",
       "displayName": "Progress Snapshot",
@@ -1117,6 +1421,83 @@
           "displayName": "WarnFreeGib"
         },
         "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        }
+      }
+    },
+    "PrunableWorktreeRef": {
+      "apiName": "PrunableWorktreeRef",
+      "displayName": "Prunable Worktree Ref",
+      "pluralDisplayName": "Prunable Worktree Refs",
+      "primaryKey": "pruneRefId",
+      "titleProperty": "registeredPath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actionTaken": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "branch": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "commonDir": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "headSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "pruneRefId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "registeredPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "resolvedCandidatePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "status": {
           "dataType": {
             "type": "string"
           },
@@ -1864,6 +2245,137 @@
           "displayName": "PolicyId"
         }
       }
+    },
+    "WorktreeTriageAction": {
+      "apiName": "WorktreeTriageAction",
+      "displayName": "Worktree Triage Action",
+      "pluralDisplayName": "Worktree Triage Actions",
+      "primaryKey": "triageId",
+      "titleProperty": "worktreePath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "afterState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "archivePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "archiveSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "beforeState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "correlationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "executedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "gateAdmissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "gateReceiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "githubPrUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "linearIssueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "releasedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "WarnFreeGib"
+        },
+        "repoSlug": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "targetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "triageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "worktreeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "worktreePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        }
+      }
     }
   },
   "links": [
@@ -1934,6 +2446,17 @@
       "foreignKeyProperty": "repoId"
     },
     {
+      "apiName": "prunableRefs",
+      "displayName": "PrunableRefs",
+      "linkTypeId": "repo-prunable-refs",
+      "sourceType": "GitRepo",
+      "targetType": "PrunableWorktreeRef",
+      "cardinality": "MANY",
+      "sourceKey": "repoId",
+      "targetKey": "repoId",
+      "foreignKeyProperty": "repoId"
+    },
+    {
       "apiName": "stashes",
       "displayName": "Stashes",
       "linkTypeId": "repo-stashes",
@@ -1965,6 +2488,17 @@
       "sourceKey": "repoId",
       "targetKey": "repoId",
       "foreignKeyProperty": "repoId"
+    },
+    {
+      "apiName": "correlations",
+      "displayName": "Correlations",
+      "linkTypeId": "worktree-correlations",
+      "sourceType": "GitWorktree",
+      "targetType": "IssueCorrelation",
+      "cardinality": "MANY",
+      "sourceKey": "worktreeId",
+      "targetKey": "worktreeId",
+      "foreignKeyProperty": "worktreeId"
     },
     {
       "apiName": "repo",
@@ -2088,6 +2622,17 @@
       "foreignKeyProperty": "runId"
     },
     {
+      "apiName": "managedFolders",
+      "displayName": "ManagedFolders",
+      "linkTypeId": "run-managed-folders",
+      "sourceType": "HygieneRun",
+      "targetType": "ManagedFolderNode",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
       "apiName": "placementRoutes",
       "displayName": "PlacementRoutes",
       "linkTypeId": "run-placement-routes",
@@ -2108,6 +2653,17 @@
       "sourceKey": "policyId",
       "targetKey": "policyId",
       "foreignKeyProperty": "policyId"
+    },
+    {
+      "apiName": "prunableRefs",
+      "displayName": "PrunableRefs",
+      "linkTypeId": "run-prunable-refs",
+      "sourceType": "HygieneRun",
+      "targetType": "PrunableWorktreeRef",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
     },
     {
       "apiName": "reclaimActions",
@@ -2154,10 +2710,76 @@
       "foreignKeyProperty": "runId"
     },
     {
+      "apiName": "triageActions",
+      "displayName": "TriageActions",
+      "linkTypeId": "correlation-triage-actions",
+      "sourceType": "IssueCorrelation",
+      "targetType": "WorktreeTriageAction",
+      "cardinality": "MANY",
+      "sourceKey": "correlationId",
+      "targetKey": "correlationId",
+      "foreignKeyProperty": "correlationId"
+    },
+    {
+      "apiName": "worktree",
+      "displayName": "Worktree",
+      "linkTypeId": "worktree-correlations",
+      "sourceType": "IssueCorrelation",
+      "targetType": "GitWorktree",
+      "cardinality": "ONE",
+      "sourceKey": "worktreeId",
+      "targetKey": "worktreeId",
+      "foreignKeyProperty": "worktreeId"
+    },
+    {
       "apiName": "run",
       "displayName": "Run",
       "linkTypeId": "run-worktrees",
       "sourceType": "LocalWorktreeAsset",
+      "targetType": "HygieneRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "run-managed-folders",
+      "sourceType": "ManagedFolderNode",
+      "targetType": "HygieneRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "volume",
+      "displayName": "Volume",
+      "linkTypeId": "volume-managed-folders",
+      "sourceType": "ManagedFolderNode",
+      "targetType": "StorageVolumeState",
+      "cardinality": "ONE",
+      "sourceKey": "volumeId",
+      "targetKey": "volumeId",
+      "foreignKeyProperty": "volumeId"
+    },
+    {
+      "apiName": "repo",
+      "displayName": "Repo",
+      "linkTypeId": "repo-prunable-refs",
+      "sourceType": "PrunableWorktreeRef",
+      "targetType": "GitRepo",
+      "cardinality": "ONE",
+      "sourceKey": "repoId",
+      "targetKey": "repoId",
+      "foreignKeyProperty": "repoId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "run-prunable-refs",
+      "sourceType": "PrunableWorktreeRef",
       "targetType": "HygieneRun",
       "cardinality": "ONE",
       "sourceKey": "runId",
@@ -2297,6 +2919,17 @@
       "foreignKeyProperty": "volumeId"
     },
     {
+      "apiName": "managedFolders",
+      "displayName": "ManagedFolders",
+      "linkTypeId": "volume-managed-folders",
+      "sourceType": "StorageVolumeState",
+      "targetType": "ManagedFolderNode",
+      "cardinality": "MANY",
+      "sourceKey": "volumeId",
+      "targetKey": "volumeId",
+      "foreignKeyProperty": "volumeId"
+    },
+    {
       "apiName": "placementRoutes",
       "displayName": "PlacementRoutes",
       "linkTypeId": "volume-placement-routes",
@@ -2328,6 +2961,17 @@
       "sourceKey": "runId",
       "targetKey": "runId",
       "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "correlation",
+      "displayName": "Correlation",
+      "linkTypeId": "correlation-triage-actions",
+      "sourceType": "WorktreeTriageAction",
+      "targetType": "IssueCorrelation",
+      "cardinality": "ONE",
+      "sourceKey": "correlationId",
+      "targetKey": "correlationId",
+      "foreignKeyProperty": "correlationId"
     }
   ],
   "actionTypes": {
@@ -3264,6 +3908,384 @@
       ],
       "criteria": []
     },
+    "correlate-worktree-issue": {
+      "apiName": "correlate-worktree-issue",
+      "displayName": "Correlate Worktree Issue",
+      "description": "Correlate a Git worktree or checkout with its Linear issue, GitHub PR/Issue, and safe triage disposition.",
+      "parameterOrdering": [
+        "correlationId",
+        "runId",
+        "worktreeId",
+        "folderId",
+        "worktreePath",
+        "volumeScope",
+        "repoSlug",
+        "branch",
+        "headSha",
+        "linearIssueKey",
+        "linearState",
+        "linearStateType",
+        "linearTitle",
+        "linearUrl",
+        "linearAssignee",
+        "linearInitiative",
+        "githubPrNumber",
+        "githubPrState",
+        "githubPrDraft",
+        "githubPrMergeable",
+        "githubPrChecks",
+        "githubPrHeadSha",
+        "githubPrUrl",
+        "githubIssueNumber",
+        "githubIssueState",
+        "githubIssueUrl",
+        "matchConfidence",
+        "recommendedAction",
+        "rationale",
+        "observedAt"
+      ],
+      "parameters": {
+        "branch": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "correlationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "folderId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "githubIssueNumber": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        },
+        "githubIssueState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "githubIssueUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "githubPrChecks": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "githubPrDraft": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SparsebundleProhibited"
+        },
+        "githubPrHeadSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "githubPrMergeable": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "githubPrNumber": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        },
+        "githubPrState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "githubPrUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "headSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "linearAssignee": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "linearInitiative": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "linearIssueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "linearState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "linearStateType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "linearTitle": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "linearUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "matchConfidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "rationale": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "recommendedAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "repoSlug": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "volumeScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "worktreeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "worktreePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "IssueCorrelation",
+          "propertyValues": {
+            "correlationId": {
+              "type": "parameterId",
+              "parameterId": "correlationId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "worktreeId": {
+              "type": "parameterId",
+              "parameterId": "worktreeId"
+            },
+            "folderId": {
+              "type": "parameterId",
+              "parameterId": "folderId"
+            },
+            "worktreePath": {
+              "type": "parameterId",
+              "parameterId": "worktreePath"
+            },
+            "volumeScope": {
+              "type": "parameterId",
+              "parameterId": "volumeScope"
+            },
+            "repoSlug": {
+              "type": "parameterId",
+              "parameterId": "repoSlug"
+            },
+            "branch": {
+              "type": "parameterId",
+              "parameterId": "branch"
+            },
+            "headSha": {
+              "type": "parameterId",
+              "parameterId": "headSha"
+            },
+            "linearIssueKey": {
+              "type": "parameterId",
+              "parameterId": "linearIssueKey"
+            },
+            "linearState": {
+              "type": "parameterId",
+              "parameterId": "linearState"
+            },
+            "linearStateType": {
+              "type": "parameterId",
+              "parameterId": "linearStateType"
+            },
+            "linearTitle": {
+              "type": "parameterId",
+              "parameterId": "linearTitle"
+            },
+            "linearUrl": {
+              "type": "parameterId",
+              "parameterId": "linearUrl"
+            },
+            "linearAssignee": {
+              "type": "parameterId",
+              "parameterId": "linearAssignee"
+            },
+            "linearInitiative": {
+              "type": "parameterId",
+              "parameterId": "linearInitiative"
+            },
+            "githubPrNumber": {
+              "type": "parameterId",
+              "parameterId": "githubPrNumber"
+            },
+            "githubPrState": {
+              "type": "parameterId",
+              "parameterId": "githubPrState"
+            },
+            "githubPrDraft": {
+              "type": "parameterId",
+              "parameterId": "githubPrDraft"
+            },
+            "githubPrMergeable": {
+              "type": "parameterId",
+              "parameterId": "githubPrMergeable"
+            },
+            "githubPrChecks": {
+              "type": "parameterId",
+              "parameterId": "githubPrChecks"
+            },
+            "githubPrHeadSha": {
+              "type": "parameterId",
+              "parameterId": "githubPrHeadSha"
+            },
+            "githubPrUrl": {
+              "type": "parameterId",
+              "parameterId": "githubPrUrl"
+            },
+            "githubIssueNumber": {
+              "type": "parameterId",
+              "parameterId": "githubIssueNumber"
+            },
+            "githubIssueState": {
+              "type": "parameterId",
+              "parameterId": "githubIssueState"
+            },
+            "githubIssueUrl": {
+              "type": "parameterId",
+              "parameterId": "githubIssueUrl"
+            },
+            "matchConfidence": {
+              "type": "parameterId",
+              "parameterId": "matchConfidence"
+            },
+            "recommendedAction": {
+              "type": "parameterId",
+              "parameterId": "recommendedAction"
+            },
+            "rationale": {
+              "type": "parameterId",
+              "parameterId": "rationale"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
     "escalate-storage-blocker": {
       "apiName": "escalate-storage-blocker",
       "displayName": "Escalate Storage Blocker",
@@ -3566,6 +4588,264 @@
             "summary": {
               "type": "parameterId",
               "parameterId": "summary"
+            },
+            "executedAt": {
+              "type": "parameterId",
+              "parameterId": "executedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "execute-worktree-triage": {
+      "apiName": "execute-worktree-triage",
+      "displayName": "Execute Worktree Triage",
+      "description": "Record an executed repair, review-merge, salvage, cleanup, or prune action with gate admission and archive SHA-256.",
+      "parameterOrdering": [
+        "triageId",
+        "runId",
+        "correlationId",
+        "worktreeId",
+        "worktreePath",
+        "actionKind",
+        "targetPath",
+        "repoSlug",
+        "linearIssueKey",
+        "githubPrUrl",
+        "status",
+        "gateAdmissionId",
+        "gateReceiptId",
+        "archivePath",
+        "archiveSha256",
+        "beforeState",
+        "afterState",
+        "releasedBytes",
+        "evidenceRef",
+        "executedAt"
+      ],
+      "parameters": {
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "afterState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "archivePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "archiveSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "beforeState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "correlationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "executedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "gateAdmissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "gateReceiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "githubPrUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "linearIssueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "releasedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "repoSlug": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "targetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "triageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "worktreeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "worktreePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "WorktreeTriageAction",
+          "propertyValues": {
+            "triageId": {
+              "type": "parameterId",
+              "parameterId": "triageId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "correlationId": {
+              "type": "parameterId",
+              "parameterId": "correlationId"
+            },
+            "worktreeId": {
+              "type": "parameterId",
+              "parameterId": "worktreeId"
+            },
+            "worktreePath": {
+              "type": "parameterId",
+              "parameterId": "worktreePath"
+            },
+            "actionKind": {
+              "type": "parameterId",
+              "parameterId": "actionKind"
+            },
+            "targetPath": {
+              "type": "parameterId",
+              "parameterId": "targetPath"
+            },
+            "repoSlug": {
+              "type": "parameterId",
+              "parameterId": "repoSlug"
+            },
+            "linearIssueKey": {
+              "type": "parameterId",
+              "parameterId": "linearIssueKey"
+            },
+            "githubPrUrl": {
+              "type": "parameterId",
+              "parameterId": "githubPrUrl"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "gateAdmissionId": {
+              "type": "parameterId",
+              "parameterId": "gateAdmissionId"
+            },
+            "gateReceiptId": {
+              "type": "parameterId",
+              "parameterId": "gateReceiptId"
+            },
+            "archivePath": {
+              "type": "parameterId",
+              "parameterId": "archivePath"
+            },
+            "archiveSha256": {
+              "type": "parameterId",
+              "parameterId": "archiveSha256"
+            },
+            "beforeState": {
+              "type": "parameterId",
+              "parameterId": "beforeState"
+            },
+            "afterState": {
+              "type": "parameterId",
+              "parameterId": "afterState"
+            },
+            "releasedBytes": {
+              "type": "parameterId",
+              "parameterId": "releasedBytes"
+            },
+            "evidenceRef": {
+              "type": "parameterId",
+              "parameterId": "evidenceRef"
             },
             "executedAt": {
               "type": "parameterId",
@@ -5376,6 +6656,228 @@
       ],
       "criteria": []
     },
+    "record-managed-folder": {
+      "apiName": "record-managed-folder",
+      "displayName": "Record Managed Folder",
+      "description": "Record a managed folder node across local, 261201, or Extreme SSD with boundary protection and disposition.",
+      "parameterOrdering": [
+        "folderId",
+        "runId",
+        "volumeId",
+        "volumeScope",
+        "path",
+        "folderCategory",
+        "ownerBot",
+        "sizeBytes",
+        "itemCount",
+        "containsGitCount",
+        "protectedBoundary",
+        "protectedReason",
+        "disposition",
+        "linearIssueKey",
+        "githubRef",
+        "blockers",
+        "observedAt"
+      ],
+      "parameters": {
+        "blockers": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "containsGitCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        },
+        "disposition": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "folderCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "folderId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "githubRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "itemCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        },
+        "linearIssueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "path": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "protectedBoundary": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SparsebundleProhibited"
+        },
+        "protectedReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "sizeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        },
+        "volumeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "volumeScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ManagedFolderNode",
+          "propertyValues": {
+            "folderId": {
+              "type": "parameterId",
+              "parameterId": "folderId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "volumeId": {
+              "type": "parameterId",
+              "parameterId": "volumeId"
+            },
+            "volumeScope": {
+              "type": "parameterId",
+              "parameterId": "volumeScope"
+            },
+            "path": {
+              "type": "parameterId",
+              "parameterId": "path"
+            },
+            "folderCategory": {
+              "type": "parameterId",
+              "parameterId": "folderCategory"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "sizeBytes": {
+              "type": "parameterId",
+              "parameterId": "sizeBytes"
+            },
+            "itemCount": {
+              "type": "parameterId",
+              "parameterId": "itemCount"
+            },
+            "containsGitCount": {
+              "type": "parameterId",
+              "parameterId": "containsGitCount"
+            },
+            "protectedBoundary": {
+              "type": "parameterId",
+              "parameterId": "protectedBoundary"
+            },
+            "protectedReason": {
+              "type": "parameterId",
+              "parameterId": "protectedReason"
+            },
+            "disposition": {
+              "type": "parameterId",
+              "parameterId": "disposition"
+            },
+            "linearIssueKey": {
+              "type": "parameterId",
+              "parameterId": "linearIssueKey"
+            },
+            "githubRef": {
+              "type": "parameterId",
+              "parameterId": "githubRef"
+            },
+            "blockers": {
+              "type": "parameterId",
+              "parameterId": "blockers"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
     "record-progress-snapshot": {
       "apiName": "record-progress-snapshot",
       "displayName": "Record Progress Snapshot",
@@ -5532,6 +7034,156 @@
             "nextStep": {
               "type": "parameterId",
               "parameterId": "nextStep"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-prunable-worktree-ref": {
+      "apiName": "record-prunable-worktree-ref",
+      "displayName": "Record Prunable Worktree Ref",
+      "description": "Record a prunable or path-drifted git worktree ref so drifted 261201 links are repaired before pruning.",
+      "parameterOrdering": [
+        "pruneRefId",
+        "runId",
+        "repoId",
+        "commonDir",
+        "registeredPath",
+        "branch",
+        "headSha",
+        "status",
+        "resolvedCandidatePath",
+        "actionTaken",
+        "observedAt"
+      ],
+      "parameters": {
+        "actionTaken": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "branch": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "commonDir": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "headSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "pruneRefId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "registeredPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "resolvedCandidatePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "PrunableWorktreeRef",
+          "propertyValues": {
+            "pruneRefId": {
+              "type": "parameterId",
+              "parameterId": "pruneRefId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "repoId": {
+              "type": "parameterId",
+              "parameterId": "repoId"
+            },
+            "commonDir": {
+              "type": "parameterId",
+              "parameterId": "commonDir"
+            },
+            "registeredPath": {
+              "type": "parameterId",
+              "parameterId": "registeredPath"
+            },
+            "branch": {
+              "type": "parameterId",
+              "parameterId": "branch"
+            },
+            "headSha": {
+              "type": "parameterId",
+              "parameterId": "headSha"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "resolvedCandidatePath": {
+              "type": "parameterId",
+              "parameterId": "resolvedCandidatePath"
+            },
+            "actionTaken": {
+              "type": "parameterId",
+              "parameterId": "actionTaken"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
             }
           }
         }
@@ -6755,6 +8407,179 @@
             "updatedAt": {
               "type": "parameterId",
               "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-folder-disposition": {
+      "apiName": "update-folder-disposition",
+      "displayName": "Update Folder Disposition",
+      "description": "Update the disposition, blockers, and correlated refs of a ManagedFolderNode after triage.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "folderCategory",
+        "ownerBot",
+        "sizeBytes",
+        "itemCount",
+        "containsGitCount",
+        "protectedBoundary",
+        "protectedReason",
+        "disposition",
+        "linearIssueKey",
+        "githubRef",
+        "blockers",
+        "observedAt"
+      ],
+      "parameters": {
+        "blockers": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "containsGitCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        },
+        "disposition": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "folderCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "githubRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "itemCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WorktreeCap"
+        },
+        "linearIssueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "ManagedFolderNode",
+            "objectTypeApiName": "ManagedFolderNode"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "protectedBoundary": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SparsebundleProhibited"
+        },
+        "protectedReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyId"
+        },
+        "sizeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "WarnFreeGib"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "ManagedFolderNode",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "folderCategory": {
+              "type": "parameterId",
+              "parameterId": "folderCategory"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "sizeBytes": {
+              "type": "parameterId",
+              "parameterId": "sizeBytes"
+            },
+            "itemCount": {
+              "type": "parameterId",
+              "parameterId": "itemCount"
+            },
+            "containsGitCount": {
+              "type": "parameterId",
+              "parameterId": "containsGitCount"
+            },
+            "protectedBoundary": {
+              "type": "parameterId",
+              "parameterId": "protectedBoundary"
+            },
+            "protectedReason": {
+              "type": "parameterId",
+              "parameterId": "protectedReason"
+            },
+            "disposition": {
+              "type": "parameterId",
+              "parameterId": "disposition"
+            },
+            "linearIssueKey": {
+              "type": "parameterId",
+              "parameterId": "linearIssueKey"
+            },
+            "githubRef": {
+              "type": "parameterId",
+              "parameterId": "githubRef"
+            },
+            "blockers": {
+              "type": "parameterId",
+              "parameterId": "blockers"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
             }
           }
         }
