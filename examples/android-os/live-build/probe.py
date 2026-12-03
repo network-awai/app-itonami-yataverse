@@ -8,12 +8,15 @@ import subprocess
 import sys
 import time
 
-unit, workspace, device = sys.argv[1:]
+unit, workspace, device = sys.argv[1:4]
+known_ninja_invocation = sys.argv[4] if len(sys.argv) > 4 else ""
 
 
-def log_tail(name):
+def log_tail(name, since_ns=0):
     try:
         with (Path(workspace) / name).open("rb") as stream:
+            if os.fstat(stream.fileno()).st_mtime_ns < since_ns:
+                return []
             size = stream.seek(0, os.SEEK_END)
             stream.seek(max(0, size - 65536))
             return stream.read(65536).decode("utf-8", errors="replace").splitlines()
@@ -33,11 +36,16 @@ if mount != Path(f"/sys/class/block/{device}/dev").read_text().strip():
     raise RuntimeError("build volume mount changed")
 disk = os.statvfs(workspace)
 stats = [int(value) for value in Path(f"/sys/class/block/{device}/stat").read_text().split()]
-state = subprocess.run(
-    ["systemctl", "show", unit, "-p", "ActiveState", "--value"], capture_output=True, text=True
-).stdout.strip()
-target_log = log_tail("target-files.log")
-runner_log = log_tail("runner.log")
+status = dict(line.split("=", 1) for line in subprocess.run(
+    ["systemctl", "show", unit, "-p", "ActiveState,InvocationID,ExecMainStartTimestampMonotonic"],
+    capture_output=True, text=True,
+).stdout.splitlines())
+state = status.get("ActiveState", "")
+invocation = status.get("InvocationID", "")
+started_us = int(status.get("ExecMainStartTimestampMonotonic", "0"))
+started_ns = time.time_ns() - time.monotonic_ns() + started_us * 1000 if started_us else 0
+target_log = log_tail("target-files.log", started_ns)
+runner_log = log_tail("runner.log", started_ns)
 os_only = unit.startswith("awai-3064-os-only-")
 os_verified = "New OS-only build number and unchanged preinstalled Store verified."
 journal = subprocess.run(
@@ -98,26 +106,45 @@ for record in sorted(records, key=lambda item: int(item.get("__REALTIME_TIMESTAM
                 "state": "build-verified",
                 "detail": "署名前の target-files から標準アプリ6本の一致と特権インストーラーの収録を確認。",
             }
-progress = None
-for line in reversed(target_log or journal):
-    match = re.match(r"^\[\s*(?:\d+%\s+)?(\d+)/(\d+)(?:\s+[^\]]+)?\]\s+(.+)$", line)
-    if match and int(match[2]) > 1 and 0 <= int(match[1]) <= int(match[2]):
-        progress = {"done": int(match[1]), "total": int(match[2]), "step": match[3][:220]}
-        break
+def build_progress(lines, ninja_started):
+    progress = None
+    step = ""
+    for line in lines:
+        if line.strip() == "Starting ninja...":
+            ninja_started = True
+            progress = None
+            step = line
+            continue
+        match = re.match(r"^\[\s*(?:\d+%\s+)?(\d+)/(\d+)(?:\s+[^\]]+)?\]\s+(.+)$", line)
+        if not match:
+            continue
+        done, total = int(match[1]), int(match[2])
+        step = match[3][:220]
+        if ninja_started and total > 0 and 0 <= done <= total:
+            progress = {"done": done, "total": total}
+    return ninja_started, progress, step
+
+
+active_log = target_log
+if not active_log and invocation:
+    # The unit log also contains earlier attempts. Match the current invocation for progress.
+    active_log = subprocess.run(
+        ["journalctl", f"_SYSTEMD_INVOCATION_ID={invocation}", "-n", "100", "-o", "cat", "--no-pager"],
+        capture_output=True, text=True, check=True,
+    ).stdout.splitlines()
+ninja_started, progress, step = build_progress(active_log, bool(invocation and invocation == known_ninja_invocation))
 if state == "inactive":
     if any("Failed with result" in line for line in journal):
         state = "failed"
     elif any(event["state"] == "succeeded" for event in events.values() if event["attempt"] == unit):
         state = "succeeded"
-if state != "active" or progress is None:
+if state != "active" or not step:
     important = ("Build step failed", "Read back six exact product APKs", "Packaging target files",
                  "AOSP output lock",
                  "Waiting for", "bootstrap blueprint", "Running globs",
                  "Running product configuration", "phase=target-files", os_verified)
     log = runner_log or target_log or journal
     step = next((line[:220] for line in reversed(log) if any(word in line for word in important)), "")
-else:
-    step = progress["step"]
 print(json.dumps({
     "timeNs": str(time.monotonic_ns()),
     "cpuTicks": sum(cpu),
@@ -130,6 +157,7 @@ print(json.dumps({
     "writeSectors": stats[6],
     "state": state or "unknown",
     "step": step or "—",
+    "ninjaInvocation": invocation if ninja_started and state == "active" else "",
     "done": progress["done"] if progress else -1,
     "total": progress["total"] if progress else -1,
     "events": list(events.values()),

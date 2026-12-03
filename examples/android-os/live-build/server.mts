@@ -105,6 +105,7 @@ const css = await fs.readFile(new URL('./ui.css', import.meta.url));
 const script = await fs.readFile(new URL('./ui.js', import.meta.url));
 
 let previous: any;
+let ninjaInvocation = '';
 let reachable = false;
 const history: Record<string, unknown>[] = [];
 const eventLog = process.env.AWAI_MONITOR_EVENTS;
@@ -132,7 +133,7 @@ async function sample() {
   let remoteEvents: unknown[] = [];
   try {
     const command = execFile('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=4', host,
-      'python3', '-', unit, workspace, device], { timeout: 7000, maxBuffer: 64 * 1024 });
+      'python3', '-', unit, workspace, device, ninjaInvocation || '-'], { timeout: 7000, maxBuffer: 64 * 1024 });
     const result = new Promise<string>((resolve, reject) => {
       let stdout = '';
       command.stdout!.on('data', (chunk) => { stdout += chunk; });
@@ -142,6 +143,7 @@ async function sample() {
     command.stdin!.on('error', () => {});
     command.stdin!.end(probe);
     const row = JSON.parse(await result);
+    ninjaInvocation = /^[a-f0-9]{32}$/.test(row.ninjaInvocation) ? row.ninjaInvocation : '';
     remoteEvents = row.events ?? [];
     const seconds = previous ? Number(BigInt(row.timeNs) - BigInt(previous.timeNs)) / 1e9 : 0;
     const cpuTicks = previous ? row.cpuTicks - previous.cpuTicks : 0;

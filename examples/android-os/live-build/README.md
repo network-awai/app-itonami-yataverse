@@ -33,7 +33,9 @@ the workspace's backing device changes.
 
 For build wrappers that redirect output, the probe reads bounded tails of
 `target-files.log` and `runner.log` in the selected workspace. The gauge
-represents the most recent Ninja phase with a known task total. The fleet's OS and standard
+reads task counts after the product build's `Starting ninja...` marker, scoped
+to the current systemd invocation. Configuration and packaging rule generation
+can display the current step before the gauge has a task total. The fleet's OS and standard
 app shipment status stays in the separate OSDK stages. If data stops arriving,
 the dashboard labels the last sample and leaves its timestamp visible. Stop
 the monitor with Ctrl+C. Its sampled objects remain in the task's
