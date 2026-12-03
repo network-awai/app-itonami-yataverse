@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-module-control",
     "path": "examples/android-module-control/ontology.mts",
-    "sha256": "f7cf62c7e766186c84942bf3fa96fe9ac9927ba29d67e5d0321085298d35e0e8",
+    "sha256": "b3220b5b358b90020a8c5a897d32d655d3b56efddb122bdbf8b0d44b7b44b9b5",
     "makerVersion": "0.94.0",
-    "irSha256": "fa48a47b3d79a8818c0fb3e80f5e267ed6f457c8a154597ef7b29067a14d54e0",
+    "irSha256": "59b4084be9fe10e538579a21aaafa08812106b8a8fba6c788ef1e6ed2f9fc28e",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -112,6 +112,184 @@
           "displayName": "ModuleId"
         },
         "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        }
+      }
+    },
+    "AndroidScreenCapability": {
+      "apiName": "AndroidScreenCapability",
+      "displayName": "Android screen capability",
+      "pluralDisplayName": "Android screen capabilities",
+      "primaryKey": "capabilityId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "androidAdapter": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "androidSourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "capabilityId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "consent": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "decisionUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "evidenceStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "implementationEvidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "implementationEvidenceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "protection": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "referenceName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "referenceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "retention": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "secureWindowSourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "stop": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "verificationPending": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        }
+      }
+    },
+    "AndroidScreenCapabilityBinding": {
+      "apiName": "AndroidScreenCapabilityBinding",
+      "displayName": "Android screen capability binding",
+      "pluralDisplayName": "Android screen capability bindings",
+      "primaryKey": "bindingId",
+      "titleProperty": "role",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "bindingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "capabilityId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "productId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "responsibility": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "role": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "sourceEvidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "sourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModuleId"
+        },
+        "status": {
           "dataType": {
             "type": "string"
           },
@@ -356,6 +534,39 @@
       "foreignKeyProperty": "moduleId"
     },
     {
+      "apiName": "productBindings",
+      "displayName": "ProductBindings",
+      "linkTypeId": "screen-capability-product-bindings",
+      "sourceType": "AndroidScreenCapability",
+      "targetType": "AndroidScreenCapabilityBinding",
+      "cardinality": "MANY",
+      "sourceKey": "capabilityId",
+      "targetKey": "capabilityId",
+      "foreignKeyProperty": "capabilityId"
+    },
+    {
+      "apiName": "capability",
+      "displayName": "Capability",
+      "linkTypeId": "screen-capability-product-bindings",
+      "sourceType": "AndroidScreenCapabilityBinding",
+      "targetType": "AndroidScreenCapability",
+      "cardinality": "ONE",
+      "sourceKey": "capabilityId",
+      "targetKey": "capabilityId",
+      "foreignKeyProperty": "capabilityId"
+    },
+    {
+      "apiName": "product",
+      "displayName": "Product",
+      "linkTypeId": "product-screen-capability-bindings",
+      "sourceType": "AndroidScreenCapabilityBinding",
+      "targetType": "AwaiProduct",
+      "cardinality": "ONE",
+      "sourceKey": "productId",
+      "targetKey": "productId",
+      "foreignKeyProperty": "productId"
+    },
+    {
       "apiName": "productComparisons",
       "displayName": "ProductComparisons",
       "linkTypeId": "design-reference-comparisons",
@@ -398,6 +609,17 @@
       "sourceKey": "productId",
       "targetKey": "subjectId",
       "foreignKeyProperty": "subjectId"
+    },
+    {
+      "apiName": "screenCapabilityBindings",
+      "displayName": "ScreenCapabilityBindings",
+      "linkTypeId": "product-screen-capability-bindings",
+      "sourceType": "AwaiProduct",
+      "targetType": "AndroidScreenCapabilityBinding",
+      "cardinality": "MANY",
+      "sourceKey": "productId",
+      "targetKey": "productId",
+      "foreignKeyProperty": "productId"
     },
     {
       "apiName": "product",

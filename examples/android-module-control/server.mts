@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { designReferences, products, productReferences, productRelationships } from './products.mts';
 import { modulePolicies } from './catalog.mts';
+import { screenCapabilities, screenCapabilityBindings } from './screen-capabilities.mts';
 import type { OntologyModel } from '../../src/osdk/model.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 
@@ -16,6 +17,8 @@ export async function startModuleControl(token: string) {
       AwaiProductRelationship: productRelationships,
       AwaiDesignReference: designReferences,
       AwaiProductReference: productReferences,
+      AndroidScreenCapability: screenCapabilities,
+      AndroidScreenCapabilityBinding: screenCapabilityBindings,
     });
     return server;
   } catch (error) {
