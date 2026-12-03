@@ -46,7 +46,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         shipmentModel.id, fs, sdk, 'module');
       const bundle = join(directory, 'sdk.mjs');
       await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan } = await import(pathToFileURL(bundle).href);
+      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan } = await import(pathToFileURL(bundle).href);
       const client = createClient(server.url, shipmentModel.rid, async () => server.token);
       const family = await client(AndroidBuildFamily).fetchOne('awai-meiji-lineage-24');
       const targets = await family.$link.buildTargets.fetchPage({ $pageSize: 10 });
@@ -99,6 +99,18 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
             : '24cb740848c3fd946decb46f3d0b6b871b7d3ce097a30eb30f5ddcd5d81c67f4');
         }
       }
+      const repository = await client(AndroidRepositorySigning).fetchOne('7735hs-fdroid-production');
+      assert.equal(repository.role, 'Awai F-Droid Repository — 7735HS Production');
+      assert.equal(repository.repositoryUrl, 'https://ota.awai.network/v1/pc/standard-apps/fdroid/repo/');
+      assert.match(repository.certificateSha256, /^[a-f0-9]{64}$/);
+      assert.ok(publisherRows.data.every(row => row.certificateEvidence !== repository.certificateSha256));
+      assert.equal(repository.custodyStatus, 'vault-readback-verified');
+      assert.equal(repository.publicationStatus, 'not-yet-published');
+      const fdroid = await repository.$link.shipmentCheckpoint.fetchOne();
+      assert.equal(fdroid.checkpointId, 'fdroid');
+      assert.equal((await fdroid.$link.repositorySigningRecords.fetchPage()).data[0].repositorySigningId,
+        repository.repositorySigningId);
+      assert.match((await repository.$link.decisionSource.fetchOne()).url, /AWAI-4261#comment-/);
       const layers = await family.$link.layers.fetchPage({ $pageSize: 10 });
       assert.equal(layers.data.find(row => row.layerId === 'release-binary').scope, 'per-target');
       const stages = await otaCandidate.$link.releaseStages.fetchPage({ $pageSize: 30 });

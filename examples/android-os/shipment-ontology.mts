@@ -254,3 +254,27 @@ defineLink({ apiName: 'optimization-plan-evidence',
 defineLink({ apiName: 'optimization-evidence-attempt',
   one: { object: releaseAttempt, metadata: { apiName: 'optimizationEvidence' } },
   toMany: { object: optimizationEvidence, metadata: { apiName: 'attempt' } }, manyForeignKeyProperty: 'attemptId' });
+
+const repositorySigning = defineObject({
+  apiName: 'AndroidRepositorySigning', displayName: 'Android repository signing',
+  pluralDisplayName: 'Android repository signing records', primaryKeyPropertyApiName: 'repositorySigningId',
+  titlePropertyApiName: 'role',
+  properties: {
+    repositorySigningId: string, checkpointId: string, sourceId: string, role: string, repositoryUrl: string,
+    certificateSha256: string, custodyStatus: string, publicationStatus: string, approvedOn: { type: 'date' },
+  },
+});
+
+defineLink({
+  apiName: 'checkpoint-repository-signing',
+  one: { object: androidShipmentCheckpoint, metadata: { apiName: 'repositorySigningRecords' } },
+  toMany: { object: repositorySigning, metadata: { apiName: 'shipmentCheckpoint' } },
+  manyForeignKeyProperty: 'checkpointId',
+});
+
+defineLink({
+  apiName: 'source-repository-signing',
+  one: { object: androidSource, metadata: { apiName: 'repositorySigningDecisions' } },
+  toMany: { object: repositorySigning, metadata: { apiName: 'decisionSource' } },
+  manyForeignKeyProperty: 'sourceId',
+});

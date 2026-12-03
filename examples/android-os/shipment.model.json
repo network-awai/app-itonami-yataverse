@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "dfdbeafe6f38abfc6824f0f6426844fcf8c7696419e0e281714a5a61c897947c",
+    "sha256": "5ff47f146da9aed484bfa59ee24031d76d1bcbcebf8bb881c80cf190fdb5b4b0",
     "makerVersion": "0.94.0",
-    "irSha256": "2dfeb491ca33c7369b1dd70d88df829440991e1ea907f822e7129e7f2ecef7f2",
+    "irSha256": "82392c087bd8b8b143ec1cbdb15dbbc51e401a1f791f632db696480f86974340",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -642,6 +642,71 @@
           "displayName": "SourceId"
         },
         "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidRepositorySigning": {
+      "apiName": "AndroidRepositorySigning",
+      "displayName": "Android repository signing",
+      "pluralDisplayName": "Android repository signing records",
+      "primaryKey": "repositorySigningId",
+      "titleProperty": "role",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "approvedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "displayName": "ApprovedOn"
+        },
+        "certificateSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "checkpointId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "custodyStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "publicationStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "repositorySigningId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "repositoryUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "role": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
           "dataType": {
             "type": "string"
           },
@@ -1285,6 +1350,28 @@
       "foreignKeyProperty": "prerequisiteId"
     },
     {
+      "apiName": "decisionSource",
+      "displayName": "DecisionSource",
+      "linkTypeId": "source-repository-signing",
+      "sourceType": "AndroidRepositorySigning",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "shipmentCheckpoint",
+      "displayName": "ShipmentCheckpoint",
+      "linkTypeId": "checkpoint-repository-signing",
+      "sourceType": "AndroidRepositorySigning",
+      "targetType": "AndroidShipmentCheckpoint",
+      "cardinality": "ONE",
+      "sourceKey": "checkpointId",
+      "targetKey": "checkpointId",
+      "foreignKeyProperty": "checkpointId"
+    },
+    {
       "apiName": "publisherSigningRecords",
       "displayName": "PublisherSigningRecords",
       "linkTypeId": "checkpoint-app-publisher-signing",
@@ -1301,6 +1388,17 @@
       "linkTypeId": "checkpoint-release-stages",
       "sourceType": "AndroidShipmentCheckpoint",
       "targetType": "AndroidReleaseStage",
+      "cardinality": "MANY",
+      "sourceKey": "checkpointId",
+      "targetKey": "checkpointId",
+      "foreignKeyProperty": "checkpointId"
+    },
+    {
+      "apiName": "repositorySigningRecords",
+      "displayName": "RepositorySigningRecords",
+      "linkTypeId": "checkpoint-repository-signing",
+      "sourceType": "AndroidShipmentCheckpoint",
+      "targetType": "AndroidRepositorySigning",
       "cardinality": "MANY",
       "sourceKey": "checkpointId",
       "targetKey": "checkpointId",
@@ -1400,6 +1498,17 @@
       "linkTypeId": "source-release-attempts",
       "sourceType": "AndroidSource",
       "targetType": "AndroidReleaseAttempt",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "repositorySigningDecisions",
+      "displayName": "RepositorySigningDecisions",
+      "linkTypeId": "source-repository-signing",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidRepositorySigning",
       "cardinality": "MANY",
       "sourceKey": "sourceId",
       "targetKey": "sourceId",
