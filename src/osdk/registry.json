@@ -1,5 +1,5 @@
 {
-  "$comment": "Ontologies the loopback OSDK server serves. Each entry names an @osdk/maker source under YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces). To add one: append an entry, run `pnpm osdk:compile <id>` in a task worktree, commit src/osdk/fixtures/<id>.model.json through a PR, then move the resident checkout to the merged commit and reload. The id is the ontology apiName; the RID is ri.ontology.yataverse.ontology.<id>. A new ontology starts with an empty store.",
+  "$comment": "Ontologies the loopback OSDK server serves. Each entry names an @osdk/maker source under YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces). To add one: append an entry, run `pnpm osdk:compile <id>` in a task worktree, commit src/osdk/fixtures/<id>.model.json through a PR, then move the resident checkout to the merged commit and reload. The id is the ontology apiName; the RID is ri.ontology.yataverse.ontology.<id>. A new ontology starts with an empty store. An entry with \"vendored\" (a repository-relative folder) is compiled from the committed copy there, so CI reproduces it without other workspaces; refresh the copy with `pnpm osdk:vendor <id>` and check drift with `pnpm osdk:vendor:check`.",
   "ontologies": [
     {
       "id": "pc-7735hs-shipment",
@@ -30,6 +30,20 @@
       "source": "junkai-kantoku/patrol-ontology",
       "displayName": "Junkai-kantoku patrol",
       "description": "Bot patrol snapshots, stall incidents and recovery dispatches"
+    },
+    {
+      "id": "itonami-p0-dapp",
+      "source": "kanji/itonami-p0-dapp-ontology",
+      "vendored": "ontology/vendor/itonami-p0-dapp",
+      "displayName": "Itonami DApp P0",
+      "description": "Itonami DApp P0 implementation, QA and design-quality loop with OSDK semantic UI tracks"
+    },
+    {
+      "id": "itonami-ui",
+      "source": "shared/itonami-osdk-react-kit/ontology",
+      "vendored": "ontology/vendor/itonami-ui",
+      "displayName": "Itonami UI review",
+      "description": "Itonami app screens and human or AI-agent UI/UX review items from the OSDK React kit"
     }
   ]
 }

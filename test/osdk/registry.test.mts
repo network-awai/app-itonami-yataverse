@@ -4,8 +4,8 @@
 // round trip. A data directory that already holds other ontologies keeps them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
-import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@osdk/client';
@@ -29,9 +29,24 @@ test('registry lists exactly the committed models, each with its own apiName and
     const entry = REGISTRY.find((item) => item.id === model.id)!;
     assert.equal(model.displayName, entry.displayName);
     assert.equal(model.source?.label, entry.source);
-    assert.ok(SOURCES.find((item) => item.id === model.id)!.path.endsWith(`/${entry.source}/ontology.mts`));
+    assert.ok(SOURCES.find((item) => item.id === model.id)!.path.endsWith(`/${entry.vendored ?? entry.source}/ontology.mts`));
   }
-  for (const id of ['pc-7735hs-shipment', 'bot-execution', 'storage-worktree', 'flow-needs-you', 'patrol-ontology']) assert.ok(MODEL_IDS.includes(id), id);
+  for (const id of ['pc-7735hs-shipment', 'bot-execution', 'storage-worktree', 'flow-needs-you', 'patrol-ontology', 'itonami-p0-dapp', 'itonami-ui']) assert.ok(MODEL_IDS.includes(id), id);
+});
+
+test('vendored ontologies compile from the committed copy, whose sha256 the model and PROVENANCE.json record', () => {
+  for (const entry of REGISTRY.filter((item) => item.vendored)) {
+    const source = SOURCES.find((item) => item.id === entry.id)!;
+    assert.equal(source.path, path.join(root, entry.vendored!, 'ontology.mts'), 'no absolute path into another workspace');
+    const bytes = readFileSync(source.path);
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    const provenance = JSON.parse(readFileSync(path.join(root, entry.vendored!, 'PROVENANCE.json'), 'utf8'));
+    assert.equal(provenance.sha256, digest);
+    assert.equal(provenance.upstream, `${entry.source}/ontology.mts`);
+    const [model] = loadModels([entry.id]);
+    assert.equal(model.source?.sha256, digest, `${entry.id} model is stale; run pnpm osdk:compile ${entry.id}`);
+  }
+  for (const id of ['itonami-p0-dapp', 'itonami-ui']) assert.ok(REGISTRY.find((item) => item.id === id)?.vendored, id);
 });
 
 test('registry rejects duplicate ids, bad slugs and escaping source paths', () => {
@@ -43,6 +58,10 @@ test('registry rejects duplicate ids, bad slugs and escaping source paths', () =
   assert.throws(() => parseRegistry({ ontologies: [{ ...entry, source: '../x' }] }), /relative/);
   assert.throws(() => parseRegistry({ ontologies: [{ ...entry, source: '/abs' }] }), /relative/);
   assert.throws(() => parseRegistry({ ontologies: [{ ...entry, displayName: '' }] }), /displayName/);
+  assert.equal(parseRegistry({ ontologies: [{ ...entry, vendored: 'ontology/vendor/a-b' }] })[0].vendored, 'ontology/vendor/a-b');
+  assert.throws(() => parseRegistry({ ontologies: [{ ...entry, vendored: '/abs' }] }), /vendored/);
+  assert.throws(() => parseRegistry({ ontologies: [{ ...entry, vendored: 'a/../../b' }] }), /vendored/);
+  assert.throws(() => parseRegistry({ ontologies: [{ ...entry, vendored: '' }] }), /vendored/);
   assert.throws(() => loadModels(['not-registered']), /missing/);
 });
 

@@ -1,0 +1,382 @@
+{
+  "id": "itonami-ui",
+  "apiName": "itonami-ui",
+  "rid": "ri.ontology.yataverse.ontology.itonami-ui",
+  "displayName": "Itonami UI review",
+  "description": "Itonami app screens and human or AI-agent UI/UX review items from the OSDK React kit",
+  "source": {
+    "label": "shared/itonami-osdk-react-kit/ontology",
+    "path": "shared/itonami-osdk-react-kit/ontology/ontology.mts",
+    "sha256": "fc763a92dbb7c5cd7b7b1cddb95ac6abe4891a96cf6c18f97cfc525d162063e0",
+    "makerVersion": "0.94.0",
+    "irSha256": "47eae7c43d126ad062c7bfd049440e851d460351c1f962d7b8abfe0b839b596d",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "ItonamiAppScreen": {
+      "apiName": "ItonamiAppScreen",
+      "displayName": "Itonami App Screen",
+      "pluralDisplayName": "Itonami App Screens",
+      "primaryKey": "screenId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "designSpecSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "surfaceKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "ItonamiReviewItem": {
+      "apiName": "ItonamiReviewItem",
+      "displayName": "Itonami Review Item",
+      "pluralDisplayName": "Itonami Review Items",
+      "primaryKey": "reviewId",
+      "titleProperty": "summary",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "criterion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "reviewId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "verdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "reviews",
+      "displayName": "Reviews",
+      "linkTypeId": "itonami-screen-reviews",
+      "sourceType": "ItonamiAppScreen",
+      "targetType": "ItonamiReviewItem",
+      "cardinality": "MANY",
+      "sourceKey": "screenId",
+      "targetKey": "screenId",
+      "foreignKeyProperty": "screenId"
+    },
+    {
+      "apiName": "screen",
+      "displayName": "Screen",
+      "linkTypeId": "itonami-screen-reviews",
+      "sourceType": "ItonamiReviewItem",
+      "targetType": "ItonamiAppScreen",
+      "cardinality": "ONE",
+      "sourceKey": "screenId",
+      "targetKey": "screenId",
+      "foreignKeyProperty": "screenId"
+    }
+  ],
+  "actionTypes": {
+    "create-review-item": {
+      "apiName": "create-review-item",
+      "displayName": "Create Review Item",
+      "description": "Record a structured human or AI-agent UI/UX evaluation finding for an Itonami app screen.",
+      "parameterOrdering": [
+        "reviewId",
+        "screenId",
+        "appId",
+        "actorKind",
+        "criterion",
+        "verdict",
+        "summary",
+        "recordedAt"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "criterion": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "reviewId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "verdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ItonamiReviewItem",
+          "propertyValues": {
+            "reviewId": {
+              "type": "parameterId",
+              "parameterId": "reviewId"
+            },
+            "screenId": {
+              "type": "parameterId",
+              "parameterId": "screenId"
+            },
+            "appId": {
+              "type": "parameterId",
+              "parameterId": "appId"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "criterion": {
+              "type": "parameterId",
+              "parameterId": "criterion"
+            },
+            "verdict": {
+              "type": "parameterId",
+              "parameterId": "verdict"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "modify-review-item": {
+      "apiName": "modify-review-item",
+      "displayName": "Modify Review Item",
+      "description": "Update the verdict or summary of an existing Itonami UI/UX review item.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "screenId",
+        "appId",
+        "actorKind",
+        "criterion",
+        "verdict",
+        "summary",
+        "recordedAt"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "criterion": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "ItonamiReviewItem",
+            "objectTypeApiName": "ItonamiReviewItem"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "verdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "ItonamiReviewItem",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "screenId": {
+              "type": "parameterId",
+              "parameterId": "screenId"
+            },
+            "appId": {
+              "type": "parameterId",
+              "parameterId": "appId"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "criterion": {
+              "type": "parameterId",
+              "parameterId": "criterion"
+            },
+            "verdict": {
+              "type": "parameterId",
+              "parameterId": "verdict"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

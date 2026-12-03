@@ -1,0 +1,2932 @@
+{
+  "id": "itonami-p0-dapp",
+  "apiName": "itonami-p0-dapp",
+  "rid": "ri.ontology.yataverse.ontology.itonami-p0-dapp",
+  "displayName": "Itonami DApp P0",
+  "description": "Itonami DApp P0 implementation, QA and design-quality loop with OSDK semantic UI tracks",
+  "source": {
+    "label": "kanji/itonami-p0-dapp-ontology",
+    "path": "kanji/itonami-p0-dapp-ontology/ontology.mts",
+    "sha256": "03297e8263d2d4cfc8fc872ae9b592650802de482af7dd210392107741d3e614",
+    "makerVersion": "0.94.0",
+    "irSha256": "fb2d07894670d9bf0fa29e23200545115324cac0b55fed35b0eff8a27478c34b",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "CloudItonamiAppTrack": {
+      "apiName": "CloudItonamiAppTrack",
+      "displayName": "Cloud Itonami App Track",
+      "pluralDisplayName": "Cloud Itonami App Tracks",
+      "primaryKey": "trackId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "nextImplementationSlice": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "osdkAdoptionScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ScorePct"
+        },
+        "osdkMaturityLevel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "packageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "pnpmTsCompliant": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiredForShipment"
+        },
+        "priorityLayer": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "priorityRank": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EvaluatedCriteriaCount"
+        },
+        "programId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "repo": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "semanticUiStage": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "semanticWave": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "targetMaturityLevel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "trackId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "yataverseOsdkConnected": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiredForShipment"
+        }
+      }
+    },
+    "KanjiWorkAction": {
+      "apiName": "KanjiWorkAction",
+      "displayName": "Kanji Work Action",
+      "pluralDisplayName": "Kanji Work Actions",
+      "primaryKey": "actionId",
+      "titleProperty": "target",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "authority": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "blockers": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "intendedResult": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "onFailure": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "requires": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "source": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "target": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "verification": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        }
+      }
+    },
+    "KanjiWorkPlan": {
+      "apiName": "KanjiWorkPlan",
+      "displayName": "Kanji Work Plan",
+      "pluralDisplayName": "Kanji Work Plans",
+      "primaryKey": "planId",
+      "titleProperty": "goal",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "goal": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        }
+      }
+    },
+    "OsdkMaturityAssessment": {
+      "apiName": "OsdkMaturityAssessment",
+      "displayName": "OSDK Maturity Assessment",
+      "pluralDisplayName": "OSDK Maturity Assessments",
+      "primaryKey": "assessmentId",
+      "titleProperty": "level",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "assessmentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "gaps": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "hasClientAdapter": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiredForShipment"
+        },
+        "hasDryRunApprovalAudit": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiredForShipment"
+        },
+        "hasGeneratedSdk": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiredForShipment"
+        },
+        "hasMakerOntology": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiredForShipment"
+        },
+        "hasRuntimeUiTests": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiredForShipment"
+        },
+        "hasSemanticProjection": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiredForShipment"
+        },
+        "level": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "scorePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ScorePct"
+        },
+        "trackId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        }
+      }
+    },
+    "OsdkSemanticOperation": {
+      "apiName": "OsdkSemanticOperation",
+      "displayName": "OSDK Semantic Operation",
+      "pluralDisplayName": "OSDK Semantic Operations",
+      "primaryKey": "opId",
+      "titleProperty": "nounVerb",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actionApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "confirmMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "effect": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "nounVerb": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "opId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "parameterSchemaJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "requiresActorKind": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiredForShipment"
+        },
+        "reversible": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiredForShipment"
+        },
+        "screens": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "summaryJa": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "supportsDryRun": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiredForShipment"
+        },
+        "targetObjectApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "trackId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "wiringStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        }
+      }
+    },
+    "OsdkSemanticScreen": {
+      "apiName": "OsdkSemanticScreen",
+      "displayName": "OSDK Semantic Screen",
+      "pluralDisplayName": "OSDK Semantic Screens",
+      "primaryKey": "screenId",
+      "titleProperty": "screenKey",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "gamenSpecRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "honestDisclosureRequired": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiredForShipment"
+        },
+        "i18nLocaleDefault": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "paginationCursorSupported": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiredForShipment"
+        },
+        "primaryObjectApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "screenKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "statusKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "supportedOps": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "trackId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "zeroNetworkSafe": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiredForShipment"
+        }
+      }
+    },
+    "P0AppProgram": {
+      "apiName": "P0AppProgram",
+      "displayName": "P0 App Program",
+      "pluralDisplayName": "P0 App Programs",
+      "primaryKey": "programId",
+      "titleProperty": "itemRef",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "forbiddenPackageManagers": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "itemRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "owner": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "packageManager": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "packageManagerPolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "programId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "shipmentRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        }
+      }
+    },
+    "P0Blocker": {
+      "apiName": "P0Blocker",
+      "displayName": "P0 Blocker",
+      "pluralDisplayName": "P0 Blockers",
+      "primaryKey": "blockerId",
+      "titleProperty": "cause",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "blockerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "cause": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "causeConfirmed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiredForShipment"
+        },
+        "downstreamImpactCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EvaluatedCriteriaCount"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "selectedActionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "track": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        }
+      }
+    },
+    "P0Dapp": {
+      "apiName": "P0Dapp",
+      "displayName": "P0 DApp",
+      "pluralDisplayName": "P0 DApps",
+      "primaryKey": "appId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "designOwnerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "gamenSpecPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "implOwnerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "linearRefs": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "packageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "primaryPrUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "programId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "qaOwnerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "repo": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "tier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        }
+      }
+    },
+    "P0DappEvidence": {
+      "apiName": "P0DappEvidence",
+      "displayName": "P0 DApp Evidence",
+      "pluralDisplayName": "P0 DApp Evidence Records",
+      "primaryKey": "evidenceId",
+      "titleProperty": "sourceRef",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "evidenceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "gateId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "headSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "sourceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "track": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        }
+      }
+    },
+    "P0DappGate": {
+      "apiName": "P0DappGate",
+      "displayName": "P0 DApp Gate",
+      "pluralDisplayName": "P0 DApp Gates",
+      "primaryKey": "gateId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "code": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "criteria": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "gateId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "requiredForShipment": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiredForShipment"
+        },
+        "track": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        }
+      }
+    },
+    "P0DesignEvaluation": {
+      "apiName": "P0DesignEvaluation",
+      "displayName": "P0 Design Evaluation",
+      "pluralDisplayName": "P0 Design Evaluations",
+      "primaryKey": "evalId",
+      "titleProperty": "verdict",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "a11y48dpContrast": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "appDesignDocPresent": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "crestIconCompliant": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "designPriorityWave": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "designStage": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "designTokenCompliant": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "evalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "evaluatedCriteriaCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EvaluatedCriteriaCount"
+        },
+        "figmaSpecPresent": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "gaps": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "i18nMf2Ready": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "irreversibleGuardDefined": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "noJpGoDds": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "passedCriteriaCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EvaluatedCriteriaCount"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "scorePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ScorePct"
+        },
+        "screenshotsPresent": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "semanticOpsDefined": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "sharedHumanAgentOps": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "sourceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "structuredStateDefined": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "verdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        }
+      }
+    },
+    "P0InferenceAction": {
+      "apiName": "P0InferenceAction",
+      "displayName": "P0 Inference Action",
+      "pluralDisplayName": "P0 Inference Actions",
+      "primaryKey": "actionId",
+      "titleProperty": "proposedAction",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "blockerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "dispatchRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "environment": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "executionStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "prerequisite": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "priorityScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ScorePct"
+        },
+        "proposedAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "stopCondition": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "track": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "verification": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        }
+      }
+    },
+    "P0LoopRun": {
+      "apiName": "P0LoopRun",
+      "displayName": "P0 Loop Run",
+      "pluralDisplayName": "P0 Loop Runs",
+      "primaryKey": "runId",
+      "titleProperty": "observedAt",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "designEvaluatedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EvaluatedCriteriaCount"
+        },
+        "designPassCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EvaluatedCriteriaCount"
+        },
+        "executableActionCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EvaluatedCriteriaCount"
+        },
+        "gaugeCompletionAvg": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ScorePct"
+        },
+        "gaugeDeliveryAvg": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ScorePct"
+        },
+        "gaugeProgressAvg": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ScorePct"
+        },
+        "gaugeQualityAvg": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ScorePct"
+        },
+        "implMergedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EvaluatedCriteriaCount"
+        },
+        "implReadyOrMergedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EvaluatedCriteriaCount"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "openBlockerCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EvaluatedCriteriaCount"
+        },
+        "programId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "qaPhysicalPassCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EvaluatedCriteriaCount"
+        },
+        "qaStaticOrIsolatedPassCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EvaluatedCriteriaCount"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "totalCoreApps": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EvaluatedCriteriaCount"
+        },
+        "unavailableSources": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        }
+      }
+    },
+    "P0QaEvaluation": {
+      "apiName": "P0QaEvaluation",
+      "displayName": "P0 QA Evaluation",
+      "pluralDisplayName": "P0 QA Evaluations",
+      "primaryKey": "qaEvalId",
+      "titleProperty": "verdict",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "abiArm64Status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "abiX8664Status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "evaluatedChecks": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EvaluatedCriteriaCount"
+        },
+        "gaps": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "isolatedVmStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "manimaniRedactionStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "page16KbStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "passedChecks": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EvaluatedCriteriaCount"
+        },
+        "physicalDeviceStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "qaEvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "restartPersistenceStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "scorePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ScorePct"
+        },
+        "sourceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "storeInstallUpdateStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "unitTestsStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "verdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        }
+      }
+    },
+    "P0ToolchainPolicy": {
+      "apiName": "P0ToolchainPolicy",
+      "displayName": "P0 Toolchain Policy",
+      "pluralDisplayName": "P0 Toolchain Policies",
+      "primaryKey": "policyId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "authority": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "commandExamples": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "effectiveDate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "enforcement": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "forbiddenTools": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "preferredTool": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "programId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProgramId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "maturityAssessments",
+      "displayName": "MaturityAssessments",
+      "linkTypeId": "track-maturity-assessments",
+      "sourceType": "CloudItonamiAppTrack",
+      "targetType": "OsdkMaturityAssessment",
+      "cardinality": "MANY",
+      "sourceKey": "trackId",
+      "targetKey": "trackId",
+      "foreignKeyProperty": "trackId"
+    },
+    {
+      "apiName": "program",
+      "displayName": "Program",
+      "linkTypeId": "p0-program-cloud-itonami-tracks",
+      "sourceType": "CloudItonamiAppTrack",
+      "targetType": "P0AppProgram",
+      "cardinality": "ONE",
+      "sourceKey": "programId",
+      "targetKey": "programId",
+      "foreignKeyProperty": "programId"
+    },
+    {
+      "apiName": "semanticOperations",
+      "displayName": "SemanticOperations",
+      "linkTypeId": "track-semantic-operations",
+      "sourceType": "CloudItonamiAppTrack",
+      "targetType": "OsdkSemanticOperation",
+      "cardinality": "MANY",
+      "sourceKey": "trackId",
+      "targetKey": "trackId",
+      "foreignKeyProperty": "trackId"
+    },
+    {
+      "apiName": "semanticScreens",
+      "displayName": "SemanticScreens",
+      "linkTypeId": "track-semantic-screens",
+      "sourceType": "CloudItonamiAppTrack",
+      "targetType": "OsdkSemanticScreen",
+      "cardinality": "MANY",
+      "sourceKey": "trackId",
+      "targetKey": "trackId",
+      "foreignKeyProperty": "trackId"
+    },
+    {
+      "apiName": "plan",
+      "displayName": "Plan",
+      "linkTypeId": "kanji-work-plan-actions",
+      "sourceType": "KanjiWorkAction",
+      "targetType": "KanjiWorkPlan",
+      "cardinality": "ONE",
+      "sourceKey": "planId",
+      "targetKey": "planId",
+      "foreignKeyProperty": "planId"
+    },
+    {
+      "apiName": "actions",
+      "displayName": "Actions",
+      "linkTypeId": "kanji-work-plan-actions",
+      "sourceType": "KanjiWorkPlan",
+      "targetType": "KanjiWorkAction",
+      "cardinality": "MANY",
+      "sourceKey": "planId",
+      "targetKey": "planId",
+      "foreignKeyProperty": "planId"
+    },
+    {
+      "apiName": "loopRun",
+      "displayName": "LoopRun",
+      "linkTypeId": "run-maturity-assessments",
+      "sourceType": "OsdkMaturityAssessment",
+      "targetType": "P0LoopRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "track",
+      "displayName": "Track",
+      "linkTypeId": "track-maturity-assessments",
+      "sourceType": "OsdkMaturityAssessment",
+      "targetType": "CloudItonamiAppTrack",
+      "cardinality": "ONE",
+      "sourceKey": "trackId",
+      "targetKey": "trackId",
+      "foreignKeyProperty": "trackId"
+    },
+    {
+      "apiName": "track",
+      "displayName": "Track",
+      "linkTypeId": "track-semantic-operations",
+      "sourceType": "OsdkSemanticOperation",
+      "targetType": "CloudItonamiAppTrack",
+      "cardinality": "ONE",
+      "sourceKey": "trackId",
+      "targetKey": "trackId",
+      "foreignKeyProperty": "trackId"
+    },
+    {
+      "apiName": "track",
+      "displayName": "Track",
+      "linkTypeId": "track-semantic-screens",
+      "sourceType": "OsdkSemanticScreen",
+      "targetType": "CloudItonamiAppTrack",
+      "cardinality": "ONE",
+      "sourceKey": "trackId",
+      "targetKey": "trackId",
+      "foreignKeyProperty": "trackId"
+    },
+    {
+      "apiName": "cloudItonamiTracks",
+      "displayName": "CloudItonamiTracks",
+      "linkTypeId": "p0-program-cloud-itonami-tracks",
+      "sourceType": "P0AppProgram",
+      "targetType": "CloudItonamiAppTrack",
+      "cardinality": "MANY",
+      "sourceKey": "programId",
+      "targetKey": "programId",
+      "foreignKeyProperty": "programId"
+    },
+    {
+      "apiName": "dapps",
+      "displayName": "Dapps",
+      "linkTypeId": "p0-program-dapps",
+      "sourceType": "P0AppProgram",
+      "targetType": "P0Dapp",
+      "cardinality": "MANY",
+      "sourceKey": "programId",
+      "targetKey": "programId",
+      "foreignKeyProperty": "programId"
+    },
+    {
+      "apiName": "loopRuns",
+      "displayName": "LoopRuns",
+      "linkTypeId": "p0-program-runs",
+      "sourceType": "P0AppProgram",
+      "targetType": "P0LoopRun",
+      "cardinality": "MANY",
+      "sourceKey": "programId",
+      "targetKey": "programId",
+      "foreignKeyProperty": "programId"
+    },
+    {
+      "apiName": "toolchainPolicies",
+      "displayName": "ToolchainPolicies",
+      "linkTypeId": "p0-program-toolchain-policies",
+      "sourceType": "P0AppProgram",
+      "targetType": "P0ToolchainPolicy",
+      "cardinality": "MANY",
+      "sourceKey": "programId",
+      "targetKey": "programId",
+      "foreignKeyProperty": "programId"
+    },
+    {
+      "apiName": "dapp",
+      "displayName": "Dapp",
+      "linkTypeId": "p0-dapp-blockers",
+      "sourceType": "P0Blocker",
+      "targetType": "P0Dapp",
+      "cardinality": "ONE",
+      "sourceKey": "appId",
+      "targetKey": "appId",
+      "foreignKeyProperty": "appId"
+    },
+    {
+      "apiName": "inferenceActions",
+      "displayName": "InferenceActions",
+      "linkTypeId": "p0-blocker-inference-actions",
+      "sourceType": "P0Blocker",
+      "targetType": "P0InferenceAction",
+      "cardinality": "MANY",
+      "sourceKey": "blockerId",
+      "targetKey": "blockerId",
+      "foreignKeyProperty": "blockerId"
+    },
+    {
+      "apiName": "loopRun",
+      "displayName": "LoopRun",
+      "linkTypeId": "p0-run-blockers",
+      "sourceType": "P0Blocker",
+      "targetType": "P0LoopRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "blockers",
+      "displayName": "Blockers",
+      "linkTypeId": "p0-dapp-blockers",
+      "sourceType": "P0Dapp",
+      "targetType": "P0Blocker",
+      "cardinality": "MANY",
+      "sourceKey": "appId",
+      "targetKey": "appId",
+      "foreignKeyProperty": "appId"
+    },
+    {
+      "apiName": "designEvaluations",
+      "displayName": "DesignEvaluations",
+      "linkTypeId": "p0-dapp-design-evals",
+      "sourceType": "P0Dapp",
+      "targetType": "P0DesignEvaluation",
+      "cardinality": "MANY",
+      "sourceKey": "appId",
+      "targetKey": "appId",
+      "foreignKeyProperty": "appId"
+    },
+    {
+      "apiName": "evidence",
+      "displayName": "Evidence",
+      "linkTypeId": "p0-dapp-evidence",
+      "sourceType": "P0Dapp",
+      "targetType": "P0DappEvidence",
+      "cardinality": "MANY",
+      "sourceKey": "appId",
+      "targetKey": "appId",
+      "foreignKeyProperty": "appId"
+    },
+    {
+      "apiName": "gates",
+      "displayName": "Gates",
+      "linkTypeId": "p0-dapp-gates",
+      "sourceType": "P0Dapp",
+      "targetType": "P0DappGate",
+      "cardinality": "MANY",
+      "sourceKey": "appId",
+      "targetKey": "appId",
+      "foreignKeyProperty": "appId"
+    },
+    {
+      "apiName": "inferenceActions",
+      "displayName": "InferenceActions",
+      "linkTypeId": "p0-dapp-inference-actions",
+      "sourceType": "P0Dapp",
+      "targetType": "P0InferenceAction",
+      "cardinality": "MANY",
+      "sourceKey": "appId",
+      "targetKey": "appId",
+      "foreignKeyProperty": "appId"
+    },
+    {
+      "apiName": "program",
+      "displayName": "Program",
+      "linkTypeId": "p0-program-dapps",
+      "sourceType": "P0Dapp",
+      "targetType": "P0AppProgram",
+      "cardinality": "ONE",
+      "sourceKey": "programId",
+      "targetKey": "programId",
+      "foreignKeyProperty": "programId"
+    },
+    {
+      "apiName": "qaEvaluations",
+      "displayName": "QaEvaluations",
+      "linkTypeId": "p0-dapp-qa-evals",
+      "sourceType": "P0Dapp",
+      "targetType": "P0QaEvaluation",
+      "cardinality": "MANY",
+      "sourceKey": "appId",
+      "targetKey": "appId",
+      "foreignKeyProperty": "appId"
+    },
+    {
+      "apiName": "dapp",
+      "displayName": "Dapp",
+      "linkTypeId": "p0-dapp-evidence",
+      "sourceType": "P0DappEvidence",
+      "targetType": "P0Dapp",
+      "cardinality": "ONE",
+      "sourceKey": "appId",
+      "targetKey": "appId",
+      "foreignKeyProperty": "appId"
+    },
+    {
+      "apiName": "gate",
+      "displayName": "Gate",
+      "linkTypeId": "p0-gate-evidence",
+      "sourceType": "P0DappEvidence",
+      "targetType": "P0DappGate",
+      "cardinality": "ONE",
+      "sourceKey": "gateId",
+      "targetKey": "gateId",
+      "foreignKeyProperty": "gateId"
+    },
+    {
+      "apiName": "dapp",
+      "displayName": "Dapp",
+      "linkTypeId": "p0-dapp-gates",
+      "sourceType": "P0DappGate",
+      "targetType": "P0Dapp",
+      "cardinality": "ONE",
+      "sourceKey": "appId",
+      "targetKey": "appId",
+      "foreignKeyProperty": "appId"
+    },
+    {
+      "apiName": "evidence",
+      "displayName": "Evidence",
+      "linkTypeId": "p0-gate-evidence",
+      "sourceType": "P0DappGate",
+      "targetType": "P0DappEvidence",
+      "cardinality": "MANY",
+      "sourceKey": "gateId",
+      "targetKey": "gateId",
+      "foreignKeyProperty": "gateId"
+    },
+    {
+      "apiName": "dapp",
+      "displayName": "Dapp",
+      "linkTypeId": "p0-dapp-design-evals",
+      "sourceType": "P0DesignEvaluation",
+      "targetType": "P0Dapp",
+      "cardinality": "ONE",
+      "sourceKey": "appId",
+      "targetKey": "appId",
+      "foreignKeyProperty": "appId"
+    },
+    {
+      "apiName": "loopRun",
+      "displayName": "LoopRun",
+      "linkTypeId": "p0-run-design-evals",
+      "sourceType": "P0DesignEvaluation",
+      "targetType": "P0LoopRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "blocker",
+      "displayName": "Blocker",
+      "linkTypeId": "p0-blocker-inference-actions",
+      "sourceType": "P0InferenceAction",
+      "targetType": "P0Blocker",
+      "cardinality": "ONE",
+      "sourceKey": "blockerId",
+      "targetKey": "blockerId",
+      "foreignKeyProperty": "blockerId"
+    },
+    {
+      "apiName": "dapp",
+      "displayName": "Dapp",
+      "linkTypeId": "p0-dapp-inference-actions",
+      "sourceType": "P0InferenceAction",
+      "targetType": "P0Dapp",
+      "cardinality": "ONE",
+      "sourceKey": "appId",
+      "targetKey": "appId",
+      "foreignKeyProperty": "appId"
+    },
+    {
+      "apiName": "loopRun",
+      "displayName": "LoopRun",
+      "linkTypeId": "p0-run-inference-actions",
+      "sourceType": "P0InferenceAction",
+      "targetType": "P0LoopRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "blockers",
+      "displayName": "Blockers",
+      "linkTypeId": "p0-run-blockers",
+      "sourceType": "P0LoopRun",
+      "targetType": "P0Blocker",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "designEvaluations",
+      "displayName": "DesignEvaluations",
+      "linkTypeId": "p0-run-design-evals",
+      "sourceType": "P0LoopRun",
+      "targetType": "P0DesignEvaluation",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "inferenceActions",
+      "displayName": "InferenceActions",
+      "linkTypeId": "p0-run-inference-actions",
+      "sourceType": "P0LoopRun",
+      "targetType": "P0InferenceAction",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "maturityAssessments",
+      "displayName": "MaturityAssessments",
+      "linkTypeId": "run-maturity-assessments",
+      "sourceType": "P0LoopRun",
+      "targetType": "OsdkMaturityAssessment",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "program",
+      "displayName": "Program",
+      "linkTypeId": "p0-program-runs",
+      "sourceType": "P0LoopRun",
+      "targetType": "P0AppProgram",
+      "cardinality": "ONE",
+      "sourceKey": "programId",
+      "targetKey": "programId",
+      "foreignKeyProperty": "programId"
+    },
+    {
+      "apiName": "qaEvaluations",
+      "displayName": "QaEvaluations",
+      "linkTypeId": "p0-run-qa-evals",
+      "sourceType": "P0LoopRun",
+      "targetType": "P0QaEvaluation",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "dapp",
+      "displayName": "Dapp",
+      "linkTypeId": "p0-dapp-qa-evals",
+      "sourceType": "P0QaEvaluation",
+      "targetType": "P0Dapp",
+      "cardinality": "ONE",
+      "sourceKey": "appId",
+      "targetKey": "appId",
+      "foreignKeyProperty": "appId"
+    },
+    {
+      "apiName": "loopRun",
+      "displayName": "LoopRun",
+      "linkTypeId": "p0-run-qa-evals",
+      "sourceType": "P0QaEvaluation",
+      "targetType": "P0LoopRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "program",
+      "displayName": "Program",
+      "linkTypeId": "p0-program-toolchain-policies",
+      "sourceType": "P0ToolchainPolicy",
+      "targetType": "P0AppProgram",
+      "cardinality": "ONE",
+      "sourceKey": "programId",
+      "targetKey": "programId",
+      "foreignKeyProperty": "programId"
+    }
+  ],
+  "actionTypes": {
+    "record-osdk-maturity-assessment": {
+      "apiName": "record-osdk-maturity-assessment",
+      "displayName": "Record OSDK Maturity Assessment",
+      "description": "Record an M0-M4 osdk-ts + Semantic UI maturity evaluation snapshot for a cloud-itonami app track.",
+      "parameterOrdering": [
+        "assessmentId",
+        "trackId",
+        "runId",
+        "observedAt",
+        "level",
+        "hasMakerOntology",
+        "hasGeneratedSdk",
+        "hasClientAdapter",
+        "hasSemanticProjection",
+        "hasDryRunApprovalAudit",
+        "hasRuntimeUiTests",
+        "scorePct",
+        "gaps"
+      ],
+      "parameters": {
+        "assessmentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "gaps": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "hasClientAdapter": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RequiredForShipment"
+        },
+        "hasDryRunApprovalAudit": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RequiredForShipment"
+        },
+        "hasGeneratedSdk": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RequiredForShipment"
+        },
+        "hasMakerOntology": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RequiredForShipment"
+        },
+        "hasRuntimeUiTests": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RequiredForShipment"
+        },
+        "hasSemanticProjection": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RequiredForShipment"
+        },
+        "level": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ObservedAt"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "scorePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ScorePct"
+        },
+        "trackId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "OsdkMaturityAssessment",
+          "propertyValues": {
+            "assessmentId": {
+              "type": "parameterId",
+              "parameterId": "assessmentId"
+            },
+            "trackId": {
+              "type": "parameterId",
+              "parameterId": "trackId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "level": {
+              "type": "parameterId",
+              "parameterId": "level"
+            },
+            "hasMakerOntology": {
+              "type": "parameterId",
+              "parameterId": "hasMakerOntology"
+            },
+            "hasGeneratedSdk": {
+              "type": "parameterId",
+              "parameterId": "hasGeneratedSdk"
+            },
+            "hasClientAdapter": {
+              "type": "parameterId",
+              "parameterId": "hasClientAdapter"
+            },
+            "hasSemanticProjection": {
+              "type": "parameterId",
+              "parameterId": "hasSemanticProjection"
+            },
+            "hasDryRunApprovalAudit": {
+              "type": "parameterId",
+              "parameterId": "hasDryRunApprovalAudit"
+            },
+            "hasRuntimeUiTests": {
+              "type": "parameterId",
+              "parameterId": "hasRuntimeUiTests"
+            },
+            "scorePct": {
+              "type": "parameterId",
+              "parameterId": "scorePct"
+            },
+            "gaps": {
+              "type": "parameterId",
+              "parameterId": "gaps"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-p0-evidence": {
+      "apiName": "record-p0-evidence",
+      "displayName": "Record P0 Evidence",
+      "description": "Record primary verification evidence (implementation, QA, design, or delivery) for a P0 DApp gate.",
+      "parameterOrdering": [
+        "evidenceId",
+        "appId",
+        "gateId",
+        "track",
+        "observedAt",
+        "sourceRef",
+        "headSha",
+        "scope",
+        "outcome",
+        "summary"
+      ],
+      "parameters": {
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "evidenceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "gateId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "headSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ObservedAt"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "sourceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "track": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "P0DappEvidence",
+          "propertyValues": {
+            "evidenceId": {
+              "type": "parameterId",
+              "parameterId": "evidenceId"
+            },
+            "appId": {
+              "type": "parameterId",
+              "parameterId": "appId"
+            },
+            "gateId": {
+              "type": "parameterId",
+              "parameterId": "gateId"
+            },
+            "track": {
+              "type": "parameterId",
+              "parameterId": "track"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "sourceRef": {
+              "type": "parameterId",
+              "parameterId": "sourceRef"
+            },
+            "headSha": {
+              "type": "parameterId",
+              "parameterId": "headSha"
+            },
+            "scope": {
+              "type": "parameterId",
+              "parameterId": "scope"
+            },
+            "outcome": {
+              "type": "parameterId",
+              "parameterId": "outcome"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-p0-inference-action": {
+      "apiName": "record-p0-inference-action",
+      "displayName": "Record P0 Inference Action",
+      "description": "Record a prioritized P0 blocker resolution action and dispatch reference.",
+      "parameterOrdering": [
+        "actionId",
+        "blockerId",
+        "appId",
+        "runId",
+        "track",
+        "priorityScore",
+        "ownerBot",
+        "environment",
+        "actionKind",
+        "prerequisite",
+        "proposedAction",
+        "verification",
+        "stopCondition",
+        "executionStatus",
+        "dispatchRef"
+      ],
+      "parameters": {
+        "actionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "blockerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "dispatchRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "environment": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "executionStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "prerequisite": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "priorityScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ScorePct"
+        },
+        "proposedAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "stopCondition": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "track": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "verification": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "P0InferenceAction",
+          "propertyValues": {
+            "actionId": {
+              "type": "parameterId",
+              "parameterId": "actionId"
+            },
+            "blockerId": {
+              "type": "parameterId",
+              "parameterId": "blockerId"
+            },
+            "appId": {
+              "type": "parameterId",
+              "parameterId": "appId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "track": {
+              "type": "parameterId",
+              "parameterId": "track"
+            },
+            "priorityScore": {
+              "type": "parameterId",
+              "parameterId": "priorityScore"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "environment": {
+              "type": "parameterId",
+              "parameterId": "environment"
+            },
+            "actionKind": {
+              "type": "parameterId",
+              "parameterId": "actionKind"
+            },
+            "prerequisite": {
+              "type": "parameterId",
+              "parameterId": "prerequisite"
+            },
+            "proposedAction": {
+              "type": "parameterId",
+              "parameterId": "proposedAction"
+            },
+            "verification": {
+              "type": "parameterId",
+              "parameterId": "verification"
+            },
+            "stopCondition": {
+              "type": "parameterId",
+              "parameterId": "stopCondition"
+            },
+            "executionStatus": {
+              "type": "parameterId",
+              "parameterId": "executionStatus"
+            },
+            "dispatchRef": {
+              "type": "parameterId",
+              "parameterId": "dispatchRef"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "register-semantic-operation": {
+      "apiName": "register-semantic-operation",
+      "displayName": "Register Semantic Operation",
+      "description": "Register a noun.verb Semantic UI operation backed by an OSDK action contract.",
+      "parameterOrdering": [
+        "opId",
+        "trackId",
+        "nounVerb",
+        "summaryJa",
+        "actionApiName",
+        "targetObjectApiName",
+        "effect",
+        "reversible",
+        "confirmMode",
+        "supportsDryRun",
+        "requiresActorKind",
+        "screens",
+        "parameterSchemaJson",
+        "wiringStatus"
+      ],
+      "parameters": {
+        "actionApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "confirmMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "effect": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "nounVerb": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "opId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "parameterSchemaJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "requiresActorKind": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RequiredForShipment"
+        },
+        "reversible": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RequiredForShipment"
+        },
+        "screens": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "summaryJa": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "supportsDryRun": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RequiredForShipment"
+        },
+        "targetObjectApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "trackId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "wiringStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "OsdkSemanticOperation",
+          "propertyValues": {
+            "opId": {
+              "type": "parameterId",
+              "parameterId": "opId"
+            },
+            "trackId": {
+              "type": "parameterId",
+              "parameterId": "trackId"
+            },
+            "nounVerb": {
+              "type": "parameterId",
+              "parameterId": "nounVerb"
+            },
+            "summaryJa": {
+              "type": "parameterId",
+              "parameterId": "summaryJa"
+            },
+            "actionApiName": {
+              "type": "parameterId",
+              "parameterId": "actionApiName"
+            },
+            "targetObjectApiName": {
+              "type": "parameterId",
+              "parameterId": "targetObjectApiName"
+            },
+            "effect": {
+              "type": "parameterId",
+              "parameterId": "effect"
+            },
+            "reversible": {
+              "type": "parameterId",
+              "parameterId": "reversible"
+            },
+            "confirmMode": {
+              "type": "parameterId",
+              "parameterId": "confirmMode"
+            },
+            "supportsDryRun": {
+              "type": "parameterId",
+              "parameterId": "supportsDryRun"
+            },
+            "requiresActorKind": {
+              "type": "parameterId",
+              "parameterId": "requiresActorKind"
+            },
+            "screens": {
+              "type": "parameterId",
+              "parameterId": "screens"
+            },
+            "parameterSchemaJson": {
+              "type": "parameterId",
+              "parameterId": "parameterSchemaJson"
+            },
+            "wiringStatus": {
+              "type": "parameterId",
+              "parameterId": "wiringStatus"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "register-semantic-screen": {
+      "apiName": "register-semantic-screen",
+      "displayName": "Register Semantic Screen",
+      "description": "Register a Semantic UI screen schema (screen/status separated from domain status).",
+      "parameterOrdering": [
+        "screenId",
+        "trackId",
+        "screenKey",
+        "primaryObjectApiName",
+        "statusKey",
+        "supportedOps",
+        "paginationCursorSupported",
+        "zeroNetworkSafe",
+        "i18nLocaleDefault",
+        "honestDisclosureRequired",
+        "gamenSpecRef"
+      ],
+      "parameters": {
+        "gamenSpecRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "honestDisclosureRequired": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RequiredForShipment"
+        },
+        "i18nLocaleDefault": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "paginationCursorSupported": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RequiredForShipment"
+        },
+        "primaryObjectApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "screenKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "statusKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "supportedOps": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "trackId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "zeroNetworkSafe": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RequiredForShipment"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "OsdkSemanticScreen",
+          "propertyValues": {
+            "screenId": {
+              "type": "parameterId",
+              "parameterId": "screenId"
+            },
+            "trackId": {
+              "type": "parameterId",
+              "parameterId": "trackId"
+            },
+            "screenKey": {
+              "type": "parameterId",
+              "parameterId": "screenKey"
+            },
+            "primaryObjectApiName": {
+              "type": "parameterId",
+              "parameterId": "primaryObjectApiName"
+            },
+            "statusKey": {
+              "type": "parameterId",
+              "parameterId": "statusKey"
+            },
+            "supportedOps": {
+              "type": "parameterId",
+              "parameterId": "supportedOps"
+            },
+            "paginationCursorSupported": {
+              "type": "parameterId",
+              "parameterId": "paginationCursorSupported"
+            },
+            "zeroNetworkSafe": {
+              "type": "parameterId",
+              "parameterId": "zeroNetworkSafe"
+            },
+            "i18nLocaleDefault": {
+              "type": "parameterId",
+              "parameterId": "i18nLocaleDefault"
+            },
+            "honestDisclosureRequired": {
+              "type": "parameterId",
+              "parameterId": "honestDisclosureRequired"
+            },
+            "gamenSpecRef": {
+              "type": "parameterId",
+              "parameterId": "gamenSpecRef"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-app-track-maturity": {
+      "apiName": "update-app-track-maturity",
+      "displayName": "Update App Track Maturity",
+      "description": "Update a CloudItonamiAppTrack maturity level, score, Semantic UI stage, and next implementation slice.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "programId",
+        "appId",
+        "name",
+        "priorityLayer",
+        "priorityRank",
+        "repo",
+        "packageId",
+        "ownerBot",
+        "semanticWave",
+        "osdkMaturityLevel",
+        "osdkAdoptionScore",
+        "semanticUiStage",
+        "yataverseOsdkConnected",
+        "pnpmTsCompliant",
+        "targetMaturityLevel",
+        "nextImplementationSlice"
+      ],
+      "parameters": {
+        "appId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "nextImplementationSlice": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "CloudItonamiAppTrack",
+            "objectTypeApiName": "CloudItonamiAppTrack"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "osdkAdoptionScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ScorePct"
+        },
+        "osdkMaturityLevel": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "packageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "pnpmTsCompliant": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RequiredForShipment"
+        },
+        "priorityLayer": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "priorityRank": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "EvaluatedCriteriaCount"
+        },
+        "programId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "repo": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "semanticUiStage": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "semanticWave": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "targetMaturityLevel": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProgramId"
+        },
+        "yataverseOsdkConnected": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RequiredForShipment"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "CloudItonamiAppTrack",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "programId": {
+              "type": "parameterId",
+              "parameterId": "programId"
+            },
+            "appId": {
+              "type": "parameterId",
+              "parameterId": "appId"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "priorityLayer": {
+              "type": "parameterId",
+              "parameterId": "priorityLayer"
+            },
+            "priorityRank": {
+              "type": "parameterId",
+              "parameterId": "priorityRank"
+            },
+            "repo": {
+              "type": "parameterId",
+              "parameterId": "repo"
+            },
+            "packageId": {
+              "type": "parameterId",
+              "parameterId": "packageId"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "semanticWave": {
+              "type": "parameterId",
+              "parameterId": "semanticWave"
+            },
+            "osdkMaturityLevel": {
+              "type": "parameterId",
+              "parameterId": "osdkMaturityLevel"
+            },
+            "osdkAdoptionScore": {
+              "type": "parameterId",
+              "parameterId": "osdkAdoptionScore"
+            },
+            "semanticUiStage": {
+              "type": "parameterId",
+              "parameterId": "semanticUiStage"
+            },
+            "yataverseOsdkConnected": {
+              "type": "parameterId",
+              "parameterId": "yataverseOsdkConnected"
+            },
+            "pnpmTsCompliant": {
+              "type": "parameterId",
+              "parameterId": "pnpmTsCompliant"
+            },
+            "targetMaturityLevel": {
+              "type": "parameterId",
+              "parameterId": "targetMaturityLevel"
+            },
+            "nextImplementationSlice": {
+              "type": "parameterId",
+              "parameterId": "nextImplementationSlice"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

@@ -21,6 +21,8 @@
     "test:osdk": "node --import ./scripts/osdk/deps-fallback.mts --test test/osdk/*.test.mts",
     "osdk:compile": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts",
     "osdk:compile:check": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts --check",
+    "osdk:vendor": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/vendor-ontology.mts",
+    "osdk:vendor:check": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/vendor-ontology.mts --check",
     "osdk:start": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts start",
     "osdk:stop": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts stop",
     "osdk:status": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts status",
