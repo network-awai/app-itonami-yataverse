@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { OntologyModel } from '../../src/osdk/model.mts';
 import { startAndroidCatalog } from './build.mts';
+import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
 
 const targetId = 'awai-desktop-7735hs';
 export const shipmentObservedOn = '2026-12-03';
@@ -48,7 +49,13 @@ export const shipmentModel: OntologyModel = JSON.parse(readFileSync(
 export function startShipmentCatalog(directory: string) {
   return startAndroidCatalog(directory, shipmentModel, {
     AndroidShipmentCheckpoint: shipmentCheckpoints,
-    AndroidSource: shipmentSources,
-    AndroidTarget: [{ targetId, label: 'Awai Desktop Ryzen 7 7735HS', environment: 'physical', architecture: 'x86_64' }],
+    AndroidSource: [...shipmentSources, ...buildSources],
+    AndroidBuildFamily: buildFamilies,
+    AndroidBuildTarget: buildTargets,
+    AndroidBuildLayer: buildLayers,
+    AndroidTarget: [
+      { targetId, label: 'Awai Desktop Ryzen 7 7735HS', environment: 'physical', architecture: 'x86_64' },
+      { targetId: 'moto-g05', label: 'Motorola moto g05', environment: 'physical', architecture: 'arm64' },
+    ],
   });
 }

@@ -86,3 +86,10 @@ Palantir `OsdkProvider` and `useOsdkObjects` against the embedded snapshot.
 It can be opened offline. The dated records describe artifact readiness,
 publication, and physical verification independently. Update the source-linked
 records in `shipment.mts` when the underlying evidence changes.
+
+The same read-only ontology has an `AndroidBuildFamily` for Meiji,
+three `AndroidBuildTarget` records, and `AndroidBuildLayer` records for shared
+source, shared infrastructure and per-target inputs. Follow `buildTargets`
+and `layers` from the family with the generated SDK. Each build target links
+to its hardware and a pinned source. The Moto G05 upstream reference and
+the 7735HS product candidates have independent release acceptance.

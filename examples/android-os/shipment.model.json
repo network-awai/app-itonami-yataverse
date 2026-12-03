@@ -7,12 +7,189 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "764766472c936bbf1c25ca4b372662de410efdd99c3d9a9833f42f2208655c13",
+    "sha256": "5394f52fb24b1206cbdc8c8059521f21937a4082963481a7981b4b55a9febdc8",
     "makerVersion": "0.94.0",
-    "irSha256": "4c563b4177bc65e9edc0d86e13a07e3c2eb23c374797a29fac274fd9e7309184",
+    "irSha256": "d73ab38f7af5037aa4db08166fceced809b201a470292a945c310b106a392f42",
     "matchesFolderIr": null
   },
   "objectTypes": {
+    "AndroidBuildFamily": {
+      "apiName": "AndroidBuildFamily",
+      "displayName": "Android build family",
+      "pluralDisplayName": "Android build families",
+      "primaryKey": "familyId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "androidApi": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "desktopManifestSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "familyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sharedRevisionEvidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "upstream": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidBuildLayer": {
+      "apiName": "AndroidBuildLayer",
+      "displayName": "Android build layer",
+      "pluralDisplayName": "Android build layers",
+      "primaryKey": "layerId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "constraint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "familyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "layerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidBuildTarget": {
+      "apiName": "AndroidBuildTarget",
+      "displayName": "Android build target",
+      "pluralDisplayName": "Android build targets",
+      "primaryKey": "buildTargetId",
+      "titleProperty": "productName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "abi": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "buildTargetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "deviceCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "deviceRevision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "familyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "priority": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "productName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "qualification": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "signingScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "updateRoute": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
     "AndroidShipmentCheckpoint": {
       "apiName": "AndroidShipmentCheckpoint",
       "displayName": "Android shipment checkpoint",
@@ -169,6 +346,83 @@
   },
   "links": [
     {
+      "apiName": "buildTargets",
+      "displayName": "BuildTargets",
+      "linkTypeId": "family-build-targets",
+      "sourceType": "AndroidBuildFamily",
+      "targetType": "AndroidBuildTarget",
+      "cardinality": "MANY",
+      "sourceKey": "familyId",
+      "targetKey": "familyId",
+      "foreignKeyProperty": "familyId"
+    },
+    {
+      "apiName": "layers",
+      "displayName": "Layers",
+      "linkTypeId": "family-build-layers",
+      "sourceType": "AndroidBuildFamily",
+      "targetType": "AndroidBuildLayer",
+      "cardinality": "MANY",
+      "sourceKey": "familyId",
+      "targetKey": "familyId",
+      "foreignKeyProperty": "familyId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-build-families",
+      "sourceType": "AndroidBuildFamily",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "family",
+      "displayName": "Family",
+      "linkTypeId": "family-build-layers",
+      "sourceType": "AndroidBuildLayer",
+      "targetType": "AndroidBuildFamily",
+      "cardinality": "ONE",
+      "sourceKey": "familyId",
+      "targetKey": "familyId",
+      "foreignKeyProperty": "familyId"
+    },
+    {
+      "apiName": "family",
+      "displayName": "Family",
+      "linkTypeId": "family-build-targets",
+      "sourceType": "AndroidBuildTarget",
+      "targetType": "AndroidBuildFamily",
+      "cardinality": "ONE",
+      "sourceKey": "familyId",
+      "targetKey": "familyId",
+      "foreignKeyProperty": "familyId"
+    },
+    {
+      "apiName": "hardware",
+      "displayName": "Hardware",
+      "linkTypeId": "hardware-build-targets",
+      "sourceType": "AndroidBuildTarget",
+      "targetType": "AndroidTarget",
+      "cardinality": "ONE",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-build-targets",
+      "sourceType": "AndroidBuildTarget",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
       "apiName": "source",
       "displayName": "Source",
       "linkTypeId": "source-shipment-checkpoints",
@@ -191,6 +445,28 @@
       "foreignKeyProperty": "targetId"
     },
     {
+      "apiName": "buildFamilies",
+      "displayName": "BuildFamilies",
+      "linkTypeId": "source-build-families",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidBuildFamily",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "buildTargets",
+      "displayName": "BuildTargets",
+      "linkTypeId": "source-build-targets",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidBuildTarget",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
       "apiName": "shipmentCheckpoints",
       "displayName": "ShipmentCheckpoints",
       "linkTypeId": "source-shipment-checkpoints",
@@ -200,6 +476,17 @@
       "sourceKey": "sourceId",
       "targetKey": "sourceId",
       "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "buildTargets",
+      "displayName": "BuildTargets",
+      "linkTypeId": "hardware-build-targets",
+      "sourceType": "AndroidTarget",
+      "targetType": "AndroidBuildTarget",
+      "cardinality": "MANY",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
     },
     {
       "apiName": "shipmentCheckpoints",
