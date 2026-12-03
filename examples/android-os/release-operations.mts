@@ -40,6 +40,9 @@ export const releaseConfigurations = [
   { configurationId: 'vm-ram-signapk', label: 'SignApk の入出力のみゲスト RAM',
     runner: '21mbp Lima arm64 / Rosetta x86_64', storage: '短命 noswap tmpfs。バルク成果物は Extreme SSD',
     custody: '既存の製品鍵境界を維持。署名済み APK を検証後に SSD へ戻す', qualification: 'fixture-only' },
+  { configurationId: 'vm-product-ram-virtiofs', label: '正式署名で鍵を RAM、イメージを共有 SSD に配置',
+    runner: '21mbp Lima arm64 / Rosetta x86_64', storage: '鍵は noswap tmpfs、APK・APEX と全イメージは Extreme SSD',
+    custody: 'AVB 署名は 21mbp Keychain。独立署名照合にはゲストの AArch64 JVM を使用', qualification: 'reference' },
   { configurationId: 'vm-nbd', label: 'SSH 経由 NBD',
     runner: '21mbp Lima arm64', storage: 'Extreme SSD とゲストをローカル SSH 経由 NBD で接続',
     custody: '公開可能な書き込みフィクスチャのみ', qualification: 'fixture-only' },
@@ -66,6 +69,22 @@ const samples = [
   ['signapk-ram', 'sign-apk', 'vm-ram-signapk', 'signapk-229950', 97175, '同じ APK と試験鍵。virtiofs 経路と SHA-256 が一致'],
 ] as const;
 
+const signedInput = 'sha256:1574835d8c4f883d9c0144143582c8affa3c5e54bac6878b3f173521d82dbb56';
+const signedOutput = 'sha256:bbff8d909692c8f9b0d7831499cb9c2e9652dea3c9ac5c18dfa86df921744366';
+
+const signingReadbacks = [
+  ['prod-sign-completed', 'sign', 'full-target-files', signedInput, '2026-12-03T05:30:59Z',
+    '正式署名した target-files を生成。最初のタイムスタンプ付きログから出力ファイル mtime まで 62分21秒。鍵照合は計測外。' + signedOutput],
+  ['prod-sign-pre-image', 'sign', 'before-image-generation', signedInput, '2026-12-03T05:24:49Z',
+    '最初の署名ログからイメージ生成開始の推定時刻まで。準備と APK・APEX を含み、個別 APK/APEX の所要時間は未計測。'],
+  ['prod-sign-images', 'sign', 'releasetools-image-generation', signedInput, '2026-12-03T05:28:03Z',
+    'releasetools がイメージ生成に 194.152520 秒を記録。'],
+  ['prod-sign-assemble', 'sign', 'signed-archive-assembly', signedInput, '2026-12-03T05:30:59Z',
+    'ZIP コマンドのログ時刻から signed target-files の mtime まで。秒単位の観測窓。'],
+  ['prod-sign-independent-verify', 'verify', 'android-signers-and-avb-readback', signedOutput, '2026-12-03T05:34:42Z',
+    '独立検証で APK 137、APEX 内 APK 29、APEX コンテナ・ペイロード 58、署名維持 APEX 1 と AVB・A/B 構成を確認。最初の証明書検証で Rosetta Java が SIGBUS。ゲストの AArch64 JVM と公開鍵のみで再検証した。'],
+] as const;
+
 export const releaseAttempts = [
   ...samples.map(([attemptId, stageId, configurationId, workload, , outcome]) => ({
     ...fixture, attemptId, stageId, configurationId, workload, inputIdentity: workload, outcome,
@@ -86,6 +105,10 @@ export const releaseAttempts = [
     scope: 'product', workload: 'full-target-files',
     inputIdentity: 'sha256:1574835d8c4f883d9c0144143582c8affa3c5e54bac6878b3f173521d82dbb56',
   })),
+  ...signingReadbacks.map(([attemptId, stageId, workload, inputIdentity, recordedAt, outcome]) => ({
+    ...fixture, attemptId, stageId, configurationId: 'vm-product-ram-virtiofs',
+    workload, inputIdentity, recordedAt, outcome, scope: 'product',
+  })),
 ];
 
 export const releaseMeasurements = [
@@ -98,6 +121,15 @@ export const releaseMeasurements = [
     ['prod-sign-virtiofs', 1748000], ['prod-sign-ext4', 447000],
   ].map(([attemptId, value]) => ({
     measurementId: `${attemptId}-elapsed`, attemptId: String(attemptId), metric: 'elapsed-at-observation',
+    value: Number(value), unit: 'ms',
+  })),
+  ...[
+    ['prod-sign-completed', 'logged-window-duration', 3741000],
+    ['prod-sign-pre-image', 'logged-window-duration', 3371000],
+    ['prod-sign-images', 'run-duration', 194153],
+    ['prod-sign-assemble', 'logged-window-duration', 175000],
+  ].map(([attemptId, metric, value]) => ({
+    measurementId: `${attemptId}-duration`, attemptId: String(attemptId), metric: String(metric),
     value: Number(value), unit: 'ms',
   })),
 ];
