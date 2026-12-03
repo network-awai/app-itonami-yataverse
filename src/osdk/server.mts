@@ -8,11 +8,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { ActionTypeModel, LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
+import type { ActionTypeModel, OntologyModel } from './model.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row } from './store.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
 import { operations, planEdits, validateAction } from './actions.mts';
 import { syntheticRows } from './seed.mts';
+import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
 
 type Json = Record<string, any>;
 
@@ -36,7 +37,6 @@ export interface OsdkServer {
 const MAX_BODY_BYTES = 1024 * 1024;
 const LOOPBACK = '127.0.0.1';
 const API = '/api/v2/';
-const ICON = { type: 'blueprint', name: 'cube', color: '#2D72D2' };
 
 class HttpError extends StoreError {}
 
@@ -78,54 +78,6 @@ async function readJson(request: IncomingMessage): Promise<Json> {
 
 // ---------------------------------------------------------------- wire shapes
 
-function ontologyV2(model: OntologyModel): Json {
-  return { apiName: model.apiName, displayName: model.displayName, description: model.description, rid: model.rid };
-}
-
-function objectTypeV2(model: OntologyModel, type: ObjectTypeModel): Json {
-  const rid = `ri.ontology.yataverse.object-type.${model.id}.${type.apiName}`;
-  return {
-    apiName: type.apiName,
-    displayName: type.displayName,
-    pluralDisplayName: type.pluralDisplayName,
-    ...(type.description ? { description: type.description } : {}),
-    status: type.status,
-    primaryKey: type.primaryKey,
-    titleProperty: type.titleProperty,
-    properties: Object.fromEntries(Object.entries(type.properties).map(([name, prop]) => [name, {
-      dataType: prop.dataType,
-      rid: `${rid}.property.${name}`,
-      ...(prop.displayName ? { displayName: prop.displayName } : {}),
-      ...(prop.description ? { description: prop.description } : {}),
-    }])),
-    rid,
-    icon: ICON,
-    visibility: type.visibility,
-  };
-}
-
-function linkTypeSide(model: OntologyModel, link: LinkModel): Json {
-  return {
-    apiName: link.apiName,
-    displayName: link.displayName,
-    status: 'ACTIVE',
-    objectTypeApiName: link.targetType,
-    cardinality: link.cardinality,
-    ...(link.cardinality === 'ONE' ? { foreignKeyPropertyApiName: link.foreignKeyProperty } : {}),
-    linkTypeRid: `ri.ontology.yataverse.link-type.${model.id}.${link.linkTypeId}`,
-  };
-}
-
-function fullMetadata(model: OntologyModel, type: ObjectTypeModel): Json {
-  return {
-    objectType: objectTypeV2(model, type),
-    linkTypes: linksFrom(model, type.apiName).map((link) => linkTypeSide(model, link)),
-    implementsInterfaces: [],
-    implementsInterfaces2: {},
-    sharedPropertyTypeMapping: {},
-  };
-}
-
 function actionTypeV2(model: OntologyModel, action: ActionTypeModel): Json {
   return {
     apiName: action.apiName,
@@ -141,20 +93,6 @@ function actionTypeV2(model: OntologyModel, action: ActionTypeModel): Json {
     rid: `ri.actions.yataverse.action-type.${model.id}.${action.apiName}`,
     operations: operations(action),
   };
-}
-
-function wireObject(model: OntologyModel, typeName: string, row: Row, select: string[] | undefined, excludeRid: boolean): Json {
-  const type = model.objectTypes[typeName];
-  const pk = row[type.primaryKey] as PrimaryKey;
-  const props = select?.length ? select : Object.keys(type.properties);
-  const out: Json = { __apiName: typeName, __primaryKey: pk };
-  if (!excludeRid) out.__rid = objectRid(model, typeName, pk);
-  const title = row[type.titleProperty];
-  if (title !== undefined) out.__title = String(title);
-  for (const name of props) if (row[name] !== undefined) out[name] = row[name];
-  // The primary key property is always present.
-  out[type.primaryKey] = pk;
-  return out;
 }
 
 function selection(model: OntologyModel, types: Iterable<string>, body: Json): string[] | undefined {

@@ -318,3 +318,22 @@ test('approved catalogs are readable by exact CID without changing the primary F
   assert.equal(sql.status, 200, JSON.stringify(result));
   assert.deepEqual(result.result.rows, [{ star_count: 0 }]);
 });
+
+test('generated OSDK reads the merged Android module QA catalog through the OAuth Worker', async () => {
+  const { androidModuleRid, verifyAndroidModuleRead } = await import('./osdk/android-module-production-read.mts');
+  const path = '/' + androidModuleRid;
+  const bearer = await token();
+  assert.equal((await get(path + '/fullMetadata')).status, 401);
+  assert.equal((await get(path + '/fullMetadata', await token({ scope: 'other' }))).status, 403);
+  assert.equal((await get(path + '/actions/request-module-validation', bearer)).status, 404);
+  const result = await verifyAndroidModuleRead(join(import.meta.dirname, '..', '.agent-output'),
+    async () => bearer, async (input, init) => {
+      const request = new Request(input, init);
+      const response = await handle(request, env);
+      assert.equal(response.status, 200, request.method + ' ' + new URL(request.url).pathname);
+      return response;
+    });
+  assert.equal(result.product, 'Itonami');
+  assert.equal(result.qaIds.length, 4);
+  assert.equal(result.evidenceIds.length, 9);
+});
