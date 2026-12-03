@@ -40,7 +40,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         shipmentModel.id, fs, sdk, 'module');
       const bundle = join(directory, 'sdk.mjs');
       await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline } = await import(pathToFileURL(bundle).href);
+      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning } = await import(pathToFileURL(bundle).href);
       const client = createClient(server.url, shipmentModel.rid, async () => server.token);
       const family = await client(AndroidBuildFamily).fetchOne('awai-meiji-lineage-24');
       const targets = await family.$link.buildTargets.fetchPage({ $pageSize: 10 });
@@ -68,6 +68,22 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(decision.url, /AWAI-3064#comment-/);
       assert.equal((await decision.$link.signingBaselines.fetchPage()).data[0].baselineId, baseline.baselineId);
       assert.equal((await moto.$link.signingBaselines.fetchPage()).data.length, 0);
+      const publisherRows = await client(AndroidAppPublisherSigning).fetchPage({ $pageSize: 10 });
+      assert.equal(publisherRows.data.length, 6);
+      for (const app of publisherRows.data) {
+        const checkpoint = await app.$link.shipmentCheckpoint.fetchOne();
+        assert.equal(checkpoint.subject, app.packageName);
+        const decisionSource = await app.$link.decisionSource.fetchOne();
+        assert.match(decisionSource.url, /AWAI-4094#comment-/);
+        if (app.packageName === 'network.awai.store') {
+          assert.equal(app.status, 'existing-certificate-verified');
+          assert.match(app.certificateEvidence, /^[a-f0-9]{64}$/);
+        } else {
+          assert.equal(app.status, 'creation-approved');
+          assert.equal(app.role, 'Awai Android Publisher — ' + app.packageName);
+          assert.match(app.certificateEvidence, /作成と照合の後/);
+        }
+      }
       const layers = await family.$link.layers.fetchPage({ $pageSize: 10 });
       assert.equal(layers.data.find(row => row.layerId === 'release-binary').scope, 'per-target');
       assert.ok(server.snapshot.carBytes.length < 1024 * 1024);

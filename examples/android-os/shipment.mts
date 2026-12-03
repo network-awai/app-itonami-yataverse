@@ -9,9 +9,12 @@ const awai = 'https://github.com/network-awai/awai-os';
 const revision = '9639d4eda1df27eeba5a49e77ee3ebcca86e4fb5';
 const apps = 'awai-shipment-apps';
 const initialSigningDecision = '7735hs-initial-signing-decision';
+const publisherDecisionId = '7735hs-standard-app-publisher-decision';
 
 export const shipmentSources = [
   { sourceId: apps, label: '標準アプリ署名の出荷入力', url: awai + '/blob/' + revision + '/android/desktop/mainline-standard-apps/README.md' },
+  { sourceId: publisherDecisionId, label: '7735HS 初回標準 APK の発行元鍵決定',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-4094#comment-5a2cda13-24a1-4f6d-9a24-8f3beb4c028d' },
   { sourceId: initialSigningDecision, label: '7735HS 初回 NVMe 製品版の署名承認',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-5d2aa7f4-bf35-4b74-a4d7-0bb672aade6e' },
   { sourceId: 'awai-shipment-ota', label: 'AWAI-3064 署名付き OTA 受入', url: 'https://linear.app/kotobalabs/issue/AWAI-3064' },
@@ -62,6 +65,24 @@ export const signingBaselines = [{
   publicationStatus: 'not-yet-verified',
 }];
 
+export const appPublisherSigning = shipmentCheckpoints.filter(row => row.group === 'app').map(row => ({
+  packageName: row.subject,
+  label: row.label,
+  checkpointId: row.checkpointId,
+  sourceId: publisherDecisionId,
+  approvedOn: '2026-12-03',
+  continuity: '次版では同じ package と記録済み発行元証明書を照合する。鍵変更時の移行とデータ保持は別に検証する。',
+  ...(row.checkpointId === 'store' ? {
+    status: 'existing-certificate-verified',
+    role: 'Awai OS Production Store Release',
+    certificateEvidence: '424f814de7f56a3302f38dcb5a72ed14c2eb7692816a435145dfbc4493f849d5',
+  } : {
+    status: 'creation-approved',
+    role: 'Awai Android Publisher — ' + row.subject,
+    certificateEvidence: '発行元証明書の SHA-256 は作成と照合の後に記録する。',
+  }),
+}));
+
 export const shipmentModel: OntologyModel = JSON.parse(readFileSync(
   new URL('./shipment.model.json', import.meta.url), 'utf8',
 ));
@@ -74,6 +95,7 @@ export function startShipmentCatalog(directory: string) {
     AndroidBuildTarget: buildTargets,
     AndroidBuildLayer: buildLayers,
     AndroidSigningBaseline: signingBaselines,
+    AndroidAppPublisherSigning: appPublisherSigning,
     AndroidTarget: [
       { targetId, label: 'Awai Desktop Ryzen 7 7735HS', environment: 'physical', architecture: 'x86_64' },
       { targetId: 'moto-g05', label: 'Motorola moto g05', environment: 'physical', architecture: 'arm64' },

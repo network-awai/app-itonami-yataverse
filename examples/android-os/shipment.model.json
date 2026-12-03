@@ -7,12 +7,77 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "2f57f013fef06039716633ad678ee885c634005abcba25fbd955ab1932537a25",
+    "sha256": "546cc6b28a828de6e90e7c6d36074f5ae48f57faeb807b282a9ed7a76ad1643f",
     "makerVersion": "0.94.0",
-    "irSha256": "13e9d40aec967f7ee37164f52b244150c901ffd25547acc235bfda17591b7c6c",
+    "irSha256": "e8d09a10c6a3ad01cef4d860104468879d3fec899053b85f5f55cce091433cd2",
     "matchesFolderIr": null
   },
   "objectTypes": {
+    "AndroidAppPublisherSigning": {
+      "apiName": "AndroidAppPublisherSigning",
+      "displayName": "Android app publisher signing",
+      "pluralDisplayName": "Android app publisher signing records",
+      "primaryKey": "packageName",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "approvedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "displayName": "ApprovedOn"
+        },
+        "certificateEvidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "checkpointId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "continuity": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "packageName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "role": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
     "AndroidBuildFamily": {
       "apiName": "AndroidBuildFamily",
       "displayName": "Android build family",
@@ -441,6 +506,28 @@
   },
   "links": [
     {
+      "apiName": "decisionSource",
+      "displayName": "DecisionSource",
+      "linkTypeId": "source-app-publisher-signing",
+      "sourceType": "AndroidAppPublisherSigning",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "shipmentCheckpoint",
+      "displayName": "ShipmentCheckpoint",
+      "linkTypeId": "checkpoint-app-publisher-signing",
+      "sourceType": "AndroidAppPublisherSigning",
+      "targetType": "AndroidShipmentCheckpoint",
+      "cardinality": "ONE",
+      "sourceKey": "checkpointId",
+      "targetKey": "checkpointId",
+      "foreignKeyProperty": "checkpointId"
+    },
+    {
       "apiName": "buildTargets",
       "displayName": "BuildTargets",
       "linkTypeId": "family-build-targets",
@@ -529,6 +616,17 @@
       "foreignKeyProperty": "sourceId"
     },
     {
+      "apiName": "publisherSigningRecords",
+      "displayName": "PublisherSigningRecords",
+      "linkTypeId": "checkpoint-app-publisher-signing",
+      "sourceType": "AndroidShipmentCheckpoint",
+      "targetType": "AndroidAppPublisherSigning",
+      "cardinality": "MANY",
+      "sourceKey": "checkpointId",
+      "targetKey": "checkpointId",
+      "foreignKeyProperty": "checkpointId"
+    },
+    {
       "apiName": "source",
       "displayName": "Source",
       "linkTypeId": "source-shipment-checkpoints",
@@ -589,6 +687,17 @@
       "linkTypeId": "source-build-targets",
       "sourceType": "AndroidSource",
       "targetType": "AndroidBuildTarget",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "publisherSigningRecords",
+      "displayName": "PublisherSigningRecords",
+      "linkTypeId": "source-app-publisher-signing",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidAppPublisherSigning",
       "cardinality": "MANY",
       "sourceKey": "sourceId",
       "targetKey": "sourceId",
