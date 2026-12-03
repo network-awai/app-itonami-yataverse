@@ -101,3 +101,29 @@ defineLink({
   toMany: { object: buildLayer, metadata: { apiName: 'family' } },
   manyForeignKeyProperty: 'familyId',
 });
+
+const signingBaseline = defineObject({
+  apiName: 'AndroidSigningBaseline',
+  displayName: 'Android signing baseline', pluralDisplayName: 'Android signing baselines',
+  primaryKeyPropertyApiName: 'baselineId', titlePropertyApiName: 'label',
+  properties: {
+    baselineId: string, label: string, buildTargetId: string, sourceId: string,
+    approvedOn: { type: 'date' }, approvalStatus: string, installRoute: string,
+    apkApexSigning: string, otaSigning: string, avbSigning: string, otaLineage: string,
+    signedArtifactStatus: string, deviceAcceptanceStatus: string, publicationStatus: string,
+  },
+});
+
+defineLink({
+  apiName: 'build-target-signing-baselines',
+  one: { object: buildTarget, metadata: { apiName: 'signingBaselines' } },
+  toMany: { object: signingBaseline, metadata: { apiName: 'buildTarget' } },
+  manyForeignKeyProperty: 'buildTargetId',
+});
+
+defineLink({
+  apiName: 'source-signing-baselines',
+  one: { object: androidSource, metadata: { apiName: 'signingBaselines' } },
+  toMany: { object: signingBaseline, metadata: { apiName: 'decisionSource' } },
+  manyForeignKeyProperty: 'sourceId',
+});

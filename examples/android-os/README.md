@@ -93,3 +93,8 @@ source, shared infrastructure and per-target inputs. Follow `buildTargets`
 and `layers` from the family with the generated SDK. Each build target links
 to its hardware and a pinned source. The Moto G05 upstream reference and
 the 7735HS product candidates have independent release acceptance.
+
+The `7735hs-generic-awai-ab` target links to `AndroidSigningBaseline` through
+`signingBaselines`. The initial NVMe release records the owner decision, the
+APK/APEX, OTA and AVB signing roles, and the baseline for subsequent updates.
+Artifact, device and publication verification are tracked independently of approval.

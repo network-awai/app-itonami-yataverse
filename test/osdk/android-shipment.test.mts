@@ -40,7 +40,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         shipmentModel.id, fs, sdk, 'module');
       const bundle = join(directory, 'sdk.mjs');
       await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-      const { AndroidBuildFamily, AndroidBuildTarget } = await import(pathToFileURL(bundle).href);
+      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline } = await import(pathToFileURL(bundle).href);
       const client = createClient(server.url, shipmentModel.rid, async () => server.token);
       const family = await client(AndroidBuildFamily).fetchOne('awai-meiji-lineage-24');
       const targets = await family.$link.buildTargets.fetchPage({ $pageSize: 10 });
@@ -53,6 +53,21 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const otaCandidate = await client(AndroidBuildTarget).fetchOne('7735hs-generic-awai-ab');
       assert.equal(otaCandidate.priority, 'primary-shipment');
       assert.equal((await otaCandidate.$link.hardware.fetchOne()).architecture, 'x86_64');
+      const { data: baselines } = await otaCandidate.$link.signingBaselines.fetchPage();
+      assert.deepEqual(baselines.map(row => row.baselineId), ['7735hs-nvme-first-product']);
+      const baseline = await client(AndroidSigningBaseline).fetchOne('7735hs-nvme-first-product');
+      assert.equal(baseline.approvalStatus, 'owner-approved');
+      assert.equal(baseline.approvedOn, '2026-12-03');
+      assert.deepEqual([baseline.signedArtifactStatus, baseline.deviceAcceptanceStatus, baseline.publicationStatus],
+        ['not-yet-verified', 'not-yet-verified', 'not-yet-verified']);
+      assert.match(baseline.apkApexSigning, /発行元署名は維持/);
+      assert.match(baseline.otaSigning, /専用 OTA 証明書/);
+      assert.match(baseline.avbSigning, /専用の製品 AVB 鍵/);
+      assert.equal((await baseline.$link.buildTarget.fetchOne()).buildTargetId, otaCandidate.buildTargetId);
+      const decision = await baseline.$link.decisionSource.fetchOne();
+      assert.match(decision.url, /AWAI-3064#comment-/);
+      assert.equal((await decision.$link.signingBaselines.fetchPage()).data[0].baselineId, baseline.baselineId);
+      assert.equal((await moto.$link.signingBaselines.fetchPage()).data.length, 0);
       const layers = await family.$link.layers.fetchPage({ $pageSize: 10 });
       assert.equal(layers.data.find(row => row.layerId === 'release-binary').scope, 'per-target');
       assert.ok(server.snapshot.carBytes.length < 1024 * 1024);
