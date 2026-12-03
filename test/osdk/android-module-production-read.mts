@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { createClient } from '@osdk/client';
 import { generateClientSdkVersionTwoPointZero } from '@osdk/generator';
 import { build } from 'esbuild';
+import { launcherDemoCatalog } from '../../examples/android-module-control/launcher-demo.mts';
 import { androidApps, integrationQaEvidence, integrationQaItems, terms } from '../../examples/android-module-control/integration-qa.mts';
 
 export const androidModuleRid = 'ri.ontology.yataverse.ontology.android-module-control';
@@ -28,8 +29,8 @@ export async function verifyAndroidModuleRead(
       'android-module-control', fs, sdk, 'module');
     const bundle = join(directory, 'sdk.mjs');
     await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-    const { AwaiProduct, AwaiAndroidApp, AwaiTerm, AndroidIntegrationQaItem, AndroidIntegrationQaEvidence } =
-      await import(pathToFileURL(bundle).href);
+    const types = await import(pathToFileURL(bundle).href);
+    const { AwaiProduct, AwaiAndroidApp, AwaiTerm, AndroidIntegrationQaItem, AndroidIntegrationQaEvidence } = types;
     const client = createClient(origin, androidModuleRid, getToken, undefined, fetcher);
     const matches = (actual: Record<string, unknown>, expected: Record<string, unknown>) => {
       for (const [field, value] of Object.entries(expected)) assert.deepEqual(actual[field], value, field);
@@ -63,8 +64,58 @@ export async function verifyAndroidModuleRead(
       assert.ok(actual, row.evidenceId);
       matches(actual, row);
     }
+    const keys = {
+      AndroidDemoArtifact: 'artifactId',
+      AndroidDemoComparison: 'comparisonId',
+      AndroidDemoEnvironment: 'environmentId',
+      AndroidDemoCase: 'caseId',
+      AndroidDemoCaseEvidence: 'observationId',
+      AndroidEmulatorSbom: 'sbomId',
+      AndroidDemoPerformance: 'metricId',
+    } as const;
+    const demoCounts: Record<string, number> = {};
+    for (const [type, key] of Object.entries(keys)) {
+      const expected = launcherDemoCatalog[type as keyof typeof keys];
+      const { data: rows } = await client(types[type]).fetchPage({ $pageSize: 30 });
+      assert.equal(rows.length, expected.length, type);
+      for (const record of expected) {
+        const id = (record as Record<string, unknown>)[key];
+        const row = rows.find(entry => entry[key] === id);
+        assert.ok(row, String(id));
+        matches(row, record);
+        if (type === 'AndroidDemoPerformance' && row.status === 'not-measured') {
+          assert.equal(row.value, undefined, String(id));
+        }
+      }
+      demoCounts[type] = rows.length;
+    }
+
+    const comparison = await client(types.AndroidDemoComparison).fetchOne('awai-launcher-623-same-image');
+    const demoArtifact = await comparison.$link.artifact.fetchOne();
+    assert.equal(demoArtifact.status, 'no-build-evidence');
+    assert.equal(demoArtifact.digest, undefined);
+    const { data: environments } = await comparison.$link.environments.fetchPage({ $pageSize: 10 });
+    assert.deepEqual(environments.filter(row => row.role.startsWith('same-image')).map(row => row.accelerator).sort(), ['KVM', 'TCG']);
+    for (const env of environments) {
+      const { data: sboms } = await env.$link.sboms.fetchPage();
+      assert.equal(sboms.length, 1);
+      const expected = launcherDemoCatalog.AndroidEmulatorSbom.find(row => row.environmentId === env.environmentId);
+      assert.equal(sboms[0].sbomId, expected?.sbomId);
+    }
+    const macSpdx = await client(types.AndroidEmulatorSbom).fetchOne('mac-qemu-11-1-3-spdx');
+    assert.equal(macSpdx.format, 'SPDX-2.3');
+    assert.equal(JSON.parse(macSpdx.packageInventory).length, 32);
+    const { data: cases } = await comparison.$link.cases.fetchPage({ $pageSize: 10 });
+    for (const testCase of cases) {
+      const { data: observations } = await testCase.$link.observations.fetchPage({ $pageSize: 10 });
+      const expected = launcherDemoCatalog.AndroidDemoCaseEvidence.filter(row => row.caseId === testCase.caseId);
+      assert.deepEqual(observations.map(row => row.observationId).sort(), expected.map(row => row.observationId).sort());
+      for (const record of observations) {
+        assert.equal((await record.$link.artifact.fetchOne()).artifactId, record.artifactId);
+      }
+    }
     return { product: product.name, packageName: app.packageName, terms: [itonami.termId, appTerm.termId],
-      qaIds: qa.data.map(row => row.qaId), evidenceIds: evidence.data.map(row => row.evidenceId) };
+      qaIds: qa.data.map(row => row.qaId), evidenceIds: evidence.data.map(row => row.evidenceId), demoCounts };
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
