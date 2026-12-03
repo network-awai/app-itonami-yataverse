@@ -8,7 +8,7 @@ export const releaseStages = [
   ['verify', '署名済み成果物の独立検証', 'ota', '公開鍵、証明書、対象ビルド、内容とハッシュを検証'],
   ['firmware', '署名済み EFI と TPM の構成', 'ota', 'UEFI 信頼、same-disk 更新状態、TPM ロールバック保護を確認'],
   ['nvme', '7735HS NVMe への初回導入', 'ota', 'NVMe A/B の冷間起動、AVB と初期セットアップを実機確認'],
-  ['ota-build', '後続 OTA と署名済みペイロード生成', 'ota', '新ビルド、切替先スロット、専用 OTA 署名を検証'],
+  ['ota-build', 'OS 単体 OTA の署名済みペイロード生成', 'ota', '新ビルド、切替先スロット、専用 OTA 署名を検証'],
   ['ota-canary', '実機での OTA 受入', 'ota', 'OS 更新、中断復旧、ロールバック、userdata 保持を実機確認'],
   ['ota-publish', '本番の OTA フィード公開と読戻し', 'ota', '公開 HTTPS 経由で取得し署名と配信先を検証'],
   ['app-build', '標準アプリ6種のビルドと発行元署名', 'fdroid', '各 APK の package、version、発行元証明書を確認'],
@@ -22,9 +22,9 @@ export const releaseStages = [
 const prerequisites: Record<string, string[]> = {
   build: ['inputs'], transfer: ['build'], keys: ['inputs'], sign: ['transfer', 'keys'],
   'sign-apk': ['keys'], verify: ['sign'], nvme: ['verify', 'firmware'],
-  'ota-build': ['verify', 'app-stage'], 'ota-canary': ['nvme', 'ota-build'], 'ota-publish': ['ota-canary'],
+  'ota-build': ['verify'], 'ota-canary': ['nvme', 'ota-build'], 'ota-publish': ['ota-canary'],
   'app-build': ['inputs'], 'repo-sign': ['app-build'], 'app-stage': ['repo-sign'],
-  'app-canary': ['app-stage', 'ota-canary'], 'app-publish': ['app-canary'],
+  'app-canary': ['app-stage', 'ota-canary'], 'app-publish': ['app-canary', 'ota-publish'],
 };
 
 export const releaseDependencies = Object.entries(prerequisites).flatMap(([stageId, parents]) =>

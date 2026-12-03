@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 14);
+      assert.equal(data.length, 15);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -90,6 +90,12 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(bootControl.device, /隔離 VM.*7735HS 実機.*OTA 更新は未確認/);
       const bootControlSource = await read('objects/AndroidSource/' + bootControl.sourceId);
       assert.match(bootControlSource.url, /AWAI-3612#comment-0a037f55-4123-4094-9879-d1b61778a93b$/);
+      const drmAudit = await read('objects/AndroidShipmentCheckpoint/drm-audit');
+      assert.match(drmAudit.artifact, /1796318830.*隔離 VM.*card0 getattr が拒否.*drmGetDevice は失敗/);
+      assert.match(drmAudit.publication, /3e09f50154b991f487844c593fd05b554b55fea7a501f85a63cf1aba773c973d.*製品署名と公開は未実施/);
+      assert.match(drmAudit.device, /Welcome 画面、7735HS 実機.*未確認/);
+      const drmSource = await read('objects/AndroidSource/' + drmAudit.sourceId);
+      assert.match(drmSource.url, /AWAI-3612#comment-9bf85de3-3eb6-489e-bad3-db8b09a9c454$/);
       const nvmeEvidence = await read('objects/AndroidSource/' + nvmeBoot.sourceId);
       assert.match(nvmeEvidence.url, /AWAI-3612#comment-6bc85d6c-98ca-4523-b050-8ab115b1f505$/);
       const metadata = await read('fullMetadata');
@@ -172,6 +178,12 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const nvme = await client(AndroidReleaseStage).fetchOne('nvme');
       const requirements = await nvme.$link.dependencies.fetchPage();
       assert.deepEqual(requirements.data.map(row => row.prerequisiteId).sort(), ['firmware', 'verify']);
+      const osOta = await client(AndroidReleaseStage).fetchOne('ota-build');
+      const osOtaRequirements = await osOta.$link.dependencies.fetchPage();
+      assert.deepEqual(osOtaRequirements.data.map(row => row.prerequisiteId), ['verify']);
+      const fdroidPublication = await client(AndroidReleaseStage).fetchOne('app-publish');
+      const fdroidRequirements = await fdroidPublication.$link.dependencies.fetchPage();
+      assert.deepEqual(fdroidRequirements.data.map(row => row.prerequisiteId).sort(), ['app-canary', 'ota-publish']);
       const signed = await client(AndroidReleaseAttempt).fetchOne('test-capture');
       assert.equal((await signed.$link.stage.fetchOne()).stageId, 'sign-apk');
       assert.equal((await signed.$link.configuration.fetchOne()).configurationId, 'vm-ram-signapk');
