@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 12);
+      assert.equal(data.length, 13);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -79,7 +79,12 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(signingInputSource.url, /AWAI-3064#comment-75e4f0e3-9e72-4b7a-b78f-3faf28e653ec$/);
       const nvmeBoot = await read('objects/AndroidShipmentCheckpoint/nvme-boot');
       assert.match(nvmeBoot.artifact, /隔離 VM.*1796290298.*AVB locked green.*Missing vbmeta partitions.*avb=vbmeta/);
-      assert.match(nvmeBoot.device, /7735HS 実機の冷間起動.*未確認/);
+      assert.match(nvmeBoot.device, /1796312738.*隔離 VM.*初期マウントを通過.*7735HS 実機の冷間起動.*未確認/);
+      const androidBootstrap = await read('objects/AndroidShipmentCheckpoint/android-bootstrap');
+      assert.match(androidBootstrap.artifact, /1796312738.*マウントに成功.*init_dev_config.*apexd-bootstrap.*停止/);
+      assert.match(androidBootstrap.device, /1796313515.*隔離 VM 再試験.*7735HS 実機.*未確認/);
+      const bootstrapSource = await read('objects/AndroidSource/' + androidBootstrap.sourceId);
+      assert.match(bootstrapSource.url, /AWAI-3612#comment-3d0c5356-f0ab-4b0b-94ad-1f59e4223886$/);
       const nvmeEvidence = await read('objects/AndroidSource/' + nvmeBoot.sourceId);
       assert.match(nvmeEvidence.url, /AWAI-3612#comment-6bc85d6c-98ca-4523-b050-8ab115b1f505$/);
       const metadata = await read('fullMetadata');

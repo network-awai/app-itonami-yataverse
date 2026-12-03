@@ -14,6 +14,7 @@ const repositoryDecisionId = '7735hs-fdroid-repository-signer-decision';
 const otaRouteReadbackId = 'awai-shipment-product-ota-route-readback';
 const nvmeBootReadbackId = 'awai-shipment-nvme-vbmeta-readback';
 const signingFstabReadbackId = 'awai-shipment-signing-fstab-readback';
+const androidBootstrapReadbackId = 'awai-shipment-android-bootstrap-readback';
 const signedCandidateVersions: Record<string, number> = {
   murakumo: 1000, itonami: 1004, gaka: 1001, dougaka: 1000, drive: 1000, store: 17,
 };
@@ -40,6 +41,8 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-75e4f0e3-9e72-4b7a-b78f-3faf28e653ec' },
   { sourceId: nvmeBootReadbackId, label: 'Secure Boot VM の NVMe 起動と初期マウントの調査',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-6bc85d6c-98ca-4523-b050-8ab115b1f505' },
+  { sourceId: androidBootstrapReadbackId, label: 'NVMe の初期マウント通過とグラフィックス APEX の選択停止',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-3d0c5356-f0ab-4b0b-94ad-1f59e4223886' },
   { sourceId: 'awai-shipment-fdroid', label: '署名付き F-Droid リポジトリ手順', url: awai + '/blob/' + revision + '/deploy/fdroid/README.md' },
   { sourceId: 'awai-shipment-installer', label: 'Mainline Generic へのインストーラ統合', url: awai + '/pull/622' },
   { sourceId: 'awai-shipment-store-v17', label: 'Store v17 署名と QA 照合', url: 'https://linear.app/kotobalabs/issue/AWAI-4094' },
@@ -58,13 +61,18 @@ export const shipmentCheckpoints = [
   { checkpointId: 'ota-signing-inputs', group: 'os', label: '製品署名の入力検査', subject: 'Awai OS Meiji 7735HS',
     artifact: '旧候補 1796290298、1796300684、1796301725 は avb=vbmeta が欠落。署名バッチは 1Password 認証前に旧候補を拒否する。修正版 1796312738 は検証対象',
     publication: '旧候補は製品署名と OTA 公開の対象から除外。後継版の署名と公開は未確認',
-    device: '修正版で NVMe からの Android 初期マウントと実機の OTA を要確認',
+    device: '修正版の初期マウントは隔離 VM で確認。実機の OTA を要確認',
     sourceId: signingFstabReadbackId },
   { checkpointId: 'nvme-boot', group: 'os', label: 'NVMe A/B 起動と初期マウント', subject: 'Awai OS Meiji 7735HS',
     artifact: '隔離 VM の 1796290298 は Secure Boot、TPM、AVB locked green を通過し、Android generic_init が起動 NVMe を認識。初期マウントは Missing vbmeta partitions で停止。avb=vbmeta を指定した修正を libfstab で A/B 両スロット確認',
     publication: '製品 EFI と初回 NVMe イメージの公開は未確認',
-    device: '修正版の VM 起動、7735HS 実機の冷間起動、初期セットアップは未確認',
+    device: '1796312738 は隔離 VM で初期マウントを通過。7735HS 実機の冷間起動と初期セットアップは未確認',
     sourceId: nvmeBootReadbackId },
+  { checkpointId: 'android-bootstrap', group: 'os', label: 'Android 起動時のハードウェア検出', subject: 'Awai OS Meiji 7735HS',
+    artifact: '隔離 VM の 1796312738 で /metadata、/system、/vendor、/system_dlkm、/vendor_dlkm のマウントに成功。init_dev_config が呼び出す Generic ハードウェア検出の定義が Android の参照先になく、apexd-bootstrap がグラフィックス APEX の選択で停止',
+    publication: 'このビルドの製品署名と OTA 公開は未実施',
+    device: '修正した候補 1796313515 の隔離 VM 再試験と 7735HS 実機の初期セットアップは未確認',
+    sourceId: androidBootstrapReadbackId },
   { checkpointId: 'fdroid', group: 'os', label: '署名付き F-Droid リポジトリ', subject: '標準アプリ6種',
     artifact: '署名済みインデックスの検証コードあり', publication: '6種が揃った公開 HTTPS スナップショットは未確認',
     device: '実機での取得と署名検証は未確認', sourceId: 'awai-shipment-fdroid' },
