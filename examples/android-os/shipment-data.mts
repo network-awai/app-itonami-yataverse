@@ -23,6 +23,7 @@ const vmUpdateCheckSourceId = 'awai-shipment-vm-ota-https-readback';
 const isoFeedDeploymentSourceId = 'awai-shipment-iso-feed-deployment';
 const physicalGpuReadbackSourceId = 'awai-shipment-physical-gpu-readback';
 const recoveryDecisionSourceId = 'awai-shipment-recovery-decision';
+const recoveryUkiReadbackSourceId = 'awai-shipment-recovery-uki-readback';
 const physicalSigningFailureSourceId = 'awai-shipment-physical-signing-failure';
 const fdroidSnapshotReadbackId = 'awai-shipment-fdroid-snapshot-readback';
 const signedCandidateVersions: Record<string, number> = {
@@ -43,6 +44,8 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-6f7081c7-3aef-4bc4-b936-956de12a88ef' },
   { sourceId: recoveryDecisionSourceId, label: '出荷用の独立 Recovery と診断経路の方針',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-bea73565-33dc-4d54-8766-5ce507a920f6' },
+  { sourceId: recoveryUkiReadbackSourceId, label: 'Recovery UKI の署名と Secure Boot VM の読戻し',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-07c652f5-4488-4125-9495-10df6144a4a7e' },
   { sourceId: physicalSigningFailureSourceId, label: '本番署名の停止原因と生成メタデータの再検査',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-b9ae1e2c-f6f9-4f3d-8377-500997692122' },
   { sourceId: factoryInstallPolicySourceId, label: '出荷用セットアップの内蔵 NVMe 上書き承認',
@@ -150,6 +153,11 @@ export const shipmentCheckpoints = [
     publication: '署名済み成果物は未生成。再利用出力に残った AVB メタデータも再生成するため、初回 1796339153 と OTA 更新先 1796339154 をビルド開始',
     device: 'GPU の実測は確認済み。署名済み NVMe 起動と公開 OTA の実機適用は未確認',
     sourceId: physicalSigningFailureSourceId },
+  { checkpointId: 'recovery-uki-qa', group: 'os', label: '独立 Recovery の Secure Boot 試験', subject: 'Awai OS Meiji 7735HS',
+    artifact: '診断カーネルと initramfs を単一のテスト署名 UKI に固定。SHA-256 23303e71f08c2f0b36726a927efa5f09bf77278ca64658c04ba2199c0f5c8ce5',
+    publication: 'テスト証明書のみ。製品署名・出荷イメージへの収録・公開は未実施',
+    device: 'OVMF Secure Boot の隔離 VM で内蔵ディスクなし・ネット接続なしの PCI 診断を完走。異なる証明書で署名した対照は Access Denied。7735HS 実機の Recovery は未確認',
+    sourceId: recoveryUkiReadbackSourceId },
   { checkpointId: 'fdroid', group: 'os', label: '署名付き F-Droid リポジトリ', subject: '標準アプリ6種',
     artifact: '保管済み v2 インデックスのリポジトリ署名と、6本の APK の発行元署名、版、SHA-256 を再検証',
     publication: 'OS OTA を先行。公開 HTTPS の entry.jar と catalog-envelope.json は 404',
