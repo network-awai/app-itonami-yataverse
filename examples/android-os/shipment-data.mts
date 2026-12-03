@@ -17,6 +17,7 @@ const signingFstabReadbackId = 'awai-shipment-signing-fstab-readback';
 const androidBootstrapReadbackId = 'awai-shipment-android-bootstrap-readback';
 const bootControlReadbackId = 'awai-shipment-boot-control-readback';
 const drmAuditReadbackId = 'awai-shipment-drm-audit-readback';
+const welcomeReadbackId = 'awai-shipment-welcome-readback';
 const fdroidSnapshotReadbackId = 'awai-shipment-fdroid-snapshot-readback';
 const signedCandidateVersions: Record<string, number> = {
   murakumo: 1000, itonami: 1004, gaka: 1001, dougaka: 1000, drive: 1000, store: 18,
@@ -50,6 +51,8 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-0a037f55-4123-4094-9879-d1b61778a93b' },
   { sourceId: drmAuditReadbackId, label: '隔離 VM の DRM ノード待機と SELinux 監査',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-9bf85de3-3eb6-489e-bad3-db8b09a9c454' },
+  { sourceId: welcomeReadbackId, label: '隔離 VM での Welcome 表示と Start 操作',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-b779f5dd-6d6a-4b2a-9c8e-fc977a54130d' },
   { sourceId: fdroidSnapshotReadbackId, label: '保管済み署名付きスナップショットと公開 URL の再検証',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4261#comment-d85aedfa-7ab2-433b-9e74-aa56115f1fb2' },
   { sourceId: 'awai-shipment-fdroid', label: '署名付き F-Droid リポジトリ手順', url: awai + '/blob/' + revision + '/deploy/fdroid/README.md' },
@@ -92,6 +95,11 @@ export const shipmentCheckpoints = [
     publication: '署名前アーカイブの SHA-256 は 3e09f50154b991f487844c593fd05b554b55fea7a501f85a63cf1aba773c973d。この候補の製品署名と公開は未実施',
     device: '隔離 VM の Welcome 画面、7735HS 実機の NVMe 起動と OTA は未確認',
     sourceId: drmAuditReadbackId },
+  { checkpointId: 'vm-welcome', group: 'os', label: '隔離 VM の Welcome と初回セットアップ', subject: 'Awai OS Meiji 7735HS',
+    artifact: '診断版 1796322840 の SHA-256 b7da143a972ae4003d3b5b7d24d75c82e1472a88403ad683ac20cca549b4cd76。隔離 VM で sys.boot_completed=1、AVB green、Mesa virgl を確認。Welcome to Awai OS を撮影し、Start から Language へ進むと日本語が先頭に表示された',
+    publication: '診断 ADB を含むため製品署名対象外。製品 OTA は未公開',
+    device: '7735HS 実機の冷間起動、セットアップ、OTA による A/B 切替は未確認',
+    sourceId: welcomeReadbackId },
   { checkpointId: 'fdroid', group: 'os', label: '署名付き F-Droid リポジトリ', subject: '標準アプリ6種',
     artifact: '保管済み v2 インデックスのリポジトリ署名と、6本の APK の発行元署名、版、SHA-256 を再検証',
     publication: 'OS OTA を先行。公開 HTTPS の entry.jar と catalog-envelope.json は 404',
