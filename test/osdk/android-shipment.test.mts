@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs/promises';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { createClient } from '@osdk/client';
+import { generateClientSdkVersionTwoPointZero } from '@osdk/generator';
+import { build } from 'esbuild';
 import { join } from 'node:path';
 import test from 'node:test';
 import { shipmentModel, startShipmentCatalog } from '../../examples/android-os/shipment.mts';
@@ -29,6 +34,27 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const source = await read('objects/AndroidSource/' + ota.sourceId);
       assert.match(source.url, /AWAI-3064$/);
       assert.match(ota.device, /未確認/);
+      const metadata = await read('fullMetadata');
+      const sdk = join(directory, 'sdk');
+      await generateClientSdkVersionTwoPointZero({ ...metadata, actionTypesFullMetadata: {} },
+        shipmentModel.id, fs, sdk, 'module');
+      const bundle = join(directory, 'sdk.mjs');
+      await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
+      const { AndroidBuildFamily, AndroidBuildTarget } = await import(pathToFileURL(bundle).href);
+      const client = createClient(server.url, shipmentModel.rid, async () => server.token);
+      const family = await client(AndroidBuildFamily).fetchOne('awai-meiji-lineage-24');
+      const targets = await family.$link.buildTargets.fetchPage({ $pageSize: 10 });
+      assert.deepEqual(targets.data.map(row => row.productName).sort(), [
+        'lineage_Generic_x86_64', 'lineage_Generic_x86_64_awai_ab', 'lineage_lamu',
+      ]);
+      const moto = await client(AndroidBuildTarget).fetchOne('moto-g05-lamu');
+      assert.equal(moto.priority, 'reference-only');
+      assert.equal((await moto.$link.hardware.fetchOne()).architecture, 'arm64');
+      const otaCandidate = await client(AndroidBuildTarget).fetchOne('7735hs-generic-awai-ab');
+      assert.equal(otaCandidate.priority, 'primary-shipment');
+      assert.equal((await otaCandidate.$link.hardware.fetchOne()).architecture, 'x86_64');
+      const layers = await family.$link.layers.fetchPage({ $pageSize: 10 });
+      assert.equal(layers.data.find(row => row.layerId === 'release-binary').scope, 'per-target');
       assert.ok(server.snapshot.carBytes.length < 1024 * 1024);
     } finally {
       await server.close();
