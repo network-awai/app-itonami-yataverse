@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 10);
+      assert.equal(data.length, 11);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -72,6 +72,11 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(productRoute.device, /UpdateEngine.*未確認/);
       const productRouteEvidence = await read('objects/AndroidSource/' + productRoute.sourceId);
       assert.match(productRouteEvidence.url, /AWAI-3064#comment-66bab0a3-313f-4010-b590-c002de156ce6$/);
+      const nvmeBoot = await read('objects/AndroidShipmentCheckpoint/nvme-boot');
+      assert.match(nvmeBoot.artifact, /隔離 VM.*1796290298.*AVB locked green.*Missing vbmeta partitions.*avb=vbmeta/);
+      assert.match(nvmeBoot.device, /7735HS 実機の冷間起動.*未確認/);
+      const nvmeEvidence = await read('objects/AndroidSource/' + nvmeBoot.sourceId);
+      assert.match(nvmeEvidence.url, /AWAI-3612#comment-6bc85d6c-98ca-4523-b050-8ab115b1f505$/);
       const metadata = await read('fullMetadata');
       const sdk = join(directory, 'sdk');
       await generateClientSdkVersionTwoPointZero({ ...metadata, actionTypesFullMetadata: {} },

@@ -12,6 +12,7 @@ const initialSigningDecision = '7735hs-initial-signing-decision';
 const publisherDecisionId = '7735hs-standard-app-publisher-decision';
 const repositoryDecisionId = '7735hs-fdroid-repository-signer-decision';
 const otaRouteReadbackId = 'awai-shipment-product-ota-route-readback';
+const nvmeBootReadbackId = 'awai-shipment-nvme-vbmeta-readback';
 const signedCandidateVersions: Record<string, number> = {
   murakumo: 1000, itonami: 1004, gaka: 1001, dougaka: 1000, drive: 1000, store: 17,
 };
@@ -34,6 +35,8 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-d9fdd263-e667-43db-96cd-c38a39dfc133' },
   { sourceId: otaRouteReadbackId, label: '製品候補3件の Updater APK と公開 HTTPS 応答の照合',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-66bab0a3-313f-4010-b590-c002de156ce6' },
+  { sourceId: nvmeBootReadbackId, label: 'Secure Boot VM の NVMe 起動と初期マウントの調査',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-6bc85d6c-98ca-4523-b050-8ab115b1f505' },
   { sourceId: 'awai-shipment-fdroid', label: '署名付き F-Droid リポジトリ手順', url: awai + '/blob/' + revision + '/deploy/fdroid/README.md' },
   { sourceId: 'awai-shipment-installer', label: 'Mainline Generic へのインストーラ統合', url: awai + '/pull/622' },
   { sourceId: 'awai-shipment-store-v17', label: 'Store v17 署名と QA 照合', url: 'https://linear.app/kotobalabs/issue/AWAI-4094' },
@@ -49,6 +52,11 @@ export const shipmentCheckpoints = [
     publication: '3つのビルド ID の公開 HTTPS フィードが HTTP 200 と空配列を返した。予定順序は 1796290298 → 1796300684 → 1796301725。更新オファー未公開',
     device: '実機の NVMe 起動と UpdateEngine によるインターネット更新は未確認',
     sourceId: otaRouteReadbackId },
+  { checkpointId: 'nvme-boot', group: 'os', label: 'NVMe A/B 起動と初期マウント', subject: 'Awai OS Meiji 7735HS',
+    artifact: '隔離 VM の 1796290298 は Secure Boot、TPM、AVB locked green を通過し、Android generic_init が起動 NVMe を認識。初期マウントは Missing vbmeta partitions で停止。avb=vbmeta を指定した修正を libfstab で A/B 両スロット確認',
+    publication: '製品 EFI と初回 NVMe イメージの公開は未確認',
+    device: '修正版の VM 起動、7735HS 実機の冷間起動、初期セットアップは未確認',
+    sourceId: nvmeBootReadbackId },
   { checkpointId: 'fdroid', group: 'os', label: '署名付き F-Droid リポジトリ', subject: '標準アプリ6種',
     artifact: '署名済みインデックスの検証コードあり', publication: '6種が揃った公開 HTTPS スナップショットは未確認',
     device: '実機での取得と署名検証は未確認', sourceId: 'awai-shipment-fdroid' },
