@@ -3,6 +3,9 @@ import type { OntologyModel } from '../../src/osdk/model.mts';
 import { startAndroidCatalog } from './build.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
 
+import { releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseStages } from './release-operations.mts';
+import { releaseCaptureRows, type ReleaseCapture } from './release-capture.mts';
+
 const targetId = 'awai-desktop-7735hs';
 export const shipmentObservedOn = '2026-12-03';
 const awai = 'https://github.com/network-awai/awai-os';
@@ -12,6 +15,8 @@ const initialSigningDecision = '7735hs-initial-signing-decision';
 const publisherDecisionId = '7735hs-standard-app-publisher-decision';
 
 export const shipmentSources = [
+  { sourceId: 'awai-release-timing', label: '7735HS リリースの計測証跡',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-4259' },
   { sourceId: apps, label: '標準アプリ署名の出荷入力', url: awai + '/blob/' + revision + '/android/desktop/mainline-standard-apps/README.md' },
   { sourceId: publisherDecisionId, label: '7735HS 初回標準 APK の発行元鍵決定',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4094#comment-5a2cda13-24a1-4f6d-9a24-8f3beb4c028d' },
@@ -92,8 +97,14 @@ export const shipmentModel: OntologyModel = JSON.parse(readFileSync(
   new URL('./shipment.model.json', import.meta.url), 'utf8',
 ));
 
-export function startShipmentCatalog(directory: string) {
+export function startShipmentCatalog(directory: string, captures: ReleaseCapture[] = []) {
+  const captured = releaseCaptureRows(captures);
   return startAndroidCatalog(directory, shipmentModel, {
+    AndroidReleaseStage: releaseStages,
+    AndroidReleaseDependency: releaseDependencies,
+    AndroidReleaseConfiguration: releaseConfigurations,
+    AndroidReleaseAttempt: [...releaseAttempts, ...captured.attempts],
+    AndroidReleaseMeasurement: [...releaseMeasurements, ...captured.measurements],
     AndroidShipmentCheckpoint: shipmentCheckpoints,
     AndroidSource: [...shipmentSources, ...buildSources],
     AndroidBuildFamily: buildFamilies,

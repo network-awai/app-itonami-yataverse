@@ -98,3 +98,41 @@ The `7735hs-generic-awai-ab` target links to `AndroidSigningBaseline` through
 `signingBaselines`. The initial NVMe release records the owner decision, the
 APK/APEX, OTA and AVB signing roles, and the baseline for subsequent updates.
 Artifact, device and publication verification are tracked independently of approval.
+
+## 7735HS 出荷工程の計測
+
+`awai-7735hs-distribution` の `AndroidReleaseStage` は gad ビルドから
+NVMe 導入、OS OTA、F-Droid、PackageInstaller と AIDL の
+実機受入・公開までを定義する。`AndroidReleaseDependency` が前提工程を、
+`AndroidReleaseConfiguration` が実行場所、ストレージ、鍵の管理境界を持つ。
+工程ごとに試行を分け、同じ候補は `releaseId`、同一入力は SHA-256、
+試行と証跡は `AndroidReleaseAttempt` と `AndroidSource` で紐づける。
+
+工程をラップすると実行の経過時間を単調時計で収集できる。
+`AWAI_RELEASE_QUEUED_AT` を設定した場合はキューの待ち時間も記録する。
+工程に渡したコマンド、引数、標準出力、資格情報は計測 JSON に保存しない。
+各試行に固有のファイルと識別子を使用する。
+
+```sh
+mkdir -p .agent-output/release-metrics
+node examples/android-os/release-capture.mts \
+  .agent-output/release-metrics/transfer-readback-01.json transfer-readback-01 \
+  7735hs-1796262941 transfer host-extreme product product-target-files "$INPUT_SHA256" \
+  -- shasum -a 256 -c "$CHECKSUM_FILE"
+node examples/android-os/release-analysis.mts 7735hs-1796262941 \
+  .agent-output/release-metrics/transfer-readback-01.json
+```
+
+OSDK で追加試行を読めるようにするには、
+`loadReleaseCaptures(paths)` の結果を `startShipmentCatalog(directory, captures)` に渡す。
+BuildTarget → releaseStages → attempts → measurements で読み取れる。
+既存の出荷チェックポイントと、要求される実機証跡は同じオントロジー上にある。
+集計は入力、工程、計測対象と計測範囲が一致する完了サンプルのみを比較し、
+構成ごとの件数と中央値を返す。中断時は観測できた経過時間を保持する。
+未計測は測定行がない状態で表し、ゼロは実測した場合に限る。
+
+小さな書き込み試験で loop-ext4 は改善した一方、ブロック経由のバルク転送は遅かった。
+試験 APK の SignApk では RAM と共有 SSD の出力ハッシュが一致し、RAM が 97.175 秒、
+共有 SSD が 203.454 秒だった。各1回の比較。
+一時 APK のみをゲストの noswap tmpfs で処理し、バルク成果物を SSD に置く構成を
+次に製品入力で検証する。製品署名のジョブと実機 OTA の所要時間は未確定。

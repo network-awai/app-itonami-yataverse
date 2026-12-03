@@ -7,6 +7,7 @@ import { generateClientSdkVersionTwoPointZero } from '@osdk/generator';
 import { build } from 'esbuild';
 import { join } from 'node:path';
 import test from 'node:test';
+import { analyzeRelease } from '../../examples/android-os/release-analysis.mts';
 import { shipmentModel, startShipmentCatalog } from '../../examples/android-os/shipment.mts';
 
 test('7735HS shipment checkpoints link OTA and signed app progress to sources', async () => {
@@ -14,7 +15,12 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
   await mkdir(scratch, { recursive: true });
   const directory = await mkdtemp(join(scratch, 'shipment-test-'));
   try {
-    const server = await startShipmentCatalog(join(directory, 'store'));
+    const capture = {
+      attemptId: 'test-capture', releaseId: 'test-release', stageId: 'sign-apk', configurationId: 'vm-ram-signapk',
+      workload: 'sdk-test', inputSha256: '1'.repeat(64), scope: 'fixture', status: 'failed',
+      recordedAt: '2026-12-03T03:15:00Z', durationMs: 19, queueMs: 0,
+    } as const;
+    const server = await startShipmentCatalog(join(directory, 'store'), [capture]);
     try {
       const api = new URL(`/api/v2/ontologies/${shipmentModel.rid}/`, server.url);
       const headers = { authorization: `Bearer ${server.token}` };
@@ -40,7 +46,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         shipmentModel.id, fs, sdk, 'module');
       const bundle = join(directory, 'sdk.mjs');
       await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning } = await import(pathToFileURL(bundle).href);
+      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidReleaseStage, AndroidReleaseAttempt } = await import(pathToFileURL(bundle).href);
       const client = createClient(server.url, shipmentModel.rid, async () => server.token);
       const family = await client(AndroidBuildFamily).fetchOne('awai-meiji-lineage-24');
       const targets = await family.$link.buildTargets.fetchPage({ $pageSize: 10 });
@@ -88,6 +94,25 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       }
       const layers = await family.$link.layers.fetchPage({ $pageSize: 10 });
       assert.equal(layers.data.find(row => row.layerId === 'release-binary').scope, 'per-target');
+      const stages = await otaCandidate.$link.releaseStages.fetchPage({ $pageSize: 30 });
+      assert.equal(stages.data.length, 17);
+      const nvme = await client(AndroidReleaseStage).fetchOne('nvme');
+      const requirements = await nvme.$link.dependencies.fetchPage();
+      assert.deepEqual(requirements.data.map(row => row.prerequisiteId).sort(), ['firmware', 'verify']);
+      const signed = await client(AndroidReleaseAttempt).fetchOne('test-capture');
+      assert.equal((await signed.$link.stage.fetchOne()).stageId, 'sign-apk');
+      assert.equal((await signed.$link.configuration.fetchOne()).configurationId, 'vm-ram-signapk');
+      assert.deepEqual((await signed.$link.measurements.fetchPage()).data.map(row => [row.metric, row.value]),
+        [['run-duration', 19], ['queue-duration', 0]]);
+      assert.equal(analyzeRelease('test-release', [capture]).comparisons.length, 0);
+      const analysis = analyzeRelease('7735hs-1796262941');
+      assert.ok(analysis.comparisons.every(row => row.scope === 'fixture'));
+      assert.deepEqual(analysis.comparisons.find(row => row.workload === 'signapk-229950')?.configurations
+        .map(row => [row.configurationId, row.sampleCount, row.medianMs]), [
+          ['vm-ram-signapk', 1, 97175], ['vm-virtiofs', 1, 203454],
+        ]);
+      assert.equal(analysis.observations.filter(row => row.status === 'interrupted').length, 2);
+      assert.ok(analysis.stages.some(row => row.stageId === 'ota-publish' && row.productAttemptCount === 0));
       assert.ok(server.snapshot.carBytes.length < 1024 * 1024);
     } finally {
       await server.close();
