@@ -5,6 +5,14 @@ an `AndroidBuildPulse` through an OSDK action on a temporary local instance.
 The browser reads the pulse through the local monitor server. The monitor does
 not send telemetry to the production OTA host.
 
+The monitor reads historical shipment attempts through the same generated SDK
+and records state changes from the selected systemd unit family as
+`AndroidBuildRunEvent` objects. It shows previous candidates separately.
+Failed unit runs and subsequent retries remain visible after recovery.
+The operator can pass a local JSON Lines file as `AWAI_MONITOR_EVENTS` to record
+verified stages outside the gad build. Use stable event IDs with
+`eventId`, `attempt`, `stageId`, `state`, `recordedAt` and `detail` fields.
+
 Run from the Yataverse checkout with its dependencies installed:
 
 ```sh

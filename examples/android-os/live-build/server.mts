@@ -28,6 +28,9 @@ const parameters: Record<string, ActionParameterModel> = {
   pulse: { dataType: { type: 'object', objectTypeApiName: 'AndroidBuildPulse', objectApiName: 'AndroidBuildPulse' }, required: true },
   ...Object.fromEntries(Object.entries(fieldProperties).map(([name, property]) => [name, { ...property, required: true }])),
 };
+const eventFields = ['eventId', 'attempt', 'stageId', 'state', 'recordedAt', 'detail'] as const;
+const eventProperties = Object.fromEntries(eventFields.map((name) =>
+  [name, { dataType: { type: name === 'recordedAt' ? 'timestamp' : 'string' } }]));
 const model: OntologyModel = {
   ...shipmentModel,
   id: 'awai-7735hs-live-build', apiName: 'awai-7735hs-live-build', rid: 'ri.ontology.yataverse.ontology.awai-7735hs-live-build',
@@ -37,6 +40,11 @@ const model: OntologyModel = {
       apiName: 'AndroidBuildPulse', displayName: 'Android build pulse', pluralDisplayName: 'Android build pulses',
       primaryKey: 'pulseId', titleProperty: 'pulseId', status: 'ACTIVE', visibility: 'NORMAL',
       properties: { pulseId: { dataType: { type: 'string' } }, ...fieldProperties },
+    },
+    AndroidBuildRunEvent: {
+      apiName: 'AndroidBuildRunEvent', displayName: 'Build run event', pluralDisplayName: 'Build run events',
+      primaryKey: 'eventId', titleProperty: 'detail', status: 'ACTIVE', visibility: 'NORMAL',
+      properties: eventProperties,
     },
   },
   actionTypes: {
@@ -48,6 +56,13 @@ const model: OntologyModel = {
         propertyValues: Object.fromEntries(Object.keys(fields)
           .map((name) => [name, { type: 'parameterId', parameterId: name }])) }],
     },
+    'record-build-run-event': {
+      apiName: 'record-build-run-event', displayName: 'Record build run event', parameterOrdering: [...eventFields],
+      parameters: Object.fromEntries(eventFields.map((name) => [name, { ...eventProperties[name], required: true }])),
+      criteria: [],
+      rules: [{ type: 'addObject', objectType: 'AndroidBuildRunEvent',
+        propertyValues: Object.fromEntries(eventFields.map((name) => [name, { type: 'parameterId', parameterId: name }])) }],
+    },
   },
 };
 
@@ -56,6 +71,7 @@ await fs.mkdir(scratch, { recursive: true });
 const session = await fs.mkdtemp(join(scratch, 'live-build-'));
 const ontology = await startAndroidCatalog(join(session, 'store'), model, {
   ...shipmentRows,
+  AndroidBuildRunEvent: [],
   AndroidBuildPulse: [{ pulseId: 'live', state: 'waiting', sampledAt: new Date().toISOString(), step: '計測待ち',
     ...Object.fromEntries(metricNames.map((name) => [name, 0])) }],
 });
@@ -67,9 +83,13 @@ await generateClientSdkVersionTwoPointZero({ ...await metadataResponse.json(), a
   model.id, fs, sdk, 'module');
 const bundle = join(session, 'sdk.mjs');
 await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-const { AndroidBuildPulse, AndroidReleaseStage } = await import(pathToFileURL(bundle).href);
+const { AndroidBuildPulse, AndroidBuildRunEvent, AndroidReleaseAttempt, AndroidReleaseStage } = await import(pathToFileURL(bundle).href);
 const client = createClient(ontology.url, model.rid, async () => ontology.token);
 const stages = (await client(AndroidReleaseStage).fetchPage({ $pageSize: 30 })).data;
+const stageIds = new Set(stages.map((stage: { stageId: string }) => stage.stageId));
+const knownEvents = new Set<string>();
+const releaseHistory = (await client(AndroidReleaseAttempt).fetchPage({ $pageSize: 100 })).data
+  .filter((row: { scope: string }) => row.scope === 'product');
 const probe = await fs.readFile(new URL('./probe.py', import.meta.url), 'utf8');
 const html = await fs.readFile(new URL('./index.html', import.meta.url));
 const css = await fs.readFile(new URL('./ui.css', import.meta.url));
@@ -78,10 +98,24 @@ const script = await fs.readFile(new URL('./ui.js', import.meta.url));
 let previous: any;
 let reachable = false;
 const history: Record<string, unknown>[] = [];
+const eventLog = process.env.AWAI_MONITOR_EVENTS;
+async function recordEvents(remote: unknown[]) {
+  const local = eventLog ? (await fs.readFile(eventLog, 'utf8')).split('\n').filter(Boolean)
+    .map((line) => JSON.parse(line)) : [];
+  for (const entry of [...remote, ...local]) {
+    if (!entry || !eventFields.every((key) => typeof entry[key] === 'string' && entry[key].length)
+        || !stageIds.has(entry.stageId) || !Number.isFinite(Date.parse(entry.recordedAt))
+        || knownEvents.has(entry.eventId)) continue;
+    const event = Object.fromEntries(eventFields.map((name) => [name, entry[name]]));
+    await client({ apiName: 'record-build-run-event', type: 'action' } as never).applyAction(event as never);
+    knownEvents.add(entry.eventId);
+  }
+}
 function boundedRate(value: number) {
   return Number.isFinite(value) && value >= 0 ? Math.min(2_147_483_647, Math.round(value)) : -1;
 }
 async function sample() {
+  let remoteEvents: unknown[] = [];
   try {
     const command = execFile('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=4', host,
       'python3', '-', unit, workspace, device], { timeout: 7000, maxBuffer: 64 * 1024 });
@@ -94,6 +128,7 @@ async function sample() {
     command.stdin!.on('error', () => {});
     command.stdin!.end(probe);
     const row = JSON.parse(await result);
+    remoteEvents = row.events ?? [];
     const seconds = previous ? Number(BigInt(row.timeNs) - BigInt(previous.timeNs)) / 1e9 : 0;
     const cpuTicks = previous ? row.cpuTicks - previous.cpuTicks : 0;
     const values = {
@@ -115,6 +150,11 @@ async function sample() {
     previous = undefined;
     console.error('Build pulse unavailable:', (error as Error).message);
   } finally {
+    try {
+      await recordEvents(remoteEvents);
+    } catch (error) {
+      console.error('Build run event unavailable:', (error as Error).message);
+    }
     setTimeout(sample, 5000);
   }
 }
@@ -135,10 +175,11 @@ const server = createServer(async (request, response) => {
     case '/ui.js': response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }).end(script); break;
     case '/api/pulse': {
       try {
-        const measured = await client(AndroidBuildPulse).fetchOne('live');
+        const [measured, runs] = await Promise.all([client(AndroidBuildPulse).fetchOne('live'),
+          client(AndroidBuildRunEvent).fetchPage({ $pageSize: 100 })]);
         const pulse = history.length ? measured : { ...measured, ...Object.fromEntries(metricNames.map((name) => [name, -1])) };
         response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
-          .end(JSON.stringify({ pulse, reachable, stages, history, unit, host }));
+          .end(JSON.stringify({ pulse, reachable, stages, history, releaseHistory, events: runs.data, unit, host }));
       } catch {
         response.writeHead(503).end();
       }

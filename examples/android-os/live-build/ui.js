@@ -1,10 +1,20 @@
 const $ = (id) => document.getElementById(id);
-const visibleStages = ['build', 'sign', 'verify', 'nvme', 'ota-build', 'ota-canary', 'ota-publish', 'app-stage', 'app-publish'];
+const visibleStages = ['build', 'transfer', 'sign', 'verify', 'firmware', 'nvme', 'ota-build', 'ota-canary',
+  'ota-publish', 'app-stage', 'repo-sign', 'app-canary', 'app-publish'];
 const stateLabels = { active: 'ビルド中', failed: 'ビルド停止', succeeded: 'target-files 検証済み',
   activating: '起動中', waiting: '計測待ち', inactive: 'ビルド停止中', unknown: '状態不明' };
 const format = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 1 });
 const clock = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', timeStyle: 'medium' });
+const eventClock = new Intl.DateTimeFormat('ja-JP',
+  { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const eventStates = {
+  running: '開始', packaging: '梱包', failed: '失敗', interrupted: '中断', rollback: '差し戻し',
+  succeeded: '完了', waiting: '待機中', 'build-verified': '署名前の収録を照合済み',
+  'observed-lower-bound': '観測した下限', 'completed-phase': '区間の観測', sampled: '測定',
+};
 let currentHistory = [];
+let timeline = [];
+let retriesOnly = false;
 const gib = (mib) => format.format(mib / 1024);
 function rate(kib) {
   return kib < 0 ? '—' : `${format.format(kib / 1024)} MiB/s`;
@@ -55,7 +65,25 @@ function draw(history) {
     ctx.stroke();
   }
 }
-function render({ pulse, reachable, stages, history, unit, host }) {
+function showTimeline() {
+  const retryStates = new Set(['failed', 'interrupted', 'rollback']);
+  const list = timeline.filter((event) => !retriesOnly || retryStates.has(event.state) || event.retry);
+  $('timeline').replaceChildren(...list.map((event) => {
+    const row = document.createElement('li');
+    row.dataset.state = event.state;
+    const time = document.createElement('time');
+    time.dateTime = event.recordedAt;
+    time.textContent = eventClock.format(new Date(event.recordedAt));
+    const title = document.createElement('strong');
+    const status = event.retry ? '再実行' : (eventStates[event.state] || event.state);
+    title.textContent = `${event.stageLabel} · ${status} · ${event.attempt}`;
+    const detail = document.createElement('p');
+    detail.textContent = event.detail;
+    row.append(time, title, detail);
+    return row;
+  }));
+}
+function render({ pulse, reachable, stages, history, unit, host, releaseHistory = [], events = [] }) {
   $('unit').textContent = `${host} · ${unit.replace('.service', '')}`;
   $('reach').textContent = reachable ? 'ライブ' : '接続待ち・最終値';
   $('reach').classList.toggle('live', reachable);
@@ -82,12 +110,32 @@ function render({ pulse, reachable, stages, history, unit, host }) {
   currentHistory = history;
   draw(history);
   const rows = visibleStages.flatMap((id) => stages.filter((stage) => stage.stageId === id));
+  const stageLabels = Object.fromEntries(stages.map((stage) => [stage.stageId, stage.label]));
+  const liveEvents = events.slice().sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
+  const historical = releaseHistory.map((entry) => ({
+    stageId: entry.stageId, state: entry.status, attempt: entry.releaseId,
+    detail: entry.outcome, recordedAt: entry.recordedAt,
+  }));
   $('stages').replaceChildren(...rows.map((stage) => {
     const li = document.createElement('li');
     li.textContent = stage.label;
-    if (stage.stageId === 'build' && pulse.state === 'active') li.className = 'current';
+    const live = liveEvents.find((event) => event.stageId === stage.stageId);
+    if (['running', 'packaging'].includes(live?.state)
+        || (!live && stage.stageId === 'build' && pulse.state === 'active')) li.className = 'current';
+    const prior = historical.filter((event) => event.stageId === stage.stageId)
+      .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))[0];
+    const tag = document.createElement('span');
+    tag.className = 'stage-state';
+    tag.textContent = live ? `今回 · ${eventStates[live.state] || live.state}`
+      : prior ? `初回候補 · ${eventStates[prior.state] || prior.state}` : '実行記録なし';
+    li.append(tag);
     return li;
   }));
+  timeline = [...liveEvents, ...historical]
+    .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
+    .map((event) => ({ ...event, stageLabel: stageLabels[event.stageId] || event.stageId,
+      retry: event.state === 'running' && /-r\d+\.service$/.test(event.attempt) }));
+  showTimeline();
 }
 async function refresh() {
   try {
@@ -102,4 +150,12 @@ async function refresh() {
   }
 }
 window.addEventListener('resize', () => draw(currentHistory));
+for (const [id, retry] of [['show-all', false], ['show-retries', true]]) {
+  $(id).addEventListener('click', () => {
+    retriesOnly = retry;
+    $('show-all').setAttribute('aria-pressed', String(!retry));
+    $('show-retries').setAttribute('aria-pressed', String(retry));
+    showTimeline();
+  });
+}
 void refresh();
