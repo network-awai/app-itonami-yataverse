@@ -38,7 +38,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.ok(data.every(row => row.targetId === 'awai-desktop-7735hs' && row.sourceId));
       const ota = await read('objects/AndroidShipmentCheckpoint/ota');
       const source = await read('objects/AndroidSource/' + ota.sourceId);
-      assert.match(source.url, /AWAI-3064$/);
+      assert.match(source.url, /AWAI-3064#comment-b0b6706a-7284-45f0-8b87-5a38091455f3$/);
       assert.match(ota.device, /未確認/);
       const metadata = await read('fullMetadata');
       const sdk = join(directory, 'sdk');
@@ -138,7 +138,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal(analysis.observations.filter(row => row.status === 'interrupted').length, 2);
       assert.ok(analysis.stages.some(row => row.stageId === 'ota-publish' && row.productAttemptCount === 0));
       const optimization = await client(AndroidReleaseOptimizationPlan).fetchPage({ $pageSize: 10 });
-      assert.equal(optimization.data.length, 7);
+      assert.equal(optimization.data.length, 9);
       for (const plan of optimization.data) {
         assert.equal(plan.status, 'proposed');
         assert.equal(plan.unit, 'ms');
@@ -148,6 +148,20 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
           assert.ok((await dependency.$link.prerequisite.fetchOne()).wave < plan.wave);
         }
       }
+      const compression = analyzeRelease('7735hs-1796285576');
+      assert.deepEqual(compression.comparisons.map(row => [row.scope, row.workload, row.configurations]), [
+        ['fixture', 'vendor-boot-lz4-verified-reuse', [{ configurationId: 'host-verified-vendor-boot-reuse', sampleCount: 3, medianMs: 350 }]],
+        ['fixture', 'vendor-boot-lz4-roundtrip', [{ configurationId: 'gad-native-vendor-boot-relay', sampleCount: 3, medianMs: 75499 }]],
+        ['fixture', 'vendor-boot-lz4', [
+          { configurationId: 'gad-native-vendor-boot-fixture', sampleCount: 3, medianMs: 16070 },
+          { configurationId: 'host-arm-vendor-boot-fixture', sampleCount: 1, medianMs: 19700 },
+        ]],
+      ]);
+      const translated = compression.observations.find(row => row.attemptId === 'vendor-boot-lz4-lima-product-window');
+      assert.equal(translated?.scope, 'product');
+      assert.deepEqual(translated.measurements.map(row => [row.metric, row.value]), [['logged-window-duration', 719000]]);
+      const nativePlan = await client(AndroidReleaseOptimizationPlan).fetchOne('native-x86-vendor-boot');
+      assert.equal((await nativePlan.$link.observations.fetchPage({ $pageSize: 15 })).data.length, 11);
       const apex = await client(AndroidReleaseOptimizationPlan).fetchOne('apex-scratch-layout');
       assert.equal((await apex.$link.stage.fetchOne()).stageId, 'sign');
       const { data: observations } = await apex.$link.observations.fetchPage({ $pageSize: 10 });

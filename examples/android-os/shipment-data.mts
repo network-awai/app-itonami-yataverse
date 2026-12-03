@@ -26,6 +26,8 @@ export const shipmentSources = [
   { sourceId: initialSigningDecision, label: '7735HS 初回 NVMe 製品版の署名承認',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-5d2aa7f4-bf35-4b74-a4d7-0bb672aade6e' },
   { sourceId: 'awai-shipment-ota', label: 'AWAI-3064 署名付き OTA 受入', url: 'https://linear.app/kotobalabs/issue/AWAI-3064' },
+  { sourceId: 'awai-shipment-1796285576-signature-readback', label: '1796285576 の製品署名と OTA 生成前の照合',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-b0b6706a-7284-45f0-8b87-5a38091455f3' },
   { sourceId: 'awai-shipment-fdroid', label: '署名付き F-Droid リポジトリ手順', url: awai + '/blob/' + revision + '/deploy/fdroid/README.md' },
   { sourceId: 'awai-shipment-installer', label: 'Mainline Generic へのインストーラ統合', url: awai + '/pull/622' },
   { sourceId: 'awai-shipment-store-v17', label: 'Store v17 署名と QA 照合', url: 'https://linear.app/kotobalabs/issue/AWAI-4094' },
@@ -33,8 +35,9 @@ export const shipmentSources = [
 
 export const shipmentCheckpoints = [
   { checkpointId: 'ota', group: 'os', label: '署名付き A/B OTA', subject: 'Awai OS Meiji',
-    artifact: '製品署名済み A/B 成果物は未照合', publication: '製品 OTA の公開未確認',
-    device: 'NVMe 上の実機更新未確認', sourceId: 'awai-shipment-ota' },
+    artifact: '1796285576 の署名済み target-files を照合。フル OTA 未生成',
+    publication: '製品 OTA 未公開', device: 'NVMe 上の実機更新未確認',
+    sourceId: 'awai-shipment-1796285576-signature-readback' },
   { checkpointId: 'fdroid', group: 'os', label: '署名付き F-Droid リポジトリ', subject: '標準アプリ6種',
     artifact: '署名済みインデックスの検証コードあり', publication: '6種が揃った公開 HTTPS スナップショットは未確認',
     device: '実機での取得と署名検証は未確認', sourceId: 'awai-shipment-fdroid' },
