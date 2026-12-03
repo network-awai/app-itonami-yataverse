@@ -150,13 +150,17 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       }
       const compression = analyzeRelease('7735hs-1796285576');
       assert.deepEqual(compression.comparisons.map(row => [row.scope, row.workload, row.configurations]), [
-        ['fixture', 'vendor-boot-lz4', [{ configurationId: 'gad-native-vendor-boot-fixture', sampleCount: 3, medianMs: 16070 }]],
+        ['fixture', 'vendor-boot-lz4-roundtrip', [{ configurationId: 'gad-native-vendor-boot-relay', sampleCount: 3, medianMs: 75499 }]],
+        ['fixture', 'vendor-boot-lz4', [
+          { configurationId: 'gad-native-vendor-boot-fixture', sampleCount: 3, medianMs: 16070 },
+          { configurationId: 'host-arm-vendor-boot-fixture', sampleCount: 1, medianMs: 19700 },
+        ]],
       ]);
       const translated = compression.observations.find(row => row.attemptId === 'vendor-boot-lz4-lima-product-window');
       assert.equal(translated?.scope, 'product');
       assert.deepEqual(translated.measurements.map(row => [row.metric, row.value]), [['logged-window-duration', 719000]]);
       const nativePlan = await client(AndroidReleaseOptimizationPlan).fetchOne('native-x86-vendor-boot');
-      assert.equal((await nativePlan.$link.observations.fetchPage()).data.length, 4);
+      assert.equal((await nativePlan.$link.observations.fetchPage({ $pageSize: 10 })).data.length, 8);
       const apex = await client(AndroidReleaseOptimizationPlan).fetchOne('apex-scratch-layout');
       assert.equal((await apex.$link.stage.fetchOne()).stageId, 'sign');
       const { data: observations } = await apex.$link.observations.fetchPage({ $pageSize: 10 });
