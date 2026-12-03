@@ -1,0 +1,1426 @@
+{
+  "id": "source-android-ja",
+  "apiName": "source-android-ja",
+  "rid": "ri.ontology.yataverse.ontology.source-android-ja",
+  "displayName": "source.android.com (?hl=ja) redistributable pack",
+  "description": "Compliant redistributable AOSP ontology/search pack pointers, licenses, and re-crawl guardrails",
+  "source": {
+    "label": "examples/source-android-ja",
+    "path": "examples/source-android-ja/ontology.mts",
+    "sha256": "12d00e99e2afdf3c1b9a98088cc182232959893499d70eb30557209fefeb3ca4",
+    "makerVersion": "0.94.0",
+    "irSha256": "0015719a9fc523e28fac2cb27910200cc68e6f579d5b68f9d1e022a111321bb5",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "SourceAndroidCleanPage": {
+      "apiName": "SourceAndroidCleanPage",
+      "displayName": "source.android.com Clean Page",
+      "pluralDisplayName": "source.android.com Clean Pages",
+      "primaryKey": "pageId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "attributionEn": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AttributionEn"
+        },
+        "attributionJa": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AttributionJa"
+        },
+        "contentSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ContentSha256"
+        },
+        "datasetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DatasetId"
+        },
+        "licenseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LicenseId"
+        },
+        "locale": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Locale"
+        },
+        "originalUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OriginalUrl"
+        },
+        "pageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PageId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "RecordedAt"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
+        },
+        "topSection": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TopSection"
+        }
+      }
+    },
+    "SourceAndroidCompliancePolicy": {
+      "apiName": "SourceAndroidCompliancePolicy",
+      "displayName": "source.android.com Compliance Policy",
+      "pluralDisplayName": "source.android.com Compliance Policies",
+      "primaryKey": "policyId",
+      "titleProperty": "licenseId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "apache2Sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Apache2Sha256"
+        },
+        "apache2Url": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Apache2Url"
+        },
+        "attributionEn": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AttributionEn"
+        },
+        "attributionJa": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AttributionJa"
+        },
+        "authuserUrlCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AuthuserUrlCount"
+        },
+        "ccBy4LegalCodeUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CcBy4LegalCodeUrl"
+        },
+        "ccBy4Url": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CcBy4Url"
+        },
+        "excludedBinaryDocCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ExcludedBinaryDocCount"
+        },
+        "excludedHttpErrorCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ExcludedHttpErrorCount"
+        },
+        "excludedMetaLegalCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ExcludedMetaLegalCount"
+        },
+        "excludedNotLicensedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ExcludedNotLicensedCount"
+        },
+        "excludedSeparateLicenseCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ExcludedSeparateLicenseCount"
+        },
+        "licenseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LicenseId"
+        },
+        "nonEndorsementNotice": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "NonEndorsementNotice"
+        },
+        "permittedUses": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PermittedUses"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "prohibitedUses": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProhibitedUses"
+        },
+        "recrawlMaxConcurrency": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "RecrawlMaxConcurrency"
+        },
+        "recrawlMaxRequestsPerSec": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RecrawlMaxRequestsPerSec"
+        },
+        "recrawlThrottleDecisionRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RecrawlThrottleDecisionRef"
+        },
+        "respectRobotsTxt": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RespectRobotsTxt"
+        },
+        "sitemapAuthuserUrlCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "SitemapAuthuserUrlCount"
+        },
+        "sourceLicenseUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceLicenseUrl"
+        },
+        "trademarkNotice": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TrademarkNotice"
+        },
+        "usageRestrictionSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UsageRestrictionSummary"
+        }
+      }
+    },
+    "SourceAndroidCrawlAuditRun": {
+      "apiName": "SourceAndroidCrawlAuditRun",
+      "displayName": "source.android.com Crawl Audit Run",
+      "pluralDisplayName": "source.android.com Crawl Audit Runs",
+      "primaryKey": "runId",
+      "titleProperty": "mode",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "datasetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DatasetId"
+        },
+        "durationMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "DurationMs"
+        },
+        "finishedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "FinishedAt"
+        },
+        "maxConcurrency": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MaxConcurrency"
+        },
+        "mode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Mode"
+        },
+        "pageRequests": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "PageRequests"
+        },
+        "requestsPerSecond": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RequestsPerSecond"
+        },
+        "respectRobotsTxt": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RespectRobotsTxt"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "sitemapRequests": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "SitemapRequests"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "StartedAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "totalRequests": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "TotalRequests"
+        },
+        "userAgent": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UserAgent"
+        }
+      }
+    },
+    "SourceAndroidPackArtifact": {
+      "apiName": "SourceAndroidPackArtifact",
+      "displayName": "source.android.com Pack Artifact",
+      "pluralDisplayName": "source.android.com Pack Artifacts",
+      "primaryKey": "artifactId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "annexKeyHint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AnnexKeyHint"
+        },
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ArtifactId"
+        },
+        "bytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Bytes"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Category"
+        },
+        "cid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Cid"
+        },
+        "datasetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DatasetId"
+        },
+        "mediaType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "MediaType"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Sha256"
+        },
+        "yataverseUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "YataverseUrl"
+        }
+      }
+    },
+    "SourceAndroidPackCar": {
+      "apiName": "SourceAndroidPackCar",
+      "displayName": "source.android.com Pack CAR",
+      "pluralDisplayName": "source.android.com Pack CARs",
+      "primaryKey": "carId",
+      "titleProperty": "filename",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "blockCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "BlockCount"
+        },
+        "bytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Bytes"
+        },
+        "carId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CarId"
+        },
+        "chunkIndex": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ChunkIndex"
+        },
+        "datasetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DatasetId"
+        },
+        "filename": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Filename"
+        },
+        "pinStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PinStatus"
+        },
+        "rootCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "RootCount"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Sha256"
+        },
+        "yataverseReceiptCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "YataverseReceiptCid"
+        }
+      }
+    },
+    "SourceAndroidRecrawlPlan": {
+      "apiName": "SourceAndroidRecrawlPlan",
+      "displayName": "source.android.com Re-crawl Plan",
+      "pluralDisplayName": "source.android.com Re-crawl Plans",
+      "primaryKey": "planId",
+      "titleProperty": "mode",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "datasetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DatasetId"
+        },
+        "intendedUse": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "IntendedUse"
+        },
+        "maxConcurrency": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MaxConcurrency"
+        },
+        "maxRequestsPerSec": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "MaxRequestsPerSec"
+        },
+        "mode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Mode"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "requestedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "RequestedAt"
+        },
+        "requestedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RequestedBy"
+        },
+        "respectRobotsTxt": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RespectRobotsTxt"
+        }
+      }
+    },
+    "SourceAndroidRedistributablePack": {
+      "apiName": "SourceAndroidRedistributablePack",
+      "displayName": "source.android.com Redistributable Pack",
+      "pluralDisplayName": "source.android.com Redistributable Packs",
+      "primaryKey": "datasetId",
+      "titleProperty": "datasetId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "artifactCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ArtifactCount"
+        },
+        "carCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CarCount"
+        },
+        "dataladBranch": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DataladBranch"
+        },
+        "dataladPrRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DataladPrRef"
+        },
+        "dataladRepoUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DataladRepoUrl"
+        },
+        "datasetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DatasetId"
+        },
+        "entityCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EntityCount"
+        },
+        "excludedPageCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ExcludedPageCount"
+        },
+        "generatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "GeneratedAt"
+        },
+        "headingCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "HeadingCount"
+        },
+        "includedPageCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "IncludedPageCount"
+        },
+        "linkCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "LinkCount"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyId"
+        },
+        "rootBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "RootBytes"
+        },
+        "rootCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RootCid"
+        },
+        "rootSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RootSha256"
+        },
+        "schema": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Schema"
+        },
+        "sectionCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "SectionCount"
+        },
+        "snapshotCreatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "SnapshotCreatedAt"
+        },
+        "sourceOntologyRid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceOntologyRid"
+        },
+        "sourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceUrl"
+        },
+        "totalCarBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "TotalCarBytes"
+        },
+        "totalPayloadBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "TotalPayloadBytes"
+        },
+        "verifiedBlockCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "VerifiedBlockCount"
+        },
+        "yataverseBaseUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "YataverseBaseUrl"
+        },
+        "yataversePinStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "YataversePinStatus"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "pack",
+      "displayName": "Pack",
+      "linkTypeId": "pack-clean-pages",
+      "sourceType": "SourceAndroidCleanPage",
+      "targetType": "SourceAndroidRedistributablePack",
+      "cardinality": "ONE",
+      "sourceKey": "datasetId",
+      "targetKey": "datasetId",
+      "foreignKeyProperty": "datasetId"
+    },
+    {
+      "apiName": "packs",
+      "displayName": "Packs",
+      "linkTypeId": "policy-packs",
+      "sourceType": "SourceAndroidCompliancePolicy",
+      "targetType": "SourceAndroidRedistributablePack",
+      "cardinality": "MANY",
+      "sourceKey": "policyId",
+      "targetKey": "policyId",
+      "foreignKeyProperty": "policyId"
+    },
+    {
+      "apiName": "pack",
+      "displayName": "Pack",
+      "linkTypeId": "pack-crawl-runs",
+      "sourceType": "SourceAndroidCrawlAuditRun",
+      "targetType": "SourceAndroidRedistributablePack",
+      "cardinality": "ONE",
+      "sourceKey": "datasetId",
+      "targetKey": "datasetId",
+      "foreignKeyProperty": "datasetId"
+    },
+    {
+      "apiName": "pack",
+      "displayName": "Pack",
+      "linkTypeId": "pack-artifacts",
+      "sourceType": "SourceAndroidPackArtifact",
+      "targetType": "SourceAndroidRedistributablePack",
+      "cardinality": "ONE",
+      "sourceKey": "datasetId",
+      "targetKey": "datasetId",
+      "foreignKeyProperty": "datasetId"
+    },
+    {
+      "apiName": "pack",
+      "displayName": "Pack",
+      "linkTypeId": "pack-cars",
+      "sourceType": "SourceAndroidPackCar",
+      "targetType": "SourceAndroidRedistributablePack",
+      "cardinality": "ONE",
+      "sourceKey": "datasetId",
+      "targetKey": "datasetId",
+      "foreignKeyProperty": "datasetId"
+    },
+    {
+      "apiName": "pack",
+      "displayName": "Pack",
+      "linkTypeId": "pack-recrawl-plans",
+      "sourceType": "SourceAndroidRecrawlPlan",
+      "targetType": "SourceAndroidRedistributablePack",
+      "cardinality": "ONE",
+      "sourceKey": "datasetId",
+      "targetKey": "datasetId",
+      "foreignKeyProperty": "datasetId"
+    },
+    {
+      "apiName": "artifacts",
+      "displayName": "Artifacts",
+      "linkTypeId": "pack-artifacts",
+      "sourceType": "SourceAndroidRedistributablePack",
+      "targetType": "SourceAndroidPackArtifact",
+      "cardinality": "MANY",
+      "sourceKey": "datasetId",
+      "targetKey": "datasetId",
+      "foreignKeyProperty": "datasetId"
+    },
+    {
+      "apiName": "cars",
+      "displayName": "Cars",
+      "linkTypeId": "pack-cars",
+      "sourceType": "SourceAndroidRedistributablePack",
+      "targetType": "SourceAndroidPackCar",
+      "cardinality": "MANY",
+      "sourceKey": "datasetId",
+      "targetKey": "datasetId",
+      "foreignKeyProperty": "datasetId"
+    },
+    {
+      "apiName": "cleanPages",
+      "displayName": "CleanPages",
+      "linkTypeId": "pack-clean-pages",
+      "sourceType": "SourceAndroidRedistributablePack",
+      "targetType": "SourceAndroidCleanPage",
+      "cardinality": "MANY",
+      "sourceKey": "datasetId",
+      "targetKey": "datasetId",
+      "foreignKeyProperty": "datasetId"
+    },
+    {
+      "apiName": "compliancePolicy",
+      "displayName": "CompliancePolicy",
+      "linkTypeId": "policy-packs",
+      "sourceType": "SourceAndroidRedistributablePack",
+      "targetType": "SourceAndroidCompliancePolicy",
+      "cardinality": "ONE",
+      "sourceKey": "policyId",
+      "targetKey": "policyId",
+      "foreignKeyProperty": "policyId"
+    },
+    {
+      "apiName": "crawlRuns",
+      "displayName": "CrawlRuns",
+      "linkTypeId": "pack-crawl-runs",
+      "sourceType": "SourceAndroidRedistributablePack",
+      "targetType": "SourceAndroidCrawlAuditRun",
+      "cardinality": "MANY",
+      "sourceKey": "datasetId",
+      "targetKey": "datasetId",
+      "foreignKeyProperty": "datasetId"
+    },
+    {
+      "apiName": "recrawlPlans",
+      "displayName": "RecrawlPlans",
+      "linkTypeId": "pack-recrawl-plans",
+      "sourceType": "SourceAndroidRedistributablePack",
+      "targetType": "SourceAndroidRecrawlPlan",
+      "cardinality": "MANY",
+      "sourceKey": "datasetId",
+      "targetKey": "datasetId",
+      "foreignKeyProperty": "datasetId"
+    }
+  ],
+  "actionTypes": {
+    "register-clean-aosp-page": {
+      "apiName": "register-clean-aosp-page",
+      "displayName": "Register attributed clean AOSP page metadata",
+      "description": "Registers a clean source.android.com page metadata record requiring per-page AOSP modifications-based-on attribution, original source.android.com URL without authuser, and Apache-2.0 AND CC-BY-4.0 license.",
+      "parameterOrdering": [
+        "pageId",
+        "pack",
+        "originalUrl",
+        "title",
+        "locale",
+        "topSection",
+        "licenseId",
+        "attributionEn",
+        "attributionJa",
+        "contentSha256",
+        "recordedAt"
+      ],
+      "parameters": {
+        "attributionEn": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "AOSP Attribution (EN)"
+        },
+        "attributionJa": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "AOSP Attribution (JA)"
+        },
+        "contentSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Content SHA-256"
+        },
+        "licenseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "License ID"
+        },
+        "locale": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Locale"
+        },
+        "originalUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Original source.android.com URL"
+        },
+        "pack": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "SourceAndroidRedistributablePack",
+            "objectTypeApiName": "SourceAndroidRedistributablePack"
+          },
+          "required": true,
+          "displayName": "Redistributable Pack"
+        },
+        "pageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Page ID"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "Recorded At"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Page Title"
+        },
+        "topSection": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Top Section"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "SourceAndroidCleanPage",
+          "propertyValues": {
+            "pageId": {
+              "type": "parameterId",
+              "parameterId": "pageId"
+            },
+            "datasetId": {
+              "type": "parameterId",
+              "parameterId": "pack"
+            },
+            "originalUrl": {
+              "type": "parameterId",
+              "parameterId": "originalUrl"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "locale": {
+              "type": "parameterId",
+              "parameterId": "locale"
+            },
+            "topSection": {
+              "type": "parameterId",
+              "parameterId": "topSection"
+            },
+            "licenseId": {
+              "type": "parameterId",
+              "parameterId": "licenseId"
+            },
+            "attributionEn": {
+              "type": "parameterId",
+              "parameterId": "attributionEn"
+            },
+            "attributionJa": {
+              "type": "parameterId",
+              "parameterId": "attributionJa"
+            },
+            "contentSha256": {
+              "type": "parameterId",
+              "parameterId": "contentSha256"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "originalUrl"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": {
+                    "string": "https://source\\.android\\.com/[^\\s]*"
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "aosp-source-url-required: originalUrl must point to https://source.android.com/.",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "not",
+            "not": {
+              "condition": {
+                "type": "comparison",
+                "comparison": {
+                  "operator": "MATCHES",
+                  "left": {
+                    "type": "parameterId",
+                    "parameterId": "originalUrl"
+                  },
+                  "right": {
+                    "type": "staticValue",
+                    "staticValue": {
+                      "type": "string",
+                      "string": {
+                        "string": ".*authuser=.*"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "no-authuser-url: originalUrl must not include authuser= query parameters.",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "attributionEn"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": {
+                    "string": ".*modifications based on.*Android Open Source Project.*Creative Commons 4\\.0 Attribution License.*"
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "aosp-attribution-en-required: Per-page English AOSP \"modifications based on\" CC BY 4.0 attribution is required.",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "attributionJa"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": {
+                    "string": ".*Android オープンソース プロジェクト.*改変.*クリエイティブ・コモンズ 4\\.0 表示ライセンス.*"
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "aosp-attribution-ja-required: Per-page Japanese AOSP modified-work CC BY 4.0 attribution is required.",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "EQUALS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "licenseId"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": {
+                    "string": "Apache-2.0 AND CC-BY-4.0"
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "dual-license-required: licenseId must be \"Apache-2.0 AND CC-BY-4.0\".",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "schedule-source-android-recrawl": {
+      "apiName": "schedule-source-android-recrawl",
+      "displayName": "Schedule compliant source.android.com re-crawl",
+      "description": "Enforces msg_f49be0e5487a throttle caps (<= 2 req/s, concurrency <= 4), robots.txt compliance, and ontology/search-only usage.",
+      "parameterOrdering": [
+        "planId",
+        "pack",
+        "mode",
+        "maxRequestsPerSec",
+        "maxConcurrency",
+        "respectRobotsTxt",
+        "intendedUse",
+        "requestedBy",
+        "requestedAt"
+      ],
+      "parameters": {
+        "intendedUse": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Intended Use (ontology-indexing | technical-search)"
+        },
+        "maxConcurrency": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "Max Concurrency (<= 4)"
+        },
+        "maxRequestsPerSec": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": true,
+          "displayName": "Max Requests Per Second (<= 2)"
+        },
+        "mode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Crawl Mode"
+        },
+        "pack": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "SourceAndroidRedistributablePack",
+            "objectTypeApiName": "SourceAndroidRedistributablePack"
+          },
+          "required": true,
+          "displayName": "Redistributable Pack"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Plan ID"
+        },
+        "requestedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "Requested At"
+        },
+        "requestedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Requested By"
+        },
+        "respectRobotsTxt": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": true,
+          "displayName": "Respect robots.txt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "SourceAndroidRecrawlPlan",
+          "propertyValues": {
+            "planId": {
+              "type": "parameterId",
+              "parameterId": "planId"
+            },
+            "datasetId": {
+              "type": "parameterId",
+              "parameterId": "pack"
+            },
+            "mode": {
+              "type": "parameterId",
+              "parameterId": "mode"
+            },
+            "maxRequestsPerSec": {
+              "type": "parameterId",
+              "parameterId": "maxRequestsPerSec"
+            },
+            "maxConcurrency": {
+              "type": "parameterId",
+              "parameterId": "maxConcurrency"
+            },
+            "respectRobotsTxt": {
+              "type": "parameterId",
+              "parameterId": "respectRobotsTxt"
+            },
+            "intendedUse": {
+              "type": "parameterId",
+              "parameterId": "intendedUse"
+            },
+            "requestedBy": {
+              "type": "parameterId",
+              "parameterId": "requestedBy"
+            },
+            "requestedAt": {
+              "type": "parameterId",
+              "parameterId": "requestedAt"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "LESS_THAN_OR_EQUALS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "maxRequestsPerSec"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "double",
+                  "double": {
+                    "double": 2
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "recrawl-rps-cap: Future source.android.com re-crawl must enforce <= 2 req/s (msg_f49be0e5487a).",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "GREATER_THAN",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "maxRequestsPerSec"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "double",
+                  "double": {
+                    "double": 0
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "recrawl-rps-positive: maxRequestsPerSec must be > 0.",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "LESS_THAN_OR_EQUALS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "maxConcurrency"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "integer",
+                  "integer": {
+                    "integer": 4
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "recrawl-concurrency-cap: Future source.android.com re-crawl must enforce concurrency <= 4 (msg_f49be0e5487a).",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "GREATER_THAN_OR_EQUALS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "maxConcurrency"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "integer",
+                  "integer": {
+                    "integer": 1
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "recrawl-concurrency-positive: maxConcurrency must be >= 1.",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "EQUALS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "respectRobotsTxt"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "boolean",
+                  "boolean": {
+                    "boolean": true
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "robots-txt-required: respectRobotsTxt must be true.",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "or",
+            "or": {
+              "conditions": [
+                {
+                  "type": "comparison",
+                  "comparison": {
+                    "operator": "EQUALS",
+                    "left": {
+                      "type": "parameterId",
+                      "parameterId": "intendedUse"
+                    },
+                    "right": {
+                      "type": "staticValue",
+                      "staticValue": {
+                        "type": "string",
+                        "string": {
+                          "string": "ontology-indexing"
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "comparison",
+                  "comparison": {
+                    "operator": "EQUALS",
+                    "left": {
+                      "type": "parameterId",
+                      "parameterId": "intendedUse"
+                    },
+                    "right": {
+                      "type": "staticValue",
+                      "staticValue": {
+                        "type": "string",
+                        "string": {
+                          "string": "technical-search"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "failureMessage": "permitted-use-only: Only ontology-indexing and technical-search are permitted; ML/AI/LLM training is strictly prohibited.",
+          "origin": "ontology"
+        }
+      ]
+    }
+  }
+}
