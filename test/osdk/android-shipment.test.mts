@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 20);
+      assert.equal(data.length, 21);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -117,6 +117,10 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(vmUpdateCheck.publication, /HTTP 200、空配列.*取得.*未確認/);
       const isoFeed = await read('objects/AndroidShipmentCheckpoint/pc-iso-feed-deployment');
       assert.match(isoFeed.publication, /HTTP 404.*HTTP 200.*空配列.*成果物は未公開/);
+      const physicalGpu = await read('objects/AndroidShipmentCheckpoint/physical-gpu-readback');
+      assert.match(physicalGpu.device, /1002:1681.*0000:00:08\.1\/0000:05:00\.0.*card1.*renderD128/);
+      assert.match(physicalGpu.artifact, /初回 NVMe 候補 1796337753.*OTA 更新先候補 1796337754/);
+      assert.match(physicalGpu.publication, /製品署名.*未確認/);
       const nvmeEvidence = await read('objects/AndroidSource/' + nvmeBoot.sourceId);
       assert.match(nvmeEvidence.url, /AWAI-3612#comment-6bc85d6c-98ca-4523-b050-8ab115b1f505$/);
       const metadata = await read('fullMetadata');
