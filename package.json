@@ -49,6 +49,7 @@
   },
   "packageManager": "pnpm@10.17.1",
   "devDependencies": {
+    "@happy-dom/global-registrator": "21.0.4",
     "@osdk/api": "2.96.0",
     "@osdk/client": "2.96.0",
     "@osdk/foundry.admin": "2.87.0",
