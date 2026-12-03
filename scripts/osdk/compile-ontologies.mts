@@ -66,6 +66,14 @@ const LOCAL_SOURCES = [
     out: path.join(root, 'examples/yataverse-architecture/yataverse-architecture.model.json'),
   },
   {
+    id: 'yataverse-commerce',
+    label: 'examples/yataverse-commerce',
+    path: path.join(root, 'examples/yataverse-commerce/ontology.mts'),
+    displayName: 'Yataverse storage commerce',
+    description: 'Storage agreements, pricing, costs, invoices, and payment reconciliation',
+    out: path.join(root, 'examples/yataverse-commerce/model.json'),
+  },
+  {
     id: 'android-os-development',
     label: 'examples/android-os',
     path: path.join(root, 'examples/android-os/ontology.mts'),

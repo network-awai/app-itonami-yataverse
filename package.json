@@ -42,7 +42,8 @@
   },
   "dependencies": {
     "@noble/curves": "1.9.7",
-    "jose": "6.2.19"
+    "jose": "6.2.19",
+    "stripe": "23.2.0"
   },
   "packageManager": "pnpm@10.17.1",
   "devDependencies": {
