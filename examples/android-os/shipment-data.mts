@@ -8,6 +8,9 @@ const revision = '9639d4eda1df27eeba5a49e77ee3ebcca86e4fb5';
 const apps = 'awai-shipment-apps';
 const initialSigningDecision = '7735hs-initial-signing-decision';
 const publisherDecisionId = '7735hs-standard-app-publisher-decision';
+const signedCandidateVersions: Record<string, number> = {
+  murakumo: 1000, itonami: 1004, gaka: 1001, dougaka: 1000, drive: 1000, store: 17,
+};
 
 export const shipmentSources = [
   { sourceId: 'awai-release-timing', label: '7735HS リリースの計測証跡',
@@ -34,11 +37,11 @@ export const shipmentCheckpoints = [
     artifact: 'Mainline Generic 用ステージを main に統合', publication: '製品イメージへの収録未確認',
     device: '実機での承認・更新・データ保持は未確認', sourceId: 'awai-shipment-installer' },
   ...[
-    ['murakumo', 'Murakumo', 'network.awai.murakumo', '出荷用署名未確認'],
-    ['itonami', 'Itonami', 'network.itonami.app', '出荷用署名未確認'],
-    ['gaka', 'Gaka', 'network.awai.gaka', '出荷用署名未確認'],
-    ['dougaka', 'Dougaka', 'network.itonami.dougaka', '出荷用署名未確認'],
-    ['drive', 'Awai Drive', 'network.awai.drive', '出荷用署名未確認'],
+    ['murakumo', 'Murakumo', 'network.awai.murakumo', '発行元署名済みの候補 APK v1000 を照合'],
+    ['itonami', 'Itonami', 'network.itonami.app', '発行元署名済みの候補 APK v1004 を照合'],
+    ['gaka', 'Gaka', 'network.awai.gaka', '発行元署名済みの候補 APK v1001 を照合'],
+    ['dougaka', 'Dougaka', 'network.itonami.dougaka', '発行元署名済みの候補 APK v1000 を照合'],
+    ['drive', 'Awai Drive', 'network.awai.drive', '発行元署名済みの候補 APK v1000 を照合'],
     ['store', 'Itonami Store', 'network.awai.store', '製品署名済み v17 の APK を QA リポジトリで照合'],
   ].map(([checkpointId, label, subject, artifact]) => ({
     checkpointId, group: 'app', label, subject, artifact,
@@ -71,20 +74,23 @@ export const appPublisherSigning = shipmentCheckpoints.filter(row => row.group =
   checkpointId: row.checkpointId,
   sourceId: publisherDecisionId,
   approvedOn: '2026-12-03',
+  signedCandidateVersionCode: signedCandidateVersions[row.checkpointId],
   continuity: '次版では同じ package と記録済み発行元証明書を照合する。鍵変更時の移行とデータ保持は別に検証する。',
   ...(row.checkpointId === 'store' ? {
     status: 'existing-certificate-verified',
     role: 'Awai OS Production Store Release',
     certificateEvidence: '424f814de7f56a3302f38dcb5a72ed14c2eb7692816a435145dfbc4493f849d5',
   } : {
-    status: 'creation-approved',
+    status: 'custody-verified',
     role: row.checkpointId === 'drive'
       ? 'Awai Android Publisher — network.awai.drive'
       : 'Awai Android Publisher — Murakumo IPC',
     continuity: row.checkpointId === 'drive'
       ? '次版では同じ package と記録済み発行元証明書を照合する。'
       : '現行の許可パッケージ間 IPC は同一署名を要求する。次版で4パッケージの発行元証明書を照合する。',
-    certificateEvidence: '発行元証明書の SHA-256 は作成と照合の後に記録する。',
+    certificateEvidence: row.checkpointId === 'drive'
+      ? '0edfbeb60127d4b69e98fd584206f8e9323b623d768b02e33280d66c90c95a85'
+      : '24cb740848c3fd946decb46f3d0b6b871b7d3ce097a30eb30f5ddcd5d81c67f4',
   }),
 }));
 

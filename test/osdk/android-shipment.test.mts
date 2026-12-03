@@ -76,7 +76,12 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal((await moto.$link.signingBaselines.fetchPage()).data.length, 0);
       const publisherRows = await client(AndroidAppPublisherSigning).fetchPage({ $pageSize: 10 });
       assert.equal(publisherRows.data.length, 6);
+      const signedCandidates: Record<string, number> = {
+        'network.awai.murakumo': 1000, 'network.itonami.app': 1004, 'network.awai.gaka': 1001,
+        'network.itonami.dougaka': 1000, 'network.awai.drive': 1000, 'network.awai.store': 17,
+      };
       for (const app of publisherRows.data) {
+        assert.equal(app.signedCandidateVersionCode, signedCandidates[app.packageName]);
         const checkpoint = await app.$link.shipmentCheckpoint.fetchOne();
         assert.equal(checkpoint.subject, app.packageName);
         const decisionSource = await app.$link.decisionSource.fetchOne();
@@ -85,11 +90,13 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
           assert.equal(app.status, 'existing-certificate-verified');
           assert.match(app.certificateEvidence, /^[a-f0-9]{64}$/);
         } else {
-          assert.equal(app.status, 'creation-approved');
+          assert.equal(app.status, 'custody-verified');
           assert.equal(app.role, app.packageName === 'network.awai.drive'
             ? 'Awai Android Publisher — network.awai.drive'
             : 'Awai Android Publisher — Murakumo IPC');
-          assert.match(app.certificateEvidence, /作成と照合の後/);
+          assert.equal(app.certificateEvidence, app.packageName === 'network.awai.drive'
+            ? '0edfbeb60127d4b69e98fd584206f8e9323b623d768b02e33280d66c90c95a85'
+            : '24cb740848c3fd946decb46f3d0b6b871b7d3ce097a30eb30f5ddcd5d81c67f4');
         }
       }
       const layers = await family.$link.layers.fetchPage({ $pageSize: 10 });
