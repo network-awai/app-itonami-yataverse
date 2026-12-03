@@ -98,8 +98,9 @@ The same catalog exposes the Awai Launcher #623 comparison under
 `AndroidDemoComparison` with the key `awai-launcher-623-same-image`. Follow its
 artifact, environments and cases. Observations are scoped to the candidate,
 an inspected archive or a historical upstream Cuttlefish control. The
-planned same-image KVM/TCG comparison remains unexecuted until the pilot
-image is available. Environment links identify emulator package inventories
+same-image KVM/TCG comparison was cancelled. The stopped Mac x86 control
+boot and the pending Apple Silicon ARM64 build are distinct records. The ARM64
+work is tracked under `awai-launcher-mac-arm64`. Environment links identify emulator package inventories
 and SBOM coverage. Performance rows distinguish historical measurements and
 trace metadata from the unmeasured pilot metrics; pending values are absent.
 
