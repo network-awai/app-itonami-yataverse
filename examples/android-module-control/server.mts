@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { products, productRelationships } from './products.mts';
+import { designReferences, products, productReferences, productRelationships } from './products.mts';
 import { modulePolicies } from './catalog.mts';
 import type { OntologyModel } from '../../src/osdk/model.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
@@ -14,6 +14,8 @@ export async function startModuleControl(token: string) {
       AndroidModulePolicy: modulePolicies,
       AwaiProduct: products,
       AwaiProductRelationship: productRelationships,
+      AwaiDesignReference: designReferences,
+      AwaiProductReference: productReferences,
     });
     return server;
   } catch (error) {

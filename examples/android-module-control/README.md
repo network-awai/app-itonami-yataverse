@@ -36,7 +36,7 @@ artifact、version と OAuth のスコープを設定する。生成されたク
 
 ## Awai and Itonami products
 
-`AwaiProduct` records the five stable product IDs and their autonomy,
+`AwaiProduct` records stable product IDs and their autonomy,
 responsibilities, and current or proposed Android identities.
 `AwaiProductRelationship` links each product to the platform, runtime, or
 distribution role with typed subject and destination links. These are product
@@ -47,3 +47,17 @@ Use the Java command `product awai-launcher` to inspect a product. The existing
 `network.awai.store` APK is currently labelled Itonami Store; the record lists
 it as a proposed Awai Store binding. The separate Itonami Store package identity
 is undecided. AWAI-4247 tracks the owner decision and implementation mapping.
+
+## 製品の設計参照
+
+`AwaiProductReference` は `AwaiProduct` と `AwaiDesignReference` を結び、
+対応する設計範囲、Awai 側の製品境界、未検証項目を記録する。各参照先に一次資料を
+付けた。リンクの意味は `conceptual-reference` で、コードの取り込み、互換性、
+実行権限はこの記録の対象外。
+
+- Awai Launcher → Orca。エージェントやアプリの起動と作業領域の切り替え。
+- Murakumo → Ollama。推論コアと API、モデルのロード・アンロードと取得。
+  Murakumo は端末内で推論し、インターネット経由のモデル配布は Murakumo Net が担う。
+- Manimani → OpenAI Dots。OS のライフサイクルと明示的な同意で制御する常駐エージェント。
+- Itonami → Codex。Bot の実行を支えるエージェントハーネス。Bot の profile、wallet、
+  DID と自律経済は Itonami の責務。
