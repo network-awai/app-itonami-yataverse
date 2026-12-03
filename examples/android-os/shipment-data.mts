@@ -18,6 +18,9 @@ export const shipmentSources = [
   ...releaseOptimizationSources,
   { sourceId: 'awai-release-timing', label: '7735HS リリースの計測証跡',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4259' },
+  { sourceId: 'awai-generic-efi-handoff', label: 'AWAI-3612 x64 EFI 実装と製品要件',
+    url: awai + '/blob/cf763e3261bf5f5d7b96806129c5b71ea29cd725/android/desktop/mainline-generic/efi/README.md',
+    revision: 'cf763e3261bf5f5d7b96806129c5b71ea29cd725' },
   { sourceId: apps, label: '標準アプリ署名の出荷入力', url: awai + '/blob/' + revision + '/android/desktop/mainline-standard-apps/README.md' },
   { sourceId: repositoryDecisionId, label: '7735HS 専用 F-Droid リポジトリ鍵の承認',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4261#comment-ea510e8d-1d71-467b-87f4-daee5f0b9694' },
@@ -29,11 +32,11 @@ export const shipmentSources = [
   { sourceId: 'awai-shipment-fdroid', label: '署名付き F-Droid リポジトリ手順', url: awai + '/blob/' + revision + '/deploy/fdroid/README.md' },
   { sourceId: 'awai-shipment-installer', label: 'Mainline Generic へのインストーラ統合', url: awai + '/pull/622' },
   { sourceId: 'awai-shipment-store-v17', label: 'Store v17 署名と QA 照合', url: 'https://linear.app/kotobalabs/issue/AWAI-4094' },
-].map(source => ({ ...source, publisher: 'Awai Network', revision: source.url.startsWith('https://linear.app/') ? 'issue' : revision, reviewedOn: shipmentObservedOn }));
+].map(source => ({ ...source, publisher: 'Awai Network', revision: ('revision' in source && source.revision) || (source.url.startsWith('https://linear.app/') ? 'issue' : revision), reviewedOn: shipmentObservedOn }));
 
 export const shipmentCheckpoints = [
   { checkpointId: 'ota', group: 'os', label: '署名付き A/B OTA', subject: 'Awai OS Meiji',
-    artifact: '製品署名済み A/B 成果物は未照合', publication: '製品 OTA の公開未確認',
+    artifact: 'ビルド 1796262941 の製品署名済み A/B OTA を独立検証済み', publication: 'GitHub ドラフトに格納。公開フィードでは未配信',
     device: 'NVMe 上の実機更新未確認', sourceId: 'awai-shipment-ota' },
   { checkpointId: 'fdroid', group: 'os', label: '署名付き F-Droid リポジトリ', subject: '標準アプリ6種',
     artifact: '署名済みインデックスの検証コードあり', publication: '6種が揃った公開 HTTPS スナップショットは未確認',
@@ -68,7 +71,7 @@ export const signingBaselines = [{
   otaSigning: '7735HS 用の専用 OTA 証明書を使用する。証明書の照合と署名チャレンジを検証済み。',
   avbSigning: '7735HS 専用の製品 AVB 鍵を使用する。秘密鍵は 21mbp の Keychain で管理する。',
   otaLineage: '今回の初回製品版を以後の OTA の起点とする。旧署名の開発版からの OTA 互換は未確認。',
-  signedArtifactStatus: 'not-yet-verified',
+  signedArtifactStatus: 'verified',
   deviceAcceptanceStatus: 'not-yet-verified',
   publicationStatus: 'not-yet-verified',
 }];

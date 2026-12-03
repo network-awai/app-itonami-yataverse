@@ -65,7 +65,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal(baseline.approvalStatus, 'owner-approved');
       assert.equal(baseline.approvedOn, '2026-12-03');
       assert.deepEqual([baseline.signedArtifactStatus, baseline.deviceAcceptanceStatus, baseline.publicationStatus],
-        ['not-yet-verified', 'not-yet-verified', 'not-yet-verified']);
+        ['verified', 'not-yet-verified', 'not-yet-verified']);
       assert.match(baseline.apkApexSigning, /発行元署名は維持/);
       assert.match(baseline.otaSigning, /専用 OTA 証明書/);
       assert.match(baseline.avbSigning, /専用の製品 AVB 鍵/);
@@ -114,10 +114,25 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const layers = await family.$link.layers.fetchPage({ $pageSize: 10 });
       assert.equal(layers.data.find(row => row.layerId === 'release-binary').scope, 'per-target');
       const stages = await otaCandidate.$link.releaseStages.fetchPage({ $pageSize: 30 });
-      assert.equal(stages.data.length, 17);
+      assert.equal(stages.data.length, 22);
       const nvme = await client(AndroidReleaseStage).fetchOne('nvme');
       const requirements = await nvme.$link.dependencies.fetchPage();
       assert.deepEqual(requirements.data.map(row => row.prerequisiteId).sort(), ['firmware', 'verify']);
+      for (const [stageId, dependencies, status] of [
+        ['firmware-trust', [], 'blocked'],
+        ['firmware-tpm', [], 'blocked'],
+        ['firmware-persist', [], 'blocked'],
+        ['firmware-link', ['firmware-persist', 'firmware-tpm'], 'blocked'],
+        ['firmware-hil', ['firmware-link', 'firmware-trust', 'verify'], 'pending'],
+      ] as const) {
+        const stage = await client(AndroidReleaseStage).fetchOne(stageId);
+        assert.deepEqual((await stage.$link.dependencies.fetchPage()).data.map(row => row.prerequisiteId).sort(), dependencies);
+        const [readback] = (await stage.$link.attempts.fetchPage()).data;
+        assert.equal(readback.status, status);
+        assert.match((await readback.$link.evidence.fetchOne()).url, /cf763e32/);
+      }
+      const otaBuild = await client(AndroidReleaseStage).fetchOne('ota-build');
+      assert.deepEqual((await otaBuild.$link.dependencies.fetchPage()).data.map(row => row.prerequisiteId), ['verify']);
       const signed = await client(AndroidReleaseAttempt).fetchOne('test-capture');
       assert.equal((await signed.$link.stage.fetchOne()).stageId, 'sign-apk');
       assert.equal((await signed.$link.configuration.fetchOne()).configurationId, 'vm-ram-signapk');

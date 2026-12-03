@@ -6,7 +6,12 @@ export const releaseStages = [
   ['sign', 'APK・APEX・AVB の正式署名', 'ota', '対象の署名と AVB を再検証できる signed target-files を生成'],
   ['sign-apk', 'SignApk の APK 署名処理', 'ota', '署名証明書、入力と出力 APK、処理構成を照合'],
   ['verify', '署名済み成果物の独立検証', 'ota', '公開鍵、証明書、対象ビルド、内容とハッシュを検証'],
-  ['firmware', '署名済み EFI と TPM の構成', 'ota', 'UEFI 信頼、same-disk 更新状態、TPM ロールバック保護を確認'],
+  ['firmware', '署名済み EFI と TPM の構成', 'ota', '製品 EFI の起動信頼、TPM ロールバック保護、同一 NVMe の永続状態を、同じ実機候補で受入'],
+  ['firmware-trust', 'UEFI Secure Boot の信頼と EFI 署名', 'ota', '承認済みの署名経路と公開証明書を特定。7735HS の Secure Boot 有効状態と db/dbx を読み戻し、製品 EFI の Authenticode 署名と照合する'],
+  ['firmware-tpm', 'TPM 2.0 NV の登録とロールバック保護', 'ota', 'AVB の各 rollback location を TPM NV に割り当て、公開 Name・属性・ポリシーを実機から照合。新スロット成功後のみ単調に進め、旧値と未承認の書込みを拒否する'],
+  ['firmware-persist', '同じ NVMe の保護された更新状態', 'ota', 'UEFI の whole-media handle、ディスク GPT GUID、persist PARTUUID を結合。A/B 状態と AVB persistent values を電源断に耐える手順で更新し、旧経路の直接書込みを排除する'],
+  ['firmware-link', '製品 x64 EFI に保護バックエンドをリンク', 'ota', '固定 GBL と実バックエンドを完全リンクし、製品 AVB 公開鍵を結合。両プロトコルの登録と、欠落時・異なるディスクでの拒否、locked green 後の slot/PARTUUID/fstab 引継ぎを確認する'],
+  ['firmware-hil', '7735HS で署名済み EFI を実機検証', 'ota', '承認範囲の試験媒体で、同一候補の正常起動、異なる鍵・改変・巻き戻しの拒否、署名済み復旧、電源断後の状態整合を確認する'],
   ['nvme', '7735HS NVMe への初回導入', 'ota', 'NVMe A/B の冷間起動、AVB と初期セットアップを実機確認'],
   ['ota-build', '後続 OTA と署名済みペイロード生成', 'ota', '新ビルド、切替先スロット、専用 OTA 署名を検証'],
   ['ota-canary', '実機での OTA 受入', 'ota', 'OS 更新、中断復旧、ロールバック、userdata 保持を実機確認'],
@@ -22,7 +27,10 @@ export const releaseStages = [
 const prerequisites: Record<string, string[]> = {
   build: ['inputs'], transfer: ['build'], keys: ['inputs'], sign: ['transfer', 'keys'],
   'sign-apk': ['keys'], verify: ['sign'], nvme: ['verify', 'firmware'],
-  'ota-build': ['verify', 'app-stage'], 'ota-canary': ['nvme', 'ota-build'], 'ota-publish': ['ota-canary'],
+  firmware: ['firmware-hil'],
+  'firmware-link': ['firmware-tpm', 'firmware-persist'],
+  'firmware-hil': ['verify', 'firmware-trust', 'firmware-link'],
+  'ota-build': ['verify'], 'ota-canary': ['nvme', 'ota-build'], 'ota-publish': ['ota-canary'],
   'app-build': ['inputs'], 'repo-sign': ['app-build'], 'app-stage': ['repo-sign'],
   'app-canary': ['app-stage', 'ota-canary'], 'app-publish': ['app-canary'],
 };
@@ -55,6 +63,9 @@ export const releaseConfigurations = [
   { configurationId: 'native-x86-signer', label: '鍵管理境界内のネイティブ x86_64 ランナー',
     runner: '要資格確認', storage: 'ホストのネイティブブロックデバイス',
     custody: '製品鍵を別ホストへ移す前に鍵管理方針と資格を検証', qualification: 'proposed' },
+  { configurationId: '7735hs-product-efi', label: '7735HS 製品 x64 EFI',
+    runner: 'PC-7735HS-01 / UEFI x64', storage: '同一 NVMe の GPT と persist、TPM 2.0 NV',
+    custody: 'UEFI の署名・信頼は AVB と OTA の製品鍵から独立', qualification: 'pending-device-evidence' },
 ];
 
 const fixture = { releaseId: '7735hs-1796262941', sourceId: 'awai-release-timing', status: 'succeeded',
@@ -85,7 +96,22 @@ const signingReadbacks = [
     '独立検証で APK 137、APEX 内 APK 29、APEX コンテナ・ペイロード 58、署名維持 APEX 1 と AVB・A/B 構成を確認。最初の証明書検証で Rosetta Java が SIGBUS。ゲストの AArch64 JVM と公開鍵のみで再検証した。'],
 ] as const;
 
+const firmwareReadbacks = [
+  ['firmware-trust', 'blocked', 'UEFI 証明書と署名経路の承認、Secure Boot と db/dbx の実機読戻し待ち。既存の AVB Keychain 鍵と OTA 鍵はそれぞれ別の役割。'],
+  ['firmware-tpm', 'blocked', '署名済み 1796262941 のルート vbmeta は location 0 / rollback index 1。TPM NV handle とは別の番号。対応する NV の Name・属性・権限と実機での進行条件は未確認。'],
+  ['firmware-persist', 'blocked', '同一ディスクと persist UUID を照合するコードあり。原子的な永続書込みと、旧 EFI・Android・Recovery からの直接書込みを防ぐ製品バックエンドは未実装。'],
+  ['firmware-link', 'blocked', 'PR #614 でホストの参照バックエンド拒否と bootconfig のテストを通過。製品用の完全リンクと、実バックエンド付きの署名済み EFI は未確認。'],
+  ['firmware-hil', 'pending', '正規 EFI・TPM の登録と同一 NVMe の確認待ち。7735HS の冷間起動、拒否、復旧と電源断後の実測は未取得。'],
+] as const;
+
 export const releaseAttempts = [
+  ...firmwareReadbacks.map(([stageId, status, outcome]) => ({
+    releaseId: '7735hs-1796262941', attemptId: `${stageId}-qualification-readback`,
+    stageId, status, outcome, scope: 'product', workload: 'release-qualification-readback',
+    sourceId: 'awai-generic-efi-handoff', configurationId: '7735hs-product-efi',
+    inputIdentity: stageId === 'firmware-tpm' ? signedOutput : 'cf763e3261bf5f5d7b96806129c5b71ea29cd725',
+    recordedAt: '2026-12-03T06:37:48Z',
+  })),
   ...samples.map(([attemptId, stageId, configurationId, workload, , outcome]) => ({
     ...fixture, attemptId, stageId, configurationId, workload, inputIdentity: workload, outcome,
   })),
