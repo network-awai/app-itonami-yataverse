@@ -25,6 +25,11 @@ ol{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;marg
 li{padding:9px 11px;border:1px solid var(--line);border-radius:7px;font-size:.83rem;color:var(--muted)}
 li.current{background:#183b3d;color:#bcf8e4;border-color:#32665d}
 .stage-state{display:block;font-size:.72rem;margin-top:4px;color:#8ddbc6}
+.stage-link,.firmware-requirements a{color:#8ddbc6;text-underline-offset:.2em}
+.firmware-requirements{display:grid;gap:8px;list-style:none;margin:12px 0 0;padding:0}
+.firmware-requirements h3{margin:0;color:var(--text);font-size:.9rem}
+.firmware-requirements li>p{margin-top:6px;overflow-wrap:anywhere}
+.firmware-requirements .tag{white-space:normal}
 .filters{display:flex;gap:6px}
 .filters button{font:inherit;font-size:.78rem;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:2rem;padding:4px 10px;cursor:pointer}
 .filters button[aria-pressed=true]{color:#c1f6e7;background:#183b3d;border-color:#3b6a64}

@@ -1,6 +1,8 @@
 const $ = (id) => document.getElementById(id);
 const visibleStages = ['build', 'transfer', 'sign', 'verify', 'firmware', 'nvme', 'ota-build', 'ota-canary',
   'ota-publish', 'app-stage', 'repo-sign', 'app-canary', 'app-publish'];
+const firmwareOrder = new Map(['firmware-trust', 'firmware-tpm', 'firmware-persist', 'firmware-link', 'firmware-hil']
+  .map((id, index) => [id, index]));
 const stateLabels = { active: 'ビルド中', failed: 'ビルド停止', succeeded: 'target-files 検証済み',
   activating: '起動中', waiting: '計測待ち', inactive: 'ビルド停止中', unknown: '状態不明' };
 const format = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 1 });
@@ -11,10 +13,12 @@ const eventStates = {
   running: '開始', packaging: '梱包', failed: '失敗', interrupted: '中断', rollback: '差し戻し',
   succeeded: '完了', waiting: '待機中', 'build-verified': '署名前の収録を照合済み',
   'observed-lower-bound': '観測した下限', 'completed-phase': '区間の観測', sampled: '測定',
+  blocked: '保留', pending: '未確認', partial: '部分確認', 'source-reviewed': 'ソースを照合済み',
 };
 let currentHistory = [];
 let timeline = [];
 let retriesOnly = false;
+let renderedFirmware;
 const gib = (mib) => format.format(mib / 1024);
 function rate(kib) {
   return kib < 0 ? '—' : `${format.format(kib / 1024)} MiB/s`;
@@ -118,7 +122,72 @@ function showHosts(hosts) {
     return card;
   }));
 }
-function render({ pulse, reachable, stages, history, unit, host, releaseHistory = [], events = [], hosts = [] }) {
+function showFirmware(stages, attempts, sources) {
+  const requirements = stages.filter((stage) => stage.stageId.startsWith('firmware-'))
+    .sort((a, b) => (firmwareOrder.get(a.stageId) ?? Infinity) - (firmwareOrder.get(b.stageId) ?? Infinity));
+  const firmwareAttempts = attempts.filter((attempt) => attempt.stageId.startsWith('firmware-'))
+    .sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt));
+  const release = (firmwareAttempts.find((attempt) => attempt.scope === 'product') ?? firmwareAttempts[0])?.releaseId;
+  const latestByStage = new Map();
+  for (const attempt of firmwareAttempts) {
+    if (attempt.releaseId !== release) continue;
+    const latest = latestByStage.get(attempt.stageId);
+    if (!latest || (attempt.scope === 'product' && latest.scope !== 'product')
+        || (attempt.scope === latest.scope && Date.parse(attempt.recordedAt) > Date.parse(latest.recordedAt))) {
+      latestByStage.set(attempt.stageId, attempt);
+    }
+  }
+  const accepted = requirements.filter((stage) => {
+    const attempt = latestByStage.get(stage.stageId);
+    return attempt?.scope === 'product' && attempt.status === 'succeeded';
+  }).length;
+  const summary = requirements.length ? `${accepted} / ${requirements.length} 件 受入済み` : '要件データ未登録';
+  const snapshot = JSON.stringify([requirements, [...latestByStage], sources]);
+  if (snapshot === renderedFirmware) return summary;
+  renderedFirmware = snapshot;
+  if ($('firmware-summary').textContent !== summary) $('firmware-summary').textContent = summary;
+  const candidate = $('firmware-candidate');
+  candidate.hidden = !release;
+  candidate.textContent = release ? `受入記録の候補 ${release}` : '';
+  const progress = $('firmware-progress');
+  progress.hidden = requirements.length === 0;
+  progress.max = requirements.length || 1;
+  progress.value = accepted;
+  $('firmware-requirements').replaceChildren(...requirements.map((stage) => {
+    const attempt = latestByStage.get(stage.stageId);
+    const row = document.createElement('li');
+    const header = document.createElement('div');
+    header.className = 'spread';
+    const heading = document.createElement('h3');
+    heading.textContent = stage.label;
+    const status = document.createElement('span');
+    status.className = 'tag';
+    status.textContent = !attempt ? '受入記録なし'
+      : attempt.status === 'succeeded' ? (attempt.scope === 'product' ? '受入済み' : '試験環境で確認')
+        : (eventStates[attempt.status] || attempt.status);
+    header.append(heading, status);
+    const criteria = document.createElement('p');
+    criteria.textContent = stage.acceptance;
+    row.append(header, criteria);
+    if (attempt) {
+      const evidence = document.createElement('p');
+      evidence.className = 'muted';
+      evidence.textContent = attempt.outcome;
+      row.append(evidence);
+      const source = sources[attempt.sourceId];
+      if (source?.url?.startsWith('https://')) {
+        const link = document.createElement('a');
+        link.href = source.url;
+        link.textContent = source.label;
+        row.append(link);
+      }
+    }
+    return row;
+  }));
+  return summary;
+}
+function render({ pulse, reachable, stages, history, unit, host, releaseHistory = [], firmwareSources = {},
+  events = [], hosts = [] }) {
   $('unit').textContent = `${host} · ${unit.replace('.service', '')}`;
   $('reach').textContent = reachable ? 'ライブ' : '接続待ち・最終値';
   $('reach').classList.toggle('live', reachable);
@@ -145,6 +214,7 @@ function render({ pulse, reachable, stages, history, unit, host, releaseHistory 
   currentHistory = history;
   draw(history);
   showHosts(hosts);
+  const firmwareSummary = showFirmware(stages, releaseHistory, firmwareSources);
   const rows = visibleStages.flatMap((id) => stages.filter((stage) => stage.stageId === id));
   const stageLabels = Object.fromEntries(stages.map((stage) => [stage.stageId, stage.label]));
   const liveEvents = events.slice().sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
@@ -152,8 +222,19 @@ function render({ pulse, reachable, stages, history, unit, host, releaseHistory 
     stageId: entry.stageId, state: entry.status, attempt: entry.releaseId,
     detail: entry.outcome, recordedAt: entry.recordedAt,
   }));
-  $('stages').replaceChildren(...rows.map((stage) => {
+  const displayedStages = rows.map((stage) => {
     const li = document.createElement('li');
+    if (stage.stageId === 'firmware') {
+      const link = document.createElement('a');
+      link.href = '#firmware-gate';
+      link.className = 'stage-link';
+      link.textContent = stage.label;
+      const tag = document.createElement('span');
+      tag.className = 'stage-state';
+      tag.textContent = firmwareSummary;
+      li.append(link, tag);
+      return li;
+    }
     li.textContent = stage.label;
     const live = liveEvents.find((event) => event.stageId === stage.stageId);
     if (['running', 'packaging'].includes(live?.state)
@@ -166,7 +247,12 @@ function render({ pulse, reachable, stages, history, unit, host, releaseHistory 
       : prior ? `初回候補 · ${eventStates[prior.state] || prior.state}` : '実行記録なし';
     li.append(tag);
     return li;
-  }));
+  });
+  const stageList = $('stages');
+  if (stageList.children.length !== displayedStages.length
+      || displayedStages.some((row, index) => !row.isEqualNode(stageList.children[index]))) {
+    stageList.replaceChildren(...displayedStages);
+  }
   timeline = [...liveEvents, ...historical]
     .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
     .map((event) => ({ ...event, stageLabel: stageLabels[event.stageId] || event.stageId,

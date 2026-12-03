@@ -85,13 +85,20 @@ await generateClientSdkVersionTwoPointZero({ ...await metadataResponse.json(), a
   model.id, fs, sdk, 'module');
 const bundle = join(session, 'sdk.mjs');
 await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-const { AndroidBuildPulse, AndroidBuildRunEvent, AndroidReleaseAttempt, AndroidReleaseStage } = await import(pathToFileURL(bundle).href);
+const { AndroidBuildPulse, AndroidBuildRunEvent, AndroidReleaseAttempt, AndroidReleaseStage, AndroidSource } = await import(pathToFileURL(bundle).href);
 const client = createClient(ontology.url, model.rid, async () => ontology.token);
 const stages = (await client(AndroidReleaseStage).fetchPage({ $pageSize: 30 })).data;
 const stageIds = new Set(stages.map((stage: { stageId: string }) => stage.stageId));
 const knownEvents = new Set<string>();
 const releaseHistory = (await client(AndroidReleaseAttempt).fetchPage({ $pageSize: 100 })).data
-  .filter((row: { scope: string }) => row.scope === 'product');
+  .filter((row: { scope: string; stageId: string }) => row.scope === 'product' || row.stageId.startsWith('firmware-'));
+const firmwareSourceIds = new Set<string>(releaseHistory
+  .filter((row: { stageId: string }) => row.stageId.startsWith('firmware-'))
+  .map((row: { sourceId: string }) => row.sourceId));
+const firmwareSources = Object.fromEntries(await Promise.all([...firmwareSourceIds].map(async (sourceId) => {
+  const { label, url } = await client(AndroidSource).fetchOne(sourceId);
+  return [sourceId, { label, url }];
+})));
 const probe = await fs.readFile(new URL('./probe.py', import.meta.url), 'utf8');
 const html = await fs.readFile(new URL('./index.html', import.meta.url));
 const css = await fs.readFile(new URL('./ui.css', import.meta.url));
@@ -194,7 +201,8 @@ const server = createServer(async (request, response) => {
         const hosts = pulses.data.filter((row: { pulseId: string }) => row.pulseId !== 'live');
         const pulse = history.length ? measured : { ...measured, ...Object.fromEntries(metricNames.map((name) => [name, -1])) };
         response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
-          .end(JSON.stringify({ pulse, reachable, hosts, stages, history, releaseHistory, events: runs.data, unit, host }));
+          .end(JSON.stringify({ pulse, reachable, hosts, stages, history, releaseHistory, firmwareSources,
+            events: runs.data, unit, host }));
       } catch {
         response.writeHead(503).end();
       }
