@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 22);
+      assert.equal(data.length, 23);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -124,6 +124,9 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const signingFailure = await read('objects/AndroidShipmentCheckpoint/physical-signing-apex-readback');
       assert.match(signingFailure.artifact, /1回承認後に APEX 展開で停止.*loop-ext4 で成功/);
       assert.match(signingFailure.publication, /署名済み成果物は未生成.*1796339153.*1796339154/);
+      const recoveryUki = await read('objects/AndroidShipmentCheckpoint/recovery-uki-qa');
+      assert.match(recoveryUki.device, /Secure Boot.*内蔵ディスクなし.*Access Denied.*実機.*未確認/);
+      assert.match(recoveryUki.publication, /テスト証明書のみ.*未実施/);
       const internalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-nvme-recovery');
       const externalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-external-recovery');
       assert.match(internalRecovery.completionEvidence, /両スロットが起動不能.*ログイン不要/);
