@@ -50,6 +50,14 @@ try {
 // Repository-owned maker definitions.
 const LOCAL_SOURCES = [
   {
+    id: 'disk-research',
+    label: 'examples/disk-research',
+    path: path.join(root, 'examples/disk-research/ontology.mts'),
+    displayName: 'Disk format and filesystem research',
+    description: 'Measurements, publication readback and unmeasured items',
+    out: path.join(root, 'examples/disk-research/model.json'),
+  },
+  {
     id: 'android-module-control',
     label: 'examples/android-module-control',
     path: path.join(root, 'examples/android-module-control/ontology.mts'),
