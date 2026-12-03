@@ -183,6 +183,149 @@ defineLink({
   manyForeignKeyProperty: 'qaId',
 });
 
+export const demoArtifact = defineObject({
+  apiName: 'AndroidDemoArtifact', displayName: 'Android demo artifact',
+  pluralDisplayName: 'Android demo artifacts', primaryKeyPropertyApiName: 'artifactId', titlePropertyApiName: 'name',
+  properties: {
+    artifactId: text, appId: text, name: text, kind: text, status: text,
+    target: text, revision: text, digest: text, sourceUrl: text,
+  },
+});
+
+export const demoPlan = defineObject({
+  apiName: 'AndroidDemoComparison', displayName: 'Android demo comparison',
+  pluralDisplayName: 'Android demo comparisons', primaryKeyPropertyApiName: 'comparisonId', titlePropertyApiName: 'name',
+  properties: {
+    comparisonId: text, artifactId: text, name: text, status: text, imageAdmission: text,
+    controls: text, procedure: text,
+  },
+});
+
+export const demoEnvironment = defineObject({
+  apiName: 'AndroidDemoEnvironment', displayName: 'Android demo environment',
+  pluralDisplayName: 'Android demo environments', primaryKeyPropertyApiName: 'environmentId', titlePropertyApiName: 'name',
+  properties: {
+    environmentId: text, comparisonId: text, name: text, role: text, hostCpu: text,
+    hostOs: text, guestAbi: text, accelerator: text, executableVersion: text, executableSha256: text,
+    observedOn: text, scope: text, sourceUrl: text,
+  },
+});
+
+export const demoCase = defineObject({
+  apiName: 'AndroidDemoCase', displayName: 'Android demo case',
+  pluralDisplayName: 'Android demo cases', primaryKeyPropertyApiName: 'caseId', titlePropertyApiName: 'name',
+  properties: {
+    caseId: text, comparisonId: text, name: text, phase: text, status: text,
+    expected: text, evidenceRequired: text,
+  },
+});
+
+export const demoEvidence = defineObject({
+  apiName: 'AndroidDemoCaseEvidence', displayName: 'Android demo case evidence',
+  pluralDisplayName: 'Android demo case evidence records', primaryKeyPropertyApiName: 'observationId', titlePropertyApiName: 'name',
+  properties: {
+    observationId: text, caseId: text, artifactId: text, environmentId: text, name: text,
+    scope: text, result: text, finding: text, limitation: text, sourceUrl: text,
+  },
+});
+
+export const emulatorSbom = defineObject({
+  apiName: 'AndroidEmulatorSbom', displayName: 'Android emulator SBOM',
+  pluralDisplayName: 'Android emulator SBOM records', primaryKeyPropertyApiName: 'sbomId', titlePropertyApiName: 'name',
+  properties: {
+    sbomId: text, environmentId: text, name: text, format: text, coverage: text,
+    manifestSha256: text, packageInventory: text, observedOn: text, sourceUrl: text,
+    packageCount: { type: 'integer' },
+  },
+});
+
+export const demoPerformance = defineObject({
+  apiName: 'AndroidDemoPerformance', displayName: 'Android demo performance',
+  pluralDisplayName: 'Android demo performance records', primaryKeyPropertyApiName: 'metricId', titlePropertyApiName: 'name',
+  properties: {
+    metricId: text, caseId: text, environmentId: text, artifactId: text, name: text,
+    status: text, scope: text, unit: text, method: text, sourceUrl: text,
+    value: { type: 'double' },
+  },
+});
+
+defineLink({
+  apiName: 'app-demo-artifacts',
+  one: { object: androidApp, metadata: { apiName: 'demoArtifacts' } },
+  toMany: { object: demoArtifact, metadata: { apiName: 'app' } },
+  manyForeignKeyProperty: 'appId',
+});
+
+defineLink({
+  apiName: 'artifact-demo-comparison',
+  one: { object: demoArtifact, metadata: { apiName: 'comparisons' } },
+  toMany: { object: demoPlan, metadata: { apiName: 'artifact' } },
+  manyForeignKeyProperty: 'artifactId',
+});
+
+defineLink({
+  apiName: 'comparison-demo-environments',
+  one: { object: demoPlan, metadata: { apiName: 'environments' } },
+  toMany: { object: demoEnvironment, metadata: { apiName: 'comparison' } },
+  manyForeignKeyProperty: 'comparisonId',
+});
+
+defineLink({
+  apiName: 'comparison-demo-cases',
+  one: { object: demoPlan, metadata: { apiName: 'cases' } },
+  toMany: { object: demoCase, metadata: { apiName: 'comparison' } },
+  manyForeignKeyProperty: 'comparisonId',
+});
+
+defineLink({
+  apiName: 'demo-case-observations',
+  one: { object: demoCase, metadata: { apiName: 'observations' } },
+  toMany: { object: demoEvidence, metadata: { apiName: 'testCase' } },
+  manyForeignKeyProperty: 'caseId',
+});
+
+defineLink({
+  apiName: 'artifact-demo-observations',
+  one: { object: demoArtifact, metadata: { apiName: 'observations' } },
+  toMany: { object: demoEvidence, metadata: { apiName: 'artifact' } },
+  manyForeignKeyProperty: 'artifactId',
+});
+
+defineLink({
+  apiName: 'environment-demo-observations',
+  one: { object: demoEnvironment, metadata: { apiName: 'observations' } },
+  toMany: { object: demoEvidence, metadata: { apiName: 'environment' } },
+  manyForeignKeyProperty: 'environmentId',
+});
+
+defineLink({
+  apiName: 'environment-emulator-sbom',
+  one: { object: demoEnvironment, metadata: { apiName: 'sboms' } },
+  toMany: { object: emulatorSbom, metadata: { apiName: 'environment' } },
+  manyForeignKeyProperty: 'environmentId',
+});
+
+defineLink({
+  apiName: 'case-demo-performance',
+  one: { object: demoCase, metadata: { apiName: 'performance' } },
+  toMany: { object: demoPerformance, metadata: { apiName: 'testCase' } },
+  manyForeignKeyProperty: 'caseId',
+});
+
+defineLink({
+  apiName: 'environment-demo-performance',
+  one: { object: demoEnvironment, metadata: { apiName: 'performance' } },
+  toMany: { object: demoPerformance, metadata: { apiName: 'environment' } },
+  manyForeignKeyProperty: 'environmentId',
+});
+
+defineLink({
+  apiName: 'artifact-demo-performance',
+  one: { object: demoArtifact, metadata: { apiName: 'performance' } },
+  toMany: { object: demoPerformance, metadata: { apiName: 'artifact' } },
+  manyForeignKeyProperty: 'artifactId',
+});
+
 const parameter = (parameterId: string) => ({ type: 'parameterId', parameterId }) as const;
 const isolated = { type: 'staticValue', staticValue: { type: 'string', string: { string: 'isolated' } } } as const;
 const scope = {
