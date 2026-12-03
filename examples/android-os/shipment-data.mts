@@ -21,6 +21,8 @@ const welcomeReadbackId = 'awai-shipment-welcome-readback';
 const vmOtaReadbackId = 'awai-shipment-vm-ota-readback';
 const vmUpdateCheckSourceId = 'awai-shipment-vm-ota-https-readback';
 const isoFeedDeploymentSourceId = 'awai-shipment-iso-feed-deployment';
+const physicalGpuReadbackSourceId = 'awai-shipment-physical-gpu-readback';
+const recoveryDecisionSourceId = 'awai-shipment-recovery-decision';
 const fdroidSnapshotReadbackId = 'awai-shipment-fdroid-snapshot-readback';
 const signedCandidateVersions: Record<string, number> = {
   murakumo: 1000, itonami: 1004, gaka: 1001, dougaka: 1000, drive: 1000, store: 18,
@@ -36,6 +38,10 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-f9f7dd25-0e54-4e95-a621-016a07a0913b' },
   { sourceId: isoFeedDeploymentSourceId, label: '本番 Worker と ISO 配信経路の読戻し',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-37ba8cae-514d-4d25-9537-35ff49860824' },
+  { sourceId: physicalGpuReadbackSourceId, label: '7735HS 出荷機の Radeon PCI パス実測',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-6f7081c7-3aef-4bc4-b936-956de12a88ef' },
+  { sourceId: recoveryDecisionSourceId, label: '出荷用の独立 Recovery と診断経路の方針',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-bea73565-33dc-4d54-8766-5ce507a920f6' },
   { sourceId: factoryInstallPolicySourceId, label: '出荷用セットアップの内蔵 NVMe 上書き承認',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-7a6579df-37af-47b9-b0b2-ef7af4ae66fc' },
   { sourceId: 'awai-release-timing', label: '7735HS リリースの計測証跡',
@@ -131,6 +137,11 @@ export const shipmentCheckpoints = [
     publication: '21mbp と GAD で Generic の ISO 一覧が HTTP 404 から HTTP 200 の空配列へ変化。ISO・OS OTA・F-Droid の成果物は未公開',
     device: '出荷用 ISO の取得、7735HS の NVMe 起動と更新は未確認',
     sourceId: isoFeedDeploymentSourceId },
+  { checkpointId: 'physical-gpu-readback', group: 'os', label: '出荷機の GPU と製品ビルド入力', subject: 'Awai OS Meiji 7735HS',
+    artifact: '実測 PCI パスを初回 NVMe 候補 1796337753 と OS OTA 更新先候補 1796337754 のビルド入力に固定',
+    publication: '製品署名、内蔵 NVMe での起動、更新ファイルの公開は未確認',
+    device: '出荷機の Ubuntu で Radeon 680M (1002:1681)、/sys/devices/pci0000:00/0000:00:08.1/0000:05:00.0、card1 と renderD128 を確認',
+    sourceId: physicalGpuReadbackSourceId },
   { checkpointId: 'fdroid', group: 'os', label: '署名付き F-Droid リポジトリ', subject: '標準アプリ6種',
     artifact: '保管済み v2 インデックスのリポジトリ署名と、6本の APK の発行元署名、版、SHA-256 を再検証',
     publication: 'OS OTA を先行。公開 HTTPS の entry.jar と catalog-envelope.json は 404',
@@ -208,8 +219,32 @@ export const repositorySigning = [{
   approvedOn: '2026-12-03',
 }];
 
+const recoveryProfiles = [
+  {
+    profileId: '7735hs-nvme-recovery', label: '内蔵 NVMe の独立 Recovery',
+    bootLocation: '通常 Android の A/B スロットから独立した内蔵 NVMe Recovery 領域',
+    bootSelection: 'UEFI から明示的に一回起動。診断終了後は通常の起動順序に戻る',
+    completionEvidence: 'Android の両スロットが起動不能でもログイン不要で起動。GPU・NVMe・起動ログと通常起動への復帰を同一実機で照合',
+  },
+  {
+    profileId: '7735hs-external-recovery', label: '外部メディアの独立 Recovery',
+    bootLocation: 'Comet 仮想 USB または物理 USB の署名付き Recovery ISO',
+    bootSelection: '内蔵 NVMe が利用不能な場合に UEFI から明示的に一回起動',
+    completionEvidence: '内蔵 NVMe 不在でも起動し、署名不正・期限切れ・別端末用の診断要求を拒否。内蔵データの非変更を確認',
+  },
+].map(profile => ({
+  ...profile,
+  targetId,
+  sourceId: recoveryDecisionSourceId,
+  status: 'planned',
+  imageTrust: '製品 UEFI Secure Boot が検証する署名付き起動イメージ。署名と成果物 SHA-256 を登録',
+  diagnosticAccess: '登録済み Comet または期限付きの機器にひも付いた認証セッションで診断。通常 OS へのログイン不要',
+  diskWritePolicy: '診断は読み取り専用。書き込みは対象機・内蔵 SSD・イメージを照合する既存の出荷承認で別途実行',
+}));
+
 export const shipmentRows = {
   AndroidFactoryInstallPolicy: factoryInstallPolicies,
+  AndroidRecoveryProfile: recoveryProfiles,
   AndroidReleaseStage: releaseStages,
   AndroidReleaseDependency: releaseDependencies,
   AndroidReleaseConfiguration: releaseConfigurations,

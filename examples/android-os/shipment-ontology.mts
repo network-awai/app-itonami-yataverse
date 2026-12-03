@@ -24,6 +24,31 @@ const factoryInstallPolicy = defineObject({
   },
 });
 
+const recoveryProfile = defineObject({
+  apiName: 'AndroidRecoveryProfile', displayName: 'Android recovery profile',
+  pluralDisplayName: 'Android recovery profiles',
+  primaryKeyPropertyApiName: 'profileId', titlePropertyApiName: 'label',
+  properties: {
+    profileId: string, label: string, targetId: string, sourceId: string, status: string,
+    bootLocation: string, bootSelection: string, imageTrust: string, diagnosticAccess: string,
+    diskWritePolicy: string, completionEvidence: string,
+  },
+});
+
+defineLink({
+  apiName: 'target-recovery-profiles',
+  one: { object: androidTarget, metadata: { apiName: 'recoveryProfiles' } },
+  toMany: { object: recoveryProfile, metadata: { apiName: 'target' } },
+  manyForeignKeyProperty: 'targetId',
+});
+
+defineLink({
+  apiName: 'source-recovery-profiles',
+  one: { object: androidSource, metadata: { apiName: 'recoveryProfiles' } },
+  toMany: { object: recoveryProfile, metadata: { apiName: 'decisionSource' } },
+  manyForeignKeyProperty: 'sourceId',
+});
+
 defineLink({
   apiName: 'source-factory-install-policies',
   one: { object: androidSource, metadata: { apiName: 'factoryInstallPolicies' } },
