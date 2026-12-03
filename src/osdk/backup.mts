@@ -19,13 +19,27 @@
 // journal's first and last sequence, file sizes and sha256, row counts per
 // type, and the sha256 of the replayed state (rows in canonical order). A
 // restore checks all of them before and after writing.
+//
+// State digest versions. Version 2 (manifests with `stateDigestVersion: 2`)
+// hashes only the object types that hold rows, so adding an empty type to the
+// model leaves the digest of the same data unchanged. Version 1 (manifests
+// without the field, written before Yataverse 617's follow-up) also hashed the
+// name of every empty type of the model that made the backup. Such a manifest
+// is checked by recomputing the version-1 digest over the current model's type
+// list and over each type list in legacy-digest-types.json (every committed
+// model up to then). The hashed text is `<type>\n` followed by one canonical
+// JSON row per line; a row starts with `{` and a type name never does, so the
+// text determines the type list and every row. A matching candidate therefore
+// still proves the replayed rows are exactly the ones the backup recorded.
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { OntologyModel } from './model.mts';
 import { OntologyStore, type Row } from './store.mts';
+import legacyDigestTypes from './legacy-digest-types.json' with { type: 'json' };
 
 export const BACKUP_FORMAT = 'yataverse-osdk-backup/1';
+export const STATE_DIGEST_VERSION = 2;
 
 export interface FileDigest { bytes: number; sha256: string }
 
@@ -40,6 +54,8 @@ export interface OntologyBackup {
   rowCount: number;
   rowsByType: Record<string, number>;
   stateSha256: string;
+  /** Absent means version 1 (empty types hashed too). */
+  stateDigestVersion?: typeof STATE_DIGEST_VERSION;
   attempts: number;
 }
 
@@ -62,19 +78,57 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** Row counts and a sha256 over every row, independent of insertion order. */
+/** Row counts and a sha256 over every row, independent of insertion order and of empty types (digest version 2). */
 export function stateDigest(store: OntologyStore): { rowCount: number; rowsByType: Record<string, number>; stateSha256: string } {
   const hash = createHash('sha256');
   const rowsByType: Record<string, number> = {};
   let rowCount = 0;
   for (const typeName of Object.keys(store.model.objectTypes).sort()) {
     const rows = store.all(typeName).map(canonical).sort();
-    if (rows.length) rowsByType[typeName] = rows.length;
+    if (!rows.length) continue;
+    rowsByType[typeName] = rows.length;
     rowCount += rows.length;
     hash.update(`${typeName}\n`);
     for (const row of rows) hash.update(`${row}\n`);
   }
   return { rowCount, rowsByType, stateSha256: hash.digest('hex') };
+}
+
+/**
+ * The version-1 digest: every name in `typeNames` is hashed, empty or not.
+ * A name the current model lacks is hashed as an empty type; rows of such a
+ * type cannot be replayed, which the row-count check catches.
+ */
+export function legacyStateSha256(store: OntologyStore, typeNames: readonly string[]): string {
+  const hash = createHash('sha256');
+  for (const typeName of [...new Set(typeNames)].sort()) {
+    hash.update(`${typeName}\n`);
+    if (!store.model.objectTypes[typeName]) continue;
+    for (const row of store.all(typeName).map(canonical).sort()) hash.update(`${row}\n`);
+  }
+  return hash.digest('hex');
+}
+
+/** Type lists a version-1 manifest of `ontologyId` may have been hashed over: the current model's, then each committed one. */
+function legacyTypeLists(store: OntologyStore): string[][] {
+  const committed = (legacyDigestTypes.ontologies as Record<string, { objectTypes: string[] }[]>)[store.model.id] ?? [];
+  return [Object.keys(store.model.objectTypes), ...committed.map((entry) => entry.objectTypes)];
+}
+
+/** The replayed state's digest in the manifest's digest version, and whether it matches the manifest. */
+export function matchingStateSha256(store: OntologyStore, entry: Pick<OntologyBackup, 'stateSha256' | 'stateDigestVersion'>): { stateSha256: string; matched: boolean } {
+  if (entry.stateDigestVersion === STATE_DIGEST_VERSION) {
+    const { stateSha256 } = stateDigest(store);
+    return { stateSha256, matched: stateSha256 === entry.stateSha256 };
+  }
+  if (entry.stateDigestVersion !== undefined) throw new Error(`unknown state digest version ${entry.stateDigestVersion}`);
+  let first = '';
+  for (const types of legacyTypeLists(store)) {
+    const stateSha256 = legacyStateSha256(store, types);
+    first ||= stateSha256;
+    if (stateSha256 === entry.stateSha256) return { stateSha256, matched: true };
+  }
+  return { stateSha256: first, matched: false };
 }
 
 /** Replay a store directory in memory without writing to it. */
@@ -151,6 +205,7 @@ export function backupStores(models: OntologyModel[], dataDir: string, outDir: s
         modelSource: model.source?.sha256 ?? null,
         files: { 'objects.json': digestOf(copy.snapshot), 'edits.jsonl': digestOf(copy.journal) },
         ...stateDigest(store),
+        stateDigestVersion: STATE_DIGEST_VERSION,
         attempts: copy.attempts,
       };
     }
@@ -178,10 +233,11 @@ export function verifyBackup(models: OntologyModel[], backupDir: string): Backup
       }
     }
     const store = replay(model, backupDir);
-    const state = stateDigest(store);
     if (store.seq !== entry.headSeq) throw new Error(`${id}: replay ends at sequence ${store.seq}, manifest says ${entry.headSeq}`);
-    if (state.rowCount !== entry.rowCount || state.stateSha256 !== entry.stateSha256) {
-      throw new Error(`${id}: replayed state (${state.rowCount} rows, ${state.stateSha256}) does not match the manifest (${entry.rowCount} rows, ${entry.stateSha256})`);
+    const rowCount = store.count();
+    const state = matchingStateSha256(store, entry);
+    if (rowCount !== entry.rowCount || !state.matched) {
+      throw new Error(`${id}: replayed state (${rowCount} rows, ${state.stateSha256}) does not match the manifest (${entry.rowCount} rows, ${entry.stateSha256}, digest version ${entry.stateDigestVersion ?? 1})`);
     }
   }
   return manifest;
@@ -215,11 +271,12 @@ export function restoreStores(models: OntologyModel[], backupDir: string, dataDi
     }
     renameSync(staging, target);
     const store = replay(model, dataDir);
-    const state = stateDigest(store);
-    if (state.stateSha256 !== entry.stateSha256 || state.rowCount !== entry.rowCount || store.seq !== entry.headSeq) {
+    const rowCount = store.count();
+    const state = matchingStateSha256(store, entry);
+    if (!state.matched || rowCount !== entry.rowCount || store.seq !== entry.headSeq) {
       throw new Error(`${id}: restored state does not match the manifest`);
     }
-    results.push({ ontology: id, rowCount: state.rowCount, stateSha256: state.stateSha256, headSeq: store.seq, movedAside });
+    results.push({ ontology: id, rowCount, stateSha256: state.stateSha256, headSeq: store.seq, movedAside });
   }
   return results;
 }
