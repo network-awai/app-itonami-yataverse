@@ -1,0 +1,11 @@
+{
+  "id": "kanji-itonami-p0-dapps",
+  "upstream": "kanji/itonami-p0-dapp-ontology/ontology.mts",
+  "upstreamRoot": "YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces)",
+  "sha256": "43626879703a190190a908835f48059cc65ef1a1a94eda9b1196e3fb0e32ed4e",
+  "files": {
+    "ontology.mts": "43626879703a190190a908835f48059cc65ef1a1a94eda9b1196e3fb0e32ed4e"
+  },
+  "acceptedAt": "2026-12-03T14:10:19.855Z",
+  "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
+}
