@@ -127,3 +127,28 @@ defineLink({
   toMany: { object: signingBaseline, metadata: { apiName: 'decisionSource' } },
   manyForeignKeyProperty: 'sourceId',
 });
+
+const appPublisherSigning = defineObject({
+  apiName: 'AndroidAppPublisherSigning', displayName: 'Android app publisher signing',
+  pluralDisplayName: 'Android app publisher signing records',
+  primaryKeyPropertyApiName: 'packageName', titlePropertyApiName: 'label',
+  properties: {
+    packageName: string, label: string, checkpointId: string, sourceId: string,
+    approvedOn: { type: 'date' }, status: string, role: string,
+    certificateEvidence: string, continuity: string,
+  },
+});
+
+defineLink({
+  apiName: 'checkpoint-app-publisher-signing',
+  one: { object: androidShipmentCheckpoint, metadata: { apiName: 'publisherSigningRecords' } },
+  toMany: { object: appPublisherSigning, metadata: { apiName: 'shipmentCheckpoint' } },
+  manyForeignKeyProperty: 'checkpointId',
+});
+
+defineLink({
+  apiName: 'source-app-publisher-signing',
+  one: { object: androidSource, metadata: { apiName: 'publisherSigningRecords' } },
+  toMany: { object: appPublisherSigning, metadata: { apiName: 'decisionSource' } },
+  manyForeignKeyProperty: 'sourceId',
+});
