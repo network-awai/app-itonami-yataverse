@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 18);
+      assert.equal(data.length, 20);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -112,6 +112,11 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(vmBootB.artifact, /snapshot merge status none.*1796324701.*1796324702/);
       assert.match(vmBootB.device, /A から B.*AVB green.*SELinux Enforcing.*SHA-256 一致/);
       assert.match(vmBootB.publication, /試験鍵.*7735HS 実機での適用は未確認/);
+      const vmUpdateCheck = await read('objects/AndroidShipmentCheckpoint/vm-ota-https-check');
+      assert.match(vmUpdateCheck.artifact, /1796324702.*Updater.*HTTPS/);
+      assert.match(vmUpdateCheck.publication, /HTTP 200、空配列.*取得.*未確認/);
+      const isoFeed = await read('objects/AndroidShipmentCheckpoint/pc-iso-feed-deployment');
+      assert.match(isoFeed.publication, /HTTP 404.*HTTP 200.*空配列.*成果物は未公開/);
       const nvmeEvidence = await read('objects/AndroidSource/' + nvmeBoot.sourceId);
       assert.match(nvmeEvidence.url, /AWAI-3612#comment-6bc85d6c-98ca-4523-b050-8ab115b1f505$/);
       const metadata = await read('fullMetadata');
