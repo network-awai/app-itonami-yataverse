@@ -78,7 +78,12 @@ export const appPublisherSigning = shipmentCheckpoints.filter(row => row.group =
     certificateEvidence: '424f814de7f56a3302f38dcb5a72ed14c2eb7692816a435145dfbc4493f849d5',
   } : {
     status: 'creation-approved',
-    role: 'Awai Android Publisher — ' + row.subject,
+    role: row.checkpointId === 'drive'
+      ? 'Awai Android Publisher — network.awai.drive'
+      : 'Awai Android Publisher — Murakumo IPC',
+    continuity: row.checkpointId === 'drive'
+      ? '次版では同じ package と記録済み発行元証明書を照合する。'
+      : '現行の許可パッケージ間 IPC は同一署名を要求する。次版で4パッケージの発行元証明書を照合する。',
     certificateEvidence: '発行元証明書の SHA-256 は作成と照合の後に記録する。',
   }),
 }));

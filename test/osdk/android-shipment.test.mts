@@ -80,7 +80,9 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
           assert.match(app.certificateEvidence, /^[a-f0-9]{64}$/);
         } else {
           assert.equal(app.status, 'creation-approved');
-          assert.equal(app.role, 'Awai Android Publisher — ' + app.packageName);
+          assert.equal(app.role, app.packageName === 'network.awai.drive'
+            ? 'Awai Android Publisher — network.awai.drive'
+            : 'Awai Android Publisher — Murakumo IPC');
           assert.match(app.certificateEvidence, /作成と照合の後/);
         }
       }
