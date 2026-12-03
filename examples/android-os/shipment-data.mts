@@ -18,6 +18,7 @@ const androidBootstrapReadbackId = 'awai-shipment-android-bootstrap-readback';
 const bootControlReadbackId = 'awai-shipment-boot-control-readback';
 const drmAuditReadbackId = 'awai-shipment-drm-audit-readback';
 const welcomeReadbackId = 'awai-shipment-welcome-readback';
+const vmOtaReadbackId = 'awai-shipment-vm-ota-readback';
 const fdroidSnapshotReadbackId = 'awai-shipment-fdroid-snapshot-readback';
 const signedCandidateVersions: Record<string, number> = {
   murakumo: 1000, itonami: 1004, gaka: 1001, dougaka: 1000, drive: 1000, store: 18,
@@ -25,6 +26,8 @@ const signedCandidateVersions: Record<string, number> = {
 
 export const shipmentSources = [
   ...releaseOptimizationSources,
+  { sourceId: vmOtaReadbackId, label: '隔離 VM の署名検証と Updater の NVMe エラー',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-31188ddb-12b4-4513-824c-b71aedd08150' },
   { sourceId: factoryInstallPolicySourceId, label: '出荷用セットアップの内蔵 NVMe 上書き承認',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-7a6579df-37af-47b9-b0b2-ef7af4ae66fc' },
   { sourceId: 'awai-release-timing', label: '7735HS リリースの計測証跡',
@@ -100,6 +103,11 @@ export const shipmentCheckpoints = [
     publication: '診断 ADB を含むため製品署名対象外。製品 OTA は未公開',
     device: '7735HS 実機の冷間起動、セットアップ、OTA による A/B 切替は未確認',
     sourceId: welcomeReadbackId },
+  { checkpointId: 'vm-ota-apply', group: 'os', label: '隔離 VM の署名付き A/B OTA 適用', subject: 'Awai OS Meiji 7735HS',
+    artifact: '隔離 VM の 1796322840 から 1796323580 への試験 OTA。SHA-256 2f6dde6f576d9716245090fa6bb83544a14faa5f94907e41a92fab8608d55b9f。ZIP とペイロードの署名を検証し、Updater の取り込みと端末側メタデータ署名を確認',
+    publication: 'AOSP 試験鍵で署名。製品署名・インターネット配信は未実施',
+    device: 'update_engine は A から B を選択。fstab の /misc が見つからず、super を開く権限も拒否。B への切替、新しいビルドの起動、検証ファイルの保持は未確認',
+    sourceId: vmOtaReadbackId },
   { checkpointId: 'fdroid', group: 'os', label: '署名付き F-Droid リポジトリ', subject: '標準アプリ6種',
     artifact: '保管済み v2 インデックスのリポジトリ署名と、6本の APK の発行元署名、版、SHA-256 を再検証',
     publication: 'OS OTA を先行。公開 HTTPS の entry.jar と catalog-envelope.json は 404',
