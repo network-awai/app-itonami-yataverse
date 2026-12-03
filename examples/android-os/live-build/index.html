@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7735HS ビルドモニター</title>
+<link href="/ui.css" rel="stylesheet">
+<script src="/ui.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <div><p class="label">Awai OS Meiji · 7735HS</p><h1>ビルドモニター</h1></div>
+    <div class="connection"><span id="reach" class="tag" role="status">接続待ち</span><time id="sample-time">—</time></div>
+  </header>
+  <section class="build" aria-labelledby="build-heading">
+    <div class="spread"><div><h2 id="build-heading">A/B 製品イメージ</h2><p class="muted" id="unit"></p></div><strong id="progress-text">計測待ち</strong></div>
+    <progress id="ninja" aria-labelledby="build-heading" max="100" hidden></progress>
+    <p class="muted" id="progress-detail">Ninja がタスク数を出力すると進行率を表示します。</p>
+    <p id="step"></p>
+  </section>
+  <section class="metrics" aria-label="gad の使用状況">
+    <article><h2>CPU</h2><p class="reading" id="cpu">—</p><progress id="cpu-bar" max="100" aria-label="CPU 使用率"></progress><p class="muted">gad 全体</p></article>
+    <article><h2>RAM</h2><p class="reading" id="ram">—</p><progress id="ram-bar" max="100" aria-label="RAM 使用率"></progress><p class="muted" id="ram-detail">空き容量を計測中</p></article>
+    <article><h2>ビルド用 SSD</h2><p class="reading" id="disk">—</p><progress id="disk-bar" max="100" aria-label="ビルド用ディスク使用率"></progress><p class="muted" id="disk-detail">空き容量を計測中</p></article>
+  </section>
+  <section aria-labelledby="io-heading">
+    <div class="spread"><div><h2 id="io-heading">ディスク I/O</h2><p class="muted">ビルド用 NBD · 直近5分</p></div><div class="legend"><span class="read" id="read">読み出し —</span><span class="write" id="write">書き込み —</span></div></div>
+    <canvas id="chart" role="img" aria-label="ビルド用ディスクの読み出しと書き込み速度の推移"></canvas>
+  </section>
+  <section aria-labelledby="stages-heading">
+    <h2 id="stages-heading">OSDK 出荷工程</h2>
+    <ol id="stages"></ol>
+  </section>
+</main>
+</body>
+</html>

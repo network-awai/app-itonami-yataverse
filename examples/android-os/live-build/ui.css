@@ -1,0 +1,27 @@
+:root{color-scheme:dark;--surface:#121e2a;--line:#293c4c;--muted:#a6baCA;--text:#eaf3fd;--read:#66ddd2;--write:#9bb3fc;--accent:#77e3c1;font:16px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;color:var(--text);background:radial-gradient(ellipse at 10% -20%,#224856 0,transparent 54%),#0b121b;min-height:100vh}
+main{width:min(1120px,calc(100% - 48px));margin:auto;padding:44px 0 54px;display:grid;gap:16px}
+header,.spread,.connection,.legend{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{padding:0 0 13px;align-items:end}
+h1,h2,p{margin:0}
+h1{font-size:clamp(2rem,5vw,3.1rem);line-height:1.1;letter-spacing:-.04em}
+h2{font-size:1rem;font-weight:650}
+.label{font-size:.82rem;letter-spacing:.06em;color:#b4deda;margin-bottom:8px}
+time,.muted{color:var(--muted);font-size:.81rem;font-variant-numeric:tabular-nums}
+.tag{padding:4px 10px;border:1px solid #38505c;border-radius:2rem;color:#b9ccdc;font-size:.8rem}
+.tag.live{background:#173d38;color:#a2f0d4;border-color:#32675b}
+section:not(.metrics),article{background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:20px}
+.build{border-color:#396064!important}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.reading{font-size:clamp(1.35rem,4vw,2.1rem);font-weight:620;letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin:6px 0 0}
+progress{inline-size:100%;block-size:.68rem;accent-color:var(--accent);margin:11px 0 6px}
+.build progress{block-size:1rem}
+#step{white-space:normal;overflow-wrap:anywhere;font: .79rem/1.5 ui-monospace,monospace;margin-top:9px;color:#c6dcdd}
+#chart{width:100%;height:153px;display:block;margin-top:10px}
+.legend{justify-content:flex-end;font-size:.82rem;font-variant-numeric:tabular-nums}
+.read{color:var(--read)}.write{color:var(--write)}
+ol{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 0;padding:0}
+li{padding:9px 11px;border:1px solid var(--line);border-radius:7px;font-size:.83rem;color:var(--muted)}
+li.current{background:#183b3d;color:#bcf8e4;border-color:#32665d}
+@media(max-width:665px){main{width:calc(100% - 26px);padding-top:27px}.metrics,ol{grid-template-columns:1fr}.connection{justify-content:flex-start}}
