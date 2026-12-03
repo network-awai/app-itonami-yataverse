@@ -19,6 +19,8 @@ const bootControlReadbackId = 'awai-shipment-boot-control-readback';
 const drmAuditReadbackId = 'awai-shipment-drm-audit-readback';
 const welcomeReadbackId = 'awai-shipment-welcome-readback';
 const vmOtaReadbackId = 'awai-shipment-vm-ota-readback';
+const vmUpdateCheckSourceId = 'awai-shipment-vm-ota-https-readback';
+const isoFeedDeploymentSourceId = 'awai-shipment-iso-feed-deployment';
 const fdroidSnapshotReadbackId = 'awai-shipment-fdroid-snapshot-readback';
 const signedCandidateVersions: Record<string, number> = {
   murakumo: 1000, itonami: 1004, gaka: 1001, dougaka: 1000, drive: 1000, store: 18,
@@ -30,6 +32,10 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-31188ddb-12b4-4513-824c-b71aedd08150' },
   { sourceId: vmOtaBootBSource, label: '隔離 NVMe の OTA 再起動とデータ保持の再試験',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-0e202541-c145-4ece-99e1-92a17a3fc65d' },
+  { sourceId: vmUpdateCheckSourceId, label: '隔離 NVMe の Updater と公開 HTTPS 更新一覧の照合',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-f9f7dd25-0e54-4e95-a621-016a07a0913b' },
+  { sourceId: isoFeedDeploymentSourceId, label: '本番 Worker と ISO 配信経路の読戻し',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-37ba8cae-514d-4d25-9537-35ff49860824' },
   { sourceId: factoryInstallPolicySourceId, label: '出荷用セットアップの内蔵 NVMe 上書き承認',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-7a6579df-37af-47b9-b0b2-ef7af4ae66fc' },
   { sourceId: 'awai-release-timing', label: '7735HS リリースの計測証跡',
@@ -115,6 +121,16 @@ export const shipmentCheckpoints = [
     publication: 'AOSP 試験鍵。製品署名、インターネット配信、7735HS 実機での適用は未確認',
     device: '隔離 NVMe の A から B に切り替わり、新ビルドの起動完了、AVB green、SELinux Enforcing、検証ファイルの SHA-256 一致を確認',
     sourceId: vmOtaBootBSource },
+  { checkpointId: 'vm-ota-https-check', group: 'os', label: '隔離 VM の公開 HTTPS 更新確認', subject: 'Awai OS Meiji 7735HS',
+    artifact: '1796324702 の組み込み Updater で 2026-12-03 20:19:04 UTC に更新確認を実行し、最終確認時刻と同時刻の HTTPS 通信を照合',
+    publication: '公開 OS OTA 一覧は証明書検証付きで HTTP 200、空配列。更新バイナリの取得・本番署名は未確認',
+    device: '隔離 VM の B スロットで AVB green、SELinux Enforcing。7735HS 実機の更新は未確認',
+    sourceId: vmUpdateCheckSourceId },
+  { checkpointId: 'pc-iso-feed-deployment', group: 'os', label: '本番の PC ISO 配信経路', subject: 'ota.awai.network',
+    artifact: 'Worker 4530a0f6-0d31-40e3-967a-5eddb80fc3cf を 2026-12-03 20:14:34 UTC に配備',
+    publication: '21mbp と GAD で Generic の ISO 一覧が HTTP 404 から HTTP 200 の空配列へ変化。ISO・OS OTA・F-Droid の成果物は未公開',
+    device: '出荷用 ISO の取得、7735HS の NVMe 起動と更新は未確認',
+    sourceId: isoFeedDeploymentSourceId },
   { checkpointId: 'fdroid', group: 'os', label: '署名付き F-Droid リポジトリ', subject: '標準アプリ6種',
     artifact: '保管済み v2 インデックスのリポジトリ署名と、6本の APK の発行元署名、版、SHA-256 を再検証',
     publication: 'OS OTA を先行。公開 HTTPS の entry.jar と catalog-envelope.json は 404',
