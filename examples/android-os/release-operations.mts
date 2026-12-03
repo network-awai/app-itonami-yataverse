@@ -67,6 +67,12 @@ export const releaseAttempts = [
   ...samples.map(([attemptId, stageId, configurationId, workload, , outcome]) => ({
     ...fixture, attemptId, stageId, configurationId, workload, inputIdentity: workload, outcome,
   })),
+  {
+    ...fixture, attemptId: 'transfer-readback-01', stageId: 'transfer', configurationId: 'host-extreme',
+    workload: 'received-target-files-sha256', scope: 'product', recordedAt: '2026-12-03T04:22:30.888Z',
+    inputIdentity: 'sha256:1574835d8c4f883d9c0144143582c8affa3c5e54bac6878b3f173521d82dbb56',
+    outcome: '21mbp で転送済み入力の SHA-256 を照合。転送処理そのものの時間は未計測。',
+  },
   ...[
     ['prod-sign-virtiofs', 'vm-virtiofs', '署名中に APEX コンテナ5個を観測'],
     ['prod-sign-ext4', 'vm-loop-ext4', '署名中に APEX コンテナ1個を観測'],
@@ -83,6 +89,8 @@ export const releaseMeasurements = [
   ...samples.map(([attemptId, , , , value]) => ({
     measurementId: `${attemptId}-duration`, attemptId, metric: 'run-duration', value, unit: 'ms',
   })),
+  { measurementId: 'transfer-readback-01-duration', attemptId: 'transfer-readback-01',
+    metric: 'run-duration', value: 9924, unit: 'ms' },
   ...[
     ['prod-sign-virtiofs', 1748000], ['prod-sign-ext4', 447000],
   ].map(([attemptId, value]) => ({

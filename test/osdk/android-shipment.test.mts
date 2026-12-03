@@ -106,7 +106,8 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['run-duration', 19], ['queue-duration', 0]]);
       assert.equal(analyzeRelease('test-release', [capture]).comparisons.length, 0);
       const analysis = analyzeRelease('7735hs-1796262941');
-      assert.ok(analysis.comparisons.every(row => row.scope === 'fixture'));
+      assert.ok(analysis.comparisons.filter(row => row.stageId === 'sign' || row.stageId === 'sign-apk')
+        .every(row => row.scope === 'fixture'));
       assert.deepEqual(analysis.comparisons.find(row => row.workload === 'signapk-229950')?.configurations
         .map(row => [row.configurationId, row.sampleCount, row.medianMs]), [
           ['vm-ram-signapk', 1, 97175], ['vm-virtiofs', 1, 203454],

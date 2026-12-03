@@ -93,3 +93,14 @@ The Worker packages the reviewed catalog rows from
 evidence remain separate. Production readback can compare every recorded
 field and link with the source using the same generated-SDK verifier as the
 Worker integration test.
+
+### 7735HS release measurements
+
+The authenticated reader accepts the `awai-7735hs-distribution` selector and its
+ontology RID. The catalog exposes the release stages, dependency links,
+configurations, recorded attempts, and measurements. Read the build target
+`7735hs-generic-awai-ab` and its `releaseStages`, or read an attempt and follow
+its `measurements` and `evidence` links. It uses the existing ontology read
+scope. The Worker serves the reviewed, source-controlled catalog. The
+[local shipment catalog](../examples/android-os/README.md#7735hs-出荷工程の計測)
+can also load additional local captures for a release.

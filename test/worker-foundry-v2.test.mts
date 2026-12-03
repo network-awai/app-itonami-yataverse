@@ -337,3 +337,26 @@ test('generated OSDK reads the merged Android module QA catalog through the OAut
   assert.equal(result.qaIds.length, 4);
   assert.equal(result.evidenceIds.length, 9);
 });
+
+test('authenticated Foundry worker exposes 7735HS release evidence and typed measurements', async () => {
+  const shipment = '/awai-7735hs-distribution';
+  const bearer = await token();
+  const stage = shipment + '/objects/AndroidReleaseStage/transfer';
+  assert.equal((await get(stage)).status, 401);
+  assert.equal((await get(stage, await token({ scope: 'other' }))).status, 403);
+  const metadata = await get(shipment + '/fullMetadata', bearer);
+  assert.equal(metadata.status, 200);
+  const definition = await metadata.json();
+  assert.deepEqual(definition.actionTypes, {});
+  assert.equal(definition.objectTypes.AndroidReleaseMeasurement.objectType.properties.value.dataType.type, 'integer');
+  const attempts = await get(stage + '/links/attempts?pageSize=10', bearer);
+  assert.equal(attempts.status, 200);
+  assert.deepEqual((await attempts.json()).data.map(row => row.attemptId), ['transfer-readback-01']);
+  const attempt = shipment + '/objects/AndroidReleaseAttempt/transfer-readback-01';
+  const durations = await get(attempt + '/links/measurements?pageSize=10', bearer);
+  assert.equal(durations.status, 200);
+  assert.deepEqual((await durations.json()).data.map(row => [row.metric, row.value, row.unit]), [['run-duration', 9924, 'ms']]);
+  const evidence = await get(attempt + '/links/evidence/awai-release-timing', bearer);
+  assert.equal(evidence.status, 200);
+  assert.match((await evidence.json()).url, /AWAI-4259$/);
+});
