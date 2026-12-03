@@ -15,8 +15,10 @@ const otaRouteReadbackId = 'awai-shipment-product-ota-route-readback';
 const nvmeBootReadbackId = 'awai-shipment-nvme-vbmeta-readback';
 const signingFstabReadbackId = 'awai-shipment-signing-fstab-readback';
 const androidBootstrapReadbackId = 'awai-shipment-android-bootstrap-readback';
+const bootControlReadbackId = 'awai-shipment-boot-control-readback';
+const fdroidSnapshotReadbackId = 'awai-shipment-fdroid-snapshot-readback';
 const signedCandidateVersions: Record<string, number> = {
-  murakumo: 1000, itonami: 1004, gaka: 1001, dougaka: 1000, drive: 1000, store: 17,
+  murakumo: 1000, itonami: 1004, gaka: 1001, dougaka: 1000, drive: 1000, store: 18,
 };
 
 export const shipmentSources = [
@@ -43,6 +45,10 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-6bc85d6c-98ca-4523-b050-8ab115b1f505' },
   { sourceId: androidBootstrapReadbackId, label: 'NVMe の初期マウント通過とグラフィックス APEX の選択停止',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-3d0c5356-f0ab-4b0b-94ad-1f59e4223886' },
+  { sourceId: bootControlReadbackId, label: 'APEX の有効化と BootControl の待機を確認した VM ログ',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-0a037f55-4123-4094-9879-d1b61778a93b' },
+  { sourceId: fdroidSnapshotReadbackId, label: '保管済み署名付きスナップショットと公開 URL の再検証',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-4261#comment-d85aedfa-7ab2-433b-9e74-aa56115f1fb2' },
   { sourceId: 'awai-shipment-fdroid', label: '署名付き F-Droid リポジトリ手順', url: awai + '/blob/' + revision + '/deploy/fdroid/README.md' },
   { sourceId: 'awai-shipment-installer', label: 'Mainline Generic へのインストーラ統合', url: awai + '/pull/622' },
   { sourceId: 'awai-shipment-store-v17', label: 'Store v17 署名と QA 照合', url: 'https://linear.app/kotobalabs/issue/AWAI-4094' },
@@ -71,11 +77,17 @@ export const shipmentCheckpoints = [
   { checkpointId: 'android-bootstrap', group: 'os', label: 'Android 起動時のハードウェア検出', subject: 'Awai OS Meiji 7735HS',
     artifact: '隔離 VM の 1796312738 で /metadata、/system、/vendor、/system_dlkm、/vendor_dlkm のマウントに成功。init_dev_config が呼び出す Generic ハードウェア検出の定義が Android の参照先になく、apexd-bootstrap がグラフィックス APEX の選択で停止',
     publication: 'このビルドの製品署名と OTA 公開は未実施',
-    device: '修正した候補 1796313515 の隔離 VM 再試験と 7735HS 実機の初期セットアップは未確認',
+    device: '後続候補 1796315636 の隔離 VM でハードウェア検出が正常終了。7735HS 実機の初期セットアップは未確認',
     sourceId: androidBootstrapReadbackId },
+  { checkpointId: 'boot-control-checkpoint', group: 'os', label: 'BootControl と userdata のチェックポイント', subject: 'Awai OS Meiji 7735HS',
+    artifact: '隔離 VM の 1796315636 で 53 個の APEX を有効化。userdata の復元処理はデバイスを開く権限エラーを返し、vold は IBootControl/default を待機',
+    publication: '専用 OTA 証明書向けの署名前アーカイブを検証。本番署名と OTA 公開は未実施',
+    device: '隔離 VM の APEX 有効化まで確認。7735HS 実機の NVMe 起動、セットアップ、OTA 更新は未確認',
+    sourceId: bootControlReadbackId },
   { checkpointId: 'fdroid', group: 'os', label: '署名付き F-Droid リポジトリ', subject: '標準アプリ6種',
-    artifact: '署名済みインデックスの検証コードあり', publication: '6種が揃った公開 HTTPS スナップショットは未確認',
-    device: '実機での取得と署名検証は未確認', sourceId: 'awai-shipment-fdroid' },
+    artifact: '保管済み v2 インデックスのリポジトリ署名と、6本の APK の発行元署名、版、SHA-256 を再検証',
+    publication: 'OS OTA を先行。公開 HTTPS の entry.jar と catalog-envelope.json は 404',
+    device: '実機での取得と署名検証は未確認', sourceId: fdroidSnapshotReadbackId },
   { checkpointId: 'installer', group: 'os', label: 'PackageInstaller と特権 AIDL', subject: 'Itonami Store / Awai Update Installer',
     artifact: 'Mainline Generic 用ステージを main に統合', publication: '製品イメージへの収録未確認',
     device: '実機での承認・更新・データ保持は未確認', sourceId: 'awai-shipment-installer' },
@@ -85,10 +97,10 @@ export const shipmentCheckpoints = [
     ['gaka', 'Gaka', 'network.awai.gaka', '発行元署名済みの候補 APK v1001 を照合'],
     ['dougaka', 'Dougaka', 'network.itonami.dougaka', '発行元署名済みの候補 APK v1000 を照合'],
     ['drive', 'Awai Drive', 'network.awai.drive', '発行元署名済みの候補 APK v1000 を照合'],
-    ['store', 'Itonami Store', 'network.awai.store', '製品署名済み v17 の APK を QA リポジトリで照合'],
+    ['store', 'Itonami Store', 'network.awai.store', '製品署名済み v18 の APK を保管済み F-Droid スナップショットで照合'],
   ].map(([checkpointId, label, subject, artifact]) => ({
     checkpointId, group: 'app', label, subject, artifact,
-    sourceId: checkpointId === 'store' ? 'awai-shipment-store-v17' : apps,
+    sourceId: checkpointId === 'store' ? fdroidSnapshotReadbackId : apps,
     publication: '7735HS 向け F-Droid 配信未確認',
     device: '署名付き更新とデータ保持は未確認',
   })),
