@@ -61,3 +61,21 @@ is undecided. AWAI-4247 tracks the owner decision and implementation mapping.
 - Manimani → OpenAI Dots。OS のライフサイクルと明示的な同意で制御する常駐エージェント。
 - Itonami → Codex。Bot の実行を支えるエージェントハーネス。Bot の profile、wallet、
   DID と自律経済は Itonami の責務。
+
+## Manimani と Itonami の Android 画面機能
+
+`AndroidScreenCapability` と `AndroidScreenCapabilityBinding` に、
+3つの機能案と製品ごとの役割を記録する。Manimani は依頼と本人への確認、
+Itonami は許可された依頼の仲介と監査、Awai OS は権限・対象・停止の強制を担う。
+
+| 参照機能 | Android での構成案 | 利用者が制御する範囲 |
+| --- | --- | --- |
+| Appshots | MediaProjection で選択したウィンドウを1回取得し、アプリ・ウィンドウ・プロファイルの出所を添えてプレビュー | 取得と添付を自分で確定。保存と外部送信には別の同意 |
+| Computer History | 対象を選んで保存・検索する、端末内のアプリ専用履歴 | 既定は無効。アプリ、データ種別、保持期限、停止と削除を選択 |
+| Computer Use | AccessibilityService を OS が仲介し、許可範囲の UI を観察・操作 | 本人がタスクと期限を選び、入力は操作ごとに承認。対象外や停止・撤回後は拒否 |
+
+保護画面と対象外プロファイルを除外し、画面情報のアップロードは既定で無効。
+既存の Itonami Screen Tools には明示同意付きの録画と限定ナビゲーションがある。
+単発添付、履歴、一般 UI 操作の 7735HS 受け入れは未実施。このローカル API は
+設計レコードを読み出し、画面取得データや操作要求を扱わない。
+[設計の追跡 — AWAI-4250](https://linear.app/kotobalabs/issue/AWAI-4250)

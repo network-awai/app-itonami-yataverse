@@ -5,7 +5,7 @@ import * as fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { createClient } from '@osdk/client';
 import { generateClientSdkVersionTwoPointZero } from '@osdk/generator';
 import { build } from 'esbuild';
@@ -61,12 +61,10 @@ test('Android module policy admits only its isolated validation actions', async 
   assert.equal((await (await get('/objects/AndroidModuleValidationRequest')).json()).data.length, 1);
 });
 
-test('generated OSDK reads four conceptual product references and their boundaries', async (t) => {
-  const server = await startModuleControl(token);
-  t.after(() => server.close());
+async function generatedSdk(t: TestContext, server: Awaited<ReturnType<typeof startModuleControl>>) {
   const scratch = join(import.meta.dirname, '..', '..', '.agent-output');
   await fs.mkdir(scratch, { recursive: true });
-  const directory = await fs.mkdtemp(join(scratch, 'module-references-test-'));
+  const directory = await fs.mkdtemp(join(scratch, 'module-control-test-'));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   const response = await fetch(new URL(`/api/v2/ontologies/${model.rid}/fullMetadata`, server.url),
     { headers: { authorization: 'Bearer ' + token } });
@@ -77,7 +75,13 @@ test('generated OSDK reads four conceptual product references and their boundari
     model.id, fs, sdk, 'module');
   const bundle = join(directory, 'sdk.mjs');
   await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-  const { AwaiProduct, AwaiProductReference } = await import(pathToFileURL(bundle).href);
+  return import(pathToFileURL(bundle).href);
+}
+
+test('generated OSDK reads four conceptual product references and their boundaries', async (t) => {
+  const server = await startModuleControl(token);
+  t.after(() => server.close());
+  const { AwaiProduct, AwaiProductReference } = await generatedSdk(t, server);
   const client = createClient(server.url, model.rid, async () => token);
 
   const mappings = await client(AwaiProductReference).fetchPage({ $pageSize: 20 });
@@ -107,6 +111,51 @@ test('generated OSDK reads four conceptual product references and their boundari
   assert.match(ollama.boundary, /インターネットへ接続しない/);
   assert.equal((await ollama.$link.reference.fetchOne()).supplementalUrl, 'https://docs.ollama.com/api/pull');
   assert.equal((await (await client(AwaiProduct).fetchOne('awai-os')).$link.designComparisons.fetchPage()).data.length, 0);
+});
+
+test('generated OSDK links each proposed screen capability to Manimani, Itonami and Awai OS', async (t) => {
+  assert.deepEqual(Object.keys(model.actionTypes), ['request-module-validation']);
+  const server = await startModuleControl(token);
+  t.after(() => server.close());
+  const { AwaiProduct, AndroidScreenCapability } = await generatedSdk(t, server);
+  const client = createClient(server.url, model.rid, async () => token);
+  const result = await client(AndroidScreenCapability).fetchPage({ $pageSize: 10 });
+  assert.deepEqual(result.data.map(row => row.capabilityId).sort(), [
+    'android-appshot', 'android-computer-history', 'android-computer-use',
+  ]);
+  const roles = [
+    ['awai-os', 'enforce-permissions-and-stop'],
+    ['itonami', 'dispatch-and-audit'],
+    ['manimani', 'request-and-review'],
+  ];
+  for (const capability of result.data) {
+    assert.equal(capability.status, 'proposed');
+    assert.match(capability.implementationEvidenceUrl, /9639d4eda1df27eeba5a49e77ee3ebcca86e4fb5/);
+    assert.match(capability.secureWindowSourceUrl, /FLAG_SECURE$/);
+    assert.ok(capability.consent && capability.protection && capability.retention && capability.stop);
+    const { data: bindings } = await capability.$link.productBindings.fetchPage();
+    assert.deepEqual(bindings.map(binding => [binding.productId, binding.role]).sort(), roles);
+    for (const binding of bindings) {
+      assert.equal(binding.status, 'proposed');
+      assert.ok(binding.sourceEvidence);
+      assert.equal((await binding.$link.product.fetchOne()).productId, binding.productId);
+      assert.equal((await binding.$link.capability.fetchOne()).capabilityId, capability.capabilityId);
+    }
+  }
+  for (const productId of ['manimani', 'itonami', 'awai-os']) {
+    const product = await client(AwaiProduct).fetchOne(productId);
+    assert.equal((await product.$link.screenCapabilityBindings.fetchPage()).data.length, 3);
+  }
+  const appshot = await client(AndroidScreenCapability).fetchOne('android-appshot');
+  assert.match(appshot.retention, /一時プレビュー/);
+  const history = await client(AndroidScreenCapability).fetchOne('android-computer-history');
+  assert.equal(history.evidenceStatus, 'not-observed-in-reviewed-source');
+  assert.match(history.scope, /常時収集は既定で無効/);
+  assert.match(history.retention, /削除/);
+  const use = await client(AndroidScreenCapability).fetchOne('android-computer-use');
+  assert.match(use.implementationEvidence, /GLOBAL_ACTION_RECENTS/);
+  assert.match(use.consent, /操作ごとに別途承認/);
+  assert.match(use.stop, /権限撤回/);
 });
 
 const classpath = process.env.ANDROID_MODULE_JAVA_CLASSPATH;

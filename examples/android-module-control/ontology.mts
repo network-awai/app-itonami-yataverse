@@ -87,6 +87,42 @@ defineLink({
   manyForeignKeyProperty: 'referenceId',
 });
 
+export const screenCapability = defineObject({
+  apiName: 'AndroidScreenCapability', displayName: 'Android screen capability', pluralDisplayName: 'Android screen capabilities',
+  primaryKeyPropertyApiName: 'capabilityId', titlePropertyApiName: 'name',
+  properties: {
+    capabilityId: text, name: text, status: text, referenceName: text, referenceUrl: text,
+    androidAdapter: text, androidSourceUrl: text, secureWindowSourceUrl: text,
+    implementationEvidenceUrl: text, implementationEvidence: text, evidenceStatus: text,
+    consent: text, scope: text, protection: text, retention: text, stop: text,
+    verificationPending: text, decisionUrl: text,
+  },
+});
+
+export const screenCapabilityBinding = defineObject({
+  apiName: 'AndroidScreenCapabilityBinding', displayName: 'Android screen capability binding',
+  pluralDisplayName: 'Android screen capability bindings',
+  primaryKeyPropertyApiName: 'bindingId', titlePropertyApiName: 'role',
+  properties: {
+    bindingId: text, capabilityId: text, productId: text, status: text, role: text,
+    responsibility: text, sourceUrl: text, sourceEvidence: text,
+  },
+});
+
+defineLink({
+  apiName: 'product-screen-capability-bindings',
+  one: { object: product, metadata: { apiName: 'screenCapabilityBindings' } },
+  toMany: { object: screenCapabilityBinding, metadata: { apiName: 'product' } },
+  manyForeignKeyProperty: 'productId',
+});
+
+defineLink({
+  apiName: 'screen-capability-product-bindings',
+  one: { object: screenCapability, metadata: { apiName: 'productBindings' } },
+  toMany: { object: screenCapabilityBinding, metadata: { apiName: 'capability' } },
+  manyForeignKeyProperty: 'capabilityId',
+});
+
 const parameter = (parameterId: string) => ({ type: 'parameterId', parameterId }) as const;
 const isolated = { type: 'staticValue', staticValue: { type: 'string', string: { string: 'isolated' } } } as const;
 const scope = {
