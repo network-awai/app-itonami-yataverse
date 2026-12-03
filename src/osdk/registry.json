@@ -60,6 +60,19 @@
       },
       "displayName": "Awai Browser",
       "description": "Awai Browser tabs, navigation, bookmarks, site permissions, downloads, approval cards, CDP sessions and plugin bindings, with validate-only browser operations (cloud-itonami/app-itonami-browser)"
+    },
+    {
+      "id": "syachi",
+      "source": "github.com/cloud-itonami/app-itonami-syachi/ontology",
+      "vendored": "ontology/vendor/syachi",
+      "entry": "ontology/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-syachi",
+        "commit": "52080410ff2a455cc67d0169664cf8d5f407ca33",
+        "path": "ontology/ontology.mts"
+      },
+      "displayName": "Syachi",
+      "description": "Syachi agent workspace: hosts, projects, worktrees, bots, work items with Needs-you decisions, sessions, messages, automations and audit records (cloud-itonami/app-itonami-syachi). Synthetic conformance only on the loopback server until the AWAI-4003 privacy boundary admits it"
     }
   ]
 }

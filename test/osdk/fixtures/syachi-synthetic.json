@@ -1,0 +1,45 @@
+{
+  "$comment": "SYNTHETIC Syachi rows (Yataverse item 593). Every value is invented: no host, person, path, repository, prompt or contact is real. Used by test/osdk/syachi.test.mts and to seed an isolated loopback QA fixture. Do not put real operator data here or in any 127.0.0.1:8788 store (AWAI-4003 v0.2).",
+  "SyachiHost": [
+    { "hostId": "host-syn-01", "name": "Synthetic Host 01", "kind": "synthetic", "status": "online", "cpuCores": 10, "workerCap": 4, "worktreeCap": 8, "activeWorkers": 2, "activeWorktrees": 3, "loadPerCore": 0.4, "osdkEndpoint": "http://127.0.0.1:0", "updatedAt": "2026-12-01T00:00:00.000Z" }
+  ],
+  "SyachiProject": [
+    { "projectId": "proj-syn-alpha", "hostId": "host-syn-01", "name": "Synthetic Alpha", "repoSlug": "synthetic-org/alpha", "rootPath": "/synthetic/projects/alpha", "defaultBranch": "main", "status": "active", "updatedAt": "2026-12-01T00:00:00.000Z" },
+    { "projectId": "proj-syn-beta", "hostId": "host-syn-01", "name": "Synthetic Beta", "repoSlug": "synthetic-org/beta", "rootPath": "/synthetic/projects/beta", "defaultBranch": "main", "status": "active", "updatedAt": "2026-12-01T00:00:00.000Z" }
+  ],
+  "SyachiWorktree": [
+    { "worktreeId": "wt-syn-01", "projectId": "proj-syn-alpha", "hostId": "host-syn-01", "name": "alpha-feature-a", "branch": "syn/feature-a", "path": "/synthetic/worktrees/alpha-feature-a", "baseRef": "main", "status": "active", "dirtyFilesCount": 2, "aheadCount": 1, "behindCount": 0, "prUrl": "", "prState": "none", "updatedAt": "2026-12-01T01:00:00.000Z" },
+    { "worktreeId": "wt-syn-02", "projectId": "proj-syn-alpha", "hostId": "host-syn-01", "parentWorktreeId": "wt-syn-01", "name": "alpha-feature-a-child", "branch": "syn/feature-a-child", "path": "/synthetic/worktrees/alpha-feature-a-child", "baseRef": "syn/feature-a", "status": "active", "dirtyFilesCount": 0, "aheadCount": 0, "behindCount": 0, "prUrl": "", "prState": "none", "updatedAt": "2026-12-01T01:30:00.000Z" },
+    { "worktreeId": "wt-syn-03", "projectId": "proj-syn-beta", "hostId": "host-syn-01", "name": "beta-fix-b", "branch": "syn/fix-b", "path": "/synthetic/worktrees/beta-fix-b", "baseRef": "main", "status": "review", "dirtyFilesCount": 0, "aheadCount": 3, "behindCount": 1, "prUrl": "https://example.invalid/synthetic-org/beta/pull/1", "prState": "open", "updatedAt": "2026-12-01T02:00:00.000Z" }
+  ],
+  "SyachiBot": [
+    { "botId": "bot-syn-builder", "hostId": "host-syn-01", "name": "Synthetic Builder", "purpose": "Builds synthetic features", "defaultAgent": "synthetic-agent", "status": "active", "soulSummary": "Synthetic persona for conformance tests", "homePath": "/synthetic/bots/builder", "connectorsSummary": "none (synthetic)", "updatedAt": "2026-12-01T00:00:00.000Z" },
+    { "botId": "bot-syn-reviewer", "hostId": "host-syn-01", "name": "Synthetic Reviewer", "purpose": "Reviews synthetic pull requests", "defaultAgent": "synthetic-agent", "status": "idle", "soulSummary": "Synthetic reviewer persona", "homePath": "/synthetic/bots/reviewer", "connectorsSummary": "none (synthetic)", "updatedAt": "2026-12-01T00:00:00.000Z" }
+  ],
+  "SyachiWorkItem": [
+    { "itemId": "item-syn-001", "botId": "bot-syn-builder", "worktreeId": "wt-syn-01", "title": "Choose synthetic layout", "doneMeans": "A layout option is chosen", "status": "needs-you", "priority": "high", "version": 1, "needsYouQuestion": "Which synthetic layout should ship?", "needsYouOptionsJson": "[\"grid\",\"list\"]", "recommendedOption": "grid", "waitsOn": "", "prUrl": "", "updatedAt": "2026-12-01T03:00:00.000Z" },
+    { "itemId": "item-syn-002", "botId": "bot-syn-reviewer", "worktreeId": "wt-syn-03", "title": "Approve synthetic merge", "doneMeans": "Synthetic PR is approved or closed", "status": "needs-you", "priority": "medium", "version": 2, "needsYouQuestion": "Merge the synthetic fix?", "needsYouOptionsJson": "[\"merge\",\"hold\"]", "recommendedOption": "merge", "waitsOn": "", "prUrl": "https://example.invalid/synthetic-org/beta/pull/1", "updatedAt": "2026-12-01T03:10:00.000Z" },
+    { "itemId": "item-syn-003", "botId": "bot-syn-builder", "worktreeId": "wt-syn-02", "title": "Wait for synthetic dependency", "doneMeans": "Dependency lands", "status": "waiting", "priority": "low", "version": 1, "needsYouQuestion": "", "needsYouOptionsJson": "[]", "recommendedOption": "", "waitsOn": "item-syn-001", "prUrl": "", "updatedAt": "2026-12-01T03:20:00.000Z" },
+    { "itemId": "item-syn-004", "botId": "bot-syn-builder", "worktreeId": "wt-syn-01", "title": "Implement synthetic feature", "doneMeans": "Tests pass", "status": "in-progress", "priority": "high", "version": 1, "needsYouQuestion": "", "needsYouOptionsJson": "[]", "recommendedOption": "", "waitsOn": "", "prUrl": "", "updatedAt": "2026-12-01T03:30:00.000Z" },
+    { "itemId": "item-syn-005", "botId": "bot-syn-reviewer", "worktreeId": "wt-syn-03", "title": "Close synthetic chore", "doneMeans": "Chore closed", "status": "done", "priority": "low", "version": 3, "needsYouQuestion": "", "needsYouOptionsJson": "[]", "recommendedOption": "", "waitsOn": "", "prUrl": "", "updatedAt": "2026-12-01T03:40:00.000Z" }
+  ],
+  "SyachiSession": [
+    { "sessionId": "sess-syn-01", "botId": "bot-syn-builder", "worktreeId": "wt-syn-01", "itemId": "item-syn-004", "title": "Synthetic coordinator", "mode": "chat", "agentKind": "coordinator", "status": "running", "lastPrompt": "Synthetic prompt 1", "lastReply": "Synthetic reply 1", "ptyId": "", "updatedAt": "2026-12-01T04:00:00.000Z" },
+    { "sessionId": "sess-syn-02", "botId": "bot-syn-builder", "worktreeId": "wt-syn-02", "itemId": "item-syn-003", "parentSessionId": "sess-syn-01", "title": "Synthetic worker", "mode": "terminal", "agentKind": "worker", "status": "idle", "lastPrompt": "Synthetic prompt 2", "lastReply": "Synthetic reply 2", "ptyId": "pty-syn-02", "updatedAt": "2026-12-01T04:10:00.000Z" },
+    { "sessionId": "sess-syn-03", "botId": "bot-syn-reviewer", "worktreeId": "wt-syn-03", "itemId": "item-syn-002", "title": "Synthetic review", "mode": "chat", "agentKind": "coordinator", "status": "waiting", "lastPrompt": "Synthetic prompt 3", "lastReply": "Synthetic reply 3", "ptyId": "", "updatedAt": "2026-12-01T04:20:00.000Z" }
+  ],
+  "SyachiMessage": [
+    { "messageId": "msg-syn-01", "sessionId": "sess-syn-01", "itemId": "item-syn-004", "senderKind": "owner", "senderName": "synthetic-owner", "kind": "prompt", "body": "Synthetic prompt 1", "createdAt": "2026-12-01T04:00:00.000Z" },
+    { "messageId": "msg-syn-02", "sessionId": "sess-syn-01", "itemId": "item-syn-004", "senderKind": "agent", "senderName": "Synthetic Builder", "kind": "reply", "body": "Synthetic reply 1", "createdAt": "2026-12-01T04:01:00.000Z" },
+    { "messageId": "msg-syn-03", "sessionId": "sess-syn-03", "itemId": "item-syn-002", "senderKind": "agent", "senderName": "Synthetic Reviewer", "kind": "decision-request", "body": "Merge the synthetic fix?", "createdAt": "2026-12-01T04:20:00.000Z" },
+    { "messageId": "msg-syn-04", "sessionId": "sess-syn-03", "itemId": "item-syn-002", "senderKind": "agent", "senderName": "Synthetic Reviewer", "kind": "diff-note", "body": "Synthetic note on line 3", "filePath": "synthetic/file.ts", "lineNumber": 3, "createdAt": "2026-12-01T04:21:00.000Z" }
+  ],
+  "SyachiAutomation": [
+    { "automationId": "auto-syn-01", "botId": "bot-syn-reviewer", "name": "Synthetic watch-pr", "triggerKind": "watch-pr", "triggerRule": "synthetic-org/beta#1", "enabled": true, "lastRunStatus": "ok", "lastRunAt": "2026-12-01T05:00:00.000Z", "updatedAt": "2026-12-01T05:00:00.000Z" },
+    { "automationId": "auto-syn-02", "botId": "bot-syn-builder", "name": "Synthetic nightly", "triggerKind": "cron", "triggerRule": "0 3 * * *", "deadlineAt": "2026-12-08T00:00:00.000Z", "enabled": false, "lastRunStatus": "never", "updatedAt": "2026-12-01T05:00:00.000Z" }
+  ],
+  "SyachiAuditRecord": [
+    { "auditId": "audit-syn-01", "actionName": "create-work-item", "targetObjectType": "SyachiWorkItem", "targetObjectId": "item-syn-001", "actorKind": "agent", "actorName": "Synthetic Builder", "validationResult": "VALID", "approvalReceiptId": "", "outcome": "applied", "summary": "Synthetic item created", "recordedAt": "2026-12-01T03:00:00.000Z" },
+    { "auditId": "audit-syn-02", "actionName": "modify-work-item", "targetObjectType": "SyachiWorkItem", "targetObjectId": "item-syn-005", "actorKind": "owner", "actorName": "synthetic-owner", "validationResult": "VALID", "approvalReceiptId": "receipt-syn-01", "outcome": "applied", "summary": "Synthetic item closed", "recordedAt": "2026-12-01T03:40:00.000Z" }
+  ]
+}

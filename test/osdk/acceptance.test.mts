@@ -124,6 +124,7 @@ test('cross-ontology apiName overlaps are reported as warnings', () => {
 const EXPECTED = {
   'kanji-itonami-p0-dapps': { types: 16, links: 21, actions: ['record-osdk-maturity-assessment', 'record-p0-evidence', 'record-p0-inference-action', 'register-semantic-operation', 'register-semantic-screen', 'update-app-track-maturity'] },
   'itonami-browser': { types: 9, links: 4, actions: ['attach-cdp-session', 'clear-navigation-history', 'close-browser-tab', 'decide-browser-download', 'delete-contribution-candidate', 'detach-cdp-session', 'enable-browser-plugin', 'import-browser-plugin', 'navigate-browser-tab', 'open-browser-tab', 'queue-contribution-candidate', 'revoke-browser-plugin', 'revoke-site-permission', 'search-kumade', 'select-browser-tab', 'set-site-permission', 'toggle-browser-bookmark'] },
+  syachi: { types: 9, links: 10, actions: ['create-automation', 'create-bot', 'create-work-item', 'create-worktree', 'modify-automation', 'modify-session', 'modify-work-item', 'modify-worktree', 'post-message', 'record-audit', 'start-session'] },
 } as const;
 
 function sample(dataType: Json, rows: (type: string) => Json[], model: Json, key: string): unknown {
