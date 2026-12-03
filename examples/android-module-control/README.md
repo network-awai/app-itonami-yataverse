@@ -33,3 +33,17 @@ Java クライアントは認証付きの Foundry Ontology API v2 互換のル�
 artifact、version と OAuth のスコープを設定する。生成されたクライアントで
 同じモジュール照会、許可・拒否、依頼の読み戻しを確認する。
 [Palantir Java OSDK](https://www.palantir.com/docs/foundry/ontology-sdk/java-osdk)
+
+## Awai and Itonami products
+
+`AwaiProduct` records the five stable product IDs and their autonomy,
+responsibilities, and current or proposed Android identities.
+`AwaiProductRelationship` links each product to the platform, runtime, or
+distribution role with typed subject and destination links. These are product
+classification facts. The existing isolated module validation Action has no
+product mutation, Android launch, or install operation.
+
+Use the Java command `product awai-launcher` to inspect a product. The existing
+`network.awai.store` APK is currently labelled Itonami Store; the record lists
+it as a proposed Awai Store binding. The separate Itonami Store package identity
+is undecided. AWAI-4247 tracks the owner decision and implementation mapping.
