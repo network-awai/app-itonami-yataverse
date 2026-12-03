@@ -38,7 +38,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.ok(data.every(row => row.targetId === 'awai-desktop-7735hs' && row.sourceId));
       const ota = await read('objects/AndroidShipmentCheckpoint/ota');
       const source = await read('objects/AndroidSource/' + ota.sourceId);
-      assert.match(source.url, /AWAI-3064$/);
+      assert.match(source.url, /AWAI-3064#comment-b0b6706a-7284-45f0-8b87-5a38091455f3$/);
       assert.match(ota.device, /未確認/);
       const metadata = await read('fullMetadata');
       const sdk = join(directory, 'sdk');
