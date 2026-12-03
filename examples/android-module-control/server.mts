@@ -1,0 +1,23 @@
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { modulePolicies } from './catalog.mts';
+import type { OntologyModel } from '../../src/osdk/model.mts';
+import { startOsdkServer } from '../../src/osdk/server.mts';
+
+export const model: OntologyModel = JSON.parse(readFileSync(new URL('./model.json', import.meta.url), 'utf8'));
+
+export async function startModuleControl(token: string) {
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  try {
+    server.stores.get(model.id)!.replaceAll({ AndroidModulePolicy: modulePolicies });
+    return server;
+  } catch (error) {
+    await server.close();
+    throw error;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const server = await startModuleControl(process.env.ANDROID_MODULE_TOKEN ?? '');
+  console.log(server.url);
+}

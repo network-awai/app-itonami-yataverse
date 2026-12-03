@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { promisify } from 'node:util';
+import test from 'node:test';
+import { startModuleControl } from '../../examples/android-module-control/server.mts';
+
+const token = randomBytes(32).toString('base64url');
+const run = promisify(execFile);
+
+test('Android module policy admits only its isolated validation actions', async (t) => {
+  const server = await startModuleControl(token);
+  t.after(() => server.close());
+  const base = new URL('/api/v2/ontologies/android-module-control', server.url).href;
+  const headers = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
+  const get = (path: string) => fetch(base + path, { headers });
+  const apply = (module: string, requestId: string, mode?: string) => fetch(base + '/actions/request-module-validation/apply', {
+    method: 'POST', headers,
+    body: JSON.stringify({ parameters: { module, requestId }, options: { mode, returnEdits: 'ALL' } }),
+  });
+  assert.equal((await fetch(base + '/objects/AndroidModulePolicy')).status, 401);
+  const policies = (await (await get('/objects/AndroidModulePolicy')).json()).data;
+  assert.deepEqual(Object.fromEntries(policies.map((row: any) => [row.moduleId, row.adoption])), {
+    'launcher3-quickstep': 'selected-7735hs', setupwizard: 'selected-7735hs',
+    'systemui-pin-rro': 'physical-qualification-observed', trebuchet: 'not-selected-7735hs',
+  });
+  for (const [module, id] of [['trebuchet', 'unsupported'], ['unknown', 'missing'], ['setupwizard', '../bad-id']]) {
+    const rejected = await (await apply(module, id)).json();
+    assert.equal(rejected.validation.result, 'INVALID', JSON.stringify(rejected));
+  }
+  assert.equal((await (await apply('setupwizard', 'dry-run', 'VALIDATE_ONLY')).json()).validation.result, 'VALID');
+  assert.equal((await get('/objects/AndroidModuleValidationRequest/dry-run')).status, 404);
+  const accepted = await (await apply('launcher3-quickstep', 'isolated-qa')).json();
+  assert.equal(accepted.validation.result, 'VALID');
+  assert.equal(accepted.edits.edits[0].primaryKey, 'isolated-qa');
+  const record = await (await get('/objects/AndroidModuleValidationRequest/isolated-qa')).json();
+  assert.equal(record.moduleId, 'launcher3-quickstep');
+  assert.equal(record.scope, 'isolated');
+  assert.equal((await (await get('/objects/AndroidModuleValidationRequest')).json()).data.length, 1);
+});
+
+const classpath = process.env.ANDROID_MODULE_JAVA_CLASSPATH;
+test('Java client reads module policy and applies the same Action', { skip: !classpath }, async (t) => {
+  const server = await startModuleControl(token);
+  t.after(() => server.close());
+  const java = (...args: string[]) => run('java', ['-cp', classpath!, 'network.awai.osdk.AndroidModuleControl', server.url, ...args],
+    { env: { ...process.env, ANDROID_MODULE_TOKEN: token }, timeout: 20000 });
+  assert.match((await java('inspect', 'setupwizard')).stdout, /target=LineageSetupWizard/);
+  assert.match((await java('request', 'setupwizard', 'java-ok')).stdout, /valid=true/);
+  assert.match((await java('request', 'trebuchet', 'java-rejected')).stdout, /valid=false/);
+  assert.deepEqual(server.stores.get('android-module-control')!.all('AndroidModuleValidationRequest'),
+    [{ requestId: 'java-ok', moduleId: 'setupwizard', scope: 'isolated' }]);
+});
