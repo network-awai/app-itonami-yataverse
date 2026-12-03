@@ -11,6 +11,7 @@ const apps = 'awai-shipment-apps';
 const initialSigningDecision = '7735hs-initial-signing-decision';
 const publisherDecisionId = '7735hs-standard-app-publisher-decision';
 const repositoryDecisionId = '7735hs-fdroid-repository-signer-decision';
+const otaRouteReadbackId = 'awai-shipment-product-ota-route-readback';
 const signedCandidateVersions: Record<string, number> = {
   murakumo: 1000, itonami: 1004, gaka: 1001, dougaka: 1000, drive: 1000, store: 17,
 };
@@ -31,6 +32,8 @@ export const shipmentSources = [
   { sourceId: 'awai-shipment-ota', label: 'AWAI-3064 署名付き OTA 受入', url: 'https://linear.app/kotobalabs/issue/AWAI-3064' },
   { sourceId: 'awai-shipment-1796285576-signed-ota', label: '1796285576 のフル OTA 署名と配信マニフェストの照合',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-d9fdd263-e667-43db-96cd-c38a39dfc133' },
+  { sourceId: otaRouteReadbackId, label: '製品候補3件の Updater APK と公開 HTTPS 応答の照合',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-66bab0a3-313f-4010-b590-c002de156ce6' },
   { sourceId: 'awai-shipment-fdroid', label: '署名付き F-Droid リポジトリ手順', url: awai + '/blob/' + revision + '/deploy/fdroid/README.md' },
   { sourceId: 'awai-shipment-installer', label: 'Mainline Generic へのインストーラ統合', url: awai + '/pull/622' },
   { sourceId: 'awai-shipment-store-v17', label: 'Store v17 署名と QA 照合', url: 'https://linear.app/kotobalabs/issue/AWAI-4094' },
@@ -41,6 +44,11 @@ export const shipmentCheckpoints = [
     artifact: '1796285576 フル A/B OTA 1,251,103,792 bytes。パッケージ、ペイロード、ストリーミング範囲、Awai 配信マニフェスト署名を照合。SHA-256 ce35cc0196e30ebcefa65d9bd3640e0c0e140372b7fa3f8b101e788367a9fd9f',
     publication: '製品 OTA 未公開', device: 'NVMe 上の実機更新未確認',
     sourceId: 'awai-shipment-1796285576-signed-ota' },
+  { checkpointId: 'ota-product-route', group: 'os', label: '製品 A/B OTA の配信経路', subject: 'Awai OS Meiji 7735HS',
+    artifact: '署名前の初回 NVMe 1796290298、OS 単体 1796300684、標準アプリ統合 1796301725 で Generic_x86_64、A/B、Updater APK の HTTPS テンプレートを照合。本番署名は未確認',
+    publication: '3つのビルド ID の公開 HTTPS フィードが HTTP 200 と空配列を返した。予定順序は 1796290298 → 1796300684 → 1796301725。更新オファー未公開',
+    device: '実機の NVMe 起動と UpdateEngine によるインターネット更新は未確認',
+    sourceId: otaRouteReadbackId },
   { checkpointId: 'fdroid', group: 'os', label: '署名付き F-Droid リポジトリ', subject: '標準アプリ6種',
     artifact: '署名済みインデックスの検証コードあり', publication: '6種が揃った公開 HTTPS スナップショットは未確認',
     device: '実機での取得と署名検証は未確認', sourceId: 'awai-shipment-fdroid' },
