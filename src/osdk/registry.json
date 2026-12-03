@@ -55,11 +55,11 @@
       "entry": "ontology/ontology.mts",
       "upstream": {
         "repo": "cloud-itonami/app-itonami-browser",
-        "commit": "5edfc9c486ffc2541e3285196274e41c971c2ce2",
+        "commit": "54626d9befea9a4921f47d82e15ca89e3f3a8e3c",
         "path": "ontology/ontology.mts"
       },
       "displayName": "Awai Browser",
-      "description": "Awai Browser tabs, navigation, bookmarks, site permissions, downloads, approval cards and validate-only browser operation envelopes (cloud-itonami/app-itonami-browser)"
+      "description": "Awai Browser tabs, navigation, bookmarks, site permissions, downloads, approval cards, CDP sessions and plugin bindings, with validate-only browser operations (cloud-itonami/app-itonami-browser)"
     }
   ]
 }

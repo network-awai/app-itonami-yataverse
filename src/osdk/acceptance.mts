@@ -8,7 +8,7 @@
 // the ontologies already registered. Pure functions; the CLI is
 // scripts/osdk/accept-ontology.mts.
 import path from 'node:path';
-import { fromMakerIr, type OntologyModel } from './model.mts';
+import { fromMakerIr, oneOfValues, type OntologyModel } from './model.mts';
 import type { RegistryEntry } from './sources.mts';
 
 type Json = Record<string, any>;
@@ -29,16 +29,25 @@ const SOURCE_FILE = /\.(m?ts|m?js|cts|cjs)$/;
 export function moduleSpecifiers(text: string): { specifiers: string[]; dynamicNonLiteral: boolean } {
   // Drop comments so commented-out imports do not count.
   const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+  // Mask string and template literal bodies first, so data such as
+  // ["browser.plugin.import", "import-browser-plugin"] is not read as an
+  // import statement; a masked literal keeps its quotes and an index.
+  const literals: string[] = [];
+  const masked = code.replace(/(['"`])((?:\\[\s\S]|(?!\1)[^\\])*)\1/g, (_, quote: string, body: string) => {
+    literals.push(body);
+    return `${quote}\u0000${literals.length - 1}${quote}`;
+  });
   const specifiers = new Set<string>();
+  // (?<![.\w$]) skips member names such as plugin.import or x.require.
   for (const pattern of [
-    /\b(?:import|export)\s+(?:type\s+)?[^'";]*?\bfrom\s*(['"])([^'"]+)\1/g,
-    /\bimport\s*(['"])([^'"]+)\1/g,
-    /\bimport\s*\(\s*(['"])([^'"]+)\1\s*\)/g,
-    /\brequire\s*\(\s*(['"])([^'"]+)\1\s*\)/g,
+    /(?<![.\w$])(?:import|export)\s+(?:type\s+)?[^'";]*?\bfrom\s*(['"])\u0000(\d+)\1/g,
+    /(?<![.\w$])import\s*(['"])\u0000(\d+)\1/g,
+    /(?<![.\w$])import\s*\(\s*(['"])\u0000(\d+)\1\s*\)/g,
+    /(?<![.\w$])require\s*\(\s*(['"])\u0000(\d+)\1\s*\)/g,
   ]) {
-    for (const match of code.matchAll(pattern)) specifiers.add(match[2]);
+    for (const match of masked.matchAll(pattern)) specifiers.add(literals[Number(match[2])]);
   }
-  const dynamicNonLiteral = /\bimport\s*\(\s*[^'"\s)]/.test(code) || /\brequire\s*\(\s*[^'"\s)]/.test(code);
+  const dynamicNonLiteral = /(?<![.\w$])import\s*\(\s*[^'"\s)]/.test(masked) || /(?<![.\w$])require\s*\(\s*[^'"\s)]/.test(masked);
   return { specifiers: [...specifiers], dynamicNonLiteral };
 }
 
@@ -223,9 +232,11 @@ export function validateIr(ir: unknown, id: string): { findings: Finding[]; mode
       const constraint = at.actionTypeLogic?.validation?.parameterValidations?.[param]?.defaultValidation?.validation?.allowedValues;
       // text/boolean/range/objectQuery with an empty body are maker's unconstrained defaults.
       const body = constraint?.[constraint?.type]?.[constraint?.type] ?? constraint?.[constraint?.type];
+      // A closed oneOf list is enforced by validateAction (oneOfValues); anything else is not.
+      const enforced = oneOfValues(constraint) !== undefined;
       const constrained = constraint?.type === 'oneOf' || (body && typeof body === 'object' && Object.keys(body).length > 0);
-      if (constrained) {
-        warn('parameter-allowed-values', `${apiName}.${param} declares allowedValues (${constraint.type}); the server checks only type and required, so a value outside it is accepted`);
+      if (constrained && !enforced) {
+        warn('parameter-allowed-values', `${apiName}.${param} declares allowedValues (${constraint.type}) that the server does not enforce; it checks type, required and closed oneOf lists only, so a value outside it is accepted`);
       }
     }
     for (const rule of at.actionTypeLogic?.logic?.rules ?? []) {

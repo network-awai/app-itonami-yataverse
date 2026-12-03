@@ -53,6 +53,8 @@ export interface ActionRuleModel {
 export interface ActionParameterModel {
   dataType: WireDataType;
   required: boolean;
+  /** Values from a maker `oneOf` allowedValues list that does not allow other values; enforced by validateAction. */
+  allowedValues?: Array<string | number | boolean>;
   displayName?: string;
   description?: string;
 }
@@ -138,6 +140,22 @@ function sortRecord<T>(record: Record<string, T>): Record<string, T> {
   return Object.fromEntries(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
+/**
+ * The closed value list of a maker `oneOf` allowedValues block
+ * ({ type: 'oneOf', oneOf: { type: 'oneOf', oneOf: { labelledValues, otherValueAllowed } } }),
+ * or undefined when there is none or other values are allowed.
+ */
+export function oneOfValues(allowed: Json | undefined): Array<string | number | boolean> | undefined {
+  if (allowed?.type !== 'oneOf') return undefined;
+  const body = allowed.oneOf?.oneOf ?? allowed.oneOf;
+  if (body?.otherValueAllowed?.allowed === true || !Array.isArray(body?.labelledValues)) return undefined;
+  const values = body.labelledValues.map((item: Json) => {
+    const value = item?.value;
+    return value && typeof value === 'object' && typeof value.type === 'string' ? value[value.type] : value;
+  }).filter((value: unknown) => ['string', 'number', 'boolean'].includes(typeof value));
+  return values.length ? values : undefined;
+}
+
 export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; description: string; source?: OntologySourceReceipt }): OntologyModel {
   const ontology = ir.ontology ?? ir;
   const objectTypes: Record<string, ObjectTypeModel> = {};
@@ -206,10 +224,13 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     const validations = at.actionTypeLogic?.validation ?? {};
     const parameters: Record<string, ActionParameterModel> = {};
     for (const [id, param] of Object.entries<Json>(at.metadata.parameters ?? {})) {
-      const required = validations.parameterValidations?.[id]?.defaultValidation?.validation?.required?.type === 'required';
+      const validation = validations.parameterValidations?.[id]?.defaultValidation?.validation;
+      const required = validation?.required?.type === 'required';
+      const allowedValues = oneOfValues(validation?.allowedValues);
       parameters[id] = {
         dataType: wireType(param.type),
         required,
+        ...(allowedValues ? { allowedValues } : {}),
         ...(param.displayMetadata?.displayName ? { displayName: param.displayMetadata.displayName } : {}),
         ...(param.displayMetadata?.description ? { description: param.displayMetadata.description } : {}),
       };
