@@ -55,6 +55,12 @@ export interface ActionParameterModel {
   required: boolean;
   displayName?: string;
   description?: string;
+  /**
+   * Closed value set from the maker `allowedValues: { type: "oneOf" }`
+   * definition (`otherValueAllowed: false`). The server rejects any other
+   * value; open sets are not recorded.
+   */
+  oneOf?: unknown[];
 }
 
 /** Ontology IR condition, kept verbatim so the server evaluates the definition itself. */
@@ -132,6 +138,16 @@ function valueSource(value: Json): ValueSource {
   throw new Error(`unsupported logic rule value ${JSON.stringify(value)}`);
 }
 
+/** Closed `oneOf` value list of a parameter validation, or undefined when the set is open or absent. */
+function closedOneOf(validation: Json | undefined): unknown[] | undefined {
+  const allowed = validation?.allowedValues;
+  if (allowed?.type !== 'oneOf') return undefined;
+  const body = allowed.oneOf?.oneOf ?? allowed.oneOf;
+  if (body?.otherValueAllowed?.allowed === true) return undefined;
+  const labelled: Json[] = body?.labelledValues ?? [];
+  return labelled.map((entry) => staticValue(entry.value));
+}
+
 function sortRecord<T>(record: Record<string, T>): Record<string, T> {
   return Object.fromEntries(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
@@ -204,12 +220,15 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     const validations = at.actionTypeLogic?.validation ?? {};
     const parameters: Record<string, ActionParameterModel> = {};
     for (const [id, param] of Object.entries<Json>(at.metadata.parameters ?? {})) {
-      const required = validations.parameterValidations?.[id]?.defaultValidation?.validation?.required?.type === 'required';
+      const validation = validations.parameterValidations?.[id]?.defaultValidation?.validation;
+      const required = validation?.required?.type === 'required';
+      const oneOf = closedOneOf(validation);
       parameters[id] = {
         dataType: wireType(param.type),
         required,
         ...(param.displayMetadata?.displayName ? { displayName: param.displayMetadata.displayName } : {}),
         ...(param.displayMetadata?.description ? { description: param.displayMetadata.description } : {}),
+        ...(oneOf ? { oneOf } : {}),
       };
     }
     const objectTypeOfParameter = (id: string) => {

@@ -113,6 +113,14 @@ const LOCAL_SOURCES = [
     description: 'Test-only ontology with a delete action',
     out: path.join(root, 'test/osdk/fixtures/delete-probe.model.json'),
   },
+  {
+    id: 'oneof-probe',
+    label: 'test/osdk/fixtures/oneof-probe',
+    path: path.join(root, 'test/osdk/fixtures/oneof-probe/ontology.mts'),
+    displayName: 'oneOf probe',
+    description: 'Test-only ontology with closed allowedValues (oneOf) action parameters',
+    out: path.join(root, 'test/osdk/fixtures/oneof-probe.model.json'),
+  },
 ];
 
 const allSources: Array<(typeof SOURCES)[number] & { out?: string }> = [...SOURCES, ...LOCAL_SOURCES];

@@ -344,6 +344,12 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
       const body = await readJson(request);
       if (b === 'apply') {
         const { validation, values } = validateAction(store, action, body.parameters ?? {});
+        // A value outside a closed oneOf set is refused with 400 when the
+        // caller asked to execute (Spec Gap #3); VALIDATE_ONLY still answers
+        // 200 INVALID so ActionForm can show the issue. Nothing is written.
+        if (body.options?.mode !== 'VALIDATE_ONLY' && Object.values(validation.parameters).some((p) => p.evaluatedConstraints.some((c) => c.type === 'oneOf'))) {
+          throw new HttpError(400, 'INVALID_ARGUMENT', 'ActionValidationFailed', { actionType: a, validation });
+        }
         if (validation.result === 'INVALID' || body.options?.mode === 'VALIDATE_ONLY') return [200, { validation }];
         const changes = store.commit(planEdits(store, action, values));
         const edits = editsResponse(changes, body.options?.returnEdits);

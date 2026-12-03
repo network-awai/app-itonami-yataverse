@@ -7,9 +7,9 @@
   "source": {
     "label": "shared/itonami-osdk-react-kit/ontology",
     "path": "shared/itonami-osdk-react-kit/ontology/ontology.mts",
-    "sha256": "fc763a92dbb7c5cd7b7b1cddb95ac6abe4891a96cf6c18f97cfc525d162063e0",
+    "sha256": "c404427b8ca3436825e7d5333a60dedb5fd5bbdf8eff760db8afa28da196ff98",
     "makerVersion": "0.94.0",
-    "irSha256": "47eae7c43d126ad062c7bfd049440e851d460351c1f962d7b8abfe0b839b596d",
+    "irSha256": "2351ee1b4cda9570b8180ef98ab2e4b9f4a24d5a6ad4545aa100f227ae208bf6",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -26,13 +26,13 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ScreenId"
+          "displayName": "AppId"
         },
         "designSpecSha": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ScreenId"
+          "displayName": "DesignSpecSha"
         },
         "screenId": {
           "dataType": {
@@ -44,19 +44,19 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ScreenId"
+          "displayName": "Status"
         },
         "surfaceKind": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ScreenId"
+          "displayName": "SurfaceKind"
         },
         "title": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ScreenId"
+          "displayName": "Title"
         },
         "updatedAt": {
           "dataType": {
@@ -79,31 +79,31 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ScreenId"
+          "displayName": "ActorKind"
         },
         "appId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ScreenId"
+          "displayName": "AppId"
         },
         "criterion": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ScreenId"
+          "displayName": "Criterion"
         },
         "recordedAt": {
           "dataType": {
             "type": "timestamp"
           },
-          "displayName": "UpdatedAt"
+          "displayName": "RecordedAt"
         },
         "reviewId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ScreenId"
+          "displayName": "ReviewId"
         },
         "screenId": {
           "dataType": {
@@ -115,13 +115,13 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ScreenId"
+          "displayName": "Summary"
         },
         "verdict": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ScreenId"
+          "displayName": "Verdict"
         }
       }
     }
@@ -171,35 +171,35 @@
             "type": "string"
           },
           "required": false,
-          "displayName": "ScreenId"
+          "displayName": "ActorKind"
         },
         "appId": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ScreenId"
+          "displayName": "AppId"
         },
         "criterion": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ScreenId"
+          "displayName": "Criterion"
         },
         "recordedAt": {
           "dataType": {
             "type": "timestamp"
           },
           "required": false,
-          "displayName": "UpdatedAt"
+          "displayName": "RecordedAt"
         },
         "reviewId": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ScreenId"
+          "displayName": "ReviewId"
         },
         "screenId": {
           "dataType": {
@@ -213,14 +213,14 @@
             "type": "string"
           },
           "required": false,
-          "displayName": "ScreenId"
+          "displayName": "Summary"
         },
         "verdict": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ScreenId"
+          "displayName": "Verdict"
         }
       },
       "rules": [
@@ -285,21 +285,21 @@
             "type": "string"
           },
           "required": false,
-          "displayName": "ScreenId"
+          "displayName": "ActorKind"
         },
         "appId": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ScreenId"
+          "displayName": "AppId"
         },
         "criterion": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ScreenId"
+          "displayName": "Criterion"
         },
         "objectToModifyParameter": {
           "dataType": {
@@ -315,7 +315,7 @@
             "type": "timestamp"
           },
           "required": false,
-          "displayName": "UpdatedAt"
+          "displayName": "RecordedAt"
         },
         "screenId": {
           "dataType": {
@@ -329,14 +329,14 @@
             "type": "string"
           },
           "required": false,
-          "displayName": "ScreenId"
+          "displayName": "Summary"
         },
         "verdict": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ScreenId"
+          "displayName": "Verdict"
         }
       },
       "rules": [

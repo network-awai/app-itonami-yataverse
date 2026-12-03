@@ -5,8 +5,8 @@ import {
   defineObject,
 } from "@osdk/maker";
 
-const string = { type: "string" } as const;
-const timestamp = { type: "timestamp" } as const;
+const str = () => ({ type: "string" as const });
+const ts = () => ({ type: "timestamp" as const });
 
 export const itonamiAppScreen = defineObject({
   apiName: "ItonamiAppScreen",
@@ -15,13 +15,13 @@ export const itonamiAppScreen = defineObject({
   primaryKeyPropertyApiName: "screenId",
   titlePropertyApiName: "title",
   properties: {
-    screenId: string,
-    appId: string,
-    title: string,
-    surfaceKind: string,
-    designSpecSha: string,
-    status: string,
-    updatedAt: timestamp,
+    screenId: str(),
+    appId: str(),
+    title: str(),
+    surfaceKind: str(),
+    designSpecSha: str(),
+    status: str(),
+    updatedAt: ts(),
   },
 });
 
@@ -32,14 +32,14 @@ export const itonamiReviewItem = defineObject({
   primaryKeyPropertyApiName: "reviewId",
   titlePropertyApiName: "summary",
   properties: {
-    reviewId: string,
-    screenId: string,
-    appId: string,
-    actorKind: string,
-    criterion: string,
-    verdict: string,
-    summary: string,
-    recordedAt: timestamp,
+    reviewId: str(),
+    screenId: str(),
+    appId: str(),
+    actorKind: str(),
+    criterion: str(),
+    verdict: str(),
+    summary: str(),
+    recordedAt: ts(),
   },
 });
 

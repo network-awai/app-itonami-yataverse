@@ -1,0 +1,221 @@
+{
+  "id": "oneof-probe",
+  "apiName": "oneof-probe",
+  "rid": "ri.ontology.yataverse.ontology.oneof-probe",
+  "displayName": "oneOf probe",
+  "description": "Test-only ontology with closed allowedValues (oneOf) action parameters",
+  "source": {
+    "label": "test/osdk/fixtures/oneof-probe",
+    "path": "test/osdk/fixtures/oneof-probe/ontology.mts",
+    "sha256": "e2a5bad130d6e5716da479a6b98d968b91ea3300782ed9292c709314623ca671",
+    "makerVersion": "0.94.0",
+    "irSha256": "1c351c220c87a6d4e5bb299e4eb8a9983921724f91ea3f8864db3648f3af7b54",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "BrowserActionRequest": {
+      "apiName": "BrowserActionRequest",
+      "displayName": "Browser Action Request",
+      "pluralDisplayName": "Browser Action Requests",
+      "primaryKey": "operationId",
+      "titleProperty": "operationId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Decision"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OperationId"
+        },
+        "origin": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Origin"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Scope"
+        }
+      }
+    }
+  },
+  "links": [],
+  "actionTypes": {
+    "delete-contribution-candidate": {
+      "apiName": "delete-contribution-candidate",
+      "displayName": "Create Browser Action Request",
+      "parameterOrdering": [
+        "scope",
+        "operationId"
+      ],
+      "parameters": {
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OperationId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Scope",
+          "oneOf": [
+            "one",
+            "all"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "BrowserActionRequest",
+          "propertyValues": {
+            "operationId": {
+              "type": "parameterId",
+              "parameterId": "operationId"
+            },
+            "scope": {
+              "type": "parameterId",
+              "parameterId": "scope"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "revoke-site-permission": {
+      "apiName": "revoke-site-permission",
+      "displayName": "Create Browser Action Request",
+      "parameterOrdering": [
+        "kind",
+        "operationId",
+        "origin"
+      ],
+      "parameters": {
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Kind",
+          "oneOf": [
+            "camera",
+            "microphone",
+            "location"
+          ]
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OperationId"
+        },
+        "origin": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Origin"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "BrowserActionRequest",
+          "propertyValues": {
+            "operationId": {
+              "type": "parameterId",
+              "parameterId": "operationId"
+            },
+            "origin": {
+              "type": "parameterId",
+              "parameterId": "origin"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "set-site-permission": {
+      "apiName": "set-site-permission",
+      "displayName": "Create Browser Action Request",
+      "parameterOrdering": [
+        "decision",
+        "operationId",
+        "origin"
+      ],
+      "parameters": {
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Decision",
+          "oneOf": [
+            "allow",
+            "deny"
+          ]
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OperationId"
+        },
+        "origin": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Origin"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "BrowserActionRequest",
+          "propertyValues": {
+            "operationId": {
+              "type": "parameterId",
+              "parameterId": "operationId"
+            },
+            "origin": {
+              "type": "parameterId",
+              "parameterId": "origin"
+            },
+            "decision": {
+              "type": "parameterId",
+              "parameterId": "decision"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

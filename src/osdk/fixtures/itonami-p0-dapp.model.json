@@ -7,9 +7,9 @@
   "source": {
     "label": "kanji/itonami-p0-dapp-ontology",
     "path": "kanji/itonami-p0-dapp-ontology/ontology.mts",
-    "sha256": "03297e8263d2d4cfc8fc872ae9b592650802de482af7dd210392107741d3e614",
+    "sha256": "43626879703a190190a908835f48059cc65ef1a1a94eda9b1196e3fb0e32ed4e",
     "makerVersion": "0.94.0",
-    "irSha256": "fb2d07894670d9bf0fa29e23200545115324cac0b55fed35b0eff8a27478c34b",
+    "irSha256": "ddaea08603fe034abd3d4446ed7d4ccc1d21129b03d2b8aaad6f0f140fc077cb",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -26,61 +26,61 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "AppId"
         },
         "name": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Name"
         },
         "nextImplementationSlice": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "NextImplementationSlice"
         },
         "osdkAdoptionScore": {
           "dataType": {
             "type": "double"
           },
-          "displayName": "ScorePct"
+          "displayName": "OsdkAdoptionScore"
         },
         "osdkMaturityLevel": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "OsdkMaturityLevel"
         },
         "ownerBot": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "OwnerBot"
         },
         "packageId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "PackageId"
         },
         "pnpmTsCompliant": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "RequiredForShipment"
+          "displayName": "PnpmTsCompliant"
         },
         "priorityLayer": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "PriorityLayer"
         },
         "priorityRank": {
           "dataType": {
             "type": "integer"
           },
-          "displayName": "EvaluatedCriteriaCount"
+          "displayName": "PriorityRank"
         },
         "programId": {
           "dataType": {
@@ -92,37 +92,37 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Repo"
         },
         "semanticUiStage": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "SemanticUiStage"
         },
         "semanticWave": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "SemanticWave"
         },
         "targetMaturityLevel": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "TargetMaturityLevel"
         },
         "trackId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "TrackId"
         },
         "yataverseOsdkConnected": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "RequiredForShipment"
+          "displayName": "YataverseOsdkConnected"
         }
       }
     },
@@ -139,73 +139,73 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ActionId"
         },
         "authority": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Authority"
         },
         "blockers": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Blockers"
         },
         "decision": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Decision"
         },
         "intendedResult": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "IntendedResult"
         },
         "kind": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Kind"
         },
         "onFailure": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "OnFailure"
         },
         "planId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "PlanId"
         },
         "requires": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Requires"
         },
         "source": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Source"
         },
         "target": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Target"
         },
         "verification": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Verification"
         }
       }
     },
@@ -222,13 +222,13 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Goal"
         },
         "planId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "PlanId"
         }
       }
     },
@@ -245,55 +245,55 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "AssessmentId"
         },
         "gaps": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Gaps"
         },
         "hasClientAdapter": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "RequiredForShipment"
+          "displayName": "HasClientAdapter"
         },
         "hasDryRunApprovalAudit": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "RequiredForShipment"
+          "displayName": "HasDryRunApprovalAudit"
         },
         "hasGeneratedSdk": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "RequiredForShipment"
+          "displayName": "HasGeneratedSdk"
         },
         "hasMakerOntology": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "RequiredForShipment"
+          "displayName": "HasMakerOntology"
         },
         "hasRuntimeUiTests": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "RequiredForShipment"
+          "displayName": "HasRuntimeUiTests"
         },
         "hasSemanticProjection": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "RequiredForShipment"
+          "displayName": "HasSemanticProjection"
         },
         "level": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Level"
         },
         "observedAt": {
           "dataType": {
@@ -305,7 +305,7 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "RunId"
         },
         "scorePct": {
           "dataType": {
@@ -317,7 +317,7 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "TrackId"
         }
       }
     },
@@ -334,85 +334,85 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ActionApiName"
         },
         "confirmMode": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ConfirmMode"
         },
         "effect": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Effect"
         },
         "nounVerb": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "NounVerb"
         },
         "opId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "OpId"
         },
         "parameterSchemaJson": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ParameterSchemaJson"
         },
         "requiresActorKind": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "RequiredForShipment"
+          "displayName": "RequiresActorKind"
         },
         "reversible": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "RequiredForShipment"
+          "displayName": "Reversible"
         },
         "screens": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Screens"
         },
         "summaryJa": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "SummaryJa"
         },
         "supportsDryRun": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "RequiredForShipment"
+          "displayName": "SupportsDryRun"
         },
         "targetObjectApiName": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "TargetObjectApiName"
         },
         "trackId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "TrackId"
         },
         "wiringStatus": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "WiringStatus"
         }
       }
     },
@@ -429,67 +429,67 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "GamenSpecRef"
         },
         "honestDisclosureRequired": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "RequiredForShipment"
+          "displayName": "HonestDisclosureRequired"
         },
         "i18nLocaleDefault": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "I18nLocaleDefault"
         },
         "paginationCursorSupported": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "RequiredForShipment"
+          "displayName": "PaginationCursorSupported"
         },
         "primaryObjectApiName": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "PrimaryObjectApiName"
         },
         "screenId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ScreenId"
         },
         "screenKey": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ScreenKey"
         },
         "statusKey": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "StatusKey"
         },
         "supportedOps": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "SupportedOps"
         },
         "trackId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "TrackId"
         },
         "zeroNetworkSafe": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "RequiredForShipment"
+          "displayName": "ZeroNetworkSafe"
         }
       }
     },
@@ -506,31 +506,31 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ForbiddenPackageManagers"
         },
         "itemRef": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ItemRef"
         },
         "owner": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Owner"
         },
         "packageManager": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "PackageManager"
         },
         "packageManagerPolicy": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "PackageManagerPolicy"
         },
         "programId": {
           "dataType": {
@@ -542,7 +542,7 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ShipmentRef"
         }
       }
     },
@@ -559,67 +559,67 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "AppId"
         },
         "blockerId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "BlockerId"
         },
         "category": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Category"
         },
         "cause": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Cause"
         },
         "causeConfirmed": {
           "dataType": {
             "type": "boolean"
           },
-          "displayName": "RequiredForShipment"
+          "displayName": "CauseConfirmed"
         },
         "downstreamImpactCount": {
           "dataType": {
             "type": "integer"
           },
-          "displayName": "EvaluatedCriteriaCount"
+          "displayName": "DownstreamImpactCount"
         },
         "evidenceRef": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "EvidenceRef"
         },
         "runId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "RunId"
         },
         "selectedActionId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "SelectedActionId"
         },
         "status": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Status"
         },
         "track": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Track"
         }
       }
     },
@@ -636,49 +636,49 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "AppId"
         },
         "designOwnerBot": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "DesignOwnerBot"
         },
         "gamenSpecPath": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "GamenSpecPath"
         },
         "implOwnerBot": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ImplOwnerBot"
         },
         "linearRefs": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "LinearRefs"
         },
         "name": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Name"
         },
         "packageId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "PackageId"
         },
         "primaryPrUrl": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "PrimaryPrUrl"
         },
         "programId": {
           "dataType": {
@@ -690,19 +690,19 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "QaOwnerBot"
         },
         "repo": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Repo"
         },
         "tier": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Tier"
         }
       }
     },
@@ -719,25 +719,25 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "AppId"
         },
         "evidenceId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "EvidenceId"
         },
         "gateId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "GateId"
         },
         "headSha": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "HeadSha"
         },
         "observedAt": {
           "dataType": {
@@ -749,31 +749,31 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Outcome"
         },
         "scope": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Scope"
         },
         "sourceRef": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "SourceRef"
         },
         "summary": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Summary"
         },
         "track": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Track"
         }
       }
     },
@@ -790,31 +790,31 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "AppId"
         },
         "code": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Code"
         },
         "criteria": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Criteria"
         },
         "gateId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "GateId"
         },
         "label": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Label"
         },
         "requiredForShipment": {
           "dataType": {
@@ -826,7 +826,7 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Track"
         }
       }
     },
@@ -843,49 +843,49 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "A11y48dpContrast"
         },
         "appDesignDocPresent": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "AppDesignDocPresent"
         },
         "appId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "AppId"
         },
         "crestIconCompliant": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "CrestIconCompliant"
         },
         "designPriorityWave": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "DesignPriorityWave"
         },
         "designStage": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "DesignStage"
         },
         "designTokenCompliant": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "DesignTokenCompliant"
         },
         "evalId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "EvalId"
         },
         "evaluatedCriteriaCount": {
           "dataType": {
@@ -897,31 +897,31 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "FigmaSpecPresent"
         },
         "gaps": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Gaps"
         },
         "i18nMf2Ready": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "I18nMf2Ready"
         },
         "irreversibleGuardDefined": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "IrreversibleGuardDefined"
         },
         "noJpGoDds": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "NoJpGoDds"
         },
         "observedAt": {
           "dataType": {
@@ -933,13 +933,13 @@
           "dataType": {
             "type": "integer"
           },
-          "displayName": "EvaluatedCriteriaCount"
+          "displayName": "PassedCriteriaCount"
         },
         "runId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "RunId"
         },
         "scorePct": {
           "dataType": {
@@ -951,37 +951,37 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ScreenshotsPresent"
         },
         "semanticOpsDefined": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "SemanticOpsDefined"
         },
         "sharedHumanAgentOps": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "SharedHumanAgentOps"
         },
         "sourceRef": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "SourceRef"
         },
         "structuredStateDefined": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "StructuredStateDefined"
         },
         "verdict": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Verdict"
         }
       }
     },
@@ -998,91 +998,91 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ActionId"
         },
         "actionKind": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ActionKind"
         },
         "appId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "AppId"
         },
         "blockerId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "BlockerId"
         },
         "dispatchRef": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "DispatchRef"
         },
         "environment": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Environment"
         },
         "executionStatus": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ExecutionStatus"
         },
         "ownerBot": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "OwnerBot"
         },
         "prerequisite": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Prerequisite"
         },
         "priorityScore": {
           "dataType": {
             "type": "double"
           },
-          "displayName": "ScorePct"
+          "displayName": "PriorityScore"
         },
         "proposedAction": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ProposedAction"
         },
         "runId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "RunId"
         },
         "stopCondition": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "StopCondition"
         },
         "track": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Track"
         },
         "verification": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Verification"
         }
       }
     },
@@ -1099,55 +1099,55 @@
           "dataType": {
             "type": "integer"
           },
-          "displayName": "EvaluatedCriteriaCount"
+          "displayName": "DesignEvaluatedCount"
         },
         "designPassCount": {
           "dataType": {
             "type": "integer"
           },
-          "displayName": "EvaluatedCriteriaCount"
+          "displayName": "DesignPassCount"
         },
         "executableActionCount": {
           "dataType": {
             "type": "integer"
           },
-          "displayName": "EvaluatedCriteriaCount"
+          "displayName": "ExecutableActionCount"
         },
         "gaugeCompletionAvg": {
           "dataType": {
             "type": "double"
           },
-          "displayName": "ScorePct"
+          "displayName": "GaugeCompletionAvg"
         },
         "gaugeDeliveryAvg": {
           "dataType": {
             "type": "double"
           },
-          "displayName": "ScorePct"
+          "displayName": "GaugeDeliveryAvg"
         },
         "gaugeProgressAvg": {
           "dataType": {
             "type": "double"
           },
-          "displayName": "ScorePct"
+          "displayName": "GaugeProgressAvg"
         },
         "gaugeQualityAvg": {
           "dataType": {
             "type": "double"
           },
-          "displayName": "ScorePct"
+          "displayName": "GaugeQualityAvg"
         },
         "implMergedCount": {
           "dataType": {
             "type": "integer"
           },
-          "displayName": "EvaluatedCriteriaCount"
+          "displayName": "ImplMergedCount"
         },
         "implReadyOrMergedCount": {
           "dataType": {
             "type": "integer"
           },
-          "displayName": "EvaluatedCriteriaCount"
+          "displayName": "ImplReadyOrMergedCount"
         },
         "observedAt": {
           "dataType": {
@@ -1159,7 +1159,7 @@
           "dataType": {
             "type": "integer"
           },
-          "displayName": "EvaluatedCriteriaCount"
+          "displayName": "OpenBlockerCount"
         },
         "programId": {
           "dataType": {
@@ -1171,31 +1171,31 @@
           "dataType": {
             "type": "integer"
           },
-          "displayName": "EvaluatedCriteriaCount"
+          "displayName": "QaPhysicalPassCount"
         },
         "qaStaticOrIsolatedPassCount": {
           "dataType": {
             "type": "integer"
           },
-          "displayName": "EvaluatedCriteriaCount"
+          "displayName": "QaStaticOrIsolatedPassCount"
         },
         "runId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "RunId"
         },
         "totalCoreApps": {
           "dataType": {
             "type": "integer"
           },
-          "displayName": "EvaluatedCriteriaCount"
+          "displayName": "TotalCoreApps"
         },
         "unavailableSources": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "UnavailableSources"
         }
       }
     },
@@ -1212,43 +1212,43 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "AbiArm64Status"
         },
         "abiX8664Status": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "AbiX8664Status"
         },
         "appId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "AppId"
         },
         "evaluatedChecks": {
           "dataType": {
             "type": "integer"
           },
-          "displayName": "EvaluatedCriteriaCount"
+          "displayName": "EvaluatedChecks"
         },
         "gaps": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Gaps"
         },
         "isolatedVmStatus": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "IsolatedVmStatus"
         },
         "manimaniRedactionStatus": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ManimaniRedactionStatus"
         },
         "observedAt": {
           "dataType": {
@@ -1260,37 +1260,37 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Page16KbStatus"
         },
         "passedChecks": {
           "dataType": {
             "type": "integer"
           },
-          "displayName": "EvaluatedCriteriaCount"
+          "displayName": "PassedChecks"
         },
         "physicalDeviceStatus": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "PhysicalDeviceStatus"
         },
         "qaEvalId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "QaEvalId"
         },
         "restartPersistenceStatus": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "RestartPersistenceStatus"
         },
         "runId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "RunId"
         },
         "scorePct": {
           "dataType": {
@@ -1302,25 +1302,25 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "SourceRef"
         },
         "storeInstallUpdateStatus": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "StoreInstallUpdateStatus"
         },
         "unitTestsStatus": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "UnitTestsStatus"
         },
         "verdict": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Verdict"
         }
       }
     },
@@ -1337,43 +1337,43 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Authority"
         },
         "commandExamples": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "CommandExamples"
         },
         "effectiveDate": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "EffectiveDate"
         },
         "enforcement": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Enforcement"
         },
         "forbiddenTools": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "ForbiddenTools"
         },
         "policyId": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "PolicyId"
         },
         "preferredTool": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "PreferredTool"
         },
         "programId": {
           "dataType": {
@@ -1385,13 +1385,13 @@
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Scope"
         },
         "title": {
           "dataType": {
             "type": "string"
           },
-          "displayName": "ProgramId"
+          "displayName": "Title"
         }
       }
     }
@@ -1886,63 +1886,63 @@
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "AssessmentId"
         },
         "gaps": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "Gaps"
         },
         "hasClientAdapter": {
           "dataType": {
             "type": "boolean"
           },
           "required": false,
-          "displayName": "RequiredForShipment"
+          "displayName": "HasClientAdapter"
         },
         "hasDryRunApprovalAudit": {
           "dataType": {
             "type": "boolean"
           },
           "required": false,
-          "displayName": "RequiredForShipment"
+          "displayName": "HasDryRunApprovalAudit"
         },
         "hasGeneratedSdk": {
           "dataType": {
             "type": "boolean"
           },
           "required": false,
-          "displayName": "RequiredForShipment"
+          "displayName": "HasGeneratedSdk"
         },
         "hasMakerOntology": {
           "dataType": {
             "type": "boolean"
           },
           "required": false,
-          "displayName": "RequiredForShipment"
+          "displayName": "HasMakerOntology"
         },
         "hasRuntimeUiTests": {
           "dataType": {
             "type": "boolean"
           },
           "required": false,
-          "displayName": "RequiredForShipment"
+          "displayName": "HasRuntimeUiTests"
         },
         "hasSemanticProjection": {
           "dataType": {
             "type": "boolean"
           },
           "required": false,
-          "displayName": "RequiredForShipment"
+          "displayName": "HasSemanticProjection"
         },
         "level": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "Level"
         },
         "observedAt": {
           "dataType": {
@@ -1956,7 +1956,7 @@
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "RunId"
         },
         "scorePct": {
           "dataType": {
@@ -1970,7 +1970,7 @@
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "TrackId"
         }
       },
       "rules": [
@@ -2057,28 +2057,28 @@
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "AppId"
         },
         "evidenceId": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "EvidenceId"
         },
         "gateId": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "GateId"
         },
         "headSha": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "HeadSha"
         },
         "observedAt": {
           "dataType": {
@@ -2092,35 +2092,35 @@
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "Outcome"
         },
         "scope": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "Scope"
         },
         "sourceRef": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "SourceRef"
         },
         "summary": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "Summary"
         },
         "track": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "Track"
         }
       },
       "rules": [
@@ -2200,105 +2200,105 @@
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "ActionId"
         },
         "actionKind": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "ActionKind"
         },
         "appId": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "AppId"
         },
         "blockerId": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "BlockerId"
         },
         "dispatchRef": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "DispatchRef"
         },
         "environment": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "Environment"
         },
         "executionStatus": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "ExecutionStatus"
         },
         "ownerBot": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "OwnerBot"
         },
         "prerequisite": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "Prerequisite"
         },
         "priorityScore": {
           "dataType": {
             "type": "double"
           },
           "required": false,
-          "displayName": "ScorePct"
+          "displayName": "PriorityScore"
         },
         "proposedAction": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "ProposedAction"
         },
         "runId": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "RunId"
         },
         "stopCondition": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "StopCondition"
         },
         "track": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "Track"
         },
         "verification": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "Verification"
         }
       },
       "rules": [
@@ -2397,98 +2397,98 @@
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "ActionApiName"
         },
         "confirmMode": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "ConfirmMode"
         },
         "effect": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "Effect"
         },
         "nounVerb": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "NounVerb"
         },
         "opId": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "OpId"
         },
         "parameterSchemaJson": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "ParameterSchemaJson"
         },
         "requiresActorKind": {
           "dataType": {
             "type": "boolean"
           },
           "required": false,
-          "displayName": "RequiredForShipment"
+          "displayName": "RequiresActorKind"
         },
         "reversible": {
           "dataType": {
             "type": "boolean"
           },
           "required": false,
-          "displayName": "RequiredForShipment"
+          "displayName": "Reversible"
         },
         "screens": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "Screens"
         },
         "summaryJa": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "SummaryJa"
         },
         "supportsDryRun": {
           "dataType": {
             "type": "boolean"
           },
           "required": false,
-          "displayName": "RequiredForShipment"
+          "displayName": "SupportsDryRun"
         },
         "targetObjectApiName": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "TargetObjectApiName"
         },
         "trackId": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "TrackId"
         },
         "wiringStatus": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "WiringStatus"
         }
       },
       "rules": [
@@ -2580,77 +2580,77 @@
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "GamenSpecRef"
         },
         "honestDisclosureRequired": {
           "dataType": {
             "type": "boolean"
           },
           "required": false,
-          "displayName": "RequiredForShipment"
+          "displayName": "HonestDisclosureRequired"
         },
         "i18nLocaleDefault": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "I18nLocaleDefault"
         },
         "paginationCursorSupported": {
           "dataType": {
             "type": "boolean"
           },
           "required": false,
-          "displayName": "RequiredForShipment"
+          "displayName": "PaginationCursorSupported"
         },
         "primaryObjectApiName": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "PrimaryObjectApiName"
         },
         "screenId": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "ScreenId"
         },
         "screenKey": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "ScreenKey"
         },
         "statusKey": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "StatusKey"
         },
         "supportedOps": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "SupportedOps"
         },
         "trackId": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "TrackId"
         },
         "zeroNetworkSafe": {
           "dataType": {
             "type": "boolean"
           },
           "required": false,
-          "displayName": "RequiredForShipment"
+          "displayName": "ZeroNetworkSafe"
         }
       },
       "rules": [
@@ -2736,21 +2736,21 @@
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "AppId"
         },
         "name": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "Name"
         },
         "nextImplementationSlice": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "NextImplementationSlice"
         },
         "objectToModifyParameter": {
           "dataType": {
@@ -2766,49 +2766,49 @@
             "type": "double"
           },
           "required": false,
-          "displayName": "ScorePct"
+          "displayName": "OsdkAdoptionScore"
         },
         "osdkMaturityLevel": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "OsdkMaturityLevel"
         },
         "ownerBot": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "OwnerBot"
         },
         "packageId": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "PackageId"
         },
         "pnpmTsCompliant": {
           "dataType": {
             "type": "boolean"
           },
           "required": false,
-          "displayName": "RequiredForShipment"
+          "displayName": "PnpmTsCompliant"
         },
         "priorityLayer": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "PriorityLayer"
         },
         "priorityRank": {
           "dataType": {
             "type": "integer"
           },
           "required": false,
-          "displayName": "EvaluatedCriteriaCount"
+          "displayName": "PriorityRank"
         },
         "programId": {
           "dataType": {
@@ -2822,35 +2822,35 @@
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "Repo"
         },
         "semanticUiStage": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "SemanticUiStage"
         },
         "semanticWave": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "SemanticWave"
         },
         "targetMaturityLevel": {
           "dataType": {
             "type": "string"
           },
           "required": false,
-          "displayName": "ProgramId"
+          "displayName": "TargetMaturityLevel"
         },
         "yataverseOsdkConnected": {
           "dataType": {
             "type": "boolean"
           },
           "required": false,
-          "displayName": "RequiredForShipment"
+          "displayName": "YataverseOsdkConnected"
         }
       },
       "rules": [
