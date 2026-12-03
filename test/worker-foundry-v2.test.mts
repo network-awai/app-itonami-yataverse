@@ -248,16 +248,19 @@ test('Foundry browser preflight fails closed for unknown origins, headers and Ac
   assert.equal(denied.headers.get('access-control-allow-origin'), null);
 });
 
-test('additional Android catalog is readable by CID without changing the primary Foundry snapshot', async () => {
+test('approved catalogs are readable by exact CID without changing the primary Foundry snapshot', async () => {
   const { verifiedCatalog } = await import('../examples/android-os/build.mts');
+  const { buildCatalogSnapshot } = await import('../examples/yataverse-architecture/snapshot.mts');
   const snapshot = verifiedCatalog();
+  const architecture = buildCatalogSnapshot();
   const primary = buildOntologySnapshot(JSON.parse(
     await readFile(new URL('../examples/twin-schema/spec.json', import.meta.url), 'utf8')));
   const store = fakeStore();
-  for (const [cid, bytes] of [...primary.blocks, ...snapshot.blocks]) store.objects.set('ipld/' + cid, bytes);
+  for (const [cid, bytes] of [...primary.blocks, ...snapshot.blocks, ...architecture.blocks]) store.objects.set('ipld/' + cid, bytes);
   const bindings = {
     ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: primary.basisCid,
     FOUNDRY_ADDITIONAL_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: ` , ${architecture.basisCid} ,`,
   };
   const deps = { fetchImpl: store.fetchImpl, now: NOW };
   const bearer = await token();
@@ -267,6 +270,15 @@ test('additional Android catalog is readable by CID without changing the primary
   const listed = await handle(objectRequest(), bindings, deps);
   assert.equal(listed.status, 200);
   assert.deepEqual((await listed.json()).data.map(row => row.basisCid), [primary.basisCid]);
+  const design = await handle(objectRequest(architecture.basisCid), bindings, deps);
+  assert.equal(design.status, 200);
+  assert.deepEqual(await design.json(), {
+    __apiName: 'OntologySnapshot', __primaryKey: architecture.basisCid,
+    basisCid: architecture.basisCid, factCount: 58,
+  });
+  assert.equal((await handle(objectRequest(architecture.basisCid), {
+    ...bindings, FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: undefined,
+  }, deps)).status, 404);
   const registered = await handle(objectRequest(snapshot.basisCid), bindings, deps);
   assert.equal(registered.status, 200);
   assert.equal((await registered.json()).basisCid, snapshot.basisCid);

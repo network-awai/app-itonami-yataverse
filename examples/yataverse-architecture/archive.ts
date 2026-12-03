@@ -33,3 +33,5 @@ async function fetchArchive(input: RequestInfo | URL, init?: RequestInit) {
 
 export const client = createClient(virtualOrigin, archive.ontology.rid, async () => 'embedded-catalog', undefined, fetchArchive);
 export const revision = archive.revision;
+export const basisCid = archive.basisCid;
+export const readback = archive.readback;

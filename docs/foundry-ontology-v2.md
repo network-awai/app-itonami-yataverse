@@ -67,9 +67,10 @@ For separate storage, add `--store-dir <package-store> --package-import-method=c
 
 ## Additional OAuth snapshot
 
-An operator can publish one extra reviewed public CAR through
-`FOUNDRY_ADDITIONAL_SNAPSHOT_CID` after verifying its bytes and storage receipt.
-The existing OAuth reader scope authorizes the same metadata read for this CID.
+An operator can publish reviewed public CARs by listing their exact CIDs in
+`FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS` (comma separated) after verifying their bytes
+and storage receipts. The legacy `FOUNDRY_ADDITIONAL_SNAPSHOT_CID` remains
+supported. The existing OAuth reader scope authorizes the same metadata reads.
 Use the CID with `fetchOne`, an exact `basisCid` object-set filter, or
 `countSnapshotQuads`. Unfiltered listings retain the configured primary
 snapshot. The configured parent applies to the primary snapshot. A stored CID

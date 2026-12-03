@@ -25,3 +25,12 @@ node examples/yataverse-architecture/build.mts
 ### UnixFS 再現実験
 
 256 KiB のファイル3件を生成し、うち2件に同じ内容を入れます。リポジトリの `packFiles` と `encodeCarV1` で処理した結果を、ビルド時にカタログへ追加します。この入力では 786,432 B を 524,620 B の CAR として出力し、一意なブロックは3件でした。CAR ヘッダーと UnixFS ディレクトリも出力サイズに含みます。この差は指定した入力での実測値です。
+
+## 本番読戻しの表示
+
+ビルドは `yataverse-architecture.car` も出力します。本番から取得した CAR を第2引数に渡すと、ローカルで算出した CID と全ブロックを検証し、その CAR から画面の行を復元します。画面に使用した CID が表示されます。
+
+```sh
+yataverse car-get <basis-cid> -o production-readback.car
+node examples/yataverse-architecture/build.mts .agent-output/production-dashboard production-readback.car
+```
