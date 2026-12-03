@@ -18,15 +18,15 @@ const tableName = (name: string) => name.replace(/[A-Z]/g, (letter, index) => (
   (index === 0 ? '' : '_') + letter.toLowerCase()
 ));
 
-export function verifiedCatalog(rows: Record<string, Row[]> = catalog) {
-  const store = new OntologyStore(model);
+export function verifiedCatalog(rows: Record<string, Row[]> = catalog, modelDefinition = model) {
+  const store = new OntologyStore(modelDefinition);
   const keys = new Map<string, Set<unknown>>();
   const facts = [];
   const objectTypes = [];
   const connectors = [];
 
   for (const name of Object.keys(rows)) store.type(name);
-  for (const type of Object.values(model.objectTypes)) {
+  for (const type of Object.values(modelDefinition.objectTypes)) {
     const name = tableName(type.apiName);
     const connectorId = `android.catalog.${name}`;
     const attributes = Object.fromEntries(Object.entries(type.properties).map(([property, metadata]) => [
@@ -54,7 +54,7 @@ export function verifiedCatalog(rows: Record<string, Row[]> = catalog) {
     }
   }
 
-  const joinMappings = model.links.filter((link) => link.cardinality === 'ONE').map((link) => {
+  const joinMappings = modelDefinition.links.filter((link) => link.cardinality === 'ONE').map((link) => {
     const targetKeys = keys.get(link.targetType);
     for (const row of rows[link.sourceType] ?? []) {
       if (!targetKeys?.has(row[link.sourceKey])) {
@@ -72,7 +72,7 @@ export function verifiedCatalog(rows: Record<string, Row[]> = catalog) {
   });
 
   const snapshot = buildOntologySnapshot({
-    id: model.id,
+    id: modelDefinition.id,
     baseIri: 'urn:yataverse:android-os:',
     includeDefaults: false,
     objectTypes,
@@ -83,13 +83,13 @@ export function verifiedCatalog(rows: Record<string, Row[]> = catalog) {
   return verifyOntologySnapshot(snapshot.carBytes, { expectedBasisCid: snapshot.basisCid });
 }
 
-export async function startAndroidCatalog(directory: string) {
-  const snapshot = verifiedCatalog();
+export async function startAndroidCatalog(directory: string, modelDefinition = model, rows: Record<string, Row[]> = catalog) {
+  const snapshot = verifiedCatalog(rows, modelDefinition);
   await fs.mkdir(directory);
-  const store = new OntologyStore(model, directory);
-  store.replaceAll(catalog);
+  const store = new OntologyStore(modelDefinition, directory);
+  store.replaceAll(rows);
   const token = randomBytes(32).toString('base64url');
-  const server = await startOsdkServer({ models: [model], dataDir: directory, token, seed: false });
+  const server = await startOsdkServer({ models: [modelDefinition], dataDir: directory, token, seed: false });
   return { ...server, token, snapshot };
 }
 

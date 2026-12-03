@@ -55,7 +55,7 @@ try {
   await fs.writeFile(archive, JSON.stringify({ ontology: metadata.ontology, objectTypes: metadata.objectTypes, objects, revision }));
   const { outputFiles } = await build({
     entryPoints: [join(import.meta.dirname, 'dashboard.tsx')],
-    alias: { '@yataverse/architecture-sdk': join(sdk, 'index.ts'), '@yataverse/architecture-data': archive },
+    alias: { '@yataverse/architecture-sdk': join(sdk, 'index.ts'), '@yataverse/snapshot-data': archive },
     bundle: true, platform: 'browser', format: 'iife', target: ['es2022'],
     jsx: 'automatic', minify: true, legalComments: 'inline',
     define: { 'process.env.NODE_ENV': '"production"' }, write: false,
