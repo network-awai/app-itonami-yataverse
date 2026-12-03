@@ -16,7 +16,7 @@ public final class AndroidModuleControl {
     private final URI origin;
     private final String token;
 
-    public record Policy(String module, String target, String adoption, String scope,
+    public record Policy(String module, String name, String target, String adoption, String scope,
                          String developmentUpdate, String productionUpdate, String evidence) {}
     public record ValidationResult(boolean valid, String requestId) {}
 
@@ -32,7 +32,8 @@ public final class AndroidModuleControl {
 
     public Policy read(String id) throws Exception {
         JSONObject row = exchange("/objects/AndroidModulePolicy/" + requireId(id), null);
-        return new Policy(row.getString("moduleId"), row.getString("moduleTarget"),
+        return new Policy(row.getString("moduleId"), row.getString("name"),
+                row.getString("moduleTarget"),
                 row.getString("adoption"), row.getString("validationScope"),
                 row.getString("developmentUpdate"), row.getString("productionUpdate"), row.getString("evidence"));
     }

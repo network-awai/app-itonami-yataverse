@@ -1,5 +1,5 @@
 import { createClient } from '@osdk/client';
-import archive from '@yataverse/architecture-data';
+import archive from '@yataverse/snapshot-data';
 
 const virtualOrigin = 'https://catalog.invalid';
 const api = `/api/v2/ontologies/${archive.ontology.rid}`;
@@ -33,5 +33,3 @@ async function fetchArchive(input: RequestInfo | URL, init?: RequestInit) {
 
 export const client = createClient(virtualOrigin, archive.ontology.rid, async () => 'embedded-catalog', undefined, fetchArchive);
 export const revision = archive.revision;
-export const basisCid = archive.basisCid;
-export const readback = archive.readback;

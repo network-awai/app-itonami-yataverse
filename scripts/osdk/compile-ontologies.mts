@@ -74,6 +74,14 @@ const LOCAL_SOURCES = [
     out: path.join(root, 'examples/android-os/android-os-development.model.json'),
   },
   {
+    id: 'awai-7735hs-distribution',
+    label: 'examples/android-os/shipment-ontology',
+    path: path.join(root, 'examples/android-os/shipment-ontology.mts'),
+    displayName: 'Awai 7735HS distribution',
+    description: 'Source-linked OTA, signed app repository, and physical acceptance checkpoints',
+    out: path.join(root, 'examples/android-os/shipment.model.json'),
+  },
+  {
     id: 'delete-probe',
     label: 'test/osdk/fixtures/delete-probe',
     path: path.join(root, 'test/osdk/fixtures/delete-probe/ontology.mts'),

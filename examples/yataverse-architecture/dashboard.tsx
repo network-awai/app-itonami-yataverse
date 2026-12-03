@@ -4,7 +4,8 @@ import { OsdkProvider, useOsdkObjects } from '@osdk/react';
 import {
   YataverseComponent, YataverseFlow, YataverseFlowStep, YataverseMetric, YataverseSource,
 } from '@yataverse/architecture-sdk';
-import { basisCid, client, readback, revision } from './archive';
+import { client, revision } from '../osdk-snapshot-client';
+import { basisCid, readback } from '@yataverse/snapshot-data';
 
 const kinds = [
   { id: 'all', label: 'すべて' },

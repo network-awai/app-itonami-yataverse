@@ -1,0 +1,217 @@
+{
+  "id": "awai-7735hs-distribution",
+  "apiName": "awai-7735hs-distribution",
+  "rid": "ri.ontology.yataverse.ontology.awai-7735hs-distribution",
+  "displayName": "Awai 7735HS distribution",
+  "description": "Source-linked OTA, signed app repository, and physical acceptance checkpoints",
+  "source": {
+    "label": "examples/android-os/shipment-ontology",
+    "path": "examples/android-os/shipment-ontology/ontology.mts",
+    "sha256": "764766472c936bbf1c25ca4b372662de410efdd99c3d9a9833f42f2208655c13",
+    "makerVersion": "0.94.0",
+    "irSha256": "4c563b4177bc65e9edc0d86e13a07e3c2eb23c374797a29fac274fd9e7309184",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "AndroidShipmentCheckpoint": {
+      "apiName": "AndroidShipmentCheckpoint",
+      "displayName": "Android shipment checkpoint",
+      "pluralDisplayName": "Android shipment checkpoints",
+      "primaryKey": "checkpointId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "artifact": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "checkpointId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "device": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "group": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "displayName": "ObservedOn"
+        },
+        "publication": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "subject": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidSource": {
+      "apiName": "AndroidSource",
+      "displayName": "Android source",
+      "pluralDisplayName": "Android sources",
+      "primaryKey": "sourceId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "publisher": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "reviewedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "displayName": "ReviewedOn"
+        },
+        "revision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "url": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidTarget": {
+      "apiName": "AndroidTarget",
+      "displayName": "Android target",
+      "pluralDisplayName": "Android targets",
+      "primaryKey": "targetId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "architecture": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "environment": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-shipment-checkpoints",
+      "sourceType": "AndroidShipmentCheckpoint",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "target",
+      "displayName": "Target",
+      "linkTypeId": "target-shipment-checkpoints",
+      "sourceType": "AndroidShipmentCheckpoint",
+      "targetType": "AndroidTarget",
+      "cardinality": "ONE",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    },
+    {
+      "apiName": "shipmentCheckpoints",
+      "displayName": "ShipmentCheckpoints",
+      "linkTypeId": "source-shipment-checkpoints",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidShipmentCheckpoint",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "shipmentCheckpoints",
+      "displayName": "ShipmentCheckpoints",
+      "linkTypeId": "target-shipment-checkpoints",
+      "sourceType": "AndroidTarget",
+      "targetType": "AndroidShipmentCheckpoint",
+      "cardinality": "MANY",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    }
+  ],
+  "actionTypes": {}
+}
