@@ -2,8 +2,8 @@
 
 - Client: official `@osdk/client` 2.96.0 (`createClient(baseUrl, ontologyRid, auth)`), Node v26.0.0
 - Target: in-process loopback server, synthetic seed (12 rows per type), no data directory
-- Run at: 2026-12-03T14:18:48.743Z
-- Result: 108 pass, 0 fail, 18 n/a
+- Run at: 2026-12-03T15:37:38.305Z
+- Result: 109 pass, 0 fail, 17 n/a
 
 | Ontology | list | pagination | get | where | aggregate | link | action-create | action-modify | action-delete | reject-params | reject-missing-pk | reject-duplicate | reject-criteria | subscribe |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -14,7 +14,7 @@
 | patrol-ontology | pass | pass | pass | pass | pass | pass | pass | pass | n/a | pass | pass | pass | n/a | pass |
 | kanji-itonami-p0-dapps | pass | pass | pass | pass | pass | pass | pass | n/a | n/a | pass | pass | pass | n/a | pass |
 | itonami-ui | pass | pass | pass | pass | pass | pass | pass | pass | n/a | pass | pass | pass | n/a | pass |
-| itonami-browser | pass | pass | pass | pass | pass | n/a | pass | n/a | n/a | pass | pass | pass | n/a | pass |
+| itonami-browser | pass | pass | pass | pass | pass | pass | pass | n/a | n/a | pass | pass | pass | n/a | pass |
 | delete-probe | pass | pass | pass | pass | pass | pass | pass | n/a | pass | pass | pass | pass | n/a | pass |
 
 `n/a`: the ontology defines no action of that kind (see Spec-Gaps in docs/osdk-loopback-server.md).
@@ -119,20 +119,20 @@
 | itonami-ui | reject-duplicate | pass | create-review-item with existing conf-itonami-ui-cdfbed86: 409 ObjectAlreadyExists |
 | itonami-ui | reject-criteria | skip | no submission criteria (ontology or overlay) for the create action |
 | itonami-ui | subscribe | pass | ADDED_OR_UPDATED for conf-itonami-ui-cdfbed86; update after modify |
-| itonami-browser | list | pass | 8 types, 96 objects |
-| itonami-browser | pagination | pass | ApprovalCardRequest: 12 rows in pages of 3; forged token rejected |
-| itonami-browser | get | pass | ApprovalCardRequest/requestId:000; missing key rejected |
-| itonami-browser | where | pass | ApprovalCardRequest: 7 clauses (eq, in, startsWith, $or, $not, isNull, $and) |
-| itonami-browser | aggregate | pass | ApprovalCardRequest: count, groupBy actorKind |
-| itonami-browser | link | skip | ApprovalCardRequest has no populated MANY link |
-| itonami-browser | action-create | pass | close-browser-tab -> BrowserActionRequest/conf-itonami-browser-bbb6a5ff |
+| itonami-browser | list | pass | 9 types, 108 objects |
+| itonami-browser | pagination | pass | BrowserTab: 12 rows in pages of 3; forged token rejected |
+| itonami-browser | get | pass | BrowserTab/tabId:000; missing key rejected |
+| itonami-browser | where | pass | BrowserTab: 9 clauses (eq, in, startsWith, $or, $not, isNull, $and, gt, lt) |
+| itonami-browser | aggregate | pass | BrowserTab: count, progress min/max/sum/avg, groupBy cdpTargetId |
+| itonami-browser | link | pass | BrowserTab.cdpSessions -> 3 CdpSession; reverse tab; pivotTo |
+| itonami-browser | action-create | pass | attach-cdp-session -> CdpSession/conf-itonami-browser-b01d79b7 |
 | itonami-browser | action-modify | skip | ontology defines no modify action |
 | itonami-browser | action-delete | skip | ontology defines no delete action |
-| itonami-browser | reject-params | pass | close-browser-tab.tabId (long) given string |
-| itonami-browser | reject-missing-pk | pass | close-browser-tab without operationId |
-| itonami-browser | reject-duplicate | pass | close-browser-tab with existing conf-itonami-browser-bbb6a5ff: 409 ObjectAlreadyExists |
+| itonami-browser | reject-params | pass | attach-cdp-session.clientId (string) given number |
+| itonami-browser | reject-missing-pk | pass | attach-cdp-session without operationId |
+| itonami-browser | reject-duplicate | pass | attach-cdp-session with existing conf-itonami-browser-b01d79b7: 409 ObjectAlreadyExists |
 | itonami-browser | reject-criteria | skip | no submission criteria (ontology or overlay) for the create action |
-| itonami-browser | subscribe | pass | ADDED_OR_UPDATED for conf-itonami-browser-bbb6a5ff |
+| itonami-browser | subscribe | pass | ADDED_OR_UPDATED for conf-itonami-browser-b01d79b7 |
 | delete-probe | list | pass | 2 types, 24 objects |
 | delete-probe | pagination | pass | ProbeParent: 12 rows in pages of 3; forged token rejected |
 | delete-probe | get | pass | ProbeParent/parentId:000; missing key rejected |

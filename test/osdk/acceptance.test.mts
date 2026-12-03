@@ -34,6 +34,11 @@ test('import closure follows relative imports, maps .js to .ts and refuses bare,
   } as Record<string, string>)[file]);
   assert.deepEqual(bad.findings.map((item) => item.code).sort(), ['import-bare', 'import-dynamic', 'import-escapes', 'import-missing']);
   assert.deepEqual(moduleSpecifiers('export * from "./x.mts"; import "./side.ts";').specifiers.sort(), ['./side.ts', './x.mts']);
+  // String data that contains the word import is not an import (app-itonami-browser@54626d9 action table).
+  const data = moduleSpecifiers('import { defineAction } from "@osdk/maker";\nconst rows = [["browser.plugin.import", "import-browser-plugin"], [`import "x"`, \'require("y")\']];\nplugin.import("z");');
+  assert.deepEqual(data, { specifiers: ['@osdk/maker'], dynamicNonLiteral: false });
+  assert.deepEqual(moduleSpecifiers("const m = await import('./m.ts'); const r = require(\"./r.js\");").specifiers.sort(), ['./m.ts', './r.js']);
+  assert.equal(moduleSpecifiers('const m = await import(`./${name}.ts`);').dynamicNonLiteral, true);
 });
 
 test('namespace: cloud-itonami repos map to itonami-<name>, ids and sources never collide', () => {
@@ -118,7 +123,7 @@ test('cross-ontology apiName overlaps are reported as warnings', () => {
 
 const EXPECTED = {
   'kanji-itonami-p0-dapps': { types: 16, links: 21, actions: ['record-osdk-maturity-assessment', 'record-p0-evidence', 'record-p0-inference-action', 'register-semantic-operation', 'register-semantic-screen', 'update-app-track-maturity'] },
-  'itonami-browser': { types: 8, links: 0, actions: ['clear-navigation-history', 'close-browser-tab', 'decide-browser-download', 'delete-contribution-candidate', 'navigate-browser-tab', 'open-browser-tab', 'queue-contribution-candidate', 'revoke-site-permission', 'search-kumade', 'select-browser-tab', 'set-site-permission', 'toggle-browser-bookmark'] },
+  'itonami-browser': { types: 9, links: 4, actions: ['attach-cdp-session', 'clear-navigation-history', 'close-browser-tab', 'decide-browser-download', 'delete-contribution-candidate', 'detach-cdp-session', 'enable-browser-plugin', 'import-browser-plugin', 'navigate-browser-tab', 'open-browser-tab', 'queue-contribution-candidate', 'revoke-browser-plugin', 'revoke-site-permission', 'search-kumade', 'select-browser-tab', 'set-site-permission', 'toggle-browser-bookmark'] },
 } as const;
 
 function sample(dataType: Json, rows: (type: string) => Json[], model: Json, key: string): unknown {
@@ -158,7 +163,7 @@ for (const [id, expected] of Object.entries(EXPECTED)) {
       const unique = randomBytes(4).toString('hex');
       for (const name of expected.actions) {
         const action = model.actionTypes[name];
-        const params = Object.fromEntries(Object.entries(action.parameters).map(([param, def]) => [param, sample(def.dataType as Json, (type) => store.all(type), model, `${unique}-${name}-${param}`)]));
+        const params = Object.fromEntries(Object.entries(action.parameters).map(([param, def]) => [param, def.allowedValues?.[0] ?? sample(def.dataType as Json, (type) => store.all(type), model, `${unique}-${name}-${param}`)]));
         const meta: Json = await (await fetch(new URL(`api/v2/ontologies/${model.rid}/actionTypes/${name}`, server.url), { headers: { authorization: `Bearer ${token}` } })).json();
         assert.equal(meta.rid, `ri.actions.yataverse.action-type.${id}.${name}`);
         const version = store.version;
@@ -177,6 +182,19 @@ for (const [id, expected] of Object.entries(EXPECTED)) {
       assert.equal(invalid.result, 'INVALID');
       await assert.rejects(client({ type: 'action', apiName: first } as any).applyAction({}), ActionValidationError);
       assert.equal(store.version, version);
+      // A closed oneOf list is enforced: a value outside it is INVALID and writes nothing.
+      for (const [name, action] of Object.entries(model.actionTypes)) {
+        for (const [param, def] of Object.entries(action.parameters)) {
+          if (!def.allowedValues) continue;
+          const params = Object.fromEntries(Object.entries(action.parameters).map(([key, other]) => [key, other.allowedValues?.[0] ?? sample(other.dataType as Json, (type) => store.all(type), model, `${unique}-oneof-${name}-${key}`)]));
+          const before = store.version;
+          const out: Json = await client({ type: 'action', apiName: name } as any).applyAction({ ...params, [param]: 'outside-the-list' }, { $validateOnly: true });
+          assert.equal(out.result, 'INVALID', `${name}.${param}`);
+          assert.equal(out.parameters[param].evaluatedConstraints[0].type, 'oneOf', `${name}.${param}`);
+          await assert.rejects(client({ type: 'action', apiName: name } as any).applyAction({ ...params, [param]: 'outside-the-list' }), ActionValidationError);
+          assert.equal(store.version, before, `${name}.${param}`);
+        }
+      }
     } finally {
       await server.close();
       rmSync(dataDir, { recursive: true, force: true });

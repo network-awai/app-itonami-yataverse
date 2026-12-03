@@ -9,14 +9,14 @@ The tool is `pnpm osdk:accept` (`scripts/osdk/accept-ontology.mts`, checks in `s
 | Ontology apiName | RID | Source | Types | Links | Actions |
 | --- | --- | --- | --- | --- | --- |
 | `kanji-itonami-p0-dapps` | `ri.ontology.yataverse.ontology.kanji-itonami-p0-dapps` | workspace `kanji/itonami-p0-dapp-ontology/ontology.mts`, sha256 `43626879…e32ed4e` (maker IR equals the folder's `ontology.json`) | 16 | 21 (42 directed) | 6 |
-| `itonami-browser` | `ri.ontology.yataverse.ontology.itonami-browser` | `cloud-itonami/app-itonami-browser@9177077b5ff2fb9089f7d75fc36cc1683625c749` (PR #26; re-pinned from `5edfc9c` by Yataverse item 630) `ontology/ontology.mts`, sha256 `95e9d029…1834625`, closure `src/browser-semantic.ts`, `src/url.js`; maker IR equals the source's `ontology.json` (sha256 `78e06db7…b28d3`) | 8 | 0 | 12 |
+| `itonami-browser` | `ri.ontology.yataverse.ontology.itonami-browser` | `cloud-itonami/app-itonami-browser@54626d9befea9a4921f47d82e15ca89e3f3a8e3c` (PR #27; re-pinned from `5edfc9c` via `9177077` by Yataverse item 630) `ontology/ontology.mts`, sha256 `e4b9ecca…a7931f`, self-contained (no closure); maker IR equals the source's `ontology.json` (sha256 `c878fce7…7054d4`) | 9 | 4 (8 directed) | 17 |
 
 Action RIDs are `ri.actions.yataverse.action-type.<ontology>.<action>`.
 
 - `kanji-itonami-p0-dapps`: `record-p0-evidence`, `record-osdk-maturity-assessment`, `register-semantic-operation`, `register-semantic-screen`, `update-app-track-maturity` and `record-p0-inference-action`.
-- `itonami-browser`: `open-browser-tab`, `navigate-browser-tab`, `select-browser-tab`, `close-browser-tab`, `clear-navigation-history`, `toggle-browser-bookmark`, `set-site-permission`, `revoke-site-permission`, `decide-browser-download`, `search-kumade`, `queue-contribution-candidate` and `delete-contribution-candidate`. Each one creates a `BrowserActionRequest` envelope.
+- `itonami-browser`: `open-browser-tab`, `navigate-browser-tab`, `select-browser-tab`, `close-browser-tab`, `clear-navigation-history`, `toggle-browser-bookmark`, `set-site-permission`, `revoke-site-permission`, `decide-browser-download`, `search-kumade`, `queue-contribution-candidate`, `delete-contribution-candidate`, `attach-cdp-session`, `detach-cdp-session`, `import-browser-plugin`, `enable-browser-plugin` and `revoke-browser-plugin`. Each one adds an object of its target type (for example `attach-cdp-session` adds a `CdpSession`), keyed by `operationId`. Links: `BrowserTab` to many `NavigationEntry`, `DownloadRequest`, `CdpSession` and `BrowserPluginBinding` (reverse `tab`).
 
-With `@osdk/client` 2.95.0 against an in-process server on a synthetic store, every one of the 18 actions passed both checks:
+With `@osdk/client` 2.95.0 against an in-process server on a synthetic store, every one of the 23 actions passed both checks:
 - `applyAction(params, { $validateOnly: true })` returned `VALID`, and the store's version and rows did not change.
 - `applyAction(params, { $returnEdits: true })` returned `type: "edits"` with one added object (one modified object for `update-app-track-maturity`) and committed exactly once.
 
@@ -33,7 +33,7 @@ With `@osdk/client` 2.95.0 against an in-process server on a synthetic store, ev
 | apiName collision | the apiName is already registered (pass `--update` to refresh the same source), or the same source is already served under another apiName (its rows would split across two stores) | refused |
 | IR schema | `ontology.objectTypes` / `actionTypes` exist. Each type has a single primary key and a title property. Every property and parameter type is one the server stores (`string`, `integer`, `short`, `byte`, `long`, `double`, `float`, `decimal`, `boolean`, `timestamp`, `date`, arrays of those, object references). Rules are `addObject`, `modifyObject` or `deleteObject`. The IR converts with `fromMakerIr` | refused |
 | Same name in another ontology | object type or action apiNames that another registered ontology also uses. Each ontology has its own RID, so this is legal | warning |
-| Unenforced constraints | `allowedValues` `oneOf` (or other non-empty constraints) that the server does not enforce | warning |
+| Unenforced constraints | `allowedValues` other than a closed `oneOf` list (for example a non-empty `range`). A closed `oneOf` list is enforced: a value outside it is `INVALID` with an `oneOf` constraint | warning |
 | `ontology.json` beside the source | when present, it must equal what maker compiles now | warning |
 | Smoke | an in-process server with synthetic rows, driven by `@osdk/client` 2.95.0: list every object type, `$validateOnly` on every action (must be `VALID` and must not write), then `$returnEdits` on every action (must return `edits` and commit) | refused |
 
@@ -46,7 +46,7 @@ Run the bot-execution gate before each step that writes or touches the service (
 ```sh
 pnpm install --frozen-lockfile
 pnpm osdk:accept stage --id itonami-browser \
-  --git cloud-itonami/app-itonami-browser@9177077b5ff2fb9089f7d75fc36cc1683625c749:ontology/ontology.mts --update \
+  --git cloud-itonami/app-itonami-browser@54626d9befea9a4921f47d82e15ca89e3f3a8e3c:ontology/ontology.mts --update \
   --display-name "Awai Browser" --description "…"
 # a Kanji workspace source, refreshed in place:
 pnpm osdk:accept stage --id kanji-itonami-p0-dapps --workspace kanji/itonami-p0-dapp-ontology --update
@@ -121,7 +121,7 @@ Read the token from the Keychain (`security find-generic-password -s yataverse-o
 ## Spec gaps found
 
 1. **`itonami-browser` primary keys are not auto-generated.** Fixed upstream at `9177077` (Yataverse item 630): every action now declares `operationId` as a required `userInput` key, and a dry run without it is `INVALID`.
-2. **`allowedValues` are not enforced.** `set-site-permission.decision`, `revoke-site-permission.kind` and `delete-contribution-candidate.scope` declare `oneOf` lists. The server checks type and `required` only, so a value outside the list is accepted.
+2. **`allowedValues` are not enforced.** Fixed in this server (Yataverse item 630): a closed `oneOf` list is now carried into the model (`allowedValues`) and checked by `validateAction`. A value outside `set-site-permission.decision`, `revoke-site-permission.kind` or `delete-contribution-candidate.scope` is `INVALID` (`evaluatedConstraints[0].type` `oneOf`) and writes nothing. Other non-empty constraints still raise the acceptance warning.
 3. **Display names collide in `itonami-browser`.** Fixed upstream at `9177077`: each property gets a fresh type object, and `operationId` reads "Operation ID".
 4. **The p0 apiName was renamed.**
    - PR #132 registered the same Kanji source as `itonami-p0-dapp`. Kanji #537 names it `kanji-itonami-p0-dapps`, and one source must have one apiName, so this change renames the entry and its vendored folder.
@@ -130,4 +130,5 @@ Read the token from the Keychain (`security find-generic-password -s yataverse-o
 5. **`itonami-ui` drift (not part of this change).** `pnpm osdk:vendor:check` reports that the itonami-ui upstream has moved since #132 vendored it.
 6. **Live dry runs of modify actions.** On an empty store, `update-app-track-maturity` cannot validate until a `CloudItonamiAppTrack` exists. No action in the source creates one (#132 G10).
 7. **`itonami-browser`'s host adapter rejected this server's RIDs.** Fixed upstream at `9177077`: `ontology/osdk-client.mts` now accepts `ri.ontology.yataverse.ontology.itonami-browser` as well as `ri.ontology.main.ontology.*`.
-8. **`itonami-browser` is an interim 8-type Slice A model.** The 9-type design still lacks `CdpSession`, `BrowserPluginBinding`, their 5 CDP/plugin actions and any link types, so link traversal cannot be tested. `BrowserActionRequest` is the envelope type that the 12 actions create. Those types arrive in a separate PR when the source adds them.
+8. **`itonami-browser` dropped `BrowserActionRequest` (breaking against #134).** Up to `9177077`, every action created a `BrowserActionRequest` envelope. At `54626d9` that object type is gone, and each action adds an object of its target type instead. No action apiName was removed or renamed; the 12 existing ones keep their apiNames and RIDs, and 5 are new. A client that reads `BrowserActionRequest` breaks. The resident server has not switched to any `itonami-browser` model yet (item 535), so no stored row is lost. If one had switched, its `BrowserActionRequest` rows would stay on disk, unserved.
+9. **`importClosure` read string data as imports.** `["browser.plugin.import", "import-browser-plugin"]` in the `54626d9` action table was read as `import ", "`. `moduleSpecifiers` now masks string and template literals and skips member names such as `plugin.import` before matching.

@@ -3,13 +3,13 @@
   "apiName": "itonami-browser",
   "rid": "ri.ontology.yataverse.ontology.itonami-browser",
   "displayName": "Awai Browser",
-  "description": "Awai Browser tabs, navigation, bookmarks, site permissions, downloads, approval cards and validate-only browser operation envelopes (cloud-itonami/app-itonami-browser)",
+  "description": "Awai Browser tabs, navigation, bookmarks, site permissions, downloads, approval cards, CDP sessions and plugin bindings, with validate-only browser operations (cloud-itonami/app-itonami-browser)",
   "source": {
     "label": "github.com/cloud-itonami/app-itonami-browser/ontology",
     "path": "github.com/cloud-itonami/app-itonami-browser/ontology/ontology.mts",
-    "sha256": "95e9d0297edb8e7c61ea6e4dcac6b411860aa46f224dd4555cf6f6f1a1834625",
+    "sha256": "e4b9ecca82d70354b22f7a234ebeeab536b8842629561c1f69d442009fa7931f",
     "makerVersion": "0.94.0",
-    "irSha256": "78e06db70eb10e5c2131e93c7ff9cfe758f5cf9f76474634d208a575ee1b28d3",
+    "irSha256": "c878fce77df4b244a60b7c5074b68f638e03279ab6762f8b91a3127ae17054d4",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -66,23 +66,6 @@
         }
       }
     },
-    "BrowserActionRequest": {
-      "apiName": "BrowserActionRequest",
-      "displayName": "Browser Action Request",
-      "pluralDisplayName": "Browser Action Requests",
-      "primaryKey": "operationId",
-      "titleProperty": "operationId",
-      "status": "ACTIVE",
-      "visibility": "NORMAL",
-      "properties": {
-        "operationId": {
-          "dataType": {
-            "type": "string"
-          },
-          "displayName": "OperationId"
-        }
-      }
-    },
     "BrowserBookmark": {
       "apiName": "BrowserBookmark",
       "displayName": "Browser Bookmark",
@@ -112,6 +95,59 @@
         }
       }
     },
+    "BrowserPluginBinding": {
+      "apiName": "BrowserPluginBinding",
+      "displayName": "Browser Plugin Binding",
+      "pluralDisplayName": "Browser Plugin Bindings",
+      "primaryKey": "bindingId",
+      "titleProperty": "bindingId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "bindingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BindingId"
+        },
+        "endpoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Endpoint"
+        },
+        "pluginId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PluginId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        },
+        "supportsMcpApps": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SupportsMcpApps"
+        },
+        "tabId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TabId"
+        },
+        "transport": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Transport"
+        }
+      }
+    },
     "BrowserTab": {
       "apiName": "BrowserTab",
       "displayName": "Browser Tab",
@@ -138,6 +174,12 @@
             "type": "boolean"
           },
           "displayName": "CanGoForward"
+        },
+        "cdpTargetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CdpTargetId"
         },
         "isPrivate": {
           "dataType": {
@@ -180,6 +222,53 @@
             "type": "string"
           },
           "displayName": "Url"
+        }
+      }
+    },
+    "CdpSession": {
+      "apiName": "CdpSession",
+      "displayName": "CDP Session",
+      "pluralDisplayName": "CDP Sessions",
+      "primaryKey": "sessionId",
+      "titleProperty": "sessionId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "clientId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ClientId"
+        },
+        "consentGrantId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ConsentGrantId"
+        },
+        "loopbackOnly": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "LoopbackOnly"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SessionId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        },
+        "targetTabId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetTabId"
         }
       }
     },
@@ -292,6 +381,12 @@
           },
           "displayName": "EntryId"
         },
+        "tabId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TabId"
+        },
         "title": {
           "dataType": {
             "type": "string"
@@ -354,12 +449,147 @@
       }
     }
   },
-  "links": [],
+  "links": [
+    {
+      "apiName": "tab",
+      "displayName": "Tab",
+      "linkTypeId": "browser-tab-plugin-bindings",
+      "sourceType": "BrowserPluginBinding",
+      "targetType": "BrowserTab",
+      "cardinality": "ONE",
+      "sourceKey": "tabId",
+      "targetKey": "tabId",
+      "foreignKeyProperty": "tabId"
+    },
+    {
+      "apiName": "cdpSessions",
+      "displayName": "CdpSessions",
+      "linkTypeId": "browser-tab-cdp-sessions",
+      "sourceType": "BrowserTab",
+      "targetType": "CdpSession",
+      "cardinality": "MANY",
+      "sourceKey": "tabId",
+      "targetKey": "targetTabId",
+      "foreignKeyProperty": "targetTabId"
+    },
+    {
+      "apiName": "downloadRequests",
+      "displayName": "DownloadRequests",
+      "linkTypeId": "browser-tab-downloads",
+      "sourceType": "BrowserTab",
+      "targetType": "DownloadRequest",
+      "cardinality": "MANY",
+      "sourceKey": "tabId",
+      "targetKey": "tabId",
+      "foreignKeyProperty": "tabId"
+    },
+    {
+      "apiName": "navigationEntries",
+      "displayName": "NavigationEntries",
+      "linkTypeId": "browser-tab-navigation",
+      "sourceType": "BrowserTab",
+      "targetType": "NavigationEntry",
+      "cardinality": "MANY",
+      "sourceKey": "tabId",
+      "targetKey": "tabId",
+      "foreignKeyProperty": "tabId"
+    },
+    {
+      "apiName": "pluginBindings",
+      "displayName": "PluginBindings",
+      "linkTypeId": "browser-tab-plugin-bindings",
+      "sourceType": "BrowserTab",
+      "targetType": "BrowserPluginBinding",
+      "cardinality": "MANY",
+      "sourceKey": "tabId",
+      "targetKey": "tabId",
+      "foreignKeyProperty": "tabId"
+    },
+    {
+      "apiName": "tab",
+      "displayName": "Tab",
+      "linkTypeId": "browser-tab-cdp-sessions",
+      "sourceType": "CdpSession",
+      "targetType": "BrowserTab",
+      "cardinality": "ONE",
+      "sourceKey": "targetTabId",
+      "targetKey": "tabId",
+      "foreignKeyProperty": "targetTabId"
+    },
+    {
+      "apiName": "tab",
+      "displayName": "Tab",
+      "linkTypeId": "browser-tab-downloads",
+      "sourceType": "DownloadRequest",
+      "targetType": "BrowserTab",
+      "cardinality": "ONE",
+      "sourceKey": "tabId",
+      "targetKey": "tabId",
+      "foreignKeyProperty": "tabId"
+    },
+    {
+      "apiName": "tab",
+      "displayName": "Tab",
+      "linkTypeId": "browser-tab-navigation",
+      "sourceType": "NavigationEntry",
+      "targetType": "BrowserTab",
+      "cardinality": "ONE",
+      "sourceKey": "tabId",
+      "targetKey": "tabId",
+      "foreignKeyProperty": "tabId"
+    }
+  ],
   "actionTypes": {
+    "attach-cdp-session": {
+      "apiName": "attach-cdp-session",
+      "displayName": "ローカルデバッグを接続",
+      "description": "browser.cdp.attach → CdpSession. Validate-only projection; local handlers own browser effects.",
+      "parameterOrdering": [
+        "operationId",
+        "targetTabId",
+        "clientId"
+      ],
+      "parameters": {
+        "clientId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "clientId"
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Operation ID"
+        },
+        "targetTabId": {
+          "dataType": {
+            "type": "long"
+          },
+          "required": true,
+          "displayName": "targetTabId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CdpSession",
+          "propertyValues": {
+            "sessionId": {
+              "type": "parameterId",
+              "parameterId": "operationId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
     "clear-navigation-history": {
       "apiName": "clear-navigation-history",
       "displayName": "履歴を消す",
-      "description": "browser.history.clear → NavigationEntry. Validate only. Browser effects require local execution.",
+      "description": "browser.history.clear → NavigationEntry. Validate-only projection; local handlers own browser effects.",
       "parameterOrdering": [
         "operationId"
       ],
@@ -375,9 +605,9 @@
       "rules": [
         {
           "type": "addObject",
-          "objectType": "BrowserActionRequest",
+          "objectType": "NavigationEntry",
           "propertyValues": {
-            "operationId": {
+            "entryId": {
               "type": "parameterId",
               "parameterId": "operationId"
             }
@@ -389,7 +619,7 @@
     "close-browser-tab": {
       "apiName": "close-browser-tab",
       "displayName": "タブを閉じる",
-      "description": "browser.tab.close → BrowserTab. Validate only. Browser effects require local execution.",
+      "description": "browser.tab.close → BrowserTab. Validate-only projection; local handlers own browser effects.",
       "parameterOrdering": [
         "operationId",
         "tabId"
@@ -407,15 +637,15 @@
             "type": "long"
           },
           "required": true,
-          "displayName": "TabId"
+          "displayName": "tabId"
         }
       },
       "rules": [
         {
           "type": "addObject",
-          "objectType": "BrowserActionRequest",
+          "objectType": "BrowserTab",
           "propertyValues": {
-            "operationId": {
+            "tabId": {
               "type": "parameterId",
               "parameterId": "operationId"
             }
@@ -427,7 +657,7 @@
     "decide-browser-download": {
       "apiName": "decide-browser-download",
       "displayName": "保存するか決める",
-      "description": "browser.download.decide → DownloadRequest. Validate only. Browser effects require local execution.",
+      "description": "browser.download.decide → DownloadRequest. Validate-only projection; local handlers own browser effects.",
       "parameterOrdering": [
         "operationId",
         "downloadId",
@@ -439,14 +669,14 @@
             "type": "boolean"
           },
           "required": true,
-          "displayName": "Accept"
+          "displayName": "accept"
         },
         "downloadId": {
           "dataType": {
             "type": "long"
           },
           "required": true,
-          "displayName": "DownloadId"
+          "displayName": "downloadId"
         },
         "operationId": {
           "dataType": {
@@ -459,9 +689,9 @@
       "rules": [
         {
           "type": "addObject",
-          "objectType": "BrowserActionRequest",
+          "objectType": "DownloadRequest",
           "propertyValues": {
-            "operationId": {
+            "downloadId": {
               "type": "parameterId",
               "parameterId": "operationId"
             }
@@ -473,7 +703,7 @@
     "delete-contribution-candidate": {
       "apiName": "delete-contribution-candidate",
       "displayName": "協力候補を消す",
-      "description": "browser.contribution.delete → ContributionCandidate. Validate only. Browser effects require local execution.",
+      "description": "browser.contribution.delete → ContributionCandidate. Validate-only projection; local handlers own browser effects.",
       "parameterOrdering": [
         "operationId",
         "scope"
@@ -491,15 +721,133 @@
             "type": "string"
           },
           "required": true,
-          "displayName": "Scope"
+          "allowedValues": [
+            "one",
+            "all"
+          ],
+          "displayName": "scope"
         }
       },
       "rules": [
         {
           "type": "addObject",
-          "objectType": "BrowserActionRequest",
+          "objectType": "ContributionCandidate",
           "propertyValues": {
-            "operationId": {
+            "candidateId": {
+              "type": "parameterId",
+              "parameterId": "operationId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "detach-cdp-session": {
+      "apiName": "detach-cdp-session",
+      "displayName": "ローカルデバッグを切断",
+      "description": "browser.cdp.detach → CdpSession. Validate-only projection; local handlers own browser effects.",
+      "parameterOrdering": [
+        "operationId",
+        "sessionId"
+      ],
+      "parameters": {
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Operation ID"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "sessionId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CdpSession",
+          "propertyValues": {
+            "sessionId": {
+              "type": "parameterId",
+              "parameterId": "operationId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "enable-browser-plugin": {
+      "apiName": "enable-browser-plugin",
+      "displayName": "拡張の接続を許可",
+      "description": "browser.plugin.enable → BrowserPluginBinding. Validate-only projection; local handlers own browser effects.",
+      "parameterOrdering": [
+        "operationId",
+        "bindingId"
+      ],
+      "parameters": {
+        "bindingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "bindingId"
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Operation ID"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "BrowserPluginBinding",
+          "propertyValues": {
+            "bindingId": {
+              "type": "parameterId",
+              "parameterId": "operationId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "import-browser-plugin": {
+      "apiName": "import-browser-plugin",
+      "displayName": "拡張をプレビュー",
+      "description": "browser.plugin.import → BrowserPluginBinding. Validate-only projection; local handlers own browser effects.",
+      "parameterOrdering": [
+        "operationId",
+        "pluginId"
+      ],
+      "parameters": {
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Operation ID"
+        },
+        "pluginId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "pluginId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "BrowserPluginBinding",
+          "propertyValues": {
+            "bindingId": {
               "type": "parameterId",
               "parameterId": "operationId"
             }
@@ -511,7 +859,7 @@
     "navigate-browser-tab": {
       "apiName": "navigate-browser-tab",
       "displayName": "移動する",
-      "description": "browser.tab.navigate → BrowserTab. Validate only. Browser effects require local execution.",
+      "description": "browser.tab.navigate → BrowserTab. Validate-only projection; local handlers own browser effects.",
       "parameterOrdering": [
         "operationId",
         "tabId",
@@ -530,22 +878,22 @@
             "type": "long"
           },
           "required": true,
-          "displayName": "TabId"
+          "displayName": "tabId"
         },
         "url": {
           "dataType": {
             "type": "string"
           },
           "required": true,
-          "displayName": "Url"
+          "displayName": "url"
         }
       },
       "rules": [
         {
           "type": "addObject",
-          "objectType": "BrowserActionRequest",
+          "objectType": "BrowserTab",
           "propertyValues": {
-            "operationId": {
+            "tabId": {
               "type": "parameterId",
               "parameterId": "operationId"
             }
@@ -557,7 +905,7 @@
     "open-browser-tab": {
       "apiName": "open-browser-tab",
       "displayName": "タブを開く",
-      "description": "browser.tab.open → BrowserTab. Validate only. Browser effects require local execution.",
+      "description": "browser.tab.open → BrowserTab. Validate-only projection; local handlers own browser effects.",
       "parameterOrdering": [
         "operationId",
         "url",
@@ -569,7 +917,7 @@
             "type": "boolean"
           },
           "required": true,
-          "displayName": "IsPrivate"
+          "displayName": "isPrivate"
         },
         "operationId": {
           "dataType": {
@@ -583,15 +931,15 @@
             "type": "string"
           },
           "required": true,
-          "displayName": "Url"
+          "displayName": "url"
         }
       },
       "rules": [
         {
           "type": "addObject",
-          "objectType": "BrowserActionRequest",
+          "objectType": "BrowserTab",
           "propertyValues": {
-            "operationId": {
+            "tabId": {
               "type": "parameterId",
               "parameterId": "operationId"
             }
@@ -603,7 +951,7 @@
     "queue-contribution-candidate": {
       "apiName": "queue-contribution-candidate",
       "displayName": "協力候補に加える",
-      "description": "browser.contribution.queue → ContributionCandidate. Validate only. Browser effects require local execution.",
+      "description": "browser.contribution.queue → ContributionCandidate. Validate-only projection; local handlers own browser effects.",
       "parameterOrdering": [
         "operationId",
         "url"
@@ -621,15 +969,53 @@
             "type": "string"
           },
           "required": true,
-          "displayName": "Url"
+          "displayName": "url"
         }
       },
       "rules": [
         {
           "type": "addObject",
-          "objectType": "BrowserActionRequest",
+          "objectType": "ContributionCandidate",
           "propertyValues": {
-            "operationId": {
+            "candidateId": {
+              "type": "parameterId",
+              "parameterId": "operationId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "revoke-browser-plugin": {
+      "apiName": "revoke-browser-plugin",
+      "displayName": "拡張の接続を取り消す",
+      "description": "browser.plugin.revoke → BrowserPluginBinding. Validate-only projection; local handlers own browser effects.",
+      "parameterOrdering": [
+        "operationId",
+        "bindingId"
+      ],
+      "parameters": {
+        "bindingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "bindingId"
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Operation ID"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "BrowserPluginBinding",
+          "propertyValues": {
+            "bindingId": {
               "type": "parameterId",
               "parameterId": "operationId"
             }
@@ -641,7 +1027,7 @@
     "revoke-site-permission": {
       "apiName": "revoke-site-permission",
       "displayName": "サイト権限を取り消す",
-      "description": "browser.permission.revoke → SitePermission. Validate only. Browser effects require local execution.",
+      "description": "browser.permission.revoke → SitePermission. Validate-only projection; local handlers own browser effects.",
       "parameterOrdering": [
         "operationId",
         "origin",
@@ -653,7 +1039,12 @@
             "type": "string"
           },
           "required": true,
-          "displayName": "Kind"
+          "allowedValues": [
+            "camera",
+            "microphone",
+            "location"
+          ],
+          "displayName": "kind"
         },
         "operationId": {
           "dataType": {
@@ -667,15 +1058,15 @@
             "type": "string"
           },
           "required": true,
-          "displayName": "Origin"
+          "displayName": "origin"
         }
       },
       "rules": [
         {
           "type": "addObject",
-          "objectType": "BrowserActionRequest",
+          "objectType": "SitePermission",
           "propertyValues": {
-            "operationId": {
+            "permissionId": {
               "type": "parameterId",
               "parameterId": "operationId"
             }
@@ -687,7 +1078,7 @@
     "search-kumade": {
       "apiName": "search-kumade",
       "displayName": "Kumade で探す",
-      "description": "browser.search.kumade → NavigationEntry. Validate only. Browser effects require local execution.",
+      "description": "browser.search.kumade → NavigationEntry. Validate-only projection; local handlers own browser effects.",
       "parameterOrdering": [
         "operationId",
         "query",
@@ -706,22 +1097,22 @@
             "type": "string"
           },
           "required": true,
-          "displayName": "Query"
+          "displayName": "query"
         },
         "safeSearch": {
           "dataType": {
             "type": "boolean"
           },
           "required": true,
-          "displayName": "SafeSearch"
+          "displayName": "safeSearch"
         }
       },
       "rules": [
         {
           "type": "addObject",
-          "objectType": "BrowserActionRequest",
+          "objectType": "NavigationEntry",
           "propertyValues": {
-            "operationId": {
+            "entryId": {
               "type": "parameterId",
               "parameterId": "operationId"
             }
@@ -733,7 +1124,7 @@
     "select-browser-tab": {
       "apiName": "select-browser-tab",
       "displayName": "タブを選ぶ",
-      "description": "browser.tab.select → BrowserTab. Validate only. Browser effects require local execution.",
+      "description": "browser.tab.select → BrowserTab. Validate-only projection; local handlers own browser effects.",
       "parameterOrdering": [
         "operationId",
         "tabId"
@@ -751,15 +1142,15 @@
             "type": "long"
           },
           "required": true,
-          "displayName": "TabId"
+          "displayName": "tabId"
         }
       },
       "rules": [
         {
           "type": "addObject",
-          "objectType": "BrowserActionRequest",
+          "objectType": "BrowserTab",
           "propertyValues": {
-            "operationId": {
+            "tabId": {
               "type": "parameterId",
               "parameterId": "operationId"
             }
@@ -771,7 +1162,7 @@
     "set-site-permission": {
       "apiName": "set-site-permission",
       "displayName": "サイト権限を設定する",
-      "description": "browser.permission.set → SitePermission. Validate only. Browser effects require local execution.",
+      "description": "browser.permission.set → SitePermission. Validate-only projection; local handlers own browser effects.",
       "parameterOrdering": [
         "operationId",
         "requestId",
@@ -784,7 +1175,11 @@
             "type": "string"
           },
           "required": true,
-          "displayName": "Decision"
+          "allowedValues": [
+            "allow",
+            "deny"
+          ],
+          "displayName": "decision"
         },
         "operationId": {
           "dataType": {
@@ -798,22 +1193,22 @@
             "type": "string"
           },
           "required": true,
-          "displayName": "Origin"
+          "displayName": "origin"
         },
         "requestId": {
           "dataType": {
             "type": "long"
           },
           "required": true,
-          "displayName": "RequestId"
+          "displayName": "requestId"
         }
       },
       "rules": [
         {
           "type": "addObject",
-          "objectType": "BrowserActionRequest",
+          "objectType": "SitePermission",
           "propertyValues": {
-            "operationId": {
+            "permissionId": {
               "type": "parameterId",
               "parameterId": "operationId"
             }
@@ -825,7 +1220,7 @@
     "toggle-browser-bookmark": {
       "apiName": "toggle-browser-bookmark",
       "displayName": "ブックマークを切り替える",
-      "description": "browser.bookmark.toggle → BrowserBookmark. Validate only. Browser effects require local execution.",
+      "description": "browser.bookmark.toggle → BrowserBookmark. Validate-only projection; local handlers own browser effects.",
       "parameterOrdering": [
         "operationId",
         "url"
@@ -843,15 +1238,15 @@
             "type": "string"
           },
           "required": true,
-          "displayName": "Url"
+          "displayName": "url"
         }
       },
       "rules": [
         {
           "type": "addObject",
-          "objectType": "BrowserActionRequest",
+          "objectType": "BrowserBookmark",
           "propertyValues": {
-            "operationId": {
+            "bookmarkId": {
               "type": "parameterId",
               "parameterId": "operationId"
             }

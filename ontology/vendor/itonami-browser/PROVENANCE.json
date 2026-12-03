@@ -2,15 +2,13 @@
   "id": "itonami-browser",
   "upstream": {
     "repo": "cloud-itonami/app-itonami-browser",
-    "commit": "9177077b5ff2fb9089f7d75fc36cc1683625c749",
+    "commit": "54626d9befea9a4921f47d82e15ca89e3f3a8e3c",
     "path": "ontology/ontology.mts"
   },
-  "sha256": "95e9d0297edb8e7c61ea6e4dcac6b411860aa46f224dd4555cf6f6f1a1834625",
+  "sha256": "e4b9ecca82d70354b22f7a234ebeeab536b8842629561c1f69d442009fa7931f",
   "files": {
-    "ontology/ontology.mts": "95e9d0297edb8e7c61ea6e4dcac6b411860aa46f224dd4555cf6f6f1a1834625",
-    "src/browser-semantic.ts": "c5de3f16dceb991a9e3fb5382da5a2b374ad69c713f7662489deaa58adcb6219",
-    "src/url.js": "0a69aeb79789241fc792da0d9e140f3d1052b7680dfa2cf814410b84db9be28f"
+    "ontology/ontology.mts": "e4b9ecca82d70354b22f7a234ebeeab536b8842629561c1f69d442009fa7931f"
   },
-  "acceptedAt": "2026-12-03T14:58:58.714Z",
+  "acceptedAt": "2026-12-03T15:36:40.539Z",
   "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
 }
