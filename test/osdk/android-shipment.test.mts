@@ -125,8 +125,12 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['run-duration', 19], ['queue-duration', 0]]);
       assert.equal(analyzeRelease('test-release', [capture]).comparisons.length, 0);
       const analysis = analyzeRelease('7735hs-1796262941');
-      assert.ok(analysis.comparisons.filter(row => row.stageId === 'sign' || row.stageId === 'sign-apk')
-        .every(row => row.scope === 'fixture'));
+      assert.deepEqual(analysis.comparisons.filter(row => row.scope === 'product' && row.stageId === 'sign')
+        .map(row => [row.workload, row.configurations[0]?.medianMs]), [['releasetools-image-generation', 194153]]);
+      const signedTarget = analysis.observations.find(row => row.attemptId === 'prod-sign-completed');
+      assert.equal(signedTarget?.status, 'succeeded');
+      assert.deepEqual(signedTarget?.measurements.map(row => [row.metric, row.value]),
+        [['logged-window-duration', 3741000]]);
       assert.deepEqual(analysis.comparisons.find(row => row.workload === 'signapk-229950')?.configurations
         .map(row => [row.configurationId, row.sampleCount, row.medianMs]), [
           ['vm-ram-signapk', 1, 97175], ['vm-virtiofs', 1, 203454],
