@@ -2,13 +2,15 @@
 // restore for the OSDK store, plus object-property submission criteria.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@osdk/client';
 import { withCriteriaOverlay } from '../../src/osdk/model.mts';
-import { backupStores, restoreStores, stateDigest, verifyBackup } from '../../src/osdk/backup.mts';
+import { backupStores, restoreStores, stateDigest, STATE_DIGEST_VERSION, verifyBackup, type BackupManifest } from '../../src/osdk/backup.mts';
+import { loadModels } from '../../src/osdk/models.mts';
+import legacyDigestTypes from '../../src/osdk/legacy-digest-types.json' with { type: 'json' };
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { OntologyStore } from '../../src/osdk/store.mts';
 import { syntheticRows } from '../../src/osdk/seed.mts';
@@ -195,5 +197,141 @@ test('the official client round-trips against a server started empty', async () 
     assert.deepEqual(page.data.map((row: any) => row.itemId), ['one']);
   } finally {
     await server.close();
+  }
+});
+
+/** A model with one more object type, which holds no rows. */
+function withEmptyType(model: ReturnType<typeof deleteProbe>) {
+  const copy = structuredClone(model);
+  const probe = copy.objectTypes.ProbeItem;
+  copy.objectTypes.ZzEmptyProbe = { ...structuredClone(probe), apiName: 'ZzEmptyProbe' };
+  return copy;
+}
+
+/** The digest every manifest before digest version 2 carried: every type name of the model, empty or not. */
+function stateSha256V1(store: OntologyStore, typeNames: string[]): string {
+  const canonical = (value: unknown): string => {
+    if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+    if (value && typeof value === 'object') return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical((value as any)[key])}`).join(',')}}`;
+    return JSON.stringify(value);
+  };
+  const hash = createHash('sha256');
+  for (const typeName of [...typeNames].sort()) {
+    const rows = store.model.objectTypes[typeName] ? store.all(typeName).map(canonical).sort() : [];
+    hash.update(`${typeName}\n`);
+    for (const row of rows) hash.update(`${row}\n`);
+  }
+  return hash.digest('hex');
+}
+
+test('the state digest ignores empty object types and changes when a row changes', () => {
+  const dataDir = scratch();
+  try {
+    const model = deleteProbe();
+    const store = new OntologyStore(model, path.join(dataDir, 'a'));
+    store.replaceAll({ ProbeItem: [{ itemId: 'a', label: 'a', weight: 1 }, { itemId: 'b', label: 'b', weight: 2 }] });
+    const wider = new OntologyStore(withEmptyType(model), path.join(dataDir, 'b'));
+    wider.replaceAll({ ProbeItem: [{ itemId: 'b', label: 'b', weight: 2 }, { itemId: 'a', label: 'a', weight: 1 }] });
+    assert.equal(Object.keys(wider.model.objectTypes).length, Object.keys(model.objectTypes).length + 1);
+    assert.equal(stateDigest(wider).stateSha256, stateDigest(store).stateSha256, 'an empty type does not change the digest');
+    assert.deepEqual(stateDigest(wider).rowsByType, stateDigest(store).rowsByType);
+
+    const changed = new OntologyStore(model, path.join(dataDir, 'c'));
+    changed.replaceAll({ ProbeItem: [{ itemId: 'a', label: 'a', weight: 1 }, { itemId: 'b', label: 'b', weight: 3 }] });
+    assert.notEqual(stateDigest(changed).stateSha256, stateDigest(store).stateSha256, 'one changed property changes the digest');
+    const fewer = new OntologyStore(model, path.join(dataDir, 'd'));
+    fewer.replaceAll({ ProbeItem: [{ itemId: 'a', label: 'a', weight: 1 }] });
+    assert.notEqual(stateDigest(fewer).stateSha256, stateDigest(store).stateSha256, 'a missing row changes the digest');
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('a backup made under one model verifies and restores after an empty type is added', () => {
+  const dataDir = scratch();
+  try {
+    const model = deleteProbe();
+    const live = new OntologyStore(model, path.join(dataDir, 'live'));
+    live.replaceAll(syntheticRows(model));
+    const manifest = backupStores([model], path.join(dataDir, 'live'), path.join(dataDir, 'backup'));
+    assert.equal(manifest.ontologies['delete-probe'].stateDigestVersion, STATE_DIGEST_VERSION);
+    const restored = restoreStores([withEmptyType(model)], path.join(dataDir, 'backup'), path.join(dataDir, 'restored'));
+    assert.equal(restored[0].stateSha256, manifest.ontologies['delete-probe'].stateSha256);
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('a backup taken before storage-worktree v2 verifies and restores under the v2 model, and altered data is still refused', () => {
+  const dataDir = scratch();
+  const backupDir = path.join(dataDir, 'backup');
+  try {
+    const [v2] = loadModels(['storage-worktree']);
+    const lists = (legacyDigestTypes.ontologies as Record<string, { commit: string; objectTypes: string[] }[]>)['storage-worktree'];
+    const v1Types = lists.find((entry) => entry.commit === '967d2ee')!.objectTypes;
+    const added = Object.keys(v2.objectTypes).filter((name) => !v1Types.includes(name));
+    assert.deepEqual(added.sort(), ['IssueCorrelation', 'ManagedFolderNode', 'PrunableWorktreeRef', 'WorktreeTriageAction']);
+
+    // Data a pre-v2 server held: rows only in the 20 types v1 knew.
+    const rows = Object.fromEntries(Object.entries(syntheticRows(v2, 3)).filter(([name]) => v1Types.includes(name)));
+    const live = new OntologyStore(v2, path.join(dataDir, 'live'));
+    live.replaceAll(rows);
+    backupStores([v2], path.join(dataDir, 'live'), backupDir);
+    // Rewrite the manifest as the pre-v2 checkout wrote it: no digest version,
+    // and the version-1 digest over the v1 model's 20 type names.
+    const manifestFile = path.join(backupDir, 'manifest.json');
+    const manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) as BackupManifest;
+    const entry = manifest.ontologies['storage-worktree'];
+    delete entry.stateDigestVersion;
+    entry.stateSha256 = stateSha256V1(live, v1Types);
+    assert.notEqual(entry.stateSha256, stateSha256V1(live, Object.keys(v2.objectTypes)), 'the v1 digest depends on the type list');
+    writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+
+    verifyBackup([v2], backupDir);
+    const restored = restoreStores([v2], backupDir, path.join(dataDir, 'restored'));
+    assert.equal(restored[0].rowCount, entry.rowCount);
+    assert.equal(restored[0].stateSha256, entry.stateSha256);
+    const back = new OntologyStore(v2, path.join(dataDir, 'restored'));
+    back.load({ readOnly: true });
+    assert.equal(stateDigest(back).stateSha256, stateDigest(live).stateSha256);
+
+    // A version-1 digest of other data is refused by verify and by restore.
+    const other = new OntologyStore(v2, path.join(dataDir, 'other'));
+    const [firstType] = Object.keys(rows).sort();
+    other.replaceAll({ ...rows, [firstType]: rows[firstType].slice(1) });
+    entry.stateSha256 = stateSha256V1(other, v1Types);
+    entry.rowCount = other.count();
+    writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+    assert.throws(() => verifyBackup([v2], backupDir), /does not match the manifest/);
+    assert.throws(() => restoreStores([v2], backupDir, path.join(dataDir, 'restored-2')), /does not match the manifest/);
+    assert.equal(existsSync(path.join(dataDir, 'restored-2', 'storage-worktree')), false, 'nothing is written');
+
+    // Same row count, one changed row: still refused.
+    entry.rowCount = live.count();
+    const tweaked = Object.fromEntries(Object.entries(rows).map(([name, list]) => [name, list.map((row) => ({ ...row }))]));
+    const pk = v2.objectTypes[firstType].primaryKey;
+    const victim = tweaked[firstType][0];
+    const prop = Object.keys(victim).find((key) => key !== pk && typeof victim[key] === 'string')!;
+    victim[prop] = `${victim[prop]}-changed`;
+    const altered = new OntologyStore(v2, path.join(dataDir, 'altered'));
+    altered.replaceAll(tweaked);
+    entry.stateSha256 = stateSha256V1(altered, v1Types);
+    writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+    assert.throws(() => verifyBackup([v2], backupDir), /does not match the manifest/);
+
+    // An unknown digest version is refused rather than guessed.
+    (entry as any).stateDigestVersion = 3;
+    writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+    assert.throws(() => verifyBackup([v2], backupDir), /unknown state digest version 3/);
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('the frozen legacy type lists cover every registered ontology', () => {
+  const lists = legacyDigestTypes.ontologies as Record<string, { objectTypes: string[] }[]>;
+  for (const model of loadModels()) {
+    assert.ok(lists[model.id]?.length, `${model.id} has legacy type lists`);
+    for (const entry of lists[model.id]) assert.deepEqual(entry.objectTypes, [...entry.objectTypes].sort());
   }
 });
