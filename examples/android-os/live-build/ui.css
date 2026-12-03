@@ -33,4 +33,9 @@ li.current{background:#183b3d;color:#bcf8e4;border-color:#32665d}
 .timeline p{grid-column:2;color:var(--muted);overflow-wrap:anywhere}
 .timeline li[data-state=failed],.timeline li[data-state=interrupted],.timeline li[data-state=rollback]{border-left:3px solid #f4a58c}
 .timeline li[data-state=succeeded]{border-left:3px solid var(--accent)}
+.host-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.host-grid article{border-radius:9px;padding:13px;min-width:0;background:#101a25}
+.host-grid dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 9px;margin:10px 0;font-size:.77rem}
+.host-grid dt{color:var(--muted)}.host-grid dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:665px){.host-grid{grid-template-columns:1fr}}
 @media(max-width:665px){main{width:calc(100% - 26px);padding-top:27px}.metrics,ol{grid-template-columns:1fr}.connection{justify-content:flex-start}}

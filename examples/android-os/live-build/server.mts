@@ -10,6 +10,7 @@ import { startAndroidCatalog } from '../build.mts';
 import { shipmentModel } from '../shipment.mts';
 import { shipmentRows } from '../shipment-data.mts';
 import type { ActionParameterModel, OntologyModel } from '../../../src/osdk/model.mts';
+import { sampleHosts } from './hosts.mts';
 
 const [host, unit, workspace, device, portValue = '8765'] = process.argv.slice(2);
 if (!host || !/^[A-Za-z0-9.][A-Za-z0-9._-]*$/.test(host)
@@ -21,6 +22,7 @@ if (!host || !/^[A-Za-z0-9.][A-Za-z0-9._-]*$/.test(host)
 
 const metricNames = ['cpuBasisPoints', 'ramUsedMiB', 'ramTotalMiB', 'diskUsedMiB', 'diskTotalMiB',
   'readKiBps', 'writeKiBps', 'done', 'total'] as const;
+const pulseIds = ['live', '21mbp', 'comet', '7735hs'];
 const fields = { sampledAt: 'timestamp', state: 'string', step: 'string',
   ...Object.fromEntries(metricNames.map((name) => [name, 'integer'])) };
 const fieldProperties = Object.fromEntries(Object.entries(fields).map(([name, type]) => [name, { dataType: { type } }]));
@@ -72,8 +74,8 @@ const session = await fs.mkdtemp(join(scratch, 'live-build-'));
 const ontology = await startAndroidCatalog(join(session, 'store'), model, {
   ...shipmentRows,
   AndroidBuildRunEvent: [],
-  AndroidBuildPulse: [{ pulseId: 'live', state: 'waiting', sampledAt: new Date().toISOString(), step: '計測待ち',
-    ...Object.fromEntries(metricNames.map((name) => [name, 0])) }],
+  AndroidBuildPulse: pulseIds.map((pulseId) => ({ pulseId, state: 'waiting', sampledAt: new Date().toISOString(), step: '計測待ち',
+    ...Object.fromEntries(metricNames.map((name) => [name, 0])) })),
 });
 const metadataUrl = new URL(`/api/v2/ontologies/${model.rid}/fullMetadata`, ontology.url);
 const metadataResponse = await fetch(metadataUrl, { headers: { authorization: `Bearer ${ontology.token}` } });
@@ -159,6 +161,17 @@ async function sample() {
   }
 }
 void sample();
+async function sampleOtherHosts() {
+  try {
+    await Promise.all((await sampleHosts()).map((row) =>
+      client({ apiName: 'record-build-pulse', type: 'action' } as never).applyAction(row as never)));
+  } catch (error) {
+    console.error('Host pulse unavailable:', (error as Error).message);
+  } finally {
+    setTimeout(sampleOtherHosts, 5000);
+  }
+}
+void sampleOtherHosts();
 
 const port = Number(portValue);
 const server = createServer(async (request, response) => {
@@ -175,11 +188,13 @@ const server = createServer(async (request, response) => {
     case '/ui.js': response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }).end(script); break;
     case '/api/pulse': {
       try {
-        const [measured, runs] = await Promise.all([client(AndroidBuildPulse).fetchOne('live'),
+        const [pulses, runs] = await Promise.all([client(AndroidBuildPulse).fetchPage({ $pageSize: 10 }),
           client(AndroidBuildRunEvent).fetchPage({ $pageSize: 100 })]);
+        const measured = pulses.data.find((row: { pulseId: string }) => row.pulseId === 'live');
+        const hosts = pulses.data.filter((row: { pulseId: string }) => row.pulseId !== 'live');
         const pulse = history.length ? measured : { ...measured, ...Object.fromEntries(metricNames.map((name) => [name, -1])) };
         response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
-          .end(JSON.stringify({ pulse, reachable, stages, history, releaseHistory, events: runs.data, unit, host }));
+          .end(JSON.stringify({ pulse, reachable, hosts, stages, history, releaseHistory, events: runs.data, unit, host }));
       } catch {
         response.writeHead(503).end();
       }

@@ -32,3 +32,12 @@ app shipment status stays in the separate OSDK stages. If data stops arriving,
 the dashboard labels the last sample and leaves its timestamp visible. Stop
 the monitor with Ctrl+C. Its sampled objects remain in the task's
 `.agent-output/live-build-*/` directory.
+
+The companion cards are also OSDK pulses. The 21mbp card reads macOS CPU and
+memory counters plus the selected APFS SSD's capacity and physical I/O.
+`AWAI_MAC_BUILD_VOLUME` selects the volume. The Comet card checks management
+API reachability at `AWAI_COMET_URL` (default `http://glkvm.local`); an HTTP
+response does not establish video or target OS health. For the 7735HS card,
+set `AWAI_ADB` to the local ADB binary and `AWAI_7735HS_ADB_SERIAL` to the
+known, authorized device serial. The monitor never pairs, connects, or issues
+input. It samples Android only after checking the selected product and ABI.

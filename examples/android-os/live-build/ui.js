@@ -83,7 +83,42 @@ function showTimeline() {
     return row;
   }));
 }
-function render({ pulse, reachable, stages, history, unit, host, releaseHistory = [], events = [] }) {
+function showHosts(hosts) {
+  const labels = { '21mbp': '21mbp', comet: 'Comet', '7735hs': '7735HS' };
+  const statusLabels = { observed: '計測中', limited: '接続・部分計測', unavailable: '取得不可', waiting: '計測待ち' };
+  $('hosts').replaceChildren(...Object.entries(labels).map(([id, label]) => {
+    const pulse = hosts.find((row) => row.pulseId === id);
+    const card = document.createElement('article');
+    const heading = document.createElement('h3');
+    const status = document.createElement('span');
+    const readings = document.createElement('dl');
+    const note = document.createElement('p');
+    heading.textContent = label;
+    heading.className = 'label';
+    const recent = pulse && Date.now() - Date.parse(pulse.sampledAt) < 20000;
+    status.className = 'tag';
+    status.textContent = recent ? (statusLabels[pulse.state] || pulse.state) : '計測待ち・最終値';
+    const capacity = (used, total) => used >= 0 && total > 0 ? `${gib(used)} / ${gib(total)} GiB` : '—';
+    for (const [label, value] of [
+      ['CPU', pulse?.cpuBasisPoints >= 0 && pulse.state !== 'waiting' ? `${format.format(pulse.cpuBasisPoints / 100)}%` : '—'],
+      ['RAM', capacity(pulse?.ramUsedMiB, pulse?.ramTotalMiB)],
+      ['ディスク', capacity(pulse?.diskUsedMiB, pulse?.diskTotalMiB)],
+      ['読 / 書', pulse && pulse.readKiBps >= 0 && pulse.writeKiBps >= 0 && pulse.state !== 'waiting'
+        ? `${rate(pulse.readKiBps)} / ${rate(pulse.writeKiBps)}` : '—'],
+    ]) {
+      const term = document.createElement('dt');
+      const reading = document.createElement('dd');
+      term.textContent = label;
+      reading.textContent = value;
+      readings.append(term, reading);
+    }
+    note.className = 'muted';
+    note.textContent = pulse?.step || '計測待ち';
+    card.append(heading, status, readings, note);
+    return card;
+  }));
+}
+function render({ pulse, reachable, stages, history, unit, host, releaseHistory = [], events = [], hosts = [] }) {
   $('unit').textContent = `${host} · ${unit.replace('.service', '')}`;
   $('reach').textContent = reachable ? 'ライブ' : '接続待ち・最終値';
   $('reach').classList.toggle('live', reachable);
@@ -109,6 +144,7 @@ function render({ pulse, reachable, stages, history, unit, host, releaseHistory 
   $('write').textContent = `書き込み ${rate(pulse.writeKiBps)}`;
   currentHistory = history;
   draw(history);
+  showHosts(hosts);
   const rows = visibleStages.flatMap((id) => stages.filter((stage) => stage.stageId === id));
   const stageLabels = Object.fromEntries(stages.map((stage) => [stage.stageId, stage.label]));
   const liveEvents = events.slice().sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
