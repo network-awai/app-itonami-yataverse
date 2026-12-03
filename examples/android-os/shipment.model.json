@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "f4ecb36452befcd639f8a063fc6588b34d705201d046dc015d42ab86e2cf1f62",
+    "sha256": "830132a2f4ed7fe7ebbf2b9f7824a59039a1f28c34df03f629c808ebd1521dec",
     "makerVersion": "0.94.0",
-    "irSha256": "1512880397958da609b16df8bd090eee38b225961148228394c076f4a42aff2f",
+    "irSha256": "26eac71282552e955f54a998b6daae95ad6232bd3c8a8edcc114063ebf12873e",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -63,6 +63,12 @@
             "type": "string"
           },
           "displayName": "SourceId"
+        },
+        "signedCandidateVersionCode": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "SignedCandidateVersionCode"
         },
         "sourceId": {
           "dataType": {

@@ -135,7 +135,7 @@ const appPublisherSigning = defineObject({
   properties: {
     packageName: string, label: string, checkpointId: string, sourceId: string,
     approvedOn: { type: 'date' }, status: string, role: string,
-    certificateEvidence: string, continuity: string,
+    certificateEvidence: string, continuity: string, signedCandidateVersionCode: { type: 'integer' },
   },
 });
 
