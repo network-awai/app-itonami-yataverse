@@ -75,3 +75,21 @@ Use the CID with `fetchOne`, an exact `basisCid` object-set filter, or
 `countSnapshotQuads`. Unfiltered listings retain the configured primary
 snapshot. The configured parent applies to the primary snapshot. A stored CID
 outside these bindings is unavailable through the OAuth Foundry endpoint.
+
+## 7735HS Android integration QA catalog
+
+The production OAuth reader can resolve `android-module-control` by API name
+or `ri.ontology.yataverse.ontology.android-module-control` by RID. Its
+`fullMetadata` response generates a read-only OSDK for the product, Android
+app, terminology, QA item and evidence types registered in PR #115. The
+catalog supports individual objects, pagination and the declared links. The
+generated client's object-set reads support base, exact equality, static
+object references and link traversal. The existing primary snapshot
+discovery contract is unchanged. The Android catalog requires the existing
+`api:ontologies-read` scope and exposes no Action.
+
+The Worker packages the reviewed catalog rows from
+`examples/android-module-control`. QA acceptance criteria and observed
+evidence remain separate. Production readback can compare every recorded
+field and link with the source using the same generated-SDK verifier as the
+Worker integration test.

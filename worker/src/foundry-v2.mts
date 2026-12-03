@@ -1,4 +1,6 @@
 import { createLocalJWKSet, jwtVerify } from 'jose';
+import { androidModulePath, readAndroidModule } from './foundry-android-module.mts';
+import { StoreError } from '../../src/osdk/store.mts';
 import { countSnapshotQuads, importCarAction, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
 export const FOUNDRY_ONTOLOGIES = '/api/v2/ontologies';
@@ -71,6 +73,8 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
 }
 
 async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar) {
+  const androidModule = androidModulePath(url.pathname);
+  const androidModuleLoad = androidModule?.join('/') === 'objectSets/loadObjects';
   const detail = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
   const objects = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot(?:\/([a-z0-9]+))?$/.exec(url.pathname);
   const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
@@ -80,10 +84,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const queryType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queryTypes\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
   const load = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectSets\/loadObjects$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/OntologySnapshot\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !detail && !objects && !links && !load && !metadata && !query && !queryType && !action && !actionType) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !androidModule && !detail && !objects && !links && !load && !metadata && !query && !queryType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
-  const method = load || query || action ? 'POST' : 'GET';
+  const method = androidModuleLoad || load || query || action ? 'POST' : 'GET';
   if (request.method !== method) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: method });
   }
@@ -116,6 +120,17 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
       'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope}"`,
     });
+  }
+  if (androidModule) {
+    try {
+      return reply(await readAndroidModule(request, url, androidModule, readCapped));
+    } catch (failure) {
+      if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName);
+      if (failure instanceof SyntaxError || failure instanceof URIError) {
+        return error(400, 'INVALID_ARGUMENT', 'InvalidRequest');
+      }
+      throw failure;
+    }
   }
   const selector = (objects ?? links ?? load ?? metadata ?? query ?? queryType ?? action ?? actionType ?? detail)?.[1];
   if (selector && selector !== ontology.apiName && selector !== ontology.rid) {
