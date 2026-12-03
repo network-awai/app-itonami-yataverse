@@ -20,7 +20,23 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       workload: 'sdk-test', inputSha256: '1'.repeat(64), scope: 'fixture', status: 'failed',
       recordedAt: '2026-12-03T03:15:00Z', durationMs: 19, queueMs: 0,
     } as const;
-    const server = await startShipmentCatalog(join(directory, 'store'), [capture]);
+    const session = {
+      sessionId: 'test-signing-session', baselineId: '7735hs-nvme-first-product',
+      inputSha256: '2'.repeat(64), scope: 'os-target-files-and-full-ota', state: 'signing',
+      authenticationObservedAt: '2026-12-03T03:19:00Z', observedAt: '2026-12-03T03:20:00Z', maximumRuntimeSeconds: 6900,
+      internalFixtureField: 'excluded-from-osdk',
+    } as const;
+    await assert.rejects(async () =>
+      startShipmentCatalog(join(directory, 'invalid-store'), [], [{ ...session, baselineId: 'no-baseline' }]),
+    /Invalid signing-session observation/);
+    const successor = {
+      ...session, sessionId: 'test-signing-successor', inputSha256: '3'.repeat(64),
+      credentialAuthorizationId: session.sessionId, scope: 'os-target-files-and-incremental-ota',
+    } as const;
+    await assert.rejects(async () =>
+      startShipmentCatalog(join(directory, 'invalid-authorization'), [], [successor]),
+    /Invalid signing-session observation/);
+    const server = await startShipmentCatalog(join(directory, 'store'), [capture], [session, successor]);
     try {
       const api = new URL(`/api/v2/ontologies/${shipmentModel.rid}/`, server.url);
       const headers = { authorization: `Bearer ${server.token}` };
@@ -46,7 +62,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         shipmentModel.id, fs, sdk, 'module');
       const bundle = join(directory, 'sdk.mjs');
       await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan } = await import(pathToFileURL(bundle).href);
+      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidSigningSession, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan } = await import(pathToFileURL(bundle).href);
       const client = createClient(server.url, shipmentModel.rid, async () => server.token);
       const family = await client(AndroidBuildFamily).fetchOne('awai-meiji-lineage-24');
       const targets = await family.$link.buildTargets.fetchPage({ $pageSize: 10 });
@@ -70,6 +86,18 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(baseline.otaSigning, /専用 OTA 証明書/);
       assert.match(baseline.avbSigning, /専用の製品 AVB 鍵/);
       assert.equal((await baseline.$link.buildTarget.fetchOne()).buildTargetId, otaCandidate.buildTargetId);
+      const sessions = await baseline.$link.signingSessions.fetchPage();
+      assert.deepEqual(sessions.data.map(row => row.sessionId).sort(), [session.sessionId, successor.sessionId]);
+      const reused = await client(AndroidSigningSession).fetchOne(successor.sessionId);
+      assert.equal(reused.credentialAuthorizationId, session.sessionId);
+      assert.equal(reused.scope, 'os-target-files-and-incremental-ota');
+      const observedSession = await client(AndroidSigningSession).fetchOne(session.sessionId);
+      assert.equal(observedSession.state, 'signing');
+      assert.equal(observedSession.maximumRuntimeSeconds, 6900);
+      assert.equal(observedSession.inputSha256, session.inputSha256);
+      assert.equal((await observedSession.$link.baseline.fetchOne()).baselineId, baseline.baselineId);
+      const storedSession = await read('objects/AndroidSigningSession/' + session.sessionId);
+      assert.equal(storedSession.internalFixtureField, undefined);
       const decision = await baseline.$link.decisionSource.fetchOne();
       assert.match(decision.url, /AWAI-3064#comment-/);
       assert.equal((await decision.$link.signingBaselines.fetchPage()).data[0].baselineId, baseline.baselineId);

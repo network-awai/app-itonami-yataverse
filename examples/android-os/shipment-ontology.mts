@@ -128,6 +128,25 @@ defineLink({
   manyForeignKeyProperty: 'sourceId',
 });
 
+const signingSession = defineObject({
+  apiName: 'AndroidSigningSession',
+  displayName: 'Android signing session', pluralDisplayName: 'Android signing sessions',
+  primaryKeyPropertyApiName: 'sessionId', titlePropertyApiName: 'sessionId',
+  properties: {
+    sessionId: string, baselineId: string, inputSha256: string, scope: string, state: string,
+    credentialAuthorizationId: string,
+    authenticationObservedAt: { type: 'timestamp' }, observedAt: { type: 'timestamp' },
+    maximumRuntimeSeconds: { type: 'integer' },
+  },
+});
+
+defineLink({
+  apiName: 'baseline-signing-sessions',
+  one: { object: signingBaseline, metadata: { apiName: 'signingSessions' } },
+  toMany: { object: signingSession, metadata: { apiName: 'baseline' } },
+  manyForeignKeyProperty: 'baselineId',
+});
+
 const appPublisherSigning = defineObject({
   apiName: 'AndroidAppPublisherSigning', displayName: 'Android app publisher signing',
   pluralDisplayName: 'Android app publisher signing records',
