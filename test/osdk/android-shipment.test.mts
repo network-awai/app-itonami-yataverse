@@ -121,6 +121,17 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(physicalGpu.device, /1002:1681.*0000:00:08\.1\/0000:05:00\.0.*card1.*renderD128/);
       assert.match(physicalGpu.artifact, /初回 NVMe 候補 1796337753.*OTA 更新先候補 1796337754/);
       assert.match(physicalGpu.publication, /製品署名.*未確認/);
+      const internalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-nvme-recovery');
+      const externalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-external-recovery');
+      assert.match(internalRecovery.completionEvidence, /両スロットが起動不能.*ログイン不要/);
+      assert.match(externalRecovery.completionEvidence, /NVMe 不在.*署名不正.*期限切れ/);
+      for (const recovery of [internalRecovery, externalRecovery]) {
+        assert.equal(recovery.targetId, 'awai-desktop-7735hs');
+        assert.equal(recovery.status, 'planned');
+        assert.match(recovery.diskWritePolicy, /読み取り専用/);
+        const decision = await read('objects/AndroidSource/' + recovery.sourceId);
+        assert.match(decision.url, /AWAI-3600#comment-bea73565-33dc-4d54-8766-5ce507a920f6$/);
+      }
       const nvmeEvidence = await read('objects/AndroidSource/' + nvmeBoot.sourceId);
       assert.match(nvmeEvidence.url, /AWAI-3612#comment-6bc85d6c-98ca-4523-b050-8ab115b1f505$/);
       const metadata = await read('fullMetadata');

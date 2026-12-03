@@ -22,6 +22,7 @@ const vmOtaReadbackId = 'awai-shipment-vm-ota-readback';
 const vmUpdateCheckSourceId = 'awai-shipment-vm-ota-https-readback';
 const isoFeedDeploymentSourceId = 'awai-shipment-iso-feed-deployment';
 const physicalGpuReadbackSourceId = 'awai-shipment-physical-gpu-readback';
+const recoveryDecisionSourceId = 'awai-shipment-recovery-decision';
 const fdroidSnapshotReadbackId = 'awai-shipment-fdroid-snapshot-readback';
 const signedCandidateVersions: Record<string, number> = {
   murakumo: 1000, itonami: 1004, gaka: 1001, dougaka: 1000, drive: 1000, store: 18,
@@ -39,6 +40,8 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-37ba8cae-514d-4d25-9537-35ff49860824' },
   { sourceId: physicalGpuReadbackSourceId, label: '7735HS 出荷機の Radeon PCI パス実測',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-6f7081c7-3aef-4bc4-b936-956de12a88ef' },
+  { sourceId: recoveryDecisionSourceId, label: '出荷用の独立 Recovery と診断経路の方針',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-bea73565-33dc-4d54-8766-5ce507a920f6' },
   { sourceId: factoryInstallPolicySourceId, label: '出荷用セットアップの内蔵 NVMe 上書き承認',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-7a6579df-37af-47b9-b0b2-ef7af4ae66fc' },
   { sourceId: 'awai-release-timing', label: '7735HS リリースの計測証跡',
@@ -216,8 +219,32 @@ export const repositorySigning = [{
   approvedOn: '2026-12-03',
 }];
 
+const recoveryProfiles = [
+  {
+    profileId: '7735hs-nvme-recovery', label: '内蔵 NVMe の独立 Recovery',
+    bootLocation: '通常 Android の A/B スロットから独立した内蔵 NVMe Recovery 領域',
+    bootSelection: 'UEFI から明示的に一回起動。診断終了後は通常の起動順序に戻る',
+    completionEvidence: 'Android の両スロットが起動不能でもログイン不要で起動。GPU・NVMe・起動ログと通常起動への復帰を同一実機で照合',
+  },
+  {
+    profileId: '7735hs-external-recovery', label: '外部メディアの独立 Recovery',
+    bootLocation: 'Comet 仮想 USB または物理 USB の署名付き Recovery ISO',
+    bootSelection: '内蔵 NVMe が利用不能な場合に UEFI から明示的に一回起動',
+    completionEvidence: '内蔵 NVMe 不在でも起動し、署名不正・期限切れ・別端末用の診断要求を拒否。内蔵データの非変更を確認',
+  },
+].map(profile => ({
+  ...profile,
+  targetId,
+  sourceId: recoveryDecisionSourceId,
+  status: 'planned',
+  imageTrust: '製品 UEFI Secure Boot が検証する署名付き起動イメージ。署名と成果物 SHA-256 を登録',
+  diagnosticAccess: '登録済み Comet または期限付きの機器にひも付いた認証セッションで診断。通常 OS へのログイン不要',
+  diskWritePolicy: '診断は読み取り専用。書き込みは対象機・内蔵 SSD・イメージを照合する既存の出荷承認で別途実行',
+}));
+
 export const shipmentRows = {
   AndroidFactoryInstallPolicy: factoryInstallPolicies,
+  AndroidRecoveryProfile: recoveryProfiles,
   AndroidReleaseStage: releaseStages,
   AndroidReleaseDependency: releaseDependencies,
   AndroidReleaseConfiguration: releaseConfigurations,

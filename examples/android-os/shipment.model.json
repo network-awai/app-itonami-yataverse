@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "000e88363e8835aed85fbad1c3af774674878bc8550d18eb8300f00018584a9b",
+    "sha256": "cebdfeddb4c8066e842c5120bd814fe8302d676d24bee3ae4a7ebc1a25f27911",
     "makerVersion": "0.94.0",
-    "irSha256": "d90d4605a8a4d63e573435abf84d230aed10a32d426a2d52792b84cff1324c25",
+    "irSha256": "2f8c88f9c1d23cd56690fa9bbd1d4dfe1e42f3b6d1bd512cb77d697c6007016e",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -319,6 +319,83 @@
           "displayName": "SourceId"
         },
         "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidRecoveryProfile": {
+      "apiName": "AndroidRecoveryProfile",
+      "displayName": "Android recovery profile",
+      "pluralDisplayName": "Android recovery profiles",
+      "primaryKey": "profileId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "bootLocation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "bootSelection": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "completionEvidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "diagnosticAccess": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "diskWritePolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "imageTrust": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "profileId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "targetId": {
           "dataType": {
             "type": "string"
           },
@@ -1162,6 +1239,28 @@
       "foreignKeyProperty": "sourceId"
     },
     {
+      "apiName": "decisionSource",
+      "displayName": "DecisionSource",
+      "linkTypeId": "source-recovery-profiles",
+      "sourceType": "AndroidRecoveryProfile",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "target",
+      "displayName": "Target",
+      "linkTypeId": "target-recovery-profiles",
+      "sourceType": "AndroidRecoveryProfile",
+      "targetType": "AndroidTarget",
+      "cardinality": "ONE",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    },
+    {
       "apiName": "configuration",
       "displayName": "Configuration",
       "linkTypeId": "release-configuration-attempts",
@@ -1580,6 +1679,17 @@
       "foreignKeyProperty": "sourceId"
     },
     {
+      "apiName": "recoveryProfiles",
+      "displayName": "RecoveryProfiles",
+      "linkTypeId": "source-recovery-profiles",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidRecoveryProfile",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
       "apiName": "releaseAttempts",
       "displayName": "ReleaseAttempts",
       "linkTypeId": "source-release-attempts",
@@ -1629,6 +1739,17 @@
       "linkTypeId": "hardware-build-targets",
       "sourceType": "AndroidTarget",
       "targetType": "AndroidBuildTarget",
+      "cardinality": "MANY",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    },
+    {
+      "apiName": "recoveryProfiles",
+      "displayName": "RecoveryProfiles",
+      "linkTypeId": "target-recovery-profiles",
+      "sourceType": "AndroidTarget",
+      "targetType": "AndroidRecoveryProfile",
       "cardinality": "MANY",
       "sourceKey": "targetId",
       "targetKey": "targetId",
