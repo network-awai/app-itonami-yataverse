@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 16);
+      assert.equal(data.length, 17);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -102,6 +102,12 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(welcome.device, /7735HS 実機.*A\/B 切替は未確認/);
       const welcomeSource = await read('objects/AndroidSource/' + welcome.sourceId);
       assert.match(welcomeSource.url, /AWAI-3612#comment-b779f5dd-6d6a-4b2a-9c8e-fc977a54130d$/);
+      const vmOta = await read('objects/AndroidShipmentCheckpoint/vm-ota-apply');
+      assert.match(vmOta.artifact, /1796322840.*1796323580.*2f6dde6f.*ZIP とペイロードの署名.*端末側メタデータ署名/);
+      assert.match(vmOta.publication, /AOSP 試験鍵.*製品署名・インターネット配信は未実施/);
+      assert.match(vmOta.device, /A から B.*\/misc.*super.*保持は未確認/);
+      const vmOtaSource = await read('objects/AndroidSource/' + vmOta.sourceId);
+      assert.match(vmOtaSource.url, /AWAI-3612#comment-31188ddb-12b4-4513-824c-b71aedd08150$/);
       const nvmeEvidence = await read('objects/AndroidSource/' + nvmeBoot.sourceId);
       assert.match(nvmeEvidence.url, /AWAI-3612#comment-6bc85d6c-98ca-4523-b050-8ab115b1f505$/);
       const metadata = await read('fullMetadata');
