@@ -72,7 +72,8 @@ WHERE domainId = 'updates';
 
 ## 7735HS shipment view
 
-Build the read-only Japanese release view with the generated Android OSDK:
+Build the read-only Japanese release view from the dedicated
+`awai-7735hs-distribution` ontology with its generated OSDK:
 
 ```sh
 node --import ./scripts/osdk/deps-fallback.mts examples/android-os/build-shipment-view.mts

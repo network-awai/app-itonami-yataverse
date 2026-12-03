@@ -2,15 +2,14 @@ import * as fs from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { generateClientSdkVersionTwoPointZero } from '@osdk/generator';
-import { model, startAndroidCatalog } from './build.mts';
-import { shipmentObservedOn } from './shipment.mts';
+import { shipmentModel, shipmentObservedOn, startShipmentCatalog } from './shipment.mts';
 
 const out = resolve(process.argv[2] ?? '.agent-output/android-shipment');
 await fs.mkdir(out, { recursive: true });
 const workspace = await fs.mkdtemp(join(out, 'build-'));
-const server = await startAndroidCatalog(join(workspace, 'store'));
+const server = await startShipmentCatalog(join(workspace, 'store'));
 try {
-  const origin = new URL(`/api/v2/ontologies/${model.rid}/`, server.url);
+  const origin = new URL(`/api/v2/ontologies/${shipmentModel.rid}/`, server.url);
   const headers = { authorization: 'Bearer ' + server.token, 'content-type': 'application/json' };
   async function request(route: string, body?: Record<string, unknown>) {
     const res = await fetch(new URL(route, origin), { headers, ...(body && {
@@ -39,7 +38,7 @@ try {
 
   const sdk = join(workspace, 'sdk');
   const archive = join(workspace, 'archive.json');
-  await generateClientSdkVersionTwoPointZero({ ...metadata, actionTypesFullMetadata: {} }, model.id, fs, sdk, 'module');
+  await generateClientSdkVersionTwoPointZero({ ...metadata, actionTypesFullMetadata: {} }, shipmentModel.id, fs, sdk, 'module');
   await fs.writeFile(archive, JSON.stringify({
     ontology: metadata.ontology, objectTypes: metadata.objectTypes, revision: shipmentObservedOn,
     objects: { AndroidShipmentCheckpoint: checkpoints, AndroidSource: sources },

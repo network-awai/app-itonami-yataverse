@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs';
+import type { OntologyModel } from '../../src/osdk/model.mts';
+import { startAndroidCatalog } from './build.mts';
+
 const targetId = 'awai-desktop-7735hs';
 export const shipmentObservedOn = '2026-12-03';
 const awai = 'https://github.com/network-awai/awai-os';
@@ -9,7 +13,8 @@ export const shipmentSources = [
   { sourceId: 'awai-shipment-ota', label: 'AWAI-3064 署名付き OTA 受入', url: 'https://linear.app/kotobalabs/issue/AWAI-3064' },
   { sourceId: 'awai-shipment-fdroid', label: '署名付き F-Droid リポジトリ手順', url: awai + '/blob/' + revision + '/deploy/fdroid/README.md' },
   { sourceId: 'awai-shipment-installer', label: 'Mainline Generic へのインストーラ統合', url: awai + '/pull/622' },
-].map(source => ({ ...source, publisher: 'Awai Network', revision: source.sourceId === 'awai-shipment-ota' ? 'issue' : revision, reviewedOn: shipmentObservedOn }));
+  { sourceId: 'awai-shipment-store-v17', label: 'Store v17 署名と QA 照合', url: 'https://linear.app/kotobalabs/issue/AWAI-4094' },
+].map(source => ({ ...source, publisher: 'Awai Network', revision: source.url.startsWith('https://linear.app/') ? 'issue' : revision, reviewedOn: shipmentObservedOn }));
 
 export const shipmentCheckpoints = [
   { checkpointId: 'ota', group: 'os', label: '署名付き A/B OTA', subject: 'Awai OS Meiji',
@@ -27,10 +32,23 @@ export const shipmentCheckpoints = [
     ['gaka', 'Gaka', 'network.awai.gaka', '出荷用署名未確認'],
     ['dougaka', 'Dougaka', 'network.itonami.dougaka', '出荷用署名未確認'],
     ['drive', 'Awai Drive', 'network.awai.drive', '出荷用署名未確認'],
-    ['store', 'Itonami Store', 'network.awai.store', '製品署名 v16 をステージ用に確認'],
+    ['store', 'Itonami Store', 'network.awai.store', '製品署名済み v17 の APK を QA リポジトリで照合'],
   ].map(([checkpointId, label, subject, artifact]) => ({
-    checkpointId, group: 'app', label, subject, artifact, sourceId: apps,
+    checkpointId, group: 'app', label, subject, artifact,
+    sourceId: checkpointId === 'store' ? 'awai-shipment-store-v17' : apps,
     publication: '7735HS 向け F-Droid 配信未確認',
     device: '署名付き更新とデータ保持は未確認',
   })),
 ].map(checkpoint => ({ ...checkpoint, targetId, observedOn: shipmentObservedOn }));
+
+export const shipmentModel: OntologyModel = JSON.parse(readFileSync(
+  new URL('./shipment.model.json', import.meta.url), 'utf8',
+));
+
+export function startShipmentCatalog(directory: string) {
+  return startAndroidCatalog(directory, shipmentModel, {
+    AndroidShipmentCheckpoint: shipmentCheckpoints,
+    AndroidSource: shipmentSources,
+    AndroidTarget: [{ targetId, label: 'Awai Desktop Ryzen 7 7735HS', environment: 'physical', architecture: 'x86_64' }],
+  });
+}
