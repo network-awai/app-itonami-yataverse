@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "5394f52fb24b1206cbdc8c8059521f21937a4082963481a7981b4b55a9febdc8",
+    "sha256": "2f57f013fef06039716633ad678ee885c634005abcba25fbd955ab1932537a25",
     "makerVersion": "0.94.0",
-    "irSha256": "d73ab38f7af5037aa4db08166fceced809b201a470292a945c310b106a392f42",
+    "irSha256": "13e9d40aec967f7ee37164f52b244150c901ffd25547acc235bfda17591b7c6c",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -261,6 +261,101 @@
         }
       }
     },
+    "AndroidSigningBaseline": {
+      "apiName": "AndroidSigningBaseline",
+      "displayName": "Android signing baseline",
+      "pluralDisplayName": "Android signing baselines",
+      "primaryKey": "baselineId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "apkApexSigning": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "approvalStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "approvedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "displayName": "ApprovedOn"
+        },
+        "avbSigning": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "baselineId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "buildTargetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "deviceAcceptanceStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "installRoute": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "otaLineage": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "otaSigning": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "publicationStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "signedArtifactStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
     "AndroidSource": {
       "apiName": "AndroidSource",
       "displayName": "Android source",
@@ -412,6 +507,17 @@
       "foreignKeyProperty": "targetId"
     },
     {
+      "apiName": "signingBaselines",
+      "displayName": "SigningBaselines",
+      "linkTypeId": "build-target-signing-baselines",
+      "sourceType": "AndroidBuildTarget",
+      "targetType": "AndroidSigningBaseline",
+      "cardinality": "MANY",
+      "sourceKey": "buildTargetId",
+      "targetKey": "buildTargetId",
+      "foreignKeyProperty": "buildTargetId"
+    },
+    {
       "apiName": "source",
       "displayName": "Source",
       "linkTypeId": "source-build-targets",
@@ -445,6 +551,28 @@
       "foreignKeyProperty": "targetId"
     },
     {
+      "apiName": "buildTarget",
+      "displayName": "BuildTarget",
+      "linkTypeId": "build-target-signing-baselines",
+      "sourceType": "AndroidSigningBaseline",
+      "targetType": "AndroidBuildTarget",
+      "cardinality": "ONE",
+      "sourceKey": "buildTargetId",
+      "targetKey": "buildTargetId",
+      "foreignKeyProperty": "buildTargetId"
+    },
+    {
+      "apiName": "decisionSource",
+      "displayName": "DecisionSource",
+      "linkTypeId": "source-signing-baselines",
+      "sourceType": "AndroidSigningBaseline",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
       "apiName": "buildFamilies",
       "displayName": "BuildFamilies",
       "linkTypeId": "source-build-families",
@@ -472,6 +600,17 @@
       "linkTypeId": "source-shipment-checkpoints",
       "sourceType": "AndroidSource",
       "targetType": "AndroidShipmentCheckpoint",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "signingBaselines",
+      "displayName": "SigningBaselines",
+      "linkTypeId": "source-signing-baselines",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidSigningBaseline",
       "cardinality": "MANY",
       "sourceKey": "sourceId",
       "targetKey": "sourceId",
