@@ -297,6 +297,29 @@ defineLink({ apiName: 'release-attempt-measurements',
   one: { object: releaseAttempt, metadata: { apiName: 'measurements' } },
   toMany: { object: releaseMeasurement, metadata: { apiName: 'attempt' } }, manyForeignKeyProperty: 'attemptId' });
 
+const minutes = { type: 'integer' } as const;
+const shipmentScheduleScenario = defineObject({
+  apiName: 'AndroidShipmentScheduleScenario', displayName: 'Android shipment schedule scenario',
+  pluralDisplayName: 'Android shipment schedule scenarios', primaryKeyPropertyApiName: 'scenarioId', titlePropertyApiName: 'label',
+  properties: { scenarioId: string, label: string, status: string, sourceId: string, assumption: string,
+    staffing: string, basis: string, start: string, stop: string, schedule: string,
+    minMinutes: minutes, maxMinutes: minutes, targetMaxMinutes: minutes },
+});
+const shipmentScheduleTask = defineObject({
+  apiName: 'AndroidShipmentScheduleTask', displayName: 'Android shipment schedule task',
+  pluralDisplayName: 'Android shipment schedule tasks', primaryKeyPropertyApiName: 'taskId', titlePropertyApiName: 'label',
+  properties: { taskId: string, sourceId: string, stageId: string, label: string, lane: string, evidence: string },
+});
+defineLink({ apiName: 'source-shipment-schedule-scenarios',
+  one: { object: androidSource, metadata: { apiName: 'shipmentScheduleScenarios' } },
+  toMany: { object: shipmentScheduleScenario, metadata: { apiName: 'planSource' } }, manyForeignKeyProperty: 'sourceId' });
+defineLink({ apiName: 'source-shipment-schedule-tasks',
+  one: { object: androidSource, metadata: { apiName: 'shipmentScheduleTasks' } },
+  toMany: { object: shipmentScheduleTask, metadata: { apiName: 'planSource' } }, manyForeignKeyProperty: 'sourceId' });
+defineLink({ apiName: 'release-stage-shipment-schedule-tasks',
+  one: { object: releaseStage, metadata: { apiName: 'shipmentScheduleTasks' } },
+  toMany: { object: shipmentScheduleTask, metadata: { apiName: 'stage' } }, manyForeignKeyProperty: 'stageId' });
+
 const optimizationPlan = defineObject({
   apiName: 'AndroidReleaseOptimizationPlan',
   displayName: 'Android release optimization plan', pluralDisplayName: 'Android release optimization plans',
