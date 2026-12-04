@@ -289,6 +289,40 @@ defineLink({ apiName: 'release-procedure-prerequisites',
   one: { object: procedureStep, metadata: { apiName: 'requiredBy' } },
   toMany: { object: procedureDependency, metadata: { apiName: 'prerequisite' } }, manyForeignKeyProperty: 'prerequisiteId' });
 
+const procedureGate = defineObject({
+  apiName: 'AndroidReleaseProcedureGate', displayName: 'Android release procedure gate',
+  pluralDisplayName: 'Android release procedure gates', primaryKeyPropertyApiName: 'gateId', titlePropertyApiName: 'label',
+  properties: { gateId: string, stepId: string, sourceId: string, actor: string, kind: string, resource: string, label: string },
+});
+defineLink({ apiName: 'release-procedure-gates',
+  one: { object: procedureStep, metadata: { apiName: 'gates' } },
+  toMany: { object: procedureGate, metadata: { apiName: 'step' } }, manyForeignKeyProperty: 'stepId' });
+defineLink({ apiName: 'source-release-procedure-gates',
+  one: { object: androidSource, metadata: { apiName: 'procedureGates' } },
+  toMany: { object: procedureGate, metadata: { apiName: 'source' } }, manyForeignKeyProperty: 'sourceId' });
+
+const releaseRun = defineObject({
+  apiName: 'AndroidReleaseRun', displayName: 'Android release run', pluralDisplayName: 'Android release runs',
+  primaryKeyPropertyApiName: 'runId', titlePropertyApiName: 'runId',
+  properties: { runId: string, targetId: string, deviceId: string, factoryBuild: string, targetBuild: string,
+    startedOn: { type: 'date' } },
+});
+const procedureResult = defineObject({
+  apiName: 'AndroidReleaseProcedureResult', displayName: 'Android release procedure result',
+  pluralDisplayName: 'Android release procedure results', primaryKeyPropertyApiName: 'resultId', titlePropertyApiName: 'resultId',
+  properties: { resultId: string, runId: string, stepId: string, outcome: string, scope: string, evidence: string,
+    recordedAt: string, recordedBy: string, basis: string },
+});
+defineLink({ apiName: 'release-run-results',
+  one: { object: releaseRun, metadata: { apiName: 'results' } },
+  toMany: { object: procedureResult, metadata: { apiName: 'run' } }, manyForeignKeyProperty: 'runId' });
+defineLink({ apiName: 'release-procedure-results',
+  one: { object: procedureStep, metadata: { apiName: 'results' } },
+  toMany: { object: procedureResult, metadata: { apiName: 'step' } }, manyForeignKeyProperty: 'stepId' });
+defineLink({ apiName: 'target-release-runs',
+  one: { object: androidTarget, metadata: { apiName: 'releaseRuns' } },
+  toMany: { object: releaseRun, metadata: { apiName: 'target' } }, manyForeignKeyProperty: 'targetId' });
+
 const releaseConfiguration = defineObject({
   apiName: 'AndroidReleaseConfiguration', displayName: 'Android release configuration',
   pluralDisplayName: 'Android release configurations', primaryKeyPropertyApiName: 'configurationId', titlePropertyApiName: 'label',

@@ -11,6 +11,7 @@ import { analyzeRelease } from '../../examples/android-os/release-analysis.mts';
 import { bootPreflightDimensions, evaluateBootPreflight, productV4BootPreflight } from '../../examples/android-os/boot-preflight.mts';
 import { evaluateFactoryInstall } from '../../examples/android-os/factory-install-policy.mts';
 import { releaseProcedureDependencies, releaseProcedureSteps } from '../../examples/android-os/release-procedure.mts';
+import { releaseRunRows, type ReleaseRunRecord } from '../../examples/android-os/release-run.mts';
 import { shipmentModel, startShipmentCatalog } from '../../examples/android-os/shipment.mts';
 
 test('7735HS shipment checkpoints link OTA and signed app progress to sources', async t => {
@@ -23,7 +24,17 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       workload: 'sdk-test', inputSha256: '1'.repeat(64), scope: 'fixture', status: 'failed',
       recordedAt: '2026-12-03T03:15:00Z', durationMs: 19, queueMs: 0,
     } as const;
-    const server = await startShipmentCatalog(join(directory, 'store'), [capture]);
+    const runRecords: ReleaseRunRecord[] = [
+      { type: 'run', runId: 'fixture-run', targetId: 'awai-desktop-7735hs', deviceId: 'fixture-pc',
+        factoryBuild: '1796368467', targetBuild: '1796368468', startedOn: '2026-12-05' },
+      { type: 'result', runId: 'fixture-run', stepId: 'pin-release', outcome: 'passed', scope: 'artifact',
+        evidence: 'https://linear.app/kotobalabs/issue/AWAI-4273', recordedAt: '2026-12-05T00:00:00Z',
+        recordedBy: 'test', basis: 'verified' },
+      { type: 'grant', runId: 'fixture-run', resource: 'uefi-db-key', grantedAt: '2026-12-05T00:00:00Z', recordedBy: 'test' },
+    ];
+    assert.throws(() => releaseRunRows([{ ...runRecords[1], stepId: 'unknown-step' } as ReleaseRunRecord]), /Invalid release result/);
+    assert.throws(() => releaseRunRows([runRecords[1]]), /Invalid release result/);
+    const server = await startShipmentCatalog(join(directory, 'store'), [capture], runRecords);
     try {
       const api = new URL(`/api/v2/ontologies/${shipmentModel.rid}/`, server.url);
       const headers = { authorization: `Bearer ${server.token}` };
@@ -182,7 +193,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         shipmentModel.id, fs, sdk, 'module');
       const bundle = join(directory, 'sdk.mjs');
       await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan, AndroidReleaseProcedureStep, AndroidReleaseProcedureObservation, AndroidBootDiagnosticScenario } = await import(pathToFileURL(bundle).href);
+      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan, AndroidReleaseProcedureStep, AndroidReleaseProcedureObservation, AndroidBootDiagnosticScenario, AndroidReleaseProcedureGate, AndroidReleaseRun } = await import(pathToFileURL(bundle).href);
       const client = createClient(server.url, shipmentModel.rid, async () => server.token);
       const family = await client(AndroidBuildFamily).fetchOne('awai-meiji-lineage-24');
       const targets = await family.$link.buildTargets.fetchPage({ $pageSize: 10 });
@@ -401,6 +412,20 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal(signerStatus.outcome, 'blocked');
       assert.equal((await signerStatus.$link.step.fetchOne()).stepId, 'publish-ota');
       assert.equal(signerStatus.sourceId, publicInput.sourceId);
+      const publish = await client(AndroidReleaseProcedureStep).fetchOne('publish-ota');
+      assert.deepEqual((await publish.$link.gates.fetchPage()).data.map(gate => [gate.actor, gate.kind, gate.resource]),
+        [['owner', 'credential-approval', 'ota-manifest-key']]);
+      const coldBoot = await client(AndroidReleaseProcedureStep).fetchOne('cold-boot-nvme');
+      assert.deepEqual((await coldBoot.$link.gates.fetchPage()).data.map(gate => gate.resource).sort(), ['comet-session', 'device-power']);
+      const pin = await client(AndroidReleaseProcedureStep).fetchOne('pin-release');
+      assert.deepEqual((await pin.$link.gates.fetchPage()).data, []);
+      const dbGates = await client(AndroidReleaseProcedureGate).where({ resource: 'uefi-db-key' }).fetchPage();
+      assert.deepEqual(dbGates.data.map(gate => gate.stepId).sort(), ['build-verify-efi', 'prepare-recovery']);
+      const run = await client(AndroidReleaseRun).fetchOne('fixture-run');
+      assert.equal((await run.$link.target.fetchOne()).targetId, 'awai-desktop-7735hs');
+      const { data: runResults } = await run.$link.results.fetchPage();
+      assert.deepEqual(runResults.map(result => [result.stepId, result.outcome, result.basis]), [['pin-release', 'passed', 'verified']]);
+      assert.deepEqual((await pin.$link.results.fetchPage()).data.map(result => result.runId), ['fixture-run']);
       const postOta = await client(AndroidReleaseProcedureStep).fetchOne('verify-public-ota');
       assert.equal(postOta.evidenceScope, 'public-https');
       assert.match((await postOta.$link.reference.fetchOne()).url, /AWAI-3064/);
@@ -462,7 +487,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      const snapshotBudgetBytes = 1608 * 1024;
+      const snapshotBudgetBytes = 1740 * 1024;
       t.diagnostic(`Shipment snapshot: ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
       assert.ok(server.snapshot.carBytes.length < snapshotBudgetBytes,
         `Shipment snapshot is ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
