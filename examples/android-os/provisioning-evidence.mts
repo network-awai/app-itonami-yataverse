@@ -12,11 +12,13 @@ export const provisioningSources = [
   { sourceId: '7735hs-tpm-uninitialized', label: '実機 TPM の未初期化状態と読み取り専用診断', url: boot + '8dfaaecb-93b9-4433-9857-0dc5828986c8' },
   { sourceId: '7735hs-commission-trace', label: '製品 EFI 内の TPM コマンド・応答トレース', url: boot + 'eb88cd2d-45ea-47aa-8de3-674099304cc0' },
   { sourceId: '7735hs-ota-transport-readback', label: 'OTA ZIP の公開検証アセットの匿名・Range 読戻し', url: ota + '0c0ada85-e8e6-4f3d-9c58-236c22bd2209' },
+  { sourceId: '7735hs-ota-1796368468-wired-readback', label: '1796368468 の有線 LAN 全量と Range 読戻し', url: ota + '23062caa-56ba-4b2d-b3b5-b81828a47715' },
 ].map(source => ({ ...source, publisher: 'Awai Network', revision: 'release-evidence' }));
 
 type Observation = readonly [
-  id: string, stepId: string, sourceId: string, scope: 'artifact' | 'isolated-vm' | 'shipment-device' | 'public-https',
+  id: string, stepId: string, sourceId: string, scope: 'artifact' | 'isolated-vm' | 'shipment-device' | 'public-https' | 'private-wired-http',
   outcome: 'observed' | 'blocked' | 'unverified', evidence: string, resume: string,
+  observedOn?: string,
 ];
 
 const observations: readonly Observation[] = [
@@ -62,9 +64,15 @@ const observations: readonly Observation[] = [
   ['ota-ab-pending', 'apply-ota', '7735hs-ota-transport-readback', 'shipment-device', 'unverified',
     'この証拠セットに同一出荷機の 1796339153 A → 1796339154 B の適用記録はない。',
     'slot B、AVB、起動成功、merge 完了、テスト用 userdata の一致を実機で記録。'],
+  ['ota-1796368468-lan-readback', 'preflight-ota-transport', '7735hs-ota-1796368468-wired-readback', 'private-wired-http', 'observed',
+    '21mbp が GAD の署名済み ZIP 1,252,650,096 bytes を有線で読み戻した。全量・Range 等の検査は 10.66 秒。ZIP、payload、metadata の SHA-256 が一致し、payload ヘッダと properties が各 206、範囲外は 416。初回版 1796368467 の顧客フィードは空配列。',
+    '同じ SHA-256 を使い、候補の HTTPS 配信と実機の Updater を各経路で確認する。', '2026-12-05'],
+  ['ota-1796368468-device-pending', 'apply-ota', '7735hs-ota-1796368468-wired-readback', 'shipment-device', 'unverified',
+    '初回版 1796368467 の NVMe 起動・セットアップと更新先 1796368468 の実機受入は未確認。',
+    'セットアップ後に slot A とテスト用 userdata の SHA-256 を記録。更新後の版・slot B・起動成功・merge と同じデータを照合する。', '2026-12-05'],
 ];
 
 export const provisioningEvidence = observations.map(
-  ([observationId, stepId, sourceId, scope, outcome, evidence, resume]) =>
-    ({ observationId, stepId, sourceId, scope, outcome, evidence, resume, observedOn: '2026-12-04' }),
+  ([observationId, stepId, sourceId, scope, outcome, evidence, resume, observedOn = '2026-12-04']) =>
+    ({ observationId, stepId, sourceId, scope, outcome, evidence, resume, observedOn }),
 );
