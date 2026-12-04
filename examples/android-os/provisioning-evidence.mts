@@ -13,6 +13,7 @@ export const provisioningSources = [
   { sourceId: '7735hs-commission-trace', label: '製品 EFI 内の TPM コマンド・応答トレース', url: boot + 'eb88cd2d-45ea-47aa-8de3-674099304cc0' },
   { sourceId: '7735hs-ota-transport-readback', label: 'OTA ZIP の公開検証アセットの匿名・Range 読戻し', url: ota + '0c0ada85-e8e6-4f3d-9c58-236c22bd2209' },
   { sourceId: '7735hs-ota-1796368468-wired-readback', label: '1796368468 の有線 LAN 全量と Range 読戻し', url: ota + '23062caa-56ba-4b2d-b3b5-b81828a47715' },
+  { sourceId: '7735hs-ota-1796368468-publication-input', label: '1796368468 の配布マニフェスト・収録ソースと署名器の読戻し', url: ota + '12bdfcf3-434d-4a18-9d45-b0333809aa71' },
 ].map(source => ({ ...source, publisher: 'Awai Network', revision: 'release-evidence' }));
 
 type Observation = readonly [
@@ -70,6 +71,12 @@ const observations: readonly Observation[] = [
   ['ota-1796368468-device-pending', 'apply-ota', '7735hs-ota-1796368468-wired-readback', 'shipment-device', 'unverified',
     '初回版 1796368467 の NVMe 起動・セットアップと更新先 1796368468 の実機受入は未確認。',
     'セットアップ後に slot A とテスト用 userdata の SHA-256 を記録。更新後の版・slot B・起動成功・merge と同じデータを照合する。', '2026-12-05'],
+  ['ota-1796368468-publication-input', 'verify-ota', '7735hs-ota-1796368468-publication-input', 'artifact', 'observed',
+    '統合ソース 87da71fc、同梱 repo manifest と repack 手順を照合。署名済み更新先 vendor.img に 31 firmware と 5 notices・revision を実測。配布 ZIP の固定名とサイズを示すマニフェスト SHA-256 は 15e84e66c1efcca64f8f0ed1951f61f051ca565810b4e9550a803a8c732bd094。',
+    'Ed25519 の正本鍵でこのマニフェストに detached 署名し、公開鍵で同じバイトを検証する。', '2026-12-05'],
+  ['ota-1796368468-manifest-signer', 'publish-ota', '7735hs-ota-1796368468-publication-input', 'artifact', 'blocked',
+    '21mbp の既存署名器で release-2026-11 の公開鍵を要求したところ errSecItemNotFound (-25300)。今回の配布マニフェストは未署名、顧客フィードは空配列。Android OTA ZIP と payload の署名・有線検証は済んでいる。',
+    '元の配布署名環境が使える状態で公開鍵を照合する。同じ 7735HS で NVMe セットアップ、A→B とデータ保持を実測してから顧客に提示する。', '2026-12-05'],
 ];
 
 export const provisioningEvidence = observations.map(
