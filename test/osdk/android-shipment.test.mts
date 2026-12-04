@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 27);
+      assert.equal(data.length, 29);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -146,6 +146,11 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const recoveryUki = await read('objects/AndroidShipmentCheckpoint/recovery-uki-qa');
       assert.match(recoveryUki.device, /Secure Boot.*内蔵ディスクなし.*Access Denied.*実機.*未確認/);
       assert.match(recoveryUki.publication, /テスト証明書のみ.*未実施/);
+      const productRecovery = await read('objects/AndroidShipmentCheckpoint/recovery-uki-product-signed');
+      assert.match(productRecovery.artifact, /製品 db.*9c4e6a8a/);
+      assert.match(productRecovery.device, /隔離 OVMF.*旧 QA 署名を拒否.*実機未確認/);
+      const bootStateSeed = await read('objects/AndroidShipmentCheckpoint/physical-factory-boot-state-seed');
+      assert.match(bootStateSeed.artifact, /B は無効.*snapshot merge は none.*feb31fc6/);
       const internalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-nvme-recovery');
       const externalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-external-recovery');
       assert.match(internalRecovery.completionEvidence, /両スロットが起動不能.*ログイン不要/);

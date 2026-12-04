@@ -24,6 +24,8 @@ const isoFeedDeploymentSourceId = 'awai-shipment-iso-feed-deployment';
 const physicalGpuReadbackSourceId = 'awai-shipment-physical-gpu-readback';
 const recoveryDecisionSourceId = 'awai-shipment-recovery-decision';
 const recoveryUkiReadbackSourceId = 'awai-shipment-recovery-uki-readback';
+const productRecoverySourceId = 'awai-shipment-product-recovery-uki-readback';
+const factorySeedSourceId = 'awai-shipment-factory-boot-state-readback';
 const physicalSigningFailureSourceId = 'awai-shipment-physical-signing-failure';
 const physicalSigningPreflightSourceId = 'awai-shipment-physical-signing-preflight';
 const physicalSecureBootReadbackSourceId = 'awai-shipment-physical-secure-boot-readback';
@@ -50,6 +52,10 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-bea73565-33dc-4d54-8766-5ce507a920f6' },
   { sourceId: recoveryUkiReadbackSourceId, label: 'Recovery UKI の署名と Secure Boot VM の読戻し',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-07c652f5-4488-4125-9495-10df6144a4a7e' },
+  { sourceId: productRecoverySourceId, label: '製品 db 署名の Awai OS Recovery と隔離 UEFI の起動読戻し',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-80fcfdc9-ae24-49df-9f96-676eb5c22ce6' },
+  { sourceId: factorySeedSourceId, label: '初回 NVMe 用の保護状態シードと拒否対照',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-6519ee08-3ace-4043-91ee-8a651a19c09e' },
   { sourceId: physicalSigningFailureSourceId, label: '本番署名の停止原因と生成メタデータの再検査',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-b9ae1e2c-f6f9-4f3d-8377-500997692122' },
   { sourceId: physicalSigningPreflightSourceId, label: '7735HS 本番署名再試行の入力と鍵割当の照合',
@@ -198,6 +204,18 @@ export const shipmentCheckpoints = [
     publication: 'テスト証明書のみ。製品署名・出荷イメージへの収録・公開は未実施',
     device: 'OVMF Secure Boot の隔離 VM で内蔵ディスクなし・ネット接続なしの PCI 診断を完走。異なる証明書で署名した対照は Access Denied。7735HS 実機の Recovery は未確認',
     sourceId: recoveryUkiReadbackSourceId },
+  { checkpointId: 'recovery-uki-product-signed', group: 'os', label: 'Awai OS Recovery の製品 db 署名', subject: 'Awai OS Meiji 7735HS',
+    observedOn: '2026-12-04',
+    artifact: '製品 db 鍵で Authenticode 署名した読み取り専用 x64 UKI。SHA-256 9c4e6a8ae34c8be6b6e3ca46c60badb798db8d5a0bcac1fbf2eee1802192027d',
+    publication: '製品署名を検証。Android 起動用 EFI の署名、出荷イメージへの収録、公開は未確認',
+    device: '製品 PK・KEK・db を使用した隔離 OVMF で起動し、ディスクをマウントせず診断完了。旧 QA 署名を拒否。実機未確認',
+    sourceId: productRecoverySourceId },
+  { checkpointId: 'physical-factory-boot-state-seed', group: 'os', label: '初回 NVMe 用の保護状態シード', subject: 'Awai OS Meiji 7735HS',
+    observedOn: '2026-12-04',
+    artifact: 'A は初回起動待ち、B は無効、snapshot merge は none として 1 MiB を生成。SHA-256 feb31fc68b9c2fd6469e910fa592ef6fb728b5f2357d57f0a7a19e0be55eeda9',
+    publication: 'merge 中の入力を拒否。署名済み製品 EFI と組み立てた NVMe 出荷イメージは未確認',
+    device: '出荷機の NVMe に未書き込み。EFI・Android 間の保護状態と初回起動は受入前',
+    sourceId: factorySeedSourceId },
   { checkpointId: 'fdroid', group: 'os', label: '署名付き F-Droid リポジトリ', subject: '標準アプリ6種',
     artifact: '保管済み v2 インデックスのリポジトリ署名と、6本の APK の発行元署名、版、SHA-256 を再検証',
     publication: 'OS OTA を先行。公開 HTTPS の entry.jar と catalog-envelope.json は 404',
