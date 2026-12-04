@@ -27,6 +27,7 @@ const recoveryUkiReadbackSourceId = 'awai-shipment-recovery-uki-readback';
 const physicalSigningFailureSourceId = 'awai-shipment-physical-signing-failure';
 const physicalSigningPreflightSourceId = 'awai-shipment-physical-signing-preflight';
 const physicalSecureBootReadbackSourceId = 'awai-shipment-physical-secure-boot-readback';
+const firmwareTrustCustodySourceId = 'awai-shipment-uefi-trust-custody';
 const uefiTrustSpecificationSourceId = 'awai-shipment-uefi-secure-boot-specification';
 const fdroidSnapshotReadbackId = 'awai-shipment-fdroid-snapshot-readback';
 const signedCandidateVersions: Record<string, number> = {
@@ -57,6 +58,8 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-cf19e16a-325d-43c4-aa3d-41595c0b7fbe' },
   { sourceId: physicalSecureBootReadbackSourceId, label: '出荷機の Secure Boot、TPM と OTA フィードの読戻し',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-4509df19-0cde-440d-bc09-c7f6735a5cac' },
+  { sourceId: firmwareTrustCustodySourceId, label: '製品 UEFI 鍵の 1Password 保管・読戻し',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-3f629e8b-6fc9-44a8-8f7b-8fd7683b3182' },
   { sourceId: uefiTrustSpecificationSourceId, label: 'UEFI 2.11 Secure Boot の信頼と署名データベース',
     url: 'https://uefi.org/specs/UEFI/2.11/32_Secure_Boot_and_Driver_Signing.html' },
   { sourceId: physicalFactorySignTimingSource, label: '初回 NVMe 版の署名・イメージ生成の区間計測',
@@ -184,6 +187,12 @@ export const shipmentCheckpoints = [
     publication: '初回版用の HTTPS フィードが HTTP 200 と空の配信一覧を返した。NVMe 初回導入、実機 OTA、公開は保留',
     device: 'Comet 接続先 aiueos-6600hs で Secure Boot disabled・Setup Mode。TPM と 238.5 GiB NVMe を認識。PK は未登録。KEK・db・dbx の内容は未照合',
     sourceId: physicalSecureBootReadbackSourceId },
+  { checkpointId: 'physical-firmware-trust-custody', group: 'os', label: '7735HS 製品 UEFI 鍵の保管', subject: 'Awai OS Meiji 7735HS',
+    observedOn: '2026-12-04',
+    artifact: 'PK、KEK、db を個別の RSA-2048/SHA-256 鍵として 1Password に格納し、読戻し後に証明書と照合',
+    publication: '各公開指紋を登録済み。製品 EFI、独立 Recovery の製品署名と公開は保留',
+    device: 'ファームウェアの PK・KEK・db 登録、TPM NV 保護、NVMe での受入は保留',
+    sourceId: firmwareTrustCustodySourceId },
   { checkpointId: 'recovery-uki-qa', group: 'os', label: '独立 Recovery の Secure Boot 試験', subject: 'Awai OS Meiji 7735HS',
     artifact: '診断カーネルと initramfs を単一のテスト署名 UKI に固定。SHA-256 23303e71f08c2f0b36726a927efa5f09bf77278ca64658c04ba2199c0f5c8ce5',
     publication: 'テスト証明書のみ。製品署名・出荷イメージへの収録・公開は未実施',
@@ -293,22 +302,25 @@ const firmwareTrustRoles = [
   {
     role: 'PK', label: 'Platform Key',
     purpose: '機器の Secure Boot 所有権と KEK 更新を管理',
-    custody: '自社管理方式ではプラットフォーム所有者がオフラインで保管する設計案。EFI の日常署名には使わない',
-    status: 'unconfirmed',
+    custody: '1Password Private の専用文書に格納し読戻し済み。プラットフォーム所有権の操作に限定',
+    status: 'vault-readback-verified',
+    publicFingerprint: '0ef3e8bfc865b3b1032ba481b824288a52fec187acfcfbed103a12ab3285221c',
     enrollmentEvidence: '出荷機は Setup Mode。製品 PK の独立した公開指紋と登録後の実機読戻しを要求',
   },
   {
     role: 'KEK', label: 'Key Exchange Key',
     purpose: '許可リスト db と失効リスト dbx の更新を認証',
-    custody: '自社管理方式では更新責任者が署名鍵を管理する設計案。鍵・承認経路は未確認',
-    status: 'unconfirmed',
+    custody: '1Password Private の専用文書に格納し読戻し済み。許可と失効リストの更新に使用',
+    status: 'vault-readback-verified',
+    publicFingerprint: '2af00756556a29a0cc9fc73cfbcfdcf5900b6161a19f8a8c51c7d6dcd505c195',
     enrollmentEvidence: '製品 KEK の公開指紋を実機の KEK と個別に照合',
   },
   {
     role: 'db', label: 'EFI 実行ファイル署名の信頼証明書',
     purpose: '製品 EFI と独立 Recovery の Authenticode 署名をファームウェアで検証',
-    custody: '自社管理方式ではリリースの署名鍵を保護された署名環境に保管する設計案。Android AVB・OTA 署名とは別の信頼境界',
-    status: 'unconfirmed',
+    custody: '1Password Private の専用文書に格納し読戻し済み。Android AVB・OTA 署名とは別の信頼境界',
+    status: 'vault-readback-verified',
+    publicFingerprint: 'f3cf86caba4898bd24346ab02a3646872da53b0c21f8d969b72214dc752284ab',
     enrollmentEvidence: 'EFI と Recovery を署名した公開証明書の SHA-256 を db と照合し、同じ EFI で冷間起動',
   },
   {
@@ -316,12 +328,12 @@ const firmwareTrustRoles = [
     purpose: '許可リストと一致しても失効した EFI の起動を拒否',
     custody: 'ファームウェアの失効リスト。専用の EFI 署名秘密鍵を持つ役割ではない',
     status: 'unconfirmed',
+    publicFingerprint: 'unknown',
     enrollmentEvidence: '更新元と実機の dbx ダイジェストを記録。製品 EFI と Recovery の起動試験で確認',
   },
 ].map(role => ({
   ...role,
   roleId: `7735hs-uefi-${role.role.toLowerCase()}`,
-  publicFingerprint: 'unknown',
   targetId,
   sourceId: uefiTrustSpecificationSourceId,
 }));
