@@ -241,6 +241,23 @@ const procedureStep = defineObject({
   },
 });
 
+const procedureObservation = defineObject({
+  apiName: 'AndroidReleaseProcedureObservation', displayName: 'Android release procedure observation',
+  pluralDisplayName: 'Android release procedure observations',
+  primaryKeyPropertyApiName: 'observationId', titlePropertyApiName: 'observationId',
+  properties: {
+    observationId: string, stepId: string, sourceId: string, scope: string, outcome: string,
+    evidence: string, resume: string, observedOn: { type: 'date' },
+  },
+});
+
+defineLink({ apiName: 'release-procedure-observations',
+  one: { object: procedureStep, metadata: { apiName: 'observations' } },
+  toMany: { object: procedureObservation, metadata: { apiName: 'step' } }, manyForeignKeyProperty: 'stepId' });
+defineLink({ apiName: 'source-release-procedure-observations',
+  one: { object: androidSource, metadata: { apiName: 'procedureObservations' } },
+  toMany: { object: procedureObservation, metadata: { apiName: 'source' } }, manyForeignKeyProperty: 'sourceId' });
+
 const procedureDependency = defineObject({
   apiName: 'AndroidReleaseProcedureDependency', displayName: 'Android release procedure dependency',
   pluralDisplayName: 'Android release procedure dependencies',
