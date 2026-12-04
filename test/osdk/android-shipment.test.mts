@@ -316,6 +316,13 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal(assessment(fileDiagnoses, 'esp-restore-stage'), 'confirmed');
       assert.equal(assessment(fileDiagnoses, 'esp-fat-file-mutation'), 'candidate');
       assert.equal(assessment(fileDiagnoses, 'esp-flush-or-readback'), 'candidate');
+      const override = await client(AndroidBootDiagnosticScenario).fetchOne('product-override-signature-warning');
+      assert.equal((await override.$link.observation.fetchOne()).scope, 'shipment-device');
+      const vmControl = await client(AndroidBootDiagnosticScenario).fetchOne('vm-readonly-specific-status');
+      const vmFileError = await vmControl.$link.observation.fetchOne();
+      assert.equal(vmFileError.scope, 'isolated-vm');
+      assert.equal(vmFileError.outcome, 'verified');
+      assert.match(vmFileError.evidence, /0x800000000000000F/);
       const zygoteScenario = await client(AndroidBootDiagnosticScenario).fetchOne('v4-zygote-cause');
       assert.equal(zygoteScenario.assessment, 'excluded-for-attempt');
       assert.equal((await zygoteScenario.$link.observation.fetchOne()).observationId, 'internal-v4-invalid-input');
@@ -417,8 +424,8 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      // The linked boot scenarios and their evidence bring the measured shipment fixture to 1,529,464 bytes.
-      const snapshotBudgetBytes = 1515 * 1024;
+      // The physical boot scenarios and VM controls bring the measured fixture to 1,554,403 bytes.
+      const snapshotBudgetBytes = 1540 * 1024;
       assert.ok(server.snapshot.carBytes.length < snapshotBudgetBytes,
         `Shipment snapshot is ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
     } finally {

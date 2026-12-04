@@ -3,6 +3,8 @@ const visible = '7735hs-visible-recovery-20261205';
 const buffalo = '7735hs-buffalo-recovery-20261205';
 const nvme = '7735hs-internal-v4-gbl-20261204';
 const afterRevocation = '7735hs-physical-revocation-and-recovery-20261205';
+const nvmeOverride = '7735hs-product-override-after-restore-20261205';
+const writerVm = '7735hs-esp-writer-vm-controls-20261205';
 
 export const bootDiagnosticSources = [
   { sourceId: visible, label: 'Comet で読んだ出荷機の署名済み外部 Recovery', revision: '72ab52d5',
@@ -13,6 +15,10 @@ export const bootDiagnosticSources = [
     url: issue + '47539dd1-c35d-4877-a4f1-d8022e638018' },
   { sourceId: afterRevocation, label: 'Comet 映像の再接続、dbx の実機読戻しと失効後の ESP 復元試行', revision: '1796368467/72ab52d5',
     url: issue + '058742c7-71e5-4d0f-b886-71c912688285' },
+  { sourceId: nvmeOverride, label: 'ESP 復元失敗後に選択した内蔵製品エントリー', revision: '1796368467',
+    url: issue + '3ee8b9e5-7438-4e29-a7be-75bdf40a7848' },
+  { sourceId: writerVm, label: 'ファイル操作と EFI_STATUS を表示する Recovery の VM 正負対照', revision: '0bee508f2fa2013b4138b98925e66974c122507a0d00dbb658fba59b92d0c6f3',
+    url: issue + '7f421eb4-c128-4638-a0f3-52935d4693fa' },
 ].map(source => ({ ...source, publisher: 'Awai Network', reviewedOn: '2026-12-05' }));
 
 export const bootDiagnosticObservations = [
@@ -48,7 +54,15 @@ export const bootDiagnosticObservations = [
     observedOn: '2026-12-05', outcome: 'blocked',
     evidence: 'READY で R を送信後 AWAI_ESP_RECOVERY_WRITE_FAILED を読んだ。画像 a2c244b0b7ab563c3921f4b2d48047b10cb8825ddb919adee05dc94960842409。元の2ファイルの全部または一部が残ったか、既に書けたかは未確定。',
     resume: '各パスの存在・属性・長さを取得し、最初に失敗した操作、EFI_STATUS、要求／実バイト数を採取。両方の読戻しが揃ってから内蔵単独起動を検証。' },
-].map(observation => ({ ...observation, scope: 'shipment-device' }));
+  { observationId: 'product-nvme-override-after-restore', sourceId: nvmeOverride, stepId: 'cold-boot-nvme',
+    observedOn: '2026-12-05', outcome: 'blocked',
+    evidence: 'Aptio Boot Override で Awai OS Meiji Product NVMe を選択後、Comet の再接続で Invalid signature detected を確認。警告画面 SHA-256 a270062b07aea14f031dc79fb251a2f998fb05068dff8b3743606915a35c9af9。警告はファイルパスを表示しない。',
+    resume: '両 EFI を読み戻し、製品 EFI の起動マーカーと実行パスを同じ試行で採取。' },
+  { observationId: 'recovery-file-operations-vm', sourceId: writerVm, stepId: 'recovery-external',
+    scope: 'isolated-vm', observedOn: '2026-12-05', outcome: 'verified',
+    evidence: '試験鍵で起動した OVMF の対照試験。読取り専用では AWAI-NVME-V4.EFI、open for update、EFI_STATUS=0x800000000000000F を表示しディスク無変更。書込み可能な対照では2本の内容が一致し、再実行で追加書込みなし。TPM 移行後に AVB green とカーネル引渡しを確認。',
+    resume: '同じ診断出力を実機で採取して初めて、実機の失敗対象と EFI_STATUS を確定できる。' },
+].map(observation => ({ scope: 'shipment-device', ...observation }));
 
 type Scenario = {
   scenarioId: string; observationId: string; layer: string;
@@ -125,4 +139,12 @@ export const bootDiagnosticScenarios: Scenario[] = [
     hypothesis: '書込み後の flush、close、読戻し、末尾サイズまたは内容比較で失敗した。',
     reasoning: 'これらの失敗も同じ表示になる。書込みを再実行する前に既存の両パスを読み戻すと、既に成功した範囲を特定できる。',
     nextObservation: 'flush と close の実ステータス、最初の不一致オフセット、読戻し実バイト数を保存する。' },
+  { scenarioId: 'product-override-signature-warning', observationId: 'product-nvme-override-after-restore', layer: 'uefi-image-load', assessment: 'confirmed',
+    hypothesis: '復元の不成立後、内蔵製品エントリーを選んだ試行でファームウェアの署名警告が現れた。',
+    reasoning: '選択行とその後の警告を画面で確認した。警告の原因となった正確な PE は表示されていない。',
+    nextObservation: 'Boot エントリーに対応するパスとファイルの実測ハッシュ、後継 EFI の入口表示を確認する。' },
+  { scenarioId: 'vm-readonly-specific-status', observationId: 'recovery-file-operations-vm', layer: 'uefi-file-protocol', assessment: 'confirmed',
+    hypothesis: 'VM の読取り専用対照では、変更のための open が EFI_ACCESS_DENIED で失敗した。',
+    reasoning: '実際の EFI_STATUS は 0x800000000000000F。状態を意図的に変えた対照なので、同じ上位メッセージを出す実機が同じコードを返すかは未測定。',
+    nextObservation: '実機と VM の対象ファイル、操作、初回エラーとオフセットを対にして比較する。' },
 ];
