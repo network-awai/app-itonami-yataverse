@@ -273,6 +273,22 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.deepEqual(prerequisiteIds('verify-tpm-policy'), ['define-tpm-nv']);
       assert.deepEqual(prerequisiteIds('cold-boot-nvme'), ['verify-tpm-policy']);
       assert.deepEqual(prerequisiteIds('preflight-ota-transport'), ['verify-ota']);
+      assert.ok(prerequisiteIds('sign-android').includes('check-firmware-before-signing'));
+      assert.ok(prerequisiteIds('assemble-nvme').includes('readback-signed-firmware'));
+      assert.deepEqual(prerequisiteIds('package-ota'), ['readback-signed-firmware']);
+      assert.ok(prerequisiteIds('stage-ota').includes('qualify-factory-firmware'));
+      assert.deepEqual(prerequisiteIds('qualify-ota-firmware'), ['apply-ota']);
+      const developmentFirmware = await client(AndroidReleaseProcedureStep).fetchOne('diagnose-development-firmware');
+      const { data: firmwareObservations } = await developmentFirmware.$link.observations.fetchPage();
+      const wifi = firmwareObservations.find(row => row.observationId === 'development-realtek-wifi-firmware');
+      assert.equal(wifi?.outcome, 'blocked');
+      assert.match(wifi?.evidence ?? '', /8 秒、68 秒、130 秒/);
+      assert.match((await wifi.$link.source.fetchOne()).url, /AWAI-3600#comment-/);
+      for (const productStep of ['qualify-factory-firmware', 'qualify-ota-firmware']) {
+        const step = await client(AndroidReleaseProcedureStep).fetchOne(productStep);
+        assert.equal(step.evidenceScope, 'shipment-device');
+        assert.deepEqual((await step.$link.observations.fetchPage()).data, []);
+      }
       const tpm = await client(AndroidReleaseProcedureStep).fetchOne('verify-tpm-policy');
       const { data: tpmObservations } = await tpm.$link.observations.fetchPage();
       const nvBlocked = tpmObservations.find(row => row.observationId === 'tpm-nv-uninitialized');
@@ -295,7 +311,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const releaseGate = await publication.$link.prerequisites.fetchPage();
       const promotionReview = await releaseGate.data[0].$link.prerequisite.fetchOne();
       assert.equal(promotionReview.stepId, 'review-ota-promotion');
-      assert.deepEqual(prerequisiteIds(promotionReview.stepId), ['test-rollback']);
+      assert.deepEqual(prerequisiteIds(promotionReview.stepId), ['test-rollback', 'qualify-ota-firmware']);
       const osOta = await client(AndroidReleaseStage).fetchOne('ota-build');
       const osOtaRequirements = await osOta.$link.dependencies.fetchPage();
       assert.deepEqual(osOtaRequirements.data.map(row => row.prerequisiteId), ['verify']);
@@ -347,8 +363,8 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      // Allow the linked procedure catalog and source-backed observations while bounding snapshot growth.
-      const snapshotBudgetBytes = 1280 * 1024;
+      // Allow the firmware qualification steps and observations while bounding snapshot growth.
+      const snapshotBudgetBytes = 1360 * 1024;
       assert.ok(server.snapshot.carBytes.length < snapshotBudgetBytes,
         `Shipment snapshot is ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
     } finally {
