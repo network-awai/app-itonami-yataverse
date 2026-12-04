@@ -13,7 +13,7 @@ import { evaluateFactoryInstall } from '../../examples/android-os/factory-instal
 import { releaseProcedureDependencies, releaseProcedureSteps } from '../../examples/android-os/release-procedure.mts';
 import { shipmentModel, startShipmentCatalog } from '../../examples/android-os/shipment.mts';
 
-test('7735HS shipment checkpoints link OTA and signed app progress to sources', async () => {
+test('7735HS shipment checkpoints link OTA and signed app progress to sources', async t => {
   const scratch = join(import.meta.dirname, '..', '..', '.agent-output');
   await mkdir(scratch, { recursive: true });
   const directory = await mkdtemp(join(scratch, 'shipment-test-'));
@@ -323,6 +323,11 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal(vmFileError.scope, 'isolated-vm');
       assert.equal(vmFileError.outcome, 'verified');
       assert.match(vmFileError.evidence, /0x800000000000000F/);
+      const explicitComet = await client(AndroidBootDiagnosticScenario).fetchOne('selected-comet-recovery-write');
+      const selectedAttempt = await explicitComet.$link.observation.fetchOne();
+      assert.equal(selectedAttempt.scope, 'shipment-device');
+      assert.equal(selectedAttempt.outcome, 'blocked');
+      assert.match((await selectedAttempt.$link.source.fetchOne()).url, /c7048e45/);
       const zygoteScenario = await client(AndroidBootDiagnosticScenario).fetchOne('v4-zygote-cause');
       assert.equal(zygoteScenario.assessment, 'excluded-for-attempt');
       assert.equal((await zygoteScenario.$link.observation.fetchOne()).observationId, 'internal-v4-invalid-input');
@@ -424,8 +429,8 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      // The physical boot scenarios and VM controls bring the measured fixture to 1,554,403 bytes.
       const snapshotBudgetBytes = 1540 * 1024;
+      t.diagnostic(`Shipment snapshot: ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
       assert.ok(server.snapshot.carBytes.length < snapshotBudgetBytes,
         `Shipment snapshot is ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
     } finally {

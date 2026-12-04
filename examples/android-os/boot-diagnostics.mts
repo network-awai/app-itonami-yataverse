@@ -5,6 +5,7 @@ const nvme = '7735hs-internal-v4-gbl-20261204';
 const afterRevocation = '7735hs-physical-revocation-and-recovery-20261205';
 const nvmeOverride = '7735hs-product-override-after-restore-20261205';
 const writerVm = '7735hs-esp-writer-vm-controls-20261205';
+const explicitComet = '7735hs-selected-comet-after-dbx-20261205';
 
 export const bootDiagnosticSources = [
   { sourceId: visible, label: 'Comet で読んだ出荷機の署名済み外部 Recovery', revision: '72ab52d5',
@@ -19,6 +20,8 @@ export const bootDiagnosticSources = [
     url: issue + '3ee8b9e5-7438-4e29-a7be-75bdf40a7848' },
   { sourceId: writerVm, label: 'ファイル操作と EFI_STATUS を表示する Recovery の VM 正負対照', revision: '0bee508f2fa2013b4138b98925e66974c122507a0d00dbb658fba59b92d0c6f3',
     url: issue + '7f421eb4-c128-4638-a0f3-52935d4693fa' },
+  { sourceId: explicitComet, label: 'Comet を明示選択した失効後の出荷機の追試', revision: '4bb27ff0120d0b9da50c43bb440b910ba9b71f7a37f820db2d5e1d1c77dcde3a',
+    url: issue + 'c7048e45-5cb0-47ac-989b-eb6c4460c30e' },
 ].map(source => ({ ...source, publisher: 'Awai Network', reviewedOn: '2026-12-05' }));
 
 export const bootDiagnosticObservations = [
@@ -62,6 +65,10 @@ export const bootDiagnosticObservations = [
     scope: 'isolated-vm', observedOn: '2026-12-05', outcome: 'verified',
     evidence: '試験鍵で起動した OVMF の対照試験。読取り専用では AWAI-NVME-V4.EFI、open for update、EFI_STATUS=0x800000000000000F を表示しディスク無変更。書込み可能な対照では2本の内容が一致し、再実行で追加書込みなし。TPM 移行後に AVB green とカーネル引渡しを確認。',
     resume: '同じ診断出力を実機で採取して初めて、実機の失敗対象と EFI_STATUS を確定できる。' },
+  { observationId: 'explicit-comet-after-dbx', sourceId: explicitComet, stepId: 'recovery-external',
+    observedOn: '2026-12-05', outcome: 'blocked',
+    evidence: 'Aptio で Glinet Flash Drive を明示選択し Enter。SECURE_BOOT_ON と READY（画像 791716700c6f35ced2f0b113e5d023cacbba7a414a8f20fb8b5224bf801d8450）に続き R 直後に WRITE_FAILED を確認した。選択行の画像は 81a53238893cf3c3cb603878fe64d36c2a735546cf67c53d44b0bb7cda83b376。',
+    resume: '次は診断版を同じ Comet 項目から起動し、R 直後のファイル・操作・EFI_STATUS を取得する。' },
 ].map(observation => ({ scope: 'shipment-device', ...observation }));
 
 type Scenario = {
@@ -147,4 +154,8 @@ export const bootDiagnosticScenarios: Scenario[] = [
     hypothesis: 'VM の読取り専用対照では、変更のための open が EFI_ACCESS_DENIED で失敗した。',
     reasoning: '実際の EFI_STATUS は 0x800000000000000F。状態を意図的に変えた対照なので、同じ上位メッセージを出す実機が同じコードを返すかは未測定。',
     nextObservation: '実機と VM の対象ファイル、操作、初回エラーとオフセットを対にして比較する。' },
+  { scenarioId: 'selected-comet-recovery-write', observationId: 'explicit-comet-after-dbx', layer: 'uefi-file-protocol', assessment: 'confirmed',
+    hypothesis: '旧 EFI 失効後に Comet の署名済み復旧媒体を明示選択しても、実機の ESP ファイル復元で失敗が再現する。',
+    reasoning: '同一試行で選択名、Secure Boot、READY と R 直後の失敗を採取。後のフレームでは失敗の行が見えなくなるため、入力直後の記録が必要。',
+    nextObservation: '新しい診断版で入力直後のフレームと保持されたステータスを読み、正常時は両ファイルの照合と内蔵起動を個別に確認する。' },
 ];
