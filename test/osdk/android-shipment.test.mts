@@ -320,6 +320,11 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const priorLowPage = await client(AndroidBootDiagnosticScenario).fetchOne('prior-low-page-file-readback');
       assert.equal(priorLowPage.assessment, 'confirmed');
       assert.equal((await priorLowPage.$link.observation.fetchOne()).observationId, 'prior-device-low-page-efi-install');
+      const vmLowPage = await client(AndroidBootDiagnosticScenario).fetchOne('vm-low-page-repair-and-reboot');
+      assert.equal(vmLowPage.assessment, 'confirmed');
+      const simulatedRestart = await vmLowPage.$link.observation.fetchOne();
+      assert.equal(simulatedRestart.scope, 'isolated-vm');
+      assert.match((await simulatedRestart.$link.source.fetchOne()).url, /bea5988a/);
       const override = await client(AndroidBootDiagnosticScenario).fetchOne('product-override-signature-warning');
       assert.equal((await override.$link.observation.fetchOne()).scope, 'shipment-device');
       const vmControl = await client(AndroidBootDiagnosticScenario).fetchOne('vm-readonly-specific-status');
@@ -449,7 +454,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      const snapshotBudgetBytes = 1584 * 1024;
+      const snapshotBudgetBytes = 1596 * 1024;
       t.diagnostic(`Shipment snapshot: ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
       assert.ok(server.snapshot.carBytes.length < snapshotBudgetBytes,
         `Shipment snapshot is ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);

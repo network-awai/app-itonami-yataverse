@@ -8,6 +8,7 @@ const writerVm = '7735hs-esp-writer-vm-controls-20261205';
 const explicitComet = '7735hs-selected-comet-after-dbx-20261205';
 const factoryEsp = '7735hs-1796368467-original-esp-readback';
 const priorLowPage = '7735hs-prior-low-page-installer-readback';
+const lowPageVm = '7735hs-low-page-recovery-vm';
 
 export const bootDiagnosticSources = [
   { sourceId: visible, label: 'Comet で読んだ出荷機の署名済み外部 Recovery', revision: '72ab52d5',
@@ -28,6 +29,8 @@ export const bootDiagnosticSources = [
     url: issue + 'd2935805-4b47-401c-9442-978be4d43cfe' },
   { sourceId: priorLowPage, label: '同じ出荷機の旧 FAT 導入 EFI v1 と v2 の読戻し', revision: '1796339153/install-v1-v2',
     url: issue + '3bccf789-3e7b-4085-9beb-6ff87bd02d2b' },
+  { sourceId: lowPageVm, label: '4 KiB 低位ページ版 Recovery の制約付き試験と Secure Boot VM', revision: '94ce7663f9d50a278ecb5da66cb935f625af21a7',
+    url: issue + 'bea5988a-817f-4749-9bcb-c5a591af93a7' },
 ].map(source => ({ ...source, publisher: 'Awai Network', reviewedOn: '2026-12-05' }));
 
 export const bootDiagnosticObservations = [
@@ -83,6 +86,10 @@ export const bootDiagnosticObservations = [
     observedOn: '2026-12-04', outcome: 'observed',
     evidence: '同じ端末の旧導入 v1 で CANDIDATE_FILE_VERIFY_FAILED。その後 4 GiB 未満のページを使う導入 v2 が PRODUCT_EFI_STAGED_AND_BOOT_ORDER_VERIFIED を表示。通常メモリで失敗した下位 ReadBlocks も低位バッファで成功した。',
     resume: '現行 Recovery で同じ転送条件と詳しいエラーを使い、実機でファイルと失敗した操作を照合する。' },
+  { observationId: 'low-page-recovery-vm-restart', sourceId: lowPageVm, stepId: 'recovery-external',
+    scope: 'isolated-vm', observedOn: '2026-12-05', outcome: 'verified',
+    evidence: '未署名候補 SHA-256 02859f66ea12cbf7bb96430470edfb965d394c60d9060f4d0ca102ab11b72707。試験鍵の Secure Boot VM で低位 4 KiB ページを確保し、通常・予備 EFI を読戻した。再実行の追加書込みはゼロ。媒体を外して Enter で同じ VM の NVMe から AVB green、kernel へ到達。',
+    resume: '製品 db で署名し、同一出荷機の Recovery で対象ファイルと EFI_STATUS を採取する。' },
 ].map(observation => ({ scope: 'shipment-device', ...observation }));
 
 type Scenario = {
@@ -188,4 +195,8 @@ export const bootDiagnosticScenarios: Scenario[] = [
     hypothesis: '現在の Recovery が FAT に渡すバッファのアドレスか転送長が、このファームウェアの制約に抵触した。',
     reasoning: '低位バッファを使った旧版の同型実機記録がある。今回の WRITE_FAILED は最初の失敗操作を表示せず、この表示だけでは原因を特定できない。',
     nextObservation: '4 KiB 低位ページ版でファイル、操作、オフセット、EFI_STATUS と両ファイルの読戻しを記録する。' },
+  { scenarioId: 'vm-low-page-repair-and-reboot', observationId: 'low-page-recovery-vm-restart', layer: 'uefi-file-protocol', assessment: 'confirmed',
+    hypothesis: '4 KiB の低位バッファを使う新版は隔離 VM で修復後、鍵とロールバック保護を保って NVMe 起動に戻れる。',
+    reasoning: '同じ VM で IO_BUFFER=LOW_4K、復元の照合、媒体取外し、Enter、AVB green とカーネル到達を記録。読取り専用ファイルの対照では書込みはゼロ。',
+    nextObservation: '同じ製品ペイロードを使い、出荷機の Secure Boot と更新前の版、Welcome を確認する。' },
 ];
