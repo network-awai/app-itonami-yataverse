@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 25);
+      assert.equal(data.length, 26);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -130,6 +130,13 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const factorySigned = await read('objects/AndroidShipmentCheckpoint/physical-factory-signed-readback');
       assert.match(factorySigned.artifact, /1796339153.*dab02912.*APK 137.*APEX 58.*OTA 証明書/);
       assert.match(factorySigned.publication, /EFI.*NVMe イメージ.*公開はこの時点では未確認/);
+      const firmwareReadback = await read('objects/AndroidShipmentCheckpoint/physical-firmware-setup-readback');
+      assert.equal(firmwareReadback.observedOn, '2026-12-04');
+      assert.match(firmwareReadback.device, /Setup Mode.*PK は未登録。KEK・db・dbx の内容は未照合/);
+      assert.match(firmwareReadback.publication, /HTTP 200 と空の配信一覧.*公開は保留/);
+      const firmwareRoles = (await read('objects/AndroidFirmwareTrustRole')).data;
+      assert.deepEqual(firmwareRoles.map(row => row.role).sort(), ['KEK', 'PK', 'db', 'dbx']);
+      assert.ok(firmwareRoles.every(row => row.status === 'unconfirmed' && row.publicFingerprint === 'unknown'));
       const recoveryUki = await read('objects/AndroidShipmentCheckpoint/recovery-uki-qa');
       assert.match(recoveryUki.device, /Secure Boot.*内蔵ディスクなし.*Access Denied.*実機.*未確認/);
       assert.match(recoveryUki.publication, /テスト証明書のみ.*未実施/);
