@@ -1,11 +1,13 @@
 import { provisioningSources } from './provisioning-evidence.mts';
 import { firmwareSources } from './firmware-evidence.mts';
+import { bootPreflightSources, nativeCrashSource } from './boot-preflight.mts';
 import { factoryInstallPolicySourceId } from './factory-install-policy.mts';
 import { physicalFactorySignedSourceId, productionFullOtaSourceId, productionOtaParitySourceId } from './release-operations.mts';
 
 export const releaseProcedureSources = [
   ...provisioningSources,
   ...firmwareSources,
+  ...bootPreflightSources,
   { sourceId: '7735hs-product-efi-design', label: '7735HS 製品 EFI・保護された NVMe 起動の実装と受入',
     publisher: 'Awai Network', revision: 'pull-request', url: 'https://github.com/network-awai/awai-os/pull/614' },
   { sourceId: 'aosp-ab-update-spec', label: 'AOSP A/B OTA とスロット成功確定',
@@ -57,6 +59,10 @@ const procedures: readonly Procedure[] = [
     '両版の実 target-files を pc-firmware.py verify --generic で照合。機器プロファイルにある全必須ファイル（Bluetooth を含む）も追加照合し、初回の要求時点でアクセス可能なイメージと検索パスを確認する。欠落・重複・誤ダイジェストの対照を残す。',
     '両版の ZIP SHA-256 と検査ログ、各ファイルのパーティション・パス・実 SHA-256、早期要求時の検索経路。既存検査の対象外は追加読戻しの記録が必要。',
     '対象ファイルや早期マウントが欠ける候補は署名前に差し戻す。読み出しに成功した部分を保持し、影響する成果物を再生成する。', ['prepare-target-files', 'inventory-device-firmware']],
+  ['check-boot-parity', 'build', '署名前に実機プロファイルと成果物を比較', nativeCrashSource, 'artifact',
+    '初回版と OTA 更新先それぞれで、対象の要求値と成果物の読戻しを照合する。build/SHA/variant、kernel/ART/ABI・HAL/VINTF、Radeon/HDMI、PCI/USB と無線 firmware、UEFI/TPM/AVB、NVMe/GPT/A/B、ログ採取経路を検査。VM の OVMF・swtpm・VirtIO は対応する実機の観測に置き換えず、独立に記録する。',
+    '各軸の期待・実測・出典と match / mismatch / unverified。静的照合済みの判定と VM・実機のランタイム合格を分ける。',
+    '不一致は署名前に差し戻し、未照合は不足の証拠を取得。ファームウェアまたはドライバー変更なら、対象 SKU の要求を更新して両版を再照合する。', ['check-firmware-before-signing']],
   ['verify-transfer', 'transfer', '転送した署名入力を照合', ota, 'artifact',
     '承認済みの署名環境へ必要ファイルを転送し、同じ入力を両端で照合する。',
     '送受信のサイズ・SHA-256 が一致し、所要時間と利用した経路が記録されている。',
@@ -68,7 +74,7 @@ const procedures: readonly Procedure[] = [
   ['sign-android', 'sign', '製品 Android イメージを署名', physicalFactorySignedSourceId, 'artifact',
     '初回版と更新先の target-files を製品の APK・APEX・AVB 鍵で署名する。署名ツール・鍵の公開指紋・開始終了・再試行を記録する。',
     '署名済み target-files、イメージ、署名結果とハッシュ。',
-    '失敗段階を記録し、影響のある出力のみ破棄して検証する。', ['verify-transfer', 'check-signing-authority', 'check-firmware-before-signing']],
+    '失敗段階を記録し、影響のある出力のみ破棄して検証する。', ['verify-transfer', 'check-signing-authority', 'check-firmware-before-signing', 'check-boot-parity']],
   ['verify-android', 'verify', 'Android 署名と整合性を独立検証', physicalFactorySignedSourceId, 'artifact',
     'APK・APEX の証明書、AVB 信頼ルート・vbmeta チェーン・ロールバック情報を製品の公開情報と照合する。',
     '両版のビルド識別子、公開指紋、署名・構成の照合ログ、成果物 SHA-256。',
@@ -138,6 +144,10 @@ const procedures: readonly Procedure[] = [
     '開発版の観測を機器と起動経路に結び付け、GPU 描画・HDMI・無線のどの段階で待ちやエラーが出たか記録する。',
     '開発版の起動時刻、機器識別、kernel ログ、画面の到達点。製品版の判定には製品の成果物に結び付いた個別試行を使う。',
     '欠落ファイル名、待機時間と起動段階を読戻し、機器プロファイルと署名前チェックに反映する。', ['inventory-device-firmware']],
+  ['diagnose-product-android-boot', 'nvme', '製品候補の Android 初期化と最初の停止を採取', nativeCrashSource, 'isolated-vm',
+    '同じ製品成果物で EFI/AVB→init→APEX→Zygote/system_server→Welcome の時刻を結合する。停止時は認証済みログ経路で最初の終了理由と、native tombstone 又は Java fatal stack を採取する。失敗を比較するときは疑う軸だけを変え、変更した診断構成を明記する。',
+    'ハッシュ、試行 ID、環境と到達点。停止を診断した場合は PID、シグナル又は終了コード、最初の fatal、適合するシンボルか Java stack、および直前の kernel/HAL 証跡。',
+    'onrestart の後処理だけでは原因を確定しない。ログが不足なら次回起動までに診断経路を確保し、同型実機は同じ製品成果物で別途確認する。', ['readback-signed-firmware', 'qualify-uefi']],
   ['qualify-factory-firmware', 'nvme', '製品 NVMe 初回版の GPU と無線を実機確認', firmware, 'shipment-device',
     '対象実機で電源断から起動し、UEFI→kernel→Welcome→Home の時刻を採取。GPU のロード済みファームウェア、DRM/KMS とハードウェア描画、HDMI 実画面、Wi-Fi 一覧と接続、Bluetooth スキャンと接続を同一試行で確認する。',
     '製品ビルド・NVMe イメージ SHA-256・実機と slot A の組に対応する起動ログと実機結果。無線ファームウェア待ちを計測する。必須機能の欠落・timeout は不合格。',

@@ -8,6 +8,7 @@ import { build } from 'esbuild';
 import { join } from 'node:path';
 import test from 'node:test';
 import { analyzeRelease } from '../../examples/android-os/release-analysis.mts';
+import { bootPreflightDimensions, evaluateBootPreflight, productV4BootPreflight } from '../../examples/android-os/boot-preflight.mts';
 import { evaluateFactoryInstall } from '../../examples/android-os/factory-install-policy.mts';
 import { releaseProcedureDependencies, releaseProcedureSteps } from '../../examples/android-os/release-procedure.mts';
 import { shipmentModel, startShipmentCatalog } from '../../examples/android-os/shipment.mts';
@@ -274,6 +275,8 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.deepEqual(prerequisiteIds('cold-boot-nvme'), ['verify-tpm-policy']);
       assert.deepEqual(prerequisiteIds('preflight-ota-transport'), ['verify-ota']);
       assert.ok(prerequisiteIds('sign-android').includes('check-firmware-before-signing'));
+      assert.ok(prerequisiteIds('sign-android').includes('check-boot-parity'));
+      assert.deepEqual(prerequisiteIds('check-boot-parity'), ['check-firmware-before-signing']);
       assert.ok(prerequisiteIds('assemble-nvme').includes('readback-signed-firmware'));
       assert.deepEqual(prerequisiteIds('package-ota'), ['readback-signed-firmware']);
       assert.ok(prerequisiteIds('stage-ota').includes('qualify-factory-firmware'));
@@ -284,6 +287,25 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal(wifi?.outcome, 'blocked');
       assert.match(wifi?.evidence ?? '', /8 秒、68 秒、130 秒/);
       assert.match((await wifi.$link.source.fetchOne()).url, /AWAI-3600#comment-/);
+      const vmBootFailure = await client(AndroidReleaseProcedureObservation).fetchOne('product-v4-vm-zygote-onrestart');
+      assert.equal(vmBootFailure.scope, 'isolated-vm');
+      assert.equal(vmBootFailure.outcome, 'blocked');
+      assert.equal((await vmBootFailure.$link.step.fetchOne()).stepId, 'diagnose-product-android-boot');
+      assert.match((await vmBootFailure.$link.source.fetchOne()).url, /82667260/);
+      const physicalBoot = await client(AndroidReleaseProcedureObservation).fetchOne('development-physical-early-boot');
+      assert.equal(physicalBoot.scope, 'shipment-device');
+      assert.match(physicalBoot.evidence, /開発版/);
+      const parity = await client(AndroidReleaseProcedureObservation).fetchOne('product-v4-parity-preflight');
+      assert.match(parity.evidence, /mismatch \(radio-firmware\)/);
+      assert.equal(productV4BootPreflight.status, 'mismatch');
+      assert.deepEqual(productV4BootPreflight.mismatches, ['radio-firmware']);
+      const otaParity = await client(AndroidReleaseProcedureObservation).fetchOne('product-ota-parity-preflight');
+      assert.match(otaParity.evidence, /1796368468.*mismatch \(radio-firmware\)/);
+      const evidence = { expected: 'required-value', observed: 'required-value', sourceId: 'test' };
+      const inputs = Object.fromEntries(bootPreflightDimensions.map(dimension => [dimension, evidence]));
+      assert.equal(evaluateBootPreflight(inputs).status, 'static-matched');
+      assert.deepEqual(evaluateBootPreflight({ ...inputs, graphics: { ...evidence, observed: 'different' } }).mismatches, ['graphics']);
+      assert.deepEqual(evaluateBootPreflight({ ...inputs, storage: { ...evidence, sourceId: '' } }).unverified, ['storage']);
       for (const productStep of ['qualify-factory-firmware', 'qualify-ota-firmware']) {
         const step = await client(AndroidReleaseProcedureStep).fetchOne(productStep);
         assert.equal(step.evidenceScope, 'shipment-device');
@@ -363,8 +385,8 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      // Allow the firmware qualification steps and observations while bounding snapshot growth.
-      const snapshotBudgetBytes = 1360 * 1024;
+      // The boot comparison adds two steps and five observations to the firmware baseline.
+      const snapshotBudgetBytes = 1390 * 1024;
       assert.ok(server.snapshot.carBytes.length < snapshotBudgetBytes,
         `Shipment snapshot is ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
     } finally {
