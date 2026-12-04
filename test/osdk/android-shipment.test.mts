@@ -151,6 +151,13 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(productRecovery.device, /隔離 OVMF.*旧 QA 署名を拒否.*実機未確認/);
       const bootStateSeed = await read('objects/AndroidShipmentCheckpoint/physical-factory-boot-state-seed');
       assert.match(bootStateSeed.artifact, /B は無効.*snapshot merge は none.*feb31fc6/);
+      const routes = (await read('objects/AndroidReleaseRouteDecision')).data;
+      assert.deepEqual(routes.filter(row => row.disposition === 'excluded').map(row => row.configurationId).sort(), [
+        'vm-nbd', 'vm-virtiofs',
+      ]);
+      assert.ok(routes.some(row => row.configurationId === 'vm-loop-ext4' && row.disposition === 'fallback-only'));
+      assert.ok(routes.some(row => row.configurationId === 'mac-native-efi-signer' && row.stageId === 'firmware'));
+      assert.ok(routes.some(row => row.configurationId === 'gad-wired-payload' && row.disposition === 'qualification-required'));
       const internalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-nvme-recovery');
       const externalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-external-recovery');
       assert.match(internalRecovery.completionEvidence, /両スロットが起動不能.*ログイン不要/);

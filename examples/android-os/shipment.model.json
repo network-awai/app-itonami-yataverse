@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "d2004a156c8ffa2c67196c917953424d8845e81db21caf5843eb4b1a89283760",
+    "sha256": "d340843f9149e65d32ffdb7ffd5fdf8a103287010feac0ef0686f09a8d3ccb55",
     "makerVersion": "0.94.0",
-    "irSha256": "e557887451571be4c93bf51ed23b16985fbdfece59164e048ad0eb9f9a1dd9d9",
+    "irSha256": "b29fb0aabc73b48145ad883bcbd2161f1829211c4b34b0c8647ad70af1965705",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -821,6 +821,71 @@
         }
       }
     },
+    "AndroidReleaseRouteDecision": {
+      "apiName": "AndroidReleaseRouteDecision",
+      "displayName": "Android release route decision",
+      "pluralDisplayName": "Android release route decisions",
+      "primaryKey": "decisionId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "configurationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "decisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "disposition": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "nextValidation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
     "AndroidReleaseStage": {
       "apiName": "AndroidReleaseStage",
       "displayName": "Android release stage",
@@ -1420,6 +1485,17 @@
       "foreignKeyProperty": "configurationId"
     },
     {
+      "apiName": "routeDecisions",
+      "displayName": "RouteDecisions",
+      "linkTypeId": "release-configuration-route-decisions",
+      "sourceType": "AndroidReleaseConfiguration",
+      "targetType": "AndroidReleaseRouteDecision",
+      "cardinality": "MANY",
+      "sourceKey": "configurationId",
+      "targetKey": "configurationId",
+      "foreignKeyProperty": "configurationId"
+    },
+    {
       "apiName": "prerequisite",
       "displayName": "Prerequisite",
       "linkTypeId": "release-stage-prerequisites",
@@ -1552,6 +1628,39 @@
       "foreignKeyProperty": "stageId"
     },
     {
+      "apiName": "configuration",
+      "displayName": "Configuration",
+      "linkTypeId": "release-configuration-route-decisions",
+      "sourceType": "AndroidReleaseRouteDecision",
+      "targetType": "AndroidReleaseConfiguration",
+      "cardinality": "ONE",
+      "sourceKey": "configurationId",
+      "targetKey": "configurationId",
+      "foreignKeyProperty": "configurationId"
+    },
+    {
+      "apiName": "decisionSource",
+      "displayName": "DecisionSource",
+      "linkTypeId": "source-release-route-decisions",
+      "sourceType": "AndroidReleaseRouteDecision",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "stage",
+      "displayName": "Stage",
+      "linkTypeId": "release-stage-route-decisions",
+      "sourceType": "AndroidReleaseRouteDecision",
+      "targetType": "AndroidReleaseStage",
+      "cardinality": "ONE",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
       "apiName": "attempts",
       "displayName": "Attempts",
       "linkTypeId": "release-stage-attempts",
@@ -1616,6 +1725,17 @@
       "sourceKey": "stageId",
       "targetKey": "prerequisiteId",
       "foreignKeyProperty": "prerequisiteId"
+    },
+    {
+      "apiName": "routeDecisions",
+      "displayName": "RouteDecisions",
+      "linkTypeId": "release-stage-route-decisions",
+      "sourceType": "AndroidReleaseStage",
+      "targetType": "AndroidReleaseRouteDecision",
+      "cardinality": "MANY",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
     },
     {
       "apiName": "decisionSource",
@@ -1799,6 +1919,17 @@
       "linkTypeId": "source-release-attempts",
       "sourceType": "AndroidSource",
       "targetType": "AndroidReleaseAttempt",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "releaseRouteDecisions",
+      "displayName": "ReleaseRouteDecisions",
+      "linkTypeId": "source-release-route-decisions",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidReleaseRouteDecision",
       "cardinality": "MANY",
       "sourceKey": "sourceId",
       "targetKey": "sourceId",

@@ -61,7 +61,53 @@ export const releaseConfigurations = [
   { configurationId: 'mac-native-efi-signer', label: 'macOS arm64 のネイティブ EFI 署名',
     runner: '21mbp macOS arm64 / osslsigncode 2.16', storage: '公開 EFI だけを作業ディレクトリに保存',
     custody: '試験鍵はプロセスのメモリとパイプに限定。製品 db 鍵では未実施', qualification: 'fixture-only' },
+  { configurationId: 'vm-linux-efi-signer', label: '署名用 Linux VM の EFI 署名',
+    runner: '21mbp Lima arm64 / sbsign', storage: '署名の一時領域は swap 無し tmpfs',
+    custody: '1Password の db 鍵のみ一時読み出し。PK・KEK は読まない', qualification: 'product-recovery-verified' },
+  { configurationId: 'gad-wired-payload', label: 'gad 有線 RPC のフル OTA ペイロード生成',
+    runner: 'gad Linux へ有線転送', storage: '鍵を含まないパーティションイメージに限定',
+    custody: '製品署名は別途既存の鍵保管境界で実行', qualification: 'dispatch-unverified' },
 ];
+
+export const releaseRouteDecisionSourceId = 'awai-7735hs-release-route-prune-decision';
+
+export const releaseRouteDecisions = [
+  { decisionId: 'exclude-direct-virtiofs', label: '直接 VirtioFS を Android 署名から除外',
+    stageId: 'sign', configurationId: 'vm-virtiofs', disposition: 'excluded',
+    scope: '新規 Android 製品署名',
+    observation: '実製品 APEX の展開で失敗。同じ APEX は ext4 で成功し、58 件を展開できた',
+    nextValidation: '比較証跡は保持。新規の署名用 scratch に使用しない' },
+  { decisionId: 'exclude-nbd-signing-io', label: 'NBD を署名の大量入出力から除外',
+    stageId: 'sign', configurationId: 'vm-nbd', disposition: 'excluded',
+    scope: '新規の署名用 scratch・大量の同期書き込み',
+    observation: '256 MiB の direct I/O と fdatasync に113.390秒。ホストの buffered I/O と単純な倍率比較はできない',
+    nextValidation: '既存ビルド用 NBD と証跡は別管理。署名の一時領域にはローカルブロックストレージを使用' },
+  { decisionId: 'retain-active-lima-ext4', label: '進行中の Lima 署名を保持し新規既定から外す',
+    stageId: 'sign', configurationId: 'vm-loop-ext4', disposition: 'fallback-only',
+    scope: 'Android 署名と読戻し',
+    observation: '後続製品の署名開始から ZIP まで76分25秒、ZIP 後の独立検証32分35秒。共有 SSD 上の ext4 で I/O 待ちを観測',
+    nextValidation: '進行中のバッチと唯一の成果物は保持。新規は適格な代替がない時の明示選択に限定' },
+  { decisionId: 'prefer-native-x86-android', label: 'ネイティブ x86_64 Linux を Android の次の候補にする',
+    stageId: 'sign', configurationId: 'native-x86-signer', disposition: 'preferred-candidate',
+    scope: '次回の Android target-files、署名、独立検証',
+    observation: 'Linux 向けの固定 AOSP ツールを Apple Silicon 上で変換実行しており、入出力と実行条件を切り分ける必要がある',
+    nextValidation: 'ローカルブロックストレージで同じ入力と出力の署名・内容を検証。鍵を使う前に保管境界を確認' },
+  { decisionId: 'retain-linux-efi-fallback', label: 'Lima EFI 署名を復旧用に限定',
+    stageId: 'firmware', configurationId: 'vm-linux-efi-signer', disposition: 'fallback-only',
+    scope: 'EFI の Authenticode 署名のみ',
+    observation: '製品 Recovery を署名し独立 Secure Boot VM でも起動した。Mac ネイティブ経路も試験で通過した',
+    nextValidation: 'Mac で製品 EFI の資格を確認するまで、再現と復旧用に環境と証跡を保持' },
+  { decisionId: 'prefer-native-mac-efi', label: 'Mac ネイティブを次回の EFI 署名候補にする',
+    stageId: 'firmware', configurationId: 'mac-native-efi-signer', disposition: 'preferred-candidate',
+    scope: '次回の EFI Authenticode 署名のみ',
+    observation: '同一 Recovery UKI の試験署名は121ms。独立 sbverify と Secure Boot 下の起動を確認',
+    nextValidation: '製品鍵は保管境界内でのみ使用し、製品出力を独立検証してから切り替える' },
+  { decisionId: 'hold-wired-payload-until-dispatch', label: 'gad ペイロード生成の有効化を実効経路で判定',
+    stageId: 'ota-build', configurationId: 'gad-wired-payload', disposition: 'qualification-required',
+    scope: 'フル OTA の鍵を使わないペイロード生成',
+    observation: '有線で到達できても、後続製品の実行で有線 RPC へ生成要求が届かず Lima で delta_generator が起動した',
+    nextValidation: '実際のツール選択、GAD 受信、同一入力のダイジェストと出力 receipt を照合してから採用' },
+].map(decision => ({ ...decision, sourceId: releaseRouteDecisionSourceId }));
 
 export const vmOtaBootBSource = 'awai-shipment-vm-ota-boot-b-readback';
 export const physicalFactorySignTimingSource = 'awai-shipment-physical-factory-sign-timing';
