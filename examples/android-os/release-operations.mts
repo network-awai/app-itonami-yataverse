@@ -67,6 +67,9 @@ export const releaseConfigurations = [
   { configurationId: 'gad-wired-payload', label: 'gad 有線 RPC のフル OTA ペイロード生成',
     runner: 'gad Linux へ有線転送', storage: '鍵を含まないパーティションイメージに限定',
     custody: '製品署名は別途既存の鍵保管境界で実行', qualification: 'dispatch-unverified' },
+  { configurationId: 'gad-native-ota-readback', label: 'gad のネイティブ OTA 読戻し',
+    runner: 'gad Linux x86_64 / 固定 ota_extractor', storage: '有線転送した公開可能な ZIP と展開用の独立領域',
+    custody: '署名済み成果物と公開指紋のみ。秘密鍵は不要', qualification: 'product-package-verified' },
 ];
 
 export const releaseRouteDecisionSourceId = 'awai-7735hs-release-route-prune-decision';
@@ -113,6 +116,8 @@ export const vmOtaBootBSource = 'awai-shipment-vm-ota-boot-b-readback';
 export const physicalFactorySignTimingSource = 'awai-shipment-physical-factory-sign-timing';
 export const physicalFactorySignedSourceId = 'awai-shipment-physical-factory-signed';
 export const macNativeEfiFixtureSourceId = 'awai-shipment-mac-native-efi-fixture';
+export const productionFullOtaSourceId = 'awai-shipment-production-full-ota-1796339154';
+export const productionOtaParitySourceId = 'awai-shipment-production-ota-parity-1796339154';
 const vmOtaCanary = 'vm-ota-1796324702-canary';
 const vmOtaDigest = 'dba68901abbdffb4c65b09c9646401e870c8fb2df7d3c05e4742d57bb000409b';
 const physicalFactoryImages = 'prod-sign-1796339153-images';
@@ -121,6 +126,10 @@ const physicalFactoryVerify = 'prod-verify-1796339153';
 const physicalFactoryPreparedSha = '21e780e0bdcec024d177d90da9dfd2708fdf70169193a25a0d655e24e149c93b';
 const physicalFactorySignedSha = 'dab029123d23eef0675e9d978f3caa03fed01006a5d213f10b97d4a2597e54cd';
 const macNativeEfiFixture = 'recovery-mac-native-efi-fixture';
+const productionFullOta = 'prod-full-ota-1796339154';
+const productionOtaParity = 'prod-full-ota-parity-1796339154';
+const productionOtaTargetSha = 'a414f1a4a527b3b4c2fc1dcb1cbf56e55060ce34c4dbe9981395376089fe9b51';
+const productionFullOtaSha = '4f21c9c7abdfc2a3687bc7c9ce4e0017eef2cef202cd1ba383ed6d326e5d7145';
 
 const fixture = { releaseId: '7735hs-1796262941', sourceId: 'awai-release-timing', status: 'succeeded',
   scope: 'fixture', recordedAt: '2026-12-03T04:14:34Z' };
@@ -151,6 +160,16 @@ const signingReadbacks = [
 ] as const;
 
 export const releaseAttempts = [
+  { attemptId: productionFullOta, releaseId: '7735hs-1796339154', stageId: 'ota-build',
+    sourceId: productionFullOtaSourceId, configurationId: 'vm-loop-ext4', status: 'succeeded',
+    scope: 'product', recordedAt: '2026-12-04T02:46:08Z', workload: 'android-signed-full-ota',
+    inputIdentity: 'sha256:' + productionOtaTargetSha,
+    outcome: 'フル A/B OTA を生成し、ZIP 全体と payload の署名およびストリーミング範囲を検証。初回候補 1796339153 からの実機更新は未確認' },
+  { attemptId: productionOtaParity, releaseId: '7735hs-1796339154', stageId: 'verify',
+    sourceId: productionOtaParitySourceId, configurationId: 'gad-native-ota-readback', status: 'succeeded',
+    scope: 'product', recordedAt: '2026-12-04T02:48:28Z', workload: 'full-ota-extracted-partition-readback',
+    inputIdentity: 'sha256:' + productionFullOtaSha,
+    outcome: 'フル OTA の7パーティションを展開し、署名済み target-files と全てバイト数・SHA-256 一致。出荷機への適用は未確認' },
   { attemptId: macNativeEfiFixture, releaseId: '7735hs-recovery-efi-qa', stageId: 'firmware',
     sourceId: macNativeEfiFixtureSourceId, configurationId: 'mac-native-efi-signer', status: 'succeeded',
     scope: 'fixture', recordedAt: '2026-12-04T02:07:46Z', workload: 'recovery-uki-authenticode-signing',
@@ -202,6 +221,10 @@ export const releaseAttempts = [
 ];
 
 export const releaseMeasurements = [
+  { measurementId: `${productionFullOta}-generation-and-verification`, attemptId: productionFullOta,
+    metric: 'generator-to-signed-receipt', value: 2106000, unit: 'ms' },
+  { measurementId: `${productionOtaParity}-verification-readback`, attemptId: productionOtaParity,
+    metric: 'signed-receipt-to-independent-readback', value: 140000, unit: 'ms' },
   { measurementId: `${macNativeEfiFixture}-sign-wall`, attemptId: macNativeEfiFixture, metric: 'run-duration', value: 121, unit: 'ms' },
   ...([
     [physicalFactorySign, 'signing-logged-window', 3014000],

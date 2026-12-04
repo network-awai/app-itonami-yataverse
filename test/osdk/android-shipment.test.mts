@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 29);
+      assert.equal(data.length, 30);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -130,6 +130,9 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const factorySigned = await read('objects/AndroidShipmentCheckpoint/physical-factory-signed-readback');
       assert.match(factorySigned.artifact, /1796339153.*dab02912.*APK 137.*APEX 58.*OTA 証明書/);
       assert.match(factorySigned.publication, /EFI.*NVMe イメージ.*公開はこの時点では未確認/);
+      const fullOtaSigned = await read('objects/AndroidShipmentCheckpoint/physical-production-full-ota-readback');
+      assert.match(fullOtaSigned.artifact, /4f21c9c7.*7パーティションの一致/);
+      assert.match(fullOtaSigned.device, /1796339153.*1796339154.*実機 OTA 適用は保留/);
       const firmwareReadback = await read('objects/AndroidShipmentCheckpoint/physical-firmware-setup-readback');
       assert.equal(firmwareReadback.observedOn, '2026-12-04');
       assert.match(firmwareReadback.device, /Setup Mode.*PK は未登録。KEK・db・dbx の内容は未照合/);
