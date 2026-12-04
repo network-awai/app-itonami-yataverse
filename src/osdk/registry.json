@@ -60,6 +60,84 @@
       },
       "displayName": "Awai Browser",
       "description": "Awai Browser tabs, navigation, bookmarks, site permissions, downloads, approval cards, CDP sessions and plugin bindings, with validate-only browser operations (cloud-itonami/app-itonami-browser)"
+    },
+    {
+      "id": "itonami-cloud-itonami-app",
+      "source": "github.com/cloud-itonami/app-itonami-cloud-itonami-app/osdk",
+      "vendored": "ontology/vendor/itonami-cloud-itonami-app",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-cloud-itonami-app",
+        "commit": "f11d8cd892ade96238aed677f1e07541afcee4bb",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Itonami App",
+      "description": "Itonami sessions, human-only external operation approvals, and Manimani recordings (cloud-itonami/app-itonami-cloud-itonami-app)"
+    },
+    {
+      "id": "awai-kagitaba",
+      "source": "github.com/network-awai/app-kagitaba/osdk",
+      "vendored": "ontology/vendor/awai-kagitaba",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "network-awai/app-kagitaba",
+        "commit": "d1a63a3a689243f8f60fb631463073b31745b1ad",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Awai Kagitaba",
+      "description": "Kagitaba vault item metadata, scoped secret lease requests, and hash-chained audit ledger (network-awai/app-kagitaba)"
+    },
+    {
+      "id": "awai-kekkai",
+      "source": "github.com/network-awai/app-kekkai/osdk",
+      "vendored": "ontology/vendor/awai-kekkai",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "network-awai/app-kekkai",
+        "commit": "2a8bbd8b5baad355721746d7a48084f00bb8443c",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Awai Kekkai",
+      "description": "Kekkai tailnet nodes, pinned-SPKI netmap snapshots, and pending enrollment requests (network-awai/app-kekkai)"
+    },
+    {
+      "id": "awai-gaka",
+      "source": "github.com/network-awai/app-gaka/osdk",
+      "vendored": "ontology/vendor/awai-gaka",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "network-awai/app-gaka",
+        "commit": "c8faeaa044dfece255f5f1aed78c6f9fb13d6501",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Awai Gaka",
+      "description": "Gaka local Murakumo readiness, 512x512 image generation jobs, and readback-verified saved assets (network-awai/app-gaka)"
+    },
+    {
+      "id": "itonami-yotei",
+      "source": "github.com/network-awai/app-yotei/osdk",
+      "vendored": "ontology/vendor/itonami-yotei",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "network-awai/app-yotei",
+        "commit": "1d3feb043dfcf940ae6d693994f3cd88a814a4ff",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Itonami Yotei",
+      "description": "Yotei local calendar events, human-confirmed schedule proposals, and reminder rules (network-awai/app-yotei)"
+    },
+    {
+      "id": "itonami-kaikei",
+      "source": "github.com/cloud-itonami/app-itonami-kaikei/osdk",
+      "vendored": "ontology/vendor/itonami-kaikei",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-kaikei",
+        "commit": "3340685572706b28338ea4ae28f50424a1fe3f6f",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Itonami Kaikei",
+      "description": "Kaikei append-only accounting ledgers, journal entries, invoices, tax drafts, approvals, and statutory exports (cloud-itonami/app-itonami-kaikei)"
     }
   ]
 }
