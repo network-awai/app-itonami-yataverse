@@ -1,4 +1,5 @@
 import { releaseOptimizationAttempts, releaseOptimizationDependencies, releaseOptimizationEvidence, releaseOptimizationMeasurements, releaseOptimizationPlans, releaseOptimizationSources } from './release-optimization.mts';
+import { postEfiOtaPlanSourceId, postEfiOtaScenarios, postEfiOtaTasks } from './post-efi-ota-plan.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
 import { factoryInstallPolicies, factoryInstallPolicySourceId } from './factory-install-policy.mts';
 import { macNativeEfiFixtureSourceId, physicalFactorySignedSourceId, physicalFactorySignTimingSource, productionFullOtaSourceId, productionOtaParitySourceId, releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseRouteDecisions, releaseRouteDecisionSourceId, releaseStages, vmOtaBootBSource } from './release-operations.mts';
@@ -38,6 +39,8 @@ const signedCandidateVersions: Record<string, number> = {
 
 export const shipmentSources = [
   ...releaseOptimizationSources,
+  { sourceId: postEfiOtaPlanSourceId, label: '製品 EFI 実機起動後の OTA 工程と見積もり',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-8649f8bd-055b-4480-bf80-f0084f833548' },
   { sourceId: vmOtaReadbackId, label: '隔離 VM の署名検証と Updater の NVMe エラー',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-31188ddb-12b4-4513-824c-b71aedd08150' },
   { sourceId: vmOtaBootBSource, label: '隔離 NVMe の OTA 再起動とデータ保持の再試験',
@@ -375,6 +378,8 @@ export const shipmentRows = {
   AndroidRecoveryProfile: recoveryProfiles,
   AndroidFirmwareTrustRole: firmwareTrustRoles,
   AndroidReleaseStage: releaseStages,
+  AndroidOtaScheduleScenario: postEfiOtaScenarios,
+  AndroidOtaScheduleTask: postEfiOtaTasks,
   AndroidReleaseDependency: releaseDependencies,
   AndroidReleaseConfiguration: releaseConfigurations,
   AndroidReleaseRouteDecision: releaseRouteDecisions,

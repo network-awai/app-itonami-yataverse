@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "d340843f9149e65d32ffdb7ffd5fdf8a103287010feac0ef0686f09a8d3ccb55",
+    "sha256": "1361a1fcbe4fa4781ee4a495ad30917487e528890d938bf9c1d7ddecf571474e",
     "makerVersion": "0.94.0",
-    "irSha256": "b29fb0aabc73b48145ad883bcbd2161f1829211c4b34b0c8647ad70af1965705",
+    "irSha256": "2da708ddb72e2bfd6027222d4e676a0e32287384ae653c2cba56348efbf80bff",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -390,6 +390,142 @@
           "displayName": "SourceId"
         },
         "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidOtaScheduleScenario": {
+      "apiName": "AndroidOtaScheduleScenario",
+      "displayName": "Android OTA schedule scenario",
+      "pluralDisplayName": "Android OTA schedule scenarios",
+      "primaryKey": "scenarioId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "assumption": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "maxMinutes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MinMinutes"
+        },
+        "minMinutes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MinMinutes"
+        },
+        "scenarioId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "schedule": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "staffing": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "start": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stop": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "targetMaxMinutes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MinMinutes"
+        }
+      }
+    },
+    "AndroidOtaScheduleTask": {
+      "apiName": "AndroidOtaScheduleTask",
+      "displayName": "Android OTA schedule task",
+      "pluralDisplayName": "Android OTA schedule tasks",
+      "primaryKey": "taskId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "lane": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "taskId": {
           "dataType": {
             "type": "string"
           },
@@ -1397,6 +1533,39 @@
       "foreignKeyProperty": "targetId"
     },
     {
+      "apiName": "planSource",
+      "displayName": "PlanSource",
+      "linkTypeId": "source-ota-schedule-scenarios",
+      "sourceType": "AndroidOtaScheduleScenario",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "planSource",
+      "displayName": "PlanSource",
+      "linkTypeId": "source-ota-schedule-tasks",
+      "sourceType": "AndroidOtaScheduleTask",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "stage",
+      "displayName": "Stage",
+      "linkTypeId": "release-stage-ota-schedule-tasks",
+      "sourceType": "AndroidOtaScheduleTask",
+      "targetType": "AndroidReleaseStage",
+      "cardinality": "ONE",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
       "apiName": "decisionSource",
       "displayName": "DecisionSource",
       "linkTypeId": "source-recovery-profiles",
@@ -1716,6 +1885,17 @@
       "foreignKeyProperty": "stageId"
     },
     {
+      "apiName": "otaScheduleTasks",
+      "displayName": "OtaScheduleTasks",
+      "linkTypeId": "release-stage-ota-schedule-tasks",
+      "sourceType": "AndroidReleaseStage",
+      "targetType": "AndroidOtaScheduleTask",
+      "cardinality": "MANY",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
       "apiName": "requiredBy",
       "displayName": "RequiredBy",
       "linkTypeId": "release-stage-prerequisites",
@@ -1886,6 +2066,28 @@
       "linkTypeId": "source-optimization-plans",
       "sourceType": "AndroidSource",
       "targetType": "AndroidReleaseOptimizationPlan",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "otaScheduleScenarios",
+      "displayName": "OtaScheduleScenarios",
+      "linkTypeId": "source-ota-schedule-scenarios",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidOtaScheduleScenario",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "otaScheduleTasks",
+      "displayName": "OtaScheduleTasks",
+      "linkTypeId": "source-ota-schedule-tasks",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidOtaScheduleTask",
       "cardinality": "MANY",
       "sourceKey": "sourceId",
       "targetKey": "sourceId",

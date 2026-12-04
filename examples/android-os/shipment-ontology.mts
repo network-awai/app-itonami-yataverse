@@ -297,6 +297,29 @@ defineLink({ apiName: 'release-attempt-measurements',
   one: { object: releaseAttempt, metadata: { apiName: 'measurements' } },
   toMany: { object: releaseMeasurement, metadata: { apiName: 'attempt' } }, manyForeignKeyProperty: 'attemptId' });
 
+const minutes = { type: 'integer' } as const;
+const otaScheduleScenario = defineObject({
+  apiName: 'AndroidOtaScheduleScenario', displayName: 'Android OTA schedule scenario',
+  pluralDisplayName: 'Android OTA schedule scenarios', primaryKeyPropertyApiName: 'scenarioId', titlePropertyApiName: 'label',
+  properties: { scenarioId: string, label: string, status: string, sourceId: string, assumption: string,
+    staffing: string, basis: string, start: string, stop: string, schedule: string,
+    minMinutes: minutes, maxMinutes: minutes, targetMaxMinutes: minutes },
+});
+const otaScheduleTask = defineObject({
+  apiName: 'AndroidOtaScheduleTask', displayName: 'Android OTA schedule task',
+  pluralDisplayName: 'Android OTA schedule tasks', primaryKeyPropertyApiName: 'taskId', titlePropertyApiName: 'label',
+  properties: { taskId: string, sourceId: string, stageId: string, label: string, lane: string, evidence: string },
+});
+defineLink({ apiName: 'source-ota-schedule-scenarios',
+  one: { object: androidSource, metadata: { apiName: 'otaScheduleScenarios' } },
+  toMany: { object: otaScheduleScenario, metadata: { apiName: 'planSource' } }, manyForeignKeyProperty: 'sourceId' });
+defineLink({ apiName: 'source-ota-schedule-tasks',
+  one: { object: androidSource, metadata: { apiName: 'otaScheduleTasks' } },
+  toMany: { object: otaScheduleTask, metadata: { apiName: 'planSource' } }, manyForeignKeyProperty: 'sourceId' });
+defineLink({ apiName: 'release-stage-ota-schedule-tasks',
+  one: { object: releaseStage, metadata: { apiName: 'otaScheduleTasks' } },
+  toMany: { object: otaScheduleTask, metadata: { apiName: 'stage' } }, manyForeignKeyProperty: 'stageId' });
+
 const optimizationPlan = defineObject({
   apiName: 'AndroidReleaseOptimizationPlan',
   displayName: 'Android release optimization plan', pluralDisplayName: 'Android release optimization plans',

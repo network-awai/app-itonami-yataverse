@@ -161,6 +161,15 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.ok(routes.some(row => row.configurationId === 'vm-loop-ext4' && row.disposition === 'fallback-only'));
       assert.ok(routes.some(row => row.configurationId === 'mac-native-efi-signer' && row.stageId === 'firmware'));
       assert.ok(routes.some(row => row.configurationId === 'gad-wired-payload' && row.disposition === 'qualification-required'));
+      const schedule = (await read('objects/AndroidOtaScheduleScenario')).data;
+      assert.deepEqual(schedule.map(row => [row.status, row.minMinutes, row.maxMinutes]).sort(), [
+        ['comparison', 165, 240], ['contingency', 150, 235], ['selected', 120, 175],
+      ]);
+      const scheduleTasks = JSON.parse(schedule.find(row => row.status === 'selected').schedule);
+      const publish = scheduleTasks.find(row => row.taskId === 'publish');
+      assert.equal(publish.latestPlannedStartMinutes, 140);
+      assert.deepEqual(publish.after, ['recovery', 'prepare-feed']);
+      assert.match((await read('objects/AndroidOtaScheduleTask/publish')).evidence, /HTTP 206/);
       const internalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-nvme-recovery');
       const externalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-external-recovery');
       assert.match(internalRecovery.completionEvidence, /両スロットが起動不能.*ログイン不要/);
