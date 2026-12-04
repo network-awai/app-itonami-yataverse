@@ -181,7 +181,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         shipmentModel.id, fs, sdk, 'module');
       const bundle = join(directory, 'sdk.mjs');
       await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan, AndroidReleaseProcedureStep } = await import(pathToFileURL(bundle).href);
+      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan, AndroidReleaseProcedureStep, AndroidReleaseProcedureObservation } = await import(pathToFileURL(bundle).href);
       const client = createClient(server.url, shipmentModel.rid, async () => server.token);
       const family = await client(AndroidBuildFamily).fetchOne('awai-meiji-lineage-24');
       const targets = await family.$link.buildTargets.fetchPage({ $pageSize: 10 });
@@ -265,6 +265,27 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const steps = new Map(nvmeProcedure.data.map(row => [row.stepId, row]));
       assert.equal(steps.get('assemble-nvme')?.evidenceScope, 'artifact');
       assert.equal(steps.get('cold-boot-nvme')?.evidenceScope, 'shipment-device');
+      const prerequisiteIds = (step: string) => releaseProcedureDependencies
+        .filter(row => row.stepId === step).map(row => row.prerequisiteId);
+      assert.ok(prerequisiteIds('install-nvme').includes('inventory-tpm-nv'));
+      assert.ok(!prerequisiteIds('install-nvme').includes('verify-tpm-policy'));
+      assert.ok(prerequisiteIds('measure-product-pcr').includes('install-nvme'));
+      assert.deepEqual(prerequisiteIds('verify-tpm-policy'), ['define-tpm-nv']);
+      assert.deepEqual(prerequisiteIds('cold-boot-nvme'), ['verify-tpm-policy']);
+      assert.deepEqual(prerequisiteIds('preflight-ota-transport'), ['verify-ota']);
+      const tpm = await client(AndroidReleaseProcedureStep).fetchOne('verify-tpm-policy');
+      const { data: tpmObservations } = await tpm.$link.observations.fetchPage();
+      const nvBlocked = tpmObservations.find(row => row.observationId === 'tpm-nv-uninitialized');
+      assert.equal(nvBlocked?.outcome, 'blocked');
+      assert.equal(nvBlocked?.scope, 'shipment-device');
+      assert.match(nvBlocked?.evidence ?? '', /0x14a/);
+      assert.match((await nvBlocked.$link.source.fetchOne()).url, /8dfaaecb/);
+      const physicalOta = await client(AndroidReleaseProcedureObservation).fetchOne('ota-ab-pending');
+      assert.equal(physicalOta.outcome, 'unverified');
+      const transport = await client(AndroidReleaseProcedureObservation).fetchOne('ota-delivery-byte-readback');
+      assert.equal(transport.scope, 'public-https');
+      assert.equal(transport.outcome, 'observed');
+      assert.equal((await transport.$link.step.fetchOne()).stepId, 'preflight-ota-transport');
       const postOta = await client(AndroidReleaseProcedureStep).fetchOne('verify-public-ota');
       assert.equal(postOta.evidenceScope, 'public-https');
       assert.match((await postOta.$link.reference.fetchOne()).url, /AWAI-3064/);
@@ -272,7 +293,9 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const publication = await prerequisites.data[0].$link.prerequisite.fetchOne();
       assert.equal(publication.stepId, 'publish-ota');
       const releaseGate = await publication.$link.prerequisites.fetchPage();
-      assert.equal((await releaseGate.data[0].$link.prerequisite.fetchOne()).stepId, 'test-rollback');
+      const promotionReview = await releaseGate.data[0].$link.prerequisite.fetchOne();
+      assert.equal(promotionReview.stepId, 'review-ota-promotion');
+      assert.deepEqual(prerequisiteIds(promotionReview.stepId), ['test-rollback']);
       const osOta = await client(AndroidReleaseStage).fetchOne('ota-build');
       const osOtaRequirements = await osOta.$link.dependencies.fetchPage();
       assert.deepEqual(osOtaRequirements.data.map(row => row.prerequisiteId), ['verify']);
@@ -324,8 +347,8 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      // Allow the linked procedure catalog while bounding snapshot growth.
-      const snapshotBudgetBytes = 1152 * 1024;
+      // Allow the linked procedure catalog and source-backed observations while bounding snapshot growth.
+      const snapshotBudgetBytes = 1280 * 1024;
       assert.ok(server.snapshot.carBytes.length < snapshotBudgetBytes,
         `Shipment snapshot is ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
     } finally {
