@@ -61,8 +61,10 @@ export const releaseConfigurations = [
 ];
 
 export const vmOtaBootBSource = 'awai-shipment-vm-ota-boot-b-readback';
+export const physicalFactorySignTimingSource = 'awai-shipment-physical-factory-sign-timing';
 const vmOtaCanary = 'vm-ota-1796324702-canary';
 const vmOtaDigest = 'dba68901abbdffb4c65b09c9646401e870c8fb2df7d3c05e4742d57bb000409b';
+const physicalFactoryImages = 'prod-sign-1796339153-images';
 
 const fixture = { releaseId: '7735hs-1796262941', sourceId: 'awai-release-timing', status: 'succeeded',
   scope: 'fixture', recordedAt: '2026-12-03T04:14:34Z' };
@@ -93,6 +95,11 @@ const signingReadbacks = [
 ] as const;
 
 export const releaseAttempts = [
+  { attemptId: physicalFactoryImages, releaseId: '7735hs-1796339153', stageId: 'sign',
+    sourceId: physicalFactorySignTimingSource, configurationId: 'vm-loop-ext4', status: 'succeeded',
+    scope: 'product', recordedAt: '2026-12-03T23:52:24Z', workload: 'releasetools-image-generation',
+    inputIdentity: 'sha256:21e780e0bdcec024d177d90da9dfd2708fdf70169193a25a0d655e24e149c93b',
+    outcome: '初回 NVMe 版のイメージ生成が完了。署名開始ログからイメージ生成開始までと、生成全体に含まれる system EROFS の観測窓も記録。アーカイブ組み立てと独立検証は計測外' },
   { attemptId: vmOtaCanary, releaseId: '7735hs-qa-1796324702', stageId: 'ota-canary',
     sourceId: vmOtaBootBSource, configurationId: 'gad-isolated-nvme-updater', status: 'succeeded',
     scope: 'fixture', recordedAt: '2026-12-03T19:39:12Z', workload: 'local-signed-full-ota-and-reboot',
@@ -124,6 +131,13 @@ export const releaseAttempts = [
 ];
 
 export const releaseMeasurements = [
+  ...([
+    ['pre-image', 'pre-image-logged-window', 796000],
+    ['images', 'image-generation-duration', 771976],
+    ['system-erofs', 'system-erofs-logged-window', 320000],
+  ] as const).map(([suffix, metric, value]) => ({
+    measurementId: `${physicalFactoryImages}-${suffix}`, attemptId: physicalFactoryImages, metric, value, unit: 'ms',
+  })),
   ...[
     ['apply-ui-observed', 'apply-ui-elapsed', 71700],
     ['apply-update-engine', 'update-engine-install-duration', 64156],

@@ -1,7 +1,7 @@
 import { releaseOptimizationAttempts, releaseOptimizationDependencies, releaseOptimizationEvidence, releaseOptimizationMeasurements, releaseOptimizationPlans, releaseOptimizationSources } from './release-optimization.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
 import { factoryInstallPolicies, factoryInstallPolicySourceId } from './factory-install-policy.mts';
-import { releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseStages, vmOtaBootBSource } from './release-operations.mts';
+import { physicalFactorySignTimingSource, releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseStages, vmOtaBootBSource } from './release-operations.mts';
 
 const targetId = 'awai-desktop-7735hs';
 export const shipmentObservedOn = '2026-12-03';
@@ -25,6 +25,7 @@ const physicalGpuReadbackSourceId = 'awai-shipment-physical-gpu-readback';
 const recoveryDecisionSourceId = 'awai-shipment-recovery-decision';
 const recoveryUkiReadbackSourceId = 'awai-shipment-recovery-uki-readback';
 const physicalSigningFailureSourceId = 'awai-shipment-physical-signing-failure';
+const physicalSigningPreflightSourceId = 'awai-shipment-physical-signing-preflight';
 const fdroidSnapshotReadbackId = 'awai-shipment-fdroid-snapshot-readback';
 const signedCandidateVersions: Record<string, number> = {
   murakumo: 1000, itonami: 1004, gaka: 1001, dougaka: 1000, drive: 1000, store: 18,
@@ -48,6 +49,10 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-07c652f5-4488-4125-9495-10df6144a4a7e' },
   { sourceId: physicalSigningFailureSourceId, label: '本番署名の停止原因と生成メタデータの再検査',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-b9ae1e2c-f6f9-4f3d-8377-500997692122' },
+  { sourceId: physicalSigningPreflightSourceId, label: '7735HS 本番署名再試行の入力と鍵割当の照合',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-f6f54c02-abe6-495f-8c6c-fc711bbf016b' },
+  { sourceId: physicalFactorySignTimingSource, label: '初回 NVMe 版の署名・イメージ生成の区間計測',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-4259#comment-3fe2e223-68d8-44a7-8a07-a75b52e3b2be' },
   { sourceId: factoryInstallPolicySourceId, label: '出荷用セットアップの内蔵 NVMe 上書き承認',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-7a6579df-37af-47b9-b0b2-ef7af4ae66fc' },
   { sourceId: 'awai-release-timing', label: '7735HS リリースの計測証跡',
@@ -153,6 +158,11 @@ export const shipmentCheckpoints = [
     publication: '署名済み成果物は未生成。再利用出力に残った AVB メタデータも再生成するため、初回 1796339153 と OTA 更新先 1796339154 をビルド開始',
     device: 'GPU の実測は確認済み。署名済み NVMe 起動と公開 OTA の実機適用は未確認',
     sourceId: physicalSigningFailureSourceId },
+  { checkpointId: 'physical-signing-preflight-readback', group: 'os', label: '本番署名再試行の入力固定', subject: 'Awai OS Meiji 7735HS',
+    artifact: '初回 NVMe 1796339153 とフル OTA 更新先 1796339154 の署名前 target-files を SHA-256 で固定。SYSTEM/VENDOR と AVB の fingerprint、A/B 構成、Radeon の SELinux 対象パスを再検査',
+    publication: '2026-12-04 JST の署名開始時点で 58 APEX の ext4 展開と 99 件の鍵割当を確認。署名済み成果物と公開はこの時点では未確認',
+    device: '出荷機の Radeon 680M に対応する候補。署名済み NVMe 起動と実機 OTA はこの時点では未確認',
+    sourceId: physicalSigningPreflightSourceId },
   { checkpointId: 'recovery-uki-qa', group: 'os', label: '独立 Recovery の Secure Boot 試験', subject: 'Awai OS Meiji 7735HS',
     artifact: '診断カーネルと initramfs を単一のテスト署名 UKI に固定。SHA-256 23303e71f08c2f0b36726a927efa5f09bf77278ca64658c04ba2199c0f5c8ce5',
     publication: 'テスト証明書のみ。製品署名・出荷イメージへの収録・公開は未実施',
