@@ -62,9 +62,14 @@ export const releaseConfigurations = [
 
 export const vmOtaBootBSource = 'awai-shipment-vm-ota-boot-b-readback';
 export const physicalFactorySignTimingSource = 'awai-shipment-physical-factory-sign-timing';
+export const physicalFactorySignedSourceId = 'awai-shipment-physical-factory-signed';
 const vmOtaCanary = 'vm-ota-1796324702-canary';
 const vmOtaDigest = 'dba68901abbdffb4c65b09c9646401e870c8fb2df7d3c05e4742d57bb000409b';
 const physicalFactoryImages = 'prod-sign-1796339153-images';
+const physicalFactorySign = 'prod-sign-1796339153';
+const physicalFactoryVerify = 'prod-verify-1796339153';
+const physicalFactoryPreparedSha = '21e780e0bdcec024d177d90da9dfd2708fdf70169193a25a0d655e24e149c93b';
+const physicalFactorySignedSha = 'dab029123d23eef0675e9d978f3caa03fed01006a5d213f10b97d4a2597e54cd';
 
 const fixture = { releaseId: '7735hs-1796262941', sourceId: 'awai-release-timing', status: 'succeeded',
   scope: 'fixture', recordedAt: '2026-12-03T04:14:34Z' };
@@ -95,10 +100,20 @@ const signingReadbacks = [
 ] as const;
 
 export const releaseAttempts = [
+  { attemptId: physicalFactorySign, releaseId: '7735hs-1796339153', stageId: 'sign',
+    sourceId: physicalFactorySignedSourceId, configurationId: 'vm-loop-ext4', status: 'succeeded',
+    scope: 'product', recordedAt: '2026-12-04T00:16:30Z', workload: 'full-target-files',
+    inputIdentity: 'sha256:' + physicalFactoryPreparedSha,
+    outcome: '初回 NVMe 版 signed target-files を生成。計測は最初のタイムスタンプ付き署名ログからアーカイブ mtime まで' },
+  { attemptId: physicalFactoryVerify, releaseId: '7735hs-1796339153', stageId: 'verify',
+    sourceId: physicalFactorySignedSourceId, configurationId: 'vm-loop-ext4', status: 'succeeded',
+    scope: 'product', recordedAt: '2026-12-04T00:21:38Z', workload: 'android-signers-and-ab-readback',
+    inputIdentity: 'sha256:' + physicalFactorySignedSha,
+    outcome: 'APK 137、APEX 内 APK 29、APEX 58、PRESIGNED APEX 1 の保持と OTA 証明書を照合。A/B の NVMe 実機起動は受入前' },
   { attemptId: physicalFactoryImages, releaseId: '7735hs-1796339153', stageId: 'sign',
     sourceId: physicalFactorySignTimingSource, configurationId: 'vm-loop-ext4', status: 'succeeded',
     scope: 'product', recordedAt: '2026-12-03T23:52:24Z', workload: 'releasetools-image-generation',
-    inputIdentity: 'sha256:21e780e0bdcec024d177d90da9dfd2708fdf70169193a25a0d655e24e149c93b',
+    inputIdentity: 'sha256:' + physicalFactoryPreparedSha,
     outcome: '初回 NVMe 版のイメージ生成が完了。署名開始ログからイメージ生成開始までと、生成全体に含まれる system EROFS の観測窓も記録。アーカイブ組み立てと独立検証は計測外' },
   { attemptId: vmOtaCanary, releaseId: '7735hs-qa-1796324702', stageId: 'ota-canary',
     sourceId: vmOtaBootBSource, configurationId: 'gad-isolated-nvme-updater', status: 'succeeded',
@@ -131,6 +146,13 @@ export const releaseAttempts = [
 ];
 
 export const releaseMeasurements = [
+  ...([
+    [physicalFactorySign, 'signing-logged-window', 3014000],
+    [physicalFactorySign, 'archive-assembly-logged-window', 1446000],
+    [physicalFactoryVerify, 'artifact-to-verified-receipt', 308000],
+  ] as const).map(([attemptId, metric, value]) => ({
+    measurementId: `${attemptId}-${metric}`, attemptId, metric, value, unit: 'ms',
+  })),
   ...([
     ['pre-image', 'pre-image-logged-window', 796000],
     ['images', 'image-generation-duration', 771976],
