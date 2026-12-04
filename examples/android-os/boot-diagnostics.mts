@@ -9,6 +9,9 @@ const explicitComet = '7735hs-selected-comet-after-dbx-20261205';
 const factoryEsp = '7735hs-1796368467-original-esp-readback';
 const priorLowPage = '7735hs-prior-low-page-installer-readback';
 const lowPageVm = '7735hs-low-page-recovery-vm';
+const signedRepair = '7735hs-low-page-recovery-physical';
+const factoryRetry = '7735hs-1796368467-factory-retry';
+const driverTrace = '7735hs-1796368467-gpu-boot-trace';
 
 export const bootDiagnosticSources = [
   { sourceId: visible, label: 'Comet で読んだ出荷機の署名済み外部 Recovery', revision: '72ab52d5',
@@ -31,6 +34,12 @@ export const bootDiagnosticSources = [
     url: issue + '3bccf789-3e7b-4085-9beb-6ff87bd02d2b' },
   { sourceId: lowPageVm, label: '4 KiB 低位ページ版 Recovery の制約付き試験と Secure Boot VM', revision: '94ce7663f9d50a278ecb5da66cb935f625af21a7',
     url: issue + 'bea5988a-817f-4749-9bcb-c5a591af93a7' },
+  { sourceId: signedRepair, label: '製品署名版 Recovery の実機での ESP 書込みと照合', revision: '907e95d6b5c4a8926c33c8b480e8a4eb7c5a43e10a26bcea7c9efc638316500f',
+    url: issue + 'b86fda80-0980-4553-8a4c-0d7552791b7b' },
+  { sourceId: factoryRetry, label: '初回版復元の実機応答と内蔵起動', revision: '1796368467',
+    url: issue + 'f8fa27b3-7295-4174-99ce-77ee54d8d9f9' },
+  { sourceId: driverTrace, label: '実機の firmware 要求時刻と初回版の収録先', revision: '1796368467',
+    url: issue + 'fb740189-37b8-41e6-ae41-978758e0d8cf' },
 ].map(source => ({ ...source, publisher: 'Awai Network', reviewedOn: '2026-12-05' }));
 
 export const bootDiagnosticObservations = [
@@ -90,6 +99,18 @@ export const bootDiagnosticObservations = [
     scope: 'isolated-vm', observedOn: '2026-12-05', outcome: 'verified',
     evidence: '未署名候補 SHA-256 02859f66ea12cbf7bb96430470edfb965d394c60d9060f4d0ca102ab11b72707。試験鍵の Secure Boot VM で低位 4 KiB ページを確保し、通常・予備 EFI を読戻した。再実行の追加書込みはゼロ。媒体を外して Enter で同じ VM の NVMe から AVB green、kernel へ到達。',
     resume: '製品 db で署名し、同一出荷機の Recovery で対象ファイルと EFI_STATUS を採取する。' },
+  { observationId: 'low-page-esp-repair-on-device', sourceId: signedRepair, stepId: 'recovery-external',
+    observedOn: '2026-12-05', outcome: 'verified',
+    evidence: '実機で Secure Boot ON、READY、IO_BUFFER=LOW_4K、AWAI_ESP_RECOVERY_VERIFIED を観測。署名済み製品 EFI の通常・予備ファイルを読み戻した。',
+    resume: 'この試行の次の工程は内蔵製品 EFI からの Android 起動。' },
+  { observationId: 'factory-retry-kernel-handoff', sourceId: factoryRetry, stepId: 'cold-boot-nvme',
+    observedOn: '2026-12-05', outcome: 'observed',
+    evidence: 'ESP 修復後の通常起動が GBL InvalidInput でリセット。署名済み Recovery で super・両 vbmeta・初期スロット状態を書き戻し、36 秒後に照合済み応答を受けた。媒体を外した後に内蔵 Android カーネルと ueventd を観測。',
+    resume: 'Welcome、セットアップ完了、更新前のテストデータを個別に採取する。' },
+  { observationId: 'physical-amdgpu-firmware-timeouts', sourceId: driverTrace, stepId: 'diagnose-product-android-boot',
+    observedOn: '2026-12-05', outcome: 'observed',
+    evidence: 'AMD の toc、dmcub、pfp、sdma、vcn の順に約3、64、126、187、249秒で直接読取り失敗。初回版の収録先は /vendor/firmware、vendor_boot の kernel 検索先は /mnt/vendor/firmware/。',
+    resume: '同じ GPU で修正前後のカーネル要求、DRM 初期化、SurfaceFlinger 起動、Welcome を順に照合。' },
 ].map(observation => ({ scope: 'shipment-device', ...observation }));
 
 type Scenario = {
@@ -199,4 +220,10 @@ export const bootDiagnosticScenarios: Scenario[] = [
     hypothesis: '4 KiB の低位バッファを使う新版は隔離 VM で修復後、鍵とロールバック保護を保って NVMe 起動に戻れる。',
     reasoning: '同じ VM で IO_BUFFER=LOW_4K、復元の照合、媒体取外し、Enter、AVB green とカーネル到達を記録。読取り専用ファイルの対照では書込みはゼロ。',
     nextObservation: '同じ製品ペイロードを使い、出荷機の Secure Boot と更新前の版、Welcome を確認する。' },
+  { scenarioId: 'physical-low-page-repair', observationId: 'low-page-esp-repair-on-device', layer: 'uefi-file-protocol', assessment: 'confirmed',
+    hypothesis: '製品署名した低位ページ版は、この端末の失効後の ESP を修復できた。', reasoning: '実機の照合成功マーカーは両ファイルの読戻し後に出る。', nextObservation: '通常起動以降は内蔵 NVMe の試行を参照。' },
+  { scenarioId: 'slot-retries-before-factory-restore', observationId: 'factory-retry-kernel-handoff', layer: 'gbl', assessment: 'candidate',
+    hypothesis: '起動失敗で試行回数を使い切り、GBL がスロット準備に失敗した。', reasoning: '初期状態の復元後は kernel に到達したが、復元前の回数は採取できず、super と vbmeta も同時に復元した。', nextObservation: '再発時は復元前のスロット情報と最初の GBL エラーを同一試行で取得する。' },
+  { scenarioId: 'firmware-path-at-device-probe', observationId: 'physical-amdgpu-firmware-timeouts', layer: 'kernel-firmware', assessment: 'candidate',
+    hypothesis: 'GPU ドライバー起動時に搭載済み firmware の場所へアクセスできない。', reasoning: '実ファイルと kernel 検索先が異なる。一方、ueventd の共通設定には収録先が含まれる。', nextObservation: '修正した署名済み候補で同じ5ファイルの読取りと GPU 初期化を実測する。' },
 ];
