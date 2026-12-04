@@ -1,7 +1,7 @@
 import { releaseOptimizationAttempts, releaseOptimizationDependencies, releaseOptimizationEvidence, releaseOptimizationMeasurements, releaseOptimizationPlans, releaseOptimizationSources } from './release-optimization.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
 import { factoryInstallPolicies, factoryInstallPolicySourceId } from './factory-install-policy.mts';
-import { physicalFactorySignTimingSource, releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseStages, vmOtaBootBSource } from './release-operations.mts';
+import { physicalFactorySignedSourceId, physicalFactorySignTimingSource, releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseStages, vmOtaBootBSource } from './release-operations.mts';
 
 const targetId = 'awai-desktop-7735hs';
 export const shipmentObservedOn = '2026-12-03';
@@ -51,6 +51,8 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-b9ae1e2c-f6f9-4f3d-8377-500997692122' },
   { sourceId: physicalSigningPreflightSourceId, label: '7735HS 本番署名再試行の入力と鍵割当の照合',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-f6f54c02-abe6-495f-8c6c-fc711bbf016b' },
+  { sourceId: physicalFactorySignedSourceId, label: '7735HS 初回 NVMe の正式 Android 署名と読戻し',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-cf19e16a-325d-43c4-aa3d-41595c0b7fbe' },
   { sourceId: physicalFactorySignTimingSource, label: '初回 NVMe 版の署名・イメージ生成の区間計測',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4259#comment-3fe2e223-68d8-44a7-8a07-a75b52e3b2be' },
   { sourceId: factoryInstallPolicySourceId, label: '出荷用セットアップの内蔵 NVMe 上書き承認',
@@ -163,6 +165,11 @@ export const shipmentCheckpoints = [
     publication: '2026-12-04 JST の署名開始時点で 58 APEX の ext4 展開と 99 件の鍵割当を確認。署名済み成果物と公開はこの時点では未確認',
     device: '出荷機の Radeon 680M に対応する候補。署名済み NVMe 起動と実機 OTA はこの時点では未確認',
     sourceId: physicalSigningPreflightSourceId },
+  { checkpointId: 'physical-factory-signed-readback', group: 'os', label: '初回 NVMe 版の Android 署名', subject: 'Awai OS Meiji 7735HS',
+    artifact: '1796339153 の正式 signed target-files を生成。SHA-256 dab029123d23eef0675e9d978f3caa03fed01006a5d213f10b97d4a2597e54cd。APK 137、APEX 内 APK 29、APEX 58、PRESIGNED APEX 1 の維持、内蔵 OTA 証明書を読戻し',
+    publication: '署名済み Android 入力は生成済み。署名済み EFI、初回導入用の NVMe イメージ、公開はこの時点では未確認',
+    device: '実機の NVMe 起動と OTA は受入前',
+    sourceId: physicalFactorySignedSourceId },
   { checkpointId: 'recovery-uki-qa', group: 'os', label: '独立 Recovery の Secure Boot 試験', subject: 'Awai OS Meiji 7735HS',
     artifact: '診断カーネルと initramfs を単一のテスト署名 UKI に固定。SHA-256 23303e71f08c2f0b36726a927efa5f09bf77278ca64658c04ba2199c0f5c8ce5',
     publication: 'テスト証明書のみ。製品署名・出荷イメージへの収録・公開は未実施',

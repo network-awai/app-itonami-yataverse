@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 24);
+      assert.equal(data.length, 25);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -127,6 +127,9 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const signingPreflight = await read('objects/AndroidShipmentCheckpoint/physical-signing-preflight-readback');
       assert.match(signingPreflight.artifact, /初回 NVMe 1796339153.*フル OTA 更新先 1796339154.*SHA-256.*AVB/);
       assert.match(signingPreflight.publication, /58 APEX.*99 件.*署名済み成果物と公開はこの時点では未確認/);
+      const factorySigned = await read('objects/AndroidShipmentCheckpoint/physical-factory-signed-readback');
+      assert.match(factorySigned.artifact, /1796339153.*dab02912.*APK 137.*APEX 58.*OTA 証明書/);
+      assert.match(factorySigned.publication, /EFI.*NVMe イメージ.*公開はこの時点では未確認/);
       const recoveryUki = await read('objects/AndroidShipmentCheckpoint/recovery-uki-qa');
       assert.match(recoveryUki.device, /Secure Boot.*内蔵ディスクなし.*Access Denied.*実機.*未確認/);
       assert.match(recoveryUki.publication, /テスト証明書のみ.*未実施/);
