@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "5fad5591b0e128f926d5bd48a08bdc788aa858fa123024ab193b001fb1fc64f3",
+    "sha256": "138ffb07f0c15581b2bd7dc1c7651dbc6c0f2f431d230f5eaf105cc888740d86",
     "makerVersion": "0.94.0",
-    "irSha256": "e83fac9e88e14135523c4bd2f039ac2997e842bd2da0fd35f2e112eeeae83c96",
+    "irSha256": "393fc5a3363fa22c1759915659b3f8c692ce73d8d46e66b2775585ced083f660",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -77,6 +77,59 @@
           "displayName": "SourceId"
         },
         "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidBootDiagnosticScenario": {
+      "apiName": "AndroidBootDiagnosticScenario",
+      "displayName": "Android boot diagnostic scenario",
+      "pluralDisplayName": "Android boot diagnostic scenarios",
+      "primaryKey": "scenarioId",
+      "titleProperty": "hypothesis",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "assessment": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "hypothesis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "layer": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "nextObservation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "reasoning": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "scenarioId": {
           "dataType": {
             "type": "string"
           },
@@ -1412,6 +1465,17 @@
       "foreignKeyProperty": "checkpointId"
     },
     {
+      "apiName": "observation",
+      "displayName": "Observation",
+      "linkTypeId": "boot-diagnostic-scenarios",
+      "sourceType": "AndroidBootDiagnosticScenario",
+      "targetType": "AndroidReleaseProcedureObservation",
+      "cardinality": "ONE",
+      "sourceKey": "observationId",
+      "targetKey": "observationId",
+      "foreignKeyProperty": "observationId"
+    },
+    {
       "apiName": "buildTargets",
       "displayName": "BuildTargets",
       "linkTypeId": "family-build-targets",
@@ -1795,6 +1859,17 @@
       "sourceKey": "stepId",
       "targetKey": "stepId",
       "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "diagnosticScenarios",
+      "displayName": "DiagnosticScenarios",
+      "linkTypeId": "boot-diagnostic-scenarios",
+      "sourceType": "AndroidReleaseProcedureObservation",
+      "targetType": "AndroidBootDiagnosticScenario",
+      "cardinality": "MANY",
+      "sourceKey": "observationId",
+      "targetKey": "observationId",
+      "foreignKeyProperty": "observationId"
     },
     {
       "apiName": "source",

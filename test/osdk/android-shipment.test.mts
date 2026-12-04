@@ -182,7 +182,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         shipmentModel.id, fs, sdk, 'module');
       const bundle = join(directory, 'sdk.mjs');
       await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan, AndroidReleaseProcedureStep, AndroidReleaseProcedureObservation } = await import(pathToFileURL(bundle).href);
+      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan, AndroidReleaseProcedureStep, AndroidReleaseProcedureObservation, AndroidBootDiagnosticScenario } = await import(pathToFileURL(bundle).href);
       const client = createClient(server.url, shipmentModel.rid, async () => server.token);
       const family = await client(AndroidBuildFamily).fetchOne('awai-meiji-lineage-24');
       const targets = await family.$link.buildTargets.fetchPage({ $pageSize: 10 });
@@ -287,6 +287,38 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal(wifi?.outcome, 'blocked');
       assert.match(wifi?.evidence ?? '', /8 秒、68 秒、130 秒/);
       assert.match((await wifi.$link.source.fetchOne()).url, /AWAI-3600#comment-/);
+      const physicalRecovery = await client(AndroidReleaseProcedureObservation).fetchOne('comet-visible-recovery-preflight');
+      const diagnoses = (await physicalRecovery.$link.diagnosticScenarios.fetchPage()).data;
+      assert.equal(physicalRecovery.scope, 'shipment-device');
+      assert.equal((await physicalRecovery.$link.step.fetchOne()).stepId, 'recovery-external');
+      assert.match((await physicalRecovery.$link.source.fetchOne()).url, /20b94ee3/);
+      const assessment = (rows, id) => rows.find(row => row.scenarioId === id)?.assessment;
+      assert.equal(assessment(diagnoses, 'visible-dbx-predicate'), 'confirmed');
+      assert.equal(assessment(diagnoses, 'visible-dbx-input'), 'candidate');
+      assert.equal(assessment(diagnoses, 'visible-firmware-rejected-efi'), 'excluded-for-attempt');
+      const oldUsb = await client(AndroidReleaseProcedureObservation).fetchOne('buffalo-old-black-return');
+      const usbDiagnoses = (await oldUsb.$link.diagnosticScenarios.fetchPage()).data;
+      assert.equal(usbDiagnoses.length, 2);
+      assert.ok(usbDiagnoses.every(row => row.assessment === 'candidate'));
+      const reconnect = await client(AndroidBootDiagnosticScenario).fetchOne('client-view-hid-independent');
+      assert.equal(reconnect.assessment, 'confirmed');
+      assert.equal((await reconnect.$link.observation.fetchOne()).scope, 'shipment-device');
+      const dbx = await client(AndroidReleaseProcedureObservation).fetchOne('dbx-hybrid-acceptance');
+      assert.equal(dbx.outcome, 'verified');
+      assert.match(dbx.evidence, /AWAI_DBX_APPEND_VERIFIED/);
+      const recoveryReady = await client(AndroidBootDiagnosticScenario).fetchOne('external-recovery-after-revocation');
+      assert.equal(recoveryReady.assessment, 'confirmed');
+      assert.equal((await recoveryReady.$link.observation.fetchOne()).observationId, 'post-dbx-recovery-ready');
+      const writeFailure = await client(AndroidReleaseProcedureObservation).fetchOne('enrolled-esp-restore-failure');
+      assert.equal(writeFailure.outcome, 'blocked');
+      assert.match((await writeFailure.$link.source.fetchOne()).url, /058742c7/);
+      const fileDiagnoses = (await writeFailure.$link.diagnosticScenarios.fetchPage()).data;
+      assert.equal(assessment(fileDiagnoses, 'esp-restore-stage'), 'confirmed');
+      assert.equal(assessment(fileDiagnoses, 'esp-fat-file-mutation'), 'candidate');
+      assert.equal(assessment(fileDiagnoses, 'esp-flush-or-readback'), 'candidate');
+      const zygoteScenario = await client(AndroidBootDiagnosticScenario).fetchOne('v4-zygote-cause');
+      assert.equal(zygoteScenario.assessment, 'excluded-for-attempt');
+      assert.equal((await zygoteScenario.$link.observation.fetchOne()).observationId, 'internal-v4-invalid-input');
       const vmBootFailure = await client(AndroidReleaseProcedureObservation).fetchOne('product-v4-vm-zygote-onrestart');
       assert.equal(vmBootFailure.scope, 'isolated-vm');
       assert.equal(vmBootFailure.outcome, 'blocked');
@@ -385,8 +417,8 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      // The boot comparison adds two steps and five observations to the firmware baseline.
-      const snapshotBudgetBytes = 1390 * 1024;
+      // The linked boot scenarios and their evidence bring the measured shipment fixture to 1,529,464 bytes.
+      const snapshotBudgetBytes = 1515 * 1024;
       assert.ok(server.snapshot.carBytes.length < snapshotBudgetBytes,
         `Shipment snapshot is ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
     } finally {
