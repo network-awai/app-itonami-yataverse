@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { analyzeRelease } from '../../examples/android-os/release-analysis.mts';
 import { evaluateFactoryInstall } from '../../examples/android-os/factory-install-policy.mts';
+import { releaseProcedureDependencies, releaseProcedureSteps } from '../../examples/android-os/release-procedure.mts';
 import { shipmentModel, startShipmentCatalog } from '../../examples/android-os/shipment.mts';
 
 test('7735HS shipment checkpoints link OTA and signed app progress to sources', async () => {
@@ -180,7 +181,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         shipmentModel.id, fs, sdk, 'module');
       const bundle = join(directory, 'sdk.mjs');
       await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan } = await import(pathToFileURL(bundle).href);
+      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan, AndroidReleaseProcedureStep } = await import(pathToFileURL(bundle).href);
       const client = createClient(server.url, shipmentModel.rid, async () => server.token);
       const family = await client(AndroidBuildFamily).fetchOne('awai-meiji-lineage-24');
       const targets = await family.$link.buildTargets.fetchPage({ $pageSize: 10 });
@@ -254,6 +255,24 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const nvme = await client(AndroidReleaseStage).fetchOne('nvme');
       const requirements = await nvme.$link.dependencies.fetchPage();
       assert.deepEqual(requirements.data.map(row => row.prerequisiteId).sort(), ['firmware', 'verify']);
+      const procedureOrder = new Map(releaseProcedureSteps.map(({ stepId }, index) => [stepId, index]));
+      assert.equal(procedureOrder.size, releaseProcedureSteps.length);
+      for (const { stepId, prerequisiteId } of releaseProcedureDependencies) {
+        assert.ok(procedureOrder.get(prerequisiteId) < procedureOrder.get(stepId),
+          `${stepId} must follow its prerequisite ${prerequisiteId}`);
+      }
+      const nvmeProcedure = await nvme.$link.procedureSteps.fetchPage({ $pageSize: 20 });
+      const steps = new Map(nvmeProcedure.data.map(row => [row.stepId, row]));
+      assert.equal(steps.get('assemble-nvme')?.evidenceScope, 'artifact');
+      assert.equal(steps.get('cold-boot-nvme')?.evidenceScope, 'shipment-device');
+      const postOta = await client(AndroidReleaseProcedureStep).fetchOne('verify-public-ota');
+      assert.equal(postOta.evidenceScope, 'public-https');
+      assert.match((await postOta.$link.reference.fetchOne()).url, /AWAI-3064/);
+      const prerequisites = await postOta.$link.prerequisites.fetchPage();
+      const publication = await prerequisites.data[0].$link.prerequisite.fetchOne();
+      assert.equal(publication.stepId, 'publish-ota');
+      const releaseGate = await publication.$link.prerequisites.fetchPage();
+      assert.equal((await releaseGate.data[0].$link.prerequisite.fetchOne()).stepId, 'test-rollback');
       const osOta = await client(AndroidReleaseStage).fetchOne('ota-build');
       const osOtaRequirements = await osOta.$link.dependencies.fetchPage();
       assert.deepEqual(osOtaRequirements.data.map(row => row.prerequisiteId), ['verify']);
@@ -305,7 +324,10 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      assert.ok(server.snapshot.carBytes.length < 1024 * 1024);
+      // Allow the linked procedure catalog while bounding snapshot growth.
+      const snapshotBudgetBytes = 1152 * 1024;
+      assert.ok(server.snapshot.carBytes.length < snapshotBudgetBytes,
+        `Shipment snapshot is ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
     } finally {
       await server.close();
     }

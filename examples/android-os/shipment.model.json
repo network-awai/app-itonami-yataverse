@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "d340843f9149e65d32ffdb7ffd5fdf8a103287010feac0ef0686f09a8d3ccb55",
+    "sha256": "978f74ed6a185ece4efb4d46a7a76d63e2359ed7d6711bb3e858fc3e6c9b4669",
     "makerVersion": "0.94.0",
-    "irSha256": "b29fb0aabc73b48145ad883bcbd2161f1829211c4b34b0c8647ad70af1965705",
+    "irSha256": "914a43757a1e8730682a4c0a0456933fb517b5f59ca23c10a15907505ce95ff7",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -821,6 +821,94 @@
         }
       }
     },
+    "AndroidReleaseProcedureDependency": {
+      "apiName": "AndroidReleaseProcedureDependency",
+      "displayName": "Android release procedure dependency",
+      "pluralDisplayName": "Android release procedure dependencies",
+      "primaryKey": "dependencyId",
+      "titleProperty": "dependencyId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "dependencyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "prerequisiteId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidReleaseProcedureStep": {
+      "apiName": "AndroidReleaseProcedureStep",
+      "displayName": "Android release procedure step",
+      "pluralDisplayName": "Android release procedure steps",
+      "primaryKey": "stepId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "evidenceScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "onFailure": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "passEvidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "procedure": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
     "AndroidReleaseRouteDecision": {
       "apiName": "AndroidReleaseRouteDecision",
       "displayName": "Android release route decision",
@@ -1628,6 +1716,72 @@
       "foreignKeyProperty": "stageId"
     },
     {
+      "apiName": "prerequisite",
+      "displayName": "Prerequisite",
+      "linkTypeId": "release-procedure-prerequisites",
+      "sourceType": "AndroidReleaseProcedureDependency",
+      "targetType": "AndroidReleaseProcedureStep",
+      "cardinality": "ONE",
+      "sourceKey": "prerequisiteId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "prerequisiteId"
+    },
+    {
+      "apiName": "step",
+      "displayName": "Step",
+      "linkTypeId": "release-procedure-dependencies",
+      "sourceType": "AndroidReleaseProcedureDependency",
+      "targetType": "AndroidReleaseProcedureStep",
+      "cardinality": "ONE",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "prerequisites",
+      "displayName": "Prerequisites",
+      "linkTypeId": "release-procedure-dependencies",
+      "sourceType": "AndroidReleaseProcedureStep",
+      "targetType": "AndroidReleaseProcedureDependency",
+      "cardinality": "MANY",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "reference",
+      "displayName": "Reference",
+      "linkTypeId": "source-release-procedure-steps",
+      "sourceType": "AndroidReleaseProcedureStep",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "requiredBy",
+      "displayName": "RequiredBy",
+      "linkTypeId": "release-procedure-prerequisites",
+      "sourceType": "AndroidReleaseProcedureStep",
+      "targetType": "AndroidReleaseProcedureDependency",
+      "cardinality": "MANY",
+      "sourceKey": "stepId",
+      "targetKey": "prerequisiteId",
+      "foreignKeyProperty": "prerequisiteId"
+    },
+    {
+      "apiName": "stage",
+      "displayName": "Stage",
+      "linkTypeId": "release-stage-procedure-steps",
+      "sourceType": "AndroidReleaseProcedureStep",
+      "targetType": "AndroidReleaseStage",
+      "cardinality": "ONE",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
       "apiName": "configuration",
       "displayName": "Configuration",
       "linkTypeId": "release-configuration-route-decisions",
@@ -1710,6 +1864,17 @@
       "linkTypeId": "release-stage-optimization-plans",
       "sourceType": "AndroidReleaseStage",
       "targetType": "AndroidReleaseOptimizationPlan",
+      "cardinality": "MANY",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
+      "apiName": "procedureSteps",
+      "displayName": "ProcedureSteps",
+      "linkTypeId": "release-stage-procedure-steps",
+      "sourceType": "AndroidReleaseStage",
+      "targetType": "AndroidReleaseProcedureStep",
       "cardinality": "MANY",
       "sourceKey": "stageId",
       "targetKey": "stageId",
@@ -1886,6 +2051,17 @@
       "linkTypeId": "source-optimization-plans",
       "sourceType": "AndroidSource",
       "targetType": "AndroidReleaseOptimizationPlan",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "procedureSteps",
+      "displayName": "ProcedureSteps",
+      "linkTypeId": "source-release-procedure-steps",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidReleaseProcedureStep",
       "cardinality": "MANY",
       "sourceKey": "sourceId",
       "targetKey": "sourceId",
