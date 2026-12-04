@@ -393,6 +393,14 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal(pendingDevice.scope, 'shipment-device');
       assert.equal(pendingDevice.outcome, 'unverified');
       assert.equal((await pendingDevice.$link.step.fetchOne()).stepId, 'apply-ota');
+      const publicInput = await client(AndroidReleaseProcedureObservation).fetchOne('ota-1796368468-publication-input');
+      assert.equal(publicInput.scope, 'artifact');
+      assert.equal(publicInput.outcome, 'observed');
+      assert.equal((await publicInput.$link.step.fetchOne()).stepId, 'verify-ota');
+      const signerStatus = await client(AndroidReleaseProcedureObservation).fetchOne('ota-1796368468-manifest-signer');
+      assert.equal(signerStatus.outcome, 'blocked');
+      assert.equal((await signerStatus.$link.step.fetchOne()).stepId, 'publish-ota');
+      assert.equal(signerStatus.sourceId, publicInput.sourceId);
       const postOta = await client(AndroidReleaseProcedureStep).fetchOne('verify-public-ota');
       assert.equal(postOta.evidenceScope, 'public-https');
       assert.match((await postOta.$link.reference.fetchOne()).url, /AWAI-3064/);
@@ -454,7 +462,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      const snapshotBudgetBytes = 1596 * 1024;
+      const snapshotBudgetBytes = 1608 * 1024;
       t.diagnostic(`Shipment snapshot: ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
       assert.ok(server.snapshot.carBytes.length < snapshotBudgetBytes,
         `Shipment snapshot is ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
