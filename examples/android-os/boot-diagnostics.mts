@@ -6,6 +6,8 @@ const afterRevocation = '7735hs-physical-revocation-and-recovery-20261205';
 const nvmeOverride = '7735hs-product-override-after-restore-20261205';
 const writerVm = '7735hs-esp-writer-vm-controls-20261205';
 const explicitComet = '7735hs-selected-comet-after-dbx-20261205';
+const factoryEsp = '7735hs-1796368467-original-esp-readback';
+const priorLowPage = '7735hs-prior-low-page-installer-readback';
 
 export const bootDiagnosticSources = [
   { sourceId: visible, label: 'Comet で読んだ出荷機の署名済み外部 Recovery', revision: '72ab52d5',
@@ -22,6 +24,10 @@ export const bootDiagnosticSources = [
     url: issue + '7f421eb4-c128-4638-a0f3-52935d4693fa' },
   { sourceId: explicitComet, label: 'Comet を明示選択した失効後の出荷機の追試', revision: '4bb27ff0120d0b9da50c43bb440b910ba9b71f7a37f820db2d5e1d1c77dcde3a',
     url: issue + 'c7048e45-5cb0-47ac-989b-eb6c4460c30e' },
+  { sourceId: factoryEsp, label: '初回版原本の起動領域と FAT 属性の読戻し', revision: 'b3696fbcecbfe16835c5d107a5063cfbcf137072dfc5993c73972ccf2af626d8',
+    url: issue + 'd2935805-4b47-401c-9442-978be4d43cfe' },
+  { sourceId: priorLowPage, label: '同じ出荷機の旧 FAT 導入 EFI v1 と v2 の読戻し', revision: '1796339153/install-v1-v2',
+    url: issue + '3bccf789-3e7b-4085-9beb-6ff87bd02d2b' },
 ].map(source => ({ ...source, publisher: 'Awai Network', reviewedOn: '2026-12-05' }));
 
 export const bootDiagnosticObservations = [
@@ -69,6 +75,14 @@ export const bootDiagnosticObservations = [
     observedOn: '2026-12-05', outcome: 'blocked',
     evidence: 'Aptio で Glinet Flash Drive を明示選択し Enter。SECURE_BOOT_ON と READY（画像 791716700c6f35ced2f0b113e5d023cacbba7a414a8f20fb8b5224bf801d8450）に続き R 直後に WRITE_FAILED を確認した。選択行の画像は 81a53238893cf3c3cb603878fe64d36c2a735546cf67c53d44b0bb7cda83b376。',
     resume: '次は診断版を同じ Comet 項目から起動し、R 直後のファイル・操作・EFI_STATUS を取得する。' },
+  { observationId: 'factory-1796368467-esp-baseline', sourceId: factoryEsp, stepId: 'recovery-external',
+    scope: 'artifact', observedOn: '2026-12-05', outcome: 'verified',
+    evidence: '工場原本の 1 MiB から 128 MiB が ESP 原本と全量一致。FAT32 の使用は 6485/258078 クラスタ、512 bytes/cluster。EFI と BOOT ディレクトリは 0x10。通常・予備 EFI は各 1,106,464 bytes、属性 0x20 で同一ハッシュ。',
+    resume: '署名済み診断 Recovery の実機結果から、現物の EFI ファイル、最初の失敗操作、EFI_STATUS とオフセットを照合する。' },
+  { observationId: 'prior-device-low-page-efi-install', sourceId: priorLowPage, stepId: 'preflight-efi-nvme-io',
+    observedOn: '2026-12-04', outcome: 'observed',
+    evidence: '同じ端末の旧導入 v1 で CANDIDATE_FILE_VERIFY_FAILED。その後 4 GiB 未満のページを使う導入 v2 が PRODUCT_EFI_STAGED_AND_BOOT_ORDER_VERIFIED を表示。通常メモリで失敗した下位 ReadBlocks も低位バッファで成功した。',
+    resume: '現行 Recovery で同じ転送条件と詳しいエラーを使い、実機でファイルと失敗した操作を照合する。' },
 ].map(observation => ({ scope: 'shipment-device', ...observation }));
 
 type Scenario = {
@@ -158,4 +172,20 @@ export const bootDiagnosticScenarios: Scenario[] = [
     hypothesis: '旧 EFI 失効後に Comet の署名済み復旧媒体を明示選択しても、実機の ESP ファイル復元で失敗が再現する。',
     reasoning: '同一試行で選択名、Secure Boot、READY と R 直後の失敗を採取。後のフレームでは失敗の行が見えなくなるため、入力直後の記録が必要。',
     nextObservation: '新しい診断版で入力直後のフレームと保持されたステータスを読み、正常時は両ファイルの照合と内蔵起動を個別に確認する。' },
+  { scenarioId: 'as-built-esp-readonly', observationId: 'factory-1796368467-esp-baseline', layer: 'fat-attributes', assessment: 'excluded-for-attempt',
+    hypothesis: '工場原本で通常または予備 EFI に読取り専用属性が設定されていた。',
+    reasoning: '両ファイルの DOS 属性 0x20 で read-only bit は 0。VM の読取り専用対照は属性を人為的に追加した試行。',
+    nextObservation: '実機での書込み失敗については現在の記憶媒体とファームウェアの状態を採取する。' },
+  { scenarioId: 'as-built-esp-full', observationId: 'factory-1796368467-esp-baseline', layer: 'fat-capacity', assessment: 'excluded-for-attempt',
+    hypothesis: '初回版の ESP は作成時点で新版の EFI を書き込む空きがなかった。',
+    reasoning: '原本には 251,593 個の空きクラスタがあり、新版 EFI に十分な空きがあった。',
+    nextObservation: '出荷機での空き容量と書込み可否は実機から別途読み戻す。' },
+  { scenarioId: 'prior-low-page-file-readback', observationId: 'prior-device-low-page-efi-install', layer: 'uefi-file-protocol', assessment: 'confirmed',
+    hypothesis: 'この端末の旧 FAT 導入 v2 は低位バッファを使って検証を完了した。',
+    reasoning: '実機に v2 の完了表示と続く内蔵起動の記録がある。旧実装は 4 GiB 未満の 4 KiB ページを経由して読み書きする。',
+    nextObservation: '製品版 1796368467 の復元は別試行として、署名済み EFI の読戻しと内蔵起動を観測する。' },
+  { scenarioId: 'current-esp-transfer-buffer', observationId: 'enrolled-esp-restore-failure', layer: 'uefi-file-protocol', assessment: 'candidate',
+    hypothesis: '現在の Recovery が FAT に渡すバッファのアドレスか転送長が、このファームウェアの制約に抵触した。',
+    reasoning: '低位バッファを使った旧版の同型実機記録がある。今回の WRITE_FAILED は最初の失敗操作を表示せず、この表示だけでは原因を特定できない。',
+    nextObservation: '4 KiB 低位ページ版でファイル、操作、オフセット、EFI_STATUS と両ファイルの読戻しを記録する。' },
 ];

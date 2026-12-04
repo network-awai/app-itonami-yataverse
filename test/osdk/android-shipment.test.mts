@@ -316,6 +316,10 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal(assessment(fileDiagnoses, 'esp-restore-stage'), 'confirmed');
       assert.equal(assessment(fileDiagnoses, 'esp-fat-file-mutation'), 'candidate');
       assert.equal(assessment(fileDiagnoses, 'esp-flush-or-readback'), 'candidate');
+      assert.equal(assessment(fileDiagnoses, 'current-esp-transfer-buffer'), 'candidate');
+      const priorLowPage = await client(AndroidBootDiagnosticScenario).fetchOne('prior-low-page-file-readback');
+      assert.equal(priorLowPage.assessment, 'confirmed');
+      assert.equal((await priorLowPage.$link.observation.fetchOne()).observationId, 'prior-device-low-page-efi-install');
       const override = await client(AndroidBootDiagnosticScenario).fetchOne('product-override-signature-warning');
       assert.equal((await override.$link.observation.fetchOne()).scope, 'shipment-device');
       const vmControl = await client(AndroidBootDiagnosticScenario).fetchOne('vm-readonly-specific-status');
@@ -328,6 +332,12 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal(selectedAttempt.scope, 'shipment-device');
       assert.equal(selectedAttempt.outcome, 'blocked');
       assert.match((await selectedAttempt.$link.source.fetchOne()).url, /c7048e45/);
+      const originalEsp = await client(AndroidReleaseProcedureObservation).fetchOne('factory-1796368467-esp-baseline');
+      assert.equal(originalEsp.scope, 'artifact');
+      assert.match((await originalEsp.$link.source.fetchOne()).url, /d2935805/);
+      const asBuilt = (await originalEsp.$link.diagnosticScenarios.fetchPage()).data;
+      assert.equal(assessment(asBuilt, 'as-built-esp-readonly'), 'excluded-for-attempt');
+      assert.equal(assessment(asBuilt, 'as-built-esp-full'), 'excluded-for-attempt');
       const zygoteScenario = await client(AndroidBootDiagnosticScenario).fetchOne('v4-zygote-cause');
       assert.equal(zygoteScenario.assessment, 'excluded-for-attempt');
       assert.equal((await zygoteScenario.$link.observation.fetchOne()).observationId, 'internal-v4-invalid-input');
@@ -439,7 +449,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      const snapshotBudgetBytes = 1550 * 1024;
+      const snapshotBudgetBytes = 1584 * 1024;
       t.diagnostic(`Shipment snapshot: ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
       assert.ok(server.snapshot.carBytes.length < snapshotBudgetBytes,
         `Shipment snapshot is ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
