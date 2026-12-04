@@ -137,6 +137,28 @@ BuildTarget → releaseStages → attempts → measurements で読み取れる�
 一時 APK のみをゲストの noswap tmpfs で処理し、バルク成果物を SSD に置く構成を
 次に製品入力で検証する。製品署名のジョブと実機 OTA の所要時間は未確定。
 
+### 7735HS 製品 EFI・NVMe・OTA の手順
+
+`AndroidReleaseStage → procedureSteps` に、入力固定から正式 OTA の実機受入と公開後読戻しまでの手順を登録している。
+各手順で `prerequisites → prerequisite`、`reference`、必要な証跡、失敗時の対応を参照できる。
+証跡の要求範囲は成果物、隔離 VM、出荷実機、公開 HTTPS の4種類。手順の進行状況と所要時間は、
+既存のチェックポイント、ステージ試行、計測で読む。設計や証跡の出典へのリンクだけで手順の合格を判定しない。
+
+| 工程 | 成果物・受入 |
+| --- | --- |
+| 入力固定・Android 署名 | 初回版と更新先の固定、転送照合、鍵の公開指紋、APK/APEX・AVB の独立検証 |
+| 製品 EFI・Secure Boot・TPM | x64 EFI の Authenticode 署名、登録キットと拒否対照、実機の PK/KEK/db/dbx と Secure Boot、TPM NV のポリシーと永続性 |
+| NVMe の初回導入・Recovery | 対象機と内蔵 NVMe の照合、製品 A/B と保護状態の配置、冷間起動、セットアップ、内蔵・外部 Recovery |
+| OTA 生成・限定配信 | 署名済みフル OTA、全パーティションの一致、限定フィードから同じバイト列を取得 |
+| OTA 実機受入 | スロット切替、再起動、userdata 保持、中断復旧、旧スロット復帰、成功確定後に禁止される旧版の拒否。増分を配布する場合は別試行 |
+| 公開と読戻し | 承認後に同じ SHA-256 を公開し、公開 HTTPS と対象端末のオファーを検証。誤配信時はオファーを取り下げる |
+
+2026-12-04 JST 時点の既存証跡では、初回 Android 版 `1796339153` の製品署名と
+フル OTA `1796339154` の成果物検証が記録されている。製品署名済み Recovery UKI の隔離 UEFI 起動も
+別の証跡で確認されている。製品 EFI を含む NVMe 冷間起動、出荷機の OTA 受入、製品 OTA の公開には
+それぞれ対応する証跡が必要。製品 EFI の実機冷間起動が通った後、残る OTA 受入と公開の目安は
+120〜180 分。現時点からの半日〜1営業日は計画用の概算で、実測や完了時刻として扱わない。
+
 ### 7735HS 出荷高速化の採用計画
 
 `AndroidReleaseStage` から `optimizationPlans` をたどると、仮説、比較条件、
