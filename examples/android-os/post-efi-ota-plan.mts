@@ -1,6 +1,6 @@
 export const postEfiOtaPlanSourceId = 'awai-7735hs-post-efi-ota-plan';
 
-type Step = {
+export type Step = {
   key: string;
   label: string;
   stageId: string;
@@ -59,9 +59,11 @@ const plans = [
     steps: [install, ...steps.map(step => step.key === 'baseline' ? { ...step, after: ['install'] } : step)] },
 ];
 
-function planRows(plan: typeof plans[number]) {
+export function scheduleRows(
+  orderedSteps: Step[], finalStep: string,
+) {
   const completion = new Map<string, { early: number; late: number }>();
-  const tasks = plan.steps.map(({ key, min, max, after, ...step }) => {
+  const tasks = orderedSteps.map(({ key, min, max, after, ...step }) => {
     const predecessors = after.map(prerequisite => {
       const end = completion.get(prerequisite);
       if (!end) throw new Error(`Schedule dependency is unknown or out of order: ${prerequisite}`);
@@ -73,12 +75,17 @@ function planRows(plan: typeof plans[number]) {
     return { ...step, taskId: key,
       minMinutes: min, maxMinutes: max, earliestStartMinutes, latestPlannedStartMinutes, after };
   });
-  const end = completion.get('readback');
-  if (!end) throw new Error('Schedule must include independent HTTPS readback');
+  const end = completion.get(finalStep);
+  if (!end) throw new Error(`Schedule must include its completion step: ${finalStep}`);
+  return { tasks, minMinutes: end.early, maxMinutes: end.late,
+    schedule: JSON.stringify(tasks.map(({ label, evidence, lane, ...task }) => task)) };
+}
+
+function planRows(plan: typeof plans[number]) {
+  const { tasks, ...timing } = scheduleRows(plan.steps, 'readback');
   const { steps: _steps, ...scenario } = plan;
-  return { tasks, scenario: { ...scenario, minMinutes: end.early, maxMinutes: end.late,
+  return { tasks, scenario: { ...scenario, ...timing,
     targetMaxMinutes: 180, sourceId: postEfiOtaPlanSourceId, start, stop,
-    schedule: JSON.stringify(tasks.map(({ label, evidence, lane, ...task }) => task)),
     basis: '推定。隔離 VM のローカル OTA 64.156秒・再起動と読戻し27秒、本番 ZIP 検証後の GAD 独立確認140秒は観測済み。実機・公開の所要時間は未計測。' } };
 }
 

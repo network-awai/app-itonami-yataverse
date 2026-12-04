@@ -161,15 +161,21 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.ok(routes.some(row => row.configurationId === 'vm-loop-ext4' && row.disposition === 'fallback-only'));
       assert.ok(routes.some(row => row.configurationId === 'mac-native-efi-signer' && row.stageId === 'firmware'));
       assert.ok(routes.some(row => row.configurationId === 'gad-wired-payload' && row.disposition === 'qualification-required'));
-      const schedule = (await read('objects/AndroidOtaScheduleScenario')).data;
-      assert.deepEqual(schedule.map(row => [row.status, row.minMinutes, row.maxMinutes]).sort(), [
+      const schedule = (await read('objects/AndroidShipmentScheduleScenario')).data;
+      const otaScenarios = schedule.filter(row => row.sourceId === 'awai-7735hs-post-efi-ota-plan');
+      assert.deepEqual(otaScenarios.map(row => [row.status, row.minMinutes, row.maxMinutes]).sort(), [
         ['comparison', 165, 240], ['contingency', 150, 235], ['selected', 120, 175],
       ]);
-      const scheduleTasks = JSON.parse(schedule.find(row => row.status === 'selected').schedule);
+      const scheduleTasks = JSON.parse(otaScenarios.find(row => row.status === 'selected').schedule);
       const publish = scheduleTasks.find(row => row.taskId === 'publish');
       assert.equal(publish.latestPlannedStartMinutes, 140);
       assert.deepEqual(publish.after, ['recovery', 'prepare-feed']);
-      assert.match((await read('objects/AndroidOtaScheduleTask/publish')).evidence, /HTTP 206/);
+      assert.match((await read('objects/AndroidShipmentScheduleTask/publish')).evidence, /HTTP 206/);
+      const efiPlan = schedule.find(row => row.scenarioId === '7735hs-product-efi-parallel');
+      assert.deepEqual([efiPlan.minMinutes, efiPlan.maxMinutes], [150, 280]);
+      const coldBoot = JSON.parse(efiPlan.schedule).find(row => row.taskId === 'efi-cold-boot');
+      assert.deepEqual(coldBoot.after, ['efi-assemble', 'efi-enroll']);
+      assert.match((await read('objects/AndroidShipmentScheduleTask/efi-cold-boot')).evidence, /AVB green/);
       const internalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-nvme-recovery');
       const externalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-external-recovery');
       assert.match(internalRecovery.completionEvidence, /両スロットが起動不能.*ログイン不要/);
