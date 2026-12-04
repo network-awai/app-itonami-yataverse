@@ -1,7 +1,7 @@
 import { releaseOptimizationAttempts, releaseOptimizationDependencies, releaseOptimizationEvidence, releaseOptimizationMeasurements, releaseOptimizationPlans, releaseOptimizationSources } from './release-optimization.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
 import { factoryInstallPolicies, factoryInstallPolicySourceId } from './factory-install-policy.mts';
-import { releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseStages, vmOtaBootBSource } from './release-operations.mts';
+import { physicalFactorySignTimingSource, releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseStages, vmOtaBootBSource } from './release-operations.mts';
 
 const targetId = 'awai-desktop-7735hs';
 export const shipmentObservedOn = '2026-12-03';
@@ -51,6 +51,8 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-b9ae1e2c-f6f9-4f3d-8377-500997692122' },
   { sourceId: physicalSigningPreflightSourceId, label: '7735HS 本番署名再試行の入力と鍵割当の照合',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-f6f54c02-abe6-495f-8c6c-fc711bbf016b' },
+  { sourceId: physicalFactorySignTimingSource, label: '初回 NVMe 版の署名・イメージ生成の区間計測',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-4259#comment-3fe2e223-68d8-44a7-8a07-a75b52e3b2be' },
   { sourceId: factoryInstallPolicySourceId, label: '出荷用セットアップの内蔵 NVMe 上書き承認',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-7a6579df-37af-47b9-b0b2-ef7af4ae66fc' },
   { sourceId: 'awai-release-timing', label: '7735HS リリースの計測証跡',
