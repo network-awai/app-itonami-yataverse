@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 26);
+      assert.equal(data.length, 27);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -136,7 +136,13 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(firmwareReadback.publication, /HTTP 200 と空の配信一覧.*公開は保留/);
       const firmwareRoles = (await read('objects/AndroidFirmwareTrustRole')).data;
       assert.deepEqual(firmwareRoles.map(row => row.role).sort(), ['KEK', 'PK', 'db', 'dbx']);
-      assert.ok(firmwareRoles.every(row => row.status === 'unconfirmed' && row.publicFingerprint === 'unknown'));
+      const vaultRoles = firmwareRoles.filter(row => row.status === 'vault-readback-verified');
+      assert.equal(vaultRoles.length, 3);
+      assert.ok(vaultRoles.every(row => /^[0-9a-f]{64}$/.test(row.publicFingerprint)));
+      assert.equal(new Set(vaultRoles.map(row => row.publicFingerprint)).size, 3);
+      assert.equal(firmwareRoles.find(row => row.role === 'dbx').publicFingerprint, 'unknown');
+      const firmwareCustody = await read('objects/AndroidShipmentCheckpoint/physical-firmware-trust-custody');
+      assert.match(firmwareCustody.device, /NVMe での受入は保留/);
       const recoveryUki = await read('objects/AndroidShipmentCheckpoint/recovery-uki-qa');
       assert.match(recoveryUki.device, /Secure Boot.*内蔵ディスクなし.*Access Denied.*実機.*未確認/);
       assert.match(recoveryUki.publication, /テスト証明書のみ.*未実施/);
