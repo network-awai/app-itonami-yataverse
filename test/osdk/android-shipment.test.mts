@@ -368,6 +368,16 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal(transport.scope, 'public-https');
       assert.equal(transport.outcome, 'observed');
       assert.equal((await transport.$link.step.fetchOne()).stepId, 'preflight-ota-transport');
+      const labTransfer = await client(AndroidReleaseProcedureObservation).fetchOne('ota-1796368468-lan-readback');
+      assert.equal(labTransfer.scope, 'private-wired-http');
+      assert.equal(labTransfer.outcome, 'observed');
+      assert.equal(labTransfer.observedOn, '2026-12-05');
+      assert.match((await labTransfer.$link.source.fetchOne()).url, /23062caa/);
+      assert.equal((await labTransfer.$link.step.fetchOne()).evidenceScope, 'public-https');
+      const pendingDevice = await client(AndroidReleaseProcedureObservation).fetchOne('ota-1796368468-device-pending');
+      assert.equal(pendingDevice.scope, 'shipment-device');
+      assert.equal(pendingDevice.outcome, 'unverified');
+      assert.equal((await pendingDevice.$link.step.fetchOne()).stepId, 'apply-ota');
       const postOta = await client(AndroidReleaseProcedureStep).fetchOne('verify-public-ota');
       assert.equal(postOta.evidenceScope, 'public-https');
       assert.match((await postOta.$link.reference.fetchOne()).url, /AWAI-3064/);
@@ -429,7 +439,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      const snapshotBudgetBytes = 1540 * 1024;
+      const snapshotBudgetBytes = 1550 * 1024;
       t.diagnostic(`Shipment snapshot: ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
       assert.ok(server.snapshot.carBytes.length < snapshotBudgetBytes,
         `Shipment snapshot is ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
