@@ -232,6 +232,35 @@ const stageDependency = defineObject({
   properties: { dependencyId: string, stageId: string, prerequisiteId: string },
 });
 
+const procedureStep = defineObject({
+  apiName: 'AndroidReleaseProcedureStep', displayName: 'Android release procedure step',
+  pluralDisplayName: 'Android release procedure steps', primaryKeyPropertyApiName: 'stepId', titlePropertyApiName: 'label',
+  properties: {
+    stepId: string, stageId: string, sourceId: string, label: string, evidenceScope: string,
+    procedure: string, passEvidence: string, onFailure: string,
+  },
+});
+
+const procedureDependency = defineObject({
+  apiName: 'AndroidReleaseProcedureDependency', displayName: 'Android release procedure dependency',
+  pluralDisplayName: 'Android release procedure dependencies',
+  primaryKeyPropertyApiName: 'dependencyId', titlePropertyApiName: 'dependencyId',
+  properties: { dependencyId: string, stepId: string, prerequisiteId: string },
+});
+
+defineLink({ apiName: 'release-stage-procedure-steps',
+  one: { object: releaseStage, metadata: { apiName: 'procedureSteps' } },
+  toMany: { object: procedureStep, metadata: { apiName: 'stage' } }, manyForeignKeyProperty: 'stageId' });
+defineLink({ apiName: 'source-release-procedure-steps',
+  one: { object: androidSource, metadata: { apiName: 'procedureSteps' } },
+  toMany: { object: procedureStep, metadata: { apiName: 'reference' } }, manyForeignKeyProperty: 'sourceId' });
+defineLink({ apiName: 'release-procedure-dependencies',
+  one: { object: procedureStep, metadata: { apiName: 'prerequisites' } },
+  toMany: { object: procedureDependency, metadata: { apiName: 'step' } }, manyForeignKeyProperty: 'stepId' });
+defineLink({ apiName: 'release-procedure-prerequisites',
+  one: { object: procedureStep, metadata: { apiName: 'requiredBy' } },
+  toMany: { object: procedureDependency, metadata: { apiName: 'prerequisite' } }, manyForeignKeyProperty: 'prerequisiteId' });
+
 const releaseConfiguration = defineObject({
   apiName: 'AndroidReleaseConfiguration', displayName: 'Android release configuration',
   pluralDisplayName: 'Android release configurations', primaryKeyPropertyApiName: 'configurationId', titlePropertyApiName: 'label',
