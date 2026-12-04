@@ -325,6 +325,17 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const simulatedRestart = await vmLowPage.$link.observation.fetchOne();
       assert.equal(simulatedRestart.scope, 'isolated-vm');
       assert.match((await simulatedRestart.$link.source.fetchOne()).url, /bea5988a/);
+      const repaired = await client(AndroidBootDiagnosticScenario).fetchOne('physical-low-page-repair');
+      const deviceRepair = await repaired.$link.observation.fetchOne();
+      assert.equal(deviceRepair.scope, 'shipment-device');
+      assert.equal(deviceRepair.outcome, 'verified');
+      assert.match(deviceRepair.evidence, /AWAI_ESP_RECOVERY_VERIFIED/);
+      const slotHypothesis = await client(AndroidBootDiagnosticScenario).fetchOne('slot-retries-before-factory-restore');
+      assert.equal(slotHypothesis.assessment, 'candidate');
+      assert.equal((await slotHypothesis.$link.observation.fetchOne()).observationId, 'factory-retry-kernel-handoff');
+      const firmwareHypothesis = await client(AndroidBootDiagnosticScenario).fetchOne('firmware-path-at-device-probe');
+      assert.equal(firmwareHypothesis.assessment, 'candidate');
+      assert.equal((await firmwareHypothesis.$link.observation.fetchOne()).stepId, 'diagnose-product-android-boot');
       const override = await client(AndroidBootDiagnosticScenario).fetchOne('product-override-signature-warning');
       assert.equal((await override.$link.observation.fetchOne()).scope, 'shipment-device');
       const vmControl = await client(AndroidBootDiagnosticScenario).fetchOne('vm-readonly-specific-status');
@@ -462,7 +473,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      const snapshotBudgetBytes = 1608 * 1024;
+      const snapshotBudgetBytes = 1636 * 1024;
       t.diagnostic(`Shipment snapshot: ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
       assert.ok(server.snapshot.carBytes.length < snapshotBudgetBytes,
         `Shipment snapshot is ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
