@@ -216,6 +216,13 @@
       },
       "displayName": "Awai FS",
       "description": "Awai FS WNFS 0.3.0 private forest root, CARv1 ciphertext pack, and custody envelope OSDK ontology."
+    },
+    {
+      "id": "antigravity-agent-task",
+      "source": "antigravity/agent-task-osdk",
+      "vendored": "ontology/vendor/antigravity-agent-task",
+      "displayName": "Antigravity Agent Task Ledger",
+      "description": "Self-recording, bottleneck analysis, and continuous improvement OSDK ontology for Antigravity agent tasks."
     }
   ]
 }
