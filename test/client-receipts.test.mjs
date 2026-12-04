@@ -44,7 +44,10 @@ test('put verifies the receipt against the published keys and its own values', a
 test('a receipt that does not match what was sent, or is not signed by a published key, is an error', async () => {
   const cases = [
     ['size', (j) => { j.receipt.receipt.size += 1; }, 'receipt-bad-signature'],
-    ['signature', (j) => { j.receipt.sig.sig = 'A' + j.receipt.sig.sig.slice(1); }, 'receipt-bad-signature'],
+    ['signature', (j) => {
+      const signature = j.receipt.sig.sig;
+      j.receipt.sig.sig = (signature.startsWith('A') ? 'B' : 'A') + signature.slice(1);
+    }, 'receipt-bad-signature'],
     ['receiptCid', (j) => { j.receiptCid = 'bafyreiaaaa'; }, 'receipt-cid-mismatch'],
     ['missing', (j) => { delete j.receipt; }, 'receipt-missing'],
   ];
