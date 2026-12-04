@@ -1,3 +1,4 @@
+import { releaseProcedureDependencies, releaseProcedureSources, releaseProcedureSteps } from './release-procedure.mts';
 import { releaseOptimizationAttempts, releaseOptimizationDependencies, releaseOptimizationEvidence, releaseOptimizationMeasurements, releaseOptimizationPlans, releaseOptimizationSources } from './release-optimization.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
 import { factoryInstallPolicies, factoryInstallPolicySourceId } from './factory-install-policy.mts';
@@ -376,6 +377,8 @@ export const shipmentRows = {
   AndroidFirmwareTrustRole: firmwareTrustRoles,
   AndroidReleaseStage: releaseStages,
   AndroidReleaseDependency: releaseDependencies,
+  AndroidReleaseProcedureStep: releaseProcedureSteps,
+  AndroidReleaseProcedureDependency: releaseProcedureDependencies,
   AndroidReleaseConfiguration: releaseConfigurations,
   AndroidReleaseRouteDecision: releaseRouteDecisions,
   AndroidReleaseAttempt: [...releaseAttempts, ...releaseOptimizationAttempts],
@@ -384,7 +387,7 @@ export const shipmentRows = {
   AndroidReleaseOptimizationDependency: releaseOptimizationDependencies,
   AndroidReleaseOptimizationEvidence: releaseOptimizationEvidence,
   AndroidShipmentCheckpoint: shipmentCheckpoints,
-  AndroidSource: [...shipmentSources, ...buildSources],
+  AndroidSource: [...shipmentSources, ...buildSources, ...releaseProcedureSources],
   AndroidBuildFamily: buildFamilies,
   AndroidBuildTarget: buildTargets,
   AndroidBuildLayer: buildLayers,
