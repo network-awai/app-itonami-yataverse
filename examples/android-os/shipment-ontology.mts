@@ -258,6 +258,17 @@ defineLink({ apiName: 'source-release-procedure-observations',
   one: { object: androidSource, metadata: { apiName: 'procedureObservations' } },
   toMany: { object: procedureObservation, metadata: { apiName: 'source' } }, manyForeignKeyProperty: 'sourceId' });
 
+const bootScenario = defineObject({
+  apiName: 'AndroidBootDiagnosticScenario', displayName: 'Android boot diagnostic scenario',
+  pluralDisplayName: 'Android boot diagnostic scenarios', primaryKeyPropertyApiName: 'scenarioId',
+  titlePropertyApiName: 'hypothesis',
+  properties: { scenarioId: string, observationId: string, layer: string, assessment: string,
+    hypothesis: string, reasoning: string, nextObservation: string },
+});
+defineLink({ apiName: 'boot-diagnostic-scenarios',
+  one: { object: procedureObservation, metadata: { apiName: 'diagnosticScenarios' } },
+  toMany: { object: bootScenario, metadata: { apiName: 'observation' } }, manyForeignKeyProperty: 'observationId' });
+
 const procedureDependency = defineObject({
   apiName: 'AndroidReleaseProcedureDependency', displayName: 'Android release procedure dependency',
   pluralDisplayName: 'Android release procedure dependencies',

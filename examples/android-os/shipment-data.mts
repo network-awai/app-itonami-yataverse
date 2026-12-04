@@ -1,3 +1,4 @@
+import { bootDiagnosticObservations, bootDiagnosticScenarios, bootDiagnosticSources } from './boot-diagnostics.mts';
 import { provisioningEvidence } from './provisioning-evidence.mts';
 import { firmwareEvidence } from './firmware-evidence.mts';
 import { bootPreflightEvidence } from './boot-preflight.mts';
@@ -381,7 +382,8 @@ export const shipmentRows = {
   AndroidReleaseStage: releaseStages,
   AndroidReleaseDependency: releaseDependencies,
   AndroidReleaseProcedureStep: releaseProcedureSteps,
-  AndroidReleaseProcedureObservation: [...provisioningEvidence, ...firmwareEvidence, ...bootPreflightEvidence],
+  AndroidReleaseProcedureObservation: [...provisioningEvidence, ...firmwareEvidence, ...bootPreflightEvidence, ...bootDiagnosticObservations],
+  AndroidBootDiagnosticScenario: bootDiagnosticScenarios,
   AndroidReleaseProcedureDependency: releaseProcedureDependencies,
   AndroidReleaseConfiguration: releaseConfigurations,
   AndroidReleaseRouteDecision: releaseRouteDecisions,
@@ -391,7 +393,7 @@ export const shipmentRows = {
   AndroidReleaseOptimizationDependency: releaseOptimizationDependencies,
   AndroidReleaseOptimizationEvidence: releaseOptimizationEvidence,
   AndroidShipmentCheckpoint: shipmentCheckpoints,
-  AndroidSource: [...shipmentSources, ...buildSources, ...releaseProcedureSources],
+  AndroidSource: [...shipmentSources, ...buildSources, ...releaseProcedureSources, ...bootDiagnosticSources],
   AndroidBuildFamily: buildFamilies,
   AndroidBuildTarget: buildTargets,
   AndroidBuildLayer: buildLayers,
