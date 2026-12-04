@@ -138,6 +138,84 @@
       },
       "displayName": "Itonami Kaikei",
       "description": "Kaikei append-only accounting ledgers, journal entries, invoices, tax drafts, approvals, and statutory exports (cloud-itonami/app-itonami-kaikei)"
+    },
+    {
+      "id": "itonami-kaisha",
+      "source": "github.com/cloud-itonami/app-itonami-kaisha/osdk",
+      "vendored": "ontology/vendor/itonami-kaisha",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-kaisha",
+        "commit": "8e29f84b621ca9c9cb2d8c55a099c52e4065062b",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Kaisha",
+      "description": "Kaisha corporate resolution, Ringi approval, and balanced trial balance OSDK ontology."
+    },
+    {
+      "id": "itonami-kokyaku",
+      "source": "github.com/cloud-itonami/app-itonami-kokyaku/osdk",
+      "vendored": "ontology/vendor/itonami-kokyaku",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-kokyaku",
+        "commit": "0a2aae91bebd6a37674f199cbbf47bb180819f5b",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Kokyaku",
+      "description": "Kokyaku sealed-only E2EE CRM OSDK ontology."
+    },
+    {
+      "id": "itonami-mottai",
+      "source": "github.com/cloud-itonami/app-itonami-mottai/osdk",
+      "vendored": "ontology/vendor/itonami-mottai",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-mottai",
+        "commit": "df4ffa09587b8a91572c36587dee91d8c6a18e55",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Mottai",
+      "description": "Mottai observation-only local device performance diagnostic OSDK ontology."
+    },
+    {
+      "id": "itonami-kumade",
+      "source": "github.com/cloud-itonami/app-itonami-kumade/osdk",
+      "vendored": "ontology/vendor/itonami-kumade",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-kumade",
+        "commit": "c1387615e7e8d26326521289f73e4c6d404ee922",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Kumade",
+      "description": "Kumade bounded crawl approval, content-addressed snapshot, and SafeSearch index OSDK ontology."
+    },
+    {
+      "id": "awai-murakumo",
+      "source": "github.com/network-awai/cloud-murakumo/osdk",
+      "vendored": "ontology/vendor/awai-murakumo",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "network-awai/cloud-murakumo",
+        "commit": "dd350b474d40019938686c0af274d6a9b06b717e",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Murakumo",
+      "description": "Murakumo DID-addressed compute supply offer, bounded quote, and non-custodial execution receipt OSDK ontology."
+    },
+    {
+      "id": "awai-fs",
+      "source": "github.com/network-awai/awai-fs/osdk",
+      "vendored": "ontology/vendor/awai-fs",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "network-awai/awai-fs",
+        "commit": "aaca455102e33b745703cf420da5410727126a87",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Awai FS",
+      "description": "Awai FS WNFS 0.3.0 private forest root, CARv1 ciphertext pack, and custody envelope OSDK ontology."
     }
   ]
 }
