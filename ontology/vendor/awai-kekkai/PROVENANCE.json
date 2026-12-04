@@ -1,0 +1,14 @@
+{
+  "id": "awai-kekkai",
+  "upstream": {
+    "repo": "network-awai/app-kekkai",
+    "commit": "2a8bbd8b5baad355721746d7a48084f00bb8443c",
+    "path": "osdk/ontology.mts"
+  },
+  "sha256": "b6d3da1ae82e45d8bc51ce524d5a8c8c73cc4c586dc3d3355778e7893ce03020",
+  "files": {
+    "osdk/ontology.mts": "b6d3da1ae82e45d8bc51ce524d5a8c8c73cc4c586dc3d3355778e7893ce03020"
+  },
+  "acceptedAt": "2026-12-03T23:56:54.516Z",
+  "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
+}

@@ -267,7 +267,7 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
   const paramsFor = (action: ActionTypeModel, pk: string) => {
     const params: Json = {};
     for (const [name, param] of Object.entries(action.parameters)) {
-      const value = sampleValue(param.dataType, name, existing);
+      const value = param.allowedValues?.length ? param.allowedValues[0] : sampleValue(param.dataType, name, existing);
       if (value !== undefined) params[name] = value;
     }
     const key = pkParam(action);

@@ -1,0 +1,441 @@
+{
+  "id": "awai-kekkai",
+  "apiName": "awai-kekkai",
+  "rid": "ri.ontology.yataverse.ontology.awai-kekkai",
+  "displayName": "Awai Kekkai",
+  "description": "Kekkai tailnet nodes, pinned-SPKI netmap snapshots, and pending enrollment requests (network-awai/app-kekkai)",
+  "source": {
+    "label": "github.com/network-awai/app-kekkai/osdk",
+    "path": "github.com/network-awai/app-kekkai/osdk/ontology.mts",
+    "sha256": "b6d3da1ae82e45d8bc51ce524d5a8c8c73cc4c586dc3d3355778e7893ce03020",
+    "makerVersion": "0.94.0",
+    "irSha256": "a0dc8f00df6f974785cd045654ed99e977d7456490a252b87264b30b7e531971",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "EnrollmentRequest": {
+      "apiName": "EnrollmentRequest",
+      "displayName": "Enrollment Request",
+      "pluralDisplayName": "Enrollment Requests",
+      "primaryKey": "enrollmentId",
+      "titleProperty": "nodeId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "approvalState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ApprovalState"
+        },
+        "enrollmentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EnrollmentId"
+        },
+        "managerOrigin": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ManagerOrigin"
+        },
+        "nodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "NodeId"
+        },
+        "requestedByActor": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RequestedByActor"
+        }
+      }
+    },
+    "KekkaiNode": {
+      "apiName": "KekkaiNode",
+      "displayName": "Kekkai Node",
+      "pluralDisplayName": "Kekkai Nodes",
+      "primaryKey": "nodeId",
+      "titleProperty": "hostname",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "agentState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AgentState"
+        },
+        "hostname": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Hostname"
+        },
+        "nodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "NodeId"
+        },
+        "spkiFingerprint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SpkiFingerprint"
+        },
+        "tailnetIp": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TailnetIp"
+        }
+      }
+    },
+    "NetmapSnapshot": {
+      "apiName": "NetmapSnapshot",
+      "displayName": "Netmap Snapshot",
+      "pluralDisplayName": "Netmap Snapshots",
+      "primaryKey": "snapshotId",
+      "titleProperty": "nodeId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "authoritySpki": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AuthoritySpki"
+        },
+        "nodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "NodeId"
+        },
+        "revision": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Revision"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SnapshotId"
+        },
+        "verifiedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "VerifiedAt"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "node",
+      "displayName": "Node",
+      "linkTypeId": "kekkai-node-enrollments",
+      "sourceType": "EnrollmentRequest",
+      "targetType": "KekkaiNode",
+      "cardinality": "ONE",
+      "sourceKey": "nodeId",
+      "targetKey": "nodeId",
+      "foreignKeyProperty": "nodeId"
+    },
+    {
+      "apiName": "enrollments",
+      "displayName": "Enrollments",
+      "linkTypeId": "kekkai-node-enrollments",
+      "sourceType": "KekkaiNode",
+      "targetType": "EnrollmentRequest",
+      "cardinality": "MANY",
+      "sourceKey": "nodeId",
+      "targetKey": "nodeId",
+      "foreignKeyProperty": "nodeId"
+    },
+    {
+      "apiName": "netmaps",
+      "displayName": "Netmaps",
+      "linkTypeId": "kekkai-node-netmaps",
+      "sourceType": "KekkaiNode",
+      "targetType": "NetmapSnapshot",
+      "cardinality": "MANY",
+      "sourceKey": "nodeId",
+      "targetKey": "nodeId",
+      "foreignKeyProperty": "nodeId"
+    },
+    {
+      "apiName": "node",
+      "displayName": "Node",
+      "linkTypeId": "kekkai-node-netmaps",
+      "sourceType": "NetmapSnapshot",
+      "targetType": "KekkaiNode",
+      "cardinality": "ONE",
+      "sourceKey": "nodeId",
+      "targetKey": "nodeId",
+      "foreignKeyProperty": "nodeId"
+    }
+  ],
+  "actionTypes": {
+    "record-agent-status": {
+      "apiName": "record-agent-status",
+      "displayName": "常駐エージェント状態を記録する",
+      "description": "kekkai.agent.status → KekkaiNode. Record local kekkai agent and tailnet state.",
+      "parameterOrdering": [
+        "nodeId",
+        "hostname",
+        "tailnetIp",
+        "agentState",
+        "spkiFingerprint"
+      ],
+      "parameters": {
+        "agentState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "stopped",
+            "running",
+            "needs-key",
+            "needs-netmap"
+          ],
+          "displayName": "AgentState"
+        },
+        "hostname": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Hostname"
+        },
+        "nodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "NodeId"
+        },
+        "spkiFingerprint": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "SpkiFingerprint"
+        },
+        "tailnetIp": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "TailnetIp"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KekkaiNode",
+          "propertyValues": {
+            "nodeId": {
+              "type": "parameterId",
+              "parameterId": "nodeId"
+            },
+            "hostname": {
+              "type": "parameterId",
+              "parameterId": "hostname"
+            },
+            "tailnetIp": {
+              "type": "parameterId",
+              "parameterId": "tailnetIp"
+            },
+            "agentState": {
+              "type": "parameterId",
+              "parameterId": "agentState"
+            },
+            "spkiFingerprint": {
+              "type": "parameterId",
+              "parameterId": "spkiFingerprint"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "request-node-enrollment": {
+      "apiName": "request-node-enrollment",
+      "displayName": "ノード登録を申請する",
+      "description": "kekkai.enrollment.request → EnrollmentRequest. Submit a pending enrollment request to the declared manager.",
+      "parameterOrdering": [
+        "enrollmentId",
+        "nodeId",
+        "managerOrigin",
+        "approvalState",
+        "requestedByActor"
+      ],
+      "parameters": {
+        "approvalState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "pending"
+          ],
+          "displayName": "ApprovalState"
+        },
+        "enrollmentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "EnrollmentId"
+        },
+        "managerOrigin": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "https://21mbp.tail110d8b.ts.net"
+          ],
+          "displayName": "ManagerOrigin"
+        },
+        "nodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "NodeId"
+        },
+        "requestedByActor": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "human",
+            "agent"
+          ],
+          "displayName": "RequestedByActor"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "EnrollmentRequest",
+          "propertyValues": {
+            "enrollmentId": {
+              "type": "parameterId",
+              "parameterId": "enrollmentId"
+            },
+            "nodeId": {
+              "type": "parameterId",
+              "parameterId": "nodeId"
+            },
+            "managerOrigin": {
+              "type": "parameterId",
+              "parameterId": "managerOrigin"
+            },
+            "approvalState": {
+              "type": "parameterId",
+              "parameterId": "approvalState"
+            },
+            "requestedByActor": {
+              "type": "parameterId",
+              "parameterId": "requestedByActor"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "verify-netmap-snapshot": {
+      "apiName": "verify-netmap-snapshot",
+      "displayName": "Netmap 署名を検証する",
+      "description": "kekkai.netmap.verify → NetmapSnapshot. Verify netmap against pinned authority SPKI and self nodeId.",
+      "parameterOrdering": [
+        "snapshotId",
+        "nodeId",
+        "authoritySpki",
+        "revision",
+        "verifiedAt"
+      ],
+      "parameters": {
+        "authoritySpki": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "MCowBQYDK2VwAyEAdBiYraXQvFNsc3NLpuPl3qsZ+72LnzwlHfA0Twr3iuQ="
+          ],
+          "displayName": "AuthoritySpki"
+        },
+        "nodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "NodeId"
+        },
+        "revision": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "Revision"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "SnapshotId"
+        },
+        "verifiedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "VerifiedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "NetmapSnapshot",
+          "propertyValues": {
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "nodeId": {
+              "type": "parameterId",
+              "parameterId": "nodeId"
+            },
+            "authoritySpki": {
+              "type": "parameterId",
+              "parameterId": "authoritySpki"
+            },
+            "revision": {
+              "type": "parameterId",
+              "parameterId": "revision"
+            },
+            "verifiedAt": {
+              "type": "parameterId",
+              "parameterId": "verifiedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

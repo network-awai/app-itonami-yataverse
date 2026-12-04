@@ -1,0 +1,14 @@
+{
+  "id": "itonami-kaikei",
+  "upstream": {
+    "repo": "cloud-itonami/app-itonami-kaikei",
+    "commit": "3340685572706b28338ea4ae28f50424a1fe3f6f",
+    "path": "osdk/ontology.mts"
+  },
+  "sha256": "d40365ebf506b15b172e3daad8424880d2851490e17e63953f0efd9345d19440",
+  "files": {
+    "osdk/ontology.mts": "d40365ebf506b15b172e3daad8424880d2851490e17e63953f0efd9345d19440"
+  },
+  "acceptedAt": "2026-12-03T23:57:06.754Z",
+  "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
+}
