@@ -1,7 +1,7 @@
 import { releaseOptimizationAttempts, releaseOptimizationDependencies, releaseOptimizationEvidence, releaseOptimizationMeasurements, releaseOptimizationPlans, releaseOptimizationSources } from './release-optimization.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
 import { factoryInstallPolicies, factoryInstallPolicySourceId } from './factory-install-policy.mts';
-import { macNativeEfiFixtureSourceId, physicalFactorySignedSourceId, physicalFactorySignTimingSource, releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseRouteDecisions, releaseRouteDecisionSourceId, releaseStages, vmOtaBootBSource } from './release-operations.mts';
+import { macNativeEfiFixtureSourceId, physicalFactorySignedSourceId, physicalFactorySignTimingSource, productionFullOtaSourceId, productionOtaParitySourceId, releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseRouteDecisions, releaseRouteDecisionSourceId, releaseStages, vmOtaBootBSource } from './release-operations.mts';
 
 const targetId = 'awai-desktop-7735hs';
 export const shipmentObservedOn = '2026-12-03';
@@ -58,6 +58,10 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-4259#comment-344ddcc8-45e9-46b8-978c-4c6c39a2d5f9' },
   { sourceId: releaseRouteDecisionSourceId, label: '7735HS の署名経路の除外と次回候補の決定',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4259#comment-cceb651b-03a9-467a-b86f-b571224b827d' },
+  { sourceId: productionFullOtaSourceId, label: '正式フル OTA 1796339154 の署名と配信形式の検証',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-94a8749c-955d-478f-aa2d-66f1424491b8' },
+  { sourceId: productionOtaParitySourceId, label: '正式フル OTA 1796339154 の全7パーティション読戻し',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-907b47c0-837d-4b50-93c9-96f5f8c1a87c' },
   { sourceId: factorySeedSourceId, label: '初回 NVMe 用の保護状態シードと拒否対照',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-6519ee08-3ace-4043-91ee-8a651a19c09e' },
   { sourceId: physicalSigningFailureSourceId, label: '本番署名の停止原因と生成メタデータの再検査',
@@ -191,6 +195,12 @@ export const shipmentCheckpoints = [
     publication: '署名済み Android 入力は生成済み。署名済み EFI、初回導入用の NVMe イメージ、公開はこの時点では未確認',
     device: '実機の NVMe 起動と OTA は受入前',
     sourceId: physicalFactorySignedSourceId },
+  { checkpointId: 'physical-production-full-ota-readback', group: 'os', label: '正式フル OTA 1796339154 の完成', subject: 'Awai OS Meiji 7735HS',
+    observedOn: '2026-12-04',
+    artifact: '1,251,108,190 bytes。SHA-256 4f21c9c7abdfc2a3687bc7c9ce4e0017eef2cef202cd1ba383ed6d326e5d7145。ZIP・ペイロード署名、ストリーミング、展開した7パーティションの一致を検証',
+    publication: '本番用ファイルは完成。公開フィードは実機受入待ち',
+    device: '初回 1796339153 の署名済み NVMe 起動、製品 Android EFI・TPM と 1796339154 の実機 OTA 適用は保留',
+    sourceId: productionOtaParitySourceId },
   { checkpointId: 'physical-firmware-setup-readback', group: 'os', label: '出荷機の Secure Boot と OTA 公開前確認', subject: 'Awai OS Meiji 7735HS',
     observedOn: '2026-12-04',
     artifact: '初回 1796339153 の Android target-files を署名済み。製品 EFI の Authenticode 証明書と保護バックエンドは製品用の照合待ち',
