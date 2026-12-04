@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "978f74ed6a185ece4efb4d46a7a76d63e2359ed7d6711bb3e858fc3e6c9b4669",
+    "sha256": "5fad5591b0e128f926d5bd48a08bdc788aa858fa123024ab193b001fb1fc64f3",
     "makerVersion": "0.94.0",
-    "irSha256": "914a43757a1e8730682a4c0a0456933fb517b5f59ca23c10a15907505ce95ff7",
+    "irSha256": "e83fac9e88e14135523c4bd2f039ac2997e842bd2da0fd35f2e112eeeae83c96",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -837,6 +837,65 @@
           "displayName": "SourceId"
         },
         "prerequisiteId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidReleaseProcedureObservation": {
+      "apiName": "AndroidReleaseProcedureObservation",
+      "displayName": "Android release procedure observation",
+      "pluralDisplayName": "Android release procedure observations",
+      "primaryKey": "observationId",
+      "titleProperty": "observationId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "displayName": "ObservedOn"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "resume": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
           "dataType": {
             "type": "string"
           },
@@ -1738,6 +1797,39 @@
       "foreignKeyProperty": "stepId"
     },
     {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-release-procedure-observations",
+      "sourceType": "AndroidReleaseProcedureObservation",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "step",
+      "displayName": "Step",
+      "linkTypeId": "release-procedure-observations",
+      "sourceType": "AndroidReleaseProcedureObservation",
+      "targetType": "AndroidReleaseProcedureStep",
+      "cardinality": "ONE",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "observations",
+      "displayName": "Observations",
+      "linkTypeId": "release-procedure-observations",
+      "sourceType": "AndroidReleaseProcedureStep",
+      "targetType": "AndroidReleaseProcedureObservation",
+      "cardinality": "MANY",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
       "apiName": "prerequisites",
       "displayName": "Prerequisites",
       "linkTypeId": "release-procedure-dependencies",
@@ -2051,6 +2143,17 @@
       "linkTypeId": "source-optimization-plans",
       "sourceType": "AndroidSource",
       "targetType": "AndroidReleaseOptimizationPlan",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "procedureObservations",
+      "displayName": "ProcedureObservations",
+      "linkTypeId": "source-release-procedure-observations",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidReleaseProcedureObservation",
       "cardinality": "MANY",
       "sourceKey": "sourceId",
       "targetKey": "sourceId",
