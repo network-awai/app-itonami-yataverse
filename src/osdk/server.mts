@@ -14,7 +14,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { ActionTypeModel, OntologyModel } from './model.mts';
+import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row } from './store.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
 import { operations, planEdits, validateAction } from './actions.mts';
@@ -31,6 +31,15 @@ export interface OsdkServerOptions {
   port?: number;
   /** Seed an ontology with synthetic rows when its data directory has no snapshot. */
   seed?: boolean;
+  /**
+   * `resident` (the launchd service on 8788, one shared bearer token) serves
+   * each model that carries a resident profile only as far as that profile
+   * allows: unlisted object types and actions are 404, a `validate-only`
+   * action refuses every apply except VALIDATE_ONLY, and applyBatch is
+   * refused. Models without a profile are served in full, as before.
+   * `full` (default; stage and test servers on synthetic data) ignores profiles.
+   */
+  profile?: 'resident' | 'full';
   log?: (entry: Json) => void;
 }
 
@@ -155,6 +164,50 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
   }
   const temporary = new Map<string, Json>();
 
+  // What each store serves. The store itself keeps the full model, so rows of
+  // object types a profile hides stay on disk untouched.
+  interface View { model: OntologyModel; modes?: Record<string, ResidentActionMode> }
+  const views = new Map<OntologyStore, View>();
+  for (const store of stores.values()) {
+    const profile = options.profile === 'resident' ? store.model.resident : undefined;
+    views.set(store, profile ? { model: projectResident(store.model, profile), modes: profile.actions } : { model: store.model });
+  }
+  const viewOf = (store: OntologyStore) => views.get(store)!;
+  const typeIn = (view: View, store: OntologyStore, name: string) => {
+    if (!view.model.objectTypes[name]) throw new HttpError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: name });
+    return store.type(name);
+  };
+  /** Refuse an object set that names an object type or link the profile hides (before evaluating it). */
+  const guardObjectSet = (view: View, objectSet: unknown) => {
+    if (!view.modes) return;
+    const visit = (node: unknown, depth: number) => {
+      if (depth > 64 || !node || typeof node !== 'object') return;
+      if (Array.isArray(node)) { for (const item of node) visit(item, depth + 1); return; }
+      const record = node as Json;
+      if (typeof record.objectType === 'string' && !view.model.objectTypes[record.objectType]) {
+        throw new HttpError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: record.objectType });
+      }
+      if (record.type === 'searchAround' && typeof record.link === 'string' && !view.model.links.some((link) => link.apiName === record.link)) {
+        throw new HttpError(404, 'NOT_FOUND', 'LinkTypeNotFound', { linkType: record.link });
+      }
+      if (record.type === 'static' || record.type === 'reference') {
+        // Static sets name objects by RID and saved sets are opaque; neither is served under a profile.
+        throw new HttpError(404, 'NOT_FOUND', 'ObjectSetNotFound', { type: record.type });
+      }
+      for (const value of Object.values(record)) visit(value, depth + 1);
+    };
+    visit(objectSet, 0);
+  };
+  const evaluate = (store: OntologyStore, objectSet: Json) => {
+    const view = viewOf(store);
+    guardObjectSet(view, objectSet);
+    const result = evaluateObjectSet(objectSet, ctxFor(store));
+    if (view.modes) {
+      for (const type of result.types) typeIn(view, store, type);
+    }
+    return result;
+  };
+
   const resolveStore = (name: string): OntologyStore => {
     for (const store of stores.values()) {
       if (store.model.apiName === name || store.model.rid === name) return store;
@@ -166,14 +219,15 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
   const ctxFor = (store: OntologyStore): EvalContext => ({ store, temporary });
 
   const loadObjects = (store: OntologyStore, body: Json, multi: boolean, pathKey: string): Json => {
-    const { types, hits } = evaluateObjectSet(body.objectSet, ctxFor(store));
-    const select = selection(store.model, types, body);
-    const sorted = order(hits, store.model, body.orderBy);
+    const view = viewOf(store).model;
+    const { types, hits } = evaluate(store, body.objectSet);
+    const select = selection(view, types, body);
+    const sorted = order(hits, view, body.orderBy);
     const context = [pathKey, body.objectSet, body.orderBy ?? null, select ?? null, body.pageSize ?? null, store.model.id];
     const result = page(sorted, body.pageSize, body.pageToken, context);
     const excludeRid = body.excludeRid === true;
     const out: Json = {
-      data: result.data.map((hit) => wireObject(store.model, hit.type, hit.row, select, excludeRid)),
+      data: result.data.map((hit) => wireObject(view, hit.type, hit.row, select, excludeRid)),
       totalCount: String(sorted.length),
     };
     if (result.nextPageToken) out.nextPageToken = result.nextPageToken;
@@ -185,14 +239,15 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
   };
 
   const listFromHits = (store: OntologyStore, hits: Hit[], url: URL, typeNames: string[]) => {
+    const view = viewOf(store).model;
     const select = queryList(url, 'select');
-    if (select.length) selection(store.model, typeNames, { select });
+    if (select.length) selection(view, typeNames, { select });
     const orderBy = orderByFromQuery(url);
-    const sorted = order(hits, store.model, orderBy);
+    const sorted = order(hits, view, orderBy);
     const context = [url.pathname, select, orderBy ?? null, url.searchParams.get('pageSize'), store.model.id];
     const result = page(sorted, url.searchParams.get('pageSize') ?? undefined, url.searchParams.get('pageToken') ?? undefined, context);
     const excludeRid = url.searchParams.get('excludeRid') === 'true';
-    const out: Json = { data: result.data.map((hit) => wireObject(store.model, hit.type, hit.row, select, excludeRid)), totalCount: String(sorted.length) };
+    const out: Json = { data: result.data.map((hit) => wireObject(view, hit.type, hit.row, select, excludeRid)), totalCount: String(sorted.length) };
     if (result.nextPageToken) out.nextPageToken = result.nextPageToken;
     return out;
   };
@@ -226,10 +281,11 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
     if (parts[0] !== 'ontologies') throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
     if (parts.length === 1 || (parts.length === 2 && parts[1] === '')) {
       if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
-      return [200, { data: [...stores.values()].map((store) => ontologyV2(store.model)) }];
+      return [200, { data: [...stores.values()].map((store) => ontologyV2(viewOf(store).model)) }];
     }
     const store = resolveStore(parts[1]);
-    const model = store.model;
+    const view = viewOf(store);
+    const model = view.model;
     const [, , collection, a, b, c, d] = parts;
     const get = method === 'GET';
     const post = method === 'POST';
@@ -249,7 +305,7 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
     }
     if (collection === 'objectTypes' && get) {
       if (a === undefined) return pagedList(Object.values(model.objectTypes).map((type) => objectTypeV2(model, type)));
-      const type = store.type(a);
+      const type = typeIn(view, store, a);
       if (b === undefined) return [200, objectTypeV2(model, type)];
       if (b === 'fullMetadata' && c === undefined) return [200, fullMetadata(model, type)];
       if (b === 'outgoingLinkTypes') {
@@ -274,7 +330,7 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
       return [200, { data: [] }];
     }
     if (collection === 'objects' && a !== undefined) {
-      const type = store.type(a);
+      const type = typeIn(view, store, a);
       if (post && c === undefined && b === 'search') {
         const body = await readJson(request);
         const objectSet = body.where ? { type: 'filter', objectSet: { type: 'base', objectType: a }, where: body.where } : { type: 'base', objectType: a };
@@ -283,7 +339,7 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
       if (post && c === undefined && b === 'aggregate') {
         const body = await readJson(request);
         const objectSet = body.where ? { type: 'filter', objectSet: { type: 'base', objectType: a }, where: body.where } : { type: 'base', objectType: a };
-        return [200, aggregate(evaluateObjectSet(objectSet, ctxFor(store)).hits, model, body)];
+        return [200, aggregate(evaluate(store, objectSet).hits, model, body)];
       }
       if (post && c === undefined && b === 'count') return [200, { count: store.all(a).length }];
       if (get && b === undefined) return [200, listFromHits(store, store.all(a).map((row) => ({ type: a, row })), url, [a])];
@@ -314,16 +370,16 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
         case 'loadObjects': return [200, loadObjects(store, body, false, url.pathname)];
         case 'loadObjectsMultipleObjectTypes': case 'loadObjectsOrInterfaces':
           return [200, loadObjects(store, body, true, url.pathname)];
-        case 'aggregate': return [200, aggregate(evaluateObjectSet(body.objectSet, ctxFor(store)).hits, model, body)];
+        case 'aggregate': return [200, aggregate(evaluate(store, body.objectSet).hits, model, body)];
         case 'createTemporary': {
-          evaluateObjectSet(body.objectSet, ctxFor(store)); // validate now
+          evaluate(store, body.objectSet); // validate now
           const rid = `ri.object-set.yataverse.temporary.${randomUUID()}`;
           temporary.set(rid, body.objectSet);
           if (temporary.size > 10_000) temporary.delete(temporary.keys().next().value!);
           return [200, { objectSetRid: rid }];
         }
         case 'loadLinks': {
-          const { hits } = evaluateObjectSet(body.objectSet, ctxFor(store));
+          const { hits } = evaluate(store, body.objectSet);
           const names: string[] = body.links ?? [];
           const data = hits.map((hit) => ({
             sourceObject: { __apiName: hit.type, __primaryKey: hit.row[model.objectTypes[hit.type].primaryKey], __rid: objectRid(model, hit.type, hit.row[model.objectTypes[hit.type].primaryKey] as PrimaryKey) },
@@ -343,6 +399,16 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
       const action = model.actionTypes[a];
       if (!action) throw new HttpError(404, 'NOT_FOUND', 'ActionTypeNotFound', { actionType: a });
       const body = await readJson(request);
+      const mode = view.modes?.[a];
+      if (mode === 'validate-only' && (b === 'applyBatch' || body.options?.mode !== 'VALIDATE_ONLY')) {
+        // Refused before validation, so nothing is planned or written.
+        throw new HttpError(400, 'INVALID_ARGUMENT', 'ActionNotPermitted', {
+          actionType: a,
+          profile: 'resident',
+          allowed: 'VALIDATE_ONLY',
+          reason: b === 'applyBatch' ? 'applyBatch is not served by the resident profile' : 'this action is validate-only on the resident server',
+        });
+      }
       if (b === 'apply') {
         const { validation, values } = validateAction(store, action, body.parameters ?? {});
         if (validation.result === 'INVALID' || body.options?.mode === 'VALIDATE_ONLY') return [200, { validation }];
@@ -496,7 +562,7 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
         const responses = message.requests.map((item: Json) => {
           try {
             const sub: Subscription = { id: randomUUID(), store: store!, objectSet: item.objectSet, propertySet: Array.isArray(item.propertySet) ? item.propertySet : [], members: new Map() };
-            sub.members = membership(sub);
+            sub.members = new Map(evaluate(sub.store, sub.objectSet).hits.map((hit) => [memberKey(sub.store, hit), hit]));
             subs.set(sub.id, sub);
             return { type: 'success', id: sub.id };
           } catch (error) {

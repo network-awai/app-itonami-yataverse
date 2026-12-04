@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseResidentProfile, type ResidentProfile } from './model.mts';
 
 // The @osdk/maker definitions this server serves, from src/osdk/registry.json.
 // Most live in workspaces that other agents use; they are read, hashed and
@@ -42,6 +43,12 @@ export interface RegistryEntry {
   upstream?: GitUpstream;
   /** Former apiNames that still resolve to this ontology and its store (Yataverse item 543). */
   aliases?: string[];
+  /**
+   * What the resident server serves of this ontology (Yataverse item 757).
+   * Without it the resident server serves every object type and action, as
+   * before; a new cloud-itonami entry must have one (pnpm osdk:accept stage).
+   */
+  resident?: ResidentProfile;
   displayName: string;
   description: string;
 }
@@ -76,6 +83,7 @@ export function parseRegistry(document: unknown): RegistryEntry[] {
     if (entry.aliases !== undefined && (!Array.isArray(entry.aliases) || !entry.aliases.every((alias: unknown) => typeof alias === 'string' && ID.test(alias)))) {
       throw new Error(`registry entry ${entry.id}: aliases must be a list of ids matching ${ID}`);
     }
+    const resident = entry.resident !== undefined ? parseResidentProfile(entry.resident, `registry entry ${entry.id}`) : undefined;
     for (const name of [entry.id, ...(entry.aliases ?? [])]) {
       if (seen.has(name)) throw new Error(`registry: duplicate id ${name}`);
       seen.add(name);
@@ -85,6 +93,7 @@ export function parseRegistry(document: unknown): RegistryEntry[] {
       ...(entry.entry ? { entry: entry.entry } : {}),
       ...(entry.upstream ? { upstream: { repo: entry.upstream.repo, commit: entry.upstream.commit, path: entry.upstream.path } } : {}),
       ...(entry.aliases?.length ? { aliases: [...entry.aliases] } : {}),
+      ...(resident ? { resident } : {}),
       displayName: entry.displayName, description: entry.description,
     };
   });
