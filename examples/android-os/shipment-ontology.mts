@@ -238,6 +238,25 @@ const releaseConfiguration = defineObject({
   properties: { configurationId: string, label: string, runner: string, storage: string, custody: string, qualification: string },
 });
 
+const releaseRouteDecision = defineObject({
+  apiName: 'AndroidReleaseRouteDecision', displayName: 'Android release route decision',
+  pluralDisplayName: 'Android release route decisions', primaryKeyPropertyApiName: 'decisionId', titlePropertyApiName: 'label',
+  properties: {
+    decisionId: string, label: string, stageId: string, configurationId: string, sourceId: string,
+    disposition: string, scope: string, observation: string, nextValidation: string,
+  },
+});
+
+defineLink({ apiName: 'release-stage-route-decisions',
+  one: { object: releaseStage, metadata: { apiName: 'routeDecisions' } },
+  toMany: { object: releaseRouteDecision, metadata: { apiName: 'stage' } }, manyForeignKeyProperty: 'stageId' });
+defineLink({ apiName: 'release-configuration-route-decisions',
+  one: { object: releaseConfiguration, metadata: { apiName: 'routeDecisions' } },
+  toMany: { object: releaseRouteDecision, metadata: { apiName: 'configuration' } }, manyForeignKeyProperty: 'configurationId' });
+defineLink({ apiName: 'source-release-route-decisions',
+  one: { object: androidSource, metadata: { apiName: 'releaseRouteDecisions' } },
+  toMany: { object: releaseRouteDecision, metadata: { apiName: 'decisionSource' } }, manyForeignKeyProperty: 'sourceId' });
+
 const releaseAttempt = defineObject({
   apiName: 'AndroidReleaseAttempt', displayName: 'Android release attempt', pluralDisplayName: 'Android release attempts',
   primaryKeyPropertyApiName: 'attemptId', titlePropertyApiName: 'attemptId',

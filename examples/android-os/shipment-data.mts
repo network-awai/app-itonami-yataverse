@@ -1,7 +1,7 @@
 import { releaseOptimizationAttempts, releaseOptimizationDependencies, releaseOptimizationEvidence, releaseOptimizationMeasurements, releaseOptimizationPlans, releaseOptimizationSources } from './release-optimization.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
 import { factoryInstallPolicies, factoryInstallPolicySourceId } from './factory-install-policy.mts';
-import { macNativeEfiFixtureSourceId, physicalFactorySignedSourceId, physicalFactorySignTimingSource, releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseStages, vmOtaBootBSource } from './release-operations.mts';
+import { macNativeEfiFixtureSourceId, physicalFactorySignedSourceId, physicalFactorySignTimingSource, releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseRouteDecisions, releaseRouteDecisionSourceId, releaseStages, vmOtaBootBSource } from './release-operations.mts';
 
 const targetId = 'awai-desktop-7735hs';
 export const shipmentObservedOn = '2026-12-03';
@@ -56,6 +56,8 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-80fcfdc9-ae24-49df-9f96-676eb5c22ce6' },
   { sourceId: macNativeEfiFixtureSourceId, label: 'Mac ネイティブでの Recovery EFI 署名試験',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4259#comment-344ddcc8-45e9-46b8-978c-4c6c39a2d5f9' },
+  { sourceId: releaseRouteDecisionSourceId, label: '7735HS の署名経路の除外と次回候補の決定',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-4259#comment-cceb651b-03a9-467a-b86f-b571224b827d' },
   { sourceId: factorySeedSourceId, label: '初回 NVMe 用の保護状態シードと拒否対照',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-6519ee08-3ace-4043-91ee-8a651a19c09e' },
   { sourceId: physicalSigningFailureSourceId, label: '本番署名の停止原因と生成メタデータの再検査',
@@ -365,6 +367,7 @@ export const shipmentRows = {
   AndroidReleaseStage: releaseStages,
   AndroidReleaseDependency: releaseDependencies,
   AndroidReleaseConfiguration: releaseConfigurations,
+  AndroidReleaseRouteDecision: releaseRouteDecisions,
   AndroidReleaseAttempt: [...releaseAttempts, ...releaseOptimizationAttempts],
   AndroidReleaseMeasurement: [...releaseMeasurements, ...releaseOptimizationMeasurements],
   AndroidReleaseOptimizationPlan: releaseOptimizationPlans,
