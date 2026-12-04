@@ -58,11 +58,15 @@ export const releaseConfigurations = [
   { configurationId: 'native-x86-signer', label: '鍵管理境界内のネイティブ x86_64 ランナー',
     runner: '要資格確認', storage: 'ホストのネイティブブロックデバイス',
     custody: '製品鍵を別ホストへ移す前に鍵管理方針と資格を検証', qualification: 'proposed' },
+  { configurationId: 'mac-native-efi-signer', label: 'macOS arm64 のネイティブ EFI 署名',
+    runner: '21mbp macOS arm64 / osslsigncode 2.16', storage: '公開 EFI だけを作業ディレクトリに保存',
+    custody: '試験鍵はプロセスのメモリとパイプに限定。製品 db 鍵では未実施', qualification: 'fixture-only' },
 ];
 
 export const vmOtaBootBSource = 'awai-shipment-vm-ota-boot-b-readback';
 export const physicalFactorySignTimingSource = 'awai-shipment-physical-factory-sign-timing';
 export const physicalFactorySignedSourceId = 'awai-shipment-physical-factory-signed';
+export const macNativeEfiFixtureSourceId = 'awai-shipment-mac-native-efi-fixture';
 const vmOtaCanary = 'vm-ota-1796324702-canary';
 const vmOtaDigest = 'dba68901abbdffb4c65b09c9646401e870c8fb2df7d3c05e4742d57bb000409b';
 const physicalFactoryImages = 'prod-sign-1796339153-images';
@@ -70,6 +74,7 @@ const physicalFactorySign = 'prod-sign-1796339153';
 const physicalFactoryVerify = 'prod-verify-1796339153';
 const physicalFactoryPreparedSha = '21e780e0bdcec024d177d90da9dfd2708fdf70169193a25a0d655e24e149c93b';
 const physicalFactorySignedSha = 'dab029123d23eef0675e9d978f3caa03fed01006a5d213f10b97d4a2597e54cd';
+const macNativeEfiFixture = 'recovery-mac-native-efi-fixture';
 
 const fixture = { releaseId: '7735hs-1796262941', sourceId: 'awai-release-timing', status: 'succeeded',
   scope: 'fixture', recordedAt: '2026-12-03T04:14:34Z' };
@@ -100,6 +105,11 @@ const signingReadbacks = [
 ] as const;
 
 export const releaseAttempts = [
+  { attemptId: macNativeEfiFixture, releaseId: '7735hs-recovery-efi-qa', stageId: 'firmware',
+    sourceId: macNativeEfiFixtureSourceId, configurationId: 'mac-native-efi-signer', status: 'succeeded',
+    scope: 'fixture', recordedAt: '2026-12-04T02:07:46Z', workload: 'recovery-uki-authenticode-signing',
+    inputIdentity: 'sha256:e9135012f0e87e639cff08ea0a0d20b67266bc004f3529d65aaa664be23e3767',
+    outcome: 'Mac arm64 で試験署名。独立 sbverify、別証明書の拒否、Secure Boot 有効の隔離 VM で診断起動を確認。製品署名・実機受入とは別' },
   { attemptId: physicalFactorySign, releaseId: '7735hs-1796339153', stageId: 'sign',
     sourceId: physicalFactorySignedSourceId, configurationId: 'vm-loop-ext4', status: 'succeeded',
     scope: 'product', recordedAt: '2026-12-04T00:16:30Z', workload: 'full-target-files',
@@ -146,6 +156,7 @@ export const releaseAttempts = [
 ];
 
 export const releaseMeasurements = [
+  { measurementId: `${macNativeEfiFixture}-sign-wall`, attemptId: macNativeEfiFixture, metric: 'run-duration', value: 121, unit: 'ms' },
   ...([
     [physicalFactorySign, 'signing-logged-window', 3014000],
     [physicalFactorySign, 'archive-assembly-logged-window', 1446000],
