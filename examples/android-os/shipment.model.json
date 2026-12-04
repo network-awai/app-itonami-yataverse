@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "cebdfeddb4c8066e842c5120bd814fe8302d676d24bee3ae4a7ebc1a25f27911",
+    "sha256": "d2004a156c8ffa2c67196c917953424d8845e81db21caf5843eb4b1a89283760",
     "makerVersion": "0.94.0",
-    "irSha256": "2f8c88f9c1d23cd56690fa9bbd1d4dfe1e42f3b6d1bd512cb77d697c6007016e",
+    "irSha256": "e557887451571be4c93bf51ed23b16985fbdfece59164e048ad0eb9f9a1dd9d9",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -319,6 +319,77 @@
           "displayName": "SourceId"
         },
         "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidFirmwareTrustRole": {
+      "apiName": "AndroidFirmwareTrustRole",
+      "displayName": "Android firmware trust role",
+      "pluralDisplayName": "Android firmware trust roles",
+      "primaryKey": "roleId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "custody": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "enrollmentEvidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "publicFingerprint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "purpose": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "role": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "roleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "targetId": {
           "dataType": {
             "type": "string"
           },
@@ -1239,6 +1310,28 @@
       "foreignKeyProperty": "sourceId"
     },
     {
+      "apiName": "definitionSource",
+      "displayName": "DefinitionSource",
+      "linkTypeId": "source-firmware-trust-roles",
+      "sourceType": "AndroidFirmwareTrustRole",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "target",
+      "displayName": "Target",
+      "linkTypeId": "target-firmware-trust-roles",
+      "sourceType": "AndroidFirmwareTrustRole",
+      "targetType": "AndroidTarget",
+      "cardinality": "ONE",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    },
+    {
       "apiName": "decisionSource",
       "displayName": "DecisionSource",
       "linkTypeId": "source-recovery-profiles",
@@ -1657,6 +1750,17 @@
       "foreignKeyProperty": "sourceId"
     },
     {
+      "apiName": "firmwareTrustRoles",
+      "displayName": "FirmwareTrustRoles",
+      "linkTypeId": "source-firmware-trust-roles",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidFirmwareTrustRole",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
       "apiName": "optimizationPlans",
       "displayName": "OptimizationPlans",
       "linkTypeId": "source-optimization-plans",
@@ -1739,6 +1843,17 @@
       "linkTypeId": "hardware-build-targets",
       "sourceType": "AndroidTarget",
       "targetType": "AndroidBuildTarget",
+      "cardinality": "MANY",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    },
+    {
+      "apiName": "firmwareTrustRoles",
+      "displayName": "FirmwareTrustRoles",
+      "linkTypeId": "target-firmware-trust-roles",
+      "sourceType": "AndroidTarget",
+      "targetType": "AndroidFirmwareTrustRole",
       "cardinality": "MANY",
       "sourceKey": "targetId",
       "targetKey": "targetId",

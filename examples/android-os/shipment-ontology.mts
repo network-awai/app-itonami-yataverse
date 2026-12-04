@@ -35,6 +35,31 @@ const recoveryProfile = defineObject({
   },
 });
 
+const firmwareTrustRole = defineObject({
+  apiName: 'AndroidFirmwareTrustRole', displayName: 'Android firmware trust role',
+  pluralDisplayName: 'Android firmware trust roles',
+  primaryKeyPropertyApiName: 'roleId', titlePropertyApiName: 'label',
+  properties: {
+    roleId: string, label: string, targetId: string, sourceId: string, role: string,
+    purpose: string, custody: string, status: string, enrollmentEvidence: string,
+    publicFingerprint: string,
+  },
+});
+
+defineLink({
+  apiName: 'target-firmware-trust-roles',
+  one: { object: androidTarget, metadata: { apiName: 'firmwareTrustRoles' } },
+  toMany: { object: firmwareTrustRole, metadata: { apiName: 'target' } },
+  manyForeignKeyProperty: 'targetId',
+});
+
+defineLink({
+  apiName: 'source-firmware-trust-roles',
+  one: { object: androidSource, metadata: { apiName: 'firmwareTrustRoles' } },
+  toMany: { object: firmwareTrustRole, metadata: { apiName: 'definitionSource' } },
+  manyForeignKeyProperty: 'sourceId',
+});
+
 defineLink({
   apiName: 'target-recovery-profiles',
   one: { object: androidTarget, metadata: { apiName: 'recoveryProfiles' } },

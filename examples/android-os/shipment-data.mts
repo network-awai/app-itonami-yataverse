@@ -26,6 +26,8 @@ const recoveryDecisionSourceId = 'awai-shipment-recovery-decision';
 const recoveryUkiReadbackSourceId = 'awai-shipment-recovery-uki-readback';
 const physicalSigningFailureSourceId = 'awai-shipment-physical-signing-failure';
 const physicalSigningPreflightSourceId = 'awai-shipment-physical-signing-preflight';
+const physicalSecureBootReadbackSourceId = 'awai-shipment-physical-secure-boot-readback';
+const uefiTrustSpecificationSourceId = 'awai-shipment-uefi-secure-boot-specification';
 const fdroidSnapshotReadbackId = 'awai-shipment-fdroid-snapshot-readback';
 const signedCandidateVersions: Record<string, number> = {
   murakumo: 1000, itonami: 1004, gaka: 1001, dougaka: 1000, drive: 1000, store: 18,
@@ -53,6 +55,10 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-f6f54c02-abe6-495f-8c6c-fc711bbf016b' },
   { sourceId: physicalFactorySignedSourceId, label: '7735HS 初回 NVMe の正式 Android 署名と読戻し',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-cf19e16a-325d-43c4-aa3d-41595c0b7fbe' },
+  { sourceId: physicalSecureBootReadbackSourceId, label: '出荷機の Secure Boot、TPM と OTA フィードの読戻し',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-4509df19-0cde-440d-bc09-c7f6735a5cac' },
+  { sourceId: uefiTrustSpecificationSourceId, label: 'UEFI 2.11 Secure Boot の信頼と署名データベース',
+    url: 'https://uefi.org/specs/UEFI/2.11/32_Secure_Boot_and_Driver_Signing.html' },
   { sourceId: physicalFactorySignTimingSource, label: '初回 NVMe 版の署名・イメージ生成の区間計測',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4259#comment-3fe2e223-68d8-44a7-8a07-a75b52e3b2be' },
   { sourceId: factoryInstallPolicySourceId, label: '出荷用セットアップの内蔵 NVMe 上書き承認',
@@ -161,15 +167,23 @@ export const shipmentCheckpoints = [
     device: 'GPU の実測は確認済み。署名済み NVMe 起動と公開 OTA の実機適用は未確認',
     sourceId: physicalSigningFailureSourceId },
   { checkpointId: 'physical-signing-preflight-readback', group: 'os', label: '本番署名再試行の入力固定', subject: 'Awai OS Meiji 7735HS',
+    observedOn: '2026-12-04',
     artifact: '初回 NVMe 1796339153 とフル OTA 更新先 1796339154 の署名前 target-files を SHA-256 で固定。SYSTEM/VENDOR と AVB の fingerprint、A/B 構成、Radeon の SELinux 対象パスを再検査',
     publication: '2026-12-04 JST の署名開始時点で 58 APEX の ext4 展開と 99 件の鍵割当を確認。署名済み成果物と公開はこの時点では未確認',
     device: '出荷機の Radeon 680M に対応する候補。署名済み NVMe 起動と実機 OTA はこの時点では未確認',
     sourceId: physicalSigningPreflightSourceId },
   { checkpointId: 'physical-factory-signed-readback', group: 'os', label: '初回 NVMe 版の Android 署名', subject: 'Awai OS Meiji 7735HS',
+    observedOn: '2026-12-04',
     artifact: '1796339153 の正式 signed target-files を生成。SHA-256 dab029123d23eef0675e9d978f3caa03fed01006a5d213f10b97d4a2597e54cd。APK 137、APEX 内 APK 29、APEX 58、PRESIGNED APEX 1 の維持、内蔵 OTA 証明書を読戻し',
     publication: '署名済み Android 入力は生成済み。署名済み EFI、初回導入用の NVMe イメージ、公開はこの時点では未確認',
     device: '実機の NVMe 起動と OTA は受入前',
     sourceId: physicalFactorySignedSourceId },
+  { checkpointId: 'physical-firmware-setup-readback', group: 'os', label: '出荷機の Secure Boot と OTA 公開前確認', subject: 'Awai OS Meiji 7735HS',
+    observedOn: '2026-12-04',
+    artifact: '初回 1796339153 の Android target-files を署名済み。製品 EFI の Authenticode 証明書と保護バックエンドは製品用の照合待ち',
+    publication: '初回版用の HTTPS フィードが HTTP 200 と空の配信一覧を返した。NVMe 初回導入、実機 OTA、公開は保留',
+    device: 'Comet 接続先 aiueos-6600hs で Secure Boot disabled・Setup Mode。TPM と 238.5 GiB NVMe を認識。PK は未登録。KEK・db・dbx の内容は未照合',
+    sourceId: physicalSecureBootReadbackSourceId },
   { checkpointId: 'recovery-uki-qa', group: 'os', label: '独立 Recovery の Secure Boot 試験', subject: 'Awai OS Meiji 7735HS',
     artifact: '診断カーネルと initramfs を単一のテスト署名 UKI に固定。SHA-256 23303e71f08c2f0b36726a927efa5f09bf77278ca64658c04ba2199c0f5c8ce5',
     publication: 'テスト証明書のみ。製品署名・出荷イメージへの収録・公開は未実施',
@@ -195,7 +209,7 @@ export const shipmentCheckpoints = [
     publication: '7735HS 向け F-Droid 配信未確認',
     device: '署名付き更新とデータ保持は未確認',
   })),
-].map(checkpoint => ({ ...checkpoint, targetId, observedOn: shipmentObservedOn }));
+].map(checkpoint => ({ observedOn: shipmentObservedOn, ...checkpoint, targetId }));
 
 export const signingBaselines = [{
   baselineId: '7735hs-nvme-first-product',
@@ -275,9 +289,47 @@ const recoveryProfiles = [
   diskWritePolicy: '診断は読み取り専用。書き込みは対象機・内蔵 SSD・イメージを照合する既存の出荷承認で別途実行',
 }));
 
+const firmwareTrustRoles = [
+  {
+    role: 'PK', label: 'Platform Key',
+    purpose: '機器の Secure Boot 所有権と KEK 更新を管理',
+    custody: '自社管理方式ではプラットフォーム所有者がオフラインで保管する設計案。EFI の日常署名には使わない',
+    status: 'unconfirmed',
+    enrollmentEvidence: '出荷機は Setup Mode。製品 PK の独立した公開指紋と登録後の実機読戻しを要求',
+  },
+  {
+    role: 'KEK', label: 'Key Exchange Key',
+    purpose: '許可リスト db と失効リスト dbx の更新を認証',
+    custody: '自社管理方式では更新責任者が署名鍵を管理する設計案。鍵・承認経路は未確認',
+    status: 'unconfirmed',
+    enrollmentEvidence: '製品 KEK の公開指紋を実機の KEK と個別に照合',
+  },
+  {
+    role: 'db', label: 'EFI 実行ファイル署名の信頼証明書',
+    purpose: '製品 EFI と独立 Recovery の Authenticode 署名をファームウェアで検証',
+    custody: '自社管理方式ではリリースの署名鍵を保護された署名環境に保管する設計案。Android AVB・OTA 署名とは別の信頼境界',
+    status: 'unconfirmed',
+    enrollmentEvidence: 'EFI と Recovery を署名した公開証明書の SHA-256 を db と照合し、同じ EFI で冷間起動',
+  },
+  {
+    role: 'dbx', label: '失効署名データベース',
+    purpose: '許可リストと一致しても失効した EFI の起動を拒否',
+    custody: 'ファームウェアの失効リスト。専用の EFI 署名秘密鍵を持つ役割ではない',
+    status: 'unconfirmed',
+    enrollmentEvidence: '更新元と実機の dbx ダイジェストを記録。製品 EFI と Recovery の起動試験で確認',
+  },
+].map(role => ({
+  ...role,
+  roleId: `7735hs-uefi-${role.role.toLowerCase()}`,
+  publicFingerprint: 'unknown',
+  targetId,
+  sourceId: uefiTrustSpecificationSourceId,
+}));
+
 export const shipmentRows = {
   AndroidFactoryInstallPolicy: factoryInstallPolicies,
   AndroidRecoveryProfile: recoveryProfiles,
+  AndroidFirmwareTrustRole: firmwareTrustRoles,
   AndroidReleaseStage: releaseStages,
   AndroidReleaseDependency: releaseDependencies,
   AndroidReleaseConfiguration: releaseConfigurations,
