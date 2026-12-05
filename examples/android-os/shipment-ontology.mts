@@ -323,6 +323,36 @@ defineLink({ apiName: 'target-release-runs',
   one: { object: androidTarget, metadata: { apiName: 'releaseRuns' } },
   toMany: { object: releaseRun, metadata: { apiName: 'target' } }, manyForeignKeyProperty: 'targetId' });
 
+const debugRouteActivity = defineObject({
+  apiName: 'AndroidDebugRouteActivity', displayName: 'Android debug route activity',
+  pluralDisplayName: 'Android debug route activities', primaryKeyPropertyApiName: 'activityId', titlePropertyApiName: 'label',
+  properties: { activityId: string, routeId: string, phase: string, label: string,
+    optimisticSec: { type: 'integer' }, expectedSec: { type: 'integer' }, pessimisticSec: { type: 'integer' },
+    basis: string, gateResource: string, note: string, sourceId: string },
+});
+const debugRouteDependency = defineObject({
+  apiName: 'AndroidDebugRouteDependency', displayName: 'Android debug route dependency',
+  pluralDisplayName: 'Android debug route dependencies', primaryKeyPropertyApiName: 'dependencyId', titlePropertyApiName: 'dependencyId',
+  properties: { dependencyId: string, activityId: string, prerequisiteId: string },
+});
+const debugRouteCoverage = defineObject({
+  apiName: 'AndroidDebugRouteCoverage', displayName: 'Android debug route coverage',
+  pluralDisplayName: 'Android debug route coverage', primaryKeyPropertyApiName: 'coverageId', titlePropertyApiName: 'label',
+  properties: { coverageId: string, routeId: string, question: string, label: string, answer: string, reason: string, sourceId: string },
+});
+defineLink({ apiName: 'debug-route-activity-dependencies',
+  one: { object: debugRouteActivity, metadata: { apiName: 'prerequisites' } },
+  toMany: { object: debugRouteDependency, metadata: { apiName: 'activity' } }, manyForeignKeyProperty: 'activityId' });
+defineLink({ apiName: 'debug-route-activity-prerequisite',
+  one: { object: debugRouteActivity, metadata: { apiName: 'requiredBy' } },
+  toMany: { object: debugRouteDependency, metadata: { apiName: 'prerequisite' } }, manyForeignKeyProperty: 'prerequisiteId' });
+defineLink({ apiName: 'source-debug-route-activities',
+  one: { object: androidSource, metadata: { apiName: 'debugRouteActivities' } },
+  toMany: { object: debugRouteActivity, metadata: { apiName: 'source' } }, manyForeignKeyProperty: 'sourceId' });
+defineLink({ apiName: 'source-debug-route-coverage',
+  one: { object: androidSource, metadata: { apiName: 'debugRouteCoverage' } },
+  toMany: { object: debugRouteCoverage, metadata: { apiName: 'source' } }, manyForeignKeyProperty: 'sourceId' });
+
 const releaseConfiguration = defineObject({
   apiName: 'AndroidReleaseConfiguration', displayName: 'Android release configuration',
   pluralDisplayName: 'Android release configurations', primaryKeyPropertyApiName: 'configurationId', titlePropertyApiName: 'label',

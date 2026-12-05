@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "aaac91d0cf39a3e3fab8b202e2f10abf7cac4f9288882426ad41374305d912ee",
+    "sha256": "9497dca050e8a1ed9b6628af19a17c393af332e56c8c7e2b22a997032e17a7db",
     "makerVersion": "0.94.0",
-    "irSha256": "4aee3882ab66cb0b00248adfc02c5c5c56a1cc4a9a2370ee626534fb666760e8",
+    "irSha256": "e86af0487fc7896dd4516f54665a8fc5c2c0dffcb137571b79555d3efd9bf4c5",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -307,6 +307,165 @@
           "displayName": "SourceId"
         },
         "updateRoute": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidDebugRouteActivity": {
+      "apiName": "AndroidDebugRouteActivity",
+      "displayName": "Android debug route activity",
+      "pluralDisplayName": "Android debug route activities",
+      "primaryKey": "activityId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "activityId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "expectedSec": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ExpectedSec"
+        },
+        "gateResource": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "optimisticSec": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OptimisticSec"
+        },
+        "pessimisticSec": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "PessimisticSec"
+        },
+        "phase": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "routeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidDebugRouteCoverage": {
+      "apiName": "AndroidDebugRouteCoverage",
+      "displayName": "Android debug route coverage",
+      "pluralDisplayName": "Android debug route coverage",
+      "primaryKey": "coverageId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "answer": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "coverageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "question": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "reason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "routeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidDebugRouteDependency": {
+      "apiName": "AndroidDebugRouteDependency",
+      "displayName": "Android debug route dependency",
+      "pluralDisplayName": "Android debug route dependencies",
+      "primaryKey": "dependencyId",
+      "titleProperty": "dependencyId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "activityId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "dependencyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "prerequisiteId": {
           "dataType": {
             "type": "string"
           },
@@ -1740,6 +1899,72 @@
       "foreignKeyProperty": "sourceId"
     },
     {
+      "apiName": "prerequisites",
+      "displayName": "Prerequisites",
+      "linkTypeId": "debug-route-activity-dependencies",
+      "sourceType": "AndroidDebugRouteActivity",
+      "targetType": "AndroidDebugRouteDependency",
+      "cardinality": "MANY",
+      "sourceKey": "activityId",
+      "targetKey": "activityId",
+      "foreignKeyProperty": "activityId"
+    },
+    {
+      "apiName": "requiredBy",
+      "displayName": "RequiredBy",
+      "linkTypeId": "debug-route-activity-prerequisite",
+      "sourceType": "AndroidDebugRouteActivity",
+      "targetType": "AndroidDebugRouteDependency",
+      "cardinality": "MANY",
+      "sourceKey": "activityId",
+      "targetKey": "prerequisiteId",
+      "foreignKeyProperty": "prerequisiteId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-debug-route-activities",
+      "sourceType": "AndroidDebugRouteActivity",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-debug-route-coverage",
+      "sourceType": "AndroidDebugRouteCoverage",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "activity",
+      "displayName": "Activity",
+      "linkTypeId": "debug-route-activity-dependencies",
+      "sourceType": "AndroidDebugRouteDependency",
+      "targetType": "AndroidDebugRouteActivity",
+      "cardinality": "ONE",
+      "sourceKey": "activityId",
+      "targetKey": "activityId",
+      "foreignKeyProperty": "activityId"
+    },
+    {
+      "apiName": "prerequisite",
+      "displayName": "Prerequisite",
+      "linkTypeId": "debug-route-activity-prerequisite",
+      "sourceType": "AndroidDebugRouteDependency",
+      "targetType": "AndroidDebugRouteActivity",
+      "cardinality": "ONE",
+      "sourceKey": "prerequisiteId",
+      "targetKey": "activityId",
+      "foreignKeyProperty": "prerequisiteId"
+    },
+    {
       "apiName": "decisionSource",
       "displayName": "DecisionSource",
       "linkTypeId": "source-factory-install-policies",
@@ -2438,6 +2663,28 @@
       "linkTypeId": "source-build-targets",
       "sourceType": "AndroidSource",
       "targetType": "AndroidBuildTarget",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "debugRouteActivities",
+      "displayName": "DebugRouteActivities",
+      "linkTypeId": "source-debug-route-activities",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidDebugRouteActivity",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "debugRouteCoverage",
+      "displayName": "DebugRouteCoverage",
+      "linkTypeId": "source-debug-route-coverage",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidDebugRouteCoverage",
       "cardinality": "MANY",
       "sourceKey": "sourceId",
       "targetKey": "sourceId",

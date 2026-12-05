@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { analyzeRelease } from '../../examples/android-os/release-analysis.mts';
 import { bootPreflightDimensions, evaluateBootPreflight, productV4BootPreflight } from '../../examples/android-os/boot-preflight.mts';
+import { criticalPath, debugRouteActivities, debugRouteDependencies } from '../../examples/android-os/debug-routes.mts';
 import { evaluateFactoryInstall } from '../../examples/android-os/factory-install-policy.mts';
 import { releaseProcedureDependencies, releaseProcedureSteps } from '../../examples/android-os/release-procedure.mts';
 import { releaseRunRows, type ReleaseRunRecord } from '../../examples/android-os/release-run.mts';
@@ -193,7 +194,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         shipmentModel.id, fs, sdk, 'module');
       const bundle = join(directory, 'sdk.mjs');
       await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan, AndroidReleaseProcedureStep, AndroidReleaseProcedureObservation, AndroidBootDiagnosticScenario, AndroidReleaseProcedureGate, AndroidReleaseRun } = await import(pathToFileURL(bundle).href);
+      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan, AndroidReleaseProcedureStep, AndroidReleaseProcedureObservation, AndroidBootDiagnosticScenario, AndroidReleaseProcedureGate, AndroidReleaseRun , AndroidDebugRouteActivity, AndroidDebugRouteDependency, AndroidDebugRouteCoverage } = await import(pathToFileURL(bundle).href);
       const client = createClient(server.url, shipmentModel.rid, async () => server.token);
       const family = await client(AndroidBuildFamily).fetchOne('awai-meiji-lineage-24');
       const targets = await family.$link.buildTargets.fetchPage({ $pageSize: 10 });
@@ -360,6 +361,35 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal((await textureAbort.$link.observation.fetchOne()).scope, 'isolated-vm');
       const firstExit = await client(AndroidBootDiagnosticScenario).fetchOne('device-loop-first-exit-unknown');
       assert.match(firstExit.reasoning, /特定できない/);
+      const { data: routeActivities } = await client(AndroidDebugRouteActivity).fetchPage({ $pageSize: 100 });
+      const { data: routeEdges } = await client(AndroidDebugRouteDependency).fetchPage({ $pageSize: 100 });
+      assert.equal(routeActivities.length, debugRouteActivities.length);
+      assert.equal(routeEdges.length, debugRouteDependencies.length);
+      assert.deepEqual(routeActivities.filter(row => row.basis === 'measured').map(row => row.activityId), ['comet-capture-loop']);
+      assert.ok(routeActivities.every(row => row.optimisticSec <= row.expectedSec && row.expectedSec <= row.pessimisticSec));
+      const cpm = (routeId: string, phase: string, estimate: 'optimisticSec' | 'expectedSec' | 'pessimisticSec' = 'expectedSec') =>
+        criticalPath(routeActivities, routeEdges, routeId, phase, estimate);
+      const cometSetup = cpm('comet', 'setup');
+      assert.equal(cometSetup.total, 2280);
+      assert.deepEqual(cometSetup.critical,
+        ['comet-open-session', 'comet-reboot', 'comet-capture-boot', 'comet-read-boot', 'comet-update-scenarios']);
+      assert.deepEqual(cometSetup.gates, ['comet-session', 'device-power']);
+      assert.equal(cometSetup.activities.find(row => row.activityId === 'comet-read-loop')!.slack, 460);
+      const directSetup = cpm('direct', 'setup');
+      assert.equal(directSetup.total, 21900);
+      assert.deepEqual(directSetup.critical, ['direct-early-sshd', 'direct-repack', 'direct-vm-proof', 'direct-write-image',
+        'direct-first-boot', 'direct-read-logs', 'direct-update-scenarios']);
+      assert.deepEqual(directSetup.gates, ['comet-session', 'device-power', 'owner-decision', 'uefi-db-key']);
+      assert.deepEqual([cpm('comet', 'setup', 'optimisticSec').total, cpm('comet', 'setup', 'pessimisticSec').total], [1140, 4920]);
+      assert.deepEqual([cpm('direct', 'setup', 'optimisticSec').total, cpm('direct', 'setup', 'pessimisticSec').total], [11400, 44400]);
+      assert.deepEqual([cpm('comet', 'cycle').total, cpm('direct', 'cycle').total], [900, 660]);
+      assert.deepEqual(cpm('direct', 'cycle').gates, []);
+      assert.throws(() => criticalPath(routeActivities, [...routeEdges,
+        { activityId: 'comet-open-session', prerequisiteId: 'comet-update-scenarios' }], 'comet', 'setup'), /cycle/);
+      const abortCoverage = await client(AndroidDebugRouteCoverage).where({ question: 'abort-message' }).fetchPage();
+      assert.deepEqual(abortCoverage.data.map(row => [row.routeId, row.answer]).sort(), [['comet', 'no'], ['direct', 'yes']]);
+      const asIs = await client(AndroidDebugRouteCoverage).fetchOne('direct-product-image-as-is');
+      assert.equal(asIs.answer, 'no');
       const override = await client(AndroidBootDiagnosticScenario).fetchOne('product-override-signature-warning');
       assert.equal((await override.$link.observation.fetchOne()).scope, 'shipment-device');
       const vmControl = await client(AndroidBootDiagnosticScenario).fetchOne('vm-readonly-specific-status');
@@ -511,7 +541,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      const snapshotBudgetBytes = 1856 * 1024;
+      const snapshotBudgetBytes = 2064 * 1024;
       t.diagnostic(`Shipment snapshot: ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
       assert.ok(server.snapshot.carBytes.length < snapshotBudgetBytes,
         `Shipment snapshot is ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);

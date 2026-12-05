@@ -3,6 +3,7 @@ import { provisioningEvidence } from './provisioning-evidence.mts';
 import { firmwareEvidence } from './firmware-evidence.mts';
 import { bootPreflightEvidence } from './boot-preflight.mts';
 import { releaseGateSources, releaseProcedureGates } from './release-gates.mts';
+import { debugRouteActivities, debugRouteCoverage, debugRouteDependencies, debugRouteSources } from './debug-routes.mts';
 import { releaseProcedureDependencies, releaseProcedureSources, releaseProcedureSteps } from './release-procedure.mts';
 import { releaseOptimizationAttempts, releaseOptimizationDependencies, releaseOptimizationEvidence, releaseOptimizationMeasurements, releaseOptimizationPlans, releaseOptimizationSources } from './release-optimization.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
@@ -389,6 +390,9 @@ export const shipmentRows = {
   AndroidReleaseProcedureGate: releaseProcedureGates,
   AndroidReleaseRun: [] as Record<string, unknown>[],
   AndroidReleaseProcedureResult: [] as Record<string, unknown>[],
+  AndroidDebugRouteActivity: debugRouteActivities,
+  AndroidDebugRouteDependency: debugRouteDependencies,
+  AndroidDebugRouteCoverage: debugRouteCoverage,
   AndroidReleaseConfiguration: releaseConfigurations,
   AndroidReleaseRouteDecision: releaseRouteDecisions,
   AndroidReleaseAttempt: [...releaseAttempts, ...releaseOptimizationAttempts],
@@ -397,7 +401,7 @@ export const shipmentRows = {
   AndroidReleaseOptimizationDependency: releaseOptimizationDependencies,
   AndroidReleaseOptimizationEvidence: releaseOptimizationEvidence,
   AndroidShipmentCheckpoint: shipmentCheckpoints,
-  AndroidSource: [...shipmentSources, ...buildSources, ...releaseProcedureSources, ...bootDiagnosticSources, ...releaseGateSources],
+  AndroidSource: [...shipmentSources, ...buildSources, ...releaseProcedureSources, ...bootDiagnosticSources, ...releaseGateSources, ...debugRouteSources],
   AndroidBuildFamily: buildFamilies,
   AndroidBuildTarget: buildTargets,
   AndroidBuildLayer: buildLayers,
