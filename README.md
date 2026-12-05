@@ -392,7 +392,7 @@ A fourth way to write (AWAI-4279): pay for the write instead of holding a creden
 (the facilitator's x402 v2 API base, for example `https://x402.nexus/v2`), `X402_PRICE_PER_MIB` and
 `X402_PRICE_MIN` (USDC smallest units, 1 = 0.000001 USDC) are set. With none of them set it is off and
 such a write is refused as before; with some of them set it is `503 x402-not-fully-configured`.
-**Production has none of them set:** the recipient, the price and the network are owner decisions.
+**Production (AWAI-4284):** pays to the Base Safe `0xA00366234D29d4F882088048c0B2fa0dB7302D4E` on `eip155:8453` through `https://x402.nexus/v2`, at 0.01 USDC per MiB and at least 0.001 USDC a write.
 
 1. The write without `PAYMENT-SIGNATURE` gets `402` and the offer in `PAYMENT-REQUIRED` (base64 JSON,
    x402 v2 `PaymentRequired`; the same JSON is the body). The price is `max(X402_PRICE_MIN,
