@@ -12,6 +12,9 @@ const lowPageVm = '7735hs-low-page-recovery-vm';
 const signedRepair = '7735hs-low-page-recovery-physical';
 const factoryRetry = '7735hs-1796368467-factory-retry';
 const driverTrace = '7735hs-1796368467-gpu-boot-trace';
+const graphicsPathStudy = '7735hs-graphics-path-study-20261205';
+const vmGuestMemory = '7735hs-1796427911-vm-guest-memory';
+const loopFrame = '7735hs-1796368467-loop-frame-20261205';
 
 export const bootDiagnosticSources = [
   { sourceId: visible, label: 'Comet で読んだ出荷機の署名済み外部 Recovery', revision: '72ab52d5',
@@ -40,6 +43,12 @@ export const bootDiagnosticSources = [
     url: issue + 'f8fa27b3-7295-4174-99ce-77ee54d8d9f9' },
   { sourceId: driverTrace, label: '実機の firmware 要求時刻と初回版の収録先', revision: '1796368467',
     url: issue + 'fb740189-37b8-41e6-ae41-978758e0d8cf' },
+  { sourceId: graphicsPathStudy, label: 'hardware_detect のソースと実機搭載 vendor のラベル読取り', revision: '1fa114fd1bd35d615f3043b5d7f2b543265d078e5c99e40d31ecea0ee2ccef70',
+    url: issue + '93e55641-8eb4-41ec-ad5b-755de3ffff5b' },
+  { sourceId: vmGuestMemory, label: 'GPU なし隔離 VM のゲストメモリから読んだ Android ログ', revision: '1796427911',
+    url: issue + '7a2112d6-da3d-4807-a4b8-7b72a12a8696' },
+  { sourceId: loopFrame, label: '依頼者が共有した実機 Comet の1フレーム（起動後約4152秒）', revision: '1796368467',
+    url: issue + '93e55641-8eb4-41ec-ad5b-755de3ffff5b' },
 ].map(source => ({ ...source, publisher: 'Awai Network', reviewedOn: '2026-12-05' }));
 
 export const bootDiagnosticObservations = [
@@ -111,6 +120,30 @@ export const bootDiagnosticObservations = [
     observedOn: '2026-12-05', outcome: 'observed',
     evidence: 'AMD の toc、dmcub、pfp、sdma、vcn の順に約3、64、126、187、249秒で直接読取り失敗。初回版の収録先は /vendor/firmware、vendor_boot の kernel 検索先は /mnt/vendor/firmware/。',
     resume: '同じ GPU で修正前後のカーネル要求、DRM 初期化、SurfaceFlinger 起動、Welcome を順に照合。' },
+  { observationId: 'graphics-path-selection-rules', sourceId: graphicsPathStudy, stepId: 'diagnose-product-android-boot',
+    scope: 'artifact', observedOn: '2026-12-05', outcome: 'verified',
+    evidence: 'hardware_detect は起動時に1回 DRM を調べ、カードなしは fb、amdgpu の render ありは gm、基本カードだけなら minigbm_upstream を選ぶ。記録は KernelLogger で kernel の画面に hardware_detect: として出る。',
+    resume: '実機の起動直後30秒で Selected DRM card、Set Gralloc APEX to の行を読む。' },
+  { observationId: 'device-image-mapper-labels', sourceId: graphicsPathStudy, stepId: 'diagnose-product-android-boot',
+    scope: 'artifact', observedOn: '2026-12-05', outcome: 'verified',
+    evidence: '実機搭載の 1796368467 vendor（SHA-256 6c7a5bbd43703f6c0a91521c732bfe64c1492908d510cd913d1c1c99b563c88c）で mapper.fb.so、mapper.gm.so、libgralloc_gm.so、allocator-V3-ndk は vendor_file。mapper.minigbm_upstream.so は same_process_hal_file。',
+    resume: 'device tree の file_contexts に fb と gm の行を足し、作り直した vendor のラベルを読み戻す。' },
+  { observationId: 'vm-fb-mapper-abort', sourceId: vmGuestMemory, stepId: 'diagnose-product-android-boot',
+    scope: 'isolated-vm', observedOn: '2026-12-05', outcome: 'verified',
+    evidence: 'GPU なしの VM で hardware_detect: No DRM card found、Set Gralloc APEX to allocator.fb。surfaceflinger が gralloc-mapper is missing で SIGABRT を210秒に39回。dlopen は mapper.fb.so not found。audit=0 のため拒否の記録はない。',
+    resume: 'この VM は fb 経路だけを通る。amdgpu の gm 経路は別に観測する。' },
+  { observationId: 'vm-label-fix-next-abort', sourceId: vmGuestMemory, stepId: 'diagnose-product-android-boot',
+    scope: 'isolated-vm', observedOn: '2026-12-05', outcome: 'observed',
+    evidence: '4ファイルを same_process_hal_file にした検証鍵版では mapper の abort が0回。続いて surfaceflinger が Failed to create a valid texture（GaneshBackendTexture、primeCache）で240秒に40回 abort。Welcome は未到達。',
+    resume: 'fb とソフトウェア描画の経路で起きた。GPU を使う経路で同じ abort が出るかは未観測。' },
+  { observationId: 'physical-restart-loop-frame', sourceId: loopFrame, stepId: 'cold-boot-nvme',
+    observedOn: '2026-12-05', outcome: 'observed',
+    evidence: '起動後約4152秒の1フレームに media、netd、audioserver への SIGKILL、traced の status 1、flags_health_check UPDATABLE_CRASHING、cameraserver の起動。surfaceflinger、zygote、hardware_detect の行は写っていない。',
+    resume: '1周期（約5秒）を複数フレームで採取し、最初に終了するサービスとシグナルを読む。' },
+  { observationId: 'physical-graphics-selection-unread', sourceId: loopFrame, stepId: 'cold-boot-nvme',
+    observedOn: '2026-12-05', outcome: 'unresolved',
+    evidence: '実機の hardware_detect: の行と [drm] の初期化行は、既存の記録のどこにも採取されていない。実機が fb、gm、minigbm_upstream のどれを選んだかは不明。',
+    resume: '再起動1回で起動直後30秒を採取する。書込みは不要。' },
 ].map(observation => ({ scope: 'shipment-device', ...observation }));
 
 type Scenario = {
@@ -226,4 +259,32 @@ export const bootDiagnosticScenarios: Scenario[] = [
     hypothesis: '起動失敗で試行回数を使い切り、GBL がスロット準備に失敗した。', reasoning: '初期状態の復元後は kernel に到達したが、復元前の回数は採取できず、super と vbmeta も同時に復元した。', nextObservation: '再発時は復元前のスロット情報と最初の GBL エラーを同一試行で取得する。' },
   { scenarioId: 'firmware-path-at-device-probe', observationId: 'physical-amdgpu-firmware-timeouts', layer: 'kernel-firmware', assessment: 'candidate',
     hypothesis: 'GPU ドライバー起動時に搭載済み firmware の場所へアクセスできない。', reasoning: '実ファイルと kernel 検索先が異なる。一方、ueventd の共通設定には収録先が含まれる。', nextObservation: '修正した署名済み候補で同じ5ファイルの読取りと GPU 初期化を実測する。' },
+  { scenarioId: 'device-no-card-fb-mapper-abort', observationId: 'physical-graphics-selection-unread', layer: 'android-graphics-hal', assessment: 'candidate',
+    hypothesis: 'firmware 待ちの間に検出が走ってカードが見えず、実機も fb を選び、mapper.fb.so を読めずに surfaceflinger が落ちる。',
+    reasoning: '実機の firmware 読取りは3秒から249秒まで失敗が続く。同じ vendor では fb の mapper にラベルがない。実機の検出結果と surfaceflinger のシグナルは未採取。',
+    nextObservation: '実機で hardware_detect: No DRM card found、Set Gralloc APEX to allocator.fb、init: Service surfaceflinger received SIGABRT を読む。' },
+  { scenarioId: 'device-basic-card-other-cause', observationId: 'physical-graphics-selection-unread', layer: 'android-graphics-hal', assessment: 'candidate',
+    hypothesis: '実機では基本カードだけが見え、minigbm_upstream を選んだ。mapper は読めるので、ループの原因は別にある。',
+    reasoning: 'minigbm_upstream の mapper は same_process_hal_file。この場合は drmfb と llvmpipe の経路で、VM の fb 経路とは違う。',
+    nextObservation: '実機で This DRM card is basic、Set Gralloc APEX to allocator.minigbm_upstream と、最初に終了するサービスを読む。' },
+  { scenarioId: 'device-loop-first-exit-unknown', observationId: 'physical-restart-loop-frame', layer: 'android-userspace', assessment: 'candidate',
+    hypothesis: '実機のループは VM と同じく surfaceflinger の SIGABRT から始まる。',
+    reasoning: '写っている行は zygote と netd の onrestart の後処理で、VM の並びと一致する。後処理の一致だけでは最初の終了を特定できない。',
+    nextObservation: '電源操作なしで複数フレームを採取し、surfaceflinger received SIGABRT と exited 4 times before boot completed の有無を読む。' },
+  { scenarioId: 'amdgpu-gm-mapper-abort-after-firmware', observationId: 'device-image-mapper-labels', layer: 'android-graphics-hal', assessment: 'candidate',
+    hypothesis: 'firmware を読めて amdgpu が見えると gm を選ぶが、gm の mapper と libgralloc_gm.so を読めず、同じ abort になる。',
+    reasoning: 'DrmAmdgpuRender は GbmMesa を選ぶ。1796368467 と 1796427911 の両方で gm の2ファイルが vendor_file。gm 経路の実行はどの環境でも未観測。',
+    nextObservation: 'firmware 修正版の実機で Selected DRM card と render、Set Gralloc APEX to allocator.gm、surfaceflinger のシグナルを読む。' },
+  { scenarioId: 'detect-before-amdgpu-registers', observationId: 'graphics-path-selection-rules', layer: 'kernel-drm', assessment: 'candidate',
+    hypothesis: 'firmware があっても、検出が amdgpu の登録より先に走ると、その起動は fb とソフトウェア描画になる。',
+    reasoning: '検出は起動時に1回だけ。amdgpu は ueventd がモジュールを読み込んだ後に登録される。両者の順序を保証する記述は見つけていない。',
+    nextObservation: '修正版の実機で [drm] Initialized amdgpu と hardware_detect: の時刻を同じ起動で比べる。' },
+  { scenarioId: 'fb-path-texture-abort', observationId: 'vm-label-fix-next-abort', layer: 'android-graphics-hal', assessment: 'candidate',
+    hypothesis: '実機が fb 経路に入る限り、ラベルを直しても surfaceflinger はテクスチャ作成で落ち、Welcome に届かない。',
+    reasoning: 'VM の fb 経路でラベル修正後に再現した。実機が fb 経路に入るかは検出結果しだい。',
+    nextObservation: '実機の検出結果が fb なら、同じ abort を tombstone か init の SIGABRT 回数で確かめる。' },
+  { scenarioId: 'gm-path-beyond-mapper', observationId: 'device-image-mapper-labels', layer: 'android-graphics-hal', assessment: 'candidate',
+    hypothesis: 'gm の mapper を読めるようにした後、Mesa、drm_hwcomposer、vulkan.radeon のどこかで別の停止がある。',
+    reasoning: 'gm 経路は VM でも実機でも一度も最後まで動いていない。GPU のない VM では再現も否定もできない。',
+    nextObservation: 'ラベルと firmware の両方を直した版を実機で起動し、surfaceflinger の継続、sys.boot_completed、Welcome を順に確かめる。' },
 ];

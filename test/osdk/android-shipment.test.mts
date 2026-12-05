@@ -347,6 +347,19 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const firmwareHypothesis = await client(AndroidBootDiagnosticScenario).fetchOne('firmware-path-at-device-probe');
       assert.equal(firmwareHypothesis.assessment, 'candidate');
       assert.equal((await firmwareHypothesis.$link.observation.fetchOne()).stepId, 'diagnose-product-android-boot');
+      const deviceFb = await client(AndroidBootDiagnosticScenario).fetchOne('device-no-card-fb-mapper-abort');
+      assert.equal(deviceFb.assessment, 'candidate');
+      const unread = await deviceFb.$link.observation.fetchOne();
+      assert.equal(unread.scope, 'shipment-device');
+      assert.equal(unread.outcome, 'unresolved');
+      const gmAbort = await client(AndroidBootDiagnosticScenario).fetchOne('amdgpu-gm-mapper-abort-after-firmware');
+      const labels = await gmAbort.$link.observation.fetchOne();
+      assert.equal(labels.scope, 'artifact');
+      assert.match(labels.evidence, /mapper\.gm\.so/);
+      const textureAbort = await client(AndroidBootDiagnosticScenario).fetchOne('fb-path-texture-abort');
+      assert.equal((await textureAbort.$link.observation.fetchOne()).scope, 'isolated-vm');
+      const firstExit = await client(AndroidBootDiagnosticScenario).fetchOne('device-loop-first-exit-unknown');
+      assert.match(firstExit.reasoning, /特定できない/);
       const override = await client(AndroidBootDiagnosticScenario).fetchOne('product-override-signature-warning');
       assert.equal((await override.$link.observation.fetchOne()).scope, 'shipment-device');
       const vmControl = await client(AndroidBootDiagnosticScenario).fetchOne('vm-readonly-specific-status');
@@ -498,7 +511,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      const snapshotBudgetBytes = 1792 * 1024;
+      const snapshotBudgetBytes = 1856 * 1024;
       t.diagnostic(`Shipment snapshot: ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
       assert.ok(server.snapshot.carBytes.length < snapshotBudgetBytes,
         `Shipment snapshot is ${server.snapshot.carBytes.length} bytes (budget ${snapshotBudgetBytes})`);
