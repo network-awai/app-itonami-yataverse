@@ -35,7 +35,7 @@
     // Read tier used only when B2 has no copy: the existing self-hosted Reader
     // (JUN-228). Its bytes are verified against the CID like every other read.
     "READ_FALLBACK_URL": "https://ipfs.yataverse.com",
-    // Read deny list (AWAI-3629, worker/src/read-deny.mjs): comma-separated CIDs compared by
+    // Read deny list (AWAI-3629, worker/src/read-deny.mts): comma-separated CIDs compared by
     // multihash (CIDv0/CIDv1 of one digest match). GET/HEAD /ipfs/<cid>, CAR exports that hold
     // one, and name-host files that hold one answer 451 unavailable-for-legal-reasons with
     // Cache-Control: no-store, before B2 or READ_FALLBACK_URL is asked. Writes are unaffected
@@ -47,9 +47,9 @@
     // CORS (comma-separated) and the largest pack accepted (12 MiB, Drive's CAR bound).
     "DRIVE_ALLOWED_ORIGINS": "http://tauri.localhost,tauri://localhost",
     "DRIVE_MAX_PACK_BYTES": "12582912",
-    // Owner-scoped E2EE packs (/awai-drive/v1/e2ee-packs/<sha256>, worker/src/e2ee-packs.mjs):
+    // Owner-scoped E2EE packs (/awai-drive/v1/e2ee-packs/<sha256>, worker/src/e2ee-packs.mts):
     // CACAO + owner registry only (no CACAO_WRITER_DIDS, no tenant token). The owner
-    // registry (worker/src/e2ee-registry.mjs) is designed as one Durable Object instance
+    // registry (worker/src/e2ee-registry.mts) is designed as one Durable Object instance
     // per owner pseudonym plus a global device index; NO durable_objects binding is
     // declared here yet, so the routes answer 503 e2ee-registry-not-configured until
     // that binding is approved and wired. Bytes live under <B2_PREFIX>e2ee-packs/<sha256>,
@@ -71,7 +71,7 @@
     // These origins get no CORS answer on POST /ipfs, and a PUT/POST carrying one of them as
     // Origin is refused with 403, as for any origin outside IPFS_ALLOWED_ORIGINS.
     "IPFS_READ_ORIGINS": "http://tauri.localhost, tauri://localhost, https://cloud-itonami.github.io",
-    // Per-person CAR writes by ATProto service auth (AWAI-3274, worker/src/service-auth.mjs; owner
+    // Per-person CAR writes by ATProto service auth (AWAI-3274, worker/src/service-auth.mts; owner
     // decision 2026-11-18). The JWT's aud must equal SERVICE_AUTH_AUD and its lxm
     // com.yataverse.importCar; its issuer's #atproto_pds must be in SERVICE_AUTH_PDS and that PDS
     // must report the repo active. SERVICE_AUTH_DENY_DIDS (comma-separated) revokes a person.
@@ -84,7 +84,7 @@
     // here when that key is provisioned. Empty: no PDS attestation is accepted.
     "SERVICE_AUTH_PDS_KEYS": "",
     "PLC_DIRECTORY_URL": "https://plc.directory",
-    // Writes by CACAO with a fresh server-issued nonce (JUN-1426, worker/src/cacao-auth.mjs; the
+    // Writes by CACAO with a fresh server-issued nonce (JUN-1426, worker/src/cacao-auth.mts; the
     // `:fresh-cacao-nonce` requirement of the durable-plane policy). The scheme is OFF until all four
     // are set: these two vars, CACAO_WRITER_DIDS (comma-separated ed25519 did:key values allowed to
     // write) and the secret CACAO_NONCE_SECRET (`wrangler secret put CACAO_NONCE_SECRET`, 32+ random
@@ -94,7 +94,7 @@
     "CACAO_AUD": "https://yataverse.com",
     "CACAO_DOMAIN": "yataverse.com",
     "CACAO_WRITER_DIDS": "did:key:z6MkqmDHTL42uLLfZBL4Stmt1QtxcCs8Fx11kD1zC5BAghDk,did:key:z6Mkj9ZavdNeKgaAmF1YybuPjkoobt6mSzguutc6F7vVohCL",
-    // Name plane (worker/src/names.mjs, JUN-1414): comma-separated host suffixes, each starting
+    // Name plane (worker/src/names.mts, JUN-1414): comma-separated host suffixes, each starting
     // with "." (for example ".itonami.app"). A host one label under a suffix is served as a site
     // from its _dnslink TXT record. Empty: off. On since the owner approved the route above
     // (docs/name-plane-deploy-runbook.md). To turn it off, empty this and remove the route.
@@ -122,7 +122,7 @@
       ]
     }
   },
-  // Per-client write budgets (AWAI-3160, worker/src/write-limits.mjs). The window may only be
+  // Per-client write budgets (AWAI-3160, worker/src/write-limits.mts). The window may only be
   // 10 or 60 seconds; counters are per Cloudflare location. namespace_id must be unique in the account.
   "ratelimits": [
     { "name": "WRITE_REQUEST_LIMITER", "namespace_id": "3160001", "simple": { "limit": 60, "period": 60 } },

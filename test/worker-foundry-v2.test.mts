@@ -10,10 +10,10 @@ import { encodeCarV1 } from '../src/car.mts';
 import { rawCid } from '../src/cid.mts';
 import { blockSetDigest, envelopeFromDagCbor, envelopeToDagCbor, KIND, rootsCommitment, verifyReceipt } from '../src/receipt.mts';
 import { buildOntologySnapshot } from '../src/ontology.mts';
-import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mjs';
+import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mts';
 import { createClient, createPlatformClient } from '@osdk/client';
 import { OntologiesV2 } from '@osdk/foundry.ontologies';
-import { handle } from '../worker/src/index.mjs';
+import { handle } from '../worker/src/index.mts';
 
 const base = 'https://yataverse.com/api/v2/ontologies';
 const browserOrigin = 'https://example.com';

@@ -24,15 +24,15 @@ Every ontology snapshot is stored as a content-addressed 5-block DAG-CBOR graph:
 - **Supported**: `SELECT [DISTINCT]`, `FROM`, `INNER JOIN` / `LEFT [OUTER] JOIN ... ON`, `WHERE` (`=`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `AND`, `OR`, `NOT`, `IN`, `BETWEEN`, `LIKE`, `IS [NOT] NULL`), `GROUP BY`, `HAVING`, `ORDER BY [ASC|DESC]`, `LIMIT`, `OFFSET`, aggregates `COUNT`/`SUM`/`AVG`/`MIN`/`MAX`, and allowlisted scalar helpers (`LOWER`, `UPPER`, `LENGTH`, `COALESCE`).
 - **Refused (Fail-Closed)**: `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `CREATE`, `TRUNCATE`, `PRAGMA`, `SELECT ... INTO`, stacked statements, `WITH`, `UNION`, subqueries, window functions, arbitrary unallowlisted functions, `basisCid` mismatch, and scans/results exceeding `maxScanRows` / `maxResultRows` / `maxOutputBytes`.
 
-## 3. Bounded Read-Only SPARQL & EDN Algebra (`src/ontology-sparql.mjs`)
+## 3. Bounded Read-Only SPARQL & EDN Algebra (`src/ontology-sparql.mts`)
 
 - **Supported**: `PREFIX`, `BASE`, `SELECT [DISTINCT]`, `ASK`, `CONSTRUCT`, `DESCRIBE`, BGP triple joins (`a`, `;`, `,`), `OPTIONAL`, `UNION`, `GRAPH`, `FILTER` (comparisons, boolean ops, `BOUND`, `ISIRI`, `ISLITERAL`, `ISBLANK`, `STR`, `LANG`, `DATATYPE`, `CONTAINS`, `STRSTARTS`, `STRENDS`, `LCASE`, `UCASE`, `STRLEN`, bounded `REGEX`), `GROUP BY`, aggregates (`COUNT`/`SUM`/`AVG`/`MIN`/`MAX`), `ORDER BY [ASC|DESC]`, `LIMIT`, `OFFSET`.
 - **EDN / JSON Algebra Bridge**: `algebraToEdn` and `ednToAlgebra` interoperate with `kotoba.sparql` (`:sparql/op :bgp | :filter | :join | :union | :optional | :group | :project | :distinct | :order-by | :slice`).
 - **Refused (Fail-Closed)**: `SERVICE`, `FROM` / `FROM NAMED`, SPARQL Update verbs (`INSERT`, `DELETE`, `LOAD`, `CLEAR`, `DROP`, `CREATE`, `ADD`, `MOVE`, `COPY`), unsupported clauses (`BIND`, `VALUES`, `MINUS`, nested `SELECT`), unallowlisted filter functions, ReDoS-prone nested quantifiers, `basisCid` mismatch, and `maxScanSteps` / `maxSolutions` / `maxOutputBytes` overflows.
 
-## 4. Reusable Visualization Library (`src/ontology-viz.mjs`) & Semantic UI (`noun.verb`) Viewer
+## 4. Reusable Visualization Library (`src/ontology-viz.mts`) & Semantic UI (`noun.verb`) Viewer
 
-Visualization logic is factored into a standalone, zero-dependency ESM module (`src/ontology-viz.mjs`) that constructs a canonical layered graph model (`yataverse.ontology.graph/v1`), encodes it to canonical DAG-CBOR (`encodeOntologyGraphDagCbor`), and renders standalone SVG and interactive Semantic HTML5 viewers (ARIA `tablist`/`tab`/`tabpanel` with `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard navigation, live machine-readable `#yataverse-screen-state` JSON + `data-*` state attributes, clickable Node Detail Inspector, SQL/SPARQL consoles, and external join coverage table).
+Visualization logic is factored into a standalone, zero-dependency ESM module (`src/ontology-viz.mts`) that constructs a canonical layered graph model (`yataverse.ontology.graph/v1`), encodes it to canonical DAG-CBOR (`encodeOntologyGraphDagCbor`), and renders standalone SVG and interactive Semantic HTML5 viewers (ARIA `tablist`/`tab`/`tabpanel` with `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard navigation, live machine-readable `#yataverse-screen-state` JSON + `data-*` state attributes, clickable Node Detail Inspector, SQL/SPARQL consoles, and external join coverage table).
 
 ### Canonical Graph Contract (`yataverse.ontology.graph/v1`, Kotoba Interop)
 
@@ -88,7 +88,7 @@ Because DAG-CBOR encodes arrays in exact element order, **the array ordering of 
 
 Standalone SVG output (`renderOntologySvg` with default `interactive: false`) omits `role="button"` and `tabindex` on static graph nodes; interactive keyboard/button roles are emitted only inside the interactive Viewer HTML (`interactive: true`).
 
-All viewer and API actions follow the `noun.verb` contract with machine-readable JSON Schemas (`src/ontology-viewer.mjs`):
+All viewer and API actions follow the `noun.verb` contract with machine-readable JSON Schemas (`src/ontology-viewer.mts`):
 
 | Operation | Mode | Description |
 |---|---|---|

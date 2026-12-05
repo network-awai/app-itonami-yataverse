@@ -31,10 +31,10 @@ gaps on MITHRIL-2915, tracked by MITHRIL-2325. No `.mith` file was changed.
 
 ```sh
 python3 examples/twin-schema/gen-spec.py > /tmp/twin-schema-spec.json
-node bin/yataverse.mjs ontology build /tmp/twin-schema-spec.json -o /tmp/twin-schema.car
-node bin/yataverse.mjs ontology verify /tmp/twin-schema.car
-node bin/yataverse.mjs ontology sql /tmp/twin-schema.car --query "SELECT name, target_class, closed FROM shacl_shape"
-node bin/yataverse.mjs ontology view /tmp/twin-schema.car --format svg -o /tmp/twin-schema.svg
+node bin/yataverse.mts ontology build /tmp/twin-schema-spec.json -o /tmp/twin-schema.car
+node bin/yataverse.mts ontology verify /tmp/twin-schema.car
+node bin/yataverse.mts ontology sql /tmp/twin-schema.car --query "SELECT name, target_class, closed FROM shacl_shape"
+node bin/yataverse.mts ontology view /tmp/twin-schema.car --format svg -o /tmp/twin-schema.svg
 ```
 
 All operations are read-only except the separately approved publish

@@ -1,19 +1,19 @@
 import { encodeCarV1 } from '../../src/car.mts';
-import { packFiles } from '../../src/unixfs.mjs';
+import { packFiles } from '../../src/unixfs.mts';
 
 export const revision = '534548b2473158cae17084db4305f5bfce7f0529';
 const sourceRoot = `https://github.com/network-awai/app-itonami-yataverse/blob/${revision}/`;
 const androidBasis = 'bafyreigwvvkhbmrxyhzy4dnvqdvhilvgd7y4yp3aix7t6f7oskhh4qzoly';
 const sources = [
-  ['gateway', 'Worker のリクエスト処理', 'worker/src/index.mjs'],
+  ['gateway', 'Worker のリクエスト処理', 'worker/src/index.mts'],
   ['gateway-config', 'Worker の構成とストレージ上限', 'worker/wrangler.jsonc'],
   ['client', 'CLI の CAR 書き込みと独立読み戻し', 'src/client.mts'],
   ['dag', 'DAG の閉包と一意ブロックの収集', 'src/dag.mts'],
-  ['unixfs', 'UnixFS の分割と CID 単位の再利用', 'src/unixfs.mjs'],
+  ['unixfs', 'UnixFS の分割と CID 単位の再利用', 'src/unixfs.mts'],
   ['receipt', '署名レシートのデータモデル', 'docs/storage-receipt-design.md'],
   ['retention', '保持リースと独立検証の設計', 'docs/retention-design.md'],
-  ['drive', '暗号化 Drive パックのクライアント', 'src/drive-packs.mjs'],
-  ['sql', 'Ontology SQL の Worker 実装', 'worker/src/ontology.mjs'],
+  ['drive', '暗号化 Drive パックのクライアント', 'src/drive-packs.mts'],
+  ['sql', 'Ontology SQL の Worker 実装', 'worker/src/ontology.mts'],
   ['foundry', 'Foundry v2 の認証と公開 CID の選択', 'worker/src/foundry-v2.mts'],
   ['local', 'ループバック OSDK の運用と永続化', 'docs/osdk-loopback-server.md'],
   ['experiment', 'UnixFS 重複計測の入力と再現手順', 'examples/yataverse-architecture/README.md'],
