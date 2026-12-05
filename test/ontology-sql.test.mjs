@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOntologySnapshot } from '../src/ontology.mjs';
-import { executeSql, SqlError } from '../src/ontology-sql.mjs';
-import { cidFor, CODEC_DAG_CBOR } from '../src/cid.mjs';
-import { encodeDagCbor } from '../src/dag-cbor.mjs';
+import { buildOntologySnapshot } from '../src/ontology.mts';
+import { executeSql, SqlError } from '../src/ontology-sql.mts';
+import { cidFor, CODEC_DAG_CBOR } from '../src/cid.mts';
+import { encodeDagCbor } from '../src/dag-cbor.mts';
 
 function makeSnapshot() {
   return buildOntologySnapshot({

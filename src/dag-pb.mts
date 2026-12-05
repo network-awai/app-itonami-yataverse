@@ -6,7 +6,7 @@
 // links (or inline data), and the legacy Raw leaf. HAMT shards, symlinks, metadata nodes and
 // the optional mode/mtime fields are refused. A block must also be in canonical form (decoding
 // and encoding again gives the same bytes), so one node has one spelling.
-import { cidFromBytes, cidToBytes, parseCid, CODEC_RAW, CODEC_DAG_PB } from './cid.mjs';
+import { cidFromBytes, cidToBytes, parseCid, CODEC_RAW, CODEC_DAG_PB } from './cid.mts';
 
 export class DagPbError extends Error { constructor(code) { super(code); this.code = code; } }
 const err = (code) => { throw new DagPbError(code); };

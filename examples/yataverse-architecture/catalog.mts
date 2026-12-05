@@ -1,4 +1,4 @@
-import { encodeCarV1 } from '../../src/car.mjs';
+import { encodeCarV1 } from '../../src/car.mts';
 import { packFiles } from '../../src/unixfs.mjs';
 
 export const revision = '534548b2473158cae17084db4305f5bfce7f0529';
@@ -7,8 +7,8 @@ const androidBasis = 'bafyreigwvvkhbmrxyhzy4dnvqdvhilvgd7y4yp3aix7t6f7oskhh4qzol
 const sources = [
   ['gateway', 'Worker のリクエスト処理', 'worker/src/index.mjs'],
   ['gateway-config', 'Worker の構成とストレージ上限', 'worker/wrangler.jsonc'],
-  ['client', 'CLI の CAR 書き込みと独立読み戻し', 'src/client.mjs'],
-  ['dag', 'DAG の閉包と一意ブロックの収集', 'src/dag.mjs'],
+  ['client', 'CLI の CAR 書き込みと独立読み戻し', 'src/client.mts'],
+  ['dag', 'DAG の閉包と一意ブロックの収集', 'src/dag.mts'],
   ['unixfs', 'UnixFS の分割と CID 単位の再利用', 'src/unixfs.mjs'],
   ['receipt', '署名レシートのデータモデル', 'docs/storage-receipt-design.md'],
   ['retention', '保持リースと独立検証の設計', 'docs/retention-design.md'],

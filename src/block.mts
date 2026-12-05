@@ -1,11 +1,11 @@
 // Which blocks the bytes plane accepts for writing, shared by the client and the Worker.
 // CIDv1 / sha2-256 with codec raw (0x55) or dag-cbor (0x71), the core subset of the Awai
 // File Format, plus dag-pb (0x70) when the block is a plain UnixFS file or directory
-// (dag-pb.mjs), so a published site keeps the CID an IPFS node gives it.
+// (dag-pb.mts), so a published site keeps the CID an IPFS node gives it.
 // A dag-cbor block must be canonical DAG-CBOR; a dag-pb block must be canonical UnixFS.
-import { parseCid, verifyBlock, CODEC_RAW, CODEC_DAG_CBOR, CODEC_DAG_PB, SHA2_256 } from './cid.mjs';
-import { validateDagCbor } from './dag-cbor.mjs';
-import { validateUnixfs } from './dag-pb.mjs';
+import { parseCid, verifyBlock, CODEC_RAW, CODEC_DAG_CBOR, CODEC_DAG_PB, SHA2_256 } from './cid.mts';
+import { validateDagCbor } from './dag-cbor.mts';
+import { validateUnixfs } from './dag-pb.mts';
 
 export const WRITABLE_CODECS = Object.freeze({ raw: CODEC_RAW, 'dag-cbor': CODEC_DAG_CBOR, 'dag-pb': CODEC_DAG_PB });
 

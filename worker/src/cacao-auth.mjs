@@ -8,7 +8,7 @@
 //          and not older than NONCE_TTL_S.
 //
 //   Authorization: CACAO <base64 of the CBOR envelope {p, s:{t:"EdDSA", s}}>
-//       The "direct" profile minted by src/cacao.mjs. The Worker checks, in this order:
+//       The "direct" profile minted by src/cacao.mts. The Worker checks, in this order:
 //       1. the envelope decodes in the restricted CBOR profile (text, arrays of text, maps);
 //       2. `iss` is an ed25519 did:key and the signature verifies over the SIWE message;
 //       3. `aud` and `domain` equal CACAO_AUD and CACAO_DOMAIN, `version` is "1";
@@ -30,7 +30,7 @@
 //   implemented here.
 import crypto from 'node:crypto';
 import { ed25519 } from '@noble/curves/ed25519';
-import { siweMessage, blockResource, carResource, e2eeGetResource, e2eePutResource, e2eeHeadResource, e2eeHeadReadResource } from '../../src/cacao.mjs';
+import { siweMessage, blockResource, carResource, e2eeGetResource, e2eePutResource, e2eeHeadResource, e2eeHeadReadResource } from '../../src/cacao.mts';
 
 export { blockResource, carResource, e2eeGetResource, e2eePutResource, e2eeHeadResource, e2eeHeadReadResource };
 
@@ -71,7 +71,7 @@ export function nonceProblem(nonce, env, nowMs) {
   return null;
 }
 
-// --- the restricted CBOR profile src/cacao.mjs writes: text, arrays of text, maps of those ---
+// --- the restricted CBOR profile src/cacao.mts writes: text, arrays of text, maps of those ---
 class Malformed extends Error {}
 function decode(buf) {
   let i = 0;

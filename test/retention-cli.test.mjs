@@ -7,8 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { main } from '../src/cli.mjs';
 import { handle } from '../worker/src/index.mjs';
-import { KEY_USE } from '../src/receipt.mjs';
-import { rawCid } from '../src/cid.mjs';
+import { KEY_USE } from '../src/receipt.mts';
+import { rawCid } from '../src/cid.mts';
 import { TOKEN, ENV, UNLIMITED, receiptKey } from './worker-fixtures.mjs';
 import { lockStore } from './lock-store.mjs';
 

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { loadConfig, saveConfig, status, ConfigError } from '../src/config.mjs';
+import { loadConfig, saveConfig, status, ConfigError } from '../src/config.mts';
 import { main } from '../src/cli.mjs';
 import { serve, callTool, TOOLS } from '../src/mcp.mjs';
 import { startServer, baseCfg } from './helpers.mjs';

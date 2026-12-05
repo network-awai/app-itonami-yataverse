@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { encodeCarV1, parseCar } from '../src/car.mjs';
-import { cidFor, cidToBytes, CODEC_DAG_CBOR, CODEC_RAW } from '../src/cid.mjs';
+import { encodeCarV1, parseCar } from '../src/car.mts';
+import { cidFor, cidToBytes, CODEC_DAG_CBOR, CODEC_RAW } from '../src/cid.mts';
 import { handle } from '../worker/src/index.mjs';
-import { makeClient } from '../src/client.mjs';
+import { makeClient } from '../src/client.mts';
 import { ENV, TOKEN, NOW, fakeStore, dataKeys } from './worker-fixtures.mjs';
 
 // --- a tiny canonical DAG-CBOR encoder for test fixtures (text keys, links, arrays) ---

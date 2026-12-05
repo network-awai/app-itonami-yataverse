@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { generateClientSdkVersionTwoPointZero, type WireOntologyDefinition } from '@osdk/generator';
-import { verifyOntologySnapshot } from '../../src/ontology.mjs';
+import { verifyOntologySnapshot } from '../../src/ontology.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { OntologyStore } from '../../src/osdk/store.mts';
 import { revision } from './catalog.mts';

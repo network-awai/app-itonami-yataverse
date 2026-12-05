@@ -12,10 +12,10 @@ import {
   dagCborLinks,
   OntologyError,
   DEFAULT_BASE_IRI,
-} from '../src/ontology.mjs';
-import { cidFor, CODEC_DAG_CBOR } from '../src/cid.mjs';
-import { encodeDagCbor } from '../src/dag-cbor.mjs';
-import { encodeCarV1 } from '../src/car.mjs';
+} from '../src/ontology.mts';
+import { cidFor, CODEC_DAG_CBOR } from '../src/cid.mts';
+import { encodeDagCbor } from '../src/dag-cbor.mts';
+import { encodeCarV1 } from '../src/car.mts';
 
 function sampleSpec() {
   return {

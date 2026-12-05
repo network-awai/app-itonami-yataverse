@@ -32,4 +32,4 @@ node examples/criminal-liability/publish.mts --car out.car   # CARv1 も書き�
 node examples/criminal-liability/publish.mts --publish       # Yataverse に import（承認を得てから）
 ```
 
-`publish.mts` は `yataverse car-put` と同じクライアント経路（`src/client.mjs` の `putCar`）を使う。学説の要約は一般的な整理で、法的助言ではない。
+`publish.mts` は `yataverse car-put` と同じクライアント経路（`src/client.mts` の `putCar`）を使う。学説の要約は一般的な整理で、法的助言ではない。

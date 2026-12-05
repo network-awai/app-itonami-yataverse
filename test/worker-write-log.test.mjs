@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { TOKEN, ENV, NOW, fakeStore } from './worker-fixtures.mjs';
 import { handle } from '../worker/src/index.mjs';
-import { keyFromSeed, newSeed, mintDirect, blockResource, carResource } from '../src/cacao.mjs';
-import { rawCid } from '../src/cid.mjs';
-import { encodeCarV1 } from '../src/car.mjs';
+import { keyFromSeed, newSeed, mintDirect, blockResource, carResource } from '../src/cacao.mts';
+import { rawCid } from '../src/cid.mts';
+import { encodeCarV1 } from '../src/car.mts';
 
 const WRITER = keyFromSeed(newSeed());
 const CENV = { ...ENV, CACAO_NONCE_SECRET: 'test-nonce-secret-0123456789abcdef', CACAO_AUD: 'https://yataverse.com',

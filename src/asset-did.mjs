@@ -1,4 +1,4 @@
-import { normalizeCid } from './cid.mjs';
+import { normalizeCid } from './cid.mts';
 
 const DEFAULT_DOMAIN = 'api.murakumo.cloud';
 const DOMAIN_PATTERN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/i;

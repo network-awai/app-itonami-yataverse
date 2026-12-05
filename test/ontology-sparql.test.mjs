@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOntologySnapshot, DEFAULT_BASE_IRI } from '../src/ontology.mjs';
+import { buildOntologySnapshot, DEFAULT_BASE_IRI } from '../src/ontology.mts';
 import { executeSparql, parseSparql, algebraToEdn, ednToAlgebra, SparqlError } from '../src/ontology-sparql.mjs';
-import { cidFor, CODEC_DAG_CBOR } from '../src/cid.mjs';
-import { encodeDagCbor } from '../src/dag-cbor.mjs';
+import { cidFor, CODEC_DAG_CBOR } from '../src/cid.mts';
+import { encodeDagCbor } from '../src/dag-cbor.mts';
 
 function makeSnapshot() {
   return buildOntologySnapshot({

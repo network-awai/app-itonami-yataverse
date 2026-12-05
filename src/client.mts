@@ -13,16 +13,16 @@
 // receipt that fails is an error even though the bytes were stored. A missing receipt is an error
 // when receipts are required: by default for https://yataverse.com, or cfg.requireReceipt.
 import crypto from 'node:crypto';
-import { cidFor, verifyBlock, isCidShape, cidToBytes, parseCid } from './cid.mjs';
-import { verifyReceipt, envelopeFromJson, envelopeToDagCbor, rootsCommitment, blockSetDigest, requesterFor, KIND, STORE_CLASS, ReceiptError } from './receipt.mjs';
+import { cidFor, verifyBlock, isCidShape, cidToBytes, parseCid } from './cid.mts';
+import { verifyReceipt, envelopeFromJson, envelopeToDagCbor, rootsCommitment, blockSetDigest, requesterFor, KIND, STORE_CLASS, ReceiptError } from './receipt.mts';
 import {
   verifyLease, verifyStatus, leaseEnvelopeToDagCbor, leaseEnvelopeFromJson, leaseEnvelopeToJson, statusEnvelopeFromJson, statusEnvelopeToJson,
   statusEnvelopeToDagCbor, receiptCountsFor, RetentionError,
-} from './retention.mjs';
-import { checkWritableBlock, WRITABLE_CODECS } from './block.mjs';
-import { parseCar, CarError, CAR_CONTENT_TYPE } from './car.mjs';
-import { blockResource, carResource } from './cacao.mjs';
-import { checkClosure, DagError } from './dag.mjs';
+} from './retention.mts';
+import { checkWritableBlock, WRITABLE_CODECS } from './block.mts';
+import { parseCar, CarError, CAR_CONTENT_TYPE } from './car.mts';
+import { blockResource, carResource } from './cacao.mts';
+import { checkClosure, DagError } from './dag.mts';
 
 export const DEFAULT_MAX_CAR_BYTES = 32 * 1024 * 1024;
 

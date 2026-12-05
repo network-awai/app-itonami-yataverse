@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { handle } from '../worker/src/index.mjs';
-import { rawCid } from '../src/cid.mjs';
-import { encodeCarV1 } from '../src/car.mjs';
+import { rawCid } from '../src/cid.mts';
+import { encodeCarV1 } from '../src/car.mts';
 import { ENV, TOKEN, NOW, fakeStore, fakeLimiter, dataKeys } from './worker-fixtures.mjs';
 
 const deps = (s) => ({ fetchImpl: s.fetchImpl, now: NOW });

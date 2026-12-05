@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeUnixfs, validateUnixfs, unixfsLinks, encodePbNode, encodeUnixfsData, hashOf, UNIXFS_TYPE } from '../src/dag-pb.mjs';
-import { checkWritableBlock } from '../src/block.mjs';
-import { linksOf, DagError } from '../src/dag.mjs';
-import { cidFor, rawCid, CODEC_DAG_PB, CODEC_DAG_CBOR } from '../src/cid.mjs';
+import { decodeUnixfs, validateUnixfs, unixfsLinks, encodePbNode, encodeUnixfsData, hashOf, UNIXFS_TYPE } from '../src/dag-pb.mts';
+import { checkWritableBlock } from '../src/block.mts';
+import { linksOf, DagError } from '../src/dag.mts';
+import { cidFor, rawCid, CODEC_DAG_PB, CODEC_DAG_CBOR } from '../src/cid.mts';
 
 const h = (s) => Buffer.from(s.replace(/\s+/g, ''), 'hex');
 const leafA = Buffer.from('aaaa'); const leafB = Buffer.from('bb');

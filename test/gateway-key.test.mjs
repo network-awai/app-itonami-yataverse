@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { assertGatewayKeyIsEnough, fakeStore, ENV, NOW, TOKEN } from './worker-fixtures.mjs';
 import { handle } from '../worker/src/index.mjs';
-import { rawCid } from '../src/cid.mjs';
+import { rawCid } from '../src/cid.mts';
 
 const SRC = fs.readFileSync(new URL('../worker/src/index.mjs', import.meta.url), 'utf8');
 

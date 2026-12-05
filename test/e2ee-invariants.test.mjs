@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { MemoryRegistry, MAX_PACKS_PER_OWNER, MAX_PACK_BYTES_PER_OWNER } from '../worker/src/e2ee-registry.mjs';
-import { keyFromSeed } from '../src/cacao.mjs';
+import { keyFromSeed } from '../src/cacao.mts';
 import { ownerFromRegistrationPub } from '../src/recovery-derivation.mjs';
 
 function mulberry32(a) {

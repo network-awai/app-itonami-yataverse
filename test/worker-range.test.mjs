@@ -4,8 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ENV, NOW, fakeStore } from './worker-fixtures.mjs';
 import { handle, blockRange, storeKeys } from '../worker/src/index.mjs';
-import { rawCid, cidFor, CODEC_DAG_PB } from '../src/cid.mjs';
-import { encodePbNode, encodeUnixfsData, UNIXFS_TYPE } from '../src/dag-pb.mjs';
+import { rawCid, cidFor, CODEC_DAG_PB } from '../src/cid.mts';
+import { encodePbNode, encodeUnixfsData, UNIXFS_TYPE } from '../src/dag-pb.mts';
 
 const BYTES = Buffer.from('0123456789abcdefghij'); // 20 bytes
 const CID = rawCid(BYTES);

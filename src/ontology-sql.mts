@@ -22,7 +22,7 @@ import {
   clampLimit,
   compareCodeUnits,
   FORBIDDEN_OBJECT_KEYS,
-} from './ontology.mjs';
+} from './ontology.mts';
 
 export const DEFAULT_SQL_LIMITS = Object.freeze({
   maxQueryBytes: 16 * 1024,

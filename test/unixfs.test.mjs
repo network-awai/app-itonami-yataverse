@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { packFiles, resolvePath, readFile, UnixfsError } from '../src/unixfs.mjs';
-import { checkWritableBlock } from '../src/block.mjs';
-import { checkClosure } from '../src/dag.mjs';
-import { verifyBlock, parseCid, CODEC_RAW } from '../src/cid.mjs';
+import { checkWritableBlock } from '../src/block.mts';
+import { checkClosure } from '../src/dag.mts';
+import { verifyBlock, parseCid, CODEC_RAW } from '../src/cid.mts';
 
 const loader = (blocks) => async (cid) => blocks.get(cid) ?? null;
 const site = () => packFiles({

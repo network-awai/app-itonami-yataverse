@@ -1,8 +1,8 @@
-// UnixFS over the accepted DAG-PB subset (dag-pb.mjs): walk a path from a root, read a file,
+// UnixFS over the accepted DAG-PB subset (dag-pb.mts): walk a path from a root, read a file,
 // and pack a small file tree the way `ipfs add -r --cid-version=1` does.
-import { parseCid, cidFor, CODEC_RAW, CODEC_DAG_PB } from './cid.mjs';
-import { decodeUnixfs, encodePbNode, encodeUnixfsData, hashOf, unixfsLinks, UNIXFS_TYPE, DagPbError } from './dag-pb.mjs';
-import { encodeCarV1 } from './car.mjs';
+import { parseCid, cidFor, CODEC_RAW, CODEC_DAG_PB } from './cid.mts';
+import { decodeUnixfs, encodePbNode, encodeUnixfsData, hashOf, unixfsLinks, UNIXFS_TYPE, DagPbError } from './dag-pb.mts';
+import { encodeCarV1 } from './car.mts';
 
 export class UnixfsError extends Error { constructor(code, detail) { super(detail ? `${code}: ${detail}` : code); this.code = code; } }
 

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryRegistry, RECOVERY_WAIT_MS } from '../worker/src/e2ee-registry.mjs';
-import { keyFromSeed, newSeed } from '../src/cacao.mjs';
+import { keyFromSeed, newSeed } from '../src/cacao.mts';
 import { ownerFromRegistrationPub } from '../src/recovery-derivation.mjs';
 
 const REGKEY = keyFromSeed(Buffer.alloc(32, 3));

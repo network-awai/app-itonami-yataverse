@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, baseCfg } from './helpers.mjs';
-import { rawCid, cidFor, CODEC_DAG_CBOR } from '../src/cid.mjs';
-import { makeClient, parentDomain, YataverseError } from '../src/client.mjs';
-import { makeAuthorizer } from '../src/auth.mjs';
+import { rawCid, cidFor, CODEC_DAG_CBOR } from '../src/cid.mts';
+import { makeClient, parentDomain, YataverseError } from '../src/client.mts';
+import { makeAuthorizer } from '../src/auth.mts';
 
 const T = { allowInsecureForTests: true };
 const withServer = async (mode, fn) => { const s = await startServer(mode); try { await fn(s); } finally { await s.close(); } };

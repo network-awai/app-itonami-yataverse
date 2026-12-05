@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { handle } from '../worker/src/index.mjs';
 import { MemoryRegistry, RECOVERY_WAIT_MS } from '../worker/src/e2ee-registry.mjs';
 import { deriveFromSeed } from '../src/recovery-derivation.mjs';
-import { keyFromSeed, newSeed, mintDirect, e2eeGetResource, e2eePutResource, e2eeHeadResource } from '../src/cacao.mjs';
+import { keyFromSeed, newSeed, mintDirect, e2eeGetResource, e2eePutResource, e2eeHeadResource } from '../src/cacao.mts';
 import { ENV, NOW, fakeStore } from './worker-fixtures.mjs';
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');

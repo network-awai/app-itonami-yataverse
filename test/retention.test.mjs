@@ -5,17 +5,17 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {
   KIND, STATE, STORE_CLASS, KEY_USE, keyUses, importSigningKey, signReceipt, verifyReceipt, ReceiptError, ZERO32,
-} from '../src/receipt.mjs';
+} from '../src/receipt.mts';
 import {
   LEASE_FIELDS, LEASE_TYPE_STRING, STATUS_FIELDS, STATUS_TYPE_STRING, GRADE, STATUS, RetentionError,
   leaseFromTerms, leaseIdFor, leaseDigest, checkLease, signLeaseAsRequester, signLeaseAsVerifier, verifyLease,
   leaseEnvelopeToJson, leaseEnvelopeFromJson, leaseEnvelopeToDagCbor, leaseEnvelopeFromDagCbor,
   inventoryRecord, statusDigest, signStatus, verifyStatus, gradeSatisfied,
   statusEnvelopeToJson, statusEnvelopeFromJson, statusEnvelopeToDagCbor, statusEnvelopeFromDagCbor, receiptCountsFor,
-} from '../src/retention.mjs';
-import { rawCid, cidToBytes } from '../src/cid.mjs';
+} from '../src/retention.mts';
+import { rawCid, cidToBytes } from '../src/cid.mts';
 import { verifyReceiptInput } from '../src/verify-receipt.mjs';
-import { envelopeToJson } from '../src/receipt.mjs';
+import { envelopeToJson } from '../src/receipt.mts';
 
 const hex = (b) => Buffer.from(b).toString('hex');
 const sha256 = (b) => new Uint8Array(crypto.createHash('sha256').update(b).digest());

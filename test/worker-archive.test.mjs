@@ -7,13 +7,13 @@ import crypto from 'node:crypto';
 import { TOKEN, ENV, NOW, UNLIMITED } from './worker-fixtures.mjs';
 import { lockStore } from './lock-store.mjs';
 import { handle, LEASE_HEADER } from '../worker/src/index.mjs';
-import { importSigningKey, verifyReceipt, envelopeFromJson, keyIdFor, KEY_USE, STORE_CLASS, ZERO32 } from '../src/receipt.mjs';
+import { importSigningKey, verifyReceipt, envelopeFromJson, keyIdFor, KEY_USE, STORE_CLASS, ZERO32 } from '../src/receipt.mts';
 import {
   GRADE, leaseFromTerms, signLeaseAsRequester, signLeaseAsVerifier, leaseEnvelopeToDagCbor, receiptCountsFor, inventoryRecord, verifyStatus,
-} from '../src/retention.mjs';
+} from '../src/retention.mts';
 import { runVerifierOnce } from '../src/verifier.mjs';
 import { makeArchiveProbe } from '../src/archive-probe.mjs';
-import { rawCid, cidToBytes } from '../src/cid.mjs';
+import { rawCid, cidToBytes } from '../src/cid.mts';
 
 const hex = (b) => Buffer.from(b).toString('hex');
 const fill = (n) => new Uint8Array(32).fill(n);

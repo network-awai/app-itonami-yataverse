@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildOntologySnapshot, DEFAULT_BASE_IRI } from '../src/ontology.mjs';
+import { buildOntologySnapshot, DEFAULT_BASE_IRI } from '../src/ontology.mts';
 import {
   buildOntologyGraph,
   encodeOntologyGraphDagCbor,
@@ -12,10 +12,10 @@ import {
   renderYataverseHomeHtml,
   createDefaultOntologySnapshot,
 } from '../src/ontology-viz.mjs';
-import { checkWritableBlock } from '../src/block.mjs';
-import { encodeDagCbor, decodeDagCbor, validateDagCbor } from '../src/dag-cbor.mjs';
-import { cidFor, CODEC_DAG_CBOR } from '../src/cid.mjs';
-import { toDagCborSafe, compareCodeUnits } from '../src/ontology.mjs';
+import { checkWritableBlock } from '../src/block.mts';
+import { encodeDagCbor, decodeDagCbor, validateDagCbor } from '../src/dag-cbor.mts';
+import { cidFor, CODEC_DAG_CBOR } from '../src/cid.mts';
+import { toDagCborSafe, compareCodeUnits } from '../src/ontology.mts';
 import {
   ONTOLOGY_OPERATIONS,
   NOUN_VERB_PATTERN,
@@ -102,8 +102,8 @@ test('Semantic UI contract: noun.verb operations, schemas, XSS-safe viewer, and 
   assert.ok(!FORBIDDEN_TOKENS.test(JSON.stringify(schema)), 'schema contained a forbidden token');
 
   for (const rel of [
-    'src/ontology.mjs',
-    'src/ontology-sql.mjs',
+    'src/ontology.mts',
+    'src/ontology-sql.mts',
     'src/ontology-sparql.mjs',
     'src/ontology-viz.mjs',
     'src/ontology-viewer.mjs',

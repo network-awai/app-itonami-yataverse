@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { main } from '../src/cli.mjs';
 import { handle } from '../worker/src/index.mjs';
-import { rawCid } from '../src/cid.mjs';
-import { encodeCarV1 } from '../src/car.mjs';
+import { rawCid } from '../src/cid.mts';
+import { encodeCarV1 } from '../src/car.mts';
 import { ENV, TOKEN, NOW, fakeStore, RECEIPT_KEY, receiptKey } from './worker-fixtures.mjs';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yv-receipt-'));

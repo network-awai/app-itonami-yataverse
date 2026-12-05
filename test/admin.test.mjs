@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { startAuthn } from './fake-authn.mjs';
 import { baseCfg } from './helpers.mjs';
-import { keygen, adminStatus, makeAdmin, loadKey } from '../src/admin.mjs';
-import { keyFromSeed, mintDirect, base58btc } from '../src/cacao.mjs';
-import { loadConfig } from '../src/config.mjs';
+import { keygen, adminStatus, makeAdmin, loadKey } from '../src/admin.mts';
+import { keyFromSeed, mintDirect, base58btc } from '../src/cacao.mts';
+import { loadConfig } from '../src/config.mts';
 import { callTool } from '../src/mcp.mjs';
 import { main } from '../src/cli.mjs';
 

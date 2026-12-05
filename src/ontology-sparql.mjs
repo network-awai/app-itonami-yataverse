@@ -14,7 +14,7 @@ import {
   iriTerm, literalTerm, bnodeTerm, rdfTermKey, rdfTermsEqual,
   buildVisibilityFilter, resolveBoundedLimits, clampLimit, compareCodeUnits,
   factSubjectIri, FORBIDDEN_OBJECT_KEYS,
-} from './ontology.mjs';
+} from './ontology.mts';
 
 export const DEFAULT_SPARQL_LIMITS = Object.freeze({
   maxQueryBytes: 16 * 1024,

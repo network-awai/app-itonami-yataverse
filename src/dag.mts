@@ -2,9 +2,9 @@
 // blocks link through tag 42, dag-pb (UnixFS) blocks through their PBLinks. Anything else is
 // refused instead of being skipped, so a "complete" closure is never claimed over links it
 // could not see.
-import { parseCid, cidFromBytes, CODEC_RAW, CODEC_DAG_CBOR, CODEC_DAG_PB } from './cid.mjs';
-import { unixfsLinks, DagPbError } from './dag-pb.mjs';
-import { decodeDagCbor, linksIn } from './dag-cbor.mjs';
+import { parseCid, cidFromBytes, CODEC_RAW, CODEC_DAG_CBOR, CODEC_DAG_PB } from './cid.mts';
+import { unixfsLinks, DagPbError } from './dag-pb.mts';
+import { decodeDagCbor, linksIn } from './dag-cbor.mts';
 
 export class DagError extends Error { constructor(code, detail) { super(detail ? `${code}: ${detail}` : code); this.code = code; } }
 

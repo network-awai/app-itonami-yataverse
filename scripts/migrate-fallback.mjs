@@ -9,7 +9,7 @@
 //   1. `ipfs dag export <root>` -> a CAR (CIDv0 sections are accepted here).
 //   2. Every block is hashed against its CID. A CIDv0 is renamed to the CIDv1 dag-pb CID with the
 //      same multihash (the Worker reads a CIDv0 from that key, worker/src/index.mjs storeKeys).
-//   3. Each block is checked with the write rule (src/block.mjs). A root with a block that the rule
+//   3. Each block is checked with the write rule (src/block.mts). A root with a block that the rule
 //      refuses, a block over the size limit, or a block on the read deny list is NOT copied; it is
 //      recorded with the reason (state file, `unacceptable` / `denied`).
 //   4. The blocks are packed children-first into CARs within the Worker's limits (32 MiB, 256
@@ -27,11 +27,11 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parseCid, base32, verifyBlock } from '../src/cid.mjs';
-import { decodeDagCbor } from '../src/dag-cbor.mjs';
-import { checkWritableBlock } from '../src/block.mjs';
-import { linksOf } from '../src/dag.mjs';
-import { encodeCarV1 } from '../src/car.mjs';
+import { parseCid, base32, verifyBlock } from '../src/cid.mts';
+import { decodeDagCbor } from '../src/dag-cbor.mts';
+import { checkWritableBlock } from '../src/block.mts';
+import { linksOf } from '../src/dag.mts';
+import { encodeCarV1 } from '../src/car.mts';
 
 export const LIMITS = Object.freeze({ maxCarBytes: 32 * 1024 * 1024, maxCarBlocks: 256, maxRoots: 23, maxBlockBytes: 16 * 1024 * 1024 });
 // The Worker's write budget is per client and per Cloudflare location (worker/src/write-limits.mjs).

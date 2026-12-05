@@ -56,16 +56,16 @@
 // WRITE_TOKEN_SHA256 are secrets. The Worker never follows a redirect and never logs a
 // token, key or request body.
 import crypto from 'node:crypto';
-import { parseCid, verifyBlock, cidToBytes, SHA2_256 } from '../../src/cid.mjs';
-import { KIND, rootsCommitment, blockSetDigest } from '../../src/receipt.mjs';
+import { parseCid, verifyBlock, cidToBytes, SHA2_256 } from '../../src/cid.mts';
+import { KIND, rootsCommitment, blockSetDigest } from '../../src/receipt.mts';
 import { beginReceipt, finishReceipt, beginArchiveReceipt, finishArchiveReceipt, publishedKeys, requestIdOf, tokenDigest, wellKnown, sha256 } from './receipts.mjs';
 import {
   verifyLease, verifyStatus, leaseEnvelopeFromDagCbor, leaseEnvelopeFromJson, statusEnvelopeFromJson, statusEnvelopeToDagCbor, RetentionError,
-} from '../../src/retention.mjs';
-import { cidFromBytes, base32 } from '../../src/cid.mjs';
-import { checkWritableBlock } from '../../src/block.mjs';
-import { parseCar, encodeCarV1, CarError, CAR_CONTENT_TYPE } from '../../src/car.mjs';
-import { checkClosure, collectDag, DagError } from '../../src/dag.mjs';
+} from '../../src/retention.mts';
+import { cidFromBytes, base32 } from '../../src/cid.mts';
+import { checkWritableBlock } from '../../src/block.mts';
+import { parseCar, encodeCarV1, CarError, CAR_CONTENT_TYPE } from '../../src/car.mts';
+import { checkClosure, collectDag, DagError } from '../../src/dag.mts';
 import { handleDrivePack, DRIVE_PACK_PATH } from './drive-packs.mjs';
 import { handleE2eePack, handleE2eeRegistry, handleE2eeHead, handleE2eeStatus, E2EE_PACK_PATH, E2EE_REGISTRY_PREFIX, E2EE_STATUS_PATH, E2EE_HEAD_PATH } from './e2ee-packs.mjs';
 import { admitWriteRequest, admitWriteBytes } from './write-limits.mjs';

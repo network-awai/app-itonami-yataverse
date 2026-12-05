@@ -1,7 +1,7 @@
 // EIP-712 hashing for flat structs (https://eips.ethereum.org/EIPS/eip-712): atomic members
 // (uintN, bytesN, bool, address) and the dynamic `bytes` and `string`. Nested structs and
 // arrays are not supported and are rejected, since no Yataverse type uses them.
-import { keccak256 } from './keccak.mjs';
+import { keccak256 } from './keccak.mts';
 
 export class Eip712Error extends Error { constructor(code) { super(code); this.code = code; } }
 const bad = (code) => { throw new Eip712Error(code); };

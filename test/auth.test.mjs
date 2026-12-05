@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startServer, baseCfg } from './helpers.mjs';
-import { makeAuthorizer, runAuthCmd, AuthError } from '../src/auth.mjs';
-import { loadConfig, authSource } from '../src/config.mjs';
-import { keyFromSeed, newSeed } from '../src/cacao.mjs';
+import { makeAuthorizer, runAuthCmd, AuthError } from '../src/auth.mts';
+import { loadConfig, authSource } from '../src/config.mts';
+import { keyFromSeed, newSeed } from '../src/cacao.mts';
 
 const T = { allowInsecureForTests: true, authnHosts: new Set(['127.0.0.1']) };
 

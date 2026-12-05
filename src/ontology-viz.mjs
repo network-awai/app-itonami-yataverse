@@ -1,7 +1,7 @@
 // Reusable zero-dependency IPLD / Ontology Visualization Library.
 //
 // Builds a canonical layered graph model (nodes, edges, layers, joins, coverage) from:
-// - Verified IPLD / DAG-CBOR OntologySnapshots (src/ontology.mjs)
+// - Verified IPLD / DAG-CBOR OntologySnapshots (src/ontology.mts)
 // - kotoba.ontology / kotoba.ontology.connector provenance metadata
 // - EAVT / RDF quads and external join mappings
 //
@@ -13,8 +13,8 @@
 //
 // Zero external UI frameworks; pure semantic HTML5 + minimal inline CSS/JS; read-only & fail-closed.
 
-import { cidFor, parseCid, CODEC_DAG_CBOR, SHA2_256 } from './cid.mjs';
-import { encodeDagCbor } from './dag-cbor.mjs';
+import { cidFor, parseCid, CODEC_DAG_CBOR, SHA2_256 } from './cid.mts';
+import { encodeDagCbor } from './dag-cbor.mts';
 import {
   buildOntologySnapshot,
   toDagCborSafe,
@@ -23,7 +23,7 @@ import {
   compareCodeUnits,
   assertSafeKey,
   OntologyError,
-} from './ontology.mjs';
+} from './ontology.mts';
 
 export const ONTOLOGY_GRAPH_SCHEMA = 'yataverse.ontology.graph/v1';
 export const MAX_GRAPH_NODES = 500;

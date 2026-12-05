@@ -17,7 +17,7 @@ from this service to that library. New hosts, services and repositories use the 
 ([ADR 0050](https://github.com/network-awai/network-awai-apex/blob/main/docs/adr/0050-kotobase-is-a-library-yataverse-is-the-service.md), owner decision 2026-11-21).
 
 Current state: this repository does not import kotobase yet. It carries its own CID, CAR, DAG-CBOR and DAG
-traversal code (`src/cid.mjs`, `src/car.mjs`, `src/dag-cbor.mjs`, `src/dag.mjs`). Connecting the two, and
+traversal code (`src/cid.mts`, `src/car.mts`, `src/dag-cbor.mts`, `src/dag.mts`). Connecting the two, and
 whether these stay as an independent verified implementation, is open work in that ADR (§4).
 
 ```sh
@@ -275,7 +275,7 @@ Writes are signed with the operator's key by default (**CACAO**): with an admin 
 `YATAVERSE_USE_KEYCHAIN=1`, service `yataverse-admin-key`), each block/CAR write fetches
 `GET /auth/nonce` and carries `Authorization: CACAO <base64>` (CBOR envelope).
 The key's did:key is derived as
-`did:key:z` + base58btc(0xed01 ‖ ed25519 public key) (`src/cacao.mjs` `keyFromSeed`), and only
+`did:key:z` + base58btc(0xed01 ‖ ed25519 public key) (`src/cacao.mts` `keyFromSeed`), and only
 writes whose key the plane lists in `CACAO_WRITER_DIDS` are accepted. The plane is the
 `yataverse-bytes` Worker on cloud-kotoba; blocks are stored in Backblaze B2 there, so nothing
 but the Worker needs B2 credentials. **ATProto service-auth writes are not implemented on the
@@ -393,7 +393,7 @@ Turned on 2026-11-21 (owner approval): `worker/wrangler.jsonc` lists one writer,
 
 1. `GET /auth/nonce` returns `{nonce, expiresAt}`. The nonce is signed by the service (HMAC) and lives for
    120 seconds. Nothing is stored: the Worker uses no KV, D1 or Durable Object.
-2. The writer signs a CACAO (the `direct` profile of `src/cacao.mjs`, an ed25519 `did:key`) with that
+2. The writer signs a CACAO (the `direct` profile of `src/cacao.mts`, an ed25519 `did:key`) with that
    nonce, `aud` = `CACAO_AUD`, `domain` = `CACAO_DOMAIN`, a lifetime of at most 300 seconds, and exactly one
    resource naming the write: `yataverse:put:<cid>` for a block, `yataverse:car:<sha256 hex of the body>`
    for a CAR.
@@ -402,7 +402,7 @@ Turned on 2026-11-21 (owner approval): `worker/wrangler.jsonc` lists one writer,
    `CACAO_WRITER_DIDS`. The receipt records `requester` = SHA-256 of the DID.
 
 ```js
-import { keyFromSeed, mintDirect } from './src/cacao.mjs';
+import { keyFromSeed, mintDirect } from './src/cacao.mts';
 const key = keyFromSeed(seedHex);                                  // the caller holds the key
 const { nonce } = await (await fetch('https://yataverse.com/auth/nonce')).json();
 const { cacaoB64 } = mintDirect(key, { aud: 'https://yataverse.com', domain: 'yataverse.com', nonce,
@@ -507,7 +507,7 @@ domain (see "Reads and writes").
 ### UnixFS sites (dag-pb)
 
 Owner decision 2026-11-21 (JUN-1414): the store accepts dag-pb blocks when they are plain UnixFS,
-so a site keeps the CID an IPFS node gives it. Accepted (`src/dag-pb.mjs`): a Directory with named
+so a site keeps the CID an IPFS node gives it. Accepted (`src/dag-pb.mts`): a Directory with named
 links sorted by name, a File with unnamed chunk links whose sizes add up (or inline data), and the
 legacy Raw leaf. Links must be CIDv1/sha2-256 with codec raw or dag-pb. Refused, with
 `not-accepted-unixfs:<reason>`: HAMT-sharded directories, symlinks, metadata nodes, the optional

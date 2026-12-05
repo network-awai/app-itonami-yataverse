@@ -1,4 +1,4 @@
-import { isCidShape, normalizeCid } from './cid.mjs';
+import { isCidShape, normalizeCid } from './cid.mts';
 
 export const TRAINING_RUN_MANIFEST_SCHEMA = 'https://api.murakumo.cloud/training/run-manifest/v1';
 const CID_LIST_LIMIT = 1000;

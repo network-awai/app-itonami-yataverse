@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DERIVATION_PREFIX, DERIVATION_TABLE, deriveFromSeed, deriveLabel, mintE2eeFetchCacao } from '../src/recovery-derivation.mjs';
-import { keyFromSeed, newSeed } from '../src/cacao.mjs';
+import { keyFromSeed, newSeed } from '../src/cacao.mts';
 
 const SEED = Buffer.from(Array.from({ length: 32 }, (_, i) => i));
 const hex = (b) => Buffer.from(b).toString('hex');

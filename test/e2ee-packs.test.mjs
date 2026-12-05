@@ -9,7 +9,7 @@ import { handle } from '../worker/src/index.mjs';
 import { MemoryRegistry, RECOVERY_WAIT_MS } from '../worker/src/e2ee-registry.mjs';
 import { deriveFromSeed } from '../src/recovery-derivation.mjs';
 import { signStatement } from '../src/e2ee-statement.mjs';
-import { keyFromSeed, newSeed, mintDirect, e2eeGetResource, e2eePutResource, e2eeHeadResource, e2eeHeadReadResource } from '../src/cacao.mjs';
+import { keyFromSeed, newSeed, mintDirect, e2eeGetResource, e2eePutResource, e2eeHeadResource, e2eeHeadReadResource } from '../src/cacao.mts';
 import { ENV, NOW, fakeStore, dataKeys } from './worker-fixtures.mjs';
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');

@@ -4,8 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TOKEN, ENV, NOW, fakeStore, fakeLimiter, dataKeys } from './worker-fixtures.mjs';
 import { handle, ipfsAllowedOrigins, DEFAULT_IPFS_ALLOWED_ORIGINS } from '../worker/src/index.mjs';
-import { rawCid } from '../src/cid.mjs';
-import { encodeCarV1 } from '../src/car.mjs';
+import { rawCid } from '../src/cid.mts';
+import { encodeCarV1 } from '../src/car.mts';
 
 const NAGARE = 'https://tauri.localhost';
 const OTHERS = ['http://tauri.localhost', 'https://evil.example', 'https://tauri.localhost.evil.example', 'null'];

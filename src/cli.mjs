@@ -3,29 +3,29 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { rawCid, parseCid, normalizeCid } from './cid.mjs';
-import { loadConfig, saveConfig, status, configDir, ConfigError } from './config.mjs';
-import { makeAuthorizer } from './auth.mjs';
-import { makeClient, YataverseError } from './client.mjs';
+import { rawCid, parseCid, normalizeCid } from './cid.mts';
+import { loadConfig, saveConfig, status, configDir, ConfigError } from './config.mts';
+import { makeAuthorizer } from './auth.mts';
+import { makeClient, YataverseError } from './client.mts';
 import { packFiles, siteCars } from './unixfs.mjs';
 import { verifyReceiptInput } from './verify-receipt.mjs';
 import crypto from 'node:crypto';
-import { envelopeFromJson, importSigningKey, keyIdFor, ZERO32 } from './receipt.mjs';
+import { envelopeFromJson, importSigningKey, keyIdFor, ZERO32 } from './receipt.mts';
 import {
   leaseEnvelopeFromJson, leaseEnvelopeToJson, leaseEnvelopeToDagCbor, statusEnvelopeToJson, statusEnvelopeToDagCbor, statusEnvelopeFromJson,
   leaseFromTerms, signLeaseAsRequester, signLeaseAsVerifier, leaseProposalToJson, leaseProposalFromJson, verifyLeaseProposal,
   verifyLease, verifyStatus, gradeSatisfied, GRADE, STATUS,
-} from './retention.mjs';
-import { cidToBytes, cidFromBytes } from './cid.mjs';
+} from './retention.mts';
+import { cidToBytes, cidFromBytes } from './cid.mts';
 import { statusName } from './verifier.mjs';
 import { runVerifierOnce } from './verifier.mjs';
 import { makeArchiveProbe } from './archive-probe.mjs';
 import { serve } from './mcp.mjs';
-import { keygen, adminStatus, makeAdmin, loadKey, AdminError } from './admin.mjs';
+import { keygen, adminStatus, makeAdmin, loadKey, AdminError } from './admin.mts';
 import { canonicalAssetManifest } from './asset-manifest.mjs';
 import { assetDidRecord } from './asset-did.mjs';
 import { canonicalTrainingRunManifest } from './training-run-manifest.mjs';
-import { buildOntologySnapshot, verifyOntologySnapshot } from './ontology.mjs';
+import { buildOntologySnapshot, verifyOntologySnapshot } from './ontology.mts';
 import { getOntologySchema, invokeOntologyOperation, buildOntologyGraph, encodeOntologyGraphDagCbor } from './ontology-viewer.mjs';
 
 /** The admin key is read only when the configured mode signs with it. */
@@ -128,7 +128,7 @@ Administration (Authn) — uses YOUR ed25519 key; the first sign-in creates the 
 With YATAVERSE_AUTH_MODE=cacao (or "authMode": "cacao" in config.json) every block and CAR write is signed
 with the admin key (yataverse admin keygen) over a fresh nonce from the service; the key's did:key must be
 listed as a writer there. CACAO signed with the operator's key is the default write path whenever that
-key exists, and the did:key is derived as did:key:z + base58btc(0xed01 ‖ ed25519 public key) (src/cacao.mjs
+key exists, and the did:key is derived as did:key:z + base58btc(0xed01 ‖ ed25519 public key) (src/cacao.mts
 keyFromSeed). The key may live in the OS keychain instead of admin.key (YATAVERSE_USE_KEYCHAIN=1, service
 yataverse-admin-key). ATProto service-auth writes are not implemented on the client. Otherwise:
 Writes are authorised by, in order: YATAVERSE_AUTH_CMD / config authCmd (your minter, argv, no shell),

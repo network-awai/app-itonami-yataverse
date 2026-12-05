@@ -31,8 +31,8 @@
 // user-notification channel: the owner discovers the takeover at recovery.
 import crypto from 'node:crypto';
 import { ed25519 } from '@noble/curves/ed25519';
-import { parseCar, CarError, CAR_CONTENT_TYPE } from '../../src/car.mjs';
-import { verifyBlock } from '../../src/cid.mjs';
+import { parseCar, CarError, CAR_CONTENT_TYPE } from '../../src/car.mts';
+import { verifyBlock } from '../../src/cid.mts';
 import { canonicalStatement, STATEMENT_WINDOW_MS } from '../../src/e2ee-statement.mjs';
 import { verifyCacaoRegistered, ed25519PubFromDidKey, e2eeGetResource, e2eePutResource, e2eeHeadResource, e2eeHeadReadResource } from './cacao-auth.mjs';
 import { RegistryError, RECOVERY_WAIT_MS, checkOwnerBinding } from './e2ee-registry.mjs';

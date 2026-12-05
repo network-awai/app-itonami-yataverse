@@ -4,8 +4,8 @@
 // The header must be canonical DAG-CBOR {roots: [link...], version: 1}. Sections are
 // varint(length) || CID || block. Only CIDv1/sha2-256 sections are accepted here; every
 // block is hashed against its CID by the caller (see checkWritableBlock / verifyBlock).
-import { decodeDagCbor, DagCborError } from './dag-cbor.mjs';
-import { cidFromBytes, cidToBytes } from './cid.mjs';
+import { decodeDagCbor, DagCborError } from './dag-cbor.mts';
+import { cidFromBytes, cidToBytes } from './cid.mts';
 
 export const CAR_CONTENT_TYPE = 'application/vnd.ipld.car';
 export class CarError extends Error { constructor(code, detail) { super(detail ? `${code}: ${detail}` : code); this.code = code; } }
