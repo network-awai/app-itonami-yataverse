@@ -12,12 +12,13 @@ test('every blocker named by a route is a recorded finding', () => {
   assert.equal(ids.size, findings.length);
 });
 
-test('the release image cannot be OTA-debugged without a person; the lab image can', () => {
-  assert.deepEqual(unattendedGaps('release'), ['read-logs', 'transfer-ota']);
+test('both images can be OTA-debugged without a person', () => {
+  assert.deepEqual(unattendedGaps('release'), []);
   assert.deepEqual(unattendedGaps('lab'), []);
 });
 
 test('blocked routes are never offered', () => {
-  assert.deepEqual(routesFor('transfer-ota', 'release'), []);
+  assert.deepEqual(routesFor('transfer-ota', 'release').map(route => route.routeId), ['browser-download-ota']);
   assert.deepEqual(routesFor('transfer-ota', 'lab', true).map(route => route.routeId), ['adb-tcp-lab']);
+  assert.deepEqual(routesFor('read-logs', 'release', true).map(route => route.routeId), ['bugreport-upload']);
 });
