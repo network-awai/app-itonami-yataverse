@@ -68,11 +68,47 @@ const model: OntologyModel = {
   },
 };
 
+// Historical firmware readbacks belong to this monitor's local catalog.
+const source = {
+  sourceId: 'awai-generic-efi-handoff',
+  label: 'AWAI-3612 x64 EFI 実装と製品要件',
+  url: 'https://github.com/network-awai/awai-os/blob/cf763e3261bf5f5d7b96806129c5b71ea29cd725/android/desktop/mainline-generic/efi/README.md',
+  revision: 'cf763e3261bf5f5d7b96806129c5b71ea29cd725',
+  publisher: 'Awai Network',
+  reviewedOn: '2026-12-03',
+};
+const firmwareReadbacks = [
+  ['firmware-trust', 'blocked', 'UEFI 証明書と署名経路の承認、Secure Boot と db/dbx の実機読戻し待ち。既存の AVB Keychain 鍵と OTA 鍵はそれぞれ別の役割。'],
+  ['firmware-tpm', 'blocked', '署名済み 1796262941 のルート vbmeta は location 0 / rollback index 1。TPM NV handle とは別の番号。対応する NV の Name・属性・権限と実機での進行条件は未確認。'],
+  ['firmware-persist', 'blocked', '同一ディスクと persist UUID を照合するコードあり。原子的な永続書込みと、旧 EFI・Android・Recovery からの直接書込みを防ぐ製品バックエンドは未実装。'],
+  ['firmware-link', 'blocked', 'PR #614 でホストの参照バックエンド拒否と bootconfig のテストを通過。製品用の完全リンクと、実バックエンド付きの署名済み EFI は未確認。'],
+  ['firmware-hil', 'pending', '正規 EFI・TPM の登録と同一 NVMe の確認待ち。7735HS の冷間起動、拒否、復旧と電源断後の実測は未取得。'],
+] as const;
+
+const historicalFirmwareConfiguration = {
+  configurationId: '7735hs-product-efi',
+  label: '7735HS 製品 x64 EFI',
+  runner: 'PC-7735HS-01 / UEFI x64',
+  storage: '同一 NVMe の GPT と persist、TPM 2.0 NV',
+  custody: 'UEFI の署名・信頼は AVB と OTA の製品鍵から独立',
+  qualification: 'pending-device-evidence',
+};
+const historicalFirmwareAttempts = firmwareReadbacks.map(([stageId, status, outcome]) => ({
+    releaseId: '7735hs-1796262941', attemptId: `${stageId}-qualification-readback`,
+    stageId, status, outcome, scope: 'product', workload: 'release-qualification-readback',
+    sourceId: source.sourceId, configurationId: historicalFirmwareConfiguration.configurationId,
+    inputIdentity: stageId === 'firmware-tpm' ? 'sha256:bbff8d909692c8f9b0d7831499cb9c2e9652dea3c9ac5c18dfa86df921744366' : source.revision,
+    recordedAt: '2026-12-03T06:37:48Z',
+  }));
+
 const scratch = new URL('../../../.agent-output/', import.meta.url).pathname;
 await fs.mkdir(scratch, { recursive: true });
 const session = await fs.mkdtemp(join(scratch, 'live-build-'));
 const ontology = await startAndroidCatalog(join(session, 'store'), model, {
   ...shipmentRows,
+  AndroidSource: [...shipmentRows.AndroidSource, source],
+  AndroidReleaseConfiguration: [...shipmentRows.AndroidReleaseConfiguration, historicalFirmwareConfiguration],
+  AndroidReleaseAttempt: [...shipmentRows.AndroidReleaseAttempt, ...historicalFirmwareAttempts],
   AndroidBuildRunEvent: [],
   AndroidBuildPulse: pulseIds.map((pulseId) => ({ pulseId, state: 'waiting', sampledAt: new Date().toISOString(), step: '計測待ち',
     ...Object.fromEntries(metricNames.map((name) => [name, 0])) })),
