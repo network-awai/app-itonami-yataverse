@@ -178,6 +178,14 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match((await read('objects/AndroidShipmentScheduleTask/efi-cold-boot')).evidence, /AVB green/);
       const internalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-nvme-recovery');
       const externalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-external-recovery');
+      const androidRecovery = await read('objects/AndroidRecoveryProfile/7735hs-android-vendor-boot-recovery');
+      assert.equal(androidRecovery.targetId, 'awai-desktop-7735hs');
+      assert.equal(androidRecovery.status, 'planned');
+      assert.match(androidRecovery.bootLocation, /vendor_boot_a\/b/);
+      assert.match(androidRecovery.bootSelection, /製品 EFI.*Reboot system now.*通常起動/);
+      assert.match(androidRecovery.completionEvidence, /実機未検証.*userdata/);
+      const androidRecoveryDecision = await read('objects/AndroidSource/' + androidRecovery.sourceId);
+      assert.match(androidRecoveryDecision.url, /AWAI-3612#comment-c0f9712d-058f-45de-ac53-47886606f34b$/);
       assert.match(internalRecovery.completionEvidence, /両スロットが起動不能.*ログイン不要/);
       assert.match(externalRecovery.completionEvidence, /NVMe 不在.*署名不正.*期限切れ/);
       for (const recovery of [internalRecovery, externalRecovery]) {

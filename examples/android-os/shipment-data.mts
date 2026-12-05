@@ -25,6 +25,7 @@ const vmUpdateCheckSourceId = 'awai-shipment-vm-ota-https-readback';
 const isoFeedDeploymentSourceId = 'awai-shipment-iso-feed-deployment';
 const physicalGpuReadbackSourceId = 'awai-shipment-physical-gpu-readback';
 const recoveryDecisionSourceId = 'awai-shipment-recovery-decision';
+const androidRecoveryDecisionSourceId = 'awai-7735hs-vendor-boot-recovery-decision';
 const recoveryUkiReadbackSourceId = 'awai-shipment-recovery-uki-readback';
 const productRecoverySourceId = 'awai-shipment-product-recovery-uki-readback';
 const factorySeedSourceId = 'awai-shipment-factory-boot-state-readback';
@@ -56,6 +57,8 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-6f7081c7-3aef-4bc4-b936-956de12a88ef' },
   { sourceId: recoveryDecisionSourceId, label: '出荷用の独立 Recovery と診断経路の方針',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-bea73565-33dc-4d54-8766-5ce507a920f6' },
+  { sourceId: androidRecoveryDecisionSourceId, label: '7735HS 出荷版の Android Recovery 構成と実機受入条件',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-c0f9712d-058f-45de-ac53-47886606f34b' },
   { sourceId: recoveryUkiReadbackSourceId, label: 'Recovery UKI の署名と Secure Boot VM の読戻し',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-07c652f5-4488-4125-9495-10df6144a4a7e' },
   { sourceId: productRecoverySourceId, label: '製品 db 署名の Awai OS Recovery と隔離 UEFI の起動読戻し',
@@ -313,7 +316,7 @@ export const repositorySigning = [{
   approvedOn: '2026-12-03',
 }];
 
-const recoveryProfiles = [
+const diagnosticRecoveryProfiles = [
   {
     profileId: '7735hs-nvme-recovery', label: '内蔵 NVMe の独立 Recovery',
     bootLocation: '通常 Android の A/B スロットから独立した内蔵 NVMe Recovery 領域',
@@ -335,6 +338,20 @@ const recoveryProfiles = [
   diagnosticAccess: '登録済み Comet または期限付きの機器にひも付いた認証セッションで診断。通常 OS へのログイン不要',
   diskWritePolicy: '診断は読み取り専用。書き込みは対象機・内蔵 SSD・イメージを照合する既存の出荷承認で別途実行',
 }));
+
+const recoveryProfiles = [...diagnosticRecoveryProfiles, {
+  profileId: '7735hs-android-vendor-boot-recovery',
+  targetId,
+  sourceId: androidRecoveryDecisionSourceId,
+  status: 'planned',
+  label: '出荷版 Android Recovery',
+  bootLocation: '内蔵 NVMe の vendor_boot_a/b に Recovery ramdisk を組み込み、選択スロットの boot と照合',
+  bootSelection: '同じ製品 EFI から Recovery に一度入り、Recovery の Reboot system now で通常起動へ戻る',
+  imageTrust: 'UEFI Secure Boot と選択スロットの AVB を確認し、製品 EFI と両方の vendor_boot の SHA-256 を記録',
+  diagnosticAccess: '登録済み Comet で同一 7735HS の製品 EFI、Android Recovery、通常起動を観測',
+  diskWritePolicy: '受入では初期化や sideload を実行せず、試験用 userdata の保持を読み戻す',
+  completionEvidence: '実機未検証。端末識別子、NVMe、ビルド ID、成果物のハッシュ、Secure Boot、AVB、スロット、Recovery 到達、通常起動と userdata の復帰を同一実機の証跡で確認する',
+}];
 
 const firmwareTrustRoles = [
   {
