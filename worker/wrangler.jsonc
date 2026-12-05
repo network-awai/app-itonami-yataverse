@@ -30,6 +30,16 @@
   "vars": {
     // Object key = B2_PREFIX + CID. "ipld/" matches the earlier graph layout in B2.
     "B2_PREFIX": "ipld/",
+    // Foundry Ontology API v2 reader (worker/src/foundry-v2.mts, foundry-ontology.mts). Until AWAI-4284
+    // these were passed with --var at deploy time from the codex/launcher-vm-osdk-release line
+    // (production version b4eddfbf, SOURCE_COMMIT af31ce0); copied here unchanged so a deploy from
+    // main keeps them. FOUNDRY_OAUTH_JWKS holds public keys only.
+    "FOUNDRY_ONTOLOGY_RID": "ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713",
+    "FOUNDRY_SNAPSHOT_CID": "bafyreid5qi5tiw2kwpj6swqo4ouqbif3ndanmdnv4bqufx5i7hpyyx42vm",
+    "FOUNDRY_PARENT_SNAPSHOT_CID": "bafyreigpvi5nvdkxjomaodfybkkwu4qhrvi4vr2xanwuzspj7a6e2wrj5y",
+    "FOUNDRY_ADDITIONAL_SNAPSHOT_CID": "bafyreigwvvkhbmrxyhzy4dnvqdvhilvgd7y4yp3aix7t6f7oskhh4qzoly",
+    "FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS": "bafyreidah6x67uqyvmudtgmw4cw7cj2veomj2fggr6vazpuwpvapzfl2mq",
+    "FOUNDRY_OAUTH_JWKS": "{\"keys\":[{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xEdOovD-ScJSSeTTBOO9z5edcbvBSnLyy6yce0r1x_0\",\"y\":\"ctp3Vtxrm2VslPNsfFFuKbTmbD3q1AW6JbFAgvLf4H0\",\"kid\":\"awai-yataverse-20261202-reader\",\"use\":\"sig\",\"alg\":\"ES256\"}]}",
     // Paid writes (x402 v2 exact, worker/src/x402-pay.mts, AWAI-4284): a PUT/POST /ipfs/ with no
     // Authorization header is quoted a price (402 PAYMENT-REQUIRED) and stored only after the
     // facilitator settles the USDC payment. Owner decision 2026-12-05: pay to the Base Safe below.
