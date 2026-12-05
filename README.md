@@ -416,6 +416,14 @@ owner sends it. A paid write cannot carry `Yataverse-Lease` (`400 x402-does-not-
 it buys the edge-gateway store (`storeClass` 1, no retention promise), not a retention lease. The write
 rate limits apply as to every write. The other schemes are unchanged.
 
+Residual risks, because the Worker keeps no state: (1) two concurrent paid requests by the same payer for
+the same request id, each with its own signed authorization, can both settle before either receipt is
+written; (2) when settlement times out or is pending, or storing fails after it, the payer may have paid
+without a stored write. `PAYMENT-RESPONSE` names the transaction whenever the facilitator reported one;
+a retry needs a new authorization. A receipt is keyed by request id, which defaults to the content
+digest, so a second payer writing content someone else already paid for gets `409 request-id-conflict`
+(before any charge) unless it sends its own `Yataverse-Request-Id`.
+
 ### Writes by CACAO
 
 A third way to authorize a write (JUN-1426), beside write tokens and ATProto service auth. It is the

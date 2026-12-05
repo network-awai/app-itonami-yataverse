@@ -182,11 +182,18 @@ export async function settlePayment(config, payload, req, deps) {
   if (r.error) return r;
   const s = r.body;
   const tx = typeof s.transaction === 'string' && /^0x[0-9a-fA-F]{64}$/.test(s.transaction) ? s.transaction : '';
-  const settlement = { success: s.success === true && tx !== '', transaction: tx, network: req.network,
-                       payer: String(payload.payload.authorization.from).toLowerCase(),
-                       ...(s.success === true ? {} : { errorReason: reason(s.errorReason) }) };
-  const header = tx ? b64json(settlement) : null;
-  if (settlement.success) return { settlement, header };
+  const payer = String(payload.payload.authorization.from).toLowerCase();
+  // A facilitator that says it settled is believed: the money has moved, so this must never turn
+  // into a new 402 that asks the payer to sign (and pay) again.
+  const settled = r.status === 200 && s.success === true;
+  const settlement = { success: settled, transaction: tx, network: req.network, payer,
+                       ...(settled ? {} : { errorReason: reason(s.errorReason) }) };
+  const header = settled || tx ? b64json(settlement) : null;
+  if (settled) {
+    if (s.payer !== undefined && String(s.payer).toLowerCase() !== payer) return { error: [502, 'x402-facilitator-payer-mismatch'], header };
+    if (s.network !== undefined && s.network !== req.network) return { error: [502, 'x402-facilitator-network-mismatch'], header };
+    return { settlement, header };
+  }
   if (s.errorReason === 'settlement_pending') return { error: [502, 'x402-settlement-pending'], header };
   return { error: [402, `payment-settlement-failed:${reason(s.errorReason)}`], header, challenge: true };
 }

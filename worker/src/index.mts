@@ -445,9 +445,12 @@ async function writeBlock(request, cid, parsed, env, deps, store) {
     const ops = receiptOps(env, deps, store);
     const c = await x402Charge(x402, payment, request, bytes.length, BLOCK_OFFER, claimFor, ops, deps);
     if (c.response) return c.response;
-    const err = await storeBlock(cid, bytes, env, store);
-    if (err) return fail(...err, paidHeaders(c.paid));
-    const receipt = await ops.finish(c.begun, c.claim);
+    let receipt;
+    try {
+      const err = await storeBlock(cid, bytes, env, store);
+      if (err) return fail(...err, paidHeaders(c.paid));
+      receipt = await ops.finish(c.begun, c.claim);
+    } catch (e) { return withHeaders(storeFailure(e), paidHeaders(c.paid)); }  // paid: hand back the transaction
     if (receipt.error) return fail(...receipt.error, paidHeaders(c.paid));
     logWrite(deps, 'x402', 'block', c.claim.requester, bytes.length);
     return json(201, { cid, bytes: bytes.length, verified: true, receipt: receipt.json, receiptCid: receipt.cid },
@@ -696,11 +699,17 @@ async function importCar(request, env, deps, store, oauth) {
     begun = await ops.begin(claim);
     if (begun.error) return fail(...begun.error);
   }
-  for (const [cid, bytes] of blocks) {
-    const err = await storeBlock(cid, bytes, env, store);
-    if (err) return fail(err[0], `${err[1]}:${cid}`, paidHeaders(paid));
+  let receipt;
+  try {
+    for (const [cid, bytes] of blocks) {
+      const err = await storeBlock(cid, bytes, env, store);
+      if (err) return fail(err[0], `${err[1]}:${cid}`, paidHeaders(paid));
+    }
+    receipt = await ops.finish(begun, claim);
+  } catch (e) {
+    if (!paid) throw e;
+    return withHeaders(storeFailure(e), paidHeaders(paid));          // paid: hand back the transaction
   }
-  const receipt = await ops.finish(begun, claim);
   if (receipt.error) return fail(...receipt.error, paidHeaders(paid));
   logWrite(deps, x402 ? 'x402' : oauth ? 'oauth' : viaServiceAuth ? 'service-auth' : viaCacao ? 'cacao' : 'token', 'car', claim.requester, total);
   return json(201, { roots: car.roots, carVersion: car.version, blocks: blocks.size, bytes: total,

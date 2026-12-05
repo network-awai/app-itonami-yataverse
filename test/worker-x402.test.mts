@@ -260,3 +260,46 @@ test('CORS lets an allowed origin send PAYMENT-SIGNATURE and read the payment he
   assert.match(pre.headers.get('access-control-allow-headers'), /payment-signature/);
   assert.match(pre.headers.get('access-control-expose-headers'), /payment-required, payment-response/);
 });
+
+test('a facilitator that says it settled is believed, even with an unusable transaction field', async () => {
+  const { s, deps } = world({ settle: { success: true, transaction: 'not-a-hash' } });
+  const bytes = Buffer.from('settled without a hash'); const cid = rawCid(bytes);
+  const req = requirementsFor(x402Config(XENV), bytes.length);
+  const res = await handle(put(cid, bytes, { 'payment-signature': b64(payment(req)) }), XENV, deps);
+  assert.equal(res.status, 201);
+  assert.equal(unb64(res.headers.get('payment-response')).success, true);
+  assert.ok(s.objects.has(`ipld/${cid}`));
+});
+
+test('a settle answered with 400 is not a settlement, and a payer mismatch after settling is a 502', async () => {
+  const bytes = Buffer.from('settle edge cases'); const cid = rawCid(bytes);
+  const req = requirementsFor(x402Config(XENV), bytes.length);
+  {
+    const { s, deps } = world({ settleStatus: 400, settle: { success: true, transaction: TX } });
+    const res = await handle(put(cid, bytes, { 'payment-signature': b64(payment(req)) }), XENV, deps);
+    assert.equal(res.status, 402);
+    assert.equal(dataKeys(s).length, 0);
+  }
+  {
+    const { s, deps } = world({ settle: { success: true, transaction: TX, payer: '0x9999999999999999999999999999999999999999' } });
+    const res = await handle(put(cid, bytes, { 'payment-signature': b64(payment(req)) }), XENV, deps);
+    assert.equal(res.status, 502); assert.equal(await code(res), 'x402-facilitator-payer-mismatch');
+    assert.equal(unb64(res.headers.get('payment-response')).transaction, TX);
+    assert.equal(dataKeys(s).length, 0);
+  }
+});
+
+test('a store that throws after settlement still hands back the transaction', async () => {
+  const { deps } = world(); const bytes = Buffer.from('store throws'); const cid = rawCid(bytes);
+  const req = requirementsFor(x402Config(XENV), bytes.length);
+  const inner = deps.fetchImpl;
+  let settled = false;
+  deps.fetchImpl = async (url, init = {}) => {
+    if (new URL(url).pathname === '/v2/settle') settled = true;
+    else if (settled && (init.method ?? 'GET') === 'PUT') throw new Error('network down');
+    return inner(url, init);
+  };
+  const res = await handle(put(cid, bytes, { 'payment-signature': b64(payment(req)) }), XENV, deps);
+  assert.equal(res.status, 502); assert.equal(await code(res), 'store-unreachable');
+  assert.equal(unb64(res.headers.get('payment-response')).transaction, TX);
+});
