@@ -1,7 +1,8 @@
 # Read deny log
 
 Every change to `READ_DENY_CIDS` (`worker/wrangler.jsonc`, see README "Read deny list") gets one
-row here. Add a new row for a removal; do not edit or delete earlier rows. Times are UTC.
+row here. Append a `deny` row for an addition or a `remove` row for a removal. Preserve earlier
+rows as written. Times are UTC.
 
 | Date (UTC) | Action | CID | Size | Decided by | Why | Evidence |
 |---|---|---|---|---|---|---|
