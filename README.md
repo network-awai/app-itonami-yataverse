@@ -374,6 +374,7 @@ KV, D1 or Durable Objects.
 | Receipts | **Every successful write returns a signed storage receipt** (AWAI-3305; design [docs/storage-receipt-design.md](docs/storage-receipt-design.md)): `receipt` is a `YataverseStorageReceipt` v1 (EIP-712 typed data, Ed25519 over the EIP-712 digest), `receiptCid` its canonical DAG-CBOR record, stored at `ipld/receipts/by-request/<requestId>`. It claims only that this gateway stored and read back the bytes (`state` 1 `local-durable-readback`, `storeClass` 1 `edge-gateway`, `retentionUntil` 0); it is not retention or independent-replica evidence. Optional header `Yataverse-Request-Id: <64 hex>` (default: the content digest). A repeat gets the same receipt; a different write under the same id is `409 request-id-conflict` and is not stored. `requester` is the SHA-256 of the write token, 0 for Drive. Without a signing key that is published and valid now, writes are `503` and nothing is stored. Drive packs get the receipt in the same JSON; Drive does not check it yet. |
 | `GET /.well-known/…` | `yataverse-receipt-keys.json` (signing keys: `keyId`, `keyEpoch`, public JWK, `notBefore`/`notAfter`/`revokedAt` in Unix ms), `did.json` (`did:web:yataverse.com`), `yataverse-policy/<revision>.json` and `current.json` (the limits and store a receipt's `policyRevision` names; every revision is also a dag-cbor block at `/ipfs/<cid>`). |
 | CACAO writes (`PUT /ipfs/<cid>` and `POST /ipfs/`) | **CACAO with a fresh server-issued nonce** (JUN-1426, `worker/src/cacao-auth.mts`; off by default). See "Writes by CACAO" below. |
+| Paid writes (`PUT /ipfs/<cid>` and `POST /ipfs/`, no `Authorization`) | **x402 v2 `exact`, USDC on Base** (AWAI-4279, `worker/src/x402-pay.mts`; off until every `X402_*` setting is present). See "Paid writes (x402)" below. |
 | `GET /auth/nonce` | `{nonce, expiresAt}` for a CACAO write. `503 cacao-not-configured` while the scheme is off. |
 | `GET /health` | Liveness only. |
 | Read deny list | `READ_DENY_CIDS` (AWAI-3629, `worker/src/read-deny.mts`): CIDs that are not served publicly. `451 unavailable-for-legal-reasons` with `Cache-Control: no-store` on `GET`/`HEAD /ipfs/<cid>`, CAR exports and name-host files. See "Read deny list" below. |
@@ -382,6 +383,38 @@ KV, D1 or Durable Objects.
 The Worker never follows a redirect. Write tokens are checked against `WRITE_TOKEN_SHA256`
 (comma-separated SHA-256 hex digests), so the Worker holds no token in clear. Verifying the
 Authn Biscuit instead is a follow-up: the Authn service does not publish its verification key.
+
+### Paid writes (x402)
+
+A fourth way to write (AWAI-4279): pay for the write instead of holding a credential. It applies to a
+`PUT /ipfs/<cid>` or `POST /ipfs/` that carries **no** `Authorization` header, and only when all of
+`X402_PAY_TO`, `X402_NETWORK` (`eip155:8453` Base or `eip155:84532` Base Sepolia), `X402_FACILITATOR_URL`
+(the facilitator's x402 v2 API base, for example `https://x402.nexus/v2`), `X402_PRICE_PER_MIB` and
+`X402_PRICE_MIN` (USDC smallest units, 1 = 0.000001 USDC) are set. With none of them set it is off and
+such a write is refused as before; with some of them set it is `503 x402-not-fully-configured`.
+**Production has none of them set:** the recipient, the price and the network are owner decisions.
+
+1. The write without `PAYMENT-SIGNATURE` gets `402` and the offer in `PAYMENT-REQUIRED` (base64 JSON,
+   x402 v2 `PaymentRequired`; the same JSON is the body). The price is `max(X402_PRICE_MIN,
+   ceil(bytes × X402_PRICE_PER_MIB / MiB))`, quoted from `Content-Length` (`411` without one) before the
+   body is read.
+2. The client signs an EIP-3009 `TransferWithAuthorization` for that requirement (any wallet that can
+   sign EIP-712, smart-contract wallets included, since the facilitator simulates the transfer) and sends
+   the same write again with `PAYMENT-SIGNATURE` (base64 JSON `PaymentPayload`). It needs no ETH.
+3. The Worker checks the body first (CID, codec, CAR closure), recomputes the requirement from the body
+   it received and requires `accepted` (and the authorization's `to` and `value`) to match it exactly,
+   then asks the facilitator to `/verify`. If the same payer already holds a receipt for this request id,
+   that receipt is returned and nothing is charged. Otherwise the payment is `/settle`d, and only a
+   settled write is stored, read back and receipted. The receipt's `requester` is the SHA-256 of
+   `did:pkh:<network>:<payer>`. `PAYMENT-RESPONSE` (base64 JSON: `success`, `transaction`, `network`,
+   `payer`) comes with the `201`, and with a `5xx` if storing fails after the payment settled.
+
+Replay: the Worker keeps no state; the EIP-3009 nonce is consumed on chain at settlement, so one signed
+authorization pays for one write. A payment is not bound to one body beyond its price: like any x402
+payment, a leaked `PAYMENT-SIGNATURE` could be spent on another write of the same price before its
+owner sends it. A paid write cannot carry `Yataverse-Lease` (`400 x402-does-not-pay-for-leases`):
+it buys the edge-gateway store (`storeClass` 1, no retention promise), not a retention lease. The write
+rate limits apply as to every write. The other schemes are unchanged.
 
 ### Writes by CACAO
 

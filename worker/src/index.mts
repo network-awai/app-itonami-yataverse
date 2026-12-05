@@ -17,6 +17,10 @@
 //   POST /ipfs/           Authorization: Bearer <write token> or a person's ATProto service-auth
 //                          JWT (lxm com.yataverse.importCar, service-auth.mts), a CARv1 or CARv2 body. All
 //                          blocks, roots and the closure are checked before anything is stored.
+//   PUT /ipfs/<cid>, POST /ipfs/ without Authorization
+//                          Paid with x402 v2 `exact` (USDC, EIP-3009) once the X402_* settings are
+//                          present (x402-pay.mts, AWAI-4279): 402 + PAYMENT-REQUIRED, then the same
+//                          write with PAYMENT-SIGNATURE is verified, settled, stored and receipted.
 //   OPTIONS /ipfs, /ipfs/<cid>
 //                          CORS preflight. Only origins in IPFS_ALLOWED_ORIGINS (default
 //                          https://tauri.localhost, the Nagare WebView, AWAI-3274) are answered:
@@ -73,6 +77,10 @@ import { isServiceAuth, verifyServiceAuth, IMPORT_CAR_LXM } from './service-auth
 import { signV4, regionFromEndpoint } from './sigv4.mts';
 import { isCacao, verifyCacao, issueNonce, blockResource, carResource, claimedCarDigest } from './cacao-auth.mts';
 import { isNameHost, underNameSuffix, handleName } from './names.mts';
+import {
+  x402Config, decodePayment, requirementsFor, paymentMismatch, paymentRequired, verifyPayment, settlePayment, payerDid,
+  PAYMENT_RESPONSE_HEADER, PAYMENT_SIGNATURE_HEADER, PAYMENT_REQUIRED_HEADER,
+} from './x402-pay.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
 import { FOUNDRY_ONTOLOGIES, handleFoundryOntologies } from './foundry-v2.mts';
@@ -335,6 +343,54 @@ function writeAuthFailure(request, env) {
   return null;
 }
 
+// --- Paid writes (x402 v2 exact; x402-pay.mts, AWAI-4279) ---
+
+const BLOCK_OFFER = 'Store one IPFS block on yataverse.com, verified and read back (edge gateway; no retention promise).';
+const CAR_OFFER = 'Import one CAR into yataverse.com, every block verified and read back (edge gateway; no retention promise).';
+
+/** x402 for this write: null when it carries an Authorization header or x402 is off. */
+const x402For = (request, env) => (request.headers.get('authorization') === null ? x402Config(env) : null);
+
+/**
+ * Before the body is read: a write without PAYMENT-SIGNATURE gets the 402 offer, priced from
+ * Content-Length. -> { response } | { payment }.
+ */
+function x402Offer(x402, request, cap, description) {
+  const payment = decodePayment(request);
+  if (payment?.error) return { response: fail(400, payment.error) };
+  if (payment) return { payment: payment.payload };
+  const declared = request.headers.get('content-length');
+  if (declared === null || !/^[0-9]{1,12}$/.test(declared)) return { response: fail(411, 'content-length-required-for-a-price') };
+  if (Number(declared) > cap) return { response: fail(413, 'too-large') };
+  return { response: paymentRequired(x402, request, Number(declared), 'payment-required', description) };
+}
+
+/**
+ * After the body is checked: the payment must be for exactly this body, valid, and (unless the
+ * same payer already holds a receipt for this request id) settled before anything is stored.
+ * -> { response } | { claim, begun, paid } where `paid` is the PAYMENT-RESPONSE header or null.
+ */
+async function x402Charge(x402, payment, request, size, description, claimFor, ops, deps) {
+  const offer = (code) => paymentRequired(x402, request, size, code, description);
+  const req = requirementsFor(x402, size);
+  const mismatch = paymentMismatch(payment, req, request);
+  if (mismatch) return { response: offer(mismatch) };
+  const v = await verifyPayment(x402, payment, req, deps);
+  if (v.error) return { response: v.challenge ? offer(v.error[1]) : fail(...v.error) };
+  const claim = claimFor(sha256(payerDid(x402.network, v.payer)));
+  const begun = await ops.begin(claim);
+  if (begun.error) return { response: fail(...begun.error) };
+  if (begun.prior) return { claim, begun, paid: null };          // already paid for and receipted
+  const s = await settlePayment(x402, payment, req, deps);
+  if (s.error) {
+    const res = s.challenge ? offer(s.error[1]) : fail(...s.error);
+    return { response: s.header ? withHeaders(res, { [PAYMENT_RESPONSE_HEADER]: s.header }) : res };
+  }
+  return { claim, begun, paid: s.header };
+}
+
+const paidHeaders = (paid) => (paid ? { [PAYMENT_RESPONSE_HEADER]: paid } : {});
+
 /** PUT one already-checked block, read it back and verify. -> null or [status, error]. */
 async function storeBlock(cid, bytes, env, store) {
   const digestHex = hex(parseCid(cid).digest);
@@ -352,7 +408,11 @@ async function writeBlock(request, cid, parsed, env, deps, store) {
   // A block may be written with a write token or with a CACAO that names this CID (cacao-auth.mts).
   const authorization = request.headers.get('authorization');
   let writerDid = null;
-  if (isCacao(authorization)) {
+  const x402 = x402For(request, env);
+  if (x402?.error) return fail(...x402.error);
+  if (x402) {
+    // Paid with x402: no write token or CACAO; the payer is the writer.
+  } else if (isCacao(authorization)) {
     const v = verifyCacao(authorization, blockResource(cid), env, deps);
     if (v.error) return fail(...v.error, v.error[0] === 401 ? { 'www-authenticate': 'CACAO' } : {});
     writerDid = v.did;
@@ -361,8 +421,15 @@ async function writeBlock(request, cid, parsed, env, deps, store) {
     if (denied) return denied;
   }
   if (parsed.version !== 1) return fail(400, 'put-requires-cidv1-sha2-256');
+  if (x402 && request.headers.has(LEASE_HEADER)) return fail(400, 'x402-does-not-pay-for-leases');
   const limited = await admitWriteRequest(request, env);
   if (limited) return fail(...limited);
+  let payment = null;
+  if (x402) {
+    const o = x402Offer(x402, request, maxBytes(env), BLOCK_OFFER);
+    if (o.response) return o.response;
+    payment = o.payment;
+  }
   const bytes = await readCapped(request, maxBytes(env));
   if (!bytes) return fail(413, 'too-large');
   const overBytes = await admitWriteBytes(request, env, bytes.length);
@@ -372,8 +439,21 @@ async function writeBlock(request, cid, parsed, env, deps, store) {
   const contentDigest = new Uint8Array(parsed.digest);
   const rid = requestIdOf(request, contentDigest);
   if (rid.error) return fail(...rid.error);
-  const claim = { kind: KIND.block, subject: cidToBytes(cid), size: bytes.length, contentDigest,
-                  requestId: rid.requestId, requester: writerDid ? sha256(writerDid) : tokenDigest(authorization) };
+  const claimFor = (requester) => ({ kind: KIND.block, subject: cidToBytes(cid), size: bytes.length, contentDigest,
+                                     requestId: rid.requestId, requester });
+  if (x402) {
+    const ops = receiptOps(env, deps, store);
+    const c = await x402Charge(x402, payment, request, bytes.length, BLOCK_OFFER, claimFor, ops, deps);
+    if (c.response) return c.response;
+    const err = await storeBlock(cid, bytes, env, store);
+    if (err) return fail(...err, paidHeaders(c.paid));
+    const receipt = await ops.finish(c.begun, c.claim);
+    if (receipt.error) return fail(...receipt.error, paidHeaders(c.paid));
+    logWrite(deps, 'x402', 'block', c.claim.requester, bytes.length);
+    return json(201, { cid, bytes: bytes.length, verified: true, receipt: receipt.json, receiptCid: receipt.cid },
+                { ...writeHeaders([cid], env), ...paidHeaders(c.paid) });
+  }
+  const claim = claimFor(writerDid ? sha256(writerDid) : tokenDigest(authorization));
   // A write that carries a lease asks for a retention promise: it is locked or refused, never
   // stored as an ordinary block instead.
   const scheme = writerDid ? 'cacao' : 'token';
@@ -536,24 +616,34 @@ async function importCar(request, env, deps, store, oauth) {
   // Direct CAR requests keep their existing write-token, ATProto, and CACAO checks.
   // ATProto verification does network lookups and runs after rate admission.
   const authorization = request.headers.get('authorization');
-  const viaServiceAuth = !oauth && isServiceAuth(authorization);
+  const x402 = oauth ? null : x402For(request, env);
+  if (x402?.error) return fail(...x402.error);
+  const viaServiceAuth = !oauth && !x402 && isServiceAuth(authorization);
   // A CACAO names the SHA-256 of the CAR body it authorizes (cacao-auth.mts). Signature, nonce,
   // audience and writer are checked here, before the body is read; the body is compared below.
-  const viaCacao = !oauth && isCacao(authorization);
+  const viaCacao = !oauth && !x402 && isCacao(authorization);
   let cacaoDid = null; let cacaoDigest = null;
   if (viaCacao) {
     cacaoDigest = claimedCarDigest(authorization);
     const v = verifyCacao(authorization, carResource(cacaoDigest ?? ''), env, deps);
     if (v.error) return fail(...v.error, v.error[0] === 401 ? { 'www-authenticate': 'CACAO' } : {});
     cacaoDid = v.did;
-  } else if (!oauth && !viaServiceAuth) {
+  } else if (!oauth && !viaServiceAuth && !x402) {
     const denied = writeAuthFailure(request, env);
     if (denied) return denied;
   }
   const limited = await admitWriteRequest(request, env);
   if (limited) return fail(...limited);
-  let requester;
-  if (viaServiceAuth) {
+  let payment = null;
+  if (x402) {
+    const o = x402Offer(x402, request, carLimits(env).maxBytes, CAR_OFFER);
+    if (o.response) return o.response;
+    payment = o.payment;
+  }
+  let requester = null;
+  if (x402) {
+    // The payer, known once the payment is verified below.
+  } else if (viaServiceAuth) {
     const v = await verifyServiceAuth(authorization, IMPORT_CAR_LXM, env, deps);
     if (v.error) return fail(...v.error, v.error[0] === 401 ? { 'www-authenticate': 'Bearer' } : {});
     requester = sha256(v.did);
@@ -592,21 +682,30 @@ async function importCar(request, env, deps, store, oauth) {
   const contentDigest = blockSetDigest([...blocks.keys(), ...closure.external]);
   const rid = requestIdOf(request, contentDigest);
   if (rid.error) return fail(...rid.error);
-  const claim = { kind: KIND.car, subject: rootsCommitment(car.roots), size: total, contentDigest,
-                  requestId: rid.requestId, requester };
+  const claimFor = (who) => ({ kind: KIND.car, subject: rootsCommitment(car.roots), size: total, contentDigest,
+                               requestId: rid.requestId, requester: who });
   const ops = receiptOps(env, deps, store);
-  const begun = await ops.begin(claim);
-  if (begun.error) return fail(...begun.error);
+  let claim, begun, paid = null;
+  if (x402) {
+    // The price is the CAR body as sent, the size the offer was quoted from.
+    const c = await x402Charge(x402, payment, request, body.length, CAR_OFFER, claimFor, ops, deps);
+    if (c.response) return c.response;
+    ({ claim, begun, paid } = c);
+  } else {
+    claim = claimFor(requester);
+    begun = await ops.begin(claim);
+    if (begun.error) return fail(...begun.error);
+  }
   for (const [cid, bytes] of blocks) {
     const err = await storeBlock(cid, bytes, env, store);
-    if (err) return fail(err[0], `${err[1]}:${cid}`);
+    if (err) return fail(err[0], `${err[1]}:${cid}`, paidHeaders(paid));
   }
   const receipt = await ops.finish(begun, claim);
-  if (receipt.error) return fail(...receipt.error);
-  logWrite(deps, oauth ? 'oauth' : viaServiceAuth ? 'service-auth' : viaCacao ? 'cacao' : 'token', 'car', requester, total);
+  if (receipt.error) return fail(...receipt.error, paidHeaders(paid));
+  logWrite(deps, x402 ? 'x402' : oauth ? 'oauth' : viaServiceAuth ? 'service-auth' : viaCacao ? 'cacao' : 'token', 'car', claim.requester, total);
   return json(201, { roots: car.roots, carVersion: car.version, blocks: blocks.size, bytes: total,
                      external: closure.external, verified: true, receipt: receipt.json, receiptCid: receipt.cid },
-              writeHeaders([...blocks.keys()], env));
+              { ...writeHeaders([...blocks.keys()], env), ...paidHeaders(paid) });
 }
 
 /** GET /ipfs/<root>?format=car: a CARv1 (order=dfs, dups=n) of the root's DAG or just the root. */
@@ -684,8 +783,10 @@ function ipfsCors(request, env, methods) {
   if (!origin || !(ipfsAllowedOrigins(env).includes(origin) || readOnly)) return h;
   h['access-control-allow-origin'] = origin;
   h['access-control-allow-methods'] = methods;
-  h['access-control-allow-headers'] = methods.includes('POST') ? 'authorization, content-type, yataverse-request-id' : 'accept, range, if-range';
-  h['access-control-expose-headers'] = 'content-length, etag, content-range, accept-ranges, yataverse-read-source';
+  h['access-control-allow-headers'] = methods.includes('POST') ? `authorization, content-type, yataverse-request-id, ${PAYMENT_SIGNATURE_HEADER}` : 'accept, range, if-range';
+  h['access-control-expose-headers'] = methods.includes('POST')
+    ? `content-length, etag, content-range, accept-ranges, yataverse-read-source, ${PAYMENT_REQUIRED_HEADER}, ${PAYMENT_RESPONSE_HEADER}`
+    : 'content-length, etag, content-range, accept-ranges, yataverse-read-source';
   h['access-control-max-age'] = '600';
   return h;
 }
