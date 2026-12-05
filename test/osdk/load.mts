@@ -19,3 +19,8 @@ export function deleteProbe(): OntologyModel {
 export function conformanceModels(overlay = loadOverlay()): OntologyModel[] {
   return [...loadModels(), deleteProbe()].map((model) => withCriteriaOverlay(model, overlay[model.id] as never));
 }
+
+/** Test-only ontology with closed allowedValues (oneOf) parameters (Spec Gap #3). */
+export function oneOfProbe(): OntologyModel {
+  return JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/oneof-probe.model.json', import.meta.url)), 'utf8'));
+}

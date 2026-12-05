@@ -54,7 +54,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 27);
+      assert.equal(data.length, 30);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -130,6 +130,9 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const factorySigned = await read('objects/AndroidShipmentCheckpoint/physical-factory-signed-readback');
       assert.match(factorySigned.artifact, /1796339153.*dab02912.*APK 137.*APEX 58.*OTA 証明書/);
       assert.match(factorySigned.publication, /EFI.*NVMe イメージ.*公開はこの時点では未確認/);
+      const fullOtaSigned = await read('objects/AndroidShipmentCheckpoint/physical-production-full-ota-readback');
+      assert.match(fullOtaSigned.artifact, /4f21c9c7.*7パーティションの一致/);
+      assert.match(fullOtaSigned.device, /1796339153.*1796339154.*実機 OTA 適用は保留/);
       const firmwareReadback = await read('objects/AndroidShipmentCheckpoint/physical-firmware-setup-readback');
       assert.equal(firmwareReadback.observedOn, '2026-12-04');
       assert.match(firmwareReadback.device, /Setup Mode.*PK は未登録。KEK・db・dbx の内容は未照合/);
@@ -146,6 +149,33 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const recoveryUki = await read('objects/AndroidShipmentCheckpoint/recovery-uki-qa');
       assert.match(recoveryUki.device, /Secure Boot.*内蔵ディスクなし.*Access Denied.*実機.*未確認/);
       assert.match(recoveryUki.publication, /テスト証明書のみ.*未実施/);
+      const productRecovery = await read('objects/AndroidShipmentCheckpoint/recovery-uki-product-signed');
+      assert.match(productRecovery.artifact, /製品 db.*9c4e6a8a/);
+      assert.match(productRecovery.device, /隔離 OVMF.*旧 QA 署名を拒否.*実機未確認/);
+      const bootStateSeed = await read('objects/AndroidShipmentCheckpoint/physical-factory-boot-state-seed');
+      assert.match(bootStateSeed.artifact, /B は無効.*snapshot merge は none.*feb31fc6/);
+      const routes = (await read('objects/AndroidReleaseRouteDecision')).data;
+      assert.deepEqual(routes.filter(row => row.disposition === 'excluded').map(row => row.configurationId).sort(), [
+        'vm-nbd', 'vm-virtiofs',
+      ]);
+      assert.ok(routes.some(row => row.configurationId === 'vm-loop-ext4' && row.disposition === 'fallback-only'));
+      assert.ok(routes.some(row => row.configurationId === 'mac-native-efi-signer' && row.stageId === 'firmware'));
+      assert.ok(routes.some(row => row.configurationId === 'gad-wired-payload' && row.disposition === 'qualification-required'));
+      const schedule = (await read('objects/AndroidShipmentScheduleScenario')).data;
+      const otaScenarios = schedule.filter(row => row.sourceId === 'awai-7735hs-post-efi-ota-plan');
+      assert.deepEqual(otaScenarios.map(row => [row.status, row.minMinutes, row.maxMinutes]).sort(), [
+        ['comparison', 165, 240], ['contingency', 150, 235], ['selected', 120, 175],
+      ]);
+      const scheduleTasks = JSON.parse(otaScenarios.find(row => row.status === 'selected').schedule);
+      const publish = scheduleTasks.find(row => row.taskId === 'publish');
+      assert.equal(publish.latestPlannedStartMinutes, 140);
+      assert.deepEqual(publish.after, ['recovery', 'prepare-feed']);
+      assert.match((await read('objects/AndroidShipmentScheduleTask/publish')).evidence, /HTTP 206/);
+      const efiPlan = schedule.find(row => row.scenarioId === '7735hs-product-efi-parallel');
+      assert.deepEqual([efiPlan.minMinutes, efiPlan.maxMinutes], [150, 280]);
+      const coldBoot = JSON.parse(efiPlan.schedule).find(row => row.taskId === 'efi-cold-boot');
+      assert.deepEqual(coldBoot.after, ['efi-assemble', 'efi-enroll']);
+      assert.match((await read('objects/AndroidShipmentScheduleTask/efi-cold-boot')).evidence, /AVB green/);
       const internalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-nvme-recovery');
       const externalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-external-recovery');
       assert.match(internalRecovery.completionEvidence, /両スロットが起動不能.*ログイン不要/);
@@ -235,10 +265,20 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const layers = await family.$link.layers.fetchPage({ $pageSize: 10 });
       assert.equal(layers.data.find(row => row.layerId === 'release-binary').scope, 'per-target');
       const stages = await otaCandidate.$link.releaseStages.fetchPage({ $pageSize: 30 });
-      assert.equal(stages.data.length, 17);
+      assert.equal(stages.data.length, 22);
       const nvme = await client(AndroidReleaseStage).fetchOne('nvme');
       const requirements = await nvme.$link.dependencies.fetchPage();
       assert.deepEqual(requirements.data.map(row => row.prerequisiteId).sort(), ['firmware', 'verify']);
+      for (const [stageId, dependencies] of [
+        ['firmware-trust', []],
+        ['firmware-tpm', []],
+        ['firmware-persist', []],
+        ['firmware-link', ['firmware-persist', 'firmware-tpm']],
+        ['firmware-hil', ['firmware-link', 'firmware-trust', 'verify']],
+      ] as const) {
+        const stage = await client(AndroidReleaseStage).fetchOne(stageId);
+        assert.deepEqual((await stage.$link.dependencies.fetchPage()).data.map(row => row.prerequisiteId).sort(), dependencies);
+      }
       const osOta = await client(AndroidReleaseStage).fetchOne('ota-build');
       const osOtaRequirements = await osOta.$link.dependencies.fetchPage();
       assert.deepEqual(osOtaRequirements.data.map(row => row.prerequisiteId), ['verify']);

@@ -235,6 +235,13 @@
       },
       "displayName": "Torihiki",
       "description": "Torihiki order drafts and positions; the resident server serves only the validate-only order preview (cloud-itonami/app-itonami-torihiki)"
+    },
+    {
+      "id": "antigravity-agent-task",
+      "source": "antigravity/agent-task-osdk",
+      "vendored": "ontology/vendor/antigravity-agent-task",
+      "displayName": "Antigravity Agent Task Ledger",
+      "description": "Self-recording, bottleneck analysis, and continuous improvement OSDK ontology for Antigravity agent tasks."
     }
   ]
 }
