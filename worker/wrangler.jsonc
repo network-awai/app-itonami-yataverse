@@ -30,6 +30,16 @@
   "vars": {
     // Object key = B2_PREFIX + CID. "ipld/" matches the earlier graph layout in B2.
     "B2_PREFIX": "ipld/",
+    // Paid writes (x402 v2 exact, worker/src/x402-pay.mts, AWAI-4284): a PUT/POST /ipfs/ with no
+    // Authorization header is quoted a price (402 PAYMENT-REQUIRED) and stored only after the
+    // facilitator settles the USDC payment. Owner decision 2026-12-05: pay to the Base Safe below.
+    // Prices are USDC smallest units (1 = 0.000001 USDC): 0.01 USDC per MiB, at least 0.001 USDC.
+    // To turn it off, remove all five X402_* values and deploy.
+    "X402_PAY_TO": "0xA00366234D29d4F882088048c0B2fa0dB7302D4E",
+    "X402_NETWORK": "eip155:8453",
+    "X402_FACILITATOR_URL": "https://x402.nexus/v2",
+    "X402_PRICE_PER_MIB": "10000",
+    "X402_PRICE_MIN": "1000",
     // Largest block accepted or served, in bytes (16 MiB).
     "MAX_BLOCK_BYTES": "16777216",
     // Read tier used only when B2 has no copy: the existing self-hosted Reader
