@@ -1,4 +1,4 @@
-import { isCidShape, normalizeCid } from './cid.mjs';
+import { isCidShape, normalizeCid } from './cid.mts';
 
 export const ASSET_MANIFEST_SCHEMA = 'https://api.murakumo.cloud/training/asset-manifest/v1';
 const TYPES = new Set(['dataset', 'model', 'checkpoint', 'adapter', 'evaluation']);

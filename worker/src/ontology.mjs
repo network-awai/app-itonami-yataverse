@@ -20,18 +20,18 @@
 // across every route (including seeded & stateless CARs), and enforces strict DoS bounds.
 
 import crypto from 'node:crypto';
-import { parseCid, CODEC_DAG_CBOR, SHA2_256 } from '../../src/cid.mjs';
-import { checkWritableBlock } from '../../src/block.mjs';
-import { decodeDagCbor, DagCborError } from '../../src/dag-cbor.mjs';
-import { CarError } from '../../src/car.mjs';
+import { parseCid, CODEC_DAG_CBOR, SHA2_256 } from '../../src/cid.mts';
+import { checkWritableBlock } from '../../src/block.mts';
+import { decodeDagCbor, DagCborError } from '../../src/dag-cbor.mts';
+import { CarError } from '../../src/car.mts';
 import {
   ONTOLOGY_SNAPSHOT_SCHEMA,
   fromDagCborSafe,
   extractLinkCid,
   verifyOntologySnapshot,
   OntologyError,
-} from '../../src/ontology.mjs';
-import { SqlError } from '../../src/ontology-sql.mjs';
+} from '../../src/ontology.mts';
+import { SqlError } from '../../src/ontology-sql.mts';
 import { SparqlError } from '../../src/ontology-sparql.mjs';
 import {
   VIEWER_CLIENT_SCRIPT,

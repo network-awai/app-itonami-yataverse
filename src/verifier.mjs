@@ -9,13 +9,13 @@
 // The verifier must run as a different principal, process and key from the gateway and from any
 // provider (ADR 0041 D2). This module does not publish anything and holds no state.
 import crypto from 'node:crypto';
-import { encodeDagCbor } from './dag-cbor.mjs';
-import { cidFor, cidFromBytes, cidToBytes, CODEC_DAG_CBOR } from './cid.mjs';
-import { verifyReceipt, envelopeToDagCbor, KIND, STORE_CLASS, ReceiptError } from './receipt.mjs';
+import { encodeDagCbor } from './dag-cbor.mts';
+import { cidFor, cidFromBytes, cidToBytes, CODEC_DAG_CBOR } from './cid.mts';
+import { verifyReceipt, envelopeToDagCbor, KIND, STORE_CLASS, ReceiptError } from './receipt.mts';
 import {
   checkLease, verifyLease, signStatus, gradeSatisfied, inventoryRecord, receiptCountsFor,
   GRADE, STATUS, STATUS_MAX_VALIDITY_PERIODS, RetentionError,
-} from './retention.mjs';
+} from './retention.mts';
 
 export class VerifierError extends Error { constructor(code) { super(code); this.code = code; } }
 const bad = (code) => { throw new VerifierError(code); };

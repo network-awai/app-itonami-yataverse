@@ -1,6 +1,6 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { siweMessage } from '../src/cacao.mjs';
+import { siweMessage } from '../src/cacao.mts';
 
 // minimal CBOR reader for the CACAO profile (text, arrays, maps)
 function readCbor(buf) {

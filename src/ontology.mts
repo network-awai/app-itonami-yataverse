@@ -8,11 +8,11 @@
 // - AwaiFS IPLD domain-view contract: pinned CIDv1 basis, bounded & read-only,
 //   zero implicit network fetch of remote JSON-LD @context.
 
-import { cidFor, cidToBytes, cidFromBytes, parseCid, CODEC_DAG_CBOR, SHA2_256 } from './cid.mjs';
-import { encodeDagCbor, decodeDagCbor, linksIn } from './dag-cbor.mjs';
-import { checkWritableBlock } from './block.mjs';
-import { encodeCarV1, parseCar, CarError } from './car.mjs';
-import { linksOf } from './dag.mjs';
+import { cidFor, cidToBytes, cidFromBytes, parseCid, CODEC_DAG_CBOR, SHA2_256 } from './cid.mts';
+import { encodeDagCbor, decodeDagCbor, linksIn } from './dag-cbor.mts';
+import { checkWritableBlock } from './block.mts';
+import { encodeCarV1, parseCar, CarError } from './car.mts';
+import { linksOf } from './dag.mts';
 
 export const ONTOLOGY_SNAPSHOT_SCHEMA = 'yataverse.ontology.snapshot/v1';
 export const ONTOLOGY_REGISTRY_SCHEMA = 'yataverse.ontology.registry/v1';

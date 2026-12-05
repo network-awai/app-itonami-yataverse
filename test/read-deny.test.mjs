@@ -6,10 +6,10 @@ import { TOKEN, ENV, NOW, fakeStore } from './worker-fixtures.mjs';
 import { handle } from '../worker/src/index.mjs';
 import { clearNameCache } from '../worker/src/names.mjs';
 import { readDenyList, readDenied, READ_DENIED_HEADER } from '../worker/src/read-deny.mjs';
-import { rawCid, parseCid, normalizeCid, cidFor, CODEC_RAW, CODEC_DAG_PB } from '../src/cid.mjs';
+import { rawCid, parseCid, normalizeCid, cidFor, CODEC_RAW, CODEC_DAG_PB } from '../src/cid.mts';
 import { packFiles } from '../src/unixfs.mjs';
-import { encodeCarV1, CAR_CONTENT_TYPE } from '../src/car.mjs';
-import { base58btc } from '../src/cacao.mjs';
+import { encodeCarV1, CAR_CONTENT_TYPE } from '../src/car.mts';
+import { base58btc } from '../src/cacao.mts';
 
 const deps = (s) => ({ fetchImpl: s.fetchImpl, now: NOW });
 const v0 = (cid) => base58btc(Buffer.concat([Buffer.from([0x12, 0x20]), parseCid(cid).digest]));

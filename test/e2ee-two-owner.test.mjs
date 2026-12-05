@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryRegistry, RECOVERY_WAIT_MS } from '../worker/src/e2ee-registry.mjs';
 import { deriveFromSeed } from '../src/recovery-derivation.mjs';
-import { keyFromSeed } from '../src/cacao.mjs';
+import { keyFromSeed } from '../src/cacao.mts';
 
 const A = deriveFromSeed(Buffer.from(Array.from({ length: 32 }, (_, i) => i + 1)));
 const B = deriveFromSeed(Buffer.from(Array.from({ length: 32 }, (_, i) => i + 50)));

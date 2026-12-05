@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { handle } from '../worker/src/index.mjs';
-import { parseCar } from '../src/car.mjs';
+import { parseCar } from '../src/car.mts';
 import { ENV, NOW, fakeStore, dataKeys } from './worker-fixtures.mjs';
 
 const fixture = (name) => fs.readFileSync(new URL(`./fixtures/${name}`, import.meta.url));

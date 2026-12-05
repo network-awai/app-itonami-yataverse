@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rawCid, verifyBlock, parseCid, isCidShape, CODEC_RAW } from '../src/cid.mjs';
+import { rawCid, verifyBlock, parseCid, isCidShape, CODEC_RAW } from '../src/cid.mts';
 
 test('well-known raw CIDs', () => {
   assert.equal(rawCid(Buffer.alloc(0)), 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku');

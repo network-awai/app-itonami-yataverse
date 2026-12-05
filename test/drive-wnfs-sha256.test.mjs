@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { runInThisContext } from 'node:vm';
-import { parseCar } from '../src/car.mjs';
-import { parseCid, SHA2_256, verifyBlock } from '../src/cid.mjs';
+import { parseCar } from '../src/car.mts';
+import { parseCid, SHA2_256, verifyBlock } from '../src/cid.mts';
 
 globalThis.window = globalThis;
 const coreSource = await readFile(new URL('../app/generated/wnfs-core.js', import.meta.url), 'utf8');

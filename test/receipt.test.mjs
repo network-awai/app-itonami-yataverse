@@ -2,15 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { keccak256 } from '../src/keccak.mjs';
-import { domainSeparator, hashStruct, Eip712Error } from '../src/eip712.mjs';
-import { encodeDagCbor, decodeDagCbor } from '../src/dag-cbor.mjs';
+import { keccak256 } from '../src/keccak.mts';
+import { domainSeparator, hashStruct, Eip712Error } from '../src/eip712.mts';
+import { encodeDagCbor, decodeDagCbor } from '../src/dag-cbor.mts';
 import {
   RECEIPT_FIELDS, RECEIPT_DOMAIN, RECEIPT_TYPE_STRING, STATE, KIND, receiptDigest, keyIdFor, importSigningKey,
   signReceipt, verifyReceipt, envelopeToJson, envelopeFromJson, envelopeToDagCbor, envelopeFromDagCbor,
   rootsCommitment, blockSetDigest, policyRecord, ReceiptError,
-} from '../src/receipt.mjs';
-import { rawCid } from '../src/cid.mjs';
+} from '../src/receipt.mts';
+import { rawCid } from '../src/cid.mts';
 
 const hex = (b) => Buffer.from(b).toString('hex');
 const unhex = (s) => new Uint8Array(Buffer.from(s.replace(/^0x/, ''), 'hex'));

@@ -6,9 +6,9 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { main } from '../src/cli.mjs';
 import { packFiles, siteCars } from '../src/unixfs.mjs';
-import { parseCar } from '../src/car.mjs';
-import { checkClosure } from '../src/dag.mjs';
-import { checkWritableBlock } from '../src/block.mjs';
+import { parseCar } from '../src/car.mts';
+import { checkClosure } from '../src/dag.mts';
+import { checkWritableBlock } from '../src/block.mts';
 
 const sink = () => { const s = new PassThrough(); const chunks = []; s.on('data', (c) => chunks.push(c)); return { s, text: () => Buffer.concat(chunks).toString() }; };
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'yv-site-'));

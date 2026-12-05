@@ -1,4 +1,4 @@
-import { buildOntologySnapshot } from './ontology.mjs';
+import { buildOntologySnapshot } from './ontology.mts';
 import manifest from './fixtures/device-app-v0.1/manifest-v0.1.json' with { type: 'json' };
 import initial from './fixtures/device-app-v0.1/initial.json' with { type: 'json' };
 import updated from './fixtures/device-app-v0.1/updated.json' with { type: 'json' };

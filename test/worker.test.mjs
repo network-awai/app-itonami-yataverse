@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { TOKEN, sha, ENV, NOW, fakeStore, dataKeys } from './worker-fixtures.mjs';
 import { handle, tokenAllowed } from '../worker/src/index.mjs';
 import { signV4, regionFromEndpoint } from '../worker/src/sigv4.mjs';
-import { rawCid, cidFor, CODEC_DAG_CBOR } from '../src/cid.mjs';
+import { rawCid, cidFor, CODEC_DAG_CBOR } from '../src/cid.mts';
 
 const put = (cid, body, { auth = `Bearer ${TOKEN}`, ct = 'application/vnd.ipld.raw' } = {}) =>
   new Request(`https://yataverse.com/ipfs/${cid}`, { method: 'PUT', body, headers: { authorization: auth, 'content-type': ct } });

@@ -2,7 +2,7 @@
 // service-account secret (exchanged at Authn for a short-lived Biscuit), static value.
 // Nothing here mints a credential: a service-account secret is issued by a tenant admin.
 import { execFileSync } from 'node:child_process';
-import { mintDirect } from './cacao.mjs';
+import { mintDirect } from './cacao.mts';
 
 export class AuthError extends Error {
   constructor(code, detail) { super(detail ? `${code}: ${detail}` : code); this.code = code; }
@@ -26,7 +26,7 @@ export function runAuthCmd(argv, { exec = execFileSync } = {}) {
  * -> async ({resource}?) => "Biscuit ..." | "CACAO ..." | static value. Throws AuthError if none is configured.
  *
  * With `cfg.authMode === 'cacao'` each call asks the service for a nonce (GET /auth/nonce) and signs
- * a CACAO with `cacaoKey` (the admin key, a `{privateKey, did}` from cacao.mjs) that names `resource`,
+ * a CACAO with `cacaoKey` (the admin key, a `{privateKey, did}` from cacao.mts) that names `resource`,
  * the one thing this request writes. The returned function then carries `requesterDid`, which the
  * service records in the receipt. Nothing is cached: a nonce lives two minutes and names one write.
  * `allowInsecureForTests` exists for the unit tests' local fake Authn only; the CLI and

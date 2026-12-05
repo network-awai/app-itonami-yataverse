@@ -2,7 +2,7 @@
 
 Yataverse provides pure, read-only, basis-pinned ontology storage, querying, and inspection over canonical DAG-CBOR IPLD blocks (`CIDv1`, `sha2-256`, tag-42 links) and CARv1 archives.
 
-## 1. IPLD DAG-CBOR Snapshot Structure (`src/ontology.mjs`)
+## 1. IPLD DAG-CBOR Snapshot Structure (`src/ontology.mts`)
 
 Every ontology snapshot is stored as a content-addressed 5-block DAG-CBOR graph:
 
@@ -19,7 +19,7 @@ Every ontology snapshot is stored as a content-addressed 5-block DAG-CBOR graph:
 - **Visibility Predicate**: `scanQuads(snapshot, pattern, visible)` requires an explicit `visible(quad)` function (`visibility-predicate-required`), matching `datalog.query`. High-level SQL/SPARQL execution also supports declarative `jurisdiction`, `allowedSources`, and custom `visible` predicates.
 - **Canonical DAG-CBOR**: All blocks pass `checkWritableBlock` (`CIDv1` `dag-cbor` `sha2-256`, canonical key ordering, complete closure, no unreachable stray blocks). Non-integer finite numbers use the versioned typed wrapper `{$awaiType: "decimal", value: "..."}` so strict DAG-CBOR integer guarantees stay intact.
 
-## 2. Bounded Read-Only SQL (`src/ontology-sql.mjs`)
+## 2. Bounded Read-Only SQL (`src/ontology-sql.mts`)
 
 - **Supported**: `SELECT [DISTINCT]`, `FROM`, `INNER JOIN` / `LEFT [OUTER] JOIN ... ON`, `WHERE` (`=`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `AND`, `OR`, `NOT`, `IN`, `BETWEEN`, `LIKE`, `IS [NOT] NULL`), `GROUP BY`, `HAVING`, `ORDER BY [ASC|DESC]`, `LIMIT`, `OFFSET`, aggregates `COUNT`/`SUM`/`AVG`/`MIN`/`MAX`, and allowlisted scalar helpers (`LOWER`, `UPPER`, `LENGTH`, `COALESCE`).
 - **Refused (Fail-Closed)**: `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `CREATE`, `TRUNCATE`, `PRAGMA`, `SELECT ... INTO`, stacked statements, `WITH`, `UNION`, subqueries, window functions, arbitrary unallowlisted functions, `basisCid` mismatch, and scans/results exceeding `maxScanRows` / `maxResultRows` / `maxOutputBytes`.

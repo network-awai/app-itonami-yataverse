@@ -5,14 +5,14 @@
 //   that will judge it. Its id is the hash of the struct with leaseId set to zero, so the same
 //   terms always give the same id.
 // - A status is the verifier's short-lived statement about a lease. Only a status can say
-//   "policy-satisfied"; a storage receipt never can (src/receipt.mjs rejects that).
+//   "policy-satisfied"; a storage receipt never can (src/receipt.mts rejects that).
 //
 // Both are EIP-712 typed data signed with Ed25519 over the EIP-712 digest, like storage receipts.
 import crypto from 'node:crypto';
-import { typedDataDigest, hashStruct, typeString } from './eip712.mjs';
-import { encodeDagCbor, decodeDagCbor } from './dag-cbor.mjs';
-import { cidFor, cidToBytes, CODEC_DAG_CBOR } from './cid.mjs';
-import { keyIdFor, keyUses, KEY_USE, STORE_CLASS, ZERO32 } from './receipt.mjs';
+import { typedDataDigest, hashStruct, typeString } from './eip712.mts';
+import { encodeDagCbor, decodeDagCbor } from './dag-cbor.mts';
+import { cidFor, cidToBytes, CODEC_DAG_CBOR } from './cid.mts';
+import { keyIdFor, keyUses, KEY_USE, STORE_CLASS, ZERO32 } from './receipt.mts';
 
 export class RetentionError extends Error { constructor(code) { super(code); this.code = code; } }
 const bad = (code) => { throw new RetentionError(code); };

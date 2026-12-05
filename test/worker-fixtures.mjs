@@ -1,8 +1,8 @@
 // Shared fixtures for the Worker tests: an in-memory B2 (GET/HEAD/PUT) plus an optional fallback reader.
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { keyIdFor } from '../src/receipt.mjs';
-import { decodeDagCbor } from '../src/dag-cbor.mjs';
+import { keyIdFor } from '../src/receipt.mts';
+import { decodeDagCbor } from '../src/dag-cbor.mts';
 
 export const TOKEN = 'yv_write_0123456789abcdef';
 export const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');

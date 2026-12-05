@@ -45,7 +45,7 @@ export function loadConfig(env = process.env) {
     storage: env.YATAVERSE_STORAGE || file.storage || null,
     permissions: file.permissions || null,
     authCmd: null, saToken: null, staticAuth: null,
-    // 'cacao': sign each write with the admin key and a nonce from the service (auth.mjs).
+    // 'cacao': sign each write with the admin key and a nonce from the service (auth.mts).
     authMode: env.YATAVERSE_AUTH_MODE || file.authMode || null,
   };
   if (env.YATAVERSE_AUTH_CMD) {

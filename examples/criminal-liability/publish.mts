@@ -12,8 +12,8 @@
 //   node examples/criminal-liability/publish.mts --publish      import to Yataverse and write publish-receipt.json
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mjs';
-import { executeSql } from '../../src/ontology-sql.mjs';
+import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
+import { executeSql } from '../../src/ontology-sql.mts';
 
 const here = new URL('./', import.meta.url);
 const args = process.argv.slice(2);
@@ -54,10 +54,10 @@ const carOut = value('--car');
 if (carOut) writeFileSync(carOut, car);
 
 if (flag('--publish')) {
-  const { loadConfig } = await import('../../src/config.mjs');
-  const { makeAuthorizer } = await import('../../src/auth.mjs');
-  const { makeClient } = await import('../../src/client.mjs');
-  const { loadKey } = await import('../../src/admin.mjs');
+  const { loadConfig } = await import('../../src/config.mts');
+  const { makeAuthorizer } = await import('../../src/auth.mts');
+  const { makeClient } = await import('../../src/client.mts');
+  const { loadKey } = await import('../../src/admin.mts');
   const cfg = loadConfig();
   const authorize = makeAuthorizer(cfg, cfg.authMode === 'cacao' ? { cacaoKey: loadKey() } : {});
   const client = makeClient(cfg, { authorize });

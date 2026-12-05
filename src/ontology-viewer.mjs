@@ -14,8 +14,8 @@ import {
   verifyOntologySnapshot,
   normalizeKeyword,
   clampLimit,
-} from './ontology.mjs';
-import { executeSql, DEFAULT_SQL_LIMITS } from './ontology-sql.mjs';
+} from './ontology.mts';
+import { executeSql, DEFAULT_SQL_LIMITS } from './ontology-sql.mts';
 import { executeSparql, DEFAULT_SPARQL_LIMITS } from './ontology-sparql.mjs';
 import {
   ONTOLOGY_GRAPH_SCHEMA,

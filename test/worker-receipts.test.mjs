@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { handle } from '../worker/src/index.mjs';
-import { rawCid, cidToBytes, parseCid } from '../src/cid.mjs';
-import { encodeCarV1 } from '../src/car.mjs';
-import { verifyReceipt, envelopeFromJson, envelopeFromDagCbor, envelopeToDagCbor, rootsCommitment, blockSetDigest, KIND, ZERO32 } from '../src/receipt.mjs';
+import { rawCid, cidToBytes, parseCid } from '../src/cid.mts';
+import { encodeCarV1 } from '../src/car.mts';
+import { verifyReceipt, envelopeFromJson, envelopeFromDagCbor, envelopeToDagCbor, rootsCommitment, blockSetDigest, KIND, ZERO32 } from '../src/receipt.mts';
 import { ENV, TOKEN, NOW, fakeStore, dataKeys, receiptKey, RECEIPT_KEY } from './worker-fixtures.mjs';
 
 const deps = (s, now = NOW) => ({ fetchImpl: s.fetchImpl, now });

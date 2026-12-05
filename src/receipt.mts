@@ -3,9 +3,9 @@
 // travel as JSON (in write responses) and as canonical DAG-CBOR (the stored record); the
 // signature does not depend on either encoding.
 import crypto from 'node:crypto';
-import { typedDataDigest, typeString } from './eip712.mjs';
-import { encodeDagCbor, decodeDagCbor } from './dag-cbor.mjs';
-import { cidFor, cidToBytes, CODEC_DAG_CBOR } from './cid.mjs';
+import { typedDataDigest, typeString } from './eip712.mts';
+import { encodeDagCbor, decodeDagCbor } from './dag-cbor.mts';
+import { cidFor, cidToBytes, CODEC_DAG_CBOR } from './cid.mts';
 
 export class ReceiptError extends Error { constructor(code) { super(code); this.code = code; } }
 const bad = (code) => { throw new ReceiptError(code); };

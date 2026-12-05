@@ -7,7 +7,7 @@ import { handle } from '../worker/src/index.mjs';
 import { MemoryRegistry, RECOVERY_WAIT_MS } from '../worker/src/e2ee-registry.mjs';
 import { deriveFromSeed, ownerFromRegistrationPub } from '../src/recovery-derivation.mjs';
 import { signStatement } from '../src/e2ee-statement.mjs';
-import { keyFromSeed, newSeed, mintDirect, e2eePutResource } from '../src/cacao.mjs';
+import { keyFromSeed, newSeed, mintDirect, e2eePutResource } from '../src/cacao.mts';
 import { ENV, NOW, fakeStore } from './worker-fixtures.mjs';
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
@@ -270,7 +270,7 @@ test('attack 9 (HTTP): removing the owner from the allowlist stops pack PUT and 
   assert.equal((await register(s, r)).status, 200);
   const bytes = packBytes(); const id = sha(bytes);
   const n = (await (await handle(new Request('https://yataverse.com/auth/nonce'), EENV, deps(s, r))).json()).nonce;
-  const { e2eeGetResource } = await import('../src/cacao.mjs');
+  const { e2eeGetResource } = await import('../src/cacao.mts');
   const putAuth = `CACAO ${mintDirect(DEVICE, { aud: 'https://yataverse.com', domain: 'yataverse.com', nonce: n,
     resources: [e2eePutResource(id)], now: T0, ttlSec: 120 }).cacaoB64}`;
   const put = (env) => handle(new Request(`https://yataverse.com/awai-drive/v1/e2ee-packs/${id}`,

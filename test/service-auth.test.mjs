@@ -7,8 +7,8 @@ import { ENV, NOW, fakeStore, fakeLimiter, dataKeys } from './worker-fixtures.mj
 import { handle } from '../worker/src/index.mjs';
 import { verifyK256, multikeyToK256, decompress, atprotoIdentity, didDocUrl, clearServiceAuthCache,
          IMPORT_CAR_LXM, isServiceAuth } from '../worker/src/service-auth.mjs';
-import { rawCid } from '../src/cid.mjs';
-import { encodeCarV1 } from '../src/car.mjs';
+import { rawCid } from '../src/cid.mts';
+import { encodeCarV1 } from '../src/car.mts';
 
 const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';

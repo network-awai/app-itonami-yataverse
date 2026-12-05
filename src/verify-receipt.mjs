@@ -3,10 +3,10 @@
 // With the written file, the subject, content digest and size are recomputed locally instead of
 // being taken from the receipt.
 import crypto from 'node:crypto';
-import { cidFor, cidToBytes, CODEC_RAW } from './cid.mjs';
-import { WRITABLE_CODECS } from './block.mjs';
-import { parseCar, CarError } from './car.mjs';
-import { verifyReceipt, envelopeFromJson, envelopeToDagCbor, rootsCommitment, blockSetDigest, KIND, STORE_CLASS, ReceiptError } from './receipt.mjs';
+import { cidFor, cidToBytes, CODEC_RAW } from './cid.mts';
+import { WRITABLE_CODECS } from './block.mts';
+import { parseCar, CarError } from './car.mts';
+import { verifyReceipt, envelopeFromJson, envelopeToDagCbor, rootsCommitment, blockSetDigest, KIND, STORE_CLASS, ReceiptError } from './receipt.mts';
 
 export class VerifyReceiptError extends Error { constructor(code, detail) { super(detail ? `${code}: ${detail}` : code); this.code = code; } }
 const sha256 = (b) => new Uint8Array(crypto.createHash('sha256').update(b).digest());

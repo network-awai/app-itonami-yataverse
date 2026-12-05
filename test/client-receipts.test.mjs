@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handle } from '../worker/src/index.mjs';
-import { makeClient } from '../src/client.mjs';
-import { rawCid } from '../src/cid.mjs';
+import { makeClient } from '../src/client.mts';
+import { rawCid } from '../src/cid.mts';
 import { ENV, TOKEN, NOW, fakeStore, receiptKey, RECEIPT_KEY } from './worker-fixtures.mjs';
 
 const CFG = { url: 'https://yataverse.com', readUrl: 'https://yataverse.com', prefix: '/ipfs/' };

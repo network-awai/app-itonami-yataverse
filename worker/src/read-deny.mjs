@@ -10,7 +10,7 @@
 // An entry that is not a supported CID makes the list invalid, and every public read then fails
 // closed with 503 read-deny-list-invalid: a typo must never leave the intended CID readable.
 // Empty or unset: nothing is denied.
-import { parseCid, SHA2_256 } from '../../src/cid.mjs';
+import { parseCid, SHA2_256 } from '../../src/cid.mts';
 
 export const DENIED_ERROR = 'unavailable-for-legal-reasons';
 export const DENY_INVALID_ERROR = 'read-deny-list-invalid';

@@ -26,7 +26,7 @@ import { MemoryRegistry, RegistryError } from '../worker/src/e2ee-registry.mjs';
 import { MapStorage, DeviceIndexDO, OwnerRegistryDO, FakeTransport, INTENT_TTL_MS } from '../worker/src/e2ee-registry-do.mjs';
 import { HELD_GENS_CAP } from '../worker/src/e2ee-registry-core.mjs';
 import { deriveFromSeed } from '../src/recovery-derivation.mjs';
-import { keyFromSeed } from '../src/cacao.mjs';
+import { keyFromSeed } from '../src/cacao.mts';
 import { signStatement, canonicalStatement, STATEMENT_VERSION } from '../src/e2ee-statement.mjs';
 import { ownerIncarnation } from '../worker/src/e2ee-packs.mjs';
 

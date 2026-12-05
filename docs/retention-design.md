@@ -285,7 +285,7 @@ B2 は challenge に答える主体ではないので、PoSt は使わない。�
 
 ## 16. 実装の記録
 
-- **S1-1 型と検証（[AWAI-3670](https://linear.app/kotobalabs/issue/AWAI-3670)）:** `src/retention.mjs`（lease、状態、inventory、受領証を lease に数える判定）と、`src/receipt.mjs` の `storeClass 3` の規則。依存は足していない。store、bucket、network は使わない。Worker と CLI の command は変えていない。
+- **S1-1 型と検証（[AWAI-3670](https://linear.app/kotobalabs/issue/AWAI-3670)）:** `src/retention.mts`（lease、状態、inventory、受領証を lease に数える判定）と、`src/receipt.mts` の `storeClass 3` の規則。依存は足していない。store、bucket、network は使わない。Worker と CLI の command は変えていない。
   - **鍵の用途:** 公開する鍵の一覧の各 entry に `use`（文字列の配列）を足した。値は `gateway-receipt`、`provider-receipt`、`operator-archive-receipt`、`retention-verifier`。`use` のない entry は `gateway-receipt` だけとして扱う。今の鍵の一覧には `use` がないので、今の入口の鍵は保持の約束にも検証役にも使えない（fail closed）。
   - **受領証の規則（§5 の具体化）:** 入口（storeClass 1）は `retentionUntil` が 0 でなければ拒否する。storeClass 2 と 3 は `leaseId` が 0 でなく、`retentionUntil` が `acceptedAt` より後であること。storeClass 2 は `pieceCommitment` が必須、storeClass 3 は 0 であること。どの store class の受領証も `policy-satisfied` を名乗れない。
   - **lease の署名:** `requester` は要求者の Ed25519 公開鍵の keyId（受領証の `keyId` と同じ計算）。要求者の公開鍵は envelope に入れて運び、keyId が `requester` と一致することを確かめる。検証役の鍵は公開された一覧から引き、`retention-verifier` の用途を持ち、lease の `notBefore` の時点で有効であることを確かめる。lease は署名した時刻を持たないので、鍵の有効性は `notBefore` で判定する。

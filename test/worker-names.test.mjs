@@ -4,8 +4,8 @@ import { TOKEN, ENV, NOW, fakeStore, dataKeys } from './worker-fixtures.mjs';
 import { handle } from '../worker/src/index.mjs';
 import { isNameHost, underNameSuffix, parseDnslink, clearNameCache } from '../worker/src/names.mjs';
 import { packFiles } from '../src/unixfs.mjs';
-import { encodeCarV1, parseCar, CAR_CONTENT_TYPE } from '../src/car.mjs';
-import { rawCid } from '../src/cid.mjs';
+import { encodeCarV1, parseCar, CAR_CONTENT_TYPE } from '../src/car.mts';
+import { rawCid } from '../src/cid.mts';
 
 const NAME_ENV = { ...ENV, NAME_PLANE_SUFFIXES: '.itonami.app', MAX_BLOCK_BYTES: '4096' };
 const FILES = {

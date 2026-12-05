@@ -9,13 +9,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { handle } from '../worker/src/index.mjs';
 import { main } from '../src/cli.mjs';
-import { makeClient } from '../src/client.mjs';
-import { importSigningKey, keyIdFor, KEY_USE, ZERO32 } from '../src/receipt.mjs';
+import { makeClient } from '../src/client.mts';
+import { importSigningKey, keyIdFor, KEY_USE, ZERO32 } from '../src/receipt.mts';
 import {
   GRADE, STATUS, leaseFromTerms, signLeaseAsRequester, signLeaseAsVerifier, leaseEnvelopeToJson, leaseEnvelopeToDagCbor,
   signStatus, statusEnvelopeToJson, statusEnvelopeToDagCbor,
-} from '../src/retention.mjs';
-import { rawCid, cidToBytes } from '../src/cid.mjs';
+} from '../src/retention.mts';
+import { rawCid, cidToBytes } from '../src/cid.mts';
 import { TOKEN, ENV, UNLIMITED } from './worker-fixtures.mjs';
 import { lockStore } from './lock-store.mjs';
 

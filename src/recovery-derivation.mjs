@@ -6,7 +6,7 @@
 // the registration public key alone. The server never derives: it never sees
 // the seed. This module is client-side.
 import crypto from 'node:crypto';
-import { keyFromSeed, mintDirect, e2eeGetResource } from './cacao.mjs';
+import { keyFromSeed, mintDirect, e2eeGetResource } from './cacao.mts';
 
 export const DERIVATION_PREFIX = 'awai-drive/v1/';
 export const OWNER_PREFIX = 'awai-drive/v1/owner';

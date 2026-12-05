@@ -7,9 +7,9 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { toV1, parseExport, classify, childrenFirst, batches, makeRate, digestHex, main } from '../scripts/migrate-fallback.mjs';
-import { rawCid, cidFor, CODEC_DAG_PB } from '../src/cid.mjs';
-import { encodePbNode, encodeUnixfsData, UNIXFS_TYPE } from '../src/dag-pb.mjs';
-import { encodeCarV1, parseCar } from '../src/car.mjs';
+import { rawCid, cidFor, CODEC_DAG_PB } from '../src/cid.mts';
+import { encodePbNode, encodeUnixfsData, UNIXFS_TYPE } from '../src/dag-pb.mts';
+import { encodeCarV1, parseCar } from '../src/car.mts';
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest();
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';

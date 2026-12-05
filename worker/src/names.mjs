@@ -11,7 +11,7 @@
 //
 // Off unless NAME_PLANE_SUFFIXES names at least one suffix (comma-separated, each starting
 // with "."). Only a single label under a suffix is a name host.
-import { parseCid, SHA2_256, CODEC_DAG_PB } from '../../src/cid.mjs';
+import { parseCid, SHA2_256, CODEC_DAG_PB } from '../../src/cid.mts';
 import { resolvePath, readFile, UnixfsError } from '../../src/unixfs.mjs';
 
 export const DEFAULT_DOH_URL = 'https://cloudflare-dns.com/dns-query';

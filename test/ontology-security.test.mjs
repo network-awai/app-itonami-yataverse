@@ -11,8 +11,8 @@ import {
   toDagCborSafe,
   OntologyError,
   DEFAULT_BASE_IRI,
-} from '../src/ontology.mjs';
-import { executeSql, SqlError } from '../src/ontology-sql.mjs';
+} from '../src/ontology.mts';
+import { executeSql, SqlError } from '../src/ontology-sql.mts';
 import { executeSparql, ednToAlgebra, compileLinearRegex, SparqlError } from '../src/ontology-sparql.mjs';
 import {
   buildOntologyGraph,
@@ -27,8 +27,8 @@ import { invokeOntologyOperation } from '../src/ontology-viewer.mjs';
 import { main as cliMain } from '../src/cli.mjs';
 import { callTool, TOOLS } from '../src/mcp.mjs';
 import { handle as workerHandle } from '../worker/src/index.mjs';
-import { rawCid, cidFor, cidToBytes, CODEC_DAG_CBOR } from '../src/cid.mjs';
-import { encodeDagCbor } from '../src/dag-cbor.mjs';
+import { rawCid, cidFor, cidToBytes, CODEC_DAG_CBOR } from '../src/cid.mts';
+import { encodeDagCbor } from '../src/dag-cbor.mts';
 import { TOKEN, ENV, NOW, fakeStore } from './worker-fixtures.mjs';
 
 function securityFixtureSpec() {

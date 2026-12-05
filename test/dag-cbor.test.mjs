@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { validateDagCbor, MAX_DEPTH } from '../src/dag-cbor.mjs';
-import { checkWritableBlock } from '../src/block.mjs';
-import { cidFor, rawCid, base32, CODEC_DAG_CBOR, CODEC_RAW } from '../src/cid.mjs';
+import { validateDagCbor, MAX_DEPTH } from '../src/dag-cbor.mts';
+import { checkWritableBlock } from '../src/block.mts';
+import { cidFor, rawCid, base32, CODEC_DAG_CBOR, CODEC_RAW } from '../src/cid.mts';
 
 const h = (s) => Buffer.from(s.replace(/\s+/g, ''), 'hex');
 const cidBytes = (bytes) => Buffer.concat([h('01551220'), crypto.createHash('sha256').update(bytes).digest()]);

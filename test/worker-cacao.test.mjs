@@ -6,9 +6,9 @@ import crypto from 'node:crypto';
 import { TOKEN, ENV, NOW, fakeStore, dataKeys } from './worker-fixtures.mjs';
 import { handle } from '../worker/src/index.mjs';
 import { NONCE_TTL_S, MAX_LIFETIME_S, blockResource, carResource, nonceProblem, verifyCacao, isCacao } from '../worker/src/cacao-auth.mjs';
-import { keyFromSeed, newSeed, mintDirect } from '../src/cacao.mjs';
-import { rawCid } from '../src/cid.mjs';
-import { encodeCarV1 } from '../src/car.mjs';
+import { keyFromSeed, newSeed, mintDirect } from '../src/cacao.mts';
+import { rawCid } from '../src/cid.mts';
+import { encodeCarV1 } from '../src/car.mts';
 
 const WRITER = keyFromSeed(newSeed());
 const STRANGER = keyFromSeed(newSeed());

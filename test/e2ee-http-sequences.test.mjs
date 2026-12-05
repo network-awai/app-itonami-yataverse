@@ -21,7 +21,7 @@ import { handle } from '../worker/src/index.mjs';
 import { MemoryRegistry } from '../worker/src/e2ee-registry.mjs';
 import { deriveFromSeed } from '../src/recovery-derivation.mjs';
 import { signStatement } from '../src/e2ee-statement.mjs';
-import { keyFromSeed, mintDirect, e2eeGetResource, e2eePutResource, e2eeHeadResource, e2eeHeadReadResource } from '../src/cacao.mjs';
+import { keyFromSeed, mintDirect, e2eeGetResource, e2eePutResource, e2eeHeadResource, e2eeHeadReadResource } from '../src/cacao.mts';
 import { ENV, NOW, fakeStore } from './worker-fixtures.mjs';
 
 function mulberry32(a) {

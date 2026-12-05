@@ -34,7 +34,7 @@ in `--cids`):
 2. A CIDv0 (`Qm…`) block is named by the CIDv1 dag-pb CID with the same multihash (`bafybei…`).
    Writes accept only CIDv1. The Worker reads a CIDv0 from that CIDv1 key
    (`storeKeys` in `worker/src/index.mjs`), so `GET /ipfs/Qm…` keeps working.
-3. Every block is checked with the write rule (`src/block.mjs`): raw, canonical DAG-CBOR, or plain
+3. Every block is checked with the write rule (`src/block.mts`): raw, canonical DAG-CBOR, or plain
    UnixFS dag-pb with CIDv1 links, at most 16 MiB. If any block of a root fails, the root is not
    copied at all. It is recorded as `unacceptable` with each block's reason. A root that contains a
    CID on the read deny list (`READ_DENY_CIDS` in `worker/wrangler.jsonc`) is recorded as `denied`
@@ -55,7 +55,7 @@ on the next run).
 ### What the current write rule cannot take
 
 - **CIDv0 DAGs with CIDv0 links.** Kubo's default for `ipfs add` without `--cid-version=1` links
-  chunks and directory entries by bare multihash (CIDv0). `src/dag-pb.mjs` accepts CIDv1 links only
+  chunks and directory entries by bare multihash (CIDv0). `src/dag-pb.mts` accepts CIDv1 links only
   (`not-accepted-unixfs:link-not-cidv1-sha2-256`). Rewriting the links would change every CID above
   them, so the script does not do it. A single-block CIDv0 file (up to one 256 KiB chunk, no links)
   is accepted.

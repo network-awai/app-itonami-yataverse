@@ -16,9 +16,9 @@
 // defaults are the exact Android and macOS Drive WebView origins. CORS restricts which web
 // pages can read responses; it is not access control against non-browser clients.
 import crypto from 'node:crypto';
-import { parseCar, CarError, CAR_CONTENT_TYPE } from '../../src/car.mjs';
-import { verifyBlock } from '../../src/cid.mjs';
-import { KIND, ZERO32 } from '../../src/receipt.mjs';
+import { parseCar, CarError, CAR_CONTENT_TYPE } from '../../src/car.mts';
+import { verifyBlock } from '../../src/cid.mts';
+import { KIND, ZERO32 } from '../../src/receipt.mts';
 
 export const DRIVE_PACK_PATH = /^\/awai-drive\/v1\/packs\/([a-f0-9]{64})$/;
 export const DEFAULT_DRIVE_MAX_PACK_BYTES = 12 * 1024 * 1024;

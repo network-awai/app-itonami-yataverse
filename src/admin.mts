@@ -11,9 +11,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { keyFromSeed, newSeed, mintSession } from './cacao.mjs';
-import { configDir } from './config.mjs';
-import { DEFAULT_AUTHN_HOSTS } from './auth.mjs';
+import { keyFromSeed, newSeed, mintSession } from './cacao.mts';
+import { configDir } from './config.mts';
+import { DEFAULT_AUTHN_HOSTS } from './auth.mts';
 
 export class AdminError extends Error {
   constructor(code, detail) { super(detail ? `${code}: ${detail}` : code); this.code = code; }

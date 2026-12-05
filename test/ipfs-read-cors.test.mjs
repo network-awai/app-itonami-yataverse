@@ -4,8 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TOKEN, ENV, NOW, fakeStore } from './worker-fixtures.mjs';
 import { handle, ipfsReadOrigins } from '../worker/src/index.mjs';
-import { rawCid } from '../src/cid.mjs';
-import { encodeCarV1 } from '../src/car.mjs';
+import { rawCid } from '../src/cid.mts';
+import { encodeCarV1 } from '../src/car.mts';
 
 const READERS = ['http://tauri.localhost', 'tauri://localhost'];
 const RENV = { ...ENV, IPFS_READ_ORIGINS: READERS.join(', ') };

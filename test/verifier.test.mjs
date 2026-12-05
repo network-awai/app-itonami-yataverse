@@ -7,15 +7,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { KIND, STATE, STORE_CLASS, KEY_USE, importSigningKey, signReceipt, envelopeToJson, ZERO32 } from '../src/receipt.mjs';
+import { KIND, STATE, STORE_CLASS, KEY_USE, importSigningKey, signReceipt, envelopeToJson, ZERO32 } from '../src/receipt.mts';
 import {
   GRADE, STATUS, leaseFromTerms, signLeaseAsRequester, signLeaseAsVerifier, leaseEnvelopeToJson,
   verifyStatus, statusEnvelopeFromJson, inventoryRecord, RetentionError,
-} from '../src/retention.mjs';
+} from '../src/retention.mts';
 import { runVerifierOnce, checkArchiveCopy, blocksOf, VerifierError } from '../src/verifier.mjs';
 import { makeArchiveProbe, ArchiveProbeError } from '../src/archive-probe.mjs';
-import { decodeDagCbor } from '../src/dag-cbor.mjs';
-import { rawCid, cidToBytes } from '../src/cid.mjs';
+import { decodeDagCbor } from '../src/dag-cbor.mts';
+import { rawCid, cidToBytes } from '../src/cid.mts';
 import { main } from '../src/cli.mjs';
 
 const hex = (b) => Buffer.from(b).toString('hex');

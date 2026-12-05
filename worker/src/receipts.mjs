@@ -16,7 +16,7 @@ import crypto from 'node:crypto';
 import {
   importSigningKey, signReceipt, envelopeToJson, envelopeFromJson, envelopeToDagCbor, envelopeFromDagCbor, policyRecord,
   checkFields, requesterFor, keyUses, ReceiptError, SIGNER_DID, STATE, STORE_CLASS, KEY_USE, ZERO32,
-} from '../../src/receipt.mjs';
+} from '../../src/receipt.mts';
 
 const hex = (b) => Buffer.from(b).toString('hex');
 const sha256 = (b) => new Uint8Array(crypto.createHash('sha256').update(b).digest());
