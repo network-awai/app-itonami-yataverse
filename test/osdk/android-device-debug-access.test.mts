@@ -18,7 +18,6 @@ test('the release image cannot be OTA-debugged without a person; the lab image c
 });
 
 test('blocked routes are never offered', () => {
-  const transfer = routesFor('transfer-ota', 'release').map(route => route.routeId);
-  assert.deepEqual(transfer, ['browser-download-ota']);
+  assert.deepEqual(routesFor('transfer-ota', 'release'), []);
   assert.deepEqual(routesFor('transfer-ota', 'lab', true).map(route => route.routeId), ['adb-tcp-lab']);
 });
