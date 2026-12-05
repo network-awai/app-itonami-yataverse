@@ -39,8 +39,8 @@ const dependencies = await concept.$link.outgoingRelationships.fetchPage({ $page
 生成コマンドが返す `carPath` と `basisCid` を使う。[queries.sql](queries.sql) の各 SELECT は個別に実行できる。
 
 ```sh
-node bin/yataverse.mjs ontology verify "$carPath" --basis "$basisCid"
-node bin/yataverse.mjs ontology sql "$carPath" --basis "$basisCid" \
+node bin/yataverse.mts ontology verify "$carPath" --basis "$basisCid"
+node bin/yataverse.mts ontology sql "$carPath" --basis "$basisCid" \
   --query "SELECT label, scope FROM android_requirement ORDER BY requirement_id"
 ```
 

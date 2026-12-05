@@ -1,6 +1,7 @@
 import { createLocalJWKSet, jwtVerify } from 'jose';
 import { androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
 import { StoreError } from '../../src/osdk/store.mts';
+import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
 import { countSnapshotQuads, importCarAction, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
 export const FOUNDRY_ONTOLOGIES = '/api/v2/ontologies';
@@ -44,10 +45,15 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
   const origin = request.headers.get('origin');
   const headers = new Headers({ vary: 'Origin', 'cache-control': 'no-store' });
   if (origin !== null) {
+    // Explicit allowlist: the configured https production origin, plus the
+    // loopback and Tauri WebView origins of local React UIs (src/osdk/cors.mts).
     const configured = URL.parse(env.FOUNDRY_BROWSER_ORIGIN ?? '');
-    if (configured?.protocol !== 'https:' || configured.origin !== env.FOUNDRY_BROWSER_ORIGIN || origin !== configured.origin) {
+    const configuredMatch = configured?.protocol === 'https:' && configured.origin === env.FOUNDRY_BROWSER_ORIGIN && origin === configured.origin;
+    if (!configuredMatch && !isAllowedOrigin(origin)) {
       return error(403, 'PERMISSION_DENIED', 'BrowserOriginNotAllowed', headers);
     }
+    // Browser pages stay read-only on the public Worker (AWAI-4238); Actions
+    // from a React UI go to the loopback server, which allows them.
     if (/\/actions\/[^/]+\/apply$/.test(url.pathname)) {
       return error(403, 'PERMISSION_DENIED', 'BrowserActionNotAllowed', headers);
     }
@@ -61,7 +67,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     if (origin === null || !['GET', 'POST'].includes(requested) || names.some(name => !browserHeaders.includes(name))) {
       return error(403, 'PERMISSION_DENIED', 'BrowserPreflightNotAllowed', headers);
     }
-    headers.set('access-control-allow-methods', requested);
+    headers.set('access-control-allow-methods', CORS_ALLOW_METHODS);
     headers.set('access-control-allow-headers', browserHeaders.join(', '));
     headers.set('access-control-max-age', '600');
     return new Response(null, { status: 204, headers });

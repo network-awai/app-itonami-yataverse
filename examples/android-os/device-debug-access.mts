@@ -1,0 +1,141 @@
+// 7735HS shipment device: how an operator or an agent reaches the device to debug an OTA,
+// and which of those ways work with nobody at the device. Observed on RC 1796450117 (user build)
+// on 2026-12-05. Self-contained: not yet linked into the shipment ontology.
+
+export const deviceDebugAccessSourceId = 'awai-7735hs-device-debug-access-20261205';
+
+export const deviceDebugAccessSources = [{
+  sourceId: deviceDebugAccessSourceId,
+  label: '7735HS 実機のデバッグ経路と OTA の受け渡し経路（RC 1796450117、2026-12-05）',
+  tracker: 'AWAI-3612',
+}];
+
+export type Basis = 'observed-device' | 'read-from-build' | 'read-from-device-log' | 'inferred';
+export type RouteState = 'works' | 'blocked' | 'untested';
+
+// What a debug session needs to do on the device.
+export type Operation =
+  | 'read-screen' | 'key-input' | 'pointer-input' | 'reflash-factory' | 'read-logs' | 'run-shell'
+  | 'transfer-ota' | 'apply-ota' | 'verify-slot-and-build';
+
+export type Route = {
+  routeId: string;
+  label: string;
+  image: 'release' | 'lab' | 'any';
+  state: RouteState;
+  // True when the route needs a person at the device or at the operator's keyboard for each use.
+  needsPerson: boolean;
+  operations: Operation[];
+  blockedBy: string[];
+  note: string;
+  basis: Basis;
+};
+
+export const routes: Route[] = [
+  { routeId: 'comet-screen-keys', label: 'Comet の画面とキーボード', image: 'any', state: 'works', needsPerson: false,
+    operations: ['read-screen', 'key-input', 'verify-slot-and-build'], blockedBy: [],
+    note: 'Tab、矢印、Enter、Space、小文字と数字の入力が届く。ブラウザ拡張からの Shift、Ctrl、Meta は届かない（「:」は「;」になる）。修飾キーは Comet のツールボックスのショートカットで送る（Shift+Tab を追加済み。Ctrl+Alt+Del は再起動）。Meta+I と Alt+Tab は送っても Android が反応しない。Escape を送ると Comet のキー取り込みが外れるので、映像をクリックし直す。ホームから Settings へ: Tab 2 回と Enter で Clock、Tab 6 回と Enter で Clock の設定、Down 5 回と Enter で Date & time、Left、Up 12 回、Enter で Settings の検索。ブラウザのカスタムタブは、URL 欄にフォーカスを置いて Escape を 2〜3 回送ると閉じる（送るたびに映像をクリックし直す）。URL 欄へは Shift+Tab を 1〜4 回送って入る。',
+    basis: 'observed-device' },
+  { routeId: 'comet-pointer', label: 'Comet のマウス', image: 'any', state: 'works', needsPerson: true,
+    operations: ['pointer-input'], blockedBy: [],
+    note: 'Absolute は Android に届かない。Relative は人の操作では動くが、ブラウザのポインタロックが要るため自動操作では保持できない。',
+    basis: 'observed-device' },
+  { routeId: 'comet-recovery-reflash', label: 'Comet の仮想メディアから Recovery で工場イメージを書き直す', image: 'any', state: 'works', needsPerson: false,
+    operations: ['reflash-factory'], blockedBy: [],
+    note: 'F7 の起動メニューから ISO（約 32 MB）を起動し、gad の配信から取得して全区画を読み戻す。ユーザーデータは消える。',
+    basis: 'observed-device' },
+  { routeId: 'comet-virtual-usb-ota', label: 'Comet の仮想 USB に OTA の ZIP を載せる', image: 'any', state: 'blocked', needsPerson: false,
+    operations: ['transfer-ota'], blockedBy: ['comet-large-image-upload', 'fstab-no-external-media'],
+    note: '1.4 GB の FAT32 イメージの URL 取り込みが開始直後に失敗する（3 回）。載せられても Android は外部メディアをマウントしない。',
+    basis: 'observed-device' },
+  { routeId: 'usb-stick-ota', label: 'USB メモリで OTA の ZIP を渡す', image: 'release', state: 'blocked', needsPerson: true,
+    operations: ['transfer-ota'], blockedBy: ['fstab-no-external-media'],
+    note: 'exFAT の USB を差しても Updater のファイル選択に出ない。',
+    basis: 'observed-device' },
+  { routeId: 'wired-lan-dhcp', label: '有線 LAN（ラボに DHCP を用意）', image: 'any', state: 'works', needsPerson: false,
+    operations: [], blockedBy: [],
+    note: 'ラボの有線 LAN には DHCP が無い。gad で実機の MAC だけに応える DHCP を動かし、LAN のルーター（10.10.10.1）と公開 DNS を渡す。インターネットに届かない設定ではアプリの通信が出ない（ethernet-needs-validated-network）。DHCP の内容を変えたら実機を再起動する。サブネットマスクは 255.255.255.248、実機は 10.10.10.6 にする。gad（10.10.10.22）が実機から見てリンク外になり、ルーター経由で届く（download-blocked-on-local-network の回避）。',
+    basis: 'observed-device' },
+  { routeId: 'browser-download-ota', label: '実機のブラウザで gad から OTA を取得', image: 'release', state: 'works', needsPerson: false,
+    operations: ['transfer-ota'], blockedBy: [],
+    note: 'キーボードだけで URL を入れ、Download file の確認で Download を押す。配信元が実機と同じサブネットにあると取得が始まらない（download-blocked-on-local-network）。DHCP で実機のマスクを /29 にして gad をリンク外にすると、1.25 GB を 12 秒で取得した（2026-12-05 08:31 UTC）。ファイルは Downloads に入る。',
+    basis: 'observed-device' },
+  { routeId: 'updater-local-install', label: 'Updater の Install local update', image: 'any', state: 'works', needsPerson: false,
+    operations: ['apply-ota'], blockedBy: [],
+    note: 'Settings > System > System updates > Install local update。ファイル選択の Recent に ota.zip が出る。取り込み後に項目を開いて Install、確認で OK（Tab 1 回で OK）、約 1 分で Update pending reboot、Reboot。1796450117（スロット a）から 1796450118（スロット b、verified boot green）へ更新できた（2026-12-05 08:42 UTC）。',
+    basis: 'observed-device' },
+  { routeId: 'bugreport-upload', label: 'バグレポートを取り、実機のブラウザから gad へ送る', image: 'any', state: 'works', needsPerson: false,
+    operations: ['read-logs', 'verify-slot-and-build'], blockedBy: [],
+    note: 'Developer options > Bug report > Report（Tab 4 回で Report）。2〜4 分後に Bug reports にできる ZIP を、ブラウザで http://10.10.10.22/up のファイル選択から選んで Upload する。gad の lab-http.py が uploads/ に保存する。logcat、dumpsys、プロパティ（ビルド番号、スロット、verified boot の状態）が読める。取得はその時点までの記録で、連続した監視ではない。',
+    basis: 'observed-device' },
+  { routeId: 'adb-wireless-debugging', label: 'Wireless debugging', image: 'release', state: 'blocked', needsPerson: true,
+    operations: ['read-logs', 'run-shell', 'transfer-ota'], blockedBy: ['wifi-supplicant-add-iface'],
+    note: 'Wi-Fi 接続時だけ有効になる。有線では使えない。ADB over network の項目は無い。Wi-Fi は 2 回目のオンで動くが、接続にはパスワードの入力が要る。',
+    basis: 'observed-device' },
+  { routeId: 'adb-tcp-lab', label: 'ラボ版の adb（有線、TCP 5555、事前承認キー）', image: 'lab', state: 'untested', needsPerson: false,
+    operations: ['read-logs', 'run-shell', 'transfer-ota', 'apply-ota', 'verify-slot-and-build'], blockedBy: [],
+    note: '認証は有効のまま、/product/etc/security/adb_keys の公開鍵だけを受け付ける。起動後に init が adbd を TCP で起動する。出荷しない。イメージは作成済み（super.raw a8c50b27…、QA 鍵の vbmeta）。製品鍵での vbmeta 署名と実機への書き込みは未実施。',
+    basis: 'read-from-build' },
+  { routeId: 'netconsole-lab', label: 'ラボ版の netconsole と logcat の kmsg 送出', image: 'lab', state: 'works', needsPerson: false,
+    operations: ['read-logs'], blockedBy: [],
+    note: 'kernel ログ、logcat、SELinux の拒否を gad の UDP 6666 で受ける。平文で LAN に出る。',
+    basis: 'read-from-device-log' },
+];
+
+export type Finding = {
+  findingId: string;
+  label: string;
+  area: 'product' | 'lab';
+  state: 'open' | 'fix-candidate-built' | 'fixed-on-device';
+  evidence: string;
+  basis: Basis;
+  fixCarrier: 'ota' | 'lab-setup' | 'none';
+};
+
+export const findings: Finding[] = [
+  { findingId: 'fstab-no-external-media', label: 'USB メモリと SD が Android に出ない', area: 'product', state: 'open',
+    evidence: 'androidboot.fstab_suffix=generic_awai_ab。vendor/etc/fstab.generic_awai_ab に voldmanaged の行が無い。fstab.generic にある mmc、cdrom、usb の 3 行が引き継がれていない。ドライバと fsck は入っている。3 行を足したラボ版を作成済み（実機では未確認）。',
+    basis: 'read-from-build', fixCarrier: 'ota' },
+  { findingId: 'wifi-supplicant-add-iface', label: '起動後の最初の Wi-Fi 開始が失敗し、無効に戻る', area: 'product', state: 'open',
+    evidence: 'ファームは原因ではない: rtw89_8851be は 0.29.41.5 を読み込み、手動でオンにすると周囲のネットワークが一覧に出る（RC 1796450117 で 08:18 UTC、1796450118 で 08:54 UTC）。設定が wifi_on=1 の起動では、起動時の開始が 45 ms で CMD_STA_START_FAILURE になり Wi-Fi はオフと表示される（バグレポート 2 件: 08:13:37 と 08:44:13 UTC）。同じ時刻に servicemanager が wpa_supplicant を lazy AIDL サービスとして初めて起動している。その後 wpa_supplicant は動いたままで、手動でオンにすると成功する。1796440390 のラボ版のログでは ISupplicant.addStaInterface が service specific exception（code 1）だった。wifi_on=0 で起動して最初に手動でオンにした場合も同じ失敗になる、というのは推定（未確認）。アクセスポイントへの接続は未確認。',
+    basis: 'read-from-device-log', fixCarrier: 'ota' },
+  { findingId: 'wired-needs-dhcp', label: '有線 LAN は DHCP が無いと接続にならない', area: 'lab', state: 'fixed-on-device',
+    evidence: 'eth0（r8169）はリンクアップし DHCPDISCOVER を出すが応答が無い。gad の DHCP から 10.10.10.251 を取得し ping に応答。',
+    basis: 'observed-device', fixCarrier: 'lab-setup' },
+  { findingId: 'ethernet-needs-validated-network', label: 'インターネットに届かない有線 LAN ではアプリが通信できない', area: 'product', state: 'open',
+    evidence: 'ゲートウェイと DNS を gad（インターネットへ中継しない）にした状態: システムは DNS と接続確認（connectivitycheck.gstatic.com、www.google.com、play.googleapis.com、DoT 853）を送るが、ブラウザは同じ LAN の 10.10.10.22 に ERR_ADDRESS_UNREACHABLE で、実機からパケットが出ない。Settings の Internet に有線の項目が出ず「Networks available」。HTTP の 204 だけ返しても変わらない（HTTPS の確認は失敗のまま）。ゲートウェイを LAN のルーターにして再起動すると、時刻同期、Updater の更新確認、ブラウザの表示が通る。原因のコードは未特定。',
+    basis: 'observed-device', fixCarrier: 'ota' },
+  { findingId: 'download-blocked-on-local-network', label: 'ダウンロードが同じサブネットの配信元に接続できない', area: 'product', state: 'open',
+    evidence: 'Jelly で Download を押すと DownloadManager のジョブは動くが、「failed to connect to /10.10.10.22 (port 80) ... after 20000ms」で WAITING_TO_RETRY を繰り返す（バグレポート 2026-12-05 08:23 UTC）。ローカルネットワーク保護が有効で、eth0 の 10.10.10.0/24 は ACCESS_LOCAL_NETWORK を持つ UID だけが通る。ブラウザ（Jelly）の UID は持ち、ダウンロード担当（com.android.providers.downloads）の UID は INTERNET だけ。配信元をリンク外にすると同じジョブが再試行で完了した。製品としての扱い（ダウンロード担当に権限を与えるか）は未決定。',
+    basis: 'read-from-device-log', fixCarrier: 'ota' },
+  { findingId: 'console-text-over-ui', label: '起動後の画面上端に kernel コンソールの文字が重なる', area: 'product', state: 'open',
+    evidence: '1796450118 の起動後、Settings の検索画面の上端に init と kernel のログ行が重なって表示された（2026-12-05 08:45 UTC、2 回）。同じ行に「rtl_bt/rtl8851bu_fw not found」があり、Bluetooth のファームが入っていない。1796450117 では未確認。',
+    basis: 'observed-device', fixCarrier: 'ota' },
+  { findingId: 'no-wired-adb', label: 'user ビルドで有線の adb を使えない', area: 'lab', state: 'fix-candidate-built',
+    evidence: 'TCP 5555 は接続拒否。Settings に ADB over network が無く、Wireless debugging は Wi-Fi 接続時のみ。',
+    basis: 'observed-device', fixCarrier: 'none' },
+  { findingId: 'lineage-branding', label: 'Updater とセットアップに LineageOS の表記が残る', area: 'product', state: 'open',
+    evidence: 'System updates に「LineageOS 24.0」。Recent changes は download.lineageos.org を開く。セットアップに LineageOS features の画面。インターネットに届くと Updater は LineageOS の更新サーバーに問い合わせ、「No updates available」と表示する。',
+    basis: 'observed-device', fixCarrier: 'ota' },
+  { findingId: 'comet-large-image-upload', label: 'Comet が 1.4 GB のイメージを取り込めない', area: 'lab', state: 'open',
+    evidence: 'Upload From URL が GET の直後に失敗（3 回、.img と .iso）。表示の空きは 5.12 GB。理由は未特定。',
+    basis: 'observed-device', fixCarrier: 'none' },
+  { findingId: 'signing-needs-owner', label: '起動できるイメージの作成には毎回オーナーの 1Password 承認が要る', area: 'lab', state: 'open',
+    evidence: 'vbmeta は製品 AVB 鍵、OTA は ota-release 鍵で署名する。鍵は 1Password にあり、承認はオーナー本人が行う。',
+    basis: 'observed-device', fixCarrier: 'none' },
+];
+
+// Routes that can perform the operation on the given image, optionally only those that need nobody present.
+export function routesFor(operation: Operation, image: 'release' | 'lab', unattendedOnly = false): Route[] {
+  return routes.filter(route => route.operations.includes(operation)
+    && (route.image === 'any' || route.image === image)
+    && route.state !== 'blocked'
+    && (!unattendedOnly || !route.needsPerson));
+}
+
+const otaDebugOperations: Operation[] = ['read-screen', 'key-input', 'read-logs', 'transfer-ota', 'apply-ota', 'verify-slot-and-build'];
+
+// Operations of an OTA debug cycle that no usable route covers without a person, per image.
+export function unattendedGaps(image: 'release' | 'lab'): Operation[] {
+  return otaDebugOperations.filter(operation => routesFor(operation, image, true).length === 0);
+}

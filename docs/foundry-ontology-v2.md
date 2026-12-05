@@ -60,7 +60,7 @@ pnpm test
 mkdir -p .agent-output/maker
 printf '%s\n' '{"private":true,"type":"module","dependencies":{"@osdk/maker":"0.94.0"}}' > .agent-output/maker/package.json
 pnpm -C .agent-output/maker install --no-lockfile
-node test/foundry/run-sdk.mjs .agent-output/foundry-http .agent-output/maker
+node test/foundry/run-sdk.mts .agent-output/foundry-http .agent-output/maker
 ```
 
 For separate storage, add `--store-dir <package-store> --package-import-method=copy` to the pnpm installs and pass the external output directory as the first argument to `run-sdk.mjs`.

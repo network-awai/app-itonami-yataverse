@@ -1,22 +1,47 @@
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // The @osdk/maker definitions this server serves, from src/osdk/registry.json.
-// They live in workspaces that other agents use; they are read, hashed and
-// copied, never written.
+// Most live in workspaces that other agents use; they are read, hashed and
+// copied, never written. An entry with "vendored" is compiled from a
+// byte-for-byte copy committed in this repository instead (Yataverse item
+// 538), so CI can reproduce its model without any other workspace; "source"
+// then names the upstream folder that scripts/osdk/vendor-ontology.mts
+// copies from.
 export interface OntologySource {
   id: string;
   label: string;
   path: string;
   displayName: string;
   description: string;
+  /** Vendored folder whose files (the entry's relative-import closure) compile together. */
+  vendoredRoot?: string;
+}
+
+/** A source pinned to a git commit, fetched read-only by scripts/osdk/accept-ontology.mts. */
+export interface GitUpstream {
+  /** owner/name on github.com. */
+  repo: string;
+  /** Full 40-character commit SHA. */
+  commit: string;
+  /** Path of the maker entry file inside the repository. */
+  path: string;
 }
 
 export interface RegistryEntry {
   id: string;
-  /** Folder under the workspaces root that holds ontology.mts. */
+  /** Folder under the workspaces root that holds ontology.mts (upstream, for vendored entries). */
   source: string;
+  /** Repository-relative folder that holds the committed copy of ontology.mts. */
+  vendored?: string;
+  /** Maker entry file inside the vendored folder (default ontology.mts). Only with "vendored". */
+  entry?: string;
+  /** Git upstream of a vendored entry (cloud-itonami acceptance, Yataverse item 543). */
+  upstream?: GitUpstream;
+  /** Former apiNames that still resolve to this ontology and its store (Yataverse item 543). */
+  aliases?: string[];
   displayName: string;
   description: string;
 }
@@ -34,20 +59,50 @@ export function parseRegistry(document: unknown): RegistryEntry[] {
     }
     if (!ID.test(entry.id)) throw new Error(`registry entry ${index}: id ${JSON.stringify(entry.id)} must match ${ID}`);
     if (entry.source.startsWith('/') || entry.source.split('/').includes('..')) throw new Error(`registry entry ${entry.id}: source must be a relative folder without ..`);
-    if (seen.has(entry.id)) throw new Error(`registry: duplicate id ${entry.id}`);
-    seen.add(entry.id);
-    return { id: entry.id, source: entry.source, displayName: entry.displayName, description: entry.description };
+    if (entry.vendored !== undefined && (typeof entry.vendored !== 'string' || !entry.vendored || entry.vendored.startsWith('/') || entry.vendored.split('/').includes('..'))) {
+      throw new Error(`registry entry ${entry.id}: vendored must be a relative folder without ..`);
+    }
+    const relative = (value: unknown) => typeof value === 'string' && !!value && !value.startsWith('/') && !value.split('/').includes('..');
+    if (entry.entry !== undefined && (!entry.vendored || !relative(entry.entry) || !/\.(m?ts|m?js)$/.test(entry.entry))) {
+      throw new Error(`registry entry ${entry.id}: entry must be a relative .mts/.ts/.mjs/.js path inside a vendored folder`);
+    }
+    if (entry.upstream !== undefined) {
+      const up = entry.upstream;
+      if (!entry.vendored) throw new Error(`registry entry ${entry.id}: upstream needs a vendored copy`);
+      if (typeof up?.repo !== 'string' || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(up.repo)) throw new Error(`registry entry ${entry.id}: upstream.repo must be owner/name`);
+      if (typeof up?.commit !== 'string' || !/^[0-9a-f]{40}$/.test(up.commit)) throw new Error(`registry entry ${entry.id}: upstream.commit must be a full commit SHA`);
+      if (!relative(up?.path)) throw new Error(`registry entry ${entry.id}: upstream.path must be a relative path without ..`);
+    }
+    if (entry.aliases !== undefined && (!Array.isArray(entry.aliases) || !entry.aliases.every((alias: unknown) => typeof alias === 'string' && ID.test(alias)))) {
+      throw new Error(`registry entry ${entry.id}: aliases must be a list of ids matching ${ID}`);
+    }
+    for (const name of [entry.id, ...(entry.aliases ?? [])]) {
+      if (seen.has(name)) throw new Error(`registry: duplicate id ${name}`);
+      seen.add(name);
+    }
+    return {
+      id: entry.id, source: entry.source, ...(entry.vendored ? { vendored: entry.vendored } : {}),
+      ...(entry.entry ? { entry: entry.entry } : {}),
+      ...(entry.upstream ? { upstream: { repo: entry.upstream.repo, commit: entry.upstream.commit, path: entry.upstream.path } } : {}),
+      ...(entry.aliases?.length ? { aliases: [...entry.aliases] } : {}),
+      displayName: entry.displayName, description: entry.description,
+    };
   });
 }
 
 export const REGISTRY: RegistryEntry[] = parseRegistry(JSON.parse(readFileSync(fileURLToPath(new URL('./registry.json', import.meta.url)), 'utf8')));
 
-const workspaces = process.env.YATAVERSE_OSDK_WORKSPACES ?? `${os.homedir()}/github/workspaces`;
+export const WORKSPACES = process.env.YATAVERSE_OSDK_WORKSPACES ?? `${os.homedir()}/github/workspaces`;
+const repoRoot = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
+
+/** Upstream ontology.mts of a registry entry, under the workspaces root. */
+export const upstreamPath = (entry: RegistryEntry) => `${WORKSPACES}/${entry.source}/ontology.mts`;
 
 export const SOURCES: OntologySource[] = REGISTRY.map((entry) => ({
   id: entry.id,
   label: entry.source,
-  path: `${workspaces}/${entry.source}/ontology.mts`,
+  path: entry.vendored ? path.join(repoRoot, entry.vendored, entry.entry ?? 'ontology.mts') : upstreamPath(entry),
+  ...(entry.vendored ? { vendoredRoot: path.join(repoRoot, entry.vendored) } : {}),
   displayName: entry.displayName,
   description: entry.description,
 }));

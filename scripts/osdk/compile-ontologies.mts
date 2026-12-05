@@ -10,7 +10,7 @@
 // process because its ontology state is a module singleton.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fromMakerIr } from '../../src/osdk/model.mts';
@@ -49,6 +49,14 @@ try {
 
 // Repository-owned maker definitions.
 const LOCAL_SOURCES = [
+  {
+    id: 'disk-research',
+    label: 'examples/disk-research',
+    path: path.join(root, 'examples/disk-research/ontology.mts'),
+    displayName: 'Disk format and filesystem research',
+    description: 'Measurements, publication readback and unmeasured items',
+    out: path.join(root, 'examples/disk-research/model.json'),
+  },
   {
     id: 'android-module-control',
     label: 'examples/android-module-control',
@@ -90,6 +98,14 @@ const LOCAL_SOURCES = [
     out: path.join(root, 'examples/android-os/shipment.model.json'),
   },
   {
+    id: 'source-android-ja',
+    label: 'examples/source-android-ja',
+    path: path.join(root, 'examples/source-android-ja/ontology.mts'),
+    displayName: 'source.android.com (?hl=ja) redistributable pack',
+    description: 'Compliant redistributable AOSP ontology/search pack pointers, licenses, and re-crawl guardrails',
+    out: path.join(root, 'examples/source-android-ja/source-android-ja.model.json'),
+  },
+  {
     id: 'delete-probe',
     label: 'test/osdk/fixtures/delete-probe',
     path: path.join(root, 'test/osdk/fixtures/delete-probe/ontology.mts'),
@@ -110,7 +126,20 @@ for (const source of selected) {
   const digest = sha256(bytes);
   const scratch = path.join(root, '.agent-output', 'osdk-src', source.id);
   mkdirSync(scratch, { recursive: true });
-  const copy = path.join(scratch, 'ontology.mts');
+  // A vendored folder may hold the entry's relative-import closure (Yataverse
+  // item 543); copy every file with its layout so those imports resolve.
+  let copy = path.join(scratch, 'ontology.mts');
+  if (source.vendoredRoot) {
+    const relativeEntry = path.relative(source.vendoredRoot, source.path);
+    for (const file of readdirSync(source.vendoredRoot, { recursive: true, withFileTypes: true })) {
+      if (!file.isFile() || file.name === 'PROVENANCE.json') continue;
+      const from = path.join(file.parentPath, file.name);
+      const to = path.join(scratch, path.relative(source.vendoredRoot, from));
+      mkdirSync(path.dirname(to), { recursive: true });
+      writeFileSync(to, readFileSync(from));
+    }
+    copy = path.join(scratch, relativeEntry);
+  }
   writeFileSync(copy, bytes);
   const irPath = path.join(scratch, 'ontology.ir.json');
   execFileSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), '--child', copy, irPath], { stdio: ['ignore', 'ignore', 'inherit'] });

@@ -1,0 +1,14 @@
+{
+  "id": "itonami-browser",
+  "upstream": {
+    "repo": "cloud-itonami/app-itonami-browser",
+    "commit": "54626d9befea9a4921f47d82e15ca89e3f3a8e3c",
+    "path": "ontology/ontology.mts"
+  },
+  "sha256": "e4b9ecca82d70354b22f7a234ebeeab536b8842629561c1f69d442009fa7931f",
+  "files": {
+    "ontology/ontology.mts": "e4b9ecca82d70354b22f7a234ebeeab536b8842629561c1f69d442009fa7931f"
+  },
+  "acceptedAt": "2026-12-03T15:36:40.539Z",
+  "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
+}
