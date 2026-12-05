@@ -8,7 +8,7 @@ been offline on the tailnet since 2026-11-06 and will not come back before Awai 
 
 This page is the procedure for when xavier is back. Nothing here has been run against xavier yet.
 
-## 1. Copy (scripts/migrate-fallback.mjs)
+## 1. Copy (scripts/migrate-fallback.mts)
 
 Run it where the `ipfs` CLI of xavier's Kubo node works (on xavier, or through
 `--ipfs "ssh xavier ipfs"`), with the yataverse CLI configured for writes
@@ -16,15 +16,15 @@ Run it where the `ipfs` CLI of xavier's Kubo node works (on xavier, or through
 
 ```sh
 # 1. Plan only: export, check against the write rule, pack into CARs. Writes nothing.
-node scripts/migrate-fallback.mjs --pins --cids docs/fallback-only-cids-2026-11-22.txt --dry-run \
+node scripts/migrate-fallback.mts --pins --cids docs/fallback-only-cids-2026-11-22.txt --dry-run \
   --state .agent-output/migrate-fallback/state.jsonl
 
 # 2. Copy. Resumable: rerun the same command after an interruption; done roots are skipped.
-node scripts/migrate-fallback.mjs --pins --cids docs/fallback-only-cids-2026-11-22.txt \
+node scripts/migrate-fallback.mts --pins --cids docs/fallback-only-cids-2026-11-22.txt \
   --state .agent-output/migrate-fallback/state.jsonl --work .agent-output/migrate-fallback/cars
 
 # 3. Check every copied block is served from B2.
-node scripts/migrate-fallback.mjs --verify --state .agent-output/migrate-fallback/state.jsonl
+node scripts/migrate-fallback.mts --verify --state .agent-output/migrate-fallback/state.jsonl
 ```
 
 What it does for each root (each recursive pin from `ipfs pin ls --type=recursive`, and each CID
@@ -33,8 +33,8 @@ in `--cids`):
 1. `ipfs dag export <root>` gives a CAR. Every block is hashed against its CID.
 2. A CIDv0 (`Qm…`) block is named by the CIDv1 dag-pb CID with the same multihash (`bafybei…`).
    Writes accept only CIDv1. The Worker reads a CIDv0 from that CIDv1 key
-   (`storeKeys` in `worker/src/index.mjs`), so `GET /ipfs/Qm…` keeps working.
-3. Every block is checked with the write rule (`src/block.mjs`): raw, canonical DAG-CBOR, or plain
+   (`storeKeys` in `worker/src/index.mts`), so `GET /ipfs/Qm…` keeps working.
+3. Every block is checked with the write rule (`src/block.mts`): raw, canonical DAG-CBOR, or plain
    UnixFS dag-pb with CIDv1 links, at most 16 MiB. If any block of a root fails, the root is not
    copied at all. It is recorded as `unacceptable` with each block's reason. A root that contains a
    CID on the read deny list (`READ_DENY_CIDS` in `worker/wrangler.jsonc`) is recorded as `denied`
@@ -55,7 +55,7 @@ on the next run).
 ### What the current write rule cannot take
 
 - **CIDv0 DAGs with CIDv0 links.** Kubo's default for `ipfs add` without `--cid-version=1` links
-  chunks and directory entries by bare multihash (CIDv0). `src/dag-pb.mjs` accepts CIDv1 links only
+  chunks and directory entries by bare multihash (CIDv0). `src/dag-pb.mts` accepts CIDv1 links only
   (`not-accepted-unixfs:link-not-cidv1-sha2-256`). Rewriting the links would change every CID above
   them, so the script does not do it. A single-block CIDv0 file (up to one 256 KiB chunk, no links)
   is accepted.

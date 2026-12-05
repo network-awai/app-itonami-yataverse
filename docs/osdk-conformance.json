@@ -2,7 +2,7 @@
   "client": "@osdk/client@2.96.0",
   "node": "v26.0.0",
   "target": "in-process loopback server, synthetic seed (12 rows per type), no data directory",
-  "startedAt": "2026-12-03T14:18:48.743Z",
+  "startedAt": "2026-12-03T15:37:38.305Z",
   "results": [
     {
       "ontology": "pc-7735hs-shipment",
@@ -596,43 +596,43 @@
       "ontology": "itonami-browser",
       "operation": "list",
       "status": "pass",
-      "detail": "8 types, 96 objects"
+      "detail": "9 types, 108 objects"
     },
     {
       "ontology": "itonami-browser",
       "operation": "pagination",
       "status": "pass",
-      "detail": "ApprovalCardRequest: 12 rows in pages of 3; forged token rejected"
+      "detail": "BrowserTab: 12 rows in pages of 3; forged token rejected"
     },
     {
       "ontology": "itonami-browser",
       "operation": "get",
       "status": "pass",
-      "detail": "ApprovalCardRequest/requestId:000; missing key rejected"
+      "detail": "BrowserTab/tabId:000; missing key rejected"
     },
     {
       "ontology": "itonami-browser",
       "operation": "where",
       "status": "pass",
-      "detail": "ApprovalCardRequest: 7 clauses (eq, in, startsWith, $or, $not, isNull, $and)"
+      "detail": "BrowserTab: 9 clauses (eq, in, startsWith, $or, $not, isNull, $and, gt, lt)"
     },
     {
       "ontology": "itonami-browser",
       "operation": "aggregate",
       "status": "pass",
-      "detail": "ApprovalCardRequest: count, groupBy actorKind"
+      "detail": "BrowserTab: count, progress min/max/sum/avg, groupBy cdpTargetId"
     },
     {
       "ontology": "itonami-browser",
       "operation": "link",
-      "status": "skip",
-      "detail": "ApprovalCardRequest has no populated MANY link"
+      "status": "pass",
+      "detail": "BrowserTab.cdpSessions -> 3 CdpSession; reverse tab; pivotTo"
     },
     {
       "ontology": "itonami-browser",
       "operation": "action-create",
       "status": "pass",
-      "detail": "close-browser-tab -> BrowserActionRequest/conf-itonami-browser-bbb6a5ff"
+      "detail": "attach-cdp-session -> CdpSession/conf-itonami-browser-b01d79b7"
     },
     {
       "ontology": "itonami-browser",
@@ -650,19 +650,19 @@
       "ontology": "itonami-browser",
       "operation": "reject-params",
       "status": "pass",
-      "detail": "close-browser-tab.tabId (long) given string"
+      "detail": "attach-cdp-session.clientId (string) given number"
     },
     {
       "ontology": "itonami-browser",
       "operation": "reject-missing-pk",
       "status": "pass",
-      "detail": "close-browser-tab without operationId"
+      "detail": "attach-cdp-session without operationId"
     },
     {
       "ontology": "itonami-browser",
       "operation": "reject-duplicate",
       "status": "pass",
-      "detail": "close-browser-tab with existing conf-itonami-browser-bbb6a5ff: 409 ObjectAlreadyExists"
+      "detail": "attach-cdp-session with existing conf-itonami-browser-b01d79b7: 409 ObjectAlreadyExists"
     },
     {
       "ontology": "itonami-browser",
@@ -674,7 +674,7 @@
       "ontology": "itonami-browser",
       "operation": "subscribe",
       "status": "pass",
-      "detail": "ADDED_OR_UPDATED for conf-itonami-browser-bbb6a5ff"
+      "detail": "ADDED_OR_UPDATED for conf-itonami-browser-b01d79b7"
     },
     {
       "ontology": "delete-probe",

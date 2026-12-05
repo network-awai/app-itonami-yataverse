@@ -10,7 +10,7 @@ import WebSocket from 'ws';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { loadModels } from '../../src/osdk/models.mts';
-import { handle } from '../../worker/src/index.mjs';
+import { handle } from '../../worker/src/index.mts';
 
 type Json = any;
 

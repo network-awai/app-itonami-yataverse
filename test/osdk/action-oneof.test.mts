@@ -74,13 +74,13 @@ test('fromMakerIr keeps closed oneOf sets and skips open ones', () => {
     },
   };
   const model = fromMakerIr(ir, { id: 'probe', displayName: 'p', description: 'p' });
-  assert.deepEqual(model.actionTypes.a.parameters.closed.oneOf, ['x']);
-  assert.equal(model.actionTypes.a.parameters.open.oneOf, undefined);
-  assert.equal(model.actionTypes.a.parameters.text.oneOf, undefined);
+  assert.deepEqual(model.actionTypes.a.parameters.closed.allowedValues, ['x']);
+  assert.equal(model.actionTypes.a.parameters.open.allowedValues, undefined);
+  assert.equal(model.actionTypes.a.parameters.text.allowedValues, undefined);
   // Both compiled models carry the itonami-browser value sets.
   for (const target of TARGETS) {
     const model = target.model();
-    for (const c of CASES) assert.deepEqual(model.actionTypes[c.action].parameters[c.parameter].oneOf, c.allowed, `${target.name} ${c.action}`);
+    for (const c of CASES) assert.deepEqual(model.actionTypes[c.action].parameters[c.parameter].allowedValues, c.allowed, `${target.name} ${c.action}`);
   }
 });
 
@@ -96,7 +96,8 @@ for (const target of TARGETS) test(`${target.name}: out-of-set oneOf values are 
     const response = await fetch(base + route, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: response.status, body: await response.json().catch(() => undefined) as Json };
   };
-  const rows = async () => (await call('POST', '/objectSets/loadObjects', { objectSet: { type: 'base', objectType: 'BrowserActionRequest' }, pageSize: 100 })).body.data
+  const objectTypes = [...new Set(CASES.map(c => model.actionTypes[c.action].rules[0].objectType))];
+  const rows = async () => (await Promise.all(objectTypes.map(async objectType => (await call('POST', '/objectSets/loadObjects', { objectSet: { type: 'base', objectType }, pageSize: 100 })).body.data))).flat()
     .map((row: Json) => JSON.stringify(Object.fromEntries(Object.entries(row).filter(([key]) => !key.startsWith('__') && !key.startsWith('$'))))).sort();
   try {
     let created = 0;
@@ -120,7 +121,7 @@ for (const target of TARGETS) test(`${target.name}: out-of-set oneOf values are 
       assert.equal(dry.body.validation.result, 'INVALID', c.action);
       assert.equal(dry.body.validation.parameters[c.parameter].result, 'INVALID', c.action);
       assert.deepEqual(dry.body.validation.parameters[c.parameter].evaluatedConstraints,
-        [{ type: 'oneOf', options: c.allowed.map((value) => ({ value })), otherValuesAllowed: false }], c.action);
+        [{ type: 'oneOf', options: c.allowed.map((value) => ({ displayName: String(value), value })), otherValuesAllowed: false }], c.action);
       assert.equal(dry.body.edits, undefined, c.action);
 
       // (b) Execute (default mode and explicit VALIDATE_AND_EXECUTE): 4xx, no edits.
@@ -138,7 +139,8 @@ for (const target of TARGETS) test(`${target.name}: out-of-set oneOf values are 
       // Nothing changed: same row count, same rows, same bytes on disk.
       assert.deepEqual(await rows(), beforeRows, c.action);
       assert.deepEqual(snapshotDir(dataDir), beforeDisk, c.action);
-      const missing = await call('GET', `/objects/BrowserActionRequest/${encodeURIComponent(`${c.action}-outside`)}`);
+      const objectType = model.actionTypes[c.action].rules[0].objectType;
+      const missing = await call('GET', `/objects/${objectType}/${encodeURIComponent(`${c.action}-outside`)}`);
       assert.equal(missing.status, 404, c.action);
     }
   } finally {

@@ -77,11 +77,11 @@
             "type": "string"
           },
           "required": true,
-          "displayName": "Scope",
-          "oneOf": [
+          "allowedValues": [
             "one",
             "all"
-          ]
+          ],
+          "displayName": "Scope"
         }
       },
       "rules": [
@@ -116,12 +116,12 @@
             "type": "string"
           },
           "required": true,
-          "displayName": "Kind",
-          "oneOf": [
+          "allowedValues": [
             "camera",
             "microphone",
             "location"
-          ]
+          ],
+          "displayName": "Kind"
         },
         "operationId": {
           "dataType": {
@@ -174,11 +174,11 @@
             "type": "string"
           },
           "required": true,
-          "displayName": "Decision",
-          "oneOf": [
+          "allowedValues": [
             "allow",
             "deny"
-          ]
+          ],
+          "displayName": "Decision"
         },
         "operationId": {
           "dataType": {

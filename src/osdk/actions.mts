@@ -134,19 +134,16 @@ export function validateAction(store: OntologyStore, action: ActionTypeModel, ra
       ok = false;
       constraints.push({ type: 'parameterType', reason: (error as Error).message ?? 'invalid' });
     }
-    // Closed oneOf sets (maker allowedValues) are enforced here, so a value
-    // outside the set is INVALID in every mode and never reaches an edit.
-    if (ok && param.oneOf && values[name] !== undefined) {
-      const items = Array.isArray(values[name]) ? values[name] as unknown[] : [values[name]];
-      const outside = items.filter((item) => !param.oneOf!.some((allowed) => JSON.stringify(allowed) === JSON.stringify(item)));
-      if (outside.length) {
-        ok = false;
-        constraints.push({ type: 'oneOf', options: param.oneOf.map((value) => ({ value })), otherValuesAllowed: false });
-      }
-    }
     if (ok && param.required && (values[name] === undefined || (Array.isArray(values[name]) && !(values[name] as unknown[]).length))) {
       ok = false;
       constraints.push({ type: 'required' });
+    }
+    if (ok && param.allowedValues && values[name] !== undefined) {
+      const given = Array.isArray(values[name]) ? values[name] as unknown[] : [values[name]];
+      if (!given.every((value) => param.allowedValues!.includes(value as string | number | boolean))) {
+        ok = false;
+        constraints.push({ type: 'oneOf', options: param.allowedValues.map((value) => ({ displayName: String(value), value })), otherValuesAllowed: false });
+      }
     }
     if (!ok) valid = false;
     parameters[name] = { result: ok ? 'VALID' : 'INVALID', evaluatedConstraints: constraints, required: param.required };

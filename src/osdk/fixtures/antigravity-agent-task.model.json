@@ -1,0 +1,1557 @@
+{
+  "id": "antigravity-agent-task",
+  "apiName": "antigravity-agent-task",
+  "rid": "ri.ontology.yataverse.ontology.antigravity-agent-task",
+  "displayName": "Antigravity Agent Task Ledger",
+  "description": "Self-recording, bottleneck analysis, and continuous improvement OSDK ontology for Antigravity agent tasks.",
+  "source": {
+    "label": "antigravity/agent-task-osdk",
+    "path": "antigravity/agent-task-osdk/ontology.mts",
+    "sha256": "33b7a1c4903ab69e37e695f388f9c3a1b9469907130f6d51509985bc412b9b93",
+    "makerVersion": "0.94.0",
+    "irSha256": "76a8bc91c7d16e83de25a2af36cb26f1195efe0efbf90fa3d90f79880d40fa12",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "AgentSession": {
+      "apiName": "AgentSession",
+      "displayName": "Agent Session",
+      "pluralDisplayName": "Agent Sessions",
+      "description": "Top-level Antigravity agent execution session bound to Kotoba Labs Linear tracking.",
+      "primaryKey": "sessionId",
+      "titleProperty": "objectiveSummary",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "agentName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AgentName"
+        },
+        "linearIssueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LinearIssueKey"
+        },
+        "objectiveSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObjectiveSummary"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SessionId"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "StartedAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "ExecutionObservation": {
+      "apiName": "ExecutionObservation",
+      "displayName": "Execution Observation",
+      "pluralDisplayName": "Execution Observations",
+      "description": "Recorded bottleneck, spec-gap, sandbox boundary, or operational friction observed during execution.",
+      "primaryKey": "observationId",
+      "titleProperty": "category",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Category"
+        },
+        "delayMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "DelayMs"
+        },
+        "mitigationApplied": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "MitigationApplied"
+        },
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObservationId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "rootCause": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RootCause"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SessionId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Severity"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Summary"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        }
+      }
+    },
+    "ImprovementProposal": {
+      "apiName": "ImprovementProposal",
+      "displayName": "Improvement Proposal",
+      "pluralDisplayName": "Improvement Proposals",
+      "description": "Concrete engineering or process improvement linked to a recorded ExecutionObservation.",
+      "primaryKey": "proposalId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "CreatedAt"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceRef"
+        },
+        "expectedImpact": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ExpectedImpact"
+        },
+        "proposalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProposalId"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SessionId"
+        },
+        "sourceObservationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceObservationId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "targetComponent": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetComponent"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
+        }
+      }
+    },
+    "QualityMetricSnapshot": {
+      "apiName": "QualityMetricSnapshot",
+      "displayName": "Quality Metric Snapshot",
+      "pluralDisplayName": "Quality Metric Snapshots",
+      "description": "Aggregated quality, test, improvement, and disk GC ledger snapshot for a batch or session.",
+      "primaryKey": "snapshotId",
+      "titleProperty": "scopeLabel",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "appliedImprovementsCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AppliedImprovementsCount"
+        },
+        "observationCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ObservationCount"
+        },
+        "reclaimedDiskMb": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ReclaimedDiskMb"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "RecordedAt"
+        },
+        "scopeLabel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScopeLabel"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SessionId"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SnapshotId"
+        },
+        "totalTestsFailed": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "TotalTestsFailed"
+        },
+        "totalTestsPassed": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "TotalTestsPassed"
+        },
+        "unitsLiveVerified": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "UnitsLiveVerified"
+        },
+        "unitsMerged": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "UnitsMerged"
+        },
+        "unitsPlanned": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "UnitsPlanned"
+        }
+      }
+    },
+    "TaskUnit": {
+      "apiName": "TaskUnit",
+      "displayName": "Task Unit",
+      "pluralDisplayName": "Task Units",
+      "description": "Discrete repository or platform delivery unit with PR, merge commit, test, and worktree GC counts.",
+      "primaryKey": "unitId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "batchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BatchId"
+        },
+        "diskReclaimedMb": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "DiskReclaimedMb"
+        },
+        "durationMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "DurationMs"
+        },
+        "mergeCommitSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "MergeCommitSha"
+        },
+        "ontologyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OntologyId"
+        },
+        "prUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PrUrl"
+        },
+        "repo": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Repo"
+        },
+        "sdkFileCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "SdkFileCount"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SessionId"
+        },
+        "stage": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Stage"
+        },
+        "testsFailed": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "TestsFailed"
+        },
+        "testsPassed": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "TestsPassed"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "metricSnapshots",
+      "displayName": "MetricSnapshots",
+      "linkTypeId": "session-metrics",
+      "sourceType": "AgentSession",
+      "targetType": "QualityMetricSnapshot",
+      "cardinality": "MANY",
+      "sourceKey": "sessionId",
+      "targetKey": "sessionId",
+      "foreignKeyProperty": "sessionId"
+    },
+    {
+      "apiName": "observations",
+      "displayName": "Observations",
+      "linkTypeId": "session-observations",
+      "sourceType": "AgentSession",
+      "targetType": "ExecutionObservation",
+      "cardinality": "MANY",
+      "sourceKey": "sessionId",
+      "targetKey": "sessionId",
+      "foreignKeyProperty": "sessionId"
+    },
+    {
+      "apiName": "taskUnits",
+      "displayName": "TaskUnits",
+      "linkTypeId": "session-units",
+      "sourceType": "AgentSession",
+      "targetType": "TaskUnit",
+      "cardinality": "MANY",
+      "sourceKey": "sessionId",
+      "targetKey": "sessionId",
+      "foreignKeyProperty": "sessionId"
+    },
+    {
+      "apiName": "improvements",
+      "displayName": "Improvements",
+      "linkTypeId": "observation-improvements",
+      "sourceType": "ExecutionObservation",
+      "targetType": "ImprovementProposal",
+      "cardinality": "MANY",
+      "sourceKey": "observationId",
+      "targetKey": "sourceObservationId",
+      "foreignKeyProperty": "sourceObservationId"
+    },
+    {
+      "apiName": "session",
+      "displayName": "Session",
+      "linkTypeId": "session-observations",
+      "sourceType": "ExecutionObservation",
+      "targetType": "AgentSession",
+      "cardinality": "ONE",
+      "sourceKey": "sessionId",
+      "targetKey": "sessionId",
+      "foreignKeyProperty": "sessionId"
+    },
+    {
+      "apiName": "unit",
+      "displayName": "Unit",
+      "linkTypeId": "unit-observations",
+      "sourceType": "ExecutionObservation",
+      "targetType": "TaskUnit",
+      "cardinality": "ONE",
+      "sourceKey": "unitId",
+      "targetKey": "unitId",
+      "foreignKeyProperty": "unitId"
+    },
+    {
+      "apiName": "sourceObservation",
+      "displayName": "SourceObservation",
+      "linkTypeId": "observation-improvements",
+      "sourceType": "ImprovementProposal",
+      "targetType": "ExecutionObservation",
+      "cardinality": "ONE",
+      "sourceKey": "sourceObservationId",
+      "targetKey": "observationId",
+      "foreignKeyProperty": "sourceObservationId"
+    },
+    {
+      "apiName": "session",
+      "displayName": "Session",
+      "linkTypeId": "session-metrics",
+      "sourceType": "QualityMetricSnapshot",
+      "targetType": "AgentSession",
+      "cardinality": "ONE",
+      "sourceKey": "sessionId",
+      "targetKey": "sessionId",
+      "foreignKeyProperty": "sessionId"
+    },
+    {
+      "apiName": "observations",
+      "displayName": "Observations",
+      "linkTypeId": "unit-observations",
+      "sourceType": "TaskUnit",
+      "targetType": "ExecutionObservation",
+      "cardinality": "MANY",
+      "sourceKey": "unitId",
+      "targetKey": "unitId",
+      "foreignKeyProperty": "unitId"
+    },
+    {
+      "apiName": "session",
+      "displayName": "Session",
+      "linkTypeId": "session-units",
+      "sourceType": "TaskUnit",
+      "targetType": "AgentSession",
+      "cardinality": "ONE",
+      "sourceKey": "sessionId",
+      "targetKey": "sessionId",
+      "foreignKeyProperty": "sessionId"
+    }
+  ],
+  "actionTypes": {
+    "propose-improvement": {
+      "apiName": "propose-improvement",
+      "displayName": "Propose Improvement",
+      "description": "Register a concrete improvement proposal anchored to an observed bottleneck.",
+      "parameterOrdering": [
+        "proposalId",
+        "sessionId",
+        "sourceObservationId",
+        "title",
+        "targetComponent",
+        "expectedImpact",
+        "status",
+        "evidenceRef",
+        "createdAt"
+      ],
+      "parameters": {
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceRef"
+        },
+        "expectedImpact": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ExpectedImpact"
+        },
+        "proposalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProposalId"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SessionId"
+        },
+        "sourceObservationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceObservationId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "targetComponent": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetComponent"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ImprovementProposal",
+          "propertyValues": {
+            "proposalId": {
+              "type": "parameterId",
+              "parameterId": "proposalId"
+            },
+            "sessionId": {
+              "type": "parameterId",
+              "parameterId": "sessionId"
+            },
+            "sourceObservationId": {
+              "type": "parameterId",
+              "parameterId": "sourceObservationId"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "targetComponent": {
+              "type": "parameterId",
+              "parameterId": "targetComponent"
+            },
+            "expectedImpact": {
+              "type": "parameterId",
+              "parameterId": "expectedImpact"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "evidenceRef": {
+              "type": "parameterId",
+              "parameterId": "evidenceRef"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-execution-observation": {
+      "apiName": "record-execution-observation",
+      "displayName": "Record Execution Observation",
+      "description": "Record an observed bottleneck, spec-gap, or execution friction event.",
+      "parameterOrdering": [
+        "observationId",
+        "sessionId",
+        "unitId",
+        "category",
+        "severity",
+        "summary",
+        "rootCause",
+        "delayMs",
+        "mitigationApplied",
+        "observedAt"
+      ],
+      "parameters": {
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Category"
+        },
+        "delayMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "DelayMs"
+        },
+        "mitigationApplied": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "MitigationApplied"
+        },
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObservationId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ObservedAt"
+        },
+        "rootCause": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RootCause"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SessionId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Severity"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Summary"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ExecutionObservation",
+          "propertyValues": {
+            "observationId": {
+              "type": "parameterId",
+              "parameterId": "observationId"
+            },
+            "sessionId": {
+              "type": "parameterId",
+              "parameterId": "sessionId"
+            },
+            "unitId": {
+              "type": "parameterId",
+              "parameterId": "unitId"
+            },
+            "category": {
+              "type": "parameterId",
+              "parameterId": "category"
+            },
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "rootCause": {
+              "type": "parameterId",
+              "parameterId": "rootCause"
+            },
+            "delayMs": {
+              "type": "parameterId",
+              "parameterId": "delayMs"
+            },
+            "mitigationApplied": {
+              "type": "parameterId",
+              "parameterId": "mitigationApplied"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-quality-metric-snapshot": {
+      "apiName": "record-quality-metric-snapshot",
+      "displayName": "Record Quality Metric Snapshot",
+      "description": "Record an aggregated quality, throughput, test, and improvement snapshot.",
+      "parameterOrdering": [
+        "snapshotId",
+        "sessionId",
+        "scopeLabel",
+        "unitsPlanned",
+        "unitsMerged",
+        "unitsLiveVerified",
+        "totalTestsPassed",
+        "totalTestsFailed",
+        "observationCount",
+        "appliedImprovementsCount",
+        "reclaimedDiskMb",
+        "recordedAt"
+      ],
+      "parameters": {
+        "appliedImprovementsCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AppliedImprovementsCount"
+        },
+        "observationCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ObservationCount"
+        },
+        "reclaimedDiskMb": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ReclaimedDiskMb"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "RecordedAt"
+        },
+        "scopeLabel": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScopeLabel"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SessionId"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SnapshotId"
+        },
+        "totalTestsFailed": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "TotalTestsFailed"
+        },
+        "totalTestsPassed": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "TotalTestsPassed"
+        },
+        "unitsLiveVerified": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "UnitsLiveVerified"
+        },
+        "unitsMerged": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "UnitsMerged"
+        },
+        "unitsPlanned": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "UnitsPlanned"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "QualityMetricSnapshot",
+          "propertyValues": {
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "sessionId": {
+              "type": "parameterId",
+              "parameterId": "sessionId"
+            },
+            "scopeLabel": {
+              "type": "parameterId",
+              "parameterId": "scopeLabel"
+            },
+            "unitsPlanned": {
+              "type": "parameterId",
+              "parameterId": "unitsPlanned"
+            },
+            "unitsMerged": {
+              "type": "parameterId",
+              "parameterId": "unitsMerged"
+            },
+            "unitsLiveVerified": {
+              "type": "parameterId",
+              "parameterId": "unitsLiveVerified"
+            },
+            "totalTestsPassed": {
+              "type": "parameterId",
+              "parameterId": "totalTestsPassed"
+            },
+            "totalTestsFailed": {
+              "type": "parameterId",
+              "parameterId": "totalTestsFailed"
+            },
+            "observationCount": {
+              "type": "parameterId",
+              "parameterId": "observationCount"
+            },
+            "appliedImprovementsCount": {
+              "type": "parameterId",
+              "parameterId": "appliedImprovementsCount"
+            },
+            "reclaimedDiskMb": {
+              "type": "parameterId",
+              "parameterId": "reclaimedDiskMb"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-task-unit": {
+      "apiName": "record-task-unit",
+      "displayName": "Record Task Unit",
+      "description": "Record a task unit with PR URL, merge SHA, test counts, and reclaimed worktree disk.",
+      "parameterOrdering": [
+        "unitId",
+        "sessionId",
+        "batchId",
+        "repo",
+        "ontologyId",
+        "title",
+        "stage",
+        "prUrl",
+        "mergeCommitSha",
+        "sdkFileCount",
+        "testsPassed",
+        "testsFailed",
+        "durationMs",
+        "diskReclaimedMb",
+        "updatedAt"
+      ],
+      "parameters": {
+        "batchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BatchId"
+        },
+        "diskReclaimedMb": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "DiskReclaimedMb"
+        },
+        "durationMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "DurationMs"
+        },
+        "mergeCommitSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "MergeCommitSha"
+        },
+        "ontologyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OntologyId"
+        },
+        "prUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PrUrl"
+        },
+        "repo": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Repo"
+        },
+        "sdkFileCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "SdkFileCount"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SessionId"
+        },
+        "stage": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Stage"
+        },
+        "testsFailed": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "TestsFailed"
+        },
+        "testsPassed": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "TestsPassed"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "TaskUnit",
+          "propertyValues": {
+            "unitId": {
+              "type": "parameterId",
+              "parameterId": "unitId"
+            },
+            "sessionId": {
+              "type": "parameterId",
+              "parameterId": "sessionId"
+            },
+            "batchId": {
+              "type": "parameterId",
+              "parameterId": "batchId"
+            },
+            "repo": {
+              "type": "parameterId",
+              "parameterId": "repo"
+            },
+            "ontologyId": {
+              "type": "parameterId",
+              "parameterId": "ontologyId"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "stage": {
+              "type": "parameterId",
+              "parameterId": "stage"
+            },
+            "prUrl": {
+              "type": "parameterId",
+              "parameterId": "prUrl"
+            },
+            "mergeCommitSha": {
+              "type": "parameterId",
+              "parameterId": "mergeCommitSha"
+            },
+            "sdkFileCount": {
+              "type": "parameterId",
+              "parameterId": "sdkFileCount"
+            },
+            "testsPassed": {
+              "type": "parameterId",
+              "parameterId": "testsPassed"
+            },
+            "testsFailed": {
+              "type": "parameterId",
+              "parameterId": "testsFailed"
+            },
+            "durationMs": {
+              "type": "parameterId",
+              "parameterId": "durationMs"
+            },
+            "diskReclaimedMb": {
+              "type": "parameterId",
+              "parameterId": "diskReclaimedMb"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "register-agent-session": {
+      "apiName": "register-agent-session",
+      "displayName": "Register Agent Session",
+      "description": "Register an Antigravity agent session linked to Kotoba Labs Linear tracking.",
+      "parameterOrdering": [
+        "sessionId",
+        "agentName",
+        "linearIssueKey",
+        "objectiveSummary",
+        "status",
+        "startedAt",
+        "updatedAt"
+      ],
+      "parameters": {
+        "agentName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AgentName"
+        },
+        "linearIssueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LinearIssueKey"
+        },
+        "objectiveSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObjectiveSummary"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SessionId"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "StartedAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AgentSession",
+          "propertyValues": {
+            "sessionId": {
+              "type": "parameterId",
+              "parameterId": "sessionId"
+            },
+            "agentName": {
+              "type": "parameterId",
+              "parameterId": "agentName"
+            },
+            "linearIssueKey": {
+              "type": "parameterId",
+              "parameterId": "linearIssueKey"
+            },
+            "objectiveSummary": {
+              "type": "parameterId",
+              "parameterId": "objectiveSummary"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "startedAt": {
+              "type": "parameterId",
+              "parameterId": "startedAt"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-improvement-status": {
+      "apiName": "update-improvement-status",
+      "displayName": "Update Improvement Status",
+      "description": "Transition an improvement proposal status (proposed, applied, verified, rejected) with evidence.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "sessionId",
+        "sourceObservationId",
+        "title",
+        "targetComponent",
+        "expectedImpact",
+        "status",
+        "evidenceRef",
+        "createdAt"
+      ],
+      "parameters": {
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceRef"
+        },
+        "expectedImpact": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ExpectedImpact"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "ImprovementProposal",
+            "objectTypeApiName": "ImprovementProposal"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SessionId"
+        },
+        "sourceObservationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceObservationId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "targetComponent": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetComponent"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "ImprovementProposal",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "sessionId": {
+              "type": "parameterId",
+              "parameterId": "sessionId"
+            },
+            "sourceObservationId": {
+              "type": "parameterId",
+              "parameterId": "sourceObservationId"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "targetComponent": {
+              "type": "parameterId",
+              "parameterId": "targetComponent"
+            },
+            "expectedImpact": {
+              "type": "parameterId",
+              "parameterId": "expectedImpact"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "evidenceRef": {
+              "type": "parameterId",
+              "parameterId": "evidenceRef"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-task-unit": {
+      "apiName": "update-task-unit",
+      "displayName": "Update Task Unit",
+      "description": "Update stage, PR, merge commit SHA, test counts, or disk reclaimed for an existing task unit.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "sessionId",
+        "batchId",
+        "repo",
+        "ontologyId",
+        "title",
+        "stage",
+        "prUrl",
+        "mergeCommitSha",
+        "sdkFileCount",
+        "testsPassed",
+        "testsFailed",
+        "durationMs",
+        "diskReclaimedMb",
+        "updatedAt"
+      ],
+      "parameters": {
+        "batchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BatchId"
+        },
+        "diskReclaimedMb": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "DiskReclaimedMb"
+        },
+        "durationMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "DurationMs"
+        },
+        "mergeCommitSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "MergeCommitSha"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "TaskUnit",
+            "objectTypeApiName": "TaskUnit"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "ontologyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OntologyId"
+        },
+        "prUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PrUrl"
+        },
+        "repo": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Repo"
+        },
+        "sdkFileCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "SdkFileCount"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SessionId"
+        },
+        "stage": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Stage"
+        },
+        "testsFailed": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "TestsFailed"
+        },
+        "testsPassed": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "TestsPassed"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "TaskUnit",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "sessionId": {
+              "type": "parameterId",
+              "parameterId": "sessionId"
+            },
+            "batchId": {
+              "type": "parameterId",
+              "parameterId": "batchId"
+            },
+            "repo": {
+              "type": "parameterId",
+              "parameterId": "repo"
+            },
+            "ontologyId": {
+              "type": "parameterId",
+              "parameterId": "ontologyId"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "stage": {
+              "type": "parameterId",
+              "parameterId": "stage"
+            },
+            "prUrl": {
+              "type": "parameterId",
+              "parameterId": "prUrl"
+            },
+            "mergeCommitSha": {
+              "type": "parameterId",
+              "parameterId": "mergeCommitSha"
+            },
+            "sdkFileCount": {
+              "type": "parameterId",
+              "parameterId": "sdkFileCount"
+            },
+            "testsPassed": {
+              "type": "parameterId",
+              "parameterId": "testsPassed"
+            },
+            "testsFailed": {
+              "type": "parameterId",
+              "parameterId": "testsFailed"
+            },
+            "durationMs": {
+              "type": "parameterId",
+              "parameterId": "durationMs"
+            },
+            "diskReclaimedMb": {
+              "type": "parameterId",
+              "parameterId": "diskReclaimedMb"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

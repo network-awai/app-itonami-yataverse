@@ -5,10 +5,10 @@
   "type": "module",
   "license": "Apache-2.0",
   "bin": {
-    "yataverse": "bin/yataverse.mjs"
+    "yataverse": "bin/yataverse.mts"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.18"
   },
   "files": [
     "bin",
@@ -17,7 +17,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/*.test.mjs test/*.test.mts test/osdk/*.test.mts",
+    "test": "node --test test/*.test.mts test/osdk/*.test.mts",
     "test:osdk": "node --import ./scripts/osdk/deps-fallback.mts --test test/osdk/*.test.mts",
     "osdk:compile": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts",
     "osdk:compile:check": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts --check",
