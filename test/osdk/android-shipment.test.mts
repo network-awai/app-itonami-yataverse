@@ -265,10 +265,20 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const layers = await family.$link.layers.fetchPage({ $pageSize: 10 });
       assert.equal(layers.data.find(row => row.layerId === 'release-binary').scope, 'per-target');
       const stages = await otaCandidate.$link.releaseStages.fetchPage({ $pageSize: 30 });
-      assert.equal(stages.data.length, 17);
+      assert.equal(stages.data.length, 22);
       const nvme = await client(AndroidReleaseStage).fetchOne('nvme');
       const requirements = await nvme.$link.dependencies.fetchPage();
       assert.deepEqual(requirements.data.map(row => row.prerequisiteId).sort(), ['firmware', 'verify']);
+      for (const [stageId, dependencies] of [
+        ['firmware-trust', []],
+        ['firmware-tpm', []],
+        ['firmware-persist', []],
+        ['firmware-link', ['firmware-persist', 'firmware-tpm']],
+        ['firmware-hil', ['firmware-link', 'firmware-trust', 'verify']],
+      ] as const) {
+        const stage = await client(AndroidReleaseStage).fetchOne(stageId);
+        assert.deepEqual((await stage.$link.dependencies.fetchPage()).data.map(row => row.prerequisiteId).sort(), dependencies);
+      }
       const osOta = await client(AndroidReleaseStage).fetchOne('ota-build');
       const osOtaRequirements = await osOta.$link.dependencies.fetchPage();
       assert.deepEqual(osOtaRequirements.data.map(row => row.prerequisiteId), ['verify']);
