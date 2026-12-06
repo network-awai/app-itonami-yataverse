@@ -1,0 +1,587 @@
+{
+  "id": "itonami-kaisha",
+  "apiName": "itonami-kaisha",
+  "rid": "ri.ontology.yataverse.ontology.itonami-kaisha",
+  "displayName": "Kaisha",
+  "description": "Kaisha corporate resolution, Ringi approval, and balanced trial balance OSDK ontology.",
+  "source": {
+    "label": "github.com/cloud-itonami/app-itonami-kaisha/osdk",
+    "path": "github.com/cloud-itonami/app-itonami-kaisha/osdk/ontology.mts",
+    "sha256": "bf29db1656e19feda38ea10f9611f2c4e0a958cd1e40718a5302abdf2d3597f9",
+    "makerVersion": "0.94.0",
+    "irSha256": "53ce31a6919fc81772b22aecd1eca54d258d9361848b6c067e597be0112a801e",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "CompanyLedgerSnapshot": {
+      "apiName": "CompanyLedgerSnapshot",
+      "displayName": "Company Ledger Snapshot",
+      "pluralDisplayName": "Company Ledger Snapshots",
+      "description": "Balanced trial balance snapshot imported into Kaisha financial reporting workflow.",
+      "primaryKey": "snapshotId",
+      "titleProperty": "fiscalPeriod",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "creditTotalMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CreditTotalMinor"
+        },
+        "debitTotalMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "DebitTotalMinor"
+        },
+        "decisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DecisionId"
+        },
+        "fiscalPeriod": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FiscalPeriod"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "RecordedAt"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SnapshotId"
+        },
+        "stage": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Stage"
+        },
+        "trialBalanceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TrialBalanceSha256"
+        }
+      }
+    },
+    "CorporateDecision": {
+      "apiName": "CorporateDecision",
+      "displayName": "Corporate Decision",
+      "pluralDisplayName": "Corporate Decisions",
+      "description": "Japanese corporate resolution/filing candidate tracked under local Kaisha rules (unreviewed legal status).",
+      "primaryKey": "decisionId",
+      "titleProperty": "resolutionKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "companyType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CompanyType"
+        },
+        "decisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DecisionId"
+        },
+        "proposerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProposerId"
+        },
+        "representativeAuthorityVerified": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RepresentativeAuthorityVerified"
+        },
+        "resolutionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ResolutionKind"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReviewStatus"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "RingiApproval": {
+      "apiName": "RingiApproval",
+      "displayName": "Ringi Approval",
+      "pluralDisplayName": "Ringi Approvals",
+      "description": "Human-only Ringi approval record enforcing proposer self-approval prohibition.",
+      "primaryKey": "approvalId",
+      "titleProperty": "approvalDecision",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorKind"
+        },
+        "approvalDecision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ApprovalDecision"
+        },
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ApprovalId"
+        },
+        "approverId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ApproverId"
+        },
+        "confirmationCardId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ConfirmationCardId"
+        },
+        "decidedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "DecidedAt"
+        },
+        "decisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DecisionId"
+        },
+        "proposerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProposerId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "decision",
+      "displayName": "Decision",
+      "linkTypeId": "decision-ledger-snapshots",
+      "sourceType": "CompanyLedgerSnapshot",
+      "targetType": "CorporateDecision",
+      "cardinality": "ONE",
+      "sourceKey": "decisionId",
+      "targetKey": "decisionId",
+      "foreignKeyProperty": "decisionId"
+    },
+    {
+      "apiName": "ledgerSnapshots",
+      "displayName": "LedgerSnapshots",
+      "linkTypeId": "decision-ledger-snapshots",
+      "sourceType": "CorporateDecision",
+      "targetType": "CompanyLedgerSnapshot",
+      "cardinality": "MANY",
+      "sourceKey": "decisionId",
+      "targetKey": "decisionId",
+      "foreignKeyProperty": "decisionId"
+    },
+    {
+      "apiName": "ringiApprovals",
+      "displayName": "RingiApprovals",
+      "linkTypeId": "decision-ringi-approvals",
+      "sourceType": "CorporateDecision",
+      "targetType": "RingiApproval",
+      "cardinality": "MANY",
+      "sourceKey": "decisionId",
+      "targetKey": "decisionId",
+      "foreignKeyProperty": "decisionId"
+    },
+    {
+      "apiName": "decision",
+      "displayName": "Decision",
+      "linkTypeId": "decision-ringi-approvals",
+      "sourceType": "RingiApproval",
+      "targetType": "CorporateDecision",
+      "cardinality": "ONE",
+      "sourceKey": "decisionId",
+      "targetKey": "decisionId",
+      "foreignKeyProperty": "decisionId"
+    }
+  ],
+  "actionTypes": {
+    "approve-kaisha-ringi": {
+      "apiName": "approve-kaisha-ringi",
+      "displayName": "Approve Kaisha Ringi",
+      "description": "Record a human-confirmed Ringi approval (proposer self-approval prohibited).",
+      "parameterOrdering": [
+        "approvalId",
+        "decisionId",
+        "proposerId",
+        "approverId",
+        "actorKind",
+        "approvalDecision",
+        "confirmationCardId",
+        "decidedAt"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActorKind"
+        },
+        "approvalDecision": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ApprovalDecision"
+        },
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ApprovalId"
+        },
+        "approverId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ApproverId"
+        },
+        "confirmationCardId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ConfirmationCardId"
+        },
+        "decidedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "DecidedAt"
+        },
+        "decisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DecisionId"
+        },
+        "proposerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProposerId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "RingiApproval",
+          "propertyValues": {
+            "approvalId": {
+              "type": "parameterId",
+              "parameterId": "approvalId"
+            },
+            "decisionId": {
+              "type": "parameterId",
+              "parameterId": "decisionId"
+            },
+            "proposerId": {
+              "type": "parameterId",
+              "parameterId": "proposerId"
+            },
+            "approverId": {
+              "type": "parameterId",
+              "parameterId": "approverId"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "approvalDecision": {
+              "type": "parameterId",
+              "parameterId": "approvalDecision"
+            },
+            "confirmationCardId": {
+              "type": "parameterId",
+              "parameterId": "confirmationCardId"
+            },
+            "decidedAt": {
+              "type": "parameterId",
+              "parameterId": "decidedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "import-trial-balance-snapshot": {
+      "apiName": "import-trial-balance-snapshot",
+      "displayName": "Import Trial Balance Snapshot",
+      "description": "Import a balanced trial balance snapshot linked to a corporate decision.",
+      "parameterOrdering": [
+        "snapshotId",
+        "decisionId",
+        "fiscalPeriod",
+        "trialBalanceSha256",
+        "debitTotalMinor",
+        "creditTotalMinor",
+        "stage",
+        "recordedAt"
+      ],
+      "parameters": {
+        "creditTotalMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CreditTotalMinor"
+        },
+        "debitTotalMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "DebitTotalMinor"
+        },
+        "decisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DecisionId"
+        },
+        "fiscalPeriod": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FiscalPeriod"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "RecordedAt"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SnapshotId"
+        },
+        "stage": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Stage"
+        },
+        "trialBalanceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TrialBalanceSha256"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CompanyLedgerSnapshot",
+          "propertyValues": {
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "decisionId": {
+              "type": "parameterId",
+              "parameterId": "decisionId"
+            },
+            "fiscalPeriod": {
+              "type": "parameterId",
+              "parameterId": "fiscalPeriod"
+            },
+            "trialBalanceSha256": {
+              "type": "parameterId",
+              "parameterId": "trialBalanceSha256"
+            },
+            "debitTotalMinor": {
+              "type": "parameterId",
+              "parameterId": "debitTotalMinor"
+            },
+            "creditTotalMinor": {
+              "type": "parameterId",
+              "parameterId": "creditTotalMinor"
+            },
+            "stage": {
+              "type": "parameterId",
+              "parameterId": "stage"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-corporate-decision": {
+      "apiName": "record-corporate-decision",
+      "displayName": "Record Corporate Decision",
+      "description": "Record a corporate decision item for kk or gk with unreviewed legal pack disclosure.",
+      "parameterOrdering": [
+        "decisionId",
+        "companyType",
+        "resolutionKind",
+        "reviewStatus",
+        "representativeAuthorityVerified",
+        "proposerId",
+        "status",
+        "updatedAt"
+      ],
+      "parameters": {
+        "companyType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CompanyType"
+        },
+        "decisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DecisionId"
+        },
+        "proposerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProposerId"
+        },
+        "representativeAuthorityVerified": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RepresentativeAuthorityVerified"
+        },
+        "resolutionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ResolutionKind"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewStatus"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CorporateDecision",
+          "propertyValues": {
+            "decisionId": {
+              "type": "parameterId",
+              "parameterId": "decisionId"
+            },
+            "companyType": {
+              "type": "parameterId",
+              "parameterId": "companyType"
+            },
+            "resolutionKind": {
+              "type": "parameterId",
+              "parameterId": "resolutionKind"
+            },
+            "reviewStatus": {
+              "type": "parameterId",
+              "parameterId": "reviewStatus"
+            },
+            "representativeAuthorityVerified": {
+              "type": "parameterId",
+              "parameterId": "representativeAuthorityVerified"
+            },
+            "proposerId": {
+              "type": "parameterId",
+              "parameterId": "proposerId"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

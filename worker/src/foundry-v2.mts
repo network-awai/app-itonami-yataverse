@@ -1,4 +1,7 @@
 import { createLocalJWKSet, jwtVerify } from 'jose';
+import { androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
+import { StoreError } from '../../src/osdk/store.mts';
+import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
 import { countSnapshotQuads, forecastAwaiVmQuery, importCarAction, listAwaiPublicResources, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
 import { forecastAwaiVm } from '../../src/awai-vm-forecast.mts';
@@ -44,10 +47,15 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
   const origin = request.headers.get('origin');
   const headers = new Headers({ vary: 'Origin', 'cache-control': 'no-store' });
   if (origin !== null) {
+    // Explicit allowlist: the configured https production origin, plus the
+    // loopback and Tauri WebView origins of local React UIs (src/osdk/cors.mts).
     const configured = URL.parse(env.FOUNDRY_BROWSER_ORIGIN ?? '');
-    if (configured?.protocol !== 'https:' || configured.origin !== env.FOUNDRY_BROWSER_ORIGIN || origin !== configured.origin) {
+    const configuredMatch = configured?.protocol === 'https:' && configured.origin === env.FOUNDRY_BROWSER_ORIGIN && origin === configured.origin;
+    if (!configuredMatch && !isAllowedOrigin(origin)) {
       return error(403, 'PERMISSION_DENIED', 'BrowserOriginNotAllowed', headers);
     }
+    // Browser pages stay read-only on the public Worker (AWAI-4238); Actions
+    // from a React UI go to the loopback server, which allows them.
     if (/\/actions\/[^/]+\/apply$/.test(url.pathname)) {
       return error(403, 'PERMISSION_DENIED', 'BrowserActionNotAllowed', headers);
     }
@@ -61,7 +69,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     if (origin === null || !['GET', 'POST'].includes(requested) || names.some(name => !browserHeaders.includes(name))) {
       return error(403, 'PERMISSION_DENIED', 'BrowserPreflightNotAllowed', headers);
     }
-    headers.set('access-control-allow-methods', requested);
+    headers.set('access-control-allow-methods', CORS_ALLOW_METHODS);
     headers.set('access-control-allow-headers', browserHeaders.join(', '));
     headers.set('access-control-max-age', '600');
     return new Response(null, { status: 204, headers });
@@ -73,6 +81,8 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
 }
 
 async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl) {
+  const androidOntology = androidOntologyPath(url.pathname);
+  const androidOntologyLoad = androidOntology?.parts.join('/') === 'objectSets/loadObjects';
   const detail = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
   const objects = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot(?:\/([a-z0-9]+))?$/.exec(url.pathname);
   const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
@@ -82,10 +92,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const queryType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queryTypes\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
   const load = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectSets\/loadObjects$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/OntologySnapshot\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !detail && !objects && !links && !load && !metadata && !query && !queryType && !action && !actionType) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !androidOntology && !detail && !objects && !links && !load && !metadata && !query && !queryType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
-  const method = load || query || action ? 'POST' : 'GET';
+  const method = androidOntologyLoad || load || query || action ? 'POST' : 'GET';
   if (request.method !== method) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: method });
   }
@@ -118,6 +128,17 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
       'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope}"`,
     });
+  }
+  if (androidOntology) {
+    try {
+      return reply(await readAndroidOntology(request, url, androidOntology, readCapped));
+    } catch (failure) {
+      if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName);
+      if (failure instanceof SyntaxError || failure instanceof URIError) {
+        return error(400, 'INVALID_ARGUMENT', 'InvalidRequest');
+      }
+      throw failure;
+    }
   }
   const selector = (objects ?? links ?? load ?? metadata ?? query ?? queryType ?? action ?? actionType ?? detail)?.[1];
   if (selector && selector !== ontology.apiName && selector !== ontology.rid) {

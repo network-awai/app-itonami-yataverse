@@ -60,7 +60,7 @@ pnpm test
 mkdir -p .agent-output/maker
 printf '%s\n' '{"private":true,"type":"module","dependencies":{"@osdk/maker":"0.94.0"}}' > .agent-output/maker/package.json
 pnpm -C .agent-output/maker install --no-lockfile
-node test/foundry/run-sdk.mjs .agent-output/foundry-http .agent-output/maker
+node test/foundry/run-sdk.mts .agent-output/foundry-http .agent-output/maker
 ```
 
 For separate storage, add `--store-dir <package-store> --package-import-method=copy` to the pnpm installs and pass the external output directory as the first argument to `run-sdk.mjs`.
@@ -96,3 +96,42 @@ illustrative rates. The unit basis is JPY/vCPU-hour, JPY/GiB-hour for memory
 and disk, JPY/GPU-hour for GPU and JPY/GB for outbound bytes; for the latter,
 capacity means GB transferred per billable active hour. The example gives
 unknown GPU and outbound delivery capacity a zero billable quantity.
+
+## 7735HS Android integration QA catalog
+
+The production OAuth reader can resolve `android-module-control` by API name
+or `ri.ontology.yataverse.ontology.android-module-control` by RID. Its
+`fullMetadata` response generates a read-only OSDK for the product, Android
+app, terminology, QA item and evidence types registered in PR #115. The
+catalog supports individual objects, pagination and the declared links. The
+generated client's object-set reads support base, exact equality, static
+object references and link traversal. The existing primary snapshot
+discovery contract is unchanged. The Android catalog requires the existing
+`api:ontologies-read` scope and exposes no Action.
+
+The Worker packages the reviewed catalog rows from
+`examples/android-module-control`. QA acceptance criteria and observed
+evidence remain separate. Production readback can compare every recorded
+field and link with the source using the same generated-SDK verifier as the
+Worker integration test.
+
+The same catalog exposes the Awai Launcher #623 comparison under
+`AndroidDemoComparison` with the key `awai-launcher-623-same-image`. Follow its
+artifact, environments and cases. Observations are scoped to the candidate,
+an inspected archive or a historical upstream Cuttlefish control. The
+same-image KVM/TCG comparison was cancelled. The stopped Mac x86 control
+boot and the pending Apple Silicon ARM64 build are distinct records. The ARM64
+work is tracked under `awai-launcher-mac-arm64`. Environment links identify emulator package inventories
+and SBOM coverage. Performance rows distinguish historical measurements and
+trace metadata from the unmeasured pilot metrics; pending values are absent.
+
+### 7735HS release measurements
+
+The authenticated reader accepts the `awai-7735hs-distribution` selector and its
+ontology RID. The catalog exposes the release stages, dependency links,
+configurations, recorded attempts, and measurements. Read the build target
+`7735hs-generic-awai-ab` and its `releaseStages`, or read an attempt and follow
+its `measurements` and `evidence` links. It uses the existing ontology read
+scope. The Worker serves the reviewed, source-controlled catalog. The
+[local shipment catalog](../examples/android-os/README.md#7735hs-出荷工程の計測)
+can also load additional local captures for a release.

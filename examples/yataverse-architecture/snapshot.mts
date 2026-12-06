@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { buildOntologySnapshot, projectTables, verifyOntologySnapshot } from '../../src/ontology.mjs';
+import { buildOntologySnapshot, projectTables, verifyOntologySnapshot } from '../../src/ontology.mts';
 import type { OntologyModel } from '../../src/osdk/model.mts';
 import { OntologyStore, type Row } from '../../src/osdk/store.mts';
 import { createCatalog } from './catalog.mts';

@@ -12,6 +12,8 @@ export function loadModels(ids: readonly string[] = MODEL_IDS): OntologyModel[] 
     if (!existsSync(file)) throw new Error(`ontology ${id} is registered but ${file} is missing; run pnpm osdk:compile ${id} in a task worktree`);
     const model = JSON.parse(readFileSync(file, 'utf8')) as OntologyModel;
     if (model.id !== id) throw new Error(`${file} holds ontology ${model.id}, expected ${id}`);
-    return model;
+    const entry = REGISTRY.find((item) => item.id === id);
+    const aliases = entry?.aliases;
+    return { ...model, ...(aliases?.length ? { aliases } : {}), ...(entry?.resident ? { resident: entry.resident } : {}) };
   });
 }

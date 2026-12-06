@@ -1,0 +1,162 @@
+[
+  {
+    "name": "qemu",
+    "version": "11.1.3",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "json-c",
+    "version": "0.19",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "libunistring",
+    "version": "1.5",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "gettext",
+    "version": "1.0",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "capstone",
+    "version": "5.0.9",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "libyaml",
+    "version": "0.2.5",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "dtc",
+    "version": "1.8.1",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "pcre2",
+    "version": "10.49",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "glib",
+    "version": "2.90.1",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "ca-certificates",
+    "version": "2026-10-20",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "gmp",
+    "version": "6.3.0",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "libidn2",
+    "version": "2.3.8",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "libtasn1",
+    "version": "4.21.0",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "nettle",
+    "version": "4.0",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "p11-kit",
+    "version": "0.26.5",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "gnutls",
+    "version": "3.8.13_2",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "jpeg-turbo",
+    "version": "3.2.1",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "libpng",
+    "version": "1.6.59",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "libslirp",
+    "version": "4.9.6",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "openssl@4",
+    "version": "4.1.0",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "libssh",
+    "version": "0.12.2_1",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "libusb",
+    "version": "1.0.30",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "lzo",
+    "version": "2.10",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "ncurses",
+    "version": "6.6",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "pixman",
+    "version": "0.46.4",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "snappy",
+    "version": "1.3.1",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "vde",
+    "version": "2.3.3",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "lz4",
+    "version": "1.10.0",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "xz",
+    "version": "5.8.4",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "zstd",
+    "version": "1.5.7_1",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "clang",
+    "version": "27.0",
+    "declaredLicense": "NOASSERTION"
+  },
+  {
+    "name": "qemu",
+    "version": "11.1.3",
+    "declaredLicense": "NOASSERTION"
+  }
+]

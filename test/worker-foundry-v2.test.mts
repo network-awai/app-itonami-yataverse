@@ -6,14 +6,14 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { generateYataverseSdk } from '../ontology/generate-sdk.mts';
-import { encodeCarV1 } from '../src/car.mjs';
-import { rawCid } from '../src/cid.mjs';
-import { blockSetDigest, envelopeFromDagCbor, envelopeToDagCbor, KIND, rootsCommitment, verifyReceipt } from '../src/receipt.mjs';
-import { buildOntologySnapshot } from '../src/ontology.mjs';
-import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mjs';
+import { encodeCarV1 } from '../src/car.mts';
+import { rawCid } from '../src/cid.mts';
+import { blockSetDigest, envelopeFromDagCbor, envelopeToDagCbor, KIND, rootsCommitment, verifyReceipt } from '../src/receipt.mts';
+import { buildOntologySnapshot } from '../src/ontology.mts';
+import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mts';
 import { createClient, createPlatformClient } from '@osdk/client';
 import { OntologiesV2 } from '@osdk/foundry.ontologies';
-import { handle } from '../worker/src/index.mjs';
+import { handle } from '../worker/src/index.mts';
 
 const base = 'https://yataverse.com/api/v2/ontologies';
 const browserOrigin = 'https://example.com';
@@ -336,4 +336,95 @@ test('approved catalogs are readable by exact CID without changing the primary F
   const result = await sql.json();
   assert.equal(sql.status, 200, JSON.stringify(result));
   assert.deepEqual(result.result.rows, [{ star_count: 0 }]);
+});
+
+test('generated OSDK reads the merged Android module QA catalog through the OAuth Worker', async () => {
+  const { androidModuleRid, verifyAndroidModuleRead } = await import('./osdk/android-module-production-read.mts');
+  const path = '/' + androidModuleRid;
+  const bearer = await token();
+  assert.equal((await get(path + '/fullMetadata')).status, 401);
+  assert.equal((await get(path + '/fullMetadata', await token({ scope: 'other' }))).status, 403);
+  assert.equal((await get(path + '/actions/request-module-validation', bearer)).status, 404);
+  const result = await verifyAndroidModuleRead(join(import.meta.dirname, '..', '.agent-output'),
+    async () => bearer, async (input, init) => {
+      const request = new Request(input, init);
+      const response = await handle(request, env);
+      assert.equal(response.status, 200, request.method + ' ' + new URL(request.url).pathname);
+      return response;
+    });
+  assert.equal(result.product, 'Itonami');
+  assert.equal(result.qaIds.length, 4);
+  assert.equal(result.evidenceIds.length, 9);
+  assert.equal(result.demoCounts.AndroidDemoCase, 9);
+  assert.equal(result.demoCounts.AndroidEmulatorSbom, 3);
+  assert.equal(result.demoCounts.AndroidDemoPerformance, 13);
+});
+
+test('authenticated Foundry worker exposes 7735HS release evidence and typed measurements', async () => {
+  const shipment = '/awai-7735hs-distribution';
+  const bearer = await token();
+  const stage = shipment + '/objects/AndroidReleaseStage/transfer';
+  assert.equal((await get(stage)).status, 401);
+  assert.equal((await get(stage, await token({ scope: 'other' }))).status, 403);
+  const metadata = await get(shipment + '/fullMetadata', bearer);
+  assert.equal(metadata.status, 200);
+  const definition = await metadata.json();
+  assert.deepEqual(definition.actionTypes, {});
+  assert.equal(definition.objectTypes.AndroidReleaseMeasurement.objectType.properties.value.dataType.type, 'integer');
+  const attempts = await get(stage + '/links/attempts?pageSize=10', bearer);
+  assert.equal(attempts.status, 200);
+  assert.deepEqual((await attempts.json()).data.map(row => row.attemptId), ['transfer-readback-01']);
+  const attempt = shipment + '/objects/AndroidReleaseAttempt/transfer-readback-01';
+  const durations = await get(attempt + '/links/measurements?pageSize=10', bearer);
+  assert.equal(durations.status, 200);
+  assert.deepEqual((await durations.json()).data.map(row => [row.metric, row.value, row.unit]), [['run-duration', 9924, 'ms']]);
+  const evidence = await get(attempt + '/links/evidence/awai-release-timing', bearer);
+  assert.equal(evidence.status, 200);
+  assert.match((await evidence.json()).url, /AWAI-4259$/);
+  const plan = shipment + '/objects/AndroidReleaseOptimizationPlan/apex-scratch-layout';
+  assert.equal((await get(plan)).status, 401);
+  const planResult = await get(plan, bearer);
+  assert.equal(planResult.status, 200);
+  assert.equal((await planResult.json()).status, 'proposed');
+  const observations = await get(plan + '/links/observations?pageSize=10', bearer);
+  assert.equal(observations.status, 200);
+  assert.deepEqual((await observations.json()).data.map(row => row.attemptId),
+    ['apex-extraction-observed', 'apex-rebuild-observed']);
+
+});
+
+test('loopback and Tauri WebView origins may read through the Worker; others get no ACAO (item 538)', async () => {
+  const preflight = (origin, method = 'GET', names = 'authorization, content-type, fetch-user-agent', path = '') =>
+    handle(new Request(base + path, { method: 'OPTIONS', headers: {
+      origin, 'access-control-request-method': method, 'access-control-request-headers': names,
+    } }), env);
+  const bearer = await token();
+  for (const origin of ['http://127.0.0.1:5173', 'http://localhost:1420', 'http://localhost', 'tauri://localhost', 'http://tauri.localhost']) {
+    const answered = await preflight(origin);
+    assert.equal(answered.status, 204, origin);
+    assert.equal(answered.headers.get('access-control-allow-origin'), origin);
+    assert.match(answered.headers.get('vary'), /\bOrigin\b/);
+    assert.equal(answered.headers.get('access-control-allow-methods'), 'GET, POST');
+    assert.match(answered.headers.get('access-control-allow-headers'), /authorization/);
+    assert.match(answered.headers.get('access-control-allow-headers'), /content-type/);
+    assert.match(answered.headers.get('access-control-allow-headers'), /fetch-user-agent/);
+    const read = await handle(new Request(base, { headers: { origin, authorization: 'Bearer ' + bearer } }), env);
+    assert.equal(read.status, 200, origin);
+    assert.equal(read.headers.get('access-control-allow-origin'), origin);
+    // The OAuth bearer is still required; the browser can read the 401.
+    const anonymous = await handle(new Request(base, { headers: { origin } }), env);
+    assert.equal(anonymous.status, 401);
+    assert.equal(anonymous.headers.get('access-control-allow-origin'), origin);
+    // Actions stay closed to browser pages on the public Worker.
+    assert.equal((await preflight(origin, 'POST', 'authorization', '/yataverse/actions/importCar/apply')).status, 403);
+  }
+  for (const origin of ['https://localhost:5173', 'http://localhost.evil.example', 'http://127.0.0.1.evil.example', 'http://evil.example',
+    'null', 'tauri://evil', 'http://tauri.localhost:8080', 'https://tauri.localhost', 'http://localhost:5173/']) {
+    const refused = await preflight(origin);
+    assert.equal(refused.status, 403, origin);
+    assert.equal(refused.headers.get('access-control-allow-origin'), null, origin);
+    const read = await handle(new Request(base, { headers: { origin, authorization: 'Bearer ' + bearer } }), env);
+    assert.equal(read.status, 403, origin);
+    assert.equal(read.headers.get('access-control-allow-origin'), null, origin);
+  }
 });
