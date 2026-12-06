@@ -1,0 +1,136 @@
+// Candidate plans and observations are published independently of release acceptance.
+const planSource = 'awai-release-optimization-plan';
+const phaseSource = 'awai-release-signing-phase-observation';
+const storageSource = 'awai-release-storage-incident';
+
+export const releaseOptimizationSources = [
+  { sourceId: planSource, label: '出荷高速化の実験・採用計画', url: 'https://linear.app/kotobalabs/issue/AWAI-4260' },
+  { sourceId: phaseSource, label: '正式署名の工程別観測', url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-8c66fac3-ee1e-40c6-8f5a-2a4baf77b16a' },
+  { sourceId: storageSource, label: 'gad 外付け NBD の読み取り障害', url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-3dd32dc7-e11c-4658-96c0-e883666eb605' },
+];
+
+const signedIdentity = '候補 ID、入力 SHA-256、署名鍵の公開指紋、パッケージ内容と署名を固定・独立照合。再現可能な試験入力では出力 SHA-256 も一致すること。';
+const deviceIdentity = '同じ NVMe 上の 7735HS、実起動と A/B スロット、AVB/UEFI/TPM、更新とロールバック、利用者データ保持の実機証跡を候補 SHA-256 に紐づける。';
+
+type Metric = 'stage-wall-duration' | 'verified-read-duration' | 'build-wall-duration' | 'release-lead-time';
+type Proposal = {
+  planId: string; label: string; stageId: string; wave: number;
+  hypothesis: string; comparison: string; metric: Metric; acceptance: string;
+  releaseGate: string; fallback: string; prerequisites: string[]; observations: string[];
+};
+
+const proposals: Proposal[] = [
+  {
+    planId: 'signing-baseline', label: '署名工程の計測境界を固定', stageId: 'sign', wave: 1,
+    hypothesis: '入力照合・鍵取得・APEX 展開・再構築・内外署名・独立検証を区間化すると律速の移動を識別できる。',
+    comparison: '同一入力・同一ホスト・同一鍵境界で、計測なしと計測ありの非公開対照を交互に実行。区間 elapsed、待ち、完了状態、入出力バイト、ノードとツール版を記録。',
+    metric: 'stage-wall-duration',
+    acceptance: '計測ありで全区間の開始・終了または中断が紐付き、中央値の計測オーバーヘッドは5%以下。',
+    releaseGate: signedIdentity,
+    fallback: '測定漏れや時間差が大きい場合は比較を未確定とし、既存ログに戻して再計測。',
+    prerequisites: [], observations: ['signing-preparation-observed', 'apex-extraction-observed', 'apex-rebuild-observed', 'signing-sample-window'],
+  },
+  {
+    planId: 'build-volume-readback', label: '外付け NBD の読み取りと再接続を検証', stageId: 'build', wave: 1,
+    hypothesis: 'ボリュームの接続状態だけでなく既知バイトの読み戻しを先に確認すると、ビルド途中の EIO による再試行を避けられる。',
+    comparison: '故障時に同一チェックアウトを上書きせず、復旧した経路と認定済みの独立作業ボリュームで固定ファイル群のハッシュを再接続後も照合し、転送時間と EIO を記録。',
+    metric: 'verified-read-duration',
+    acceptance: '各経路3回の読戻しと再接続試験でハッシュ一致、EIO 0件、同じソースとキャッシュの出所を証明。',
+    releaseGate: '既存データと唯一の出力を保持。読み戻し、空き容量、出力先とマウントを確認した経路だけをビルドに使う。',
+    fallback: 'EIO、誤接続、ハッシュ差なら対象ボリュームへの書き込みを止め、別途承認済みで検証済みの独立ボリュームに限定する。',
+    prerequisites: [], observations: ['gad-nbd-read-error'],
+  },
+  {
+    planId: 'uefi-tpm-lane', label: 'UEFI・TPM の信頼検証を別レーンで準備', stageId: 'firmware', wave: 1,
+    hypothesis: 'UEFI 鍵の照合、TPM 保護ストレージと証跡の準備を候補の署名待ちと並行することで、実機受入の待ち時間を短縮できる。',
+    comparison: '直列に準備した対照と並行に準備した候補を、証跡チェックリストを揃えたリハーサルで比較。承認待ちは作業時間と別に記録。',
+    metric: 'release-lead-time',
+    acceptance: '承認を省略せず、同じ検証手順の中央値で実機受入前の待ち時間が短縮。',
+    releaseGate: deviceIdentity,
+    fallback: '信頼鍵、ロールバック保護または起動証跡が欠けたら出荷を保留し、従来の受入順序に戻す。',
+    prerequisites: [], observations: [],
+  },
+  {
+    planId: 'ram-signapk', label: 'SignApk の一時入出力を RAM に移す', stageId: 'sign-apk', wave: 2,
+    hypothesis: '制限付き noswap tmpfs 上の一時入出力で、小刻みな共有 SSD I/O を減らせる。',
+    comparison: 'virtiofs と RAM を同一 APK・試験鍵・JDK・ツール版で交互に比較。229950 bytes の既知サンプルを再現し、異なるサイズと並行数でも計測。',
+    metric: 'stage-wall-duration',
+    acceptance: '3対以上で中央値20%以上短縮、試験出力のダイジェスト一致、容量超過や失敗の増加がないこと。',
+    releaseGate: signedIdentity + ' 正式候補で鍵管理境界と AVB の既存承認経路を維持。',
+    fallback: '容量制限、スワップ設定、出力差または署名不一致で処理中断。一時領域を破棄し、承認済みの従来経路を使う。',
+    prerequisites: ['signing-baseline'], observations: ['signapk-virtiofs', 'signapk-ram', 'signing-sample-window'],
+  },
+  {
+    planId: 'apex-scratch-layout', label: 'APEX 展開・再構築の一時領域を個別比較', stageId: 'sign', wave: 2,
+    hypothesis: 'debugfs の多数の小さいファイルアクセスと apexer の再構築では最適な一時領域が異なる。',
+    comparison: '同一 APEX 断片・payload・ツール版で、共有 SSD と容量制限付きローカル領域を比較。deapexer と apexer を別区間にし、署名用 APK の退避と再構築を分ける。',
+    metric: 'stage-wall-duration',
+    acceptance: '同一 APEX の各区間を3対以上比較し、中央値20%以上の短縮と manifest・payload・署名検証の一致を確認。',
+    releaseGate: signedIdentity + ' APEX 内 APK の署名と AVB payload を再検証。',
+    fallback: '容量不足、不可解な内容差、データ読み取りエラー、または鍵持ち出しの必要が生じたら承認済みの一時領域に戻す。',
+    prerequisites: ['signing-baseline'], observations: ['apex-extraction-observed', 'apex-rebuild-observed'],
+  },
+  {
+    planId: 'incremental-next-build', label: '次版の増分ビルドと再利用を検証', stageId: 'build', wave: 2,
+    hypothesis: 'ツールチェーン、製品ターゲット、依存を固定した入力キャッシュで次版のビルド時間を短縮できる。',
+    comparison: '同じ確定済みリビジョン・変種・ツール・APK ロックでクリーンと増分を比較。キャッシュヒット、CPU、壁時計時間、成果物と OTA の出所を検証。',
+    metric: 'build-wall-duration',
+    acceptance: '3対以上で中央値20%以上短縮し、変更対象、ビルド ID、メタデータ、A/B パーティション構成、署名が独立検証を通る。',
+    releaseGate: signedIdentity + ' 同じ次版リビジョンの出力だけを受入候補にする。',
+    fallback: '入力証跡欠落、ビルド出力の混在、または差分で期待しないパーティションが変わった場合は隔離クリーンビルド。',
+    prerequisites: ['build-volume-readback'], observations: ['gad-nbd-read-error', 'transfer-readback-01'],
+  },
+  {
+    planId: 'verification-publication-overlap', label: '独立検証・非公開配信準備を並行化', stageId: 'ota-publish', wave: 2,
+    hypothesis: '独立検証の準備、候補の非公開ステージング、F-Droid メタデータと読戻し手順の準備を重ねると公開前の待ち時間が短くなる。',
+    comparison: '同じ署名候補・チェックリストに対して直列の対照と提案順序をリハーサル比較し、検証完了と配信承認までの経過を計測。',
+    metric: 'release-lead-time',
+    acceptance: '3対以上で公開前リードタイムの中央値が短縮し、署名独立検証・実機受入・公開後の HTTPS 読戻しをすべて通過。',
+    releaseGate: signedIdentity + ' ' + deviceIdentity + ' 独立検証済みの候補と公開 OTA および6本の APK、署名付き index のダイジェストを一致させる。',
+    fallback: '実機・公開読戻し失敗や領域間の不一致時は告知と配信切替を停止。直列の再検証を行う。',
+    prerequisites: ['signing-baseline'], observations: [],
+  },
+];
+
+export const releaseOptimizationPlans = proposals.map(({ prerequisites: _prerequisites, observations: _observations, ...plan }) =>
+  ({ ...plan, minimumRunsPerArm: 3, sourceId: planSource, status: 'proposed', unit: 'ms' }));
+
+export const releaseOptimizationDependencies = proposals.flatMap(({ planId, prerequisites }) =>
+  prerequisites.map(prerequisiteId => ({ dependencyId: `${planId}-after-${prerequisiteId}`, planId, prerequisiteId })));
+
+export const releaseOptimizationEvidence = proposals.flatMap(({ planId, observations }) =>
+  observations.map(attemptId => ({ evidenceId: `${planId}-evidence-${attemptId}`, planId, attemptId })));
+
+const observations = [
+  ['signing-preparation-observed', 'keys', 'signing-preparation', 'completed-phase',
+    '入力・JDK の照合、Vault 99ロールの取得・搬送が重なる区間。区間内の作業時間は別途計測する。',
+    [['phase-wall-duration', 125000, 'ms']]],
+  ['apex-extraction-observed', 'sign', 'apex-single-extraction', 'observed-lower-bound',
+    '正式署名中の deapexer 1プロセス。全 APEX の展開所要時間ではない。',
+    [['elapsed-lower-bound', 369000, 'ms']]],
+  ['apex-rebuild-observed', 'sign', 'apex-single-rebuild', 'observed-lower-bound',
+    '正式署名中の apexer 1プロセス。全 APEX の再構築所要時間ではない。',
+    [['elapsed-lower-bound', 75000, 'ms']]],
+  ['signing-sample-window', 'sign', 'signer-child-observations', 'sampled',
+    '13:48:02–13:49:21 JST の子プロセス観測。点数は全工程の時間比率に外挿しない。',
+    [['window-total-samples', 75, 'samples'], ['java-samples', 33, 'samples'],
+     ['deapexer-samples', 20, 'samples'], ['other-samples', 22, 'samples']]],
+] as const;
+
+export const releaseOptimizationAttempts = [
+  ...observations.map(([attemptId, stageId, workload, status, outcome]) => ({
+    attemptId, stageId, workload, status, outcome, releaseId: '7735hs-1796262941',
+    configurationId: 'vm-ram-signapk', sourceId: phaseSource, scope: 'product',
+    inputIdentity: 'sha256:1574835d8c4f883d9c0144143582c8affa3c5e54bac6878b3f173521d82dbb56',
+    recordedAt: '2026-12-03T04:49:21Z',
+  })),
+  {
+    attemptId: 'gad-nbd-read-error', stageId: 'build', workload: 'existing-build-volume-readback',
+    status: 'failed', outcome: 'gad で外付け NBD 経由のビルドログ読戻しが EIO。読み取り専用の復旧診断で既存マウント、ソース、出力を変更していない。',
+    releaseId: '7735hs-1796262941', configurationId: 'gad-build-nbd', sourceId: storageSource,
+    scope: 'product', inputIdentity: 'gad-existing-build-volume', recordedAt: '2026-12-03T04:46:00Z',
+  },
+];
+
+export const releaseOptimizationMeasurements = observations.flatMap(([attemptId, , , , , metrics]) =>
+  metrics.map(([metric, value, unit]) => ({ measurementId: `${attemptId}-${metric}`, attemptId, metric, value, unit })));

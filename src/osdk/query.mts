@@ -1,0 +1,379 @@
+// Object-set evaluation, where-clause filters, ordering, aggregation and
+// pagination for the Foundry Ontology API v2 request shapes that
+// @osdk/client 2.x sends.
+import { createHash } from 'node:crypto';
+import type { LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
+import { OntologyStore, StoreError, pkKey, type PrimaryKey, type Row } from './store.mts';
+
+export interface Hit { type: string; row: Row }
+type Json = Record<string, any>;
+
+const bad = (errorName: string, parameters: Record<string, unknown> = {}) =>
+  new StoreError(400, 'INVALID_ARGUMENT', errorName, parameters);
+
+export function objectRid(model: OntologyModel, typeName: string, pk: PrimaryKey): string {
+  return `ri.phonograph2-objects.yataverse.object.${model.id}.${typeName}.${encodeURIComponent(pkKey(pk))}`;
+}
+
+export function parseObjectRid(model: OntologyModel, rid: string): { type: string; pk: PrimaryKey } | undefined {
+  const prefix = `ri.phonograph2-objects.yataverse.object.${model.id}.`;
+  if (typeof rid !== 'string' || !rid.startsWith(prefix)) return undefined;
+  const rest = rid.slice(prefix.length);
+  const dot = rest.indexOf('.');
+  if (dot < 0) return undefined;
+  try {
+    return { type: rest.slice(0, dot), pk: JSON.parse(decodeURIComponent(rest.slice(dot + 1))) };
+  } catch {
+    return undefined;
+  }
+}
+
+export function linksFrom(model: OntologyModel, typeName: string): LinkModel[] {
+  return model.links.filter((link) => link.sourceType === typeName);
+}
+
+export function findLink(model: OntologyModel, typeName: string, linkName: string): LinkModel {
+  const link = model.links.find((item) => item.sourceType === typeName && item.apiName === linkName);
+  if (!link) throw new StoreError(404, 'NOT_FOUND', 'LinkTypeNotFound', { objectType: typeName, linkType: linkName });
+  return link;
+}
+
+export function traverse(store: OntologyStore, link: LinkModel, source: Row): Row[] {
+  const key = source[link.sourceKey];
+  if (key === undefined) return [];
+  const target = store.model.objectTypes[link.targetType];
+  if (link.targetKey === target.primaryKey) {
+    const row = store.get(link.targetType, key as PrimaryKey);
+    return row ? [row] : [];
+  }
+  const wanted = pkKey(key);
+  return store.all(link.targetType).filter((row) => row[link.targetKey] !== undefined && pkKey(row[link.targetKey]) === wanted);
+}
+
+// ---------------------------------------------------------------- where
+
+function fieldOf(clause: Json, type: ObjectTypeModel): string {
+  const id = clause.propertyIdentifier;
+  if (id) {
+    if (id.type === 'primaryKeyProperty') return type.primaryKey;
+    if (id.type === 'titleProperty') return type.titleProperty;
+    if (id.type === 'property') return id.apiName;
+    throw bad('UnsupportedPropertyIdentifier', { propertyIdentifier: id.type });
+  }
+  if (typeof clause.field === 'string') return clause.field.includes('.') && !type.properties[clause.field] ? clause.field.split('.').pop()! : clause.field;
+  throw bad('MissingFilterField', { type: clause.type });
+}
+
+function comparable(a: unknown, b: unknown): [number | string, number | string] {
+  if (typeof a === 'number' && typeof b === 'number') return [a, b];
+  if (typeof a === 'string' && typeof b === 'string') {
+    const ta = Date.parse(a);
+    const tb = Date.parse(b);
+    if (/^\d{4}-\d{2}-\d{2}/.test(a) && /^\d{4}-\d{2}-\d{2}/.test(b) && !Number.isNaN(ta) && !Number.isNaN(tb)) return [ta, tb];
+    return [a, b];
+  }
+  if (typeof a === 'boolean' && typeof b === 'boolean') return [Number(a), Number(b)];
+  return [String(a), String(b)];
+}
+
+function same(a: unknown, b: unknown): boolean {
+  if (a === undefined || b === undefined) return false;
+  const [x, y] = comparable(a, b);
+  return x === y;
+}
+
+const terms = (value: unknown) => String(value ?? '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel): boolean {
+  if (!where) return true;
+  switch (where.type) {
+    case 'and': return (where.value as Json[]).every((item) => matches(item, row, type));
+    case 'or': return (where.value as Json[]).some((item) => matches(item, row, type));
+    case 'not': return !matches(where.value, row, type);
+  }
+  const field = fieldOf(where, type);
+  if (!type.properties[field]) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
+  const actual = row[field];
+  const value = where.value;
+  switch (where.type) {
+    case 'eq': return same(actual, value);
+    case 'gt': case 'lt': case 'gte': case 'lte': {
+      if (actual === undefined || value === undefined || value === null) return false;
+      const [x, y] = comparable(actual, value);
+      return where.type === 'gt' ? x > y : where.type === 'lt' ? x < y : where.type === 'gte' ? x >= y : x <= y;
+    }
+    case 'in': return Array.isArray(value) && value.some((item) => same(actual, item));
+    case 'isNull': return value === false ? actual !== undefined : actual === undefined;
+    case 'contains':
+      return Array.isArray(actual) ? actual.some((item) => same(item, value))
+        : typeof actual === 'string' && typeof value === 'string' && actual.includes(value);
+    case 'startsWith': case 'containsAllTermsInOrderPrefixLastTerm':
+      if (where.type === 'startsWith') return typeof actual === 'string' && actual.toLowerCase().startsWith(String(value).toLowerCase());
+      { const have = terms(actual).join(' '); return have.startsWith(terms(value).join(' ')) || have.includes(' ' + terms(value).join(' ')); }
+    case 'containsAllTermsInOrder': {
+      const have = ` ${terms(actual).join(' ')} `;
+      return have.includes(` ${terms(value).join(' ')} `);
+    }
+    case 'containsAllTerms': { const have = new Set(terms(actual)); return terms(value).every((t) => have.has(t)); }
+    case 'containsAnyTerm': { const have = new Set(terms(actual)); return terms(value).some((t) => have.has(t)); }
+    case 'regex': {
+      if (typeof actual !== 'string' || typeof value !== 'string' || value.length > 200) return false;
+      try { return new RegExp(`^(?:${value})$`, 'u').test(actual); } catch { throw bad('InvalidRegex'); }
+    }
+    default:
+      throw bad('UnsupportedFilterType', { type: where.type });
+  }
+}
+
+// ---------------------------------------------------------------- object sets
+
+export interface EvalContext {
+  store: OntologyStore;
+  temporary: Map<string, Json>;
+}
+
+function single(hits: Hit[], label: string): string | undefined {
+  const types = new Set(hits.map((hit) => hit.type));
+  if (types.size > 1) throw bad('ObjectSetMixesObjectTypes', { operation: label });
+  return [...types][0];
+}
+
+export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0): { types: Set<string>; hits: Hit[] } {
+  if (depth > 32) throw bad('ObjectSetTooDeep');
+  const { store } = ctx;
+  switch (objectSet?.type) {
+    case 'base': {
+      store.type(objectSet.objectType);
+      return { types: new Set([objectSet.objectType]), hits: store.all(objectSet.objectType).map((row) => ({ type: objectSet.objectType, row })) };
+    }
+    case 'static': {
+      const hits: Hit[] = [];
+      const types = new Set<string>();
+      for (const rid of objectSet.objects ?? []) {
+        const parsed = parseObjectRid(store.model, rid);
+        if (!parsed || !store.model.objectTypes[parsed.type]) continue;
+        types.add(parsed.type);
+        const row = store.get(parsed.type, parsed.pk);
+        if (row) hits.push({ type: parsed.type, row });
+      }
+      return { types, hits };
+    }
+    case 'reference': {
+      const saved = ctx.temporary.get(objectSet.reference);
+      if (!saved) throw new StoreError(404, 'NOT_FOUND', 'ObjectSetNotFound', { objectSetRid: objectSet.reference });
+      return evaluateObjectSet(saved, ctx, depth + 1);
+    }
+    case 'filter': {
+      const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
+      return { types: inner.types, hits: inner.hits.filter((hit) => matches(objectSet.where, hit.row, store.model.objectTypes[hit.type])) };
+    }
+    case 'asType': case 'asBaseObjectTypes': {
+      const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
+      if (objectSet.entityType && !inner.types.has(objectSet.entityType) && store.model.objectTypes[objectSet.entityType]) {
+        throw bad('UnsupportedObjectSetCast', { entityType: objectSet.entityType });
+      }
+      return inner;
+    }
+    case 'union': case 'intersect': case 'subtract': {
+      const parts = (objectSet.objectSets as Json[]).map((item) => evaluateObjectSet(item, ctx, depth + 1));
+      if (!parts.length) return { types: new Set(), hits: [] };
+      const key = (hit: Hit) => `${hit.type}\0${pkKey(hit.row[store.model.objectTypes[hit.type].primaryKey])}`;
+      const types = new Set(parts.flatMap((part) => [...part.types]));
+      if (objectSet.type === 'union') {
+        const seen = new Map<string, Hit>();
+        for (const part of parts) for (const hit of part.hits) seen.set(key(hit), hit);
+        return { types, hits: [...seen.values()] };
+      }
+      const [first, ...rest] = parts;
+      const sets = rest.map((part) => new Set(part.hits.map(key)));
+      const hits = first.hits.filter((hit) => objectSet.type === 'intersect'
+        ? sets.every((set) => set.has(key(hit)))
+        : sets.every((set) => !set.has(key(hit))));
+      return { types: objectSet.type === 'intersect' ? first.types : first.types, hits };
+    }
+    case 'searchAround': {
+      const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
+      const sourceType = single(inner.hits, 'searchAround') ?? [...inner.types][0];
+      if (!sourceType) return { types: new Set(), hits: [] };
+      const link = findLink(store.model, sourceType, objectSet.link);
+      const seen = new Map<string, Hit>();
+      const pk = store.model.objectTypes[link.targetType].primaryKey;
+      for (const hit of inner.hits) {
+        for (const row of traverse(store, link, hit.row)) seen.set(pkKey(row[pk]), { type: link.targetType, row });
+      }
+      return { types: new Set([link.targetType]), hits: [...seen.values()] };
+    }
+    default:
+      throw bad('UnsupportedObjectSetType', { type: objectSet?.type ?? null });
+  }
+}
+
+// ---------------------------------------------------------------- ordering & paging
+
+export function order(hits: Hit[], model: OntologyModel, orderBy: Json | undefined): Hit[] {
+  const fields: Array<{ field: string; direction?: string }> = orderBy?.fields ?? [];
+  const sorted = [...hits];
+  sorted.sort((a, b) => {
+    for (const { field, direction } of fields) {
+      const name = field.includes('.') ? field.split('.').pop()! : field;
+      const x = a.row[name];
+      const y = b.row[name];
+      if (x === y) continue;
+      if (x === undefined) return 1; // nulls last
+      if (y === undefined) return -1;
+      const [p, q] = comparable(x, y);
+      const cmp = p < q ? -1 : p > q ? 1 : 0;
+      if (cmp) return String(direction).toLowerCase() === 'desc' ? -cmp : cmp;
+    }
+    if (a.type !== b.type) return a.type < b.type ? -1 : 1;
+    const [p, q] = comparable(a.row[model.objectTypes[a.type].primaryKey], b.row[model.objectTypes[b.type].primaryKey]);
+    return p < q ? -1 : p > q ? 1 : 0;
+  });
+  return sorted;
+}
+
+export const MAX_PAGE_SIZE = 10_000;
+export const DEFAULT_PAGE_SIZE = 1_000;
+
+function tokenDigest(context: unknown, offset: number): string {
+  return createHash('sha256').update(JSON.stringify([context, offset])).digest('base64url').slice(0, 32);
+}
+
+/** Offset pagination whose tokens are bound to the request (minus the token). */
+export function page<T>(items: T[], rawSize: unknown, token: unknown, context: unknown): { data: T[]; nextPageToken?: string } {
+  const size = rawSize === undefined || rawSize === null ? DEFAULT_PAGE_SIZE : Number(rawSize);
+  if (!Number.isInteger(size) || size < 1 || size > MAX_PAGE_SIZE) throw bad('InvalidPageSize', { pageSize: rawSize });
+  let offset = 0;
+  if (token !== undefined && token !== null && token !== '') {
+    const match = /^y1\.(\d{1,9})\.([\w-]{32})$/.exec(String(token));
+    offset = Number(match?.[1]);
+    if (!match || match[2] !== tokenDigest(context, offset)) throw bad('InvalidPageToken');
+  }
+  const data = items.slice(offset, offset + size);
+  const next = offset + size;
+  return next < items.length ? { data, nextPageToken: `y1.${next}.${tokenDigest(context, next)}` } : { data };
+}
+
+// ---------------------------------------------------------------- aggregation
+
+function numeric(value: unknown): number | undefined {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) return undefined;
+  return undefined;
+}
+
+function metric(spec: Json, rows: Row[], type: ObjectTypeModel): unknown {
+  if (spec.type === 'count') return rows.length;
+  const field = fieldOf(spec, type);
+  const prop = type.properties[field];
+  if (!prop) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
+  const values = rows.map((row) => row[field]).filter((value) => value !== undefined);
+  switch (spec.type) {
+    case 'exactDistinct': case 'approximateDistinct':
+      return new Set(values.map((value) => pkKey(value))).size;
+    case 'min': case 'max': {
+      if (!values.length) return undefined;
+      const sorted = [...values].sort((a, b) => { const [x, y] = comparable(a, b); return x < y ? -1 : x > y ? 1 : 0; });
+      return spec.type === 'min' ? sorted[0] : sorted[sorted.length - 1];
+    }
+    case 'sum': case 'avg': {
+      const nums = values.map(numeric).filter((value): value is number => value !== undefined);
+      if (nums.length !== values.length) throw bad('InvalidAggregationProperty', { property: field, metric: spec.type });
+      if (spec.type === 'sum') return nums.reduce((a, b) => a + b, 0);
+      return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : undefined;
+    }
+    case 'approximatePercentile': {
+      const nums = values.map(numeric).filter((value): value is number => value !== undefined).sort((a, b) => a - b);
+      if (!nums.length) return undefined;
+      const p = Number(spec.approximatePercentile ?? 0.5);
+      return nums[Math.min(nums.length - 1, Math.max(0, Math.ceil(p * nums.length) - 1))];
+    }
+    default:
+      throw bad('UnsupportedAggregationType', { type: spec.type });
+  }
+}
+
+function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean; value: unknown } {
+  const field = fieldOf(spec, type);
+  if (!type.properties[field]) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
+  const value = row[field];
+  switch (spec.type) {
+    case 'exact':
+      if (value === undefined) return spec.includeNullValues ? { skip: false, value: null } : spec.defaultValue !== undefined ? { skip: false, value: spec.defaultValue } : { skip: true, value };
+      return { skip: false, value };
+    case 'fixedWidth': {
+      if (typeof value !== 'number') return { skip: true, value };
+      const width = Number(spec.fixedWidth);
+      const start = Math.floor(value / width) * width;
+      return { skip: false, value: { startValue: start, endValue: start + width } };
+    }
+    case 'ranges': {
+      if (value === undefined) return { skip: true, value };
+      for (const range of spec.ranges ?? []) {
+        const lo = range.startValue;
+        const hi = range.endValue;
+        const [v, l] = comparable(value, lo ?? value);
+        const [w, h] = comparable(value, hi ?? value);
+        if ((lo === undefined || lo === null || v >= l) && (hi === undefined || hi === null || w < h)) return { skip: false, value: { startValue: lo, endValue: hi } };
+      }
+      return { skip: true, value };
+    }
+    default:
+      throw bad('UnsupportedGroupByType', { type: spec.type });
+  }
+}
+
+export function aggregate(hits: Hit[], model: OntologyModel, body: Json): Json {
+  const typeName = single(hits, 'aggregate');
+  const types = new Set(hits.map((hit) => hit.type));
+  const type = typeName ? model.objectTypes[typeName] : undefined;
+  const aggregations: Json[] = body.aggregation ?? [];
+  const groupBy: Json[] = body.groupBy ?? [];
+  if (!type && (aggregations.some((spec) => spec.type !== 'count') || groupBy.length)) {
+    // An empty object set: grouped results are empty, metrics are null.
+    if (groupBy.length) return { accuracy: 'ACCURATE', data: [] };
+    return { accuracy: 'ACCURATE', data: [{ group: {}, metrics: aggregations.map((spec) => ({ name: spec.name ?? spec.type, value: spec.type === 'count' ? 0 : undefined })) }] };
+  }
+  void types;
+  const rowsOf = hits.map((hit) => hit.row);
+  const names = aggregations.map((spec, i) => spec.name ?? (spec.type === 'count' ? 'count' : `${spec.field ?? i}.${spec.type}`));
+  const buckets = new Map<string, { group: Json; rows: Row[] }>();
+  if (!groupBy.length) buckets.set('', { group: {}, rows: rowsOf });
+  else {
+    for (const row of rowsOf) {
+      const group: Json = {};
+      let skip = false;
+      for (const spec of groupBy) {
+        const key = groupKey(spec, row, type!);
+        if (key.skip) { skip = true; break; }
+        group[fieldOf(spec, type!)] = key.value;
+      }
+      if (skip) continue;
+      const id = JSON.stringify(group);
+      if (!buckets.has(id)) buckets.set(id, { group, rows: [] });
+      buckets.get(id)!.rows.push(row);
+    }
+  }
+  let data = [...buckets.values()].map(({ group, rows }) => ({
+    group,
+    metrics: aggregations.map((spec, i) => ({ name: names[i], value: type ? metric(spec, rows, type) : rows.length })),
+  }));
+  const ordered = aggregations.findIndex((spec) => spec.direction);
+  if (ordered >= 0) {
+    const direction = aggregations[ordered].direction === 'DESC' ? -1 : 1;
+    data.sort((a, b) => {
+      const x = a.metrics[ordered].value as number;
+      const y = b.metrics[ordered].value as number;
+      return x === y ? 0 : (x < y ? -1 : 1) * direction;
+    });
+  } else {
+    data.sort((a, b) => (JSON.stringify(a.group) < JSON.stringify(b.group) ? -1 : 1));
+  }
+  const limit = Math.min(...groupBy.map((spec) => Number(spec.maxGroupCount ?? Infinity)));
+  const accuracy = Number.isFinite(limit) && data.length > limit ? 'APPROXIMATE' : 'ACCURATE';
+  if (Number.isFinite(limit)) data = data.slice(0, limit);
+  return {
+    accuracy,
+    data: data.map((entry) => ({ group: entry.group, metrics: entry.metrics.filter((m) => m.value !== undefined) })),
+  };
+}

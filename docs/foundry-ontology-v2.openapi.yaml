@@ -1,0 +1,249 @@
+openapi: 3.1.0
+info:
+  title: Yataverse Foundry Ontology API v2 read subset
+  version: 0.1.0
+  description: Read-only compatibility for the two bundled synthetic device-app snapshots.
+servers:
+  - url: /api/v2
+paths:
+  /ontologies:
+    get:
+      operationId: listOntologies
+      responses:
+        '200':
+          description: Readable ontologies
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Ontology' }
+        '400': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /ontologies/{ontology}:
+    parameters:
+      - $ref: '#/components/parameters/Ontology'
+    get:
+      operationId: getOntology
+      responses:
+        '200':
+          description: Ontology metadata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ontology' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '451': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /ontologies/{ontology}/objectTypes:
+    parameters:
+      - $ref: '#/components/parameters/Ontology'
+    get:
+      operationId: listObjectTypes
+      parameters:
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+      responses:
+        '200':
+          description: Object type page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/ObjectType' }
+                  nextPageToken: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '451': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /ontologies/{ontology}/objectTypes/{objectType}:
+    parameters:
+      - $ref: '#/components/parameters/Ontology'
+      - $ref: '#/components/parameters/ObjectType'
+    get:
+      operationId: getObjectType
+      responses:
+        '200':
+          description: Object type metadata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ObjectType' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '451': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /ontologies/{ontology}/objects/{objectType}:
+    parameters:
+      - $ref: '#/components/parameters/Ontology'
+      - $ref: '#/components/parameters/ObjectType'
+    get:
+      operationId: listObjects
+      parameters:
+        - $ref: '#/components/parameters/Select'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+      responses:
+        '200': { $ref: '#/components/responses/ObjectPage' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '451': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /ontologies/{ontology}/objects/{objectType}/{primaryKey}:
+    parameters:
+      - $ref: '#/components/parameters/Ontology'
+      - $ref: '#/components/parameters/ObjectType'
+      - $ref: '#/components/parameters/PrimaryKey'
+    get:
+      operationId: getObject
+      parameters:
+        - $ref: '#/components/parameters/Select'
+      responses:
+        '200':
+          description: Object properties
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FoundryObject' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '451': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /ontologies/{ontology}/objects/{objectType}/{primaryKey}/links/{linkType}:
+    parameters:
+      - $ref: '#/components/parameters/Ontology'
+      - $ref: '#/components/parameters/ObjectType'
+      - $ref: '#/components/parameters/PrimaryKey'
+      - name: linkType
+        in: path
+        required: true
+        description: Link name in the direction originating at objectType.
+        schema:
+          enum: [hasInstallation, device, usesRelease, installations, releaseOf, releases]
+    get:
+      operationId: listLinkedObjects
+      parameters:
+        - $ref: '#/components/parameters/Select'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+      responses:
+        '200': { $ref: '#/components/responses/ObjectPage' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '451': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+components:
+  parameters:
+    Ontology:
+      name: ontology
+      in: path
+      required: true
+      description: Ontology API name or server-issued RID.
+      schema: { type: string }
+    ObjectType:
+      name: objectType
+      in: path
+      required: true
+      schema:
+        enum: [device, installation, appRelease, app]
+    PrimaryKey:
+      name: primaryKey
+      in: path
+      required: true
+      description: String key encoded as one URL path segment.
+      schema: { type: string }
+    Select:
+      name: select
+      in: query
+      style: form
+      explode: true
+      description: >
+        Selected properties. Repeat the parameter or pass comma-separated names.
+        Omit for all properties. Object identity fields are always returned.
+      schema:
+        type: array
+        items: { type: string }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 1000, default: 1000 }
+    PageToken:
+      name: pageToken
+      in: query
+      description: Use the preceding nextPageToken with the same path, projection and page size.
+      schema: { type: string }
+  schemas:
+    Ontology:
+      type: object
+      required: [apiName, rid, displayName, description]
+      properties:
+        apiName: { type: string }
+        rid: { type: string }
+        displayName: { type: string }
+        description: { type: string }
+    ObjectType:
+      type: object
+      required: [apiName, rid, displayName, status, pluralDisplayName, primaryKey, titleProperty, properties]
+      properties:
+        apiName: { type: string }
+        rid: { type: string }
+        displayName: { type: string }
+        status: { const: EXPERIMENTAL }
+        pluralDisplayName: { type: string }
+        primaryKey: { type: string }
+        titleProperty: { type: string }
+        properties:
+          type: object
+          additionalProperties:
+            type: object
+            required: [rid, dataType]
+            properties:
+              rid: { type: string }
+              dataType:
+                type: object
+                required: [type]
+                properties:
+                  type: { const: string }
+    FoundryObject:
+      type: object
+      required: [__apiName, __primaryKey, __rid]
+      properties:
+        __apiName: { type: string }
+        __primaryKey: { type: string }
+        __rid: { type: string }
+      additionalProperties: { type: string }
+  responses:
+    ObjectPage:
+      description: Object page. The last page omits nextPageToken.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, totalCount]
+            properties:
+              data:
+                type: array
+                items: { $ref: '#/components/schemas/FoundryObject' }
+              nextPageToken: { type: string }
+              totalCount: { type: string, pattern: '^[0-9]+$' }
+    Error:
+      description: Invalid request, unknown resource, or existing Worker read-policy refusal.
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - type: object
+                required: [errorCode, errorName]
+                properties:
+                  errorCode: { type: string }
+                  errorName: { type: string }
+              - type: object
+                required: [ok, error]
+                properties:
+                  ok: { const: false }
+                  error: { type: string }

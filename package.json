@@ -5,10 +5,10 @@
   "type": "module",
   "license": "Apache-2.0",
   "bin": {
-    "yataverse": "bin/yataverse.mjs"
+    "yataverse": "bin/yataverse.mts"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.18"
   },
   "files": [
     "bin",
@@ -17,13 +17,55 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mts test/osdk/*.test.mts",
+    "test:osdk": "node --import ./scripts/osdk/deps-fallback.mts --test test/osdk/*.test.mts",
+    "osdk:compile": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts",
+    "osdk:compile:check": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts --check",
+    "osdk:vendor": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/vendor-ontology.mts",
+    "osdk:vendor:check": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/vendor-ontology.mts --check",
+    "osdk:accept": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/accept-ontology.mts",
+    "osdk:start": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts start",
+    "osdk:stop": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts stop",
+    "osdk:status": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts status",
+    "osdk:logs": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts logs",
+    "osdk:check": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts check",
+    "osdk:plist": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts plist",
+    "osdk:import-history": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/import-history.mts",
+    "osdk:conformance": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/conformance.mts",
+    "osdk:backup": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/backup.mts backup",
+    "osdk:verify-backup": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/backup.mts verify",
+    "osdk:restore": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/restore.mts",
+    "osdk:import": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/import.mts",
+    "osdk:migrate:last-transition-seq": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/migrate-last-transition-seq.mts",
+    "osdk:resident": "ops/launchd/osdk-resident.sh"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kotoba-lang/yataverse.git"
   },
   "dependencies": {
-    "@noble/curves": "1.9.7"
+    "@noble/curves": "1.9.7",
+    "jose": "6.2.19",
+    "stripe": "23.2.0"
+  },
+  "packageManager": "pnpm@10.17.1",
+  "devDependencies": {
+    "@happy-dom/global-registrator": "21.0.4",
+    "@osdk/api": "2.96.0",
+    "@osdk/client": "2.96.0",
+    "@osdk/foundry.admin": "2.87.0",
+    "@osdk/foundry.core": "2.87.0",
+    "@osdk/foundry.ontologies": "2.90.0",
+    "@osdk/generator": "2.96.0",
+    "@osdk/maker": "0.94.0",
+    "@osdk/react": "2.96.0",
+    "@osdk/react-components": "0.74.0",
+    "classnames": "2.5.1",
+    "esbuild": "0.28.2",
+    "happy-dom": "21.0.4",
+    "osdk-client-295": "npm:@osdk/client@2.95.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "ws": "8.23.1"
   }
 }

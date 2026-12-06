@@ -1,0 +1,359 @@
+// Compact ontology model derived from @osdk/maker ontology IR.
+//
+// The loopback OSDK server serves Foundry Ontology API v2 shapes from this
+// model. `fromMakerIr` is deterministic, so a model file can be regenerated
+// from the same IR and compared byte for byte.
+
+export type WireDataType = { type: string; [key: string]: unknown };
+
+export interface PropertyModel {
+  dataType: WireDataType;
+  displayName?: string;
+  description?: string;
+}
+
+export interface ObjectTypeModel {
+  apiName: string;
+  displayName: string;
+  pluralDisplayName: string;
+  description?: string;
+  primaryKey: string;
+  titleProperty: string;
+  status: string;
+  visibility: string;
+  properties: Record<string, PropertyModel>;
+}
+
+/** Directed traversal: target rows whose `targetKey` equals the source row's `sourceKey`. */
+export interface LinkModel {
+  apiName: string;
+  displayName: string;
+  linkTypeId: string;
+  sourceType: string;
+  targetType: string;
+  cardinality: 'ONE' | 'MANY';
+  sourceKey: string;
+  targetKey: string;
+  /** Property on the many side that stores the foreign key. */
+  foreignKeyProperty: string;
+}
+
+export type ValueSource =
+  | { type: 'parameterId'; parameterId: string }
+  | { type: 'staticValue'; value: unknown };
+
+export interface ActionRuleModel {
+  type: 'addObject' | 'modifyObject' | 'deleteObject';
+  objectType: string;
+  /** Parameter that names the existing object (modify/delete). */
+  objectParameter?: string;
+  propertyValues: Record<string, ValueSource>;
+}
+
+export interface ActionParameterModel {
+  dataType: WireDataType;
+  required: boolean;
+  /** Values from a maker `oneOf` allowedValues list that does not allow other values; enforced by validateAction. */
+  allowedValues?: Array<string | number | boolean>;
+  displayName?: string;
+  description?: string;
+}
+
+/** Ontology IR condition, kept verbatim so the server evaluates the definition itself. */
+export type IrCondition = { type: string; [key: string]: unknown };
+
+export interface SubmissionCriterionModel {
+  condition: IrCondition;
+  failureMessage: string;
+  /** `ontology` for IR-defined criteria, `overlay` for loopback overlays. */
+  origin: 'ontology' | 'overlay';
+}
+
+export interface ActionTypeModel {
+  apiName: string;
+  displayName: string;
+  description?: string;
+  parameterOrdering: string[];
+  parameters: Record<string, ActionParameterModel>;
+  rules: ActionRuleModel[];
+  criteria: SubmissionCriterionModel[];
+}
+
+export interface OntologySourceReceipt {
+  label: string;
+  path: string;
+  sha256: string;
+  makerVersion: string;
+  irSha256: string;
+  /** Whether the maker output equals the IR the source folder already carries. */
+  matchesFolderIr: boolean | null;
+}
+
+export interface OntologyModel {
+  id: string;
+  apiName: string;
+  rid: string;
+  /** Other apiNames this ontology also answers to (registry "aliases"); same store, not a copy. */
+  aliases?: string[];
+  displayName: string;
+  description: string;
+  source?: OntologySourceReceipt;
+  /** Resident profile from the registry entry (attached at load time, never compiled into the model file). */
+  resident?: ResidentProfile;
+  objectTypes: Record<string, ObjectTypeModel>;
+  links: LinkModel[];
+  actionTypes: Record<string, ActionTypeModel>;
+}
+
+type Json = Record<string, any>;
+
+function wireType(irType: Json): WireDataType {
+  const kind = String(irType?.type ?? 'string');
+  switch (kind) {
+    case 'array':
+      return { type: 'array', subType: wireType(irType.array?.subtype ?? irType.array?.subType ?? { type: 'string' }) };
+    case 'objectReference':
+      return { type: 'object', objectApiName: irType.objectReference.objectTypeId, objectTypeApiName: irType.objectReference.objectTypeId };
+    case 'objectReferenceList':
+      return { type: 'array', subType: { type: 'object', objectApiName: irType.objectReferenceList.objectTypeId, objectTypeApiName: irType.objectReferenceList.objectTypeId } };
+    case 'stringList': return { type: 'array', subType: { type: 'string' } };
+    case 'integerList': return { type: 'array', subType: { type: 'integer' } };
+    case 'doubleList': return { type: 'array', subType: { type: 'double' } };
+    case 'booleanList': return { type: 'array', subType: { type: 'boolean' } };
+    case 'timestampList': return { type: 'array', subType: { type: 'timestamp' } };
+    case 'date': return { type: 'date' };
+    default: return { type: kind };
+  }
+}
+
+function staticValue(value: Json): unknown {
+  const inner = value?.[value?.type];
+  if (inner && typeof inner === 'object' && value.type in inner) return inner[value.type];
+  return inner;
+}
+
+function valueSource(value: Json): ValueSource {
+  if (value?.type === 'parameterId') return { type: 'parameterId', parameterId: value.parameterId };
+  if (value?.type === 'staticValue') return { type: 'staticValue', value: staticValue(value.staticValue) };
+  throw new Error(`unsupported logic rule value ${JSON.stringify(value)}`);
+}
+
+function sortRecord<T>(record: Record<string, T>): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
+/**
+ * The closed value list of a maker `oneOf` allowedValues block
+ * ({ type: 'oneOf', oneOf: { type: 'oneOf', oneOf: { labelledValues, otherValueAllowed } } }),
+ * or undefined when there is none or other values are allowed.
+ */
+export function oneOfValues(allowed: Json | undefined): Array<string | number | boolean> | undefined {
+  if (allowed?.type !== 'oneOf') return undefined;
+  const body = allowed.oneOf?.oneOf ?? allowed.oneOf;
+  if (body?.otherValueAllowed?.allowed === true || !Array.isArray(body?.labelledValues)) return undefined;
+  const values = body.labelledValues.map((item: Json) => {
+    const value = item?.value;
+    return value && typeof value === 'object' && typeof value.type === 'string' ? value[value.type] : value;
+  }).filter((value: unknown) => ['string', 'number', 'boolean'].includes(typeof value));
+  return values.length ? values : undefined;
+}
+
+export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; description: string; source?: OntologySourceReceipt }): OntologyModel {
+  const ontology = ir.ontology ?? ir;
+  const objectTypes: Record<string, ObjectTypeModel> = {};
+  for (const [apiName, block] of Object.entries<Json>(ontology.objectTypes ?? {})) {
+    const type = block.objectType;
+    const properties: Record<string, PropertyModel> = {};
+    for (const [name, prop] of Object.entries<Json>(type.propertyTypes ?? {})) {
+      properties[name] = {
+        dataType: wireType(prop.type),
+        ...(prop.displayMetadata?.displayName ? { displayName: prop.displayMetadata.displayName } : {}),
+        ...(prop.displayMetadata?.description ? { description: prop.displayMetadata.description } : {}),
+      };
+    }
+    const primaryKey = type.primaryKeys?.[0];
+    if (!primaryKey || !properties[primaryKey]) throw new Error(`object type ${apiName} has no primary key property`);
+    objectTypes[apiName] = {
+      apiName,
+      displayName: type.displayMetadata?.displayName ?? apiName,
+      pluralDisplayName: type.displayMetadata?.pluralDisplayName ?? apiName,
+      ...(type.displayMetadata?.description ? { description: type.displayMetadata.description } : {}),
+      primaryKey,
+      titleProperty: type.titlePropertyTypeRid ?? primaryKey,
+      status: String(type.status?.type ?? 'experimental').toUpperCase(),
+      visibility: type.displayMetadata?.visibility ?? 'NORMAL',
+      properties: sortRecord(properties),
+    };
+  }
+
+  const links: LinkModel[] = [];
+  for (const [id, block] of Object.entries<Json>(ontology.linkTypes ?? {})) {
+    const def = block.linkType.definition;
+    if (def.type !== 'oneToMany') throw new Error(`link ${id}: only oneToMany links are supported, got ${def.type}`);
+    const o = def.oneToMany;
+    const mapping = o.oneSidePrimaryKeyToManySidePropertyMapping?.[0];
+    if (!mapping) throw new Error(`link ${id} has no key mapping`);
+    const one = o.objectTypeRidOneSide;
+    const many = o.objectTypeRidManySide;
+    links.push({
+      apiName: o.oneToManyLinkMetadata.apiName,
+      displayName: o.oneToManyLinkMetadata.displayMetadata?.displayName ?? o.oneToManyLinkMetadata.apiName,
+      linkTypeId: id,
+      sourceType: one,
+      targetType: many,
+      cardinality: 'MANY',
+      sourceKey: mapping.from.apiName,
+      targetKey: mapping.to.apiName,
+      foreignKeyProperty: mapping.to.apiName,
+    });
+    links.push({
+      apiName: o.manyToOneLinkMetadata.apiName,
+      displayName: o.manyToOneLinkMetadata.displayMetadata?.displayName ?? o.manyToOneLinkMetadata.apiName,
+      linkTypeId: id,
+      sourceType: many,
+      targetType: one,
+      cardinality: 'ONE',
+      sourceKey: mapping.to.apiName,
+      targetKey: mapping.from.apiName,
+      foreignKeyProperty: mapping.to.apiName,
+    });
+  }
+  links.sort((a, b) => (a.sourceType + '\0' + a.apiName < b.sourceType + '\0' + b.apiName ? -1 : 1));
+
+  const actionTypes: Record<string, ActionTypeModel> = {};
+  for (const [apiName, block] of Object.entries<Json>(ontology.actionTypes ?? {})) {
+    const at = block.actionType;
+    const validations = at.actionTypeLogic?.validation ?? {};
+    const parameters: Record<string, ActionParameterModel> = {};
+    for (const [id, param] of Object.entries<Json>(at.metadata.parameters ?? {})) {
+      const validation = validations.parameterValidations?.[id]?.defaultValidation?.validation;
+      const required = validation?.required?.type === 'required';
+      const allowedValues = oneOfValues(validation?.allowedValues);
+      parameters[id] = {
+        dataType: wireType(param.type),
+        required,
+        ...(allowedValues ? { allowedValues } : {}),
+        ...(param.displayMetadata?.displayName ? { displayName: param.displayMetadata.displayName } : {}),
+        ...(param.displayMetadata?.description ? { description: param.displayMetadata.description } : {}),
+      };
+    }
+    const objectTypeOfParameter = (id: string) => {
+      const dataType = parameters[id]?.dataType;
+      const name = dataType?.type === 'object' ? dataType.objectTypeApiName : undefined;
+      if (typeof name !== 'string') throw new Error(`action ${apiName}: parameter ${id} is not an object reference`);
+      return name;
+    };
+    const rules: ActionRuleModel[] = (at.actionTypeLogic?.logic?.rules ?? []).map((rule: Json) => {
+      const body = rule[rule.type];
+      const propertyValues = Object.fromEntries(Object.entries<Json>(body.propertyValues ?? {}).map(([prop, value]) => [prop, valueSource(value)]));
+      switch (rule.type) {
+        case 'addObjectRule':
+          return { type: 'addObject', objectType: body.objectTypeId, propertyValues };
+        case 'modifyObjectRule':
+          return { type: 'modifyObject', objectType: objectTypeOfParameter(body.objectToModify), objectParameter: body.objectToModify, propertyValues };
+        case 'deleteObjectRule':
+          return { type: 'deleteObject', objectType: objectTypeOfParameter(body.objectToDelete), objectParameter: body.objectToDelete, propertyValues: {} };
+        default:
+          throw new Error(`action ${apiName}: unsupported logic rule ${rule.type}`);
+      }
+    });
+    const criteria: SubmissionCriterionModel[] = Object.keys(validations.actionTypeLevelValidation?.rules ?? {})
+      .sort((a, b) => Number(a) - Number(b))
+      .map((key) => validations.actionTypeLevelValidation.rules[key])
+      .filter((rule: Json) => rule.condition?.type !== 'true')
+      .map((rule: Json) => ({ condition: rule.condition, failureMessage: rule.displayMetadata?.failureMessage ?? '', origin: 'ontology' as const }));
+    actionTypes[apiName] = {
+      apiName,
+      displayName: at.metadata.displayMetadata?.displayName ?? apiName,
+      ...(at.metadata.displayMetadata?.description ? { description: at.metadata.displayMetadata.description } : {}),
+      parameterOrdering: at.metadata.parameterOrdering ?? Object.keys(parameters),
+      parameters: sortRecord(parameters),
+      rules,
+      criteria,
+    };
+  }
+
+  return {
+    id: meta.id,
+    apiName: meta.id,
+    rid: `ri.ontology.yataverse.ontology.${meta.id}`,
+    displayName: meta.displayName,
+    description: meta.description,
+    ...(meta.source ? { source: meta.source } : {}),
+    objectTypes: sortRecord(objectTypes),
+    links,
+    actionTypes: sortRecord(actionTypes),
+  };
+}
+
+/** Apply a loopback submission-criteria overlay: { [actionApiName]: [{ condition, failureMessage }] }. */
+export function withCriteriaOverlay(model: OntologyModel, overlay: Record<string, Array<{ condition: IrCondition; failureMessage?: string }>> | undefined): OntologyModel {
+  if (!overlay) return model;
+  const actionTypes = { ...model.actionTypes };
+  for (const [apiName, rules] of Object.entries(overlay)) {
+    const action = actionTypes[apiName];
+    if (!action) throw new Error(`criteria overlay names unknown action ${apiName} in ${model.id}`);
+    actionTypes[apiName] = {
+      ...action,
+      criteria: [...action.criteria, ...rules.map((rule) => ({ condition: rule.condition, failureMessage: rule.failureMessage ?? '', origin: 'overlay' as const }))],
+    };
+  }
+  return { ...model, actionTypes };
+}
+
+// ---------------------------------------------------------------- resident profile
+
+/** How the resident (shared-bearer) server may run an action. Only side-effect-free dry runs are allowed. */
+export const RESIDENT_ACTION_MODES = ['validate-only'] as const;
+export type ResidentActionMode = typeof RESIDENT_ACTION_MODES[number];
+
+/**
+ * What the resident server on 127.0.0.1:8788 serves of one ontology
+ * (Yataverse item 757, AWAI-4003). Its single bearer token has no user or
+ * scope, so it may only carry data cleared for sharing and previews without
+ * side effects. Object types and actions not listed here are 404 on the
+ * resident server; a `validate-only` action refuses every apply except
+ * VALIDATE_ONLY, and applyBatch is refused.
+ */
+export interface ResidentProfile {
+  objectTypes: string[];
+  actions: Record<string, ResidentActionMode>;
+}
+
+/** Parse a registry `resident` block. Throws with `where` in the message. */
+export function parseResidentProfile(value: unknown, where: string): ResidentProfile {
+  const block = value as Record<string, unknown>;
+  if (!block || typeof block !== 'object' || Array.isArray(block)) throw new Error(`${where}: resident must be an object { objectTypes, actions }`);
+  const extra = Object.keys(block).filter((key) => key !== 'objectTypes' && key !== 'actions');
+  if (extra.length) throw new Error(`${where}: resident has unknown keys ${extra.join(', ')}`);
+  const types = block.objectTypes;
+  if (!Array.isArray(types) || !types.every((name) => typeof name === 'string' && name)) throw new Error(`${where}: resident.objectTypes must be a list of object type apiNames`);
+  if (new Set(types).size !== types.length) throw new Error(`${where}: resident.objectTypes has duplicates`);
+  const actions = block.actions;
+  if (!actions || typeof actions !== 'object' || Array.isArray(actions)) throw new Error(`${where}: resident.actions must be an object { <action apiName>: "validate-only" }`);
+  for (const [name, mode] of Object.entries(actions)) {
+    if (!(RESIDENT_ACTION_MODES as readonly unknown[]).includes(mode)) throw new Error(`${where}: resident.actions.${name} must be one of ${RESIDENT_ACTION_MODES.join(', ')}`);
+  }
+  return { objectTypes: [...types] as string[], actions: { ...(actions as Record<string, ResidentActionMode>) } };
+}
+
+/**
+ * The part of `model` the resident server serves under `profile`: the listed
+ * object types, the links whose two ends are both listed, and the listed
+ * actions. Unknown names throw, so a profile cannot silently drift from the
+ * model it was written for.
+ */
+export function projectResident(model: OntologyModel, profile: ResidentProfile): OntologyModel {
+  const missingTypes = profile.objectTypes.filter((name) => !model.objectTypes[name]);
+  if (missingTypes.length) throw new Error(`${model.id}: resident profile names unknown object types ${missingTypes.join(', ')}`);
+  const missingActions = Object.keys(profile.actions).filter((name) => !model.actionTypes[name]);
+  if (missingActions.length) throw new Error(`${model.id}: resident profile names unknown actions ${missingActions.join(', ')}`);
+  const keep = new Set(profile.objectTypes);
+  return {
+    ...model,
+    resident: profile,
+    objectTypes: Object.fromEntries(Object.entries(model.objectTypes).filter(([name]) => keep.has(name))),
+    links: model.links.filter((link) => keep.has(link.sourceType) && keep.has(link.targetType)),
+    actionTypes: Object.fromEntries(Object.entries(model.actionTypes).filter(([name]) => name in profile.actions)),
+  };
+}

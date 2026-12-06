@@ -17,7 +17,7 @@ from this service to that library. New hosts, services and repositories use the 
 ([ADR 0050](https://github.com/network-awai/network-awai-apex/blob/main/docs/adr/0050-kotobase-is-a-library-yataverse-is-the-service.md), owner decision 2026-11-21).
 
 Current state: this repository does not import kotobase yet. It carries its own CID, CAR, DAG-CBOR and DAG
-traversal code (`src/cid.mjs`, `src/car.mjs`, `src/dag-cbor.mjs`, `src/dag.mjs`). Connecting the two, and
+traversal code (`src/cid.mts`, `src/car.mts`, `src/dag-cbor.mts`, `src/dag.mts`). Connecting the two, and
 whether these stay as an independent verified implementation, is open work in that ADR (§4).
 
 ```sh
@@ -275,7 +275,7 @@ Writes are signed with the operator's key by default (**CACAO**): with an admin 
 `YATAVERSE_USE_KEYCHAIN=1`, service `yataverse-admin-key`), each block/CAR write fetches
 `GET /auth/nonce` and carries `Authorization: CACAO <base64>` (CBOR envelope).
 The key's did:key is derived as
-`did:key:z` + base58btc(0xed01 ‖ ed25519 public key) (`src/cacao.mjs` `keyFromSeed`), and only
+`did:key:z` + base58btc(0xed01 ‖ ed25519 public key) (`src/cacao.mts` `keyFromSeed`), and only
 writes whose key the plane lists in `CACAO_WRITER_DIDS` are accepted. The plane is the
 `yataverse-bytes` Worker on cloud-kotoba; blocks are stored in Backblaze B2 there, so nothing
 but the Worker needs B2 credentials. **ATProto service-auth writes are not implemented on the
@@ -340,7 +340,7 @@ anyone else's tenant. Signing in creates an account, so `admin login` and every 
 ## MCP
 
 ```sh
-claude mcp add yataverse -- node /path/to/yataverse/bin/yataverse.mjs mcp
+claude mcp add yataverse -- node /path/to/yataverse/bin/yataverse.mts mcp
 ```
 
 Tools: `yataverse_status`, `yataverse_cid`, `yataverse_cid_normalize`, `yataverse_asset_did`, `yataverse_asset_manifest`, `yataverse_get`, `yataverse_verify`, `yataverse_put`, and the administration set `yataverse_admin_status`, `yataverse_admin_login`, `yataverse_tenant_list`, `yataverse_tenant_create`, `yataverse_sa_list`, `yataverse_sa_create`, `yataverse_sa_rotate`, `yataverse_sa_revoke`. A service-account secret issued through MCP is stored on this machine and is **never returned** in a tool result.
@@ -365,23 +365,64 @@ KV, D1 or Durable Objects.
 | `GET` / `HEAD /ipfs/<cid>` | Served from B2 after verification. On a B2 miss, `READ_FALLBACK_URL` (the self-hosted Reader at `ipfs.yataverse.com`) is tried and its bytes are verified the same way. `Yataverse-Read-Source: store` or `fallback` says which copy answered. A CIDv0 (`Qm…`) is also looked up under its CIDv1 dag-pb key. **Range** (AWAI-3833): one `Range: bytes=a-b`, `bytes=a-` or `bytes=-n` on `GET` is answered with `206` and `Content-Range: bytes a-b/size`; a range that starts at or past the end is `416` with `Content-Range: bytes */size`. A multi-range, another unit or a malformed header is ignored (`200`, whole block). `If-Range` must equal the strong `ETag` `"<cid>"`, otherwise the whole block is sent. `HEAD` ignores `Range`. The whole block is still verified against the CID before any part is sent. Responses carry `Accept-Ranges: bytes`. |
 | `GET /ipfs/<cid>?format=car` (or `Accept: application/vnd.ipld.car`) | CARv1 with `order=dfs; dups=n`. `Range` and `If-Range` are ignored (`Accept-Ranges: none`): the whole CAR is sent. `dag-scope=all` (default) follows DAG-CBOR and UnixFS (dag-pb) links down to raw leaves; `dag-scope=block` returns the root alone. Every block is verified first; a missing block or an untraversable codec is an error, never a truncated CAR. |
 | `POST /ipfs/` | `Authorization: Bearer <write token>`, `Content-Type: application/vnd.ipld.car`, a CARv1 or CARv2 (`.awai`) body. Before anything is stored: canonical DAG-CBOR header, every block passes the write rules, every root is in the CAR, the closure is complete (in the CAR or already stored) and no block is unreachable. Then each block is stored and read back. Limits: `MAX_CAR_BLOCKS` (256), `MAX_CAR_BYTES` (32 MiB). |
-| Per-person writes (`POST /ipfs/` only) | **ATProto service auth** (AWAI-3274, owner decision 2026-11-18, `worker/src/service-auth.mjs`): `Authorization: Bearer <JWT>` with header `alg: ES256K`, `aud` = `SERVICE_AUTH_AUD` (`did:web:yataverse.com`), `lxm` = `com.yataverse.importCar`, `iat`/`exp` with a lifetime of at most 300 s. The issuer must be a `did:plc` (resolved at `PLC_DIRECTORY_URL`) or `did:web` whose `#atproto_pds` is in `SERVICE_AUTH_PDS` (`https://pds.aozora.app`) and whose `#atproto` secp256k1 key signed the JWT (low-S; verified with `@noble/curves` 1.9.7). That PDS must also report the repo active (`com.atproto.sync.getRepoStatus`), because anyone can publish a DID document naming it. `SERVICE_AUTH_DENY_DIDS` revokes a person; removing `SERVICE_AUTH_AUD` turns the scheme off (`503`). The request is counted by the rate limiter before any lookup. The receipt's `requester` is the SHA-256 of the DID. Neither the app nor the Worker holds a secret. Residual risks: no `jti` replay store (no KV/D1/DO), so a token can be reused for the same method until it expires; DID documents and repo status are cached for 60 s per isolate. Block `PUT` still needs a write token. |
+| Per-person writes (`POST /ipfs/` only) | **ATProto service auth** (AWAI-3274, owner decision 2026-11-18, `worker/src/service-auth.mts`): `Authorization: Bearer <JWT>` with header `alg: ES256K`, `aud` = `SERVICE_AUTH_AUD` (`did:web:yataverse.com`), `lxm` = `com.yataverse.importCar`, `iat`/`exp` with a lifetime of at most 300 s. The issuer must be a `did:plc` (resolved at `PLC_DIRECTORY_URL`) or `did:web` whose `#atproto_pds` is in `SERVICE_AUTH_PDS` (`https://pds.aozora.app`) and whose `#atproto` secp256k1 key signed the JWT (low-S; verified with `@noble/curves` 1.9.7). That PDS must also report the repo active (`com.atproto.sync.getRepoStatus`), because anyone can publish a DID document naming it. `SERVICE_AUTH_DENY_DIDS` revokes a person; removing `SERVICE_AUTH_AUD` turns the scheme off (`503`). The request is counted by the rate limiter before any lookup. The receipt's `requester` is the SHA-256 of the DID. Neither the app nor the Worker holds a secret. Residual risks: no `jti` replay store (no KV/D1/DO), so a token can be reused for the same method until it expires; DID documents and repo status are cached for 60 s per isolate. Block `PUT` still needs a write token. |
 | PDS-attested writes (`POST /ipfs/` only) | AWAI-3370, owner decision 2026-11-18. A PDS that never holds its members' repo keys, as Aozora's does not, signs `{iss: <PDS did:web>, sub: <member DID>, aud, lxm, iat, exp}` with its own service key. The Worker accepts it only when `iss` is pinned in `SERVICE_AUTH_PDS_KEYS` (`<did:web>=<secp256k1 Multikey>`) and that PDS's origin is in `SERVICE_AUTH_PDS`. The same `aud`, `lxm` and lifetime rules apply. The member (`sub`: `did:plc`, `did:web` or `did:key`) must be reported active by that PDS, and `SERVICE_AUTH_DENY_DIDS` applies to the member. The receipt's `requester` is the SHA-256 of `sub`. A token whose `sub` differs from its `iss` from any other issuer is refused. Empty by default: no PDS is pinned until its key is provisioned. |
 | CORS on `/ipfs` | Only `IPFS_ALLOWED_ORIGINS` (default `https://tauri.localhost`, the Nagare WebView; AWAI-3274) is answered: preflight allows `POST` on `/ipfs` (headers `authorization`, `content-type`, `yataverse-request-id`) and `GET`/`HEAD` on `/ipfs/<cid>`; other origins and methods get `403 cors-not-allowed`. Responses to the allowed origin, errors included, carry `Access-Control-Allow-Origin`; no credentials mode. A `POST`/`PUT` whose `Origin` header is outside the list is refused with `403 origin-not-allowed` before the body is read. Clients without an `Origin` header (CLI, MCP) are unaffected. Reads stay public: other origins still get the bytes, without CORS headers. The write token, CID checks, readback and rate limits are unchanged. |
 | Read-only CORS on `/ipfs/<cid>` | `IPFS_READ_ORIGINS` (AWAI-3472; production `http://tauri.localhost, tauri://localhost, https://cloud-itonami.github.io`): these origins get CORS on `GET`/`HEAD /ipfs/<cid>` and its preflight only, so an app WebView or the Itonami market web viewers on cloud-itonami GitHub Pages can read public blocks (for example the Maps app's Natural Earth mirror or a market snapshot). `https://cloud-itonami.github.io` is shared by every cloud-itonami Pages site, so it is never used to allow writes or credentialed reads; no `Access-Control-Allow-Credentials` is sent. `READ_DENY_CIDS` still answers 451 for these origins. They get no CORS answer on `POST /ipfs`, and a `PUT`/`POST` carrying one of them as `Origin` is refused with `403 origin-not-allowed`, as for any origin outside `IPFS_ALLOWED_ORIGINS`. Entries are exact `scheme://host[:port]` (lower-case; `*` and `null` are ignored), which admits app schemes such as `tauri://localhost`. Empty by default. |
 | `PUT` / `GET /awai-drive/v1/packs/<sha256>` | The Awai Drive pack protocol, as Drive's `sync.js` speaks it: no credentials, `Content-Type: application/vnd.ipld.car`, JSON receipt `{sha256, bytes}`. No authentication (owner decision 2026-11-18); instead the body must hash to the id, be at most `DRIVE_MAX_PACK_BYTES` (12 MiB) and be a well-formed CARv1/CARv2 whose blocks hash to their CIDs. Packs are stored, read back and verified; downloads are verified. CORS answers origins listed in `DRIVE_ALLOWED_ORIGINS` (default `http://tauri.localhost` for Android and `tauri://localhost` for macOS). Anyone can still store opaque packs within these limits. |
-| Write limits | **In effect: a WAF rate limiting rule on the `yataverse.com` zone** (AWAI-3242, owner decision 2026-11-18): `(http.request.method in {"PUT" "POST"} and (starts_with(http.request.uri.path, "/ipfs/") or starts_with(http.request.uri.path, "/awai-drive/")))`, counted per client IP, 10 requests / 10 s, action Block for 10 s (Free plan: one rule, 10 s period and duration, request counts only). Blocked writes get Cloudflare's `429` (`error code: 1015`, `Retry-After: 10`) and never reach the Worker. It is approximate per location; a burst can pass a few more before it engages (observed: 16 of 40 parallel writes passed). The Worker also carries per-IP Workers Rate Limiting bindings (`WRITE_REQUEST_LIMITER` 60 / 60 s, `WRITE_MIB_LIMITER` 64 MiB / 60 s, `worker/src/write-limits.mjs`), but on 2026-11-18 they did not refuse any request in this account, even at 3 requests / 10 s; treat them as inactive. Writes still fail closed (`503`) without those bindings. There is no byte budget in effect. |
+| Write limits | **In effect: a WAF rate limiting rule on the `yataverse.com` zone** (AWAI-3242, owner decision 2026-11-18): `(http.request.method in {"PUT" "POST"} and (starts_with(http.request.uri.path, "/ipfs/") or starts_with(http.request.uri.path, "/awai-drive/")))`, counted per client IP, 10 requests / 10 s, action Block for 10 s (Free plan: one rule, 10 s period and duration, request counts only). Blocked writes get Cloudflare's `429` (`error code: 1015`, `Retry-After: 10`) and never reach the Worker. It is approximate per location; a burst can pass a few more before it engages (observed: 16 of 40 parallel writes passed). The Worker also carries per-IP Workers Rate Limiting bindings (`WRITE_REQUEST_LIMITER` 60 / 60 s, `WRITE_MIB_LIMITER` 64 MiB / 60 s, `worker/src/write-limits.mts`), but on 2026-11-18 they did not refuse any request in this account, even at 3 requests / 10 s; treat them as inactive. Writes still fail closed (`503`) without those bindings. There is no byte budget in effect. |
 | Receipts | **Every successful write returns a signed storage receipt** (AWAI-3305; design [docs/storage-receipt-design.md](docs/storage-receipt-design.md)): `receipt` is a `YataverseStorageReceipt` v1 (EIP-712 typed data, Ed25519 over the EIP-712 digest), `receiptCid` its canonical DAG-CBOR record, stored at `ipld/receipts/by-request/<requestId>`. It claims only that this gateway stored and read back the bytes (`state` 1 `local-durable-readback`, `storeClass` 1 `edge-gateway`, `retentionUntil` 0); it is not retention or independent-replica evidence. Optional header `Yataverse-Request-Id: <64 hex>` (default: the content digest). A repeat gets the same receipt; a different write under the same id is `409 request-id-conflict` and is not stored. `requester` is the SHA-256 of the write token, 0 for Drive. Without a signing key that is published and valid now, writes are `503` and nothing is stored. Drive packs get the receipt in the same JSON; Drive does not check it yet. |
 | `GET /.well-known/…` | `yataverse-receipt-keys.json` (signing keys: `keyId`, `keyEpoch`, public JWK, `notBefore`/`notAfter`/`revokedAt` in Unix ms), `did.json` (`did:web:yataverse.com`), `yataverse-policy/<revision>.json` and `current.json` (the limits and store a receipt's `policyRevision` names; every revision is also a dag-cbor block at `/ipfs/<cid>`). |
-| CACAO writes (`PUT /ipfs/<cid>` and `POST /ipfs/`) | **CACAO with a fresh server-issued nonce** (JUN-1426, `worker/src/cacao-auth.mjs`; off by default). See "Writes by CACAO" below. |
+| CACAO writes (`PUT /ipfs/<cid>` and `POST /ipfs/`) | **CACAO with a fresh server-issued nonce** (JUN-1426, `worker/src/cacao-auth.mts`; off by default). See "Writes by CACAO" below. |
+| Paid writes (`PUT /ipfs/<cid>` and `POST /ipfs/`, no `Authorization`) | **x402 v2 `exact`, USDC on Base** (AWAI-4279, `worker/src/x402-pay.mts`; off until every `X402_*` setting is present). See "Paid writes (x402)" below. |
 | `GET /auth/nonce` | `{nonce, expiresAt}` for a CACAO write. `503 cacao-not-configured` while the scheme is off. |
 | `GET /health` | Liveness only. |
-| Read deny list | `READ_DENY_CIDS` (AWAI-3629, `worker/src/read-deny.mjs`): CIDs that are not served publicly. `451 unavailable-for-legal-reasons` with `Cache-Control: no-store` on `GET`/`HEAD /ipfs/<cid>`, CAR exports and name-host files. See "Read deny list" below. |
-| `GET` / `HEAD https://{name}{suffix}/{path}` | **Name plane** (JUN-1414, `worker/src/names.mjs`; on for `.itonami.app` since 2026-11-21). See "Name plane" below. |
+| Read deny list | `READ_DENY_CIDS` (AWAI-3629, `worker/src/read-deny.mts`): CIDs that are not served publicly. `451 unavailable-for-legal-reasons` with `Cache-Control: no-store` on `GET`/`HEAD /ipfs/<cid>`, CAR exports and name-host files. See "Read deny list" below. |
+| `GET` / `HEAD https://{name}{suffix}/{path}` | **Name plane** (JUN-1414, `worker/src/names.mts`; on for `.itonami.app` since 2026-11-21). See "Name plane" below. |
 
 The Worker never follows a redirect. Write tokens are checked against `WRITE_TOKEN_SHA256`
 (comma-separated SHA-256 hex digests), so the Worker holds no token in clear. Verifying the
 Authn Biscuit instead is a follow-up: the Authn service does not publish its verification key.
+
+### Paid writes (x402)
+
+A fourth way to write (AWAI-4279): pay for the write instead of holding a credential. It applies to a
+`PUT /ipfs/<cid>` or `POST /ipfs/` that carries **no** `Authorization` header, and only when all of
+`X402_PAY_TO`, `X402_NETWORK` (`eip155:8453` Base or `eip155:84532` Base Sepolia), `X402_FACILITATOR_URL`
+(the facilitator's x402 v2 API base, for example `https://x402.nexus/v2`), `X402_PRICE_PER_MIB` and
+`X402_PRICE_MIN` (USDC smallest units, 1 = 0.000001 USDC) are set. With none of them set it is off and
+such a write is refused as before; with some of them set it is `503 x402-not-fully-configured`.
+**Production (AWAI-4284):** pays to the Base Safe `0xA00366234D29d4F882088048c0B2fa0dB7302D4E` on `eip155:8453` through `https://x402.nexus/v2`, at 0.01 USDC per MiB and at least 0.001 USDC a write.
+
+1. The write without `PAYMENT-SIGNATURE` gets `402` and the offer in `PAYMENT-REQUIRED` (base64 JSON,
+   x402 v2 `PaymentRequired`; the same JSON is the body). The price is `max(X402_PRICE_MIN,
+   ceil(bytes × X402_PRICE_PER_MIB / MiB))`, quoted from `Content-Length` (`411` without one) before the
+   body is read.
+2. The client signs an EIP-3009 `TransferWithAuthorization` for that requirement (any wallet that can
+   sign EIP-712, smart-contract wallets included, since the facilitator simulates the transfer) and sends
+   the same write again with `PAYMENT-SIGNATURE` (base64 JSON `PaymentPayload`). It needs no ETH.
+3. The Worker checks the body first (CID, codec, CAR closure), recomputes the requirement from the body
+   it received and requires `accepted` (and the authorization's `to` and `value`) to match it exactly,
+   then asks the facilitator to `/verify`. If the same payer already holds a receipt for this request id,
+   that receipt is returned and nothing is charged. Otherwise the payment is `/settle`d, and only a
+   settled write is stored, read back and receipted. The receipt's `requester` is the SHA-256 of
+   `did:pkh:<network>:<payer>`. `PAYMENT-RESPONSE` (base64 JSON: `success`, `transaction`, `network`,
+   `payer`) comes with the `201`, and with a `5xx` if storing fails after the payment settled.
+
+Replay: the Worker keeps no state; the EIP-3009 nonce is consumed on chain at settlement, so one signed
+authorization pays for one write. A payment is not bound to one body beyond its price: like any x402
+payment, a leaked `PAYMENT-SIGNATURE` could be spent on another write of the same price before its
+owner sends it. A paid write cannot carry `Yataverse-Lease` (`400 x402-does-not-pay-for-leases`):
+it buys the edge-gateway store (`storeClass` 1, no retention promise), not a retention lease. The write
+rate limits apply as to every write. The other schemes are unchanged.
+
+Residual risks, because the Worker keeps no state: (1) two concurrent paid requests by the same payer for
+the same request id, each with its own signed authorization, can both settle before either receipt is
+written; (2) when settlement times out or is pending, or storing fails after it, the payer may have paid
+without a stored write. `PAYMENT-RESPONSE` names the transaction whenever the facilitator reported one;
+a retry needs a new authorization. A receipt is keyed by request id, which defaults to the content
+digest, so a second payer writing content someone else already paid for gets `409 request-id-conflict`
+(before any charge) unless it sends its own `Yataverse-Request-Id`.
 
 ### Writes by CACAO
 
@@ -393,7 +434,7 @@ Turned on 2026-11-21 (owner approval): `worker/wrangler.jsonc` lists one writer,
 
 1. `GET /auth/nonce` returns `{nonce, expiresAt}`. The nonce is signed by the service (HMAC) and lives for
    120 seconds. Nothing is stored: the Worker uses no KV, D1 or Durable Object.
-2. The writer signs a CACAO (the `direct` profile of `src/cacao.mjs`, an ed25519 `did:key`) with that
+2. The writer signs a CACAO (the `direct` profile of `src/cacao.mts`, an ed25519 `did:key`) with that
    nonce, `aud` = `CACAO_AUD`, `domain` = `CACAO_DOMAIN`, a lifetime of at most 300 seconds, and exactly one
    resource naming the write: `yataverse:put:<cid>` for a block, `yataverse:car:<sha256 hex of the body>`
    for a CAR.
@@ -402,7 +443,7 @@ Turned on 2026-11-21 (owner approval): `worker/wrangler.jsonc` lists one writer,
    `CACAO_WRITER_DIDS`. The receipt records `requester` = SHA-256 of the DID.
 
 ```js
-import { keyFromSeed, mintDirect } from './src/cacao.mjs';
+import { keyFromSeed, mintDirect } from './src/cacao.mts';
 const key = keyFromSeed(seedHex);                                  // the caller holds the key
 const { nonce } = await (await fetch('https://yataverse.com/auth/nonce')).json();
 const { cacaoB64 } = mintDirect(key, { aud: 'https://yataverse.com', domain: 'yataverse.com', nonce,
@@ -433,7 +474,7 @@ Measured on `https://yataverse.com` right after the deploy:
 | The same header replayed for another block | 403 `cacao-resource-does-not-match-this-write`; that block is not served |
 
 Not measured: a CAR import by CACAO on the live service, expiry of a nonce or a CACAO on the live service
-(both are covered by `test/worker-cacao.test.mjs`), and the write-token and service-auth paths after this
+(both are covered by `test/worker-cacao.test.mts`), and the write-token and service-auth paths after this
 deploy. Write tokens and service auth are still accepted and do not use a nonce.
 
 Residual risks. There is no one-time nonce store, so a captured header can be replayed until the nonce or
@@ -484,7 +525,7 @@ Of the 12 DNSLink `/ipfs/` roots under `itonami.app`, 11 are waiting for xavier,
 answer `504`. Only `tsukuru.itonami.app` is in B2.
 
 These counts cover referenced CIDs only. What xavier holds in total cannot be counted while it is
-offline. The copy procedure for when it is back (`scripts/migrate-fallback.mjs`), what the write
+offline. The copy procedure for when it is back (`scripts/migrate-fallback.mts`), what the write
 rule cannot take, and how to remove `READ_FALLBACK_URL` afterwards are in
 [docs/fallback-migration.md](docs/fallback-migration.md). Removing the fallback is a separate
 decision and has not been done.
@@ -507,14 +548,14 @@ domain (see "Reads and writes").
 ### UnixFS sites (dag-pb)
 
 Owner decision 2026-11-21 (JUN-1414): the store accepts dag-pb blocks when they are plain UnixFS,
-so a site keeps the CID an IPFS node gives it. Accepted (`src/dag-pb.mjs`): a Directory with named
+so a site keeps the CID an IPFS node gives it. Accepted (`src/dag-pb.mts`): a Directory with named
 links sorted by name, a File with unnamed chunk links whose sizes add up (or inline data), and the
 legacy Raw leaf. Links must be CIDv1/sha2-256 with codec raw or dag-pb. Refused, with
 `not-accepted-unixfs:<reason>`: HAMT-sharded directories, symlinks, metadata nodes, the optional
 mode/mtime fields, CIDv0 links, and any block that is not in canonical form (decoding and encoding
 it again must give the same bytes). CAR import and export follow UnixFS links like DAG-CBOR links.
 
-`packFiles` in `src/unixfs.mjs` packs a file tree with Kubo's defaults for CIDv1 (raw leaves,
+`packFiles` in `src/unixfs.mts` packs a file tree with Kubo's defaults for CIDv1 (raw leaves,
 262144-byte chunks, one level of at most 174 chunks, so files up to about 45 MiB). One local
 comparison against `ipfs add -r --cid-version=1 -n` matched for every file and directory:
 [docs/unixfs-kubo-comparison-2026-11-21.md](docs/unixfs-kubo-comparison-2026-11-21.md). That is
@@ -569,7 +610,7 @@ public half goes in `RECEIPT_PUBLIC_KEYS` in `wrangler.jsonc`). Deploy with
 
 ### Read deny list
 
-`READ_DENY_CIDS` in `wrangler.jsonc` (AWAI-3629, `worker/src/read-deny.mjs`) lists CIDs that this
+`READ_DENY_CIDS` in `wrangler.jsonc` (AWAI-3629, `worker/src/read-deny.mts`) lists CIDs that this
 gateway must not serve publicly, for example because redistributing them needs a licence we do not
 hold. It is a revocable read block, not a deletion.
 
@@ -601,8 +642,8 @@ hold. It is a revocable read block, not a deletion.
 
 ## Android and dapp SDK
 
-`src/drive-packs.mjs` exposes `createDrivePackClient` for the bounded encrypted
-Drive pack protocol. Import it with its `bounded-response.mjs` dependency and
+`src/drive-packs.mts` exposes `createDrivePackClient` for the bounded encrypted
+Drive pack protocol. Import it with its `bounded-response.mts` dependency and
 pin the owning source revision and file digests. Pass the exact app-configured
 HTTPS origin, declared app capability, canonical Kotoba broker, and existing
 SHA-256 implementation. `publish(bytes, verifyReceipt)` accepts sealed CAR
@@ -614,12 +655,36 @@ AwaiFS envelope or snapshot reader to authenticate and open locally.
 See [the shared Awai app storage contract](https://github.com/network-awai/awai-os/blob/main/docs/otehon/app-storage.md)
 for WNFS, Kotobase and the host capability boundary.
 
-## Test
+## OSDK loopback server (Foundry Ontology API v2 with Actions)
+
+`src/osdk/` is a resident loopback server for the official `@osdk/client` 2.95.0. It serves the
+`pc-7735hs-shipment`, `bot-execution` and `storage-worktree` `@osdk/maker` ontologies with reads,
+search, aggregation, links, Actions and WebSocket subscriptions. It binds `127.0.0.1` only and
+needs a per-start bearer token kept in the login Keychain. Data and logs go to
+`~/Library/Application Support/yataverse/osdk`, and a new store starts empty. On 21mbp it runs
+as the LaunchAgent `com.yataverse.osdk-loopback.8788` ([ops/launchd](ops/launchd/README.md)).
 
 ```sh
-npm test        # CLI: CID vectors, redirect policy, Authn exchange/caching, sign-in CACAO verified by a fake Authn, admin flow, config permissions, MCP
-                # Worker: write/read/verify against a fake B2, fallback verification, SigV4 vector from the AWS docs
-                # Range / If-Range on /ipfs/<cid> (test/worker-range.test.mjs); scripts/migrate-fallback.mjs (test/migrate-fallback.test.mjs)
+pnpm osdk:start      # 127.0.0.1:8788, empty store in ~/Library/Application Support/yataverse/osdk
+pnpm osdk:status
+pnpm osdk:logs
+pnpm osdk:stop
+pnpm osdk:backup     # consistent copy while running, sha256 manifest; restore with osdk:restore
+pnpm test:osdk       # official-client conformance + loopback/auth/persistence tests (Node 22.18+)
+```
+
+[Operation, data placement, API surface and Spec-Gaps](docs/osdk-loopback-server.md) ·
+[latest conformance matrix](docs/osdk-conformance.md)
+
+## Test
+
+The [CI workflow](.github/workflows/ci-node22-24.yml) runs the full suite on
+Node 22.23.5 and 24.20.0 for pull requests and pushes to `main`. It uses
+pnpm 10.17.1, keeps the default Node heap, and records peak RSS for each job.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm test
 ```
 
 Apache-2.0.

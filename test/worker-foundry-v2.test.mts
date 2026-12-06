@@ -1,0 +1,430 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
+import { generateYataverseSdk } from '../ontology/generate-sdk.mts';
+import { encodeCarV1 } from '../src/car.mts';
+import { rawCid } from '../src/cid.mts';
+import { blockSetDigest, envelopeFromDagCbor, envelopeToDagCbor, KIND, rootsCommitment, verifyReceipt } from '../src/receipt.mts';
+import { buildOntologySnapshot } from '../src/ontology.mts';
+import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mts';
+import { createClient, createPlatformClient } from '@osdk/client';
+import { OntologiesV2 } from '@osdk/foundry.ontologies';
+import { handle } from '../worker/src/index.mts';
+
+const base = 'https://yataverse.com/api/v2/ontologies';
+const browserOrigin = 'https://example.com';
+const rid = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
+const { privateKey, publicKey } = await generateKeyPair('ES256');
+const env = {
+  FOUNDRY_ONTOLOGY_RID: rid,
+  FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'test' }] }),
+};
+
+async function token({
+  scope = 'api:ontologies-read',
+  audience = 'https://yataverse.com',
+  issuer = 'https://auth.awai.network',
+  typ = 'at+jwt',
+  expiry = '5m',
+  key = privateKey,
+  clientId = 'test-user',
+} = {}) {
+  return new SignJWT({ scope, client_id: clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'test', typ })
+    .setIssuer(issuer).setAudience(audience).setSubject('test-user')
+    .setIssuedAt().setExpirationTime(expiry).sign(key);
+}
+
+function get(path = '', bearer, bindings = env) {
+  const headers = bearer ? { authorization: `Bearer ${bearer}` } : {};
+  return handle(new Request(base + path, { headers }), bindings);
+}
+
+test('Foundry v2 lists and resolves the configured ontology by name and RID', async () => {
+  const bearer = await token();
+  const listed = await get('?pageSize=1', bearer);
+  assert.equal(listed.status, 200);
+  assert.equal(listed.headers.get('cache-control'), 'no-store');
+  const { data } = await listed.json();
+  assert.equal(data.length, 1);
+  assert.equal(data[0].rid, rid);
+  for (const selector of ['yataverse', rid]) {
+    const response = await get('/' + selector, bearer);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), data[0]);
+  }
+  assert.equal((await get('/unknown', bearer)).status, 404);
+  assert.equal((await get('?pageToken=unrecognized', bearer)).status, 400);
+});
+
+test('Foundry v2 challenges unauthenticated clients and rejects invalid OAuth access tokens', async () => {
+  const response = await get('/yataverse');
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.get('www-authenticate'), 'Bearer');
+  const body = await response.json();
+  assert.equal(body.errorCode, 'UNAUTHORIZED');
+  assert.ok(body.errorInstanceId);
+  const { privateKey: untrustedKey } = await generateKeyPair('ES256');
+  for (const invalid of [
+    { audience: 'https://other.example' }, { issuer: 'https://other.example' },
+    { typ: 'JWT' }, { expiry: '0s' }, { key: untrustedKey },
+  ]) {
+    assert.equal((await get('', await token(invalid))).status, 401);
+  }
+  assert.equal((await get('', await token({ scope: 'other' }))).status, 403);
+  assert.equal((await get('', await token(), {})).status, 503);
+});
+
+
+test('Foundry v2 routes by credentials and ontology selector between OAuth and public reads', async () => {
+  const publicName = 'device-app-v0.1-initial';
+  const anonymous = await get();
+  assert.equal(anonymous.status, 200);
+  const { data } = await anonymous.json();
+  assert.ok(data.some(({ apiName }) => apiName === publicName));
+  assert.ok(!data.some(({ rid: listed }) => listed === rid));
+  assert.equal((await get('/' + publicName)).status, 200);
+  assert.equal((await get('/' + rid)).status, 401);
+  // A token always selects the OAuth API: never downgraded to an anonymous read.
+  assert.equal((await get('/' + publicName, await token())).status, 404);
+  assert.equal((await get('/' + publicName, 'not-a-jwt')).status, 401);
+  assert.equal((await get('', 'not-a-jwt')).status, 401);
+  // Browser requests stay under the OAuth handler's origin policy.
+  const browser = await handle(new Request(`${base}/${publicName}`, { headers: { origin: browserOrigin } }), env);
+  assert.equal(browser.status, 403);
+});
+
+
+test('Palantir Platform SDK reads ontology discovery through the Worker', async () => {
+  const bearer = await token();
+  const requests = [];
+  const client = createPlatformClient('https://yataverse.com', async () => bearer, undefined,
+    async (input, init) => {
+      const request = new Request(input, init);
+      requests.push(new URL(request.url).pathname);
+      return handle(request, env);
+    });
+  const listed = await OntologiesV2.list(client);
+  assert.equal(listed.data?.length, 1);
+  const ontology = await OntologiesV2.get(client, rid);
+  assert.equal(ontology.rid, rid);
+  assert.deepEqual(ontology, listed.data?.[0]);
+  assert.deepEqual(requests, ['/api/v2/ontologies', '/api/v2/ontologies/' + rid]);
+});
+
+
+test('generated OSDK reads verified snapshots and imports a CAR with write authorization', async (t) => {
+  const readExample = async name => buildOntologySnapshot(JSON.parse(
+    await readFile(new URL('../examples/twin-schema/' + name, import.meta.url), 'utf8')));
+  const [parent, snapshot] = await Promise.all(['spec.json', 'spec-v2.json'].map(readExample));
+  const store = fakeStore();
+  for (const [cid, bytes] of [...parent.blocks, ...snapshot.blocks]) store.objects.set('ipld/' + cid, bytes);
+  const bindings = {
+    ...ENV, ...env, MAX_BLOCK_BYTES: '16777216',
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_PARENT_SNAPSHOT_CID: parent.basisCid,
+    FOUNDRY_BROWSER_ORIGIN: browserOrigin,
+  };
+  const vmResource = { path: '/network/os/vm/', kind: 'page', lang: 'ja' };
+  const deps = { now: NOW, fetchImpl: (url, init) => {
+    if (url === 'https://awai.network/network/public-resources.json') {
+      assert.equal(init.redirect, 'error');
+      return Response.json({
+        schema: 'awai.public.site.manifest.v1', origin: 'https://awai.network',
+        resources: [vmResource, { path: '/network/os/', kind: 'page' }],
+      });
+    }
+    return store.fetchImpl(url, init);
+  } };
+  const publicGraph = await handle(new Request('https://yataverse.com/ontology/graph?cid=' + snapshot.basisCid), bindings, deps);
+  assert.equal(publicGraph.status, 422);
+  assert.equal((await publicGraph.json()).error, 'limit-exceeded');
+  const bearer = await token();
+  const output = join(import.meta.dirname, '..', '.agent-output');
+  await mkdir(output, { recursive: true });
+  const generated = await mkdtemp(join(output, 'yataverse-osdk-'));
+  t.after(() => rm(generated, { recursive: true, force: true }));
+  await generateYataverseSdk(generated, rid);
+  const bundle = join(generated, 'snapshot.mjs');
+  await build({
+    entryPoints: [join(generated, 'index.ts')],
+    outfile: bundle,
+    format: 'esm',
+    platform: 'node',
+    bundle: true,
+  });
+  const { OntologySnapshot, countSnapshotQuads, forecastAwaiVm, importCar, listAwaiPublicResources } = await import(pathToFileURL(bundle).href);
+  const client = createClient('https://yataverse.com', rid, async () => bearer, undefined,
+    async (input, init) => {
+      const request = new Request(input, init);
+      const preflight = await handle(new Request(request.url, { method: 'OPTIONS', headers: {
+        origin: browserOrigin,
+        'access-control-request-method': request.method,
+        'access-control-request-headers': [...request.headers.keys()].join(','),
+      } }), bindings, deps);
+      assert.equal(preflight.status, 204, [...request.headers.keys()].join(','));
+      assert.equal(preflight.headers.get('access-control-allow-origin'), browserOrigin);
+      request.headers.set('origin', browserOrigin);
+      const response = await handle(request, bindings, deps);
+      assert.equal(response.headers.get('access-control-allow-origin'), browserOrigin);
+      assert.equal(response.headers.get('access-control-allow-credentials'), null);
+      return response;
+    });
+  const page = await client(OntologySnapshot).fetchPage({ $pageSize: 1 });
+  assert.equal(page.data.length, 1);
+  assert.equal(page.data[0].basisCid, snapshot.basisCid);
+  assert.equal(page.data[0].factCount, snapshot.stats.facts);
+  const child = await client(OntologySnapshot).fetchOne(snapshot.basisCid);
+  assert.equal(child.basisCid, snapshot.basisCid);
+  const linked = await child.$link.parentSnapshot.fetchOne();
+  assert.equal(linked.basisCid, parent.basisCid);
+  assert.equal(linked.factCount, parent.stats.facts);
+
+  assert.equal(await client(countSnapshotQuads).executeFunction({ basisCid: child.basisCid }), snapshot.stats.quads);
+  const scenarioJson = await readFile(new URL('../examples/awai-vm-forecast.json', import.meta.url), 'utf8');
+  const estimate = JSON.parse(await client(forecastAwaiVm).executeFunction({ scenarioJson }));
+  assert.equal(estimate.currency, 'JPY');
+  assert.equal(estimate.periods['1month'].hours, 720);
+  assert.equal(estimate.periods['1month'].net.toFixed(2), '683.47');
+  await assert.rejects(client(forecastAwaiVm).executeFunction({ scenarioJson: '{}' }));
+  const registry = JSON.parse(await client(listAwaiPublicResources).executeFunction({ pathPrefix: '/network/os/vm/' }));
+  assert.deepEqual(registry.resources, [vmResource]);
+  await assert.rejects(client(listAwaiPublicResources).executeFunction({ pathPrefix: 'https://example.net/' }));
+  const executeCount = (basisCid, configuration = bindings) => handle(new Request(base + '/yataverse/queries/countSnapshotQuads/execute', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
+    body: JSON.stringify({ parameters: { basisCid } }),
+  }), configuration, deps);
+  assert.equal((await executeCount(parent.basisCid)).status, 404);
+  assert.equal((await executeCount(child.basisCid, { ...bindings, READ_DENY_CIDS: snapshot.blockCids.quads })).status, 451);
+
+  const linkRequest = () => new Request(base + '/yataverse/objects/OntologySnapshot/' + child.basisCid + '/links/parentSnapshot', {
+    headers: { authorization: 'Bearer ' + bearer },
+  });
+  const link = await handle(linkRequest(), bindings, deps);
+  assert.equal(link.status, 200);
+  assert.equal((await link.json()).data[0].basisCid, parent.basisCid);
+  const hidden = await handle(linkRequest(), { ...bindings, FOUNDRY_PARENT_SNAPSHOT_CID: snapshot.basisCid }, deps);
+  assert.deepEqual(await hidden.json(), { data: [], totalCount: '0' });
+  const parentDenied = await handle(linkRequest(), { ...bindings, READ_DENY_CIDS: parent.blockCids.facts }, deps);
+  assert.equal(parentDenied.status, 451);
+
+  const blocked = await handle(new Request(base + '/yataverse/objects/OntologySnapshot', {
+    headers: { authorization: 'Bearer ' + bearer },
+  }), { ...bindings, READ_DENY_CIDS: snapshot.blockCids.facts }, deps);
+  assert.equal(blocked.status, 451);
+
+  const bytes = new TextEncoder().encode('generated OSDK action CAR');
+  const carRoot = rawCid(bytes);
+  const carBase64 = Buffer.from(encodeCarV1([carRoot], [{ cid: carRoot, bytes }])).toString('base64');
+  const writable = { ...bindings, FOUNDRY_CAR_WRITER_CLIENT_ID: 'test-user' };
+  const writeToken = await token({ scope: 'api:ontologies-read api:ontologies-write' });
+  const actionRequest = (accessToken) => new Request(base + '/yataverse/actions/importCar/apply', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + accessToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ parameters: { carBase64 } }),
+  });
+  assert.equal((await handle(actionRequest(bearer), writable, deps)).status, 403);
+  assert.equal((await handle(actionRequest(writeToken), bindings, deps)).status, 403);
+  const browserWrite = actionRequest(writeToken);
+  browserWrite.headers.set('origin', browserOrigin);
+  assert.equal((await handle(browserWrite, writable, deps)).status, 403);
+
+  let receiptCid;
+  const writer = createClient('https://yataverse.com', rid, async () => writeToken, undefined,
+    async (input, init) => {
+      const response = await handle(new Request(input, init), writable, { ...deps, log() {} });
+      receiptCid = response.headers.get('yataverse-receipt-cid');
+      return response;
+    });
+  assert.equal((await writer(importCar).applyAction({ carBase64 }, { $validateOnly: true })).result, 'VALID');
+  assert.equal(store.objects.has('ipld/' + carRoot), false);
+  await writer(importCar).applyAction({ carBase64 });
+  assert.deepEqual(store.objects.get('ipld/' + carRoot), Buffer.from(bytes));
+  const digest = blockSetDigest([carRoot]);
+  const receipt = envelopeFromDagCbor(store.objects.get('ipld/receipts/by-request/' + Buffer.from(digest).toString('hex')));
+  assert.equal(envelopeToDagCbor(receipt).cid, receiptCid);
+  await verifyReceipt(receipt, RECEIPT_KEY.keys, { kind: KIND.car, subject: rootsCommitment([carRoot]), contentDigest: digest });
+  const firstReceiptCid = receiptCid;
+  await writer(importCar).applyAction({ carBase64 });
+  assert.equal(receiptCid, firstReceiptCid);
+});
+
+
+test('Foundry browser preflight fails closed for unknown origins, headers and Actions', async () => {
+  const bindings = { ...env, FOUNDRY_BROWSER_ORIGIN: browserOrigin };
+  const check = (origin, names, path = '') => handle(new Request(base + path, { method: 'OPTIONS', headers: {
+    origin, 'access-control-request-method': 'POST', 'access-control-request-headers': names,
+  } }), bindings);
+  assert.equal((await check('https://unrelated.example', 'authorization')).headers.get('access-control-allow-origin'), null);
+  assert.equal((await check(browserOrigin, 'authorization, x-unrecognized')).status, 403);
+  assert.equal((await check(browserOrigin, 'authorization', '/yataverse/actions/importCar/apply')).status, 403);
+  const denied = await handle(new Request(base, { headers: { origin: browserOrigin } }), env);
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get('access-control-allow-origin'), null);
+});
+
+test('approved catalogs are readable by exact CID without changing the primary Foundry snapshot', async () => {
+  const { verifiedCatalog } = await import('../examples/android-os/build.mts');
+  const { buildCatalogSnapshot } = await import('../examples/yataverse-architecture/snapshot.mts');
+  const snapshot = verifiedCatalog();
+  const architecture = buildCatalogSnapshot();
+  const primary = buildOntologySnapshot(JSON.parse(
+    await readFile(new URL('../examples/twin-schema/spec.json', import.meta.url), 'utf8')));
+  const store = fakeStore();
+  for (const [cid, bytes] of [...primary.blocks, ...snapshot.blocks, ...architecture.blocks]) store.objects.set('ipld/' + cid, bytes);
+  const bindings = {
+    ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: primary.basisCid,
+    FOUNDRY_ADDITIONAL_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: ` , ${architecture.basisCid} ,`,
+  };
+  const deps = { fetchImpl: store.fetchImpl, now: NOW };
+  const bearer = await token();
+  const objectRequest = (cid = '') => new Request(base + '/yataverse/objects/OntologySnapshot' + (cid ? '/' + cid : ''), {
+    headers: { authorization: 'Bearer ' + bearer },
+  });
+  const listed = await handle(objectRequest(), bindings, deps);
+  assert.equal(listed.status, 200);
+  assert.deepEqual((await listed.json()).data.map(row => row.basisCid), [primary.basisCid]);
+  const design = await handle(objectRequest(architecture.basisCid), bindings, deps);
+  assert.equal(design.status, 200);
+  assert.deepEqual(await design.json(), {
+    __apiName: 'OntologySnapshot', __primaryKey: architecture.basisCid,
+    basisCid: architecture.basisCid, factCount: 58,
+  });
+  assert.equal((await handle(objectRequest(architecture.basisCid), {
+    ...bindings, FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: undefined,
+  }, deps)).status, 404);
+  const registered = await handle(objectRequest(snapshot.basisCid), bindings, deps);
+  assert.equal(registered.status, 200);
+  assert.equal((await registered.json()).basisCid, snapshot.basisCid);
+  assert.equal((await handle(objectRequest(snapshot.basisCid), {
+    ...bindings, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: undefined,
+  }, deps)).status, 404);
+  assert.equal((await handle(objectRequest(snapshot.basisCid), {
+    ...bindings, READ_DENY_CIDS: snapshot.blockCids.quads,
+  }, deps)).status, 451);
+  const count = await handle(new Request(base + '/yataverse/queries/countSnapshotQuads/execute', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
+    body: JSON.stringify({ parameters: { basisCid: snapshot.basisCid } }),
+  }), bindings, deps);
+  assert.equal(count.status, 200);
+  assert.equal((await count.json()).value, snapshot.stats.quads);
+  const filtered = await handle(new Request(base + '/yataverse/objectSets/loadObjects', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
+    body: JSON.stringify({ objectSet: { type: 'filter',
+      objectSet: { type: 'base', objectType: 'OntologySnapshot' },
+      where: { type: 'eq', field: 'basisCid', value: snapshot.basisCid },
+    } }),
+  }), bindings, deps);
+  assert.equal(filtered.status, 200);
+  assert.deepEqual((await filtered.json()).data.map(row => row.basisCid), [snapshot.basisCid]);
+
+  const sql = await handle(new Request('https://yataverse.com/ontology/sql', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      basisCid: snapshot.basisCid,
+      query: "SELECT star_count FROM android_repository_observation WHERE repository_id = 'lineage-virtio-arm64'",
+    }),
+  }), bindings, deps);
+  const result = await sql.json();
+  assert.equal(sql.status, 200, JSON.stringify(result));
+  assert.deepEqual(result.result.rows, [{ star_count: 0 }]);
+});
+
+test('generated OSDK reads the merged Android module QA catalog through the OAuth Worker', async () => {
+  const { androidModuleRid, verifyAndroidModuleRead } = await import('./osdk/android-module-production-read.mts');
+  const path = '/' + androidModuleRid;
+  const bearer = await token();
+  assert.equal((await get(path + '/fullMetadata')).status, 401);
+  assert.equal((await get(path + '/fullMetadata', await token({ scope: 'other' }))).status, 403);
+  assert.equal((await get(path + '/actions/request-module-validation', bearer)).status, 404);
+  const result = await verifyAndroidModuleRead(join(import.meta.dirname, '..', '.agent-output'),
+    async () => bearer, async (input, init) => {
+      const request = new Request(input, init);
+      const response = await handle(request, env);
+      assert.equal(response.status, 200, request.method + ' ' + new URL(request.url).pathname);
+      return response;
+    });
+  assert.equal(result.product, 'Itonami');
+  assert.equal(result.qaIds.length, 4);
+  assert.equal(result.evidenceIds.length, 9);
+  assert.equal(result.demoCounts.AndroidDemoCase, 9);
+  assert.equal(result.demoCounts.AndroidEmulatorSbom, 3);
+  assert.equal(result.demoCounts.AndroidDemoPerformance, 13);
+});
+
+test('authenticated Foundry worker exposes 7735HS release evidence and typed measurements', async () => {
+  const shipment = '/awai-7735hs-distribution';
+  const bearer = await token();
+  const stage = shipment + '/objects/AndroidReleaseStage/transfer';
+  assert.equal((await get(stage)).status, 401);
+  assert.equal((await get(stage, await token({ scope: 'other' }))).status, 403);
+  const metadata = await get(shipment + '/fullMetadata', bearer);
+  assert.equal(metadata.status, 200);
+  const definition = await metadata.json();
+  assert.deepEqual(definition.actionTypes, {});
+  assert.equal(definition.objectTypes.AndroidReleaseMeasurement.objectType.properties.value.dataType.type, 'integer');
+  const attempts = await get(stage + '/links/attempts?pageSize=10', bearer);
+  assert.equal(attempts.status, 200);
+  assert.deepEqual((await attempts.json()).data.map(row => row.attemptId), ['transfer-readback-01']);
+  const attempt = shipment + '/objects/AndroidReleaseAttempt/transfer-readback-01';
+  const durations = await get(attempt + '/links/measurements?pageSize=10', bearer);
+  assert.equal(durations.status, 200);
+  assert.deepEqual((await durations.json()).data.map(row => [row.metric, row.value, row.unit]), [['run-duration', 9924, 'ms']]);
+  const evidence = await get(attempt + '/links/evidence/awai-release-timing', bearer);
+  assert.equal(evidence.status, 200);
+  assert.match((await evidence.json()).url, /AWAI-4259$/);
+  const plan = shipment + '/objects/AndroidReleaseOptimizationPlan/apex-scratch-layout';
+  assert.equal((await get(plan)).status, 401);
+  const planResult = await get(plan, bearer);
+  assert.equal(planResult.status, 200);
+  assert.equal((await planResult.json()).status, 'proposed');
+  const observations = await get(plan + '/links/observations?pageSize=10', bearer);
+  assert.equal(observations.status, 200);
+  assert.deepEqual((await observations.json()).data.map(row => row.attemptId),
+    ['apex-extraction-observed', 'apex-rebuild-observed']);
+
+});
+
+test('loopback and Tauri WebView origins may read through the Worker; others get no ACAO (item 538)', async () => {
+  const preflight = (origin, method = 'GET', names = 'authorization, content-type, fetch-user-agent', path = '') =>
+    handle(new Request(base + path, { method: 'OPTIONS', headers: {
+      origin, 'access-control-request-method': method, 'access-control-request-headers': names,
+    } }), env);
+  const bearer = await token();
+  for (const origin of ['http://127.0.0.1:5173', 'http://localhost:1420', 'http://localhost', 'tauri://localhost', 'http://tauri.localhost']) {
+    const answered = await preflight(origin);
+    assert.equal(answered.status, 204, origin);
+    assert.equal(answered.headers.get('access-control-allow-origin'), origin);
+    assert.match(answered.headers.get('vary'), /\bOrigin\b/);
+    assert.equal(answered.headers.get('access-control-allow-methods'), 'GET, POST');
+    assert.match(answered.headers.get('access-control-allow-headers'), /authorization/);
+    assert.match(answered.headers.get('access-control-allow-headers'), /content-type/);
+    assert.match(answered.headers.get('access-control-allow-headers'), /fetch-user-agent/);
+    const read = await handle(new Request(base, { headers: { origin, authorization: 'Bearer ' + bearer } }), env);
+    assert.equal(read.status, 200, origin);
+    assert.equal(read.headers.get('access-control-allow-origin'), origin);
+    // The OAuth bearer is still required; the browser can read the 401.
+    const anonymous = await handle(new Request(base, { headers: { origin } }), env);
+    assert.equal(anonymous.status, 401);
+    assert.equal(anonymous.headers.get('access-control-allow-origin'), origin);
+    // Actions stay closed to browser pages on the public Worker.
+    assert.equal((await preflight(origin, 'POST', 'authorization', '/yataverse/actions/importCar/apply')).status, 403);
+  }
+  for (const origin of ['https://localhost:5173', 'http://localhost.evil.example', 'http://127.0.0.1.evil.example', 'http://evil.example',
+    'null', 'tauri://evil', 'http://tauri.localhost:8080', 'https://tauri.localhost', 'http://localhost:5173/']) {
+    const refused = await preflight(origin);
+    assert.equal(refused.status, 403, origin);
+    assert.equal(refused.headers.get('access-control-allow-origin'), null, origin);
+    const read = await handle(new Request(base, { headers: { origin, authorization: 'Bearer ' + bearer } }), env);
+    assert.equal(read.status, 403, origin);
+    assert.equal(read.headers.get('access-control-allow-origin'), null, origin);
+  }
+});

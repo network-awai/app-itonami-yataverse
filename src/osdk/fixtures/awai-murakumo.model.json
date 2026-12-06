@@ -1,0 +1,569 @@
+{
+  "id": "awai-murakumo",
+  "apiName": "awai-murakumo",
+  "rid": "ri.ontology.yataverse.ontology.awai-murakumo",
+  "displayName": "Murakumo",
+  "description": "Murakumo DID-addressed compute supply offer, bounded quote, and non-custodial execution receipt OSDK ontology.",
+  "source": {
+    "label": "github.com/network-awai/cloud-murakumo/osdk",
+    "path": "github.com/network-awai/cloud-murakumo/osdk/ontology.mts",
+    "sha256": "061d2376b19c5b0edd4125daba8bfdf599cd6eebd06c940edd8e0124fbd170b2",
+    "makerVersion": "0.94.0",
+    "irSha256": "206778a4b6adf1a2efb3ef4f09cc2cd7ca3bd2c025fedab9b9e635a8ede4f8b4",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "ComputeOffer": {
+      "apiName": "ComputeOffer",
+      "displayName": "Compute Offer",
+      "pluralDisplayName": "Compute Offers",
+      "description": "DID-addressed Murakumo compute supply offer (live readiness requires executable proof CID).",
+      "primaryKey": "offerId",
+      "titleProperty": "adapterKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "adapterKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AdapterKind"
+        },
+        "executionProofCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ExecutionProofCid"
+        },
+        "modelRevisionCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModelRevisionCid"
+        },
+        "offerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OfferId"
+        },
+        "priceUsdcMicros": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "PriceUsdcMicros"
+        },
+        "readinessStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReadinessStatus"
+        },
+        "supplierDid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SupplierDid"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "ComputeQuote": {
+      "apiName": "ComputeQuote",
+      "displayName": "Compute Quote",
+      "pluralDisplayName": "Compute Quotes",
+      "description": "Bounded compute market quote with Idempotency-Key and x402 Base USDC price ceiling.",
+      "primaryKey": "quoteId",
+      "titleProperty": "paymentRail",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "callerDid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CallerDid"
+        },
+        "expiresAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ExpiresAt"
+        },
+        "idempotencyKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "IdempotencyKey"
+        },
+        "maxUsdcMicros": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MaxUsdcMicros"
+        },
+        "offerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OfferId"
+        },
+        "paymentRail": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PaymentRail"
+        },
+        "quoteId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "QuoteId"
+        }
+      }
+    },
+    "ExecutionReceipt": {
+      "apiName": "ExecutionReceipt",
+      "displayName": "Execution Receipt",
+      "pluralDisplayName": "Execution Receipts",
+      "description": "Content-addressed compute execution receipt without custodying caller wallet keys.",
+      "primaryKey": "receiptId",
+      "titleProperty": "outputCid",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorKind"
+        },
+        "modelRevisionCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModelRevisionCid"
+        },
+        "offerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OfferId"
+        },
+        "outputCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OutputCid"
+        },
+        "quoteId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "QuoteId"
+        },
+        "receiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReceiptId"
+        },
+        "settledAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "SettledAt"
+        },
+        "settledUsdcMicros": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "SettledUsdcMicros"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "quotes",
+      "displayName": "Quotes",
+      "linkTypeId": "offer-quotes",
+      "sourceType": "ComputeOffer",
+      "targetType": "ComputeQuote",
+      "cardinality": "MANY",
+      "sourceKey": "offerId",
+      "targetKey": "offerId",
+      "foreignKeyProperty": "offerId"
+    },
+    {
+      "apiName": "offer",
+      "displayName": "Offer",
+      "linkTypeId": "offer-quotes",
+      "sourceType": "ComputeQuote",
+      "targetType": "ComputeOffer",
+      "cardinality": "ONE",
+      "sourceKey": "offerId",
+      "targetKey": "offerId",
+      "foreignKeyProperty": "offerId"
+    },
+    {
+      "apiName": "receipts",
+      "displayName": "Receipts",
+      "linkTypeId": "quote-receipts",
+      "sourceType": "ComputeQuote",
+      "targetType": "ExecutionReceipt",
+      "cardinality": "MANY",
+      "sourceKey": "quoteId",
+      "targetKey": "quoteId",
+      "foreignKeyProperty": "quoteId"
+    },
+    {
+      "apiName": "quote",
+      "displayName": "Quote",
+      "linkTypeId": "quote-receipts",
+      "sourceType": "ExecutionReceipt",
+      "targetType": "ComputeQuote",
+      "cardinality": "ONE",
+      "sourceKey": "quoteId",
+      "targetKey": "quoteId",
+      "foreignKeyProperty": "quoteId"
+    }
+  ],
+  "actionTypes": {
+    "record-execution-receipt": {
+      "apiName": "record-execution-receipt",
+      "displayName": "Record Execution Receipt",
+      "description": "Record a content-addressed compute execution receipt within quoted USDC bounds.",
+      "parameterOrdering": [
+        "receiptId",
+        "quoteId",
+        "offerId",
+        "modelRevisionCid",
+        "outputCid",
+        "settledUsdcMicros",
+        "actorKind",
+        "settledAt"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActorKind"
+        },
+        "modelRevisionCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ModelRevisionCid"
+        },
+        "offerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OfferId"
+        },
+        "outputCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OutputCid"
+        },
+        "quoteId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "QuoteId"
+        },
+        "receiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReceiptId"
+        },
+        "settledAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "SettledAt"
+        },
+        "settledUsdcMicros": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "SettledUsdcMicros"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ExecutionReceipt",
+          "propertyValues": {
+            "receiptId": {
+              "type": "parameterId",
+              "parameterId": "receiptId"
+            },
+            "quoteId": {
+              "type": "parameterId",
+              "parameterId": "quoteId"
+            },
+            "offerId": {
+              "type": "parameterId",
+              "parameterId": "offerId"
+            },
+            "modelRevisionCid": {
+              "type": "parameterId",
+              "parameterId": "modelRevisionCid"
+            },
+            "outputCid": {
+              "type": "parameterId",
+              "parameterId": "outputCid"
+            },
+            "settledUsdcMicros": {
+              "type": "parameterId",
+              "parameterId": "settledUsdcMicros"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "settledAt": {
+              "type": "parameterId",
+              "parameterId": "settledAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "register-compute-offer": {
+      "apiName": "register-compute-offer",
+      "displayName": "Register Compute Offer",
+      "description": "Register a compute supply offer with DID identity and execution proof when live.",
+      "parameterOrdering": [
+        "offerId",
+        "supplierDid",
+        "modelRevisionCid",
+        "adapterKind",
+        "readinessStatus",
+        "executionProofCid",
+        "priceUsdcMicros",
+        "updatedAt"
+      ],
+      "parameters": {
+        "adapterKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AdapterKind"
+        },
+        "executionProofCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ExecutionProofCid"
+        },
+        "modelRevisionCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ModelRevisionCid"
+        },
+        "offerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OfferId"
+        },
+        "priceUsdcMicros": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "PriceUsdcMicros"
+        },
+        "readinessStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReadinessStatus"
+        },
+        "supplierDid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SupplierDid"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ComputeOffer",
+          "propertyValues": {
+            "offerId": {
+              "type": "parameterId",
+              "parameterId": "offerId"
+            },
+            "supplierDid": {
+              "type": "parameterId",
+              "parameterId": "supplierDid"
+            },
+            "modelRevisionCid": {
+              "type": "parameterId",
+              "parameterId": "modelRevisionCid"
+            },
+            "adapterKind": {
+              "type": "parameterId",
+              "parameterId": "adapterKind"
+            },
+            "readinessStatus": {
+              "type": "parameterId",
+              "parameterId": "readinessStatus"
+            },
+            "executionProofCid": {
+              "type": "parameterId",
+              "parameterId": "executionProofCid"
+            },
+            "priceUsdcMicros": {
+              "type": "parameterId",
+              "parameterId": "priceUsdcMicros"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "request-compute-quote": {
+      "apiName": "request-compute-quote",
+      "displayName": "Request Compute Quote",
+      "description": "Request a bounded compute quote keyed by DID and Idempotency-Key.",
+      "parameterOrdering": [
+        "quoteId",
+        "offerId",
+        "callerDid",
+        "idempotencyKey",
+        "maxUsdcMicros",
+        "paymentRail",
+        "expiresAt"
+      ],
+      "parameters": {
+        "callerDid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CallerDid"
+        },
+        "expiresAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ExpiresAt"
+        },
+        "idempotencyKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IdempotencyKey"
+        },
+        "maxUsdcMicros": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MaxUsdcMicros"
+        },
+        "offerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OfferId"
+        },
+        "paymentRail": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PaymentRail"
+        },
+        "quoteId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "QuoteId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ComputeQuote",
+          "propertyValues": {
+            "quoteId": {
+              "type": "parameterId",
+              "parameterId": "quoteId"
+            },
+            "offerId": {
+              "type": "parameterId",
+              "parameterId": "offerId"
+            },
+            "callerDid": {
+              "type": "parameterId",
+              "parameterId": "callerDid"
+            },
+            "idempotencyKey": {
+              "type": "parameterId",
+              "parameterId": "idempotencyKey"
+            },
+            "maxUsdcMicros": {
+              "type": "parameterId",
+              "parameterId": "maxUsdcMicros"
+            },
+            "paymentRail": {
+              "type": "parameterId",
+              "parameterId": "paymentRail"
+            },
+            "expiresAt": {
+              "type": "parameterId",
+              "parameterId": "expiresAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}
