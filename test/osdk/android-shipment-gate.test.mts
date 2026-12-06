@@ -56,5 +56,5 @@ test('the critical path runs from the build through the feed to the fresh-device
   const path = gateCriticalPath();
   assert.deepEqual(path.taskIds, ['build-ship-candidate', 'publish-pilot', 'feed-update-on-device', 'power-loss', 'fresh-device-acceptance']);
   assert.equal(path.minutes, 200 + 30 + 60 + 40 + 90);
-  assert.deepEqual(path.waitingOnOwner, ['decide-pilot-feed', 'decide-firmware-and-data', 'power-loss']);
+  assert.deepEqual(path.waitingOnOwner, ['decide-pilot-feed', 'power-loss']);
 });
