@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  automaticMaintenance, checksIn, deviceReadings, documentMismatches, ownerDecisions, securityChecks,
+  semiForcedBlockers, semiForcedPolicy, semiForcedReady,
+} from '../../examples/android-os/ota-policy.mts';
+
+test('every check states where it was seen and what is left', () => {
+  assert.equal(new Set(securityChecks.map(check => check.checkId)).size, securityChecks.length);
+  for (const check of securityChecks) {
+    assert.ok(check.result && check.evidence, check.checkId);
+    // A device claim needs a device observation, and a VM claim a VM run.
+    if (check.state === 'device-verified') assert.equal(check.basis, 'observed-device', check.checkId);
+    if (check.state === 'vm-verified') assert.equal(check.basis, 'observed-vm', check.checkId);
+    // Anything short of a clean device result names the issue that would finish it.
+    if (check.state !== 'device-verified') assert.match(check.tracker, /^AWAI-\d+$/, check.checkId);
+  }
+});
+
+test('VM results are not counted as device results', () => {
+  assert.deepEqual(checksIn('device-verified').map(check => check.checkId), ['verified-boot', 'ota-apply', 'reject-unsigned']);
+  assert.deepEqual(checksIn('vm-verified').map(check => check.checkId), ['reject-wrong-key', 'reject-downgrade', 'boot-fallback']);
+  assert.deepEqual(checksIn('missing').map(check => check.checkId),
+    ['feed-signature', 'manifest-on-device', 'package-url-digest', 'build-path-pins']);
+});
+
+test('the unsigned-package result keeps its open question', () => {
+  const check = securityChecks.find(item => item.checkId === 'reject-unsigned');
+  assert.match(check?.result ?? '', /切り分けていない/);
+  assert.equal(check?.tracker, 'AWAI-4296');
+});
+
+test('the device is a locked user build with no downgrade opt-in', () => {
+  const value = (key: string) => deviceReadings.find(reading => reading.key === key)?.value;
+  assert.equal(value('ro.build.type'), 'user');
+  assert.equal(value('ro.boot.verifiedbootstate'), 'green');
+  assert.equal(value('ro.boot.vbmeta.device_state'), 'locked');
+  assert.equal(value('ro.ota.allow_downgrade'), '(unset)');
+  assert.match(value('updater-feed-url') ?? '', /^https:\/\/ota\.awai\.network\//);
+});
+
+test('today there is no prompt, deferral, deadline or mandatory update', () => {
+  const today = (topic: string) => automaticMaintenance.find(item => item.topic === topic)?.today ?? '';
+  assert.match(today('既定値'), /^オフ/);
+  assert.match(today('通知・延期・期限'), /^無い/);
+  assert.match(today('必須・最低版'), /^無い/);
+});
+
+test('semi-forced OTA is not ready, and each missing rule has an issue', () => {
+  assert.equal(semiForcedReady(), false);
+  const ids = new Set(semiForcedPolicy.map(rule => rule.ruleId));
+  assert.equal(ids.size, semiForcedPolicy.length);
+  for (const rule of semiForcedPolicy) {
+    assert.match(rule.tracker, /^AWAI-\d+$/, rule.ruleId);
+    for (const dependency of rule.dependsOn) assert.ok(ids.has(dependency), `${rule.ruleId}: ${dependency}`);
+  }
+  // Only the downgrade rule holds today; a deadline or a mandatory flag must not ship unsigned.
+  assert.deepEqual(semiForcedPolicy.filter(rule => rule.implemented).map(rule => rule.ruleId), ['no-downgrade']);
+  for (const ruleId of ['deferrable-reboot', 'minimum-version', 'staged-rollout']) {
+    assert.ok(semiForcedPolicy.find(rule => rule.ruleId === ruleId)?.dependsOn.includes('signed-policy-fields'), ruleId);
+  }
+  assert.ok(semiForcedBlockers().includes('check:feed-signature'));
+  assert.ok(semiForcedBlockers().includes('policy:deadline-reboot'));
+});
+
+test('owner decisions and document mismatches point at issues', () => {
+  assert.equal(new Set(ownerDecisions.map(decision => decision.decisionId)).size, ownerDecisions.length);
+  for (const decision of ownerDecisions) assert.match(decision.tracker, /^AWAI-\d+$/, decision.decisionId);
+  for (const rule of semiForcedPolicy.filter(item => item.ownerDecision)) {
+    assert.ok(ownerDecisions.some(decision => decision.tracker === rule.tracker) || rule.tracker === 'AWAI-2982', rule.ruleId);
+  }
+  assert.equal(documentMismatches.length, 2);
+  for (const mismatch of documentMismatches) assert.equal(mismatch.tracker, 'AWAI-4297');
+});
