@@ -176,3 +176,32 @@ export const appChecks: AppCheck[] = [
     evidence: '外部への通信と同意を伴うため未実施。',
     basis: 'observed-device' },
 ];
+
+// The experience the owner named as the most important one (2026-12-06, AWAI-4285), as steps to accept on the device.
+export type ExperienceStep = {
+  stepId: string;
+  label: string;
+  state: 'accepted-on-device' | 'not-on-device' | 'not-run';
+  evidence: string;
+  basis: Basis;
+};
+
+export const coreExperience: ExperienceStep[] = [
+  { stepId: 'murakumo-installed', label: 'Murakumo が実機に入り、起動する', state: 'not-on-device',
+    evidence: '1796450119 の Awai / Itonami のパッケージは network.awai.store だけ。Store の署名済みカタログ revision 16 に載るのは Yotei と Torihiki の 2 個で、ライブラリは空（adb、2026-12-06 01:10 UTC）。',
+    basis: 'observed-device' },
+  { stepId: 'load-text-model', label: 'Murakumo でテキストの推論モデルをロードする', state: 'not-run',
+    evidence: '実機の資源: RAM 23.8 GB、AMD Radeon 680M、Vulkan 1.4 のドライバ（vulkan.radeon.so、cmd gpu vkjson が応答）、WebView 157.0.8103.78。/data は 16 GB で空き 10 GB（区画の大きさは shell から読めず未確認）。WebView で WebGPU が使えるかは未確認。',
+    basis: 'observed-device' },
+  { stepId: 'load-image-model', label: 'Murakumo で画像の推論モデルをロードする', state: 'not-run',
+    evidence: 'テキストのモデルと同じ前提。/data の空き 10 GB が上限になる。', basis: 'observed-device' },
+  { stepId: 'agent-chat-text', label: 'Itonami app で agent と会話し、テキストが生成される', state: 'not-on-device',
+    evidence: 'agent の app は実機にも Store のカタログにも無い。', basis: 'observed-device' },
+  { stepId: 'agent-image', label: '会話から画像が生成される', state: 'not-run', evidence: '前の項目が先。', basis: 'observed-device' },
+  { stepId: 'agent-web-research', label: 'ウェブの検索と調査の workflow が、操作ごとの同意つきで動く', state: 'not-run',
+    evidence: '前の項目が先。実機の Wi-Fi はインターネットに届く（1.1.1.1 へ ping 2/2）。', basis: 'observed-device' },
+  { stepId: 'awai-drive-encrypted', label: 'データが Awai Drive に分散・暗号化して保存され、再起動後に読める', state: 'not-on-device',
+    evidence: 'Awai Drive のパッケージは実機に無い。', basis: 'observed-device' },
+  { stepId: 'awai-drive-scale', label: '保存先を増やせる（スケール）', state: 'not-run', evidence: '前の項目が先。', basis: 'observed-device' },
+];
+
