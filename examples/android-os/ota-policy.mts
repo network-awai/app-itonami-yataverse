@@ -1,13 +1,19 @@
 // 7735HS: what the OTA path does today, which protections are shown where, and what a
 // semi-forced update still needs. Device values were read on 2026-12-06, last on build
 // 1796450120 (user build, slot _a) after the interrupted-update test; code was read from network-awai/awai-os origin/main 2b0a75c3.
-// Self-contained: not yet linked into the shipment ontology.
+// Self-contained: not linked into the shipment ontology. The shipment snapshot has a 1 MiB ceiling
+// (test/osdk/android-shipment.test.mts) and was 516 bytes under it on 2026-12-06; one source row adds
+// about 3.1 KiB and one checkpoint row about 5.6 KiB. Linking waits for an owner decision (AWAI-4301).
 
 export const otaPolicySourceId = 'awai-7735hs-ota-policy-20261206';
 
 export const otaPolicySources = [{
   sourceId: otaPolicySourceId,
-  label: '7735HS の OTA の現状・安全対策・半強制 OTA の不足（1796450119、2026-12-06）',
+  label: '7735HS の OTA の現状・安全対策・半強制 OTA の不足（1796450120、2026-12-06）',
+  url: 'https://linear.app/kotobalabs/issue/AWAI-4293',
+  publisher: 'Awai Network',
+  revision: 'issue',
+  reviewedOn: '2026-12-06',
   tracker: 'AWAI-4293',
 }];
 
@@ -92,6 +98,9 @@ export const securityChecks: Check[] = [
   { checkId: 'reject-downgrade', label: '古い版を入れさせない（Updater の検査）', state: 'device-verified', basis: 'observed-device',
     result: '取り込んだ 1796450118（post-timestamp 1796450118 < ro.build.date.utc 1796450119）は「This build is older than the installed system and cannot be applied.」と表示され、インストールの操作が出ない。',
     evidence: '2026-12-06。前回の更新の残りを消してから取り込み直し、表示がこの ZIP のものであることを確かめた', tracker: '' },
+  { checkId: 'same-build-install', label: '入っているのと同じ版の ZIP に Install を出さない', state: 'missing', basis: 'observed-device',
+    result: '実機と同じ版の署名済み ZIP を取り込むと Install の操作が出る。古い版は止めるが、同じ版は止めない。自動の経路は新しい版だけを選ぶので、手動の取り込みだけの話。',
+    evidence: '2026-12-06 の Updater の画面。AWAI-4296 の進行表', tracker: 'AWAI-4295' },
   { checkId: 'engine-payload-key', label: 'update_engine が別の鍵の payload を拒否する', state: 'vm-verified', basis: 'observed-vm',
     result: 'kDownloadPayloadPubKeyVerificationError。スロットは変わらない。拒否は裏のスロットへ書いた後（78 秒）。実機では Updater の検査が先に止めるので、この段には届かない。',
     evidence: 'awai-os android/desktop/ota-reference-check/evidence/ota-reference-kvm-20261119.json T3、pc-ab-device/evidence/ota-rejection-kvm-20261120.json',
@@ -168,6 +177,8 @@ export type OwnerDecision = { decisionId: string; question: string; recommended:
 
 export const ownerDecisions: OwnerDecision[] = [
   { decisionId: 'manifest-signing', question: 'Ed25519 のリリース manifest 署名を配信情報に使うか', recommended: '使う。半強制の前提。', tracker: 'AWAI-4294' },
+  { decisionId: 'manifest-key-delegation', question: 'Ed25519 の manifest 鍵を委譲署名（AWAI-4298）に入れるか',
+    recommended: '入れない。配信の公開は顧客の端末に届くので、公開ごとに owner が署名する。', tracker: 'AWAI-4294' },
   { decisionId: 'default-on', question: '自動メンテナンスを既定でオンにするか', recommended: 'オン。初回設定で説明を出す。', tracker: 'AWAI-4295' },
   { decisionId: 'deadlines', question: '延期できる期間', recommended: '通常 7 日、重要 72 時間。', tracker: 'AWAI-4295' },
   { decisionId: 'feed-publish', question: '顧客向けの配信を公開するか（現在 0 件）', recommended: '実機の負のテスト（AWAI-4296）の後。', tracker: 'AWAI-3064' },
@@ -225,6 +236,19 @@ export const documentMismatches = [
     says: 'lineage_Generic_x86_64 は AB_OTA_UPDATER := false で update_engine が無い',
     observed: '出荷した Generic の A/B 候補は update_engine で OTA を適用した（securityChecks の ota-apply）', tracker: 'AWAI-4297' },
 ];
+
+// OTA packages signed for the 7735HS line and what happened to them. Nothing is published to customers.
+export const signedReleases = [{
+  build: '1796450120',
+  file: 'Awai-Meiji-7735HS-1796450120-full.zip',
+  bytes: 1252649214,
+  sha256: 'b7956ce70c1dbb1e2c74a89c83c42d4786d3fd1aa3b8bef899d10006b922de59',
+  vbmetaSha256: 'b764c297c76e03100def903ae7986bc83b972205e8fe473c943cf07456b7e44c',
+  signing: '委譲署名。台帳 3〜6 行目（vbmeta、payload 2 個、全体署名）',
+  appliedOnDevice: true,
+  publishedToCustomers: false,
+  tracker: 'AWAI-4296',
+}];
 
 export const checksIn = (state: CheckState) => securityChecks.filter(check => check.state === state);
 
