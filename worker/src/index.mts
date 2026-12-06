@@ -876,7 +876,7 @@ async function handleCore(request, env, deps = {}) {
       } catch (failure) {
         return storeFailure(failure);
       }
-    });
+    }, deps.fetchImpl);
   }
   if (url.pathname === '/auth/nonce') {
     if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
