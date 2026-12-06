@@ -441,7 +441,7 @@ export const experienceGaps: ExperienceGap[] = [
     evidence: 'finding itonami-webview-egl-crash。直すには OS の修正と OTA が要り、OTA の署名は owner の承認。',
     tracking: ['AWAI-4285'], needsOwner: true },
   { gapId: 'default-browser', area: 'first-screen', label: '標準ブラウザを Google Chrome にする（owner 決定 2026-12-06: Google Chrome 自体）',
-    evidence: '実機のブラウザは Jelly（org.lineageos.jelly）だけで、ブラウザの役割も Jelly が持つ（cmd role get-role-holders android.app.role.BROWSER）。Google Chrome は実機にも awai-os のイメージ定義にも無い。Google Chrome の公式の配布は Google Play で、実機に Google Play は無い。入手元（APK の出どころ）と、イメージへの同梱が Google の配布条件で許されるかが未確定。Chromium 系の AwaiBrave は userdebug のイメージにだけ入る。',
+    evidence: '2026-12-06 に検証機へ Google Chrome 145.0.7632.218（com.android.chrome、x86_64）と Trichrome Library を adb で入れ、ブラウザの役割を Jelly から Chrome に移した（cmd role get-role-holders android.app.role.BROWSER → com.android.chrome）。入手元は Google の SDK 配布の emulator image x86_64-37.0_r08.zip（google_apis_playstore、SHA-1 7ba53fe1… が索引と一致）の product 区画。APK は v3 署名で検証でき、Chrome の署名者は f0fd6c5b…、Trichrome Library は b6198a8d…（Chrome が要求する certDigest と一致）。https の VIEW intent で Chrome が起動し、初回画面（Welcome to Chrome）が描画された。その先は Google の利用規約への同意が要り、owner の操作待ちで、ページの表示は未確認。これは検証機だけの状態で、awai-os のイメージ定義には Chrome が無い。イメージへの同梱が Google の配布条件で許されるかは未確認。Chromium 系の AwaiBrave は userdebug のイメージにだけ入る。',
     tracking: ['AWAI-4094'], needsOwner: true },
   { gapId: 'itonami-unsigned', area: 'agent', label: 'Itonami の製品署名版が無い',
     evidence: '掲載されているのは debug 署名の v1002。非 debug の v1004 は発行者の署名待ち。',
