@@ -18,7 +18,9 @@ test('both images can be OTA-debugged without a person', () => {
 });
 
 test('blocked routes are never offered', () => {
-  assert.deepEqual(routesFor('transfer-ota', 'release').map(route => route.routeId), ['browser-download-ota']);
+  // Wireless debugging is offered once the Wi-Fi finding no longer blocks it, but only with a person present.
+  assert.deepEqual(routesFor('transfer-ota', 'release').map(route => route.routeId), ['browser-download-ota', 'adb-wireless-debugging']);
+  assert.deepEqual(routesFor('transfer-ota', 'release', true).map(route => route.routeId), ['browser-download-ota']);
   assert.deepEqual(routesFor('transfer-ota', 'lab', true).map(route => route.routeId), ['adb-tcp-lab']);
   assert.deepEqual(routesFor('read-logs', 'release', true).map(route => route.routeId), ['bugreport-upload']);
 });
