@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appChecks, coreExperience, deviceInferenceRuns, findings, humanGates, inferencePath, inferenceRuntimes, modelCandidates, practicalOnDevice, recommendedSetSizeGb, remainingCriticalPath, routes, routesFor, staffPicks, unattendedGaps } from '../../examples/android-os/device-debug-access.mts';
+import { appChecks, coreExperience, deviceInferenceRuns, experienceGaps, findings, humanGates, inferencePath, inferenceRuntimes, modelCandidates, practicalOnDevice, recommendedSetSizeGb, remainingCriticalPath, routes, routesFor, staffPicks, unattendedGaps } from '../../examples/android-os/device-debug-access.mts';
 
 test('every blocker named by a route is a recorded finding', () => {
   const ids = new Set(findings.map(finding => finding.findingId));
@@ -69,4 +69,10 @@ test('the critical path has no unknown dependency and ends at the loader screen'
   const path = remainingCriticalPath();
   assert.ok(path.minutes > 0);
   assert.equal(path.taskIds.at(-1), 'loader-ui');
+});
+
+test('every experience gap names where it is tracked', () => {
+  assert.equal(new Set(experienceGaps.map(gap => gap.gapId)).size, experienceGaps.length);
+  for (const gap of experienceGaps) for (const key of gap.tracking) assert.match(key, /^[A-Z]+-\d+$/, gap.gapId);
+  for (const area of ['text', 'image', 'agent', 'first-screen']) assert.ok(experienceGaps.some(gap => gap.area === area), area);
 });

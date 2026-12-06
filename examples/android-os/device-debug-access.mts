@@ -141,6 +141,9 @@ export const findings: Finding[] = [
   { findingId: 'wifi-2g-slow-transfer', label: 'Wi-Fi 経由の転送が 1〜3 MB/s と遅い', area: 'lab', state: 'open',
     evidence: '実機は 2.4 GHz の SSID（2432 MHz、20 MHz 幅、11ax）につながり、リンクは送信 143 Mbps、受信 121 Mbps、RSSI -51 dBm、再送と損失は 0（cmd wifi status、2026-12-06 02:50 UTC）。無線は RTL8851BE（rtw89_8851be、1 ストリーム）で、143 Mbps はこの条件の上限。Mac も同じ AP の 2.4 GHz（229 Mbps）にいるので、Mac → 実機は同じ電波を 2 回使う。Mac 上のファイルの adb push は 7.2 MB/s、gad → Mac → 実機の流し込みは 1〜3 MB/s だった。同じルータの 5 GHz の SSID が -49 dBm で見えている。5 GHz に替えるにはパスワードの入力（オーナー）が要る。未検証: 5 GHz での実測。',
     basis: 'observed-device', fixCarrier: 'lab-setup' },
+  { findingId: 'itonami-webview-egl-crash', label: 'Itonami が起動直後に落ちる（WebView の GPU コンテキストを作れない）', area: 'product', state: 'open',
+    evidence: '1796450119 に awai-os main の store/distribution/dev-20261120-r106/itonami.apk（network.itonami.app 0.1.2、versionCode 1002、debug 署名、x86_64 あり）を adb install し、起動を 3 回試して 3 回とも約 0.3 秒で落ちた（2026-12-06 04:08 UTC）。ログ: chromium「eglCreateContext ES 3.0 failed with error EGL_BAD_ALLOC」、MESA「amdgpu: Failed to allocate a buffer: size 7897088, alignment 2097152, domains 4」、abort「drawRenderNode called on a context with no surface!」（libhwui SkiaOpenGLPipeline::getFrame）。同じ時点で Itonami Store（network.awai.store）は表示できる。原因は未特定。直前にこの起動で GPU の推論を何度も走らせており、再起動後に再現するかは未確認。',
+    basis: 'read-from-device-log', fixCarrier: 'ota' },
 ];
 
 // Routes that can perform the operation on the given image, optionally only those that need nobody present.
@@ -401,3 +404,48 @@ export function remainingCriticalPath(): { minutes: number; taskIds: string[] } 
   // On a tie the later task wins, so a zero-length blocked task at the end stays on the path.
   return inferencePath.tasks.map(task => visit(task.taskId)).reduce((a, b) => (b.minutes >= a.minutes ? b : a));
 }
+
+// What still separates the device from the experience the owner asked for (2026-12-06): text generation,
+// image generation and agent operation from Itonami / Manimani shown in the centre of the first screen,
+// with a conversation that works by default. Read from awai-os origin/main 2b0a75c3 and from the device.
+export type ExperienceGap = {
+  gapId: string;
+  area: 'text' | 'image' | 'agent' | 'first-screen' | 'storage';
+  label: string;
+  evidence: string;
+  tracking: string[];
+  needsOwner: boolean;
+};
+
+export const experienceGaps: ExperienceGap[] = [
+  { gapId: 'murakumo-runtime', area: 'text', label: 'Murakumo の実行系が実測した構成と違う',
+    evidence: 'apps/murakumo は固定版の llama.cpp を CPU だけで使い、既定は Qwen3 0.6B。Bonsai の PQ2_0 は PrismML の fork が要り、GPU は Vulkan のビルドが要る。実機で実用の速さが出たのは fork + Vulkan + 9B（13.5 token/s）。',
+    tracking: ['AWAI-4249'], needsOwner: false },
+  { gapId: 'murakumo-not-in-image', area: 'text', label: 'Murakumo が署名されておらず、イメージにも Store にも無い',
+    evidence: 'mainline-standard-apps の README: unsigned v1000。stage-standard-apps.py は debug 署名を受け付けない。イメージの lock は Store だけ。',
+    tracking: ['AWAI-4094', 'AWAI-3771'], needsOwner: true },
+  { gapId: 'model-not-provisioned', area: 'text', label: 'モデルが同梱されず、初回に人がファイルを選ぶ',
+    evidence: 'Murakumo はモデルを同梱せず、Android のファイル選択で選ぶ。生成のたびに確認が出る。既定で会話が成り立つには、初回のモデル取得（同意つき）か同梱が要る。',
+    tracking: ['AWAI-4249'], needsOwner: true },
+  { gapId: 'image-app-path', area: 'image', label: '画像生成が app から呼べない',
+    evidence: '生成の経路（stable-diffusion.cpp + Qwen Image 2.1 Turbo + Qwen3-VL-8B）は gad の GPU で確認、実機は測定中。Gaka は x86_64 の署名済み APK が無く、Murakumo に画像生成の口が無い。',
+    tracking: ['AWAI-2927', 'AWAI-258'], needsOwner: false },
+  { gapId: 'itonami-crash', area: 'agent', label: 'Itonami が実機で起動できない',
+    evidence: 'finding itonami-webview-egl-crash。',
+    tracking: ['AWAI-4285'], needsOwner: false },
+  { gapId: 'itonami-unsigned', area: 'agent', label: 'Itonami の製品署名版が無い',
+    evidence: '掲載されているのは debug 署名の v1002。非 debug の v1004 は発行者の署名待ち。',
+    tracking: ['AWAI-3771', 'AWAI-4094'], needsOwner: true },
+  { gapId: 'agent-remote-only', area: 'agent', label: 'agent の会話が端末の外に出る',
+    evidence: 'Itonami の Bot 会話と Manimani の入口は固定の tailnet のホスト（POST /v1/bot-chat/turn）へ送る。端末内の会話は Murakumo の IPC で、agent の道具（ウェブ検索、画面操作）とはつながっていない。',
+    tracking: ['AWAI-2998', 'AWAI-2903'], needsOwner: false },
+  { gapId: 'home-not-in-image', area: 'first-screen', label: 'Awai Home がイメージに入っていない',
+    evidence: 'android/home（network.awai.home）は VirtIO の製品パッチでだけ PRODUCT_PACKAGES に入る。7735HS が使う Mainline Generic には入らず、標準の Launcher3 が出る。default_workspace、config_defaultHome、初回の app 配置はどこにも無い。左レールの試作（codex/awai-4244-itonami-launcher）は未 merge。',
+    tracking: ['AWAI-4244', 'AWAI-4094'], needsOwner: false },
+  { gapId: 'first-screen-design', area: 'first-screen', label: '中央に Itonami と Manimani を置く画面の PC 版が未設計・未決定',
+    evidence: 'Figma（AWAI-3773）は「営 ← Manimani（中央、既定）→ Home」の 3 ページで、スマホ寸法だけ。PC のレイアウトは未作図（AWAI-4072）。owner 決定 9 項目（AWAI-3770）が確認待ち。Manimani は独立の Android パッケージが無く、Itonami の既定 Bot。',
+    tracking: ['AWAI-3773', 'AWAI-4072', 'AWAI-3770'], needsOwner: true },
+  { gapId: 'data-16gb', area: 'storage', label: '/data が 16 GB で、モデル一式が入らない',
+    evidence: 'userdata は 16 GiB で定義。27B（7.88 GB）と画像一式（9.84 GB）は同時に入らなかった。9B（2.42 GB）+ 画像一式なら 12.3 GB。Awai Drive は実機に無い。',
+    tracking: ['AWAI-3060'], needsOwner: true },
+];
