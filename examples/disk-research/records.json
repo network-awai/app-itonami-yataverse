@@ -1,0 +1,985 @@
+{
+  "DiskResearchEvidence": [
+    {
+      "evidenceId": "mac-images",
+      "label": "macos-images-10k.json",
+      "url": "https://github.com/kotoba-lang/kotoba-lang/blob/b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb/docs/evidence/small-file-filesystem-20261201/macos-images-10k.json",
+      "revision": "b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb"
+    },
+    {
+      "evidenceId": "linux",
+      "label": "linux-10k.json",
+      "url": "https://github.com/kotoba-lang/kotoba-lang/blob/b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb/docs/evidence/small-file-filesystem-20261201/linux-10k.json",
+      "revision": "b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb"
+    },
+    {
+      "evidenceId": "mac-native",
+      "label": "native-and-pack-10k.json",
+      "url": "https://github.com/kotoba-lang/kotoba-lang/blob/b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb/docs/evidence/small-file-filesystem-20261201/native-and-pack-10k.json",
+      "revision": "b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb"
+    },
+    {
+      "evidenceId": "wnfs",
+      "label": "wnfs-small.json",
+      "url": "https://github.com/kotoba-lang/kotoba-lang/blob/b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb/docs/evidence/small-file-filesystem-20261201/wnfs-small.json",
+      "revision": "b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb"
+    },
+    {
+      "evidenceId": "raw-r1",
+      "label": "raw.edn",
+      "url": "https://github.com/kotoba-lang/kotoba-lang/blob/b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb/docs/evidence/raw-ipld-metadata-20261201/raw.edn",
+      "revision": "b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb"
+    },
+    {
+      "evidenceId": "virtual",
+      "label": "virtual-read.edn",
+      "url": "https://github.com/kotoba-lang/kotoba-lang/blob/b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb/docs/evidence/raw-ipld-metadata-20261201/virtual-read.edn",
+      "revision": "b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb"
+    },
+    {
+      "evidenceId": "metadata",
+      "label": "metadata.json",
+      "url": "https://github.com/kotoba-lang/kotoba-lang/blob/b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb/docs/evidence/raw-ipld-metadata-20261201/metadata.json",
+      "revision": "b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb"
+    },
+    {
+      "evidenceId": "native-control",
+      "label": "native-forest-file-io.json",
+      "url": "https://github.com/kotoba-lang/kotoba-lang/blob/b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb/docs/evidence/raw-ipld-metadata-20261201/native-forest-file-io.json",
+      "revision": "b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb"
+    },
+    {
+      "evidenceId": "apfs-posix",
+      "label": "posix-apfs-mutations.json",
+      "url": "https://github.com/kotoba-lang/kotoba-lang/blob/b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb/docs/evidence/raw-ipld-metadata-20261201/posix-apfs-mutations.json",
+      "revision": "b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb"
+    },
+    {
+      "evidenceId": "publication",
+      "label": "Merged publication PR",
+      "url": "https://github.com/kotoba-lang/kotoba-lang/pull/912",
+      "revision": "b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb"
+    },
+    {
+      "evidenceId": "scope",
+      "label": "README.md",
+      "url": "https://github.com/kotoba-lang/kotoba-lang/blob/b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb/docs/evidence/raw-ipld-metadata-20261201/README.md",
+      "revision": "b2f954e6a32b2f78eaa45fa5ac823cbd2d1afabb"
+    }
+  ],
+  "DiskResearchRecord": [
+    {
+      "recordId": "mac-images-exfat-create",
+      "label": "create",
+      "status": "measured",
+      "scope": "exfat on matched macOS sparse images",
+      "valueMs": 12789.69525,
+      "statistic": "single observation",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-exfat-walk_stat",
+      "label": "walk stat",
+      "status": "measured",
+      "scope": "exfat on matched macOS sparse images",
+      "valueMs": 124.931542,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-exfat-read_all_sha256",
+      "label": "read all sha256",
+      "status": "measured",
+      "scope": "exfat on matched macOS sparse images",
+      "valueMs": 266.558083,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-exfat-read_1000_random_sha256",
+      "label": "read 1000 random sha256",
+      "status": "measured",
+      "scope": "exfat on matched macOS sparse images",
+      "valueMs": 26.8025,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-exfat-git_status_clean",
+      "label": "git status clean",
+      "status": "measured",
+      "scope": "exfat on matched macOS sparse images",
+      "valueMs": 38.839625,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-exfat-overwrite_1000_buffered",
+      "label": "overwrite 1000 buffered",
+      "status": "measured",
+      "scope": "exfat on matched macOS sparse images",
+      "valueMs": 546.750042,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-exfat-overwrite_1000_fsync",
+      "label": "overwrite 1000 fsync",
+      "status": "measured",
+      "scope": "exfat on matched macOS sparse images",
+      "valueMs": 1198.061625,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-exfat-git_status_changed",
+      "label": "git status changed",
+      "status": "measured",
+      "scope": "exfat on matched macOS sparse images",
+      "valueMs": 97.664125,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-exfat-rg_list_matches",
+      "label": "rg list matches",
+      "status": "measured",
+      "scope": "exfat on matched macOS sparse images",
+      "valueMs": 435.823125,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-exfat-make_initial",
+      "label": "make initial",
+      "status": "measured",
+      "scope": "exfat on matched macOS sparse images",
+      "valueMs": 2760.709,
+      "statistic": "single observation",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-exfat-make_no_change",
+      "label": "make no change",
+      "status": "measured",
+      "scope": "exfat on matched macOS sparse images",
+      "valueMs": 2184.532458,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-exfat-edit_and_make_incremental",
+      "label": "edit and make incremental",
+      "status": "measured",
+      "scope": "exfat on matched macOS sparse images",
+      "valueMs": 3911.910208,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-apfs-create",
+      "label": "create",
+      "status": "measured",
+      "scope": "apfs on matched macOS sparse images",
+      "valueMs": 6424.425625,
+      "statistic": "single observation",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-apfs-walk_stat",
+      "label": "walk stat",
+      "status": "measured",
+      "scope": "apfs on matched macOS sparse images",
+      "valueMs": 49.343458,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-apfs-read_all_sha256",
+      "label": "read all sha256",
+      "status": "measured",
+      "scope": "apfs on matched macOS sparse images",
+      "valueMs": 537.591958,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-apfs-read_1000_random_sha256",
+      "label": "read 1000 random sha256",
+      "status": "measured",
+      "scope": "apfs on matched macOS sparse images",
+      "valueMs": 47.027583,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-apfs-git_status_clean",
+      "label": "git status clean",
+      "status": "measured",
+      "scope": "apfs on matched macOS sparse images",
+      "valueMs": 41.366541,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-apfs-overwrite_1000_buffered",
+      "label": "overwrite 1000 buffered",
+      "status": "measured",
+      "scope": "apfs on matched macOS sparse images",
+      "valueMs": 770.156792,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-apfs-overwrite_1000_fsync",
+      "label": "overwrite 1000 fsync",
+      "status": "measured",
+      "scope": "apfs on matched macOS sparse images",
+      "valueMs": 2523.418709,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-apfs-git_status_changed",
+      "label": "git status changed",
+      "status": "measured",
+      "scope": "apfs on matched macOS sparse images",
+      "valueMs": 64.8855,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-apfs-rg_list_matches",
+      "label": "rg list matches",
+      "status": "measured",
+      "scope": "apfs on matched macOS sparse images",
+      "valueMs": 315.841458,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-apfs-make_initial",
+      "label": "make initial",
+      "status": "measured",
+      "scope": "apfs on matched macOS sparse images",
+      "valueMs": 2970.489958,
+      "statistic": "single observation",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-apfs-make_no_change",
+      "label": "make no change",
+      "status": "measured",
+      "scope": "apfs on matched macOS sparse images",
+      "valueMs": 2994.864,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "mac-images-apfs-edit_and_make_incremental",
+      "label": "edit and make incremental",
+      "status": "measured",
+      "scope": "apfs on matched macOS sparse images",
+      "valueMs": 2477.305375,
+      "statistic": "median",
+      "evidenceId": "mac-images"
+    },
+    {
+      "recordId": "linux-ext4-create",
+      "label": "create",
+      "status": "measured",
+      "scope": "ext4 in the same Linux guest",
+      "valueMs": 251.92073,
+      "statistic": "single observation",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-ext4-walk_stat",
+      "label": "walk stat",
+      "status": "measured",
+      "scope": "ext4 in the same Linux guest",
+      "valueMs": 23.349797,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-ext4-read_all_sha256",
+      "label": "read all sha256",
+      "status": "measured",
+      "scope": "ext4 in the same Linux guest",
+      "valueMs": 106.290941,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-ext4-read_1000_random_sha256",
+      "label": "read 1000 random sha256",
+      "status": "measured",
+      "scope": "ext4 in the same Linux guest",
+      "valueMs": 10.966627,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-ext4-git_status_clean",
+      "label": "git status clean",
+      "status": "measured",
+      "scope": "ext4 in the same Linux guest",
+      "valueMs": 11.858586,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-ext4-overwrite_1000_buffered",
+      "label": "overwrite 1000 buffered",
+      "status": "measured",
+      "scope": "ext4 in the same Linux guest",
+      "valueMs": 12.457961,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-ext4-overwrite_1000_fsync",
+      "label": "overwrite 1000 fsync",
+      "status": "measured",
+      "scope": "ext4 in the same Linux guest",
+      "valueMs": 935.958186,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-ext4-git_status_changed",
+      "label": "git status changed",
+      "status": "measured",
+      "scope": "ext4 in the same Linux guest",
+      "valueMs": 16.317085,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-ext4-rg_list_matches",
+      "label": "rg list matches",
+      "status": "measured",
+      "scope": "ext4 in the same Linux guest",
+      "valueMs": 45.303087,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-ext4-make_initial",
+      "label": "make initial",
+      "status": "measured",
+      "scope": "ext4 in the same Linux guest",
+      "valueMs": 3841.26719,
+      "statistic": "single observation",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-ext4-make_no_change",
+      "label": "make no change",
+      "status": "measured",
+      "scope": "ext4 in the same Linux guest",
+      "valueMs": 3589.876433,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-ext4-edit_and_make_incremental",
+      "label": "edit and make incremental",
+      "status": "measured",
+      "scope": "ext4 in the same Linux guest",
+      "valueMs": 3678.82958,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-btrfs-create",
+      "label": "create",
+      "status": "measured",
+      "scope": "btrfs in the same Linux guest",
+      "valueMs": 342.069086,
+      "statistic": "single observation",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-btrfs-walk_stat",
+      "label": "walk stat",
+      "status": "measured",
+      "scope": "btrfs in the same Linux guest",
+      "valueMs": 22.472732,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-btrfs-read_all_sha256",
+      "label": "read all sha256",
+      "status": "measured",
+      "scope": "btrfs in the same Linux guest",
+      "valueMs": 108.833698,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-btrfs-read_1000_random_sha256",
+      "label": "read 1000 random sha256",
+      "status": "measured",
+      "scope": "btrfs in the same Linux guest",
+      "valueMs": 11.845532,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-btrfs-git_status_clean",
+      "label": "git status clean",
+      "status": "measured",
+      "scope": "btrfs in the same Linux guest",
+      "valueMs": 11.775157,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-btrfs-overwrite_1000_buffered",
+      "label": "overwrite 1000 buffered",
+      "status": "measured",
+      "scope": "btrfs in the same Linux guest",
+      "valueMs": 37.695175,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-btrfs-overwrite_1000_fsync",
+      "label": "overwrite 1000 fsync",
+      "status": "measured",
+      "scope": "btrfs in the same Linux guest",
+      "valueMs": 1081.701275,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-btrfs-git_status_changed",
+      "label": "git status changed",
+      "status": "measured",
+      "scope": "btrfs in the same Linux guest",
+      "valueMs": 15.235526,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-btrfs-rg_list_matches",
+      "label": "rg list matches",
+      "status": "measured",
+      "scope": "btrfs in the same Linux guest",
+      "valueMs": 38.433877,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-btrfs-make_initial",
+      "label": "make initial",
+      "status": "measured",
+      "scope": "btrfs in the same Linux guest",
+      "valueMs": 3688.104358,
+      "statistic": "single observation",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-btrfs-make_no_change",
+      "label": "make no change",
+      "status": "measured",
+      "scope": "btrfs in the same Linux guest",
+      "valueMs": 3619.404959,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-btrfs-edit_and_make_incremental",
+      "label": "edit and make incremental",
+      "status": "measured",
+      "scope": "btrfs in the same Linux guest",
+      "valueMs": 3641.965885,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-erofs-walk_stat",
+      "label": "walk stat",
+      "status": "measured",
+      "scope": "erofs in the same Linux guest",
+      "valueMs": 19.149882,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-erofs-read_all_sha256",
+      "label": "read all sha256",
+      "status": "measured",
+      "scope": "erofs in the same Linux guest",
+      "valueMs": 102.007441,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-erofs-read_1000_random_sha256",
+      "label": "read 1000 random sha256",
+      "status": "measured",
+      "scope": "erofs in the same Linux guest",
+      "valueMs": 10.88748,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-erofs-rg_list_matches",
+      "label": "rg list matches",
+      "status": "measured",
+      "scope": "erofs in the same Linux guest",
+      "valueMs": 39.892678,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-erofs-make_initial",
+      "label": "make initial",
+      "status": "measured",
+      "scope": "erofs in the same Linux guest",
+      "valueMs": 3508.115658,
+      "statistic": "single observation",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "linux-erofs-make_no_change",
+      "label": "make no change",
+      "status": "measured",
+      "scope": "erofs in the same Linux guest",
+      "valueMs": 3355.06815,
+      "statistic": "median",
+      "evidenceId": "linux"
+    },
+    {
+      "recordId": "native_apfs-create",
+      "label": "create",
+      "status": "measured",
+      "scope": "Native APFS on macOS",
+      "valueMs": 1037.556709,
+      "statistic": "single observation",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "native_apfs-walk_stat",
+      "label": "walk stat",
+      "status": "measured",
+      "scope": "Native APFS on macOS",
+      "valueMs": 32.407875,
+      "statistic": "median",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "native_apfs-read_all_sha256",
+      "label": "read all sha256",
+      "status": "measured",
+      "scope": "Native APFS on macOS",
+      "valueMs": 323.672375,
+      "statistic": "median",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "native_apfs-read_1000_random_sha256",
+      "label": "read 1000 random sha256",
+      "status": "measured",
+      "scope": "Native APFS on macOS",
+      "valueMs": 21.931166,
+      "statistic": "median",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "native_apfs-git_status_clean",
+      "label": "git status clean",
+      "status": "measured",
+      "scope": "Native APFS on macOS",
+      "valueMs": 26.212083,
+      "statistic": "median",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "native_apfs-overwrite_1000_buffered",
+      "label": "overwrite 1000 buffered",
+      "status": "measured",
+      "scope": "Native APFS on macOS",
+      "valueMs": 95.297625,
+      "statistic": "median",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "native_apfs-overwrite_1000_fsync",
+      "label": "overwrite 1000 fsync",
+      "status": "measured",
+      "scope": "Native APFS on macOS",
+      "valueMs": 142.012875,
+      "statistic": "median",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "native_apfs-git_status_changed",
+      "label": "git status changed",
+      "status": "measured",
+      "scope": "Native APFS on macOS",
+      "valueMs": 62.368833,
+      "statistic": "median",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "native_apfs_development-rg_list_matches",
+      "label": "rg list matches",
+      "status": "measured",
+      "scope": "Synthetic development commands on native APFS",
+      "valueMs": 355.979625,
+      "statistic": "median",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "native_apfs_development-make_initial",
+      "label": "make initial",
+      "status": "measured",
+      "scope": "Synthetic development commands on native APFS",
+      "valueMs": 2658.025584,
+      "statistic": "single observation",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "native_apfs_development-make_no_change",
+      "label": "make no change",
+      "status": "measured",
+      "scope": "Synthetic development commands on native APFS",
+      "valueMs": 2065.047708,
+      "statistic": "median",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "native_apfs_development-edit_and_make_incremental",
+      "label": "edit and make incremental",
+      "status": "measured",
+      "scope": "Synthetic development commands on native APFS",
+      "valueMs": 2135.987125,
+      "statistic": "median",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "git_pack-build_from_git_objects",
+      "label": "build from git objects",
+      "status": "measured",
+      "scope": "Git Pack blob access",
+      "valueMs": 28.743458,
+      "statistic": "single observation",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "git_pack-read_all_sha256",
+      "label": "read all sha256",
+      "status": "measured",
+      "scope": "Git Pack blob access",
+      "valueMs": 122.500417,
+      "statistic": "median",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "git_pack-read_1000_random_sha256",
+      "label": "read 1000 random sha256",
+      "status": "measured",
+      "scope": "Git Pack blob access",
+      "valueMs": 19.744041,
+      "statistic": "median",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "awai_otehon-create",
+      "label": "create",
+      "status": "measured",
+      "scope": "Hosted Awai Otehon verified Pack access",
+      "valueMs": 15589.54875,
+      "statistic": "single observation",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "awai_otehon-recover",
+      "label": "recover",
+      "status": "measured",
+      "scope": "Hosted Awai Otehon verified Pack access",
+      "valueMs": 7483.350959,
+      "statistic": "single observation",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "awai_otehon-read_all_sha256",
+      "label": "read all sha256",
+      "status": "measured",
+      "scope": "Hosted Awai Otehon verified Pack access",
+      "valueMs": 139.819458,
+      "statistic": "median",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "awai_otehon-read_1000_random_sha256",
+      "label": "read 1000 random sha256",
+      "status": "measured",
+      "scope": "Hosted Awai Otehon verified Pack access",
+      "valueMs": 505.974292,
+      "statistic": "median",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "awai_otehon-read_1000_random_batched_sha256",
+      "label": "read 1000 random batched sha256",
+      "status": "measured",
+      "scope": "Hosted Awai Otehon verified Pack access",
+      "valueMs": 74.288792,
+      "statistic": "median",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "awai_otehon-overwrite_1000_pack_transactions",
+      "label": "overwrite 1000 pack transactions",
+      "status": "measured",
+      "scope": "Hosted Awai Otehon verified Pack access",
+      "valueMs": 19829.48825,
+      "statistic": "single observation",
+      "evidenceId": "mac-native"
+    },
+    {
+      "recordId": "wnfs-seal_ms",
+      "label": "seal ms",
+      "status": "measured",
+      "scope": "Hosted WNFS, 1,000 paths",
+      "valueMs": 47392.43975,
+      "statistic": "single observation",
+      "evidenceId": "wnfs"
+    },
+    {
+      "recordId": "wnfs-open_lazy_ms",
+      "label": "open lazy ms",
+      "status": "measured",
+      "scope": "Hosted WNFS, 1,000 paths",
+      "valueMs": 2.638708000005863,
+      "statistic": "single observation",
+      "evidenceId": "wnfs"
+    },
+    {
+      "recordId": "wnfs-full_path_resolution_and_read_ms",
+      "label": "full path resolution and read ms",
+      "status": "measured",
+      "scope": "Hosted WNFS, 1,000 paths",
+      "valueMs": 156132.36845799998,
+      "statistic": "single observation",
+      "evidenceId": "wnfs"
+    },
+    {
+      "recordId": "raw-r1-full-scan-ms",
+      "label": "full scan ms",
+      "status": "measured",
+      "scope": "Awai R1, APFS-backed regular image",
+      "valueMs": 17.87525,
+      "statistic": "median",
+      "evidenceId": "raw-r1"
+    },
+    {
+      "recordId": "raw-r1-random-ranges-ms",
+      "label": "random ranges ms",
+      "status": "measured",
+      "scope": "Awai R1, APFS-backed regular image",
+      "valueMs": 10.819709,
+      "statistic": "median",
+      "evidenceId": "raw-r1"
+    },
+    {
+      "recordId": "raw-r1-write-and-seal-ms",
+      "label": "write and seal ms",
+      "status": "measured",
+      "scope": "Awai R1, APFS-backed regular image",
+      "valueMs": 463.306,
+      "statistic": "single observation",
+      "evidenceId": "raw-r1"
+    },
+    {
+      "recordId": "raw-r1-read-only-open-ms",
+      "label": "read only open ms",
+      "status": "measured",
+      "scope": "Awai R1, APFS-backed regular image",
+      "valueMs": 90.311875,
+      "statistic": "single observation",
+      "evidenceId": "raw-r1"
+    },
+    {
+      "recordId": "file-full-scan",
+      "label": "full scan",
+      "status": "measured",
+      "scope": "Awai R1 paired transport file, same APFS backing",
+      "valueMs": 18.7385,
+      "statistic": "median",
+      "evidenceId": "virtual"
+    },
+    {
+      "recordId": "file-random-ranges",
+      "label": "random ranges",
+      "status": "measured",
+      "scope": "Awai R1 paired transport file, same APFS backing",
+      "valueMs": 8.48925,
+      "statistic": "median",
+      "evidenceId": "virtual"
+    },
+    {
+      "recordId": "virtual-full-scan",
+      "label": "full scan",
+      "status": "measured",
+      "scope": "Awai R1 paired transport virtual, same APFS backing",
+      "valueMs": 18.717333,
+      "statistic": "median",
+      "evidenceId": "virtual"
+    },
+    {
+      "recordId": "virtual-random-ranges",
+      "label": "random ranges",
+      "status": "measured",
+      "scope": "Awai R1 paired transport virtual, same APFS backing",
+      "valueMs": 9.273125,
+      "statistic": "median",
+      "evidenceId": "virtual"
+    },
+    {
+      "recordId": "metadata-scan-filter_100_ms",
+      "label": "filter 100 ms",
+      "status": "measured",
+      "scope": "SQLite in-memory 10,000-row metadata control",
+      "valueMs": 0.418666,
+      "statistic": "median",
+      "evidenceId": "metadata"
+    },
+    {
+      "recordId": "metadata-scan-lookup_1000_ms",
+      "label": "lookup 1000 ms",
+      "status": "measured",
+      "scope": "SQLite in-memory 10,000-row metadata control",
+      "valueMs": 236.605333,
+      "statistic": "median",
+      "evidenceId": "metadata"
+    },
+    {
+      "recordId": "metadata-indexed-filter_100_ms",
+      "label": "filter 100 ms",
+      "status": "measured",
+      "scope": "SQLite in-memory 10,000-row metadata control",
+      "valueMs": 0.058666,
+      "statistic": "median",
+      "evidenceId": "metadata"
+    },
+    {
+      "recordId": "metadata-indexed-lookup_1000_ms",
+      "label": "lookup 1000 ms",
+      "status": "measured",
+      "scope": "SQLite in-memory 10,000-row metadata control",
+      "valueMs": 1.339084,
+      "statistic": "median",
+      "evidenceId": "metadata"
+    },
+    {
+      "recordId": "native-control-positive",
+      "label": "positive",
+      "status": "measured",
+      "scope": "Kotoba native Forest fixture suite including process startup",
+      "valueMs": 40.548666,
+      "statistic": "median",
+      "evidenceId": "native-control"
+    },
+    {
+      "recordId": "native-control-wrong-forest-file-digest",
+      "label": "wrong-forest-file-digest",
+      "status": "measured",
+      "scope": "Kotoba native Forest fixture suite including process startup",
+      "valueMs": 40.800458,
+      "statistic": "median",
+      "evidenceId": "native-control"
+    },
+    {
+      "recordId": "apfs-posix-rename_open_handle_1000_round_trips",
+      "label": "rename open handle 1000 round trips",
+      "status": "measured",
+      "scope": "APFS POSIX mutation control",
+      "valueMs": 121.6485,
+      "statistic": "median",
+      "evidenceId": "apfs-posix"
+    },
+    {
+      "recordId": "apfs-posix-rename_with_four_directory_fsyncs_100_round_trips",
+      "label": "rename with four directory fsyncs 100 round trips",
+      "status": "measured",
+      "scope": "APFS POSIX mutation control",
+      "valueMs": 13.750583,
+      "statistic": "median",
+      "evidenceId": "apfs-posix"
+    },
+    {
+      "recordId": "published-en",
+      "label": "en",
+      "status": "published",
+      "scope": "HTTP 200 and candidate SHA-256 matched on 2026-12-01 JST; Cloudflare version e0fa6102-8eab-4658-92b8-eba584d4a896",
+      "evidenceId": "publication",
+      "url": "https://kotoba-lang.org/research/disk-format-filesystem-20261201/",
+      "sha256": "44204cbc01745a8fb637f7394af8394ea2c475af2f92e7c6a25e557cb64819d8"
+    },
+    {
+      "recordId": "published-ja",
+      "label": "ja",
+      "status": "published",
+      "scope": "HTTP 200 and candidate SHA-256 matched on 2026-12-01 JST; Cloudflare version e0fa6102-8eab-4658-92b8-eba584d4a896",
+      "evidenceId": "publication",
+      "url": "https://kotoba-lang.org/ja/research/disk-format-filesystem-20261201/",
+      "sha256": "8ee0dc8c80a94dd76e910a1d324ff46db9e608c6b4c28b0cd5ede914b2775804"
+    },
+    {
+      "recordId": "published-sitemap",
+      "label": "sitemap",
+      "status": "published",
+      "scope": "HTTP 200 and candidate SHA-256 matched on 2026-12-01 JST; Cloudflare version e0fa6102-8eab-4658-92b8-eba584d4a896",
+      "evidenceId": "publication",
+      "url": "https://kotoba-lang.org/sitemap.xml",
+      "sha256": "d8ec6003e931c1dd24158125753ce1b827158ff0205da7fa3650fd69cc11b824"
+    },
+    {
+      "recordId": "kotoba-posix-mount",
+      "label": "Kotoba POSIX mount",
+      "status": "unmeasured",
+      "scope": "Runnable native mount unavailable; native Forest I/O is a separate control",
+      "evidenceId": "scope",
+      "url": "https://linear.app/kotobalabs/issue/KOTOBA-993"
+    },
+    {
+      "recordId": "awai-raw-physical",
+      "label": "Awai physical raw device",
+      "status": "unmeasured",
+      "scope": "Physical adapter and dedicated medium needed; virtual block measurements use APFS backing",
+      "evidenceId": "scope",
+      "url": "https://linear.app/kotobalabs/issue/AWAI-4107"
+    },
+    {
+      "recordId": "physical-power-loss",
+      "label": "Physical power loss",
+      "status": "unmeasured",
+      "scope": "No hardware flush or power-loss qualification",
+      "evidenceId": "scope",
+      "url": "https://linear.app/kotobalabs/issue/AWAI-4107"
+    },
+    {
+      "recordId": "cold-cache",
+      "label": "Cold cache",
+      "status": "unmeasured",
+      "scope": "Recorded filesystem comparison uses warm or uncontrolled caches",
+      "evidenceId": "scope",
+      "url": "https://linear.app/kotobalabs/issue/KOTOBA-1008"
+    },
+    {
+      "recordId": "real-project-build",
+      "label": "Actual project build",
+      "status": "unmeasured",
+      "scope": "Make workload used a synthetic dependency graph",
+      "evidenceId": "scope",
+      "url": "https://linear.app/kotobalabs/issue/KOTOBA-1008"
+    }
+  ]
+}

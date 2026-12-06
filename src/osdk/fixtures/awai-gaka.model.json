@@ -1,0 +1,559 @@
+{
+  "id": "awai-gaka",
+  "apiName": "awai-gaka",
+  "rid": "ri.ontology.yataverse.ontology.awai-gaka",
+  "displayName": "Awai Gaka",
+  "description": "Gaka local Murakumo readiness, 512x512 image generation jobs, and readback-verified saved assets (network-awai/app-gaka)",
+  "source": {
+    "label": "github.com/network-awai/app-gaka/osdk",
+    "path": "github.com/network-awai/app-gaka/osdk/ontology.mts",
+    "sha256": "ee08ef4de78442fd440586ba2f99d4796bdf98fba1a2de815e502fceccccd406",
+    "makerVersion": "0.94.0",
+    "irSha256": "c76b3578c2eaa1d4cd0ba1b8beea0efb4060e5c0a4b823c0c74182e81fda8352",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "ImageGenerationJob": {
+      "apiName": "ImageGenerationJob",
+      "displayName": "Image Generation Job",
+      "pluralDisplayName": "Image Generation Jobs",
+      "primaryKey": "jobId",
+      "titleProperty": "promptSummary",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorKind"
+        },
+        "height": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Height"
+        },
+        "jobId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "JobId"
+        },
+        "modelSet": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModelSet"
+        },
+        "promptSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PromptSummary"
+        },
+        "requestedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "RequestedAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "width": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Width"
+        }
+      }
+    },
+    "MurakumoReadiness": {
+      "apiName": "MurakumoReadiness",
+      "displayName": "Murakumo Readiness",
+      "pluralDisplayName": "Murakumo Readiness",
+      "primaryKey": "readinessId",
+      "titleProperty": "status",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "approvedModelSet": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ApprovedModelSet"
+        },
+        "checkedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "CheckedAt"
+        },
+        "readinessId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReadinessId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        }
+      }
+    },
+    "SavedImageAsset": {
+      "apiName": "SavedImageAsset",
+      "displayName": "Saved Image Asset",
+      "pluralDisplayName": "Saved Image Assets",
+      "primaryKey": "assetId",
+      "titleProperty": "targetPath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorKind"
+        },
+        "assetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AssetId"
+        },
+        "jobId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "JobId"
+        },
+        "savedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "SavedAt"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Sha256"
+        },
+        "targetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetPath"
+        },
+        "verifiedReadback": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "VerifiedReadback"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "savedAssets",
+      "displayName": "SavedAssets",
+      "linkTypeId": "gaka-job-saved-assets",
+      "sourceType": "ImageGenerationJob",
+      "targetType": "SavedImageAsset",
+      "cardinality": "MANY",
+      "sourceKey": "jobId",
+      "targetKey": "jobId",
+      "foreignKeyProperty": "jobId"
+    },
+    {
+      "apiName": "job",
+      "displayName": "Job",
+      "linkTypeId": "gaka-job-saved-assets",
+      "sourceType": "SavedImageAsset",
+      "targetType": "ImageGenerationJob",
+      "cardinality": "ONE",
+      "sourceKey": "jobId",
+      "targetKey": "jobId",
+      "foreignKeyProperty": "jobId"
+    }
+  ],
+  "actionTypes": {
+    "check-image-info": {
+      "apiName": "check-image-info",
+      "displayName": "Murakumo 状態を確認する",
+      "description": "image.info → MurakumoReadiness. Query local Murakumo image engine readiness.",
+      "parameterOrdering": [
+        "readinessId",
+        "status",
+        "approvedModelSet",
+        "checkedAt"
+      ],
+      "parameters": {
+        "approvedModelSet": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ApprovedModelSet"
+        },
+        "checkedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "CheckedAt"
+        },
+        "readinessId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ReadinessId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "ready",
+            "not-ready",
+            "model-disabled"
+          ],
+          "displayName": "Status"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "MurakumoReadiness",
+          "propertyValues": {
+            "readinessId": {
+              "type": "parameterId",
+              "parameterId": "readinessId"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "approvedModelSet": {
+              "type": "parameterId",
+              "parameterId": "approvedModelSet"
+            },
+            "checkedAt": {
+              "type": "parameterId",
+              "parameterId": "checkedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "generate-image": {
+      "apiName": "generate-image",
+      "displayName": "画像を生成する",
+      "description": "image.generate → ImageGenerationJob. Generate a 512x512 local image via approved Murakumo modelSet.",
+      "parameterOrdering": [
+        "jobId",
+        "promptSummary",
+        "modelSet",
+        "width",
+        "height",
+        "status",
+        "actorKind",
+        "requestedAt"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "human",
+            "agent"
+          ],
+          "displayName": "ActorKind"
+        },
+        "height": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "Height"
+        },
+        "jobId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "JobId"
+        },
+        "modelSet": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ModelSet"
+        },
+        "promptSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "PromptSummary"
+        },
+        "requestedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "RequestedAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "queued",
+            "completed",
+            "blocked"
+          ],
+          "displayName": "Status"
+        },
+        "width": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "Width"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ImageGenerationJob",
+          "propertyValues": {
+            "jobId": {
+              "type": "parameterId",
+              "parameterId": "jobId"
+            },
+            "promptSummary": {
+              "type": "parameterId",
+              "parameterId": "promptSummary"
+            },
+            "modelSet": {
+              "type": "parameterId",
+              "parameterId": "modelSet"
+            },
+            "width": {
+              "type": "parameterId",
+              "parameterId": "width"
+            },
+            "height": {
+              "type": "parameterId",
+              "parameterId": "height"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "requestedAt": {
+              "type": "parameterId",
+              "parameterId": "requestedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "open-murakumo": {
+      "apiName": "open-murakumo",
+      "displayName": "Murakumo を開く",
+      "description": "murakumo.open → MurakumoReadiness. Open local Murakumo provider UI.",
+      "parameterOrdering": [
+        "readinessId",
+        "status",
+        "approvedModelSet",
+        "checkedAt"
+      ],
+      "parameters": {
+        "approvedModelSet": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ApprovedModelSet"
+        },
+        "checkedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "CheckedAt"
+        },
+        "readinessId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ReadinessId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "opening",
+            "ready"
+          ],
+          "displayName": "Status"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "MurakumoReadiness",
+          "propertyValues": {
+            "readinessId": {
+              "type": "parameterId",
+              "parameterId": "readinessId"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "approvedModelSet": {
+              "type": "parameterId",
+              "parameterId": "approvedModelSet"
+            },
+            "checkedAt": {
+              "type": "parameterId",
+              "parameterId": "checkedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "save-image-asset": {
+      "apiName": "save-image-asset",
+      "displayName": "ギャラリーに保存する",
+      "description": "image.save → SavedImageAsset. Irreversible local gallery save requiring human confirmation and readback digest.",
+      "parameterOrdering": [
+        "assetId",
+        "jobId",
+        "targetPath",
+        "sha256",
+        "verifiedReadback",
+        "actorKind",
+        "savedAt"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "human"
+          ],
+          "displayName": "ActorKind"
+        },
+        "assetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "AssetId"
+        },
+        "jobId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "JobId"
+        },
+        "savedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "SavedAt"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Sha256"
+        },
+        "targetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "TargetPath"
+        },
+        "verifiedReadback": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": true,
+          "displayName": "VerifiedReadback"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "SavedImageAsset",
+          "propertyValues": {
+            "assetId": {
+              "type": "parameterId",
+              "parameterId": "assetId"
+            },
+            "jobId": {
+              "type": "parameterId",
+              "parameterId": "jobId"
+            },
+            "targetPath": {
+              "type": "parameterId",
+              "parameterId": "targetPath"
+            },
+            "sha256": {
+              "type": "parameterId",
+              "parameterId": "sha256"
+            },
+            "verifiedReadback": {
+              "type": "parameterId",
+              "parameterId": "verifiedReadback"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "savedAt": {
+              "type": "parameterId",
+              "parameterId": "savedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

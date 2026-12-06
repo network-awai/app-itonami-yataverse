@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "test": "node --test test/*.test.mjs",
+    "build": "node scripts/build.mts",
+    "test": "node --test test/*.test.mts",
     "tauri": "tauri",
     "build:android": "npm run build && tauri android build --apk --target aarch64"
   },

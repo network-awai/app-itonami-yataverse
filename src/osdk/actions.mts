@@ -138,6 +138,13 @@ export function validateAction(store: OntologyStore, action: ActionTypeModel, ra
       ok = false;
       constraints.push({ type: 'required' });
     }
+    if (ok && param.allowedValues && values[name] !== undefined) {
+      const given = Array.isArray(values[name]) ? values[name] as unknown[] : [values[name]];
+      if (!given.every((value) => param.allowedValues!.includes(value as string | number | boolean))) {
+        ok = false;
+        constraints.push({ type: 'oneOf', options: param.allowedValues.map((value) => ({ displayName: String(value), value })), otherValuesAllowed: false });
+      }
+    }
     if (!ok) valid = false;
     parameters[name] = { result: ok ? 'VALID' : 'INVALID', evaluatedConstraints: constraints, required: param.required };
   }
