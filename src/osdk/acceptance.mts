@@ -8,7 +8,7 @@
 // the ontologies already registered. Pure functions; the CLI is
 // scripts/osdk/accept-ontology.mts.
 import path from 'node:path';
-import { fromMakerIr, oneOfValues, type OntologyModel } from './model.mts';
+import { fromMakerIr, oneOfValues, projectResident, type OntologyModel, type ResidentProfile } from './model.mts';
 import type { RegistryEntry } from './sources.mts';
 
 type Json = Record<string, any>;
@@ -269,4 +269,51 @@ export function crossOntologyOverlaps(model: OntologyModel, others: OntologyMode
     if (actions.length) findings.push({ level: 'warning', code: 'apiname-overlap', message: `actions ${actions.join(', ')} also exist in ${other.id}` });
   }
   return findings;
+}
+
+// ---------------------------------------------------------------- resident profile
+
+/**
+ * Checks of a registry resident profile against the compiled model
+ * (Yataverse item 757): every name must exist, and a validate-only action
+ * should not take an object reference to an object type the profile hides
+ * (its dry run would reveal whether such an object exists).
+ */
+export function residentFindings(model: OntologyModel, profile: ResidentProfile): Finding[] {
+  const findings: Finding[] = [];
+  try {
+    projectResident(model, profile);
+  } catch (error) {
+    findings.push({ level: 'error', code: 'resident-profile', message: (error as Error).message });
+    return findings;
+  }
+  const visible = new Set(profile.objectTypes);
+  for (const name of Object.keys(profile.actions)) {
+    for (const [param, def] of Object.entries(model.actionTypes[name].parameters)) {
+      const dataType = def.dataType as Json;
+      const target = dataType.type === 'object' ? dataType.objectTypeApiName : dataType.subType?.type === 'object' ? dataType.subType.objectTypeApiName : undefined;
+      if (typeof target === 'string' && !visible.has(target)) {
+        findings.push({ level: 'warning', code: 'resident-hidden-reference', message: `${name}.${param} references ${target}, which the resident profile hides; a dry run still resolves it against the store` });
+      }
+    }
+  }
+  return findings;
+}
+
+/**
+ * Entries of an upstream operation map (for example Torihiki's
+ * app/osdk/operations.mts): `<operation key>: { actionApiName: "...", effect: "...", mode: "..." }`.
+ * Read as text, never executed. The key is kept as written (a computed key
+ * such as [previewOp] stays `previewOp`).
+ */
+export function operationMapEntries(text: string): Array<{ operation: string; action: string; effect?: string; mode?: string }> {
+  const out: Array<{ operation: string; action: string; effect?: string; mode?: string }> = [];
+  const pattern = /(\[[^\]]+\]|"[^"]+"|'[^']+'|[A-Za-z_$][\w$.-]*)\s*:\s*\{([^{}]*\bactionApiName\s*:\s*["']([^"']+)["'][^{}]*)\}/g;
+  for (const match of text.matchAll(pattern)) {
+    const body = match[2];
+    const field = (name: string) => new RegExp(`\\b${name}\\s*:\\s*["']([^"']+)["']`).exec(body)?.[1];
+    const operation = match[1].replace(/^\[|\]$/g, '').replace(/^["']|["']$/g, '');
+    out.push({ operation, action: match[3], ...(field('effect') ? { effect: field('effect') } : {}), ...(field('mode') ? { mode: field('mode') } : {}) });
+  }
+  return out;
 }

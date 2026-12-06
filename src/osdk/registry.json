@@ -1,5 +1,5 @@
 {
-  "$comment": "Ontologies the loopback OSDK server serves. Each entry names an @osdk/maker source under YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces). To add one: append an entry, run `pnpm osdk:compile <id>` in a task worktree, commit src/osdk/fixtures/<id>.model.json through a PR, then move the resident checkout to the merged commit and reload. The id is the ontology apiName; the RID is ri.ontology.yataverse.ontology.<id>. A new ontology starts with an empty store. An entry with \"vendored\" (a repository-relative folder) is compiled from the committed copy there, so CI reproduces it without other workspaces; refresh the copy with `pnpm osdk:vendor <id>` and check drift with `pnpm osdk:vendor:check`. \"aliases\" lists former apiNames that still resolve to the same ontology and store (kanji-itonami-p0-dapps was itonami-p0-dapp in #132, the itonami-osdk-react-kit default RID). An entry with \"upstream\" is pinned to a git commit and is staged with `pnpm osdk:accept stage` (docs/osdk-ontology-acceptance.md).",
+  "$comment": "Ontologies the loopback OSDK server serves. Each entry names an @osdk/maker source under YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces). To add one: append an entry, run `pnpm osdk:compile <id>` in a task worktree, commit src/osdk/fixtures/<id>.model.json through a PR, then move the resident checkout to the merged commit and reload. The id is the ontology apiName; the RID is ri.ontology.yataverse.ontology.<id>. A new ontology starts with an empty store. An entry with \"vendored\" (a repository-relative folder) is compiled from the committed copy there, so CI reproduces it without other workspaces; refresh the copy with `pnpm osdk:vendor <id>` and check drift with `pnpm osdk:vendor:check`. \"aliases\" lists former apiNames that still resolve to the same ontology and store (kanji-itonami-p0-dapps was itonami-p0-dapp in #132, the itonami-osdk-react-kit default RID). An entry with \"upstream\" is pinned to a git commit and is staged with `pnpm osdk:accept stage` (docs/osdk-ontology-acceptance.md). \"resident\" ({objectTypes:[...], actions:{<action>:\"validate-only\"}}) limits what the resident server (serve.mts --profile resident, the default) serves of that ontology; unlisted object types and actions are 404 there, and a validate-only action refuses every apply except VALIDATE_ONLY. Entries without it are served in full; a new cloud-itonami entry must have one.",
   "ontologies": [
     {
       "id": "pc-7735hs-shipment",
@@ -216,6 +216,25 @@
       },
       "displayName": "Awai FS",
       "description": "Awai FS WNFS 0.3.0 private forest root, CARv1 ciphertext pack, and custody envelope OSDK ontology."
+    },
+    {
+      "id": "itonami-torihiki",
+      "source": "github.com/cloud-itonami/app-itonami-torihiki/app/osdk",
+      "vendored": "ontology/vendor/itonami-torihiki",
+      "entry": "app/osdk/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-torihiki",
+        "commit": "d0775a7d3f64f8707dd004224ab37b22cc2f78b1",
+        "path": "app/osdk/ontology.mts"
+      },
+      "resident": {
+        "objectTypes": [],
+        "actions": {
+          "preview-order-draft": "validate-only"
+        }
+      },
+      "displayName": "Torihiki",
+      "description": "Torihiki order drafts and positions; the resident server serves only the validate-only order preview (cloud-itonami/app-itonami-torihiki)"
     },
     {
       "id": "antigravity-agent-task",
