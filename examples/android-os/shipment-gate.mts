@@ -135,7 +135,7 @@ export const gatePath: GateTask[] = [
   { taskId: 'decide-firmware-and-data', label: 'オーナー: /data の大きさ', dependsOn: [], minutes: 0, state: 'done',
     closes: ['userdata-size'], note: 'OTA で変えられない件。2026-12-06 に決定済み: Secure Boot は今回は無効のまま、/data は 32 GiB の予備を残して残り全部。大きい /data を作る手順の実装と実機確認は未着手（見積もりなし）。owner 追加決定（同日）: 時間がかかるなら次回出荷からでよい。' },
   { taskId: 'build-ship-candidate', label: '出荷候補をビルドして署名（自動更新の既定、gralloc の修正、OTA の patch の固定）', dependsOn: ['decide-auto-update'],
-    minutes: 200, state: 'pending', closes: ['build-keeps-updater'], note: 'ビルド 180 分と委譲署名 20 分の見積もり。フルビルドの実測は無い。自動メンテナンスの既定オンと更新の通知（owner 決定 2026-12-06）の patch は awai-os#679 で入った。Gradle でのコンパイルは通っている。Android のビルド（soong）ではこのビルドが最初になる。' },
+    minutes: 200, state: 'pending', closes: ['build-keeps-updater'], note: 'ビルド 180 分と委譲署名 20 分の見積もり。フルビルドの実測は無い。自動メンテナンスの既定オンと更新の通知（owner 決定 2026-12-06）の patch は awai-os#679 で入った。Gradle でのコンパイルは通っている。Android のビルド（soong）ではこのビルドが最初になる。 委譲署名が扱うのは vbmeta と OTA の payload・whole-file だけ（awai-os android/release-signing/delegated/README.md）。Updater の APK が変わるこのビルドは OS の APK 署名（sign_target_files_apks、owner の Keychain）が要り、委譲の対象外。1796450117〜122 は APK を変えない組み直しだったので要らなかった。このため、このビルドの署名は owner の承認なしには進まない（コードと文書から読んだ内容で、実行しての確認はしていない）。' },
   { taskId: 'publish-pilot', label: 'pilot の配信元へ最初の 1 件を公開し、実機が配信元から取得して入れる（操作は人）', dependsOn: ['decide-pilot-feed'], minutes: 30,
     state: 'done', closes: ['ota-from-feed'], note: 'AWAI-4304。1796450121 → 1796450122。' },
   { taskId: 'feed-update-on-device', label: '出荷候補を配信元に載せ、実機が自分で取得して入れ、再起動する', dependsOn: ['publish-pilot', 'build-ship-candidate'], minutes: 90, state: 'pending',
