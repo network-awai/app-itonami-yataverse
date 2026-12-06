@@ -37,8 +37,9 @@ test('the decision is hold while a before-ship item is open, and deferred items 
   assert.equal(decision.decision, 'hold');
   assert.deepEqual(decision.blockers, openItems('before-ship').map(item => item.itemId));
   assert.ok(decision.blockers.includes('ota-from-feed'));
-  assert.ok(!decision.blockers.includes('itonami-crash'));
-  assert.ok(decision.deferred.includes('itonami-crash'));
+  assert.ok(!decision.blockers.includes('itonami-signin-off'));
+  assert.ok(decision.deferred.includes('itonami-signin-off'));
+  assert.ok(!decision.deferred.includes('itonami-crash'), 'fixed on the device with 1796450121');
   for (const itemId of decision.ownerDecisions) assert.ok(decision.blockers.includes(itemId));
 });
 
