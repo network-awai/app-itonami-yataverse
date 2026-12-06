@@ -322,7 +322,12 @@ export const deviceInferenceRuns: DeviceInferenceRun[] = [
     promptTokensPerSecond: 12.3, generatedTokensPerSecond: 4.4, residentMemoryGb: 9.3, measuredAt: '2026-12-06T02:47Z',
     note: 'llama-server、8 スレッド、context 8192。日本語の質問 1 回（prompt 63 token、生成 56 token、うち思考 215 文字）で「日本の首都は東京です。」と答えた。読込はページキャッシュに載った状態で 2.2 秒。llama-bench（-p 64 -n 32 -r 1）は 12.5 / 4.35 token/s。ファイルの sha256 は実機上で 103a11c94324… と一致。glibc 一式を /data/local/tmp/o に置いて adb shell から実行したもので、アプリからの実行ではない。' },  { model: 'prism-ml/Ternary-Bonsai-2.5-27B-GGUF PQ2_0', runtime: 'llama.cpp-prismml-fork (Android NDK r27d, Vulkan)', backend: 'vulkan',
     promptTokensPerSecond: 46.2, generatedTokensPerSecond: 4.2, residentMemoryGb: 'unknown', measuredAt: '2026-12-06T03:05Z',
-    note: 'llama-bench -ngl 99 -p 64 -n 32 -r 1。bionic ネイティブのバイナリが実機の libvulkan.so を使い、Vulkan0: AMD Radeon 680M (RADV REMBRANDT)、12150 MiB を検出した。CPU と比べて prompt 処理は 3.7 倍、生成は同じ。生成の速さは GPU でも上がらない。' },
+    note: 'llama-bench -ngl 99 -p 64 -n 32 -r 1。bionic ネイティブのバイナリが実機の libvulkan.so を使い、Vulkan0: AMD Radeon 680M (RADV REMBRANDT)、12150 MiB を検出した。CPU と比べて prompt 処理は 3.7 倍、生成は同じ。生成の速さは GPU でも上がらない。' },  { model: 'prism-ml/Ternary-Bonsai-2-9B-gguf PQ2_0', runtime: 'llama.cpp-prismml-fork (Android NDK r27d, Vulkan)', backend: 'cpu',
+    promptTokensPerSecond: 80.3, generatedTokensPerSecond: 12.2, residentMemoryGb: 'unknown', measuredAt: '2026-12-06T03:45Z',
+    note: 'llama-bench -ngl 0 -t 8 -p 64 -n 64 -r 2。ファイル（2.42 GB）は実機が Hugging Face から直接取得し、sha256 7a89ab48f503… が実機上で一致。' },
+  { model: 'prism-ml/Ternary-Bonsai-2-9B-gguf PQ2_0', runtime: 'llama.cpp-prismml-fork (Android NDK r27d, Vulkan)', backend: 'vulkan',
+    promptTokensPerSecond: 144.9, generatedTokensPerSecond: 13.5, residentMemoryGb: 3.1, measuredAt: '2026-12-06T03:50Z',
+    note: 'llama-bench -ngl 99 は prompt 144.9、生成 13.7 token/s。llama-server（全層 GPU、context 8192）での日本語の会話 1 回は、思考なし（enable_thinking false）で 345 token を 25.5 秒、13.5 token/s。読込 4 秒。メモリは MemAvailable の減り 3.1 GB で見た値。思考ありの既定では 500 token をすべて思考に使い、答えが出なかった。文は自然な日本語だが、京都の観光地の説明に事実の誤りがあった（実在しない地名、場所の取り違え）。' },
 ];
 
 // Slowest generation speed that counts as usable in a conversation on this device. Owner instruction
@@ -346,7 +351,7 @@ export type StaffPick = {
 
 export const staffPicks: StaffPick[] = [
   { role: 'text', ownerDefault: 'Ternary Bonsai 2.5 27B', state: 'measured-too-slow',
-    evidence: '実機の生成は CPU 4.4 token/s、GPU（Vulkan、Radeon 680M）4.2 token/s（deviceInferenceRuns）。GPU で速くなるのは prompt 処理だけ。gad の CPU では 9B（Ternary-Bonsai-2-9B PQ2_0、2.42 GB）が 23.0 token/s、27B が 5.8 token/s。9B の実機での実測はまだ無い。' },
+    evidence: '実機の生成は CPU 4.4 token/s、GPU（Vulkan、Radeon 680M）4.2 token/s（deviceInferenceRuns）。GPU で速くなるのは prompt 処理だけ。実用の速さが出たのは同じ系列の 9B（Ternary-Bonsai-2-9B PQ2_0、2.42 GB）で、GPU で 13.5 token/s。9B は思考を切って使う必要があり、答えに事実の誤りが混じった。どちらを既定にするかは owner の判断。' },
   { role: 'image', ownerDefault: 'Qwen Image 2.1 Turbo + eriktonon/qwen-image-2.1-turbo-uncensored (Ollama)', state: 'not-measured',
     evidence: 'Ollama のモデルは単体では画像を生成しない（/api/show の capabilities は completion と vision、中身は Qwen3-VL-8B の Q4_K_M、5.03 GB）。これは Qwen Image 2.1 のテキストエンコーダにあたる。拡散モデル（abenzerps/Qwen-Image-2.1-Turbo-Quantized の Q4_0、4.13 GB、sha256 b07cd52d7dd2…）と VAE（Comfy-Org/Qwen-Image-2.1、0.68 GB）を足し、stable-diffusion.cpp（6f3aac6、Vulkan）で、gad の GPU（Radeon 8060S）では 512×512・4 ステップの画像 1 枚が合計 12.4 秒で出た（富士山と桜と分かるが粒状のノイズが多い、2026-12-06 03:10 UTC）。3 ファイルで 9.84 GB。実機（Radeon 680M）での実測はまだ無い。Android 向けの sd-cli はビルド済み。' },
 ];
@@ -363,17 +368,17 @@ export type PathTask = {
 };
 
 export const inferencePath = {
-  updatedAt: '2026-12-06T03:40Z',
+  updatedAt: '2026-12-06T03:55Z',
   tasks: [
     { taskId: 'runtime', label: 'Bonsai 2.5 を読める実行系を特定してビルド', dependsOn: [], minutes: 25, state: 'done', note: 'PrismML fork、CPU。' },
     { taskId: 'transfer-27b', label: '27B を実機へ転送して照合', dependsOn: [], minutes: 65, state: 'done', note: 'Wi-Fi が遅く、接続の張り直しで 1 回やり直した。' },
     { taskId: 'cpu-27b', label: '27B を CPU で実測', dependsOn: ['runtime', 'transfer-27b'], minutes: 5, state: 'done', note: '4.4 token/s。' },
     { taskId: 'vulkan-build', label: 'Android 向けに Vulkan 付きでビルド（NDK）', dependsOn: ['runtime'], minutes: 15, state: 'done', note: 'llama.cpp fork と stable-diffusion.cpp の両方。' },
     { taskId: 'gpu-27b', label: '27B を GPU（Radeon 680M）で実測', dependsOn: ['vulkan-build', 'transfer-27b'], minutes: 5, state: 'done', note: '生成 4.2 token/s。CPU と同じ。' },
-    { taskId: 'device-9b', label: '9B を実機へ入れて CPU と GPU で実測', dependsOn: ['vulkan-build'], minutes: 15, state: 'running', note: 'adb push が 2 回失敗（重複と時間切れ）。実機が Hugging Face から直接取得する方式に替えた（約 5 MB/s）。' },
-    { taskId: 'text-pick', label: 'テキストの staff pick を実測で決める', dependsOn: ['gpu-27b', 'device-9b'], minutes: 5, state: 'pending', note: '' },
+    { taskId: 'device-9b', label: '9B を実機へ入れて CPU と GPU で実測', dependsOn: ['vulkan-build'], minutes: 15, state: 'done', note: 'adb push が 2 回失敗（重複と時間切れ）。実機が Hugging Face から直接取得する方式に替えた（5.3 MB/s）。GPU 13.5 token/s。' },
+    { taskId: 'text-pick', label: 'テキストの staff pick を実測で決める', dependsOn: ['gpu-27b', 'device-9b'], minutes: 5, state: 'blocked', note: '実用の速さは 9B だけ。owner の既定は 27B なので、既定の差し替えは owner の判断待ち。' },
     { taskId: 'image-pipeline', label: 'Qwen Image 2.1 Turbo の生成経路を確認', dependsOn: ['vulkan-build'], minutes: 20, state: 'done', note: 'gad の GPU で 12.4 秒 / 枚。' },
-    { taskId: 'image-measure', label: '画像生成を実機で実測', dependsOn: ['image-pipeline', 'device-9b'], minutes: 45, state: 'pending', note: '9.84 GB を実機へ。/data の空きが 2.5 GB なので、測り終えた 27B（7.9 GB）を実機から外す必要がある。' },
+    { taskId: 'image-measure', label: '画像生成を実機で実測', dependsOn: ['image-pipeline', 'device-9b'], minutes: 40, state: 'running', note: '9.84 GB を実機が直接取得中。/data が 16 GB しかないので、適用済みの OTA zip 3 個（3.76 GB）と測り終えた 27B（7.88 GB）を実機から消して空けた。27B と画像一式は同時には入らない。' },
     { taskId: 'image-pick', label: '画像の staff pick を実測で決める', dependsOn: ['image-measure'], minutes: 5, state: 'pending', note: '' },
     { taskId: 'loader-ui', label: 'モデル読込画面に staff pick を出す', dependsOn: ['text-pick', 'image-pick'], minutes: 0, state: 'blocked', note: '読込画面を持つ app（Murakumo）が実機に無い。所要は未見積もり。' },
   ] as PathTask[],
