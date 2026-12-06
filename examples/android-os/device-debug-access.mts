@@ -205,3 +205,30 @@ export const coreExperience: ExperienceStep[] = [
   { stepId: 'awai-drive-scale', label: '保存先を増やせる（スケール）', state: 'not-run', evidence: '前の項目が先。', basis: 'observed-device' },
 ];
 
+// Steps of OTA debugging that still need a person, and what would remove the need.
+export type HumanGate = {
+  gateId: string;
+  label: string;
+  // 'removed': no person needed any more (verified). 'prepared': the means exists but is not verified
+  // on the device. 'owner-decision': removing it changes who can sign or what the device trusts.
+  state: 'removed' | 'prepared' | 'owner-decision';
+  unattendedPath: string;
+  evidence: string;
+  basis: Basis;
+};
+
+export const humanGates: HumanGate[] = [
+  { gateId: 'wired-wifi-switch', label: '有線と Wi-Fi の切り替え（ケーブルの抜き差し）', state: 'prepared',
+    unattendedPath: 'ケーブルは挿したままにし、gad の DHCP を切り替えに使う。gad の awai-3612-device-dhcp/wired-mode.sh on で有線（gad の HTTP、Recovery の取得）、off で Wi-Fi（adb）。リースは 2 分。',
+    evidence: '実機の shell に Ethernet を止めるコマンドは無い（cmd ethernet は実装なし、svc に ethernet なし、2026-12-06）。有線は DHCP が無いと接続にならない（finding wired-needs-dhcp）。スクリプトは gad 上で off → on → off を確認し、いまは off。ケーブルを挿した状態での実機の切り替わりは未確認（ケーブルを 1 回挿し直す必要がある）。',
+    basis: 'inferred' },
+  { gateId: 'adb-pairing', label: 'Wireless debugging の最初のペアリング', state: 'prepared',
+    unattendedPath: 'ペアリングは OTA と再起動をまたいで残る。許可のダイアログ、ペアリング画面、コードの読み取りは Comet のキーと画面でできる。人が要るのは /data を消した後のアクセスポイントのパスワード入力だけ。',
+    evidence: '1796450119 で OTA（a→b）と再起動 3 回の後も再接続できた。ペアリングの操作は 2026-12-06 に Comet だけで実施。工場イメージの書き直しが /data を残すかは未確認。パスワード入力を無くすには、ラボ専用のアクセスポイント（gad の設定変更が要る）か、ラボ版の事前承認キー（route adb-tcp-lab、未検証）が要る。',
+    basis: 'observed-device' },
+  { gateId: 'ota-signing', label: '新しい OTA と vbmeta の署名（1Password の承認）', state: 'owner-decision',
+    unattendedPath: '候補 A: gad に置くラボ専用の鍵と、それを信頼するラボ版イメージで OTA の反復を回し、製品鍵の署名はリリースごとに 1 回だけ承認する。候補 B: 署名専用に範囲を絞った 1Password のサービスアカウント。候補 C: いまのまま、署名の手前（ビルド、ターゲットファイル、未署名 OTA、digest）までを無人で用意し、承認をまとめる。',
+    evidence: '製品 AVB 鍵と ota-release 鍵は 1Password にあり、承認はオーナー本人（finding signing-needs-owner）。誰が署名できるか、実機が何を信頼するかを変えるので、エージェントは決めない。',
+    basis: 'inferred' },
+];
+

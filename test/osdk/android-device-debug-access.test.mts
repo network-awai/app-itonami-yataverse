@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appChecks, coreExperience, findings, routes, routesFor, unattendedGaps } from '../../examples/android-os/device-debug-access.mts';
+import { appChecks, coreExperience, findings, humanGates, routes, routesFor, unattendedGaps } from '../../examples/android-os/device-debug-access.mts';
 
 test('every blocker named by a route is a recorded finding', () => {
   const ids = new Set(findings.map(finding => finding.findingId));
@@ -38,6 +38,13 @@ test('the core experience lists every step and claims acceptance only with devic
   assert.equal(coreExperience.length, 8);
   for (const step of coreExperience) {
     if (step.state === 'accepted-on-device') assert.equal(step.basis, 'observed-device', step.stepId);
+  }
+});
+
+test('signing stays an owner decision and no gate is called removed without device evidence', () => {
+  assert.equal(humanGates.find(gate => gate.gateId === 'ota-signing')?.state, 'owner-decision');
+  for (const gate of humanGates) {
+    if (gate.state === 'removed') assert.equal(gate.basis, 'observed-device', gate.gateId);
   }
 });
 
