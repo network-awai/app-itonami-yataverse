@@ -1,0 +1,182 @@
+// 7735HS: what the OTA path does today, which protections are shown where, and what a
+// semi-forced update still needs. Device values were read on build 1796450119 (user build,
+// slot _b) on 2026-12-06; code was read from network-awai/awai-os origin/main 2b0a75c3.
+// Self-contained: not yet linked into the shipment ontology.
+
+export const otaPolicySourceId = 'awai-7735hs-ota-policy-20261206';
+
+export const otaPolicySources = [{
+  sourceId: otaPolicySourceId,
+  label: '7735HS の OTA の現状・安全対策・半強制 OTA の不足（1796450119、2026-12-06）',
+  tracker: 'AWAI-4293',
+}];
+
+// Where a statement comes from. A VM result is not a device result, and a read of source is neither.
+export type Basis = 'observed-device' | 'observed-vm' | 'read-from-code' | 'inferred';
+// device-verified: seen on the 7735HS with the product-signed image.
+// vm-verified: seen under KVM on the virtio device with test keys, never on the 7735HS.
+// configured: present in the build or host tooling, behaviour not exercised.
+export type CheckState = 'device-verified' | 'vm-verified' | 'configured' | 'unverified' | 'missing';
+
+export type Reading = { key: string; value: string; basis: Basis; evidence: string };
+
+export const deviceReadings: Reading[] = [
+  { key: 'ro.build.version.incremental', value: '1796450119', basis: 'observed-device', evidence: 'adb shell getprop' },
+  { key: 'ro.boot.slot_suffix', value: '_b', basis: 'observed-device', evidence: 'adb shell getprop。1796450118（_a）から OTA 1 回で切り替わった' },
+  { key: 'ro.build.type', value: 'user', basis: 'observed-device', evidence: 'adb shell getprop' },
+  { key: 'ro.boot.verifiedbootstate', value: 'green', basis: 'observed-device', evidence: 'adb shell getprop' },
+  { key: 'ro.boot.vbmeta.device_state', value: 'locked', basis: 'observed-device', evidence: 'adb shell getprop' },
+  { key: 'ro.boot.veritymode', value: 'enforcing', basis: 'observed-device', evidence: 'adb shell getprop' },
+  { key: 'ro.ota.allow_downgrade', value: '(unset)', basis: 'observed-device', evidence: 'adb shell getprop' },
+  { key: 'lineage.updater.uri', value: '(unset)', basis: 'observed-device', evidence: 'adb shell getprop。APK に埋めた配信先が使われる' },
+  { key: 'otacerts', value: '/system/etc/security/otacerts.zip がある', basis: 'observed-device', evidence: 'adb shell ls' },
+  { key: 'updater-feed-url', value: 'https://ota.awai.network/v1/pc/pilot/{device}/{incr}/builds.json', basis: 'observed-device',
+    evidence: '実機の Updater.apk（sha256 e5dbaf03af3e0aa9…）の文字列。download.lineageos.org は画面用のリンクとして残る' },
+  { key: 'updater-awai-classes', value: 'PcMaintenance、PcPackagePolicy、automatic_pc_maintenance がある', basis: 'observed-device',
+    evidence: '実機の Updater.apk の classes.dex' },
+  { key: 'feed-answer', value: 'HTTP 200、[]（配信 0 件）', basis: 'observed-device',
+    evidence: '2026-12-06 に /v1/pc/pilot/Generic_x86_64/1796450119/builds.json を取得' },
+];
+
+// What the Updater does today when automatic maintenance is switched on.
+export type Behaviour = { topic: string; today: string; basis: Basis; evidence: string };
+
+export const automaticMaintenance: Behaviour[] = [
+  { topic: '既定値', today: 'オフ。定期確認とストリーミング更新の両方がオンのときだけ切り替えられる。', basis: 'read-from-code',
+    evidence: 'awai-os android/desktop/pc-ab-device/patches/updater-pc-maintenance.patch:239-249' },
+  { topic: '対象の端末', today: 'A/B で、device が virtio_x86_64 または Generic_x86_64。7735HS は対象。', basis: 'read-from-code',
+    evidence: 'updater-generic-auto-maintenance.patch:9-12。実機の APK に PcPackagePolicy がある' },
+  { topic: '動く条件', today: '画面が消えている、初期設定が済んでいる、従量制でない検証済みの回線、外部電源（または電池なし）。', basis: 'read-from-code',
+    evidence: 'updater-pc-maintenance.patch:160-179' },
+  { topic: '取得と書き込み', today: '配信情報のうち現在のビルドより新しいものを 1 つ選び、裏のスロットへストリーミングで書く。', basis: 'read-from-code',
+    evidence: 'updater-pc-maintenance.patch:195-221' },
+  { topic: '再起動', today: '書き込みが済み、同じ配信がまだ出ていて、画面が消えているときだけ自動で再起動する。約 20 分後から倍々の間隔で 6 回試す。', basis: 'read-from-code',
+    evidence: 'updater-pc-maintenance.patch:61-74,301-330' },
+  { topic: '通知・延期・期限', today: '無い。常に使われている PC は再起動されない。', basis: 'read-from-code',
+    evidence: 'patch 全体に該当するコードが無い' },
+  { topic: '配信の取り下げ', today: '配信情報が空になると、まだ取得を始めていない配信を消す。', basis: 'read-from-code',
+    evidence: 'updater-empty-feed-withdrawal.patch:6-18' },
+  { topic: '必須・最低版', today: '無い。配信情報にも署名付き manifest にも項目が無い。', basis: 'read-from-code',
+    evidence: 'updater-feed.py:359-370、android/release-signing/manifest.mjs:70-113' },
+];
+
+export type Check = {
+  checkId: string;
+  label: string;
+  state: CheckState;
+  basis: Basis;
+  result: string;
+  evidence: string;
+  // Follow-up that would raise the state; empty when nothing is left to do.
+  tracker: string;
+};
+
+export const securityChecks: Check[] = [
+  { checkId: 'verified-boot', label: '検証起動（AVB）で起動している', state: 'device-verified', basis: 'observed-device',
+    result: 'green、locked、enforcing。', evidence: 'deviceReadings', tracker: '' },
+  { checkId: 'ota-apply', label: '製品鍵で署名した全体 OTA が入り、スロットが切り替わる', state: 'device-verified', basis: 'observed-device',
+    result: '1796450118（_a）→ 1796450119（_b）。無線 adb で ZIP を渡し、Updater のローカル更新で適用した。',
+    evidence: 'AWAI-3612、device-debug-access.mts の adb-wireless-debugging', tracker: '' },
+  { checkId: 'feed-auto-install', label: '配信情報から自動で取得して入る', state: 'unverified', basis: 'observed-device',
+    result: '配信が 0 件なので一度も動いていない。自動メンテナンスは既定でオフ。',
+    evidence: 'deviceReadings の feed-answer', tracker: 'AWAI-3064' },
+  { checkId: 'reject-unsigned', label: '署名の無い ZIP を受け付けない', state: 'device-verified', basis: 'observed-device',
+    result: 'Updater が「Failed to import local update」を表示し、スロットは _b のまま。理由（署名か、別の検査か）は logcat で切り分けていない。',
+    evidence: '2026-12-06、4648 バイトの試験用 ZIP（sha256 9ea80c266481e0fd…）。UpdaterController の行は Adding download: local だけ',
+    tracker: 'AWAI-4296' },
+  { checkId: 'reject-wrong-key', label: '別の鍵で署名した更新を拒否する', state: 'vm-verified', basis: 'observed-vm',
+    result: 'kDownloadPayloadPubKeyVerificationError。スロットは変わらない。拒否は裏のスロットへ書いた後（78 秒）。',
+    evidence: 'awai-os android/desktop/ota-reference-check/evidence/ota-reference-kvm-20261119.json T3、pc-ab-device/evidence/ota-rejection-kvm-20261120.json',
+    tracker: 'AWAI-4296' },
+  { checkId: 'reject-downgrade', label: '古い版への更新を拒否する', state: 'vm-verified', basis: 'observed-vm',
+    result: 'ro.ota.allow_downgrade が無いと kPayloadTimestampError。実機は user ビルドでこの値が無いことまで確認した。実機での拒否は未実行。',
+    evidence: 'ota-reference-kvm-20261119.json T5、ota-rejection-kvm-20261120.json。deviceReadings の ro.ota.allow_downgrade',
+    tracker: 'AWAI-4296' },
+  { checkId: 'boot-fallback', label: '新しいスロットが起動しないとき前のスロットに戻る', state: 'vm-verified', basis: 'observed-vm',
+    result: 'boot_b を壊すと GRUB がスロット a に戻った。カーネルは起動するが Android が起動しない場合（再試行回数の経路）は未実行。',
+    evidence: 'ota-reference-kvm-20261119.json T8b、shared-disk-ota-kvm-20261119.json', tracker: 'AWAI-4296' },
+  { checkId: 'interrupted-update', label: '更新の途中で電源が切れても復旧する', state: 'unverified', basis: 'observed-vm',
+    result: 'KVM では前のスロットで起動したが、再開は kNewRootfsVerificationError で失敗し、手動の reset_status の後に成功した。Updater が自分でやり直すかは未確認。',
+    evidence: 'ota-reference-kvm-20261119.json T7、T7b', tracker: 'AWAI-4296' },
+  { checkId: 'rollback-index', label: '起動時に巻き戻し番号（AVB rollback index）を強制する', state: 'configured', basis: 'read-from-code',
+    result: 'ビルドは番号が無いと止まり、公開時に番号が下がらないことを検査する。起動時に保護された保存先と照合する仕組みは文書だけで未実装。',
+    evidence: 'awai-os android/desktop/mainline-generic/ab/boot-image-board.mk:31、updater-feed.py:484-490、ab/boot-packaging.md:36-52',
+    tracker: 'AWAI-3612' },
+  { checkId: 'feed-signature', label: '配信情報の署名を端末で検証する', state: 'missing', basis: 'read-from-code',
+    result: 'HTTPS だけ。builds.json に署名は無く、証明書の固定も無い。更新そのものは update_engine が payload の署名で守る。',
+    evidence: 'awai-os deploy/ota-feed/README.md:3-5,109-112', tracker: 'AWAI-4294' },
+  { checkId: 'manifest-on-device', label: 'Ed25519 のリリース manifest を端末で検証する', state: 'missing', basis: 'read-from-code',
+    result: '検証は公開時のホスト側だけ。', evidence: 'awai-os deploy/ota-feed/scripts/publish-index.py:58-67', tracker: 'AWAI-4294' },
+  { checkId: 'package-url-digest', label: '自前の配信元のパッケージ URL にも SHA-256 の一致を求める', state: 'missing', basis: 'read-from-code',
+    result: 'GitHub の URL はファイル名が SHA-256。ota.awai.network の URL には求めていない。',
+    evidence: 'updater-pc-maintenance.patch:373-402', tracker: 'AWAI-4294' },
+  { checkId: 'build-path-pins', label: 'Generic のビルド手順に OTA の patch と検査が固定されている', state: 'missing', basis: 'read-from-code',
+    result: 'updater-generic-auto-maintenance.patch が未固定。古い版を止める vendor の patch と verify-target-files は Generic の手順に無い。',
+    evidence: 'awai-os android/desktop/manifest/manifest-inputs.sha256:18-20、pc-ab-device/apply.sh:97-108', tracker: 'AWAI-4297' },
+];
+
+// Proposed semi-forced policy. Nothing here is implemented; values marked ownerDecision are proposals.
+export type PolicyRule = {
+  ruleId: string;
+  label: string;
+  proposal: string;
+  implemented: boolean;
+  ownerDecision: boolean;
+  dependsOn: string[];
+  tracker: string;
+};
+
+export const semiForcedPolicy: PolicyRule[] = [
+  { ruleId: 'auto-check-download', label: '確認と裏のスロットへの書き込みは自動',
+    proposal: '自動メンテナンスを既定でオンにする。使用中でも裏のスロットへ書く（A/B なので作業は止まらない）。従量制の回線では書かない。',
+    implemented: false, ownerDecision: true, dependsOn: [], tracker: 'AWAI-4295' },
+  { ruleId: 'deferrable-reboot', label: '再起動は期限まで延期できる',
+    proposal: '準備ができたら「今すぐ再起動」「あとで」を出す。通常の更新は 7 日、安全上の重要な更新は 72 時間で期限。画面が消えていれば期限前でも再起動する（今の動作）。',
+    implemented: false, ownerDecision: true, dependsOn: ['signed-policy-fields'], tracker: 'AWAI-4295' },
+  { ruleId: 'deadline-reboot', label: '期限を過ぎたら再起動する',
+    proposal: '期限の 1 時間前と 10 分前に警告し、期限で再起動する。再起動を止める設定は置かない。',
+    implemented: false, ownerDecision: true, dependsOn: ['deferrable-reboot'], tracker: 'AWAI-4295' },
+  { ruleId: 'signed-policy-fields', label: '最低版・期限・必須は署名付きで届ける',
+    proposal: '配信情報に Ed25519 の署名を付け、端末が公開鍵で検証する。検証できない配信情報は捨てる。必須や期限を署名の無い項目にはしない。',
+    implemented: false, ownerDecision: true, dependsOn: [], tracker: 'AWAI-4294' },
+  { ruleId: 'minimum-version', label: '最低版より古い端末への案内',
+    proposal: '最低版より古い端末は、更新の画面を前面に出す。ネットワークや Store は止めない（止めると更新も取れなくなる）。',
+    implemented: false, ownerDecision: true, dependsOn: ['signed-policy-fields'], tracker: 'AWAI-4294' },
+  { ruleId: 'staged-rollout', label: '段階配信',
+    proposal: '端末ごとの乱数で 5% → 25% → 100% に広げ、起動失敗の戻りが出たら配信を取り下げる（取り下げは今もできる）。',
+    implemented: false, ownerDecision: true, dependsOn: ['signed-policy-fields'], tracker: 'AWAI-2982' },
+  { ruleId: 'no-downgrade', label: '古い版は入れない',
+    proposal: 'user ビルドだけを出荷する。ラボ用の userdebug にも古い版を止める patch を当てる。',
+    implemented: true, ownerDecision: false, dependsOn: [], tracker: 'AWAI-4297' },
+];
+
+export type OwnerDecision = { decisionId: string; question: string; recommended: string; tracker: string };
+
+export const ownerDecisions: OwnerDecision[] = [
+  { decisionId: 'manifest-signing', question: 'Ed25519 のリリース manifest 署名を配信情報に使うか', recommended: '使う。半強制の前提。', tracker: 'AWAI-4294' },
+  { decisionId: 'default-on', question: '自動メンテナンスを既定でオンにするか', recommended: 'オン。初回設定で説明を出す。', tracker: 'AWAI-4295' },
+  { decisionId: 'deadlines', question: '延期できる期間', recommended: '通常 7 日、重要 72 時間。', tracker: 'AWAI-4295' },
+  { decisionId: 'feed-publish', question: '顧客向けの配信を公開するか（現在 0 件）', recommended: '実機の負のテスト（AWAI-4296）の後。', tracker: 'AWAI-3064' },
+  { decisionId: 'device-negative-tests', question: '実機で再起動を伴う負のテストを行う時間帯', recommended: '実機を使う他の作業が止まっているとき。', tracker: 'AWAI-4296' },
+];
+
+// Places where a document disagrees with what the device or the code shows.
+export const documentMismatches = [
+  { document: 'awai-os android/desktop/mainline-generic/7735hs-nvme-handoff.md:15',
+    says: '実機は単一スロット、テスト鍵、OTA 未実施',
+    observed: 'A/B のスロット _b、製品鍵、検証起動 green、OTA 1 回（deviceReadings）', tracker: 'AWAI-4297' },
+  { document: 'awai-os android/desktop/ota-reference-check/README.md:7',
+    says: 'lineage_Generic_x86_64 は AB_OTA_UPDATER := false で update_engine が無い',
+    observed: '出荷した Generic の A/B 候補は update_engine で OTA を適用した（securityChecks の ota-apply）', tracker: 'AWAI-4297' },
+];
+
+export const checksIn = (state: CheckState) => securityChecks.filter(check => check.state === state);
+
+// A semi-forced update is ready only when every rule is implemented and every protection
+// it relies on has been seen on the device.
+export const semiForcedBlockers = () => [
+  ...semiForcedPolicy.filter(rule => !rule.implemented).map(rule => `policy:${rule.ruleId}`),
+  ...securityChecks.filter(check => check.state !== 'device-verified').map(check => `check:${check.checkId}`),
+];
+
+export const semiForcedReady = () => semiForcedBlockers().length === 0;
