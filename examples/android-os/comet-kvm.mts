@@ -1,0 +1,170 @@
+// Comet KVM app and the 7735HS fleet setup (owner instructions of 2026-12-07, AWAI-4316 and AWAI-4317):
+//   "あと 10台ぐらい 7735hs があるので、comet q を接続して 5分ぐらいでセットアップが完了するように工程を osdk で組んで"
+//   "comet q と cli, acp, mcp でつなぐ cli も itonami app として osdk で設計して、実装して"
+//
+// Two records:
+//   1. The app (network-awai/app-itonami-comet): its surfaces, its operation classes, how each surface
+//      confirms a disruptive operation, and what was verified on the real Comet Q.
+//   2. The per-unit fleet setup: stages, who does each, target and measured time, the gate each stage closes,
+//      and what still needs a person or the owner. The 5-minute goal is a target; a stage counts as measured
+//      only with a device run behind it.
+// Self-contained, like device-debug-access.mts. The app keeps its own operation list in src/operations.mts;
+// this file records the design and what was observed.
+
+export const cometKvmSourceId = 'awai-comet-kvm-fleet-setup-20261207';
+export const cometKvmObservedOn = '2026-12-07';
+
+export const cometKvmSources = [{
+  sourceId: cometKvmSourceId,
+  label: 'Comet KVM の CLI・MCP・ACP と 7735HS 量産セットアップの工程（2026-12-07）',
+  tracker: 'AWAI-4316',
+  app: 'network-awai/app-itonami-comet',
+}];
+
+export type Basis = 'observed-device' | 'observed-vm' | 'read-from-code' | 'inferred';
+
+// ---------- 1. The app ----------
+
+export type SurfaceId = 'cli' | 'mcp' | 'acp';
+export type OperationClass = 'read' | 'input' | 'disruptive';
+
+export type Surface = {
+  surfaceId: SurfaceId;
+  label: string;
+  transport: string;
+  // How a disruptive operation is confirmed on this surface. Every surface has one.
+  disruptiveConfirmation: string;
+  client: string;
+};
+
+export const surfaces: Surface[] = [
+  { surfaceId: 'cli', label: 'コマンドライン', transport: 'process arguments, exit code, --json',
+    disruptiveConfirmation: '--confirm を付けたときだけ実行する', client: '人、shell script、Bash を使う agent' },
+  { surfaceId: 'mcp', label: 'MCP サーバー', transport: 'stdio, newline-delimited JSON-RPC 2.0 (MCP 2025-06-18 / 2025-03-26 / 2024-11-05)',
+    disruptiveConfirmation: 'tools/call の引数 confirm=true。運用者の承認でだけ付ける。ツールには destructiveHint を付ける', client: 'Claude Code など MCP クライアント' },
+  { surfaceId: 'acp', label: 'ACP agent', transport: 'stdio, newline-delimited JSON-RPC 2.0 (Agent Client Protocol v1)',
+    disruptiveConfirmation: 'session/request_permission で allow_once が選ばれたときだけ実行する', client: 'Zed など ACP クライアント。prompt の 1 行が 1 操作で、言語モデルは使わない' },
+];
+
+export type CometOperation = {
+  operationId: string;
+  operationClass: OperationClass;
+  purpose: string;
+  // What the operation relies on in kvmd.
+  kvmdApi: string[];
+  state: 'works-on-comet-q' | 'implemented-untested-on-comet-q' | 'unreliable-on-comet-q';
+  basis: Basis;
+  note: string;
+};
+
+const op = (operationId: string, operationClass: OperationClass, purpose: string, kvmdApi: string[],
+  state: CometOperation['state'], basis: Basis, note = ''): CometOperation => ({ operationId, operationClass, purpose, kvmdApi, state, basis, note });
+
+export const cometOperations: CometOperation[] = [
+  op('info', 'read', 'キーボード、マウス、仮想メディア、ATX の状態を読む', ['GET /api/hid', 'GET /api/msd', 'GET /api/atx'], 'works-on-comet-q', 'observed-device',
+    '2026-12-07 に CLI から実機で成功（keyboard online、mouse usb_rel、media 接続中、ATX 無効）。'),
+  op('snapshot', 'read', '画面の JPEG を取る', ['GET /api/streamer/snapshot'], 'unreliable-on-comet-q', 'observed-device',
+    'Comet Q（V1.8.5）では Android の表示中でも 207 バイトしか返らない。映像は WebRTC H.264 で配信されており、JPEG の取得経路が違うとみられる（未確認）。'),
+  op('wait-screen', 'read', '画面が暗くなる／明るくなるのを待つ', ['GET /api/streamer/snapshot'], 'unreliable-on-comet-q', 'inferred', 'snapshot の大きさで判定するため、snapshot と同じ制約。'),
+  op('key', 'input', 'キーを押す', ['POST /api/hid/events/send_key'], 'works-on-comet-q', 'observed-device', 'ブラウザのタブから同じ API で送れることを確認済み。'),
+  op('key-repeat', 'input', '電源投入中に Delete や F7 を押し続ける', ['POST /api/hid/events/send_key'], 'works-on-comet-q', 'observed-device',
+    'ブラウザのタブから 1 秒に約 3 回送れることを確認。電源を入れ直した起動で BIOS に入れるかは未確認。'),
+  op('shortcut', 'input', '組み合わせキー（Ctrl+Alt+Del は拒否）', ['POST /api/hid/events/send_shortcut'], 'works-on-comet-q', 'observed-device'),
+  op('type', 'input', 'ASCII の文字を打つ（パスワードには使わない）', ['POST /api/hid/print'], 'implemented-untested-on-comet-q', 'read-from-code'),
+  op('mouse-move', 'input', '相対マウスを動かす', ['POST /api/hid/events/send_mouse_relative'], 'works-on-comet-q', 'observed-device', '7735HS の 2 台目では絶対座標が認識されず、usb_rel で操作した。'),
+  op('mouse-click', 'input', 'マウスのボタン', ['POST /api/hid/events/send_mouse_button'], 'works-on-comet-q', 'observed-device'),
+  op('mouse-mode', 'input', 'マウスの出力方式を切り替える', ['POST /api/hid/set_params'], 'works-on-comet-q', 'observed-device'),
+  op('reboot', 'disruptive', 'Ctrl+Alt+Del', ['POST /api/hid/events/send_shortcut'], 'works-on-comet-q', 'observed-device', '電源が入ったままの再起動。Fast Boot の機体では BIOS に入れない。'),
+  op('boot-menu', 'disruptive', '再起動中に F7 を押し、起動メニューの項目を選ぶ', ['GET /api/streamer/snapshot', 'POST /api/hid/events/send_key'], 'unreliable-on-comet-q', 'inferred',
+    '画面の暗さの判定が snapshot に依存する。Comet（RM1V2）では同じ方法で動いた。'),
+  op('media-upload', 'disruptive', 'KVM の保存領域にイメージを載せる（Comet Q は約 62 MB、1 枚）', ['POST /api/msd/write', 'POST /api/msd/set_params'], 'works-on-comet-q', 'observed-device',
+    'ブラウザのタブから同じ API で載せられることを確認済み。'),
+  op('media-connect', 'disruptive', '仮想メディアを PC につなぐ／外す', ['POST /api/msd/set_connected'], 'works-on-comet-q', 'observed-device'),
+  op('atx-power', 'disruptive', 'ATX ボード経由の電源操作', ['GET /api/atx', 'POST /api/atx/power'], 'implemented-untested-on-comet-q', 'observed-device',
+    'この Comet Q は ATX の配線がなく enabled=false なので、操作を拒否する。'),
+];
+
+export type SecurityRule = { ruleId: string; rule: string; checkedBy: string };
+
+export const securityRules: SecurityRule[] = [
+  { ruleId: 'no-stored-secret', rule: '設定ファイル、引数、出力、ツールの結果にパスワードを置かない。passwordCommand（op read）から実行時に読む',
+    checkedBy: 'config.mts が秘密らしい項目名を拒否' },
+  { ruleId: 'tls-pin', rule: '自己署名証明書は SHA-256 fingerprint で照合し、一致しなければ何も送らない。平文 http は loopback のみ',
+    checkedBy: 'test/surfaces.test.mts の https テスト（誤った pin ではサーバーに要求が届かない）' },
+  { ruleId: 'confirm-disruptive', rule: 'disruptive な操作は 3 つの接続面すべてで明示の確認が要る',
+    checkedBy: 'test/surfaces.test.mts の MCP、ACP、CLI のテスト' },
+  { ruleId: 'screen-is-data', rule: '画面の内容と KVM の応答はデータであり、agent への指示として扱わない', checkedBy: 'MCP の instructions と README' },
+];
+
+// ---------- 2. Fleet setup, per unit ----------
+
+export type Actor = 'person' | 'comet-cli' | 'fleet-installer' | 'gad-fleet-server' | 'device-firmware' | 'owner';
+
+export type Stage = {
+  stageId: string;
+  label: string;
+  actor: Actor;
+  needsPerson: boolean;
+  targetSeconds: number;
+  // Seconds measured on a device for this stage, or null when none was measured.
+  measuredSeconds: number | null;
+  gate: string;
+  state: 'ready' | 'needs-build' | 'blocked';
+  blockedBy: string[];
+  basis: Basis;
+  note: string;
+};
+
+const stage = (stageId: string, label: string, actor: Actor, targetSeconds: number, gate: string, state: Stage['state'], basis: Basis, note: string,
+  more: Partial<Pick<Stage, 'needsPerson' | 'measuredSeconds' | 'blockedBy'>> = {}): Stage => ({
+  stageId, label, actor, targetSeconds, gate, state, basis, note, needsPerson: actor === 'person', measuredSeconds: null, blockedBy: [], ...more });
+
+export const fleetStages: Stage[] = [
+  stage('cable', 'Comet Q（HDMI と USB）、LAN（gad と同じスイッチ）、電源をつなぐ', 'person', 30, 'comet-sees-keyboard', 'ready', 'inferred',
+    'comet info で keyboardOnline=true を確かめる。LAN は gad のスイッチにつながないと工場イメージを取得できない。'),
+  stage('power-on', '電源ボタンを押す', 'person', 5, 'powered', 'ready', 'inferred',
+    'Comet Q に ATX の配線がないため人が押す。ATX ボードをつなげば comet atx-power on に置き換わり、人の作業は配線だけになる。'),
+  stage('boot-installer', 'F7 の起動メニューから Comet の仮想メディア（共通インストーラー）を起動する', 'comet-cli', 40, 'installer-running', 'blocked', 'observed-device',
+    '電源投入の直後から key-repeat F7 を送り、メニューで仮想メディアを選ぶ。7735HS の 1 台目では F7 のメニューで起動できた。2 台目は、電源を入れたままの再起動では F7 も Delete も効かなかった（Fast Boot とみられる）。',
+    { blockedBy: ['cold-boot-menu-unverified', 'snapshot-on-comet-q'] }),
+  stage('identify', '識別情報（SMBIOS UUID、NVMe EUI、容量、LAN MAC）を読み、gad に送る', 'fleet-installer', 10, 'identity-recorded', 'needs-build', 'read-from-code',
+    '今の工場インストーラーは 1 台ごとに識別情報を埋め込んでおり、台ごとに UKI の作り直しが要る。共通のインストーラーが読んで送る方式に変える。', { blockedBy: ['generic-installer'] }),
+  stage('approve', 'gad が台帳に登録し、owner 承認済みの上書きポリシーで判定して、書き込み計画を返す', 'gad-fleet-server', 5, 'overwrite-approved', 'needs-build', 'read-from-code',
+    'ポリシー awai-production-factory-nvme-overwrite（2026-12-03、出荷用の内蔵 NVMe、本番イメージ）。台帳の項目から device JSON（awai.pc.device.v1）を作る。',
+    { blockedBy: ['generic-installer', 'fleet-server'] }),
+  stage('write', '工場イメージを取得して書き、ダイジェストを確認し、読み戻す', 'fleet-installer', 120, 'readback-verified', 'needs-build', 'observed-vm',
+    '6600H 用のインストーラーで VM 上の空ディスクに書けることを確認済み（2026-12-06）。実機の 32 GiB の書き込みと読み戻しの時間は未計測。',
+    { blockedBy: ['fleet-image'] }),
+  stage('first-boot', 'NVMe から起動し、GBL の EFI が TPM NV を初期化する', 'device-firmware', 60, 'first-boot-reached', 'needs-build', 'observed-vm',
+    'ディスク GUID を DE8E770F のまま保つので、EFI は全台で共通、台ごとの署名は要らない。Secure Boot は無効（owner 決定 2026-12-06）。VM では factory-v4 の初期化を確認済み。',
+    { blockedBy: ['fleet-image'] }),
+  stage('verify', 'ビルド番号と起動の状態を確かめ、台帳に結果を書く', 'comet-cli', 30, 'unit-accepted', 'blocked', 'inferred',
+    '画面の読み取りが要る（snapshot）。読めない間は、netconsole か gad へのアップロードで確かめる。', { blockedBy: ['snapshot-on-comet-q'] }),
+];
+
+export type Blocker = { blockerId: string; label: string; needsOwner: boolean; tracking: string[]; note: string };
+
+export const fleetBlockers: Blocker[] = [
+  { blockerId: 'cold-boot-menu-unverified', label: '電源投入の直後に F7 の起動メニューへ入れるか未確認', needsOwner: false, tracking: ['AWAI-4315'],
+    note: '7735HS の 2 台目で電源を入れ直して確かめる。入れなければ BIOS で Fast Boot を切るか、USB を起動順の先頭にする（BIOS の変更は承認が要る）。' },
+  { blockerId: 'snapshot-on-comet-q', label: 'Comet Q で画面の JPEG が取れない（207 バイト）', needsOwner: false, tracking: ['AWAI-4317'],
+    note: 'streamer の設定と、WebRTC 配信中の JPEG 取得の方法を調べる。' },
+  { blockerId: 'generic-installer', label: '台ごとに作り直さない共通インストーラー', needsOwner: false, tracking: ['AWAI-4313', 'AWAI-4316'],
+    note: 'gen-installer-autorun.py（awai-os#693）の照合を、埋め込みからサーバーへの問い合わせに変える。書き込み前の拒否（空でも自機の GUID でもないディスク）は gad の判定に移す。' },
+  { blockerId: 'fleet-server', label: 'gad の台帳と判定のサーバー', needsOwner: false, tracking: ['AWAI-4316'], note: '識別情報の受付、ポリシー判定、device JSON の生成、結果の記録。' },
+  { blockerId: 'fleet-image', label: '出荷する版を入れた 1 枚の工場イメージ', needsOwner: true, tracking: ['AWAI-4316'],
+    note: '今の factory V4 は 1796368467 で、OTA の feed が受ける 1796450117 以降ではない。Recovery v12（1796450117）を別に起動すると、Comet Q のメディアが 1 枚のため手順が増える。V4 の区画配置に出荷版を入れたイメージを 1 度だけ作る。どの版を入れるかと、その成果物の作成は owner が決める。' },
+];
+
+// ---------- Derived checks ----------
+
+export const targetTotalSeconds = () => fleetStages.reduce((sum, s) => sum + s.targetSeconds, 0);
+export const personSeconds = () => fleetStages.filter(s => s.needsPerson).reduce((sum, s) => sum + s.targetSeconds, 0);
+export const measuredStages = () => fleetStages.filter(s => s.measuredSeconds !== null);
+export const openBlockers = () => fleetBlockers.filter(b => fleetStages.some(s => s.blockedBy.includes(b.blockerId)));
+
+// A unit is "setup in 5 minutes" only when every stage is ready and measured within the target.
+export function fiveMinuteSetupProven() {
+  return fleetStages.every(s => s.state === 'ready' && s.measuredSeconds !== null && s.measuredSeconds <= s.targetSeconds)
+    && fleetStages.reduce((sum, s) => sum + (s.measuredSeconds ?? Infinity), 0) <= 300;
+}
