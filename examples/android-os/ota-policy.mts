@@ -174,8 +174,10 @@ export type DelegationState = 'delegated-tooling-ready' | 'owner-approval-each-t
 
 export const signingDelegation = {
   tracker: 'AWAI-4298',
-  // False until the owner has created the service account and stored its token in the Keychain.
-  ownerSetupDone: false,
+  // The owner approved each step in 1Password on 2026-12-06: the three items were copied into the
+  // delegated vault, the read-only service account was created and its token went to the Keychain.
+  ownerSetupDone: true,
+  firstUse: 'ハッシュだけの試験用 digest 2 個（ota-release、avb-release）に承認の画面なしで署名し、公開鍵で検証した。台帳 1〜2 行目。実際の OTA にはまだ使っていない。',
   mechanism: '1Password の service account（署名用の保管庫だけを読める）。トークンは owner が Keychain に入れる。',
   keys: [
     { keyId: 'ota-release', uses: ['ota-payload', 'ota-whole-file'], state: 'delegated-tooling-ready' as DelegationState,
