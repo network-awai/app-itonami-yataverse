@@ -28,7 +28,8 @@ test('an item backed by OTA checks is closed only by device verification', () =>
   assert.equal(isClosed(byId.get('ota-applies')!), true);
   assert.equal(isClosed(byId.get('ota-rejects-bad')!), true);
   assert.equal(isClosed(byId.get('ota-survives-reboot')!), true);
-  assert.equal(isClosed(byId.get('ota-from-feed')!), false);
+  assert.equal(isClosed(byId.get('ota-from-feed')!), true);
+  assert.equal(isClosed(byId.get('ota-reaches-user')!), false, 'a manual install from the feed does not show unattended delivery');
   assert.equal(isClosed(byId.get('ota-bad-build-falls-back')!), false, 'VM evidence does not close a device item');
 });
 
@@ -36,7 +37,8 @@ test('the decision is hold while a before-ship item is open, and deferred items 
   const decision = shipDecision();
   assert.equal(decision.decision, 'hold');
   assert.deepEqual(decision.blockers, openItems('before-ship').map(item => item.itemId));
-  assert.ok(decision.blockers.includes('ota-from-feed'));
+  assert.ok(!decision.blockers.includes('ota-from-feed'));
+  assert.ok(decision.blockers.includes('ota-reaches-user'));
   assert.ok(!decision.blockers.includes('itonami-signin-off'));
   assert.ok(decision.deferred.includes('itonami-signin-off'));
   assert.ok(!decision.deferred.includes('itonami-crash'), 'fixed on the device with 1796450121');
@@ -54,7 +56,7 @@ test('the path closes every open before-ship item and has no unknown or cyclic d
 
 test('the critical path runs from the build through the feed to the fresh-device acceptance', () => {
   const path = gateCriticalPath();
-  assert.deepEqual(path.taskIds, ['build-ship-candidate', 'publish-pilot', 'feed-update-on-device', 'power-loss', 'fresh-device-acceptance']);
-  assert.equal(path.minutes, 200 + 30 + 60 + 40 + 90);
-  assert.deepEqual(path.waitingOnOwner, ['decide-pilot-feed', 'decide-firmware-and-data', 'power-loss']);
+  assert.deepEqual(path.taskIds, ['build-ship-candidate', 'feed-update-on-device', 'power-loss', 'fresh-device-acceptance']);
+  assert.equal(path.minutes, 200 + 90 + 40 + 90);
+  assert.deepEqual(path.waitingOnOwner, ['decide-firmware-and-data', 'power-loss']);
 });

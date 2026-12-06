@@ -32,8 +32,8 @@ export const signingKeys: SigningKey[] = [
     issuedOn: '2026-11-17', tracker: 'AWAI-3067',
     note: '1 台の Mac の Keychain だけにあり、同期なし。2026-12-06 に Keychain でも 1Password でも見つからなかった。公開鍵は 11 月の manifest の検証用に残す。' },
   { keyId: 'release-manifest-2026-12', label: 'リリース manifest の鍵', storeId: 'op-owner-vault', algorithm: 'ed25519',
-    approval: 'owner-each-time', status: 'planned', publicFingerprint: '', issuedOn: '', tracker: 'AWAI-4304',
-    note: '1Password が生成する。発行後に公開鍵を awai-os の android/release-signing/keys に固定し、ここに指紋を書く。' },
+    approval: 'owner-each-time', status: 'active', publicFingerprint: 'ed25519:ZnLmC0of2jQTlC6eO8cCa5WNv1ia+p0+v0v3IL8f3Qw=', issuedOn: '2026-12-06', tracker: 'AWAI-4304',
+    note: '1Password が生成した。公開鍵は awai-os の android/release-signing/keys/release-2026-12.pub（awai-os#676）。' },
   { keyId: 'ota-release', label: 'OTA の署名鍵', storeId: 'op-delegated-vault', algorithm: 'rsa-4096',
     approval: 'delegated', status: 'active', publicFingerprint: 'x509-sha256:7e0b9ffd7f423b8967ceadd810fdcd85c8ff908e25c23d1c7a6663667f946327',
     issuedOn: '', tracker: 'AWAI-4298', note: '原本はオーナーの保管庫。発行日はこの記録では未確認。' },
@@ -78,6 +78,9 @@ export const signingRecords: SigningRecord[] = [
   { recordId: 'ledger-10', keyId: 'ota-release', useId: 'ota-whole-file', build: '1796450122',
     artifactSha256: '456b9d25a24d6ec72ada8f4b3c7e2cbd02ba9eeea17804ac9d70660064b86461', issue: 'AWAI-4304', signedOn: '2026-12-06',
     approval: 'delegated-ledger', ledgerEntry: '10' },
+  { recordId: 'manifest-1796450122', keyId: 'release-manifest-2026-12', useId: 'feed-manifest', build: '1796450122',
+    artifactSha256: '06c29472cae41635cc5336823547e340a0489a5494aac9e7d0655828f630638e', issue: 'AWAI-4304', signedOn: '2026-12-06',
+    approval: 'owner-prompt', ledgerEntry: '' },
 ];
 
 const storeOf = (key: SigningKey) => keyStores.find(store => store.storeId === key.storeId);

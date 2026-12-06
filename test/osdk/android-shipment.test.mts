@@ -54,9 +54,9 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 49);
+      assert.equal(data.length, 50);
       const otaChecks = data.filter(row => row.group === 'ota');
-      assert.equal(otaChecks.length, 19);
+      assert.equal(otaChecks.length, 20);
       assert.ok(otaChecks.every(row => row.sourceId === 'awai-7735hs-ota-policy-20261206' && row.observedOn === '2026-12-06'));
       assert.match((await read('objects/AndroidSource/awai-7735hs-ota-policy-20261206')).url, /AWAI-4293$/);
       assert.equal((await read('objects/AndroidShipmentCheckpoint/ota-check-interrupted-update')).device, '7735HS の実機で確認');

@@ -58,11 +58,11 @@ test('a build can be signed unattended; a feed offer also needs the owner and a 
   assert.deepEqual(blockedArtifacts(['unknown-kind']), [{ artifactKind: 'unknown-kind', reason: 'no-key' }]);
 });
 
-test('the signatures for the pilot offer are delegated ledger entries for one build and issue', () => {
-  assert.deepEqual(signingRecords.map(record => record.ledgerEntry), ['7', '8', '9', '10']);
+test('the signatures for the pilot offer are for one build and issue; only the manifest needed the owner', () => {
+  assert.deepEqual(signingRecords.map(record => record.ledgerEntry), ['7', '8', '9', '10', '']);
   for (const record of signingRecords) {
     assert.equal(record.build, '1796450122');
     assert.equal(record.issue, 'AWAI-4304');
-    assert.equal(record.approval, 'delegated-ledger');
+    assert.equal(record.approval, record.useId === 'feed-manifest' ? 'owner-prompt' : 'delegated-ledger');
   }
 });
