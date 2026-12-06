@@ -35,7 +35,7 @@ test('app checks name a build and keep unrun steps visible', () => {
 
 test('the core experience lists every step and claims acceptance only with device evidence', () => {
   assert.equal(new Set(coreExperience.map(step => step.stepId)).size, coreExperience.length);
-  assert.equal(coreExperience.length, 8);
+  assert.equal(coreExperience.length, 9);
   for (const step of coreExperience) {
     if (step.state === 'accepted-on-device') assert.equal(step.basis, 'observed-device', step.stepId);
   }
