@@ -141,8 +141,8 @@ export const findings: Finding[] = [
   { findingId: 'wifi-2g-slow-transfer', label: 'Wi-Fi 経由の転送が 1〜3 MB/s と遅い（2.4 GHz の SSID につないでいた）', area: 'lab', state: 'fixed-on-device',
     evidence: '原因: 実機は 2.4 GHz の SSID（2432 MHz、20 MHz 幅、11ax）につながり、リンクは送信 143 Mbps、受信 121 Mbps、RSSI -51 dBm、再送と損失は 0 だった（cmd wifi status、2026-12-06 02:50 UTC）。無線は RTL8851BE（rtw89_8851be、1 ストリーム）で、143 Mbps はこの条件の上限。Mac も同じ AP の 2.4 GHz（229 Mbps）にいて、Mac → 実機は同じ電波を 2 回使う。実測は gad → Mac → 実機の流し込み 1〜3 MB/s、Mac の HTTP から実機が取得 2.5〜3.6 MB/s、実機が Hugging Face から直接取得 4.3〜5.3 MB/s。対処: owner が実機を同じルータの 5 GHz の SSID（5180 MHz）へ切り替えた（2026-12-06、パスワードの入力は owner）。切り替え後はリンクが送信 600 Mbps、受信 567〜600 Mbps、RSSI -53 dBm。実機の直接取得（300 MB）は 12.9 MB/s、Mac からの adb push（200 MB）は 15.0 MB/s。adb は新しいポートで自動的に再接続し、許可のダイアログは出ず、IP は変わらなかった。未確認: Mac を 5 GHz にした場合の速度、数 GB の adb 転送で接続が詰まる現象（2.4 GHz で 3 回）が 5 GHz で消えるか。Wi-Fi の設定は /data にあり、Recovery の書き直しで消える。',
     basis: 'observed-device', fixCarrier: 'lab-setup' },
-  { findingId: 'itonami-webview-egl-crash', label: 'Itonami が起動直後に落ちる（WebView の GPU コンテキストを作れない）', area: 'product', state: 'open',
-    evidence: '1796450119 に awai-os main の store/distribution/dev-20261120-r106/itonami.apk（network.itonami.app 0.1.2、versionCode 1002、debug 署名、x86_64 あり）を adb install し、起動を 3 回試して 3 回とも約 0.3 秒で落ちた（2026-12-06 04:08 UTC）。ログ: chromium「eglCreateContext ES 3.0 failed with error EGL_BAD_ALLOC」、MESA「amdgpu: Failed to allocate a buffer: size 7897088, alignment 2097152, domains 4」、abort「drawRenderNode called on a context with no surface!」（libhwui SkiaOpenGLPipeline::getFrame）。同じ時点で Itonami Store（network.awai.store）は表示できる。原因は未特定。直前にこの起動で GPU の推論を何度も走らせており、再起動後に再現するかは未確認。',
+  { findingId: 'itonami-webview-egl-crash', label: 'Itonami（Tauri の app）が起動直後に落ちる: GPU デバイスの fd が標準出力の番号に載り、Rust の出力付け替えで壊れる', area: 'product', state: 'open',
+    evidence: '1796450119 に awai-os main の store/distribution/dev-20261120-r106/itonami.apk（network.itonami.app 0.1.2、versionCode 1002、debug 署名、x86_64 あり）を adb install し、起動は毎回約 0.3 秒で落ちる（6 回、2026-12-06 04:08〜04:30 UTC）。同じ時点で Store と Jelly は cold start で表示できる（どちらも Skia OpenGL）。仕組み（実機で確認）: 起動直後の fd 0・1・2 は /dev/null。その後 gralloc（hardware/mainline/common/interfaces/graphics/allocator/gbm_mesa/src/gralloc_gbm_mesa.cpp:56 の open）が「opened device /dev/dri/renderD128, fd=1」を記録し、run-as で見た /proc/<pid>/fd は 1 と 2 が /dev/dri/renderD128 を指す。Tauri の実行系（tao 0.37 の ndk_glue.rs:335-336）はログ用に dup2(pipe, 1) と dup2(pipe, 2) を行うので、GPU デバイスの fd がパイプに置き換わる。直後に「gbm_bo_import failed: Function not implemented」→ GraphicBuffer の確保失敗 → chromium「eglCreateContext ES 3.0 failed with error EGL_BAD_ALLOC」、MESA「amdgpu: Failed to allocate a buffer」→ abort「drawRenderNode called on a context with no surface!」。Store も GPU デバイスを fd=1 で開くが、Java の app で付け替えをしないので動く。未特定: app のプロセスで fd 1 と 2 を誰が閉じているか。同じ実行系の Tauri の app（Yotei など）も同じ形で落ちる見込み（未実行）。直し方の候補: gralloc と Mesa のローダが開いた fd を 3 以上へ移す（fcntl F_DUPFD_CLOEXEC, 3）。OS 側の修正で、OTA が要る。',
     basis: 'read-from-device-log', fixCarrier: 'ota' },
 ];
 
@@ -330,12 +330,19 @@ export const deviceInferenceRuns: DeviceInferenceRun[] = [
     note: 'llama-bench -ngl 0 -t 8 -p 64 -n 64 -r 2。ファイル（2.42 GB）は実機が Hugging Face から直接取得し、sha256 7a89ab48f503… が実機上で一致。' },
   { model: 'prism-ml/Ternary-Bonsai-2-9B-gguf PQ2_0', runtime: 'llama.cpp-prismml-fork (Android NDK r27d, Vulkan)', backend: 'vulkan',
     promptTokensPerSecond: 144.9, generatedTokensPerSecond: 13.5, residentMemoryGb: 3.1, measuredAt: '2026-12-06T03:50Z',
-    note: 'llama-bench -ngl 99 は prompt 144.9、生成 13.7 token/s。llama-server（全層 GPU、context 8192）での日本語の会話 1 回は、思考なし（enable_thinking false）で 345 token を 25.5 秒、13.5 token/s。読込 4 秒。メモリは MemAvailable の減り 3.1 GB で見た値。思考ありの既定では 500 token をすべて思考に使い、答えが出なかった。文は自然な日本語だが、京都の観光地の説明に事実の誤りがあった（実在しない地名、場所の取り違え）。' },
-];
+    note: 'llama-bench -ngl 99 は prompt 144.9、生成 13.7 token/s。llama-server（全層 GPU、context 8192）での日本語の会話 1 回は、思考なし（enable_thinking false）で 345 token を 25.5 秒、13.5 token/s。読込 4 秒。メモリは MemAvailable の減り 3.1 GB で見た値。思考ありの既定では 500 token をすべて思考に使い、答えが出なかった。文は自然な日本語だが、京都の観光地の説明に事実の誤りがあった（実在しない地名、場所の取り違え）。' },];
 
 // Slowest generation speed that counts as usable in a conversation on this device. Owner instruction
 // 2026-12-06: pick only what generates at a practical speed for a 7735HS user. The number is the
 // agent's working threshold, not an owner decision.
+// Image generation measured on the 7735HS itself.
+export const deviceImageRuns = [
+  { pipeline: 'Qwen Image 2.1 Turbo Q4_0 (4.13 GB) + Qwen3-VL-8B abliterated Q4_K_M (5.03 GB, the Ollama model the owner named) + VAE (0.68 GB)',
+    runtime: 'stable-diffusion.cpp 6f3aac6 (Android NDK r27d, Vulkan)', size: '512x512', steps: 4, totalSeconds: 49,
+    encodeSeconds: 3.4, sampleSeconds: 35.9, decodeSeconds: 8.7, measuredAt: '2026-12-06T04:25Z',
+    note: 'adb shell から sd-cli を 1 回。3 ファイルの sha256 は実機上で一致。富士山と桜と分かる絵が出たが、粒状のノイズが多い（gad の GPU の結果と同じ絵で、gad は 12.4 秒）。ステップ数や量子化を変えた比較はまだ無い。' },
+];
+
 export const practicalTokensPerSecond = 10;
 
 export function practicalOnDevice(run: DeviceInferenceRun): boolean {
@@ -348,15 +355,15 @@ export function practicalOnDevice(run: DeviceInferenceRun): boolean {
 export type StaffPick = {
   role: ModelCandidate['role'];
   ownerDefault: string;
-  state: 'measured-practical' | 'measured-too-slow' | 'not-a-fit' | 'not-measured';
+  state: 'measured-practical' | 'measured-too-slow' | 'measured' | 'not-a-fit' | 'not-measured';
   evidence: string;
 };
 
 export const staffPicks: StaffPick[] = [
   { role: 'text', ownerDefault: 'Ternary Bonsai 2.5 27B', state: 'measured-too-slow',
     evidence: '実機の生成は CPU 4.4 token/s、GPU（Vulkan、Radeon 680M）4.2 token/s（deviceInferenceRuns）。GPU で速くなるのは prompt 処理だけ。実用の速さが出たのは同じ系列の 9B（Ternary-Bonsai-2-9B PQ2_0、2.42 GB）で、GPU で 13.5 token/s。9B は思考を切って使う必要があり、答えに事実の誤りが混じった。どちらを既定にするかは owner の判断。' },
-  { role: 'image', ownerDefault: 'Qwen Image 2.1 Turbo + eriktonon/qwen-image-2.1-turbo-uncensored (Ollama)', state: 'not-measured',
-    evidence: 'Ollama のモデルは単体では画像を生成しない（/api/show の capabilities は completion と vision、中身は Qwen3-VL-8B の Q4_K_M、5.03 GB）。これは Qwen Image 2.1 のテキストエンコーダにあたる。拡散モデル（abenzerps/Qwen-Image-2.1-Turbo-Quantized の Q4_0、4.13 GB、sha256 b07cd52d7dd2…）と VAE（Comfy-Org/Qwen-Image-2.1、0.68 GB）を足し、stable-diffusion.cpp（6f3aac6、Vulkan）で、gad の GPU（Radeon 8060S）では 512×512・4 ステップの画像 1 枚が合計 12.4 秒で出た（富士山と桜と分かるが粒状のノイズが多い、2026-12-06 03:10 UTC）。3 ファイルで 9.84 GB。実機（Radeon 680M）での実測はまだ無い。Android 向けの sd-cli はビルド済み。' },
+  { role: 'image', ownerDefault: 'Qwen Image 2.1 Turbo + eriktonon/qwen-image-2.1-turbo-uncensored (Ollama)', state: 'measured',
+    evidence: 'Ollama のモデルは単体では画像を生成しない（/api/show の capabilities は completion と vision、中身は Qwen3-VL-8B の Q4_K_M、5.03 GB）。これは Qwen Image 2.1 のテキストエンコーダにあたる。拡散モデル（abenzerps/Qwen-Image-2.1-Turbo-Quantized の Q4_0、4.13 GB、sha256 b07cd52d7dd2…）と VAE（Comfy-Org/Qwen-Image-2.1、0.68 GB）を足し、stable-diffusion.cpp（6f3aac6、Vulkan）で、gad の GPU（Radeon 8060S）では 512×512・4 ステップの画像 1 枚が合計 12.4 秒で出た（富士山と桜と分かるが粒状のノイズが多い、2026-12-06 03:10 UTC）。3 ファイルで 9.84 GB。実機（Radeon 680M）では同じ設定で 1 枚 49 秒（deviceImageRuns）。画質と待ち時間が実用かは owner の判断。' },
 ];
 
 // Critical path (CPM) for "the owner's default models generate at a practical speed on the 7735HS".
@@ -371,7 +378,7 @@ export type PathTask = {
 };
 
 export const inferencePath = {
-  updatedAt: '2026-12-06T03:55Z',
+  updatedAt: '2026-12-06T04:35Z',
   tasks: [
     { taskId: 'runtime', label: 'Bonsai 2.5 を読める実行系を特定してビルド', dependsOn: [], minutes: 25, state: 'done', note: 'PrismML fork、CPU。' },
     { taskId: 'transfer-27b', label: '27B を実機へ転送して照合', dependsOn: [], minutes: 65, state: 'done', note: 'Wi-Fi が遅く、接続の張り直しで 1 回やり直した。' },
@@ -381,9 +388,9 @@ export const inferencePath = {
     { taskId: 'device-9b', label: '9B を実機へ入れて CPU と GPU で実測', dependsOn: ['vulkan-build'], minutes: 15, state: 'done', note: 'adb push が 2 回失敗（重複と時間切れ）。実機が Hugging Face から直接取得する方式に替えた（5.3 MB/s）。GPU 13.5 token/s。' },
     { taskId: 'text-pick', label: 'テキストの staff pick を実測で決める', dependsOn: ['gpu-27b', 'device-9b'], minutes: 5, state: 'blocked', note: '実用の速さは 9B だけ。owner の既定は 27B なので、既定の差し替えは owner の判断待ち。' },
     { taskId: 'image-pipeline', label: 'Qwen Image 2.1 Turbo の生成経路を確認', dependsOn: ['vulkan-build'], minutes: 20, state: 'done', note: 'gad の GPU で 12.4 秒 / 枚。' },
-    { taskId: 'image-measure', label: '画像生成を実機で実測', dependsOn: ['image-pipeline', 'device-9b'], minutes: 40, state: 'running', note: '9.84 GB を実機が直接取得中。/data が 16 GB しかないので、適用済みの OTA zip 3 個（3.76 GB）と測り終えた 27B（7.88 GB）を実機から消して空けた。27B と画像一式は同時には入らない。' },
-    { taskId: 'image-pick', label: '画像の staff pick を実測で決める', dependsOn: ['image-measure'], minutes: 5, state: 'pending', note: '' },
-    { taskId: 'loader-ui', label: 'モデル読込画面に staff pick を出す', dependsOn: ['text-pick', 'image-pick'], minutes: 0, state: 'blocked', note: '読込画面を持つ app（Murakumo）が実機に無い。所要は未見積もり。' },
+    { taskId: 'image-measure', label: '画像生成を実機で実測', dependsOn: ['image-pipeline', 'device-9b'], minutes: 40, state: 'done', note: '1 枚 49 秒。9.84 GB を実機が直接取得した。/data が 16 GB しかないので、適用済みの OTA zip 3 個（3.76 GB）と測り終えた 27B（7.88 GB）を実機から消して空けた。27B と画像一式は同時には入らない。' },
+    { taskId: 'image-pick', label: '画像の staff pick を実測で決める', dependsOn: ['image-measure'], minutes: 5, state: 'blocked', note: '49 秒と粒状のノイズを実用とみるかは owner の判断待ち。' },
+    { taskId: 'loader-ui', label: 'モデル読込画面に staff pick を出す', dependsOn: ['text-pick', 'image-pick'], minutes: 0, state: 'blocked', note: '読込画面を持つ app（Murakumo）が実機に無く、Itonami は起動直後に落ちる（finding itonami-webview-egl-crash）。所要は未見積もり。' },
   ] as PathTask[],
 };
 
@@ -428,11 +435,14 @@ export const experienceGaps: ExperienceGap[] = [
     evidence: 'Murakumo はモデルを同梱せず、Android のファイル選択で選ぶ。生成のたびに確認が出る。既定で会話が成り立つには、初回のモデル取得（同意つき）か同梱が要る。',
     tracking: ['AWAI-4249'], needsOwner: true },
   { gapId: 'image-app-path', area: 'image', label: '画像生成が app から呼べない',
-    evidence: '生成の経路（stable-diffusion.cpp + Qwen Image 2.1 Turbo + Qwen3-VL-8B）は gad の GPU で確認、実機は測定中。Gaka は x86_64 の署名済み APK が無く、Murakumo に画像生成の口が無い。',
+    evidence: '生成の経路（stable-diffusion.cpp + Qwen Image 2.1 Turbo + Qwen3-VL-8B）は実機の GPU で 1 枚 49 秒（adb shell から）。Gaka は x86_64 の署名済み APK が無く、Murakumo に画像生成の口が無い。',
     tracking: ['AWAI-2927', 'AWAI-258'], needsOwner: false },
-  { gapId: 'itonami-crash', area: 'agent', label: 'Itonami が実機で起動できない',
-    evidence: 'finding itonami-webview-egl-crash。',
-    tracking: ['AWAI-4285'], needsOwner: false },
+  { gapId: 'itonami-crash', area: 'agent', label: 'Itonami が実機で起動できない（OS 側の fd の扱い）',
+    evidence: 'finding itonami-webview-egl-crash。直すには OS の修正と OTA が要り、OTA の署名は owner の承認。',
+    tracking: ['AWAI-4285'], needsOwner: true },
+  { gapId: 'default-browser', area: 'first-screen', label: '標準ブラウザを Chrome にする（owner 指示 2026-12-06）',
+    evidence: '実機のブラウザは Jelly（org.lineageos.jelly）だけ。Google Chrome は実機にも awai-os のイメージ定義にも無い。Chromium 系は AwaiBrave が userdebug のイメージにだけ入る（mainline-generic/brave/product.mk）。Google Chrome 自体を入れるか、Chromium 系（Brave など）を標準にするかは未決定。',
+    tracking: ['AWAI-4094'], needsOwner: true },
   { gapId: 'itonami-unsigned', area: 'agent', label: 'Itonami の製品署名版が無い',
     evidence: '掲載されているのは debug 署名の v1002。非 debug の v1004 は発行者の署名待ち。',
     tracking: ['AWAI-3771', 'AWAI-4094'], needsOwner: true },
