@@ -58,7 +58,8 @@ export const items: StorageItem[] = [
   { itemId: 'tpm-backends', location: `${ao}/awai-3612-{gbl-normal-backend,prod-tpm-trace}.*, factory-full-v4-*`, gib: 5.6, owner: 'codex', issues: ['AWAI-3612'],
     path: 'p1-7735hs-release-ota', cpm: 'critical', liveProcesses: ['swtpm 2 本', 'qemu-system-x86_64'], decision: 'keep', note: '' },
   { itemId: 'claude-3612-evidence', location: 'workspaces/claude/awai-3612-{firmware-path,mapper-gm,logkmsg,efi-v2,ramoops,lab-adb}*', gib: 58.1, owner: 'claude', issues: ['AWAI-3612'],
-    path: 'p1-7735hs-release-ota', cpm: 'evidence', liveProcesses: [], decision: 'ask-owner', note: '互いのスクリプトから参照がある。本流セッションの持ち物。' },
+    path: 'p1-7735hs-release-ota', cpm: 'evidence', liveProcesses: [], decision: 'pruned',
+    note: '本流セッションが不要と回答（1796427911 までの build と lab 用 image。実機は 1796450119）。小さいファイル・スクリプト・ログ・APK を tar に残して削除し、43 GiB 空いた。v2-transition の efi/build.sh、vm/rehearse.sh、vm-long/longboot.sh はこの入力を失った。' },
   { itemId: 'codex-ao-in-use', location: `${ao}/awai-3612-{gbl-native,gbl-commission,gbl-android-vm,exact-signed-factory,real-super,boot-console,esp-recovery,protected-migration}.*`, gib: 116, owner: 'codex', issues: ['AWAI-3064', 'AWAI-3612'],
     path: 'p1-7735hs-release-ota', cpm: 'evidence', liveProcesses: [], decision: 'keep',
     note: '本流の EFI と VM のスクリプト、または open の PR #653 の記録が参照している。gbl-native 42 は独自の repo checkout（prebuilts 31）を持つ。' },
@@ -86,4 +87,4 @@ export const items: StorageItem[] = [
     note: 'コンテナ 2.6 GB と build cache 5.7 GB を削除した。名前付きイメージ（awai-desktop と mithril）とボリュームは残した。' },
 ];
 
-export const diskFreeGiB = { before: 44, afterRound1: 132, afterRound2: 148, floor: 40 };
+export const diskFreeGiB = { before: 44, afterRound1: 132, afterRound2: 148, beforeRound3: 136, afterRound3: 179, floor: 40 };
