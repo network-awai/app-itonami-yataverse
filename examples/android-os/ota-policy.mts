@@ -202,7 +202,7 @@ export const signingDelegation = {
     { keyId: 'avb-release', uses: ['vbmeta'], state: 'delegated-tooling-ready' as DelegationState,
       note: '最上位の vbmeta。owner が委譲用の保管庫に鍵の文書を写したときだけ使える。' },
     { keyId: 'release-manifest', uses: ['feed-manifest'], state: 'owner-approval-each-time' as DelegationState,
-      note: 'Ed25519。使用そのものが未承認。' },
+      note: 'Ed25519。配信情報の公開に使うことは 2026-12-06 に承認。初代の鍵（Keychain）は見つからず、1Password に新しく発行する（signing-custody.mts、AWAI-4304）。' },
     { keyId: 'uefi-pk', uses: ['secure-boot'], state: 'owner-approval-each-time' as DelegationState,
       note: '委譲しない。' },
   ],

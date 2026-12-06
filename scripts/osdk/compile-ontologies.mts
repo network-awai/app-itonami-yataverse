@@ -98,6 +98,14 @@ const LOCAL_SOURCES = [
     out: path.join(root, 'examples/android-os/shipment.model.json'),
   },
   {
+    id: 'awai-signing-custody',
+    label: 'examples/android-os/signing-ontology',
+    path: path.join(root, 'examples/android-os/signing-ontology.mts'),
+    displayName: 'Awai signing key custody',
+    description: 'Signing keys, the stores that hold them, what each key may sign, and the signatures made',
+    out: path.join(root, 'examples/android-os/signing.model.json'),
+  },
+  {
     id: 'source-android-ja',
     label: 'examples/source-android-ja',
     path: path.join(root, 'examples/source-android-ja/ontology.mts'),
