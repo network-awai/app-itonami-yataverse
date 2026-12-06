@@ -126,6 +126,9 @@ export const findings: Finding[] = [
   { findingId: 'webview-webgpu-unavailable', label: '実機の WebView で WebGPU が使えない', area: 'product', state: 'open',
     evidence: '1796450119、スロット b、WebView 157.0.8103.78（2026-12-06 01:20 UTC）。Mac で probe ページを配信し、adb reverse で実機の http://localhost:8765/ として Jelly で開いた。isSecureContext は true、navigator.gpu はあるが requestAdapter() が null。WASM SIMD は使える。Vulkan ドライバは動いている（cmd gpu vkjson の deviceName は AMD Radeon 680M (RADV REMBRANDT)、ro.hardware.vulkan=radeon）が、pm list features に android.hardware.vulkan.* は 0 件。2026-11-18 の旧ビルドと同じ結果（awai-os docs/evidence/awai-3487-webgpu-20261118）。原因の候補は 2 つで、どちらも未検証: イメージが Vulkan の機能を宣言していない、または Chromium の Android 版 WebGPU がこの GPU を対象にしていない。Murakumo のブラウザ側 GPU 推論の前提になる（AWAI-4285）。',
     basis: 'observed-device', fixCarrier: 'ota' },
+  { findingId: 'store-dev-signing-key', label: 'itonami Store が「開発用の署名鍵による配布です」と表示する', area: 'product', state: 'open',
+    evidence: '1796450119 の itonami Store 0.1.17、「更新」タブ（adb、2026-12-06 01:55 UTC）。自動更新はオフで、毎回確認する設定。出荷前に、Store の配布署名が開発用のままでよいかの確認が要る。',
+    basis: 'observed-device', fixCarrier: 'ota' },
   { findingId: 'lineage-branding', label: 'Updater とセットアップに LineageOS の表記が残る', area: 'product', state: 'open',
     evidence: 'System updates に「LineageOS 24.0」。Recent changes は download.lineageos.org を開く。セットアップに LineageOS features の画面。インターネットに届くと Updater は LineageOS の更新サーバーに問い合わせ、「No updates available」と表示する。',
     basis: 'observed-device', fixCarrier: 'ota' },
@@ -171,6 +174,12 @@ export const appChecks: AppCheck[] = [
     basis: 'observed-device' },
   { appId: 'network.awai.store', build: '1796450119', step: '「今は追加しない」で何も追加されない', result: 'works',
     evidence: '拒否後はアプリの詳細に戻り、パッケージ数は 167 のまま、PackageInstaller のログは 0 件。',
+    basis: 'observed-device' },
+  { appId: 'network.awai.store', build: '1796450119', step: 'Yotei の詳細を表示', result: 'works',
+    evidence: '「アプリの詳細」: Yotei v0.1.15、配布 Awai Network LLC、この Store に同梱、4.2 MB、「外部への送信や同期、通知配信は行いません」、「追加内容を確認」ボタン。画面 store-yotei.png（2026-12-06 01:43 UTC）。',
+    basis: 'observed-device' },
+  { appId: 'network.awai.store', build: '1796450119', step: '「更新」タブと検索', result: 'works',
+    evidence: '「更新」: 自動更新オフ、追加済みアプリの更新なし。検索 torihiki で Torihiki が 1 件。force-stop 後の COLD 起動 386 ms、クラッシュと ANR は 0 件。',
     basis: 'observed-device' },
   { appId: 'network.awai.store', build: '1796450119', step: '「今回の追加を確認」で Torihiki が入り、起動する', result: 'not-run',
     evidence: '同意の操作はオーナーが行うため未実施。',
@@ -237,4 +246,37 @@ export const humanGates: HumanGate[] = [
     evidence: '製品 AVB 鍵と ota-release 鍵は 1Password にあり、承認はオーナー本人（finding signing-needs-owner）。誰が署名できるか、実機が何を信頼するかを変えるので、エージェントは決めない。',
     basis: 'inferred' },
 ];
+
+// Models surveyed for the 7735HS itself (RAM 23.8 GB shared with the GPU), from the Hugging Face API on
+// 2026-12-06: file sizes and license tags only. Model cards and benchmarks were not read, nothing was
+// downloaded, and none has run on the device.
+export type ModelCandidate = {
+  role: 'text' | 'image' | 'speech-to-text' | 'text-to-speech';
+  repo: string;
+  sizeGb: number;
+  license: string;
+  recommended: boolean;
+  note: string;
+};
+
+export const modelCandidates: ModelCandidate[] = [
+  { role: 'text', repo: 'prism-ml/Ternary-Bonsai-2.5-27B-GGUF', sizeGb: 7.88, license: 'apache-2.0', recommended: true,
+    note: 'PQ2_0 7.25 GB と画像入力の mmproj 0.63 GB。PTQ1_0 は 5.99 GB。量子化形式が標準の llama.cpp と Ollama で読めるかは未確認。' },
+  { role: 'text', repo: 'prism-ml/Ternary-Bonsai-2-9B-gguf', sizeGb: 2.42, license: 'apache-2.0', recommended: false, note: 'PQ2_0。画像入力可。' },
+  { role: 'text', repo: 'google/gemma-4-12B-it-qat-q4_0-gguf', sizeGb: 6.98, license: 'apache-2.0', recommended: false, note: '標準の GGUF。' },
+  { role: 'text', repo: 'openbmb/MiniCPM5-15B-A2.5B-GGUF', sizeGb: 9.12, license: 'apache-2.0', recommended: false, note: 'Q4_K_M。' },
+  { role: 'text', repo: 'unsloth/Qwen3.8-27B-GGUF', sizeGb: 9.9, license: 'apache-2.0', recommended: false, note: 'Q2_K_XL。Q4_K_M は 16.6 GB。' },
+  { role: 'image', repo: 'prism-ml/bonsai-image-ternary-4B-gemlite-2bit', sizeGb: 4.53, license: 'apache-2.0', recommended: true, note: 'transformer、text encoder、VAE 込み。' },
+  { role: 'image', repo: 'abenzerps/Qwen-Image-2.1-Turbo-Quantized', sizeGb: 4.13, license: 'other', recommended: false, note: 'Q4_0。text encoder は別。' },
+  { role: 'speech-to-text', repo: 'openai/whisper-large-v3-turbo', sizeGb: 1.62, license: 'mit', recommended: true, note: '日本語のタグあり。' },
+  { role: 'speech-to-text', repo: 'Reson8/Rumble-2-Flash', sizeGb: 1.4, license: 'apache-2.0', recommended: false, note: '日本語のタグあり。' },
+  { role: 'text-to-speech', repo: 'openbmb/VoxCPM2', sizeGb: 5.0, license: 'apache-2.0', recommended: true, note: '日本語のタグあり。' },
+  { role: 'text-to-speech', repo: 'k2-fsa/OmniVoice', sizeGb: 3.3, license: 'unknown', recommended: false, note: '日本語のタグあり。ライセンスのタグが無い。' },
+  { role: 'text-to-speech', repo: 'hexgrad/Kokoro-82M', sizeGb: 0.33, license: 'apache-2.0', recommended: false, note: '日本語のタグなし。' },
+];
+
+// Total weight size of the recommended set, in GB. The device has about 20.9 GB free after boot.
+export function recommendedSetSizeGb(): number {
+  return modelCandidates.filter(model => model.recommended).reduce((sum, model) => sum + model.sizeGb, 0);
+}
 
