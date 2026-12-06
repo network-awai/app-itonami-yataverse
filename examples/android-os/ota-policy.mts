@@ -40,8 +40,8 @@ export const deviceReadings: Reading[] = [
     evidence: '実機の Updater.apk（sha256 e5dbaf03af3e0aa9…）の文字列。download.lineageos.org は画面用のリンクとして残る' },
   { key: 'updater-awai-classes', value: 'PcMaintenance、PcPackagePolicy、automatic_pc_maintenance がある', basis: 'observed-device',
     evidence: '実機の Updater.apk の classes.dex' },
-  { key: 'feed-answer', value: 'HTTP 200、[]（配信 0 件）', basis: 'observed-device',
-    evidence: '2026-12-06 に /v1/pc/pilot/Generic_x86_64/1796450119/builds.json を取得' },
+  { key: 'feed-answer', value: 'HTTP 200。1796450121 には 1 件（1796450122、type UNOFFICIAL、version 24.0）。1796450119、1796450120、1796450122 には []', basis: 'observed-device',
+    evidence: '2026-12-06 07:39 UTC に /v1/pc/pilot/Generic_x86_64/{build}/builds.json を取得。Worker の version 281261e0、awai-os 81f10179' },
 ];
 
 // What the Updater does today when automatic maintenance is switched on.
@@ -83,9 +83,12 @@ export const securityChecks: Check[] = [
   { checkId: 'ota-apply', label: '製品鍵で署名した全体 OTA が入り、スロットが切り替わる', state: 'device-verified', basis: 'observed-device',
     result: '1796450118（_a）→ 1796450119（_b）→ 1796450120（_a）。無線 adb で ZIP を渡し、Updater のローカル更新で適用した。120 は委譲署名（AWAI-4298）で署名し、update_engine が otacerts で payload の署名を検証した。',
     evidence: 'AWAI-3612、AWAI-4296。logcat 05:34 Verified correct signature 1 out of 1 signatures', tracker: '' },
+  { checkId: 'feed-install', label: '配信情報から更新を見つけ、公開の URL から取得して入る（操作は人）', state: 'device-verified', basis: 'observed-device',
+    result: 'pilot の配信元に 1796450121 向けの 1 件を公開。Updater の Check for updates で見つかり、Install で update_engine が GitHub の公開 URL から streaming で取得、payload の署名を検証して kSuccess（約 70 秒）。再起動後は 1796450122、_b、green、locked。',
+    evidence: '2026-12-06 07:40〜07:48 UTC。logcat: initial url https://github.com/network-awai/awai-os/releases/download/awai-meiji-7735hs-1796450122-os-ota/456b9d25….zip、Verified correct signature 1 out of 1 signatures、Update successfully applied。AWAI-4304', tracker: '' },
   { checkId: 'feed-auto-install', label: '配信情報から自動で取得して入る', state: 'unverified', basis: 'observed-device',
-    result: '配信が 0 件なので一度も動いていない。自動メンテナンスは既定でオフ。',
-    evidence: 'deviceReadings の feed-answer', tracker: 'AWAI-3064' },
+    result: '自動メンテナンスをオンにした実機で、配信に 1 件が出た後に画面を消して 5 分待ったが始まらなかった。定期確認（Check every: Day）の時刻を待つ仕組みと読めるが、自動の取得・適用・再起動は一度も観測していない。',
+    evidence: '2026-12-06 07:40〜07:45 UTC。mWakefulness=Dozing、外部電源、Wi-Fi。update_engine のログなし。AWAI-4304', tracker: 'AWAI-4295' },
   { checkId: 'reject-unsigned', label: '署名の無い ZIP を受け付けない', state: 'device-verified', basis: 'observed-device',
     result: 'Updater の取り込みで拒否。UpdateImporter: Verification failed, file has been deleted。スロットは _b のまま。',
     evidence: '2026-12-06、4648 バイトの試験用 ZIP（sha256 9ea80c266481e0fd…）。logcat 04:42:38', tracker: '' },
@@ -202,7 +205,7 @@ export const signingDelegation = {
     { keyId: 'avb-release', uses: ['vbmeta'], state: 'delegated-tooling-ready' as DelegationState,
       note: '最上位の vbmeta。owner が委譲用の保管庫に鍵の文書を写したときだけ使える。' },
     { keyId: 'release-manifest', uses: ['feed-manifest'], state: 'owner-approval-each-time' as DelegationState,
-      note: 'Ed25519。配信情報の公開に使うことは 2026-12-06 に承認。初代の鍵（Keychain）は見つからず、1Password に新しく発行する（signing-custody.mts、AWAI-4304）。' },
+      note: 'Ed25519。配信情報の公開に使うことは 2026-12-06 に承認。初代の鍵（Keychain）は見つからず、1Password に release-2026-12 を発行して最初の manifest に署名した（signing-custody.mts、AWAI-4304）。' },
     { keyId: 'uefi-pk', uses: ['secure-boot'], state: 'owner-approval-each-time' as DelegationState,
       note: '委譲しない。' },
   ],
@@ -248,6 +251,17 @@ export const signedReleases = [{
   appliedOnDevice: true,
   publishedToCustomers: false,
   tracker: 'AWAI-4296',
+}, {
+  build: '1796450122',
+  file: '456b9d25a24d6ec72ada8f4b3c7e2cbd02ba9eeea17804ac9d70660064b86461.zip',
+  bytes: 1252649234,
+  sha256: '456b9d25a24d6ec72ada8f4b3c7e2cbd02ba9eeea17804ac9d70660064b86461',
+  vbmetaSha256: '8a66e9d16f25ab4ce41e062df600d39857c7b435f5229bde6027a7d380583c21',
+  signing: '委譲署名。台帳 7〜10 行目。manifest は release-2026-12（1Password）で署名',
+  appliedOnDevice: true,
+  // Offered on the pilot feed to build 1796450121 only, as a public pre-release asset. Not a customer release.
+  publishedToCustomers: false,
+  tracker: 'AWAI-4304',
 }];
 
 export const checksIn = (state: CheckState) => securityChecks.filter(check => check.state === state);

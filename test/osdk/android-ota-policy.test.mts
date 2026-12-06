@@ -20,7 +20,7 @@ test('every check states where it was seen and what is left', () => {
 
 test('VM results are not counted as device results', () => {
   assert.deepEqual(checksIn('device-verified').map(check => check.checkId), 
-    ['verified-boot', 'ota-apply', 'reject-unsigned', 'reject-wrong-key', 'accept-product-signed', 'reject-downgrade', 'interrupted-update']);
+    ['verified-boot', 'ota-apply', 'feed-install', 'reject-unsigned', 'reject-wrong-key', 'accept-product-signed', 'reject-downgrade', 'interrupted-update']);
   assert.deepEqual(checksIn('vm-verified').map(check => check.checkId), ['engine-payload-key', 'engine-timestamp', 'boot-fallback']);
   assert.deepEqual(checksIn('missing').map(check => check.checkId),
     ['same-build-install', 'auto-resume', 'feed-signature', 'manifest-on-device', 'package-url-digest', 'build-path-pins']);
