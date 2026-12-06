@@ -168,6 +168,46 @@ export const ownerDecisions: OwnerDecision[] = [
   { decisionId: 'device-negative-tests', question: '実機で再起動を伴う負のテストを行う時間帯', recommended: '実機を使う他の作業が止まっているとき。', tracker: 'AWAI-4296' },
 ];
 
+// Signing without the owner at the keyboard (AWAI-4298). The tool is awai-os
+// android/release-signing/delegated/delegated-sign.py; the owner's one-time setup activates it.
+export type DelegationState = 'delegated-tooling-ready' | 'owner-approval-each-time';
+
+export const signingDelegation = {
+  tracker: 'AWAI-4298',
+  // False until the owner has created the service account and stored its token in the Keychain.
+  ownerSetupDone: false,
+  mechanism: '1Password の service account（署名用の保管庫だけを読める）。トークンは owner が Keychain に入れる。',
+  keys: [
+    { keyId: 'ota-release', uses: ['ota-payload', 'ota-whole-file'], state: 'delegated-tooling-ready' as DelegationState,
+      note: 'OTA の payload と全体署名。' },
+    { keyId: 'avb-release', uses: ['vbmeta'], state: 'delegated-tooling-ready' as DelegationState,
+      note: '最上位の vbmeta。owner が委譲用の保管庫に鍵の文書を写したときだけ使える。' },
+    { keyId: 'release-manifest', uses: ['feed-manifest'], state: 'owner-approval-each-time' as DelegationState,
+      note: 'Ed25519。使用そのものが未承認。' },
+    { keyId: 'uefi-pk', uses: ['secure-boot'], state: 'owner-approval-each-time' as DelegationState,
+      note: '委譲しない。' },
+  ],
+  rules: [
+    '許可した鍵と用途だけ。使えるのは owner が委譲用の保管庫に写した鍵だけ',
+    '鍵ごとに、署名済みのビルド番号より古いものは拒否',
+    'Linear の issue を指定',
+    '24 時間で 12 回まで',
+    '同じ digest は 1 回だけ',
+    'STOP ファイルで停止',
+    '台帳の行を書いてから署名を出す。行は前の行のハッシュでつながる',
+  ],
+  notCovered: ['顧客向けの配信の公開', '実機への適用の判断'],
+  limits: [
+    '規則は呼び出す側のプロセスで動くので、トークンを持つプロセスを止める境界ではない',
+    '境界は service account の範囲、1Password の利用記録、取り消し',
+  ],
+};
+
+// A new OTA needs a vbmeta signature as well, so unattended signing covers a build only when
+// every key that build needs is delegated and the owner setup is done.
+export const unattendedSigningFor = (keyIds: string[]) => signingDelegation.ownerSetupDone
+  && keyIds.every(keyId => signingDelegation.keys.find(key => key.keyId === keyId)?.state === 'delegated-tooling-ready');
+
 // Places where a document disagrees with what the device or the code shows.
 export const documentMismatches = [
   { document: 'awai-os android/desktop/mainline-generic/7735hs-nvme-handoff.md:15',
