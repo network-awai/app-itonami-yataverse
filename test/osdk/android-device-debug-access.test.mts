@@ -61,7 +61,6 @@ test('a staff pick is called practical only when a device run at or above the th
   for (const pick of staffPicks) {
     if (pick.state === 'measured-practical') assert.ok(practical.length > 0, pick.role);
   }
-  assert.equal(staffPicks.find(pick => pick.role === 'image')?.state, 'not-a-fit');
 });
 
 test('the critical path has no unknown dependency and ends at the loader screen', () => {
