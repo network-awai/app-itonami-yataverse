@@ -18,16 +18,22 @@ test('every check states where it was seen and what is left', () => {
 });
 
 test('VM results are not counted as device results', () => {
-  assert.deepEqual(checksIn('device-verified').map(check => check.checkId), ['verified-boot', 'ota-apply', 'reject-unsigned']);
-  assert.deepEqual(checksIn('vm-verified').map(check => check.checkId), ['reject-wrong-key', 'reject-downgrade', 'boot-fallback']);
+  assert.deepEqual(checksIn('device-verified').map(check => check.checkId), 
+    ['verified-boot', 'ota-apply', 'reject-unsigned', 'reject-wrong-key', 'accept-product-signed', 'reject-downgrade']);
+  assert.deepEqual(checksIn('vm-verified').map(check => check.checkId), ['engine-payload-key', 'engine-timestamp', 'boot-fallback']);
   assert.deepEqual(checksIn('missing').map(check => check.checkId),
     ['feed-signature', 'manifest-on-device', 'package-url-digest', 'build-path-pins']);
 });
 
-test('the unsigned-package result keeps its open question', () => {
-  const check = securityChecks.find(item => item.checkId === 'reject-unsigned');
-  assert.match(check?.result ?? '', /切り分けていない/);
-  assert.equal(check?.tracker, 'AWAI-4296');
+test('rejections seen on the device name the Updater check, not update_engine', () => {
+  const result = (checkId: string) => securityChecks.find(item => item.checkId === checkId)?.result ?? '';
+  assert.match(result('reject-unsigned'), /Verification failed/);
+  assert.match(result('reject-wrong-key'), /Verification failed/);
+  assert.match(result('reject-downgrade'), /older than the installed system/);
+  // The update_engine checks behind them were never reached on the device.
+  for (const checkId of ['engine-payload-key', 'engine-timestamp', 'interrupted-update', 'boot-fallback']) {
+    assert.notEqual(securityChecks.find(item => item.checkId === checkId)?.state, 'device-verified', checkId);
+  }
 });
 
 test('the device is a locked user build with no downgrade opt-in', () => {
