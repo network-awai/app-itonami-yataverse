@@ -9,6 +9,8 @@
 //
 // An entry that is not a supported CID makes the list invalid, and every public read then fails
 // closed with 503 read-deny-list-invalid: a typo must never leave the intended CID readable.
+// A non-empty, valid list refuses a read whose CID cannot be checked with
+// 400 read-deny-cid-unsupported.
 // Empty or unset: nothing is denied.
 import { parseCid, SHA2_256 } from '../../src/cid.mts';
 
@@ -18,7 +20,7 @@ export const DENY_INVALID_ERROR = 'read-deny-list-invalid';
 export const READ_DENIED_HEADER = 'yataverse-read-denied';
 
 const multihashOf = (cid) => {
-  const p = parseCid(String(cid));
+  const p = parseCid(cid);
   if (!p || p.hashCode !== SHA2_256) return null;
   return `1220${Buffer.from(p.digest).toString('hex')}`;
 };
@@ -43,15 +45,17 @@ export function readDenyList(env) {
 
 /**
  * null when `cid` may be read; otherwise the [status, error] to answer with:
- * [451, unavailable-for-legal-reasons] for a denied CID, [503, read-deny-list-invalid] when the
- * list cannot be parsed.
+ * [451, unavailable-for-legal-reasons] for a denied CID, [400, read-deny-cid-unsupported]
+ * for a CID that cannot be checked against a non-empty list, or [503, read-deny-list-invalid]
+ * for an invalid list.
  */
 export function readDenied(cid, env) {
   const list = readDenyList(env);
   if (list.invalid) return [503, DENY_INVALID_ERROR];
   if (!list.set.size) return null;
   const mh = multihashOf(cid);
-  return mh && list.set.has(mh) ? [451, DENIED_ERROR] : null;
+  if (!mh) return [400, 'read-deny-cid-unsupported'];
+  return list.set.has(mh) ? [451, DENIED_ERROR] : null;
 }
 
 /** true when the list is non-empty (or invalid): callers may skip extra checks otherwise. */
