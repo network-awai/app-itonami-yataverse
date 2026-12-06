@@ -34,7 +34,7 @@ export type Route = {
 export const routes: Route[] = [
   { routeId: 'comet-screen-keys', label: 'Comet の画面とキーボード', image: 'any', state: 'works', needsPerson: false,
     operations: ['read-screen', 'key-input', 'verify-slot-and-build'], blockedBy: [],
-    note: 'Tab、矢印、Enter、Space、小文字と数字の入力が届く。ブラウザ拡張からの Shift、Ctrl、Meta は届かない（「:」は「;」になる）。修飾キーは Comet のツールボックスのショートカットで送る（Shift+Tab を追加済み。Ctrl+Alt+Del は再起動）。Meta+I と Alt+Tab は送っても Android が反応しない。Escape を送ると Comet のキー取り込みが外れるので、映像をクリックし直す。ホームから Settings へ: Tab 2 回と Enter で Clock、Tab 6 回と Enter で Clock の設定、Down 5 回と Enter で Date & time、Left、Up 12 回、Enter で Settings の検索。ブラウザのカスタムタブは、URL 欄にフォーカスを置いて Escape を 2〜3 回送ると閉じる（送るたびに映像をクリックし直す）。URL 欄へは Shift+Tab を 1〜4 回送って入る。',
+    note: 'Tab、矢印、Enter、Space、小文字と数字の入力が届く。ブラウザ拡張からの Shift、Ctrl、Meta は届かない（「:」は「;」になる）。修飾キーは Comet のツールボックスのショートカットで送る（Shift+Tab を追加済み。Ctrl+Alt+Del は再起動）。修飾キーつきの組み合わせは、ログイン済みのブラウザから Comet の API（POST /api/hid/events/send_shortcut?keys=ControlLeft,AltLeft,Delete）でも送れる。2026-12-06 にこの API で再起動し、約 40 秒で 1796450122・slot b・green に戻った。adb が切れているときの再起動に使える。kernel が止まると効かず、ATX は配線が無いので強制の電源断はできない。Meta+I と Alt+Tab は送っても Android が反応しない。Escape を送ると Comet のキー取り込みが外れるので、映像をクリックし直す。ホームから Settings へ: Tab 2 回と Enter で Clock、Tab 6 回と Enter で Clock の設定、Down 5 回と Enter で Date & time、Left、Up 12 回、Enter で Settings の検索。ブラウザのカスタムタブは、URL 欄にフォーカスを置いて Escape を 2〜3 回送ると閉じる（送るたびに映像をクリックし直す）。URL 欄へは Shift+Tab を 1〜4 回送って入る。',
     basis: 'observed-device' },
   { routeId: 'comet-pointer', label: 'Comet のマウス', image: 'any', state: 'works', needsPerson: true,
     operations: ['pointer-input'], blockedBy: [],
