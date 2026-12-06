@@ -19,10 +19,10 @@ test('every check states where it was seen and what is left', () => {
 
 test('VM results are not counted as device results', () => {
   assert.deepEqual(checksIn('device-verified').map(check => check.checkId), 
-    ['verified-boot', 'ota-apply', 'reject-unsigned', 'reject-wrong-key', 'accept-product-signed', 'reject-downgrade']);
+    ['verified-boot', 'ota-apply', 'reject-unsigned', 'reject-wrong-key', 'accept-product-signed', 'reject-downgrade', 'interrupted-update']);
   assert.deepEqual(checksIn('vm-verified').map(check => check.checkId), ['engine-payload-key', 'engine-timestamp', 'boot-fallback']);
   assert.deepEqual(checksIn('missing').map(check => check.checkId),
-    ['feed-signature', 'manifest-on-device', 'package-url-digest', 'build-path-pins']);
+    ['auto-resume', 'feed-signature', 'manifest-on-device', 'package-url-digest', 'build-path-pins']);
 });
 
 test('rejections seen on the device name the Updater check, not update_engine', () => {
@@ -31,7 +31,7 @@ test('rejections seen on the device name the Updater check, not update_engine', 
   assert.match(result('reject-wrong-key'), /Verification failed/);
   assert.match(result('reject-downgrade'), /older than the installed system/);
   // The update_engine checks behind them were never reached on the device.
-  for (const checkId of ['engine-payload-key', 'engine-timestamp', 'interrupted-update', 'boot-fallback']) {
+  for (const checkId of ['engine-payload-key', 'engine-timestamp', 'power-loss-update', 'boot-fallback']) {
     assert.notEqual(securityChecks.find(item => item.checkId === checkId)?.state, 'device-verified', checkId);
   }
 });
@@ -85,10 +85,19 @@ test('the OTA and AVB keys are delegated after the owner setup, and the other ke
   assert.equal(signingDelegation.ownerSetupDone, true);
   assert.equal(unattendedSigningFor(['ota-release', 'avb-release']), true);
   assert.equal(unattendedSigningFor(['ota-release', 'release-manifest']), false);
-  assert.match(signingDelegation.firstUse, /実際の OTA にはまだ使っていない/);
+  assert.match(signingDelegation.firstUse, /1796450120/);
   // The manifest and UEFI keys stay with the owner whatever the setup state.
   for (const keyId of ['release-manifest', 'uefi-pk']) {
     assert.equal(signingDelegation.keys.find(key => key.keyId === keyId)?.state, 'owner-approval-each-time', keyId);
   }
   assert.ok(signingDelegation.notCovered.includes('顧客向けの配信の公開'));
+});
+
+test('an interrupted update recovers on the device only when a person retries it', () => {
+  const check = (checkId: string) => securityChecks.find(item => item.checkId === checkId);
+  assert.match(check('interrupted-update')?.result ?? '', /51% から再開して kSuccess/);
+  // A reboot is not a power cut, and the retry was pressed by hand.
+  assert.equal(check('power-loss-update')?.state, 'unverified');
+  assert.equal(check('auto-resume')?.state, 'missing');
+  assert.equal(check('auto-resume')?.tracker, 'AWAI-4295');
 });

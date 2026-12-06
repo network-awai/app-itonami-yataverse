@@ -1,6 +1,6 @@
 // 7735HS: what the OTA path does today, which protections are shown where, and what a
-// semi-forced update still needs. Device values were read on build 1796450119 (user build,
-// slot _b) on 2026-12-06; code was read from network-awai/awai-os origin/main 2b0a75c3.
+// semi-forced update still needs. Device values were read on 2026-12-06, last on build
+// 1796450120 (user build, slot _a) after the interrupted-update test; code was read from network-awai/awai-os origin/main 2b0a75c3.
 // Self-contained: not yet linked into the shipment ontology.
 
 export const otaPolicySourceId = 'awai-7735hs-ota-policy-20261206';
@@ -21,8 +21,8 @@ export type CheckState = 'device-verified' | 'vm-verified' | 'configured' | 'unv
 export type Reading = { key: string; value: string; basis: Basis; evidence: string };
 
 export const deviceReadings: Reading[] = [
-  { key: 'ro.build.version.incremental', value: '1796450119', basis: 'observed-device', evidence: 'adb shell getprop' },
-  { key: 'ro.boot.slot_suffix', value: '_b', basis: 'observed-device', evidence: 'adb shell getprop。1796450118（_a）から OTA 1 回で切り替わった' },
+  { key: 'ro.build.version.incremental', value: '1796450120', basis: 'observed-device', evidence: 'adb shell getprop。中断試験の後' },
+  { key: 'ro.boot.slot_suffix', value: '_a', basis: 'observed-device', evidence: 'adb shell getprop。118（_a）→ 119（_b）→ 120（_a）と OTA 2 回で切り替わった' },
   { key: 'ro.build.type', value: 'user', basis: 'observed-device', evidence: 'adb shell getprop' },
   { key: 'ro.boot.verifiedbootstate', value: 'green', basis: 'observed-device', evidence: 'adb shell getprop' },
   { key: 'ro.boot.vbmeta.device_state', value: 'locked', basis: 'observed-device', evidence: 'adb shell getprop' },
@@ -75,8 +75,8 @@ export const securityChecks: Check[] = [
   { checkId: 'verified-boot', label: '検証起動（AVB）で起動している', state: 'device-verified', basis: 'observed-device',
     result: 'green、locked、enforcing。', evidence: 'deviceReadings', tracker: '' },
   { checkId: 'ota-apply', label: '製品鍵で署名した全体 OTA が入り、スロットが切り替わる', state: 'device-verified', basis: 'observed-device',
-    result: '1796450118（_a）→ 1796450119（_b）。無線 adb で ZIP を渡し、Updater のローカル更新で適用した。',
-    evidence: 'AWAI-3612、device-debug-access.mts の adb-wireless-debugging', tracker: '' },
+    result: '1796450118（_a）→ 1796450119（_b）→ 1796450120（_a）。無線 adb で ZIP を渡し、Updater のローカル更新で適用した。120 は委譲署名（AWAI-4298）で署名し、update_engine が otacerts で payload の署名を検証した。',
+    evidence: 'AWAI-3612、AWAI-4296。logcat 05:34 Verified correct signature 1 out of 1 signatures', tracker: '' },
   { checkId: 'feed-auto-install', label: '配信情報から自動で取得して入る', state: 'unverified', basis: 'observed-device',
     result: '配信が 0 件なので一度も動いていない。自動メンテナンスは既定でオフ。',
     evidence: 'deviceReadings の feed-answer', tracker: 'AWAI-3064' },
@@ -103,9 +103,15 @@ export const securityChecks: Check[] = [
   { checkId: 'boot-fallback', label: '新しいスロットが起動しないとき前のスロットに戻る', state: 'vm-verified', basis: 'observed-vm',
     result: 'boot_b を壊すと GRUB がスロット a に戻った。カーネルは起動するが Android が起動しない場合（再試行回数の経路）は未実行。実機の user ビルドでは起動区画を adb から書けないので、手順が未定。',
     evidence: 'ota-reference-kvm-20261119.json T8b、shared-disk-ota-kvm-20261119.json', tracker: 'AWAI-4296' },
-  { checkId: 'interrupted-update', label: '更新の途中で電源が切れても復旧する', state: 'unverified', basis: 'observed-vm',
-    result: 'KVM では前のスロットで起動したが、再開は kNewRootfsVerificationError で失敗し、手動の reset_status の後に成功した。Updater が自分でやり直すかは未確認。実機では、入れられる新しい版（1796450119 より後の署名済み OTA）が無いので実行できていない。',
-    evidence: 'ota-reference-kvm-20261119.json T7、T7b', tracker: 'AWAI-4296' },
+  { checkId: 'interrupted-update', label: '更新の途中で再起動しても復旧する', state: 'device-verified', basis: 'observed-device',
+    result: '120 の適用を 46% で adb reboot して止めた。35 秒で前のスロット（_b、119、green）で起動。Updater は自動では再開せず、Install を押し直すと update_engine が 51% から再開して kSuccess。再起動後は _a、120、green、locked。KVM で出た kNewRootfsVerificationError は出なかった。',
+    evidence: '2026-12-06 05:32〜05:36 UTC。logcat: type: resume、Resuming after 495/967 operations (51%)、FilesystemVerifierAction kSuccess', tracker: '' },
+  { checkId: 'power-loss-update', label: '更新の途中で電源が落ちても復旧する', state: 'unverified', basis: 'observed-vm',
+    result: '実機では再起動による中断だけを試した。電源を落とす中断は未実行。KVM では VM を止めた後の再開が kNewRootfsVerificationError で失敗し、手動の reset_status の後に成功した。',
+    evidence: 'awai-os android/desktop/ota-reference-check/evidence/ota-reference-kvm-20261119.json T7、T7b', tracker: 'AWAI-4296' },
+  { checkId: 'auto-resume', label: '中断した更新を Updater が自分で再開する', state: 'missing', basis: 'observed-device',
+    result: '再起動後の Updater は「Download completed」に戻り、人が Install を押すまで何もしない。無人の更新では止まったままになる。',
+    evidence: '2026-12-06 05:33 UTC の Updater の画面', tracker: 'AWAI-4295' },
   { checkId: 'rollback-index', label: '起動時に巻き戻し番号（AVB rollback index）を強制する', state: 'configured', basis: 'read-from-code',
     result: 'ビルドは番号が無いと止まり、公開時に番号が下がらないことを検査する。起動時に保護された保存先と照合する仕組みは文書だけで未実装。',
     evidence: 'awai-os android/desktop/mainline-generic/ab/boot-image-board.mk:31、updater-feed.py:484-490、ab/boot-packaging.md:36-52',
@@ -177,7 +183,7 @@ export const signingDelegation = {
   // The owner approved each step in 1Password on 2026-12-06: the three items were copied into the
   // delegated vault, the read-only service account was created and its token went to the Keychain.
   ownerSetupDone: true,
-  firstUse: 'ハッシュだけの試験用 digest 2 個（ota-release、avb-release）に承認の画面なしで署名し、公開鍵で検証した。台帳 1〜2 行目。実際の OTA にはまだ使っていない。',
+  firstUse: '試験用 digest 2 個（台帳 1〜2 行目）の後、1796450120 の vbmeta、payload 2 個、全体署名（台帳 3〜6 行目）に承認の画面なしで署名した。実機はこの OTA を受け入れ、検証起動 green で起動した。',
   mechanism: '1Password の service account（署名用の保管庫だけを読める）。トークンは owner が Keychain に入れる。',
   keys: [
     { keyId: 'ota-release', uses: ['ota-payload', 'ota-whole-file'], state: 'delegated-tooling-ready' as DelegationState,
