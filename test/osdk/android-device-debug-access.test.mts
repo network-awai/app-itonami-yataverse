@@ -67,7 +67,8 @@ test('the critical path has no unknown dependency and ends at the loader screen'
   const ids = new Set(inferencePath.tasks.map(task => task.taskId));
   for (const task of inferencePath.tasks) for (const dep of task.dependsOn) assert.ok(ids.has(dep), `${task.taskId}: ${dep}`);
   const path = remainingCriticalPath();
-  assert.ok(path.minutes > 0);
+  // The loader screen is blocked and not estimated, so the remaining minutes can be 0.
+  assert.ok(path.minutes >= 0);
   assert.equal(path.taskIds.at(-1), 'loader-ui');
 });
 
