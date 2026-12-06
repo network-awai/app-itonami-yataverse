@@ -1,0 +1,14 @@
+{
+  "id": "awai-kagitaba",
+  "upstream": {
+    "repo": "network-awai/app-kagitaba",
+    "commit": "d1a63a3a689243f8f60fb631463073b31745b1ad",
+    "path": "osdk/ontology.mts"
+  },
+  "sha256": "6f0b65e169895b5acd27fb9ae4ba7c8d838db88b30a72b94f42f3688346342c3",
+  "files": {
+    "osdk/ontology.mts": "6f0b65e169895b5acd27fb9ae4ba7c8d838db88b30a72b94f42f3688346342c3"
+  },
+  "acceptedAt": "2026-12-03T23:56:51.340Z",
+  "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
+}

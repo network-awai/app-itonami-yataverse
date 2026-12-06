@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "af282bc3c68143d160d72bf419b450f400f62c278c44351b4b0c5d95857e21ee",
+    "sha256": "a05c586f1bb1116a2cc122b76fbbd02d31d31c2a702470c0e794d4f77daad793",
     "makerVersion": "0.94.0",
-    "irSha256": "0aa7facd21f1cf961c0595ff2c3198d2fbf5aec9e9a7e303bc6be3446e336292",
+    "irSha256": "c62ac16eac49e95ab35372aab280e4b2c2638e85378117a783f4d01e5372fee9",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -254,6 +254,219 @@
           "displayName": "SourceId"
         },
         "updateRoute": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidFactoryInstallPolicy": {
+      "apiName": "AndroidFactoryInstallPolicy",
+      "displayName": "Android factory install policy",
+      "pluralDisplayName": "Android factory install policies",
+      "primaryKey": "policyId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "approvedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "displayName": "ApprovedOn"
+        },
+        "devicePurpose": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "diskScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "imageChannel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "operation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidFirmwareTrustRole": {
+      "apiName": "AndroidFirmwareTrustRole",
+      "displayName": "Android firmware trust role",
+      "pluralDisplayName": "Android firmware trust roles",
+      "primaryKey": "roleId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "custody": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "enrollmentEvidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "publicFingerprint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "purpose": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "role": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "roleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidRecoveryProfile": {
+      "apiName": "AndroidRecoveryProfile",
+      "displayName": "Android recovery profile",
+      "pluralDisplayName": "Android recovery profiles",
+      "primaryKey": "profileId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "bootLocation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "bootSelection": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "completionEvidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "diagnosticAccess": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "diskWritePolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "imageTrust": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "profileId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "targetId": {
           "dataType": {
             "type": "string"
           },
@@ -608,6 +821,71 @@
         }
       }
     },
+    "AndroidReleaseRouteDecision": {
+      "apiName": "AndroidReleaseRouteDecision",
+      "displayName": "Android release route decision",
+      "pluralDisplayName": "Android release route decisions",
+      "primaryKey": "decisionId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "configurationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "decisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "disposition": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "nextValidation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
     "AndroidReleaseStage": {
       "apiName": "AndroidReleaseStage",
       "displayName": "Android release stage",
@@ -778,6 +1056,142 @@
           "displayName": "SourceId"
         },
         "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidShipmentScheduleScenario": {
+      "apiName": "AndroidShipmentScheduleScenario",
+      "displayName": "Android shipment schedule scenario",
+      "pluralDisplayName": "Android shipment schedule scenarios",
+      "primaryKey": "scenarioId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "assumption": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "maxMinutes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MinMinutes"
+        },
+        "minMinutes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MinMinutes"
+        },
+        "scenarioId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "schedule": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "staffing": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "start": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stop": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "targetMaxMinutes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MinMinutes"
+        }
+      }
+    },
+    "AndroidShipmentScheduleTask": {
+      "apiName": "AndroidShipmentScheduleTask",
+      "displayName": "Android shipment schedule task",
+      "pluralDisplayName": "Android shipment schedule tasks",
+      "primaryKey": "taskId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "lane": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "taskId": {
           "dataType": {
             "type": "string"
           },
@@ -1151,6 +1565,61 @@
       "foreignKeyProperty": "sourceId"
     },
     {
+      "apiName": "decisionSource",
+      "displayName": "DecisionSource",
+      "linkTypeId": "source-factory-install-policies",
+      "sourceType": "AndroidFactoryInstallPolicy",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "definitionSource",
+      "displayName": "DefinitionSource",
+      "linkTypeId": "source-firmware-trust-roles",
+      "sourceType": "AndroidFirmwareTrustRole",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "target",
+      "displayName": "Target",
+      "linkTypeId": "target-firmware-trust-roles",
+      "sourceType": "AndroidFirmwareTrustRole",
+      "targetType": "AndroidTarget",
+      "cardinality": "ONE",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    },
+    {
+      "apiName": "decisionSource",
+      "displayName": "DecisionSource",
+      "linkTypeId": "source-recovery-profiles",
+      "sourceType": "AndroidRecoveryProfile",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "target",
+      "displayName": "Target",
+      "linkTypeId": "target-recovery-profiles",
+      "sourceType": "AndroidRecoveryProfile",
+      "targetType": "AndroidTarget",
+      "cardinality": "ONE",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    },
+    {
       "apiName": "configuration",
       "displayName": "Configuration",
       "linkTypeId": "release-configuration-attempts",
@@ -1211,6 +1680,17 @@
       "linkTypeId": "release-configuration-attempts",
       "sourceType": "AndroidReleaseConfiguration",
       "targetType": "AndroidReleaseAttempt",
+      "cardinality": "MANY",
+      "sourceKey": "configurationId",
+      "targetKey": "configurationId",
+      "foreignKeyProperty": "configurationId"
+    },
+    {
+      "apiName": "routeDecisions",
+      "displayName": "RouteDecisions",
+      "linkTypeId": "release-configuration-route-decisions",
+      "sourceType": "AndroidReleaseConfiguration",
+      "targetType": "AndroidReleaseRouteDecision",
       "cardinality": "MANY",
       "sourceKey": "configurationId",
       "targetKey": "configurationId",
@@ -1349,6 +1829,39 @@
       "foreignKeyProperty": "stageId"
     },
     {
+      "apiName": "configuration",
+      "displayName": "Configuration",
+      "linkTypeId": "release-configuration-route-decisions",
+      "sourceType": "AndroidReleaseRouteDecision",
+      "targetType": "AndroidReleaseConfiguration",
+      "cardinality": "ONE",
+      "sourceKey": "configurationId",
+      "targetKey": "configurationId",
+      "foreignKeyProperty": "configurationId"
+    },
+    {
+      "apiName": "decisionSource",
+      "displayName": "DecisionSource",
+      "linkTypeId": "source-release-route-decisions",
+      "sourceType": "AndroidReleaseRouteDecision",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "stage",
+      "displayName": "Stage",
+      "linkTypeId": "release-stage-route-decisions",
+      "sourceType": "AndroidReleaseRouteDecision",
+      "targetType": "AndroidReleaseStage",
+      "cardinality": "ONE",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
       "apiName": "attempts",
       "displayName": "Attempts",
       "linkTypeId": "release-stage-attempts",
@@ -1413,6 +1926,28 @@
       "sourceKey": "stageId",
       "targetKey": "prerequisiteId",
       "foreignKeyProperty": "prerequisiteId"
+    },
+    {
+      "apiName": "routeDecisions",
+      "displayName": "RouteDecisions",
+      "linkTypeId": "release-stage-route-decisions",
+      "sourceType": "AndroidReleaseStage",
+      "targetType": "AndroidReleaseRouteDecision",
+      "cardinality": "MANY",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
+      "apiName": "shipmentScheduleTasks",
+      "displayName": "ShipmentScheduleTasks",
+      "linkTypeId": "release-stage-shipment-schedule-tasks",
+      "sourceType": "AndroidReleaseStage",
+      "targetType": "AndroidShipmentScheduleTask",
+      "cardinality": "MANY",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
     },
     {
       "apiName": "decisionSource",
@@ -1492,6 +2027,39 @@
       "foreignKeyProperty": "targetId"
     },
     {
+      "apiName": "planSource",
+      "displayName": "PlanSource",
+      "linkTypeId": "source-shipment-schedule-scenarios",
+      "sourceType": "AndroidShipmentScheduleScenario",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "planSource",
+      "displayName": "PlanSource",
+      "linkTypeId": "source-shipment-schedule-tasks",
+      "sourceType": "AndroidShipmentScheduleTask",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "stage",
+      "displayName": "Stage",
+      "linkTypeId": "release-stage-shipment-schedule-tasks",
+      "sourceType": "AndroidShipmentScheduleTask",
+      "targetType": "AndroidReleaseStage",
+      "cardinality": "ONE",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
       "apiName": "buildTarget",
       "displayName": "BuildTarget",
       "linkTypeId": "build-target-signing-baselines",
@@ -1558,6 +2126,28 @@
       "foreignKeyProperty": "sourceId"
     },
     {
+      "apiName": "factoryInstallPolicies",
+      "displayName": "FactoryInstallPolicies",
+      "linkTypeId": "source-factory-install-policies",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidFactoryInstallPolicy",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "firmwareTrustRoles",
+      "displayName": "FirmwareTrustRoles",
+      "linkTypeId": "source-firmware-trust-roles",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidFirmwareTrustRole",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
       "apiName": "optimizationPlans",
       "displayName": "OptimizationPlans",
       "linkTypeId": "source-optimization-plans",
@@ -1580,11 +2170,33 @@
       "foreignKeyProperty": "sourceId"
     },
     {
+      "apiName": "recoveryProfiles",
+      "displayName": "RecoveryProfiles",
+      "linkTypeId": "source-recovery-profiles",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidRecoveryProfile",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
       "apiName": "releaseAttempts",
       "displayName": "ReleaseAttempts",
       "linkTypeId": "source-release-attempts",
       "sourceType": "AndroidSource",
       "targetType": "AndroidReleaseAttempt",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "releaseRouteDecisions",
+      "displayName": "ReleaseRouteDecisions",
+      "linkTypeId": "source-release-route-decisions",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidReleaseRouteDecision",
       "cardinality": "MANY",
       "sourceKey": "sourceId",
       "targetKey": "sourceId",
@@ -1613,6 +2225,28 @@
       "foreignKeyProperty": "sourceId"
     },
     {
+      "apiName": "shipmentScheduleScenarios",
+      "displayName": "ShipmentScheduleScenarios",
+      "linkTypeId": "source-shipment-schedule-scenarios",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidShipmentScheduleScenario",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "shipmentScheduleTasks",
+      "displayName": "ShipmentScheduleTasks",
+      "linkTypeId": "source-shipment-schedule-tasks",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidShipmentScheduleTask",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
       "apiName": "signingBaselines",
       "displayName": "SigningBaselines",
       "linkTypeId": "source-signing-baselines",
@@ -1629,6 +2263,28 @@
       "linkTypeId": "hardware-build-targets",
       "sourceType": "AndroidTarget",
       "targetType": "AndroidBuildTarget",
+      "cardinality": "MANY",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    },
+    {
+      "apiName": "firmwareTrustRoles",
+      "displayName": "FirmwareTrustRoles",
+      "linkTypeId": "target-firmware-trust-roles",
+      "sourceType": "AndroidTarget",
+      "targetType": "AndroidFirmwareTrustRole",
+      "cardinality": "MANY",
+      "sourceKey": "targetId",
+      "targetKey": "targetId",
+      "foreignKeyProperty": "targetId"
+    },
+    {
+      "apiName": "recoveryProfiles",
+      "displayName": "RecoveryProfiles",
+      "linkTypeId": "target-recovery-profiles",
+      "sourceType": "AndroidTarget",
+      "targetType": "AndroidRecoveryProfile",
       "cardinality": "MANY",
       "sourceKey": "targetId",
       "targetKey": "targetId",

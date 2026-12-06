@@ -26,7 +26,7 @@ fixed by tests; the narrow key exists and was checked against the real bucket (s
 
 ## 2. What the Worker does with the key
 
-The store layer (`b2()` in `worker/src/index.mjs`) signs every request itself. With the ordinary
+The store layer (`b2()` in `worker/src/index.mts`) signs every request itself. With the ordinary
 key it sends exactly three kinds of request, all to `/<bucket>/<B2_PREFIX><name>`:
 
 | Request | Used for | B2 permission |
@@ -47,8 +47,8 @@ without it fails every first write (`502 receipt-read-failed-403`, seen on 2026-
 guessed that it was.
 
 These limits are checked by the test suite: every store request a Worker test makes with the
-ordinary key passes through `assertGatewayKeyIsEnough` (`test/worker-fixtures.mjs`), and
-`test/gateway-key.test.mjs` checks the store layer's source. A new operation that needs more
+ordinary key passes through `assertGatewayKeyIsEnough` (`test/worker-fixtures.mts`), and
+`test/gateway-key.test.mts` checks the store layer's source. A new operation that needs more
 fails the suite; change this document and the key together with it.
 
 ## 3. The narrow key
@@ -220,7 +220,7 @@ that runs changed.
   prefix `ipld/`, `readFiles` `readFileRetentions` `listBuckets`, no expiry. It replaces the key
   ending `000035` (`readFiles` `readFileRetentions`, no prefix), which was deleted. The secret is
   in `~/.config/yataverse/archive-verifier-key.json` (mode 0600) on the workstation used.
-- **Why `listBuckets` was added.** The probe (`src/archive-probe.mjs`) reports a `404` as "the
+- **Why `listBuckets` was added.** The probe (`src/archive-probe.mts`) reports a `404` as "the
   object is absent" and throws on anything else. With the old key a missing copy gave `403`, so
   the verifier failed instead of judging. With the new key it judges.
 - **Checked against the real bucket** (`ipld/zz-verifier-check/`; a leased write through the
