@@ -76,3 +76,10 @@ test('every experience gap names where it is tracked', () => {
   for (const gap of experienceGaps) for (const key of gap.tracking) assert.match(key, /^[A-Z]+-\d+$/, gap.gapId);
   for (const area of ['text', 'image', 'agent', 'first-screen']) assert.ok(experienceGaps.some(gap => gap.area === area), area);
 });
+
+test('the text default is the model that reached a practical speed on the device', () => {
+  const pick = staffPicks.find(entry => entry.role === 'text');
+  assert.equal(pick?.state, 'measured-practical');
+  assert.ok(deviceInferenceRuns.some(run => run.model.includes('2-9B') && practicalOnDevice(run)));
+  assert.equal(modelCandidates.find(model => model.role === 'text' && model.recommended)?.repo, 'prism-ml/Ternary-Bonsai-2-9B-gguf');
+});

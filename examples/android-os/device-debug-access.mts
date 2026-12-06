@@ -266,9 +266,9 @@ export type ModelCandidate = {
 };
 
 export const modelCandidates: ModelCandidate[] = [
-  { role: 'text', repo: 'prism-ml/Ternary-Bonsai-2.5-27B-GGUF', sizeGb: 7.88, license: 'apache-2.0', recommended: true,
+  { role: 'text', repo: 'prism-ml/Ternary-Bonsai-2.5-27B-GGUF', sizeGb: 7.88, license: 'apache-2.0', recommended: false,
     note: 'PQ2_0 7.25 GB と画像入力の mmproj 0.63 GB。PTQ1_0 は 5.99 GB。PQ2_0 と PTQ1_0 は PrismML の llama.cpp fork が要る（inferenceRuntimes）。stock 向けの Q2_0 は 7.67 GB。' },
-  { role: 'text', repo: 'prism-ml/Ternary-Bonsai-2-9B-gguf', sizeGb: 2.42, license: 'apache-2.0', recommended: false, note: 'PQ2_0。画像入力可。' },
+  { role: 'text', repo: 'prism-ml/Ternary-Bonsai-2-9B-gguf', sizeGb: 2.42, license: 'apache-2.0', recommended: true, note: 'PQ2_0。画像入力可。owner 決定 2026-12-06 でテキストの既定。' },
   { role: 'text', repo: 'google/gemma-4-12B-it-qat-q4_0-gguf', sizeGb: 6.98, license: 'apache-2.0', recommended: false, note: '標準の GGUF。' },
   { role: 'text', repo: 'openbmb/MiniCPM5-15B-A2.5B-GGUF', sizeGb: 9.12, license: 'apache-2.0', recommended: false, note: 'Q4_K_M。' },
   { role: 'text', repo: 'unsloth/Qwen3.8-27B-GGUF', sizeGb: 9.9, license: 'apache-2.0', recommended: false, note: 'Q2_K_XL。Q4_K_M は 16.6 GB。' },
@@ -360,8 +360,8 @@ export type StaffPick = {
 };
 
 export const staffPicks: StaffPick[] = [
-  { role: 'text', ownerDefault: 'Ternary Bonsai 2.5 27B', state: 'measured-too-slow',
-    evidence: '実機の生成は CPU 4.4 token/s、GPU（Vulkan、Radeon 680M）4.2 token/s（deviceInferenceRuns）。GPU で速くなるのは prompt 処理だけ。実用の速さが出たのは同じ系列の 9B（Ternary-Bonsai-2-9B PQ2_0、2.42 GB）で、GPU で 13.5 token/s。9B は思考を切って使う必要があり、答えに事実の誤りが混じった。どちらを既定にするかは owner の判断。' },
+  { role: 'text', ownerDefault: 'Ternary Bonsai 2 9B (prism-ml/Ternary-Bonsai-2-9B-gguf PQ2_0)', state: 'measured-practical',
+    evidence: 'owner 決定 2026-12-06: テキストの既定は 9B。実機の GPU（Vulkan、Radeon 680M）で生成 13.5 token/s、メモリ約 3.1 GB（deviceInferenceRuns）。思考を切って使う（思考ありの既定では 500 token を思考に使い切った）。答えに事実の誤りが混じった。それまでの既定だった Bonsai 2.5 27B は CPU 4.4、GPU 4.2 token/s で、選べる候補として残す。' },
   { role: 'image', ownerDefault: 'Qwen Image 2.1 Turbo + eriktonon/qwen-image-2.1-turbo-uncensored (Ollama)', state: 'measured',
     evidence: 'Ollama のモデルは単体では画像を生成しない（/api/show の capabilities は completion と vision、中身は Qwen3-VL-8B の Q4_K_M、5.03 GB）。これは Qwen Image 2.1 のテキストエンコーダにあたる。拡散モデル（abenzerps/Qwen-Image-2.1-Turbo-Quantized の Q4_0、4.13 GB、sha256 b07cd52d7dd2…）と VAE（Comfy-Org/Qwen-Image-2.1、0.68 GB）を足し、stable-diffusion.cpp（6f3aac6、Vulkan）で、gad の GPU（Radeon 8060S）では 512×512・4 ステップの画像 1 枚が合計 12.4 秒で出た（富士山と桜と分かるが粒状のノイズが多い、2026-12-06 03:10 UTC）。3 ファイルで 9.84 GB。実機（Radeon 680M）では同じ設定で 1 枚 49 秒（deviceImageRuns）。画質と待ち時間が実用かは owner の判断。' },
 ];
@@ -378,7 +378,7 @@ export type PathTask = {
 };
 
 export const inferencePath = {
-  updatedAt: '2026-12-06T04:35Z',
+  updatedAt: '2026-12-06T04:50Z',
   tasks: [
     { taskId: 'runtime', label: 'Bonsai 2.5 を読める実行系を特定してビルド', dependsOn: [], minutes: 25, state: 'done', note: 'PrismML fork、CPU。' },
     { taskId: 'transfer-27b', label: '27B を実機へ転送して照合', dependsOn: [], minutes: 65, state: 'done', note: 'Wi-Fi が遅く、接続の張り直しで 1 回やり直した。' },
@@ -386,7 +386,7 @@ export const inferencePath = {
     { taskId: 'vulkan-build', label: 'Android 向けに Vulkan 付きでビルド（NDK）', dependsOn: ['runtime'], minutes: 15, state: 'done', note: 'llama.cpp fork と stable-diffusion.cpp の両方。' },
     { taskId: 'gpu-27b', label: '27B を GPU（Radeon 680M）で実測', dependsOn: ['vulkan-build', 'transfer-27b'], minutes: 5, state: 'done', note: '生成 4.2 token/s。CPU と同じ。' },
     { taskId: 'device-9b', label: '9B を実機へ入れて CPU と GPU で実測', dependsOn: ['vulkan-build'], minutes: 15, state: 'done', note: 'adb push が 2 回失敗（重複と時間切れ）。実機が Hugging Face から直接取得する方式に替えた（5.3 MB/s）。GPU 13.5 token/s。' },
-    { taskId: 'text-pick', label: 'テキストの staff pick を実測で決める', dependsOn: ['gpu-27b', 'device-9b'], minutes: 5, state: 'blocked', note: '実用の速さは 9B だけ。owner の既定は 27B なので、既定の差し替えは owner の判断待ち。' },
+    { taskId: 'text-pick', label: 'テキストの staff pick を実測で決める', dependsOn: ['gpu-27b', 'device-9b'], minutes: 5, state: 'done', note: 'owner 決定 2026-12-06: 9B。' },
     { taskId: 'image-pipeline', label: 'Qwen Image 2.1 Turbo の生成経路を確認', dependsOn: ['vulkan-build'], minutes: 20, state: 'done', note: 'gad の GPU で 12.4 秒 / 枚。' },
     { taskId: 'image-measure', label: '画像生成を実機で実測', dependsOn: ['image-pipeline', 'device-9b'], minutes: 40, state: 'done', note: '1 枚 49 秒。9.84 GB を実機が直接取得した。/data が 16 GB しかないので、適用済みの OTA zip 3 個（3.76 GB）と測り終えた 27B（7.88 GB）を実機から消して空けた。27B と画像一式は同時には入らない。' },
     { taskId: 'image-pick', label: '画像の staff pick を実測で決める', dependsOn: ['image-measure'], minutes: 5, state: 'blocked', note: '49 秒と粒状のノイズを実用とみるかは owner の判断待ち。' },
