@@ -1,9 +1,9 @@
 // 7735HS: what the OTA path does today, which protections are shown where, and what a
 // semi-forced update still needs. Device values were read on 2026-12-06, last on build
 // 1796450120 (user build, slot _a) after the interrupted-update test; code was read from network-awai/awai-os origin/main 2b0a75c3.
-// Self-contained: not linked into the shipment ontology. The shipment snapshot has a 1 MiB ceiling
-// (test/osdk/android-shipment.test.mts) and was 516 bytes under it on 2026-12-06; one source row adds
-// about 3.1 KiB and one checkpoint row about 5.6 KiB. Linking waits for an owner decision (AWAI-4301).
+// shipment-data.mts reads otaPolicySources and otaPolicyCheckpoints, so every check is a row of the
+// shipment record. The policy, the readings and the delegation state are read from this file only.
+// The rows needed the shipment snapshot ceiling raised from 1 MiB to 2 MiB (owner decision 2026-12-06, AWAI-4301).
 
 export const otaPolicySourceId = 'awai-7735hs-ota-policy-20261206';
 
@@ -260,3 +260,25 @@ export const semiForcedBlockers = () => [
 ];
 
 export const semiForcedReady = () => semiForcedBlockers().length === 0;
+
+// The checks as rows of the shipment record (AndroidShipmentCheckpoint). The device column is
+// derived from the state, so a VM result can never read as a device result there.
+const deviceColumn: Record<CheckState, string> = {
+  'device-verified': '7735HS の実機で確認',
+  'vm-verified': 'KVM で確認。7735HS の実機は未確認',
+  configured: 'ビルドとホスト側の設定のみ。実機の動作は未確認',
+  unverified: '実機で未確認',
+  missing: '未実装',
+};
+
+export const otaPolicyCheckpoints = securityChecks.map(check => ({
+  checkpointId: `ota-check-${check.checkId}`,
+  group: 'ota',
+  label: check.label,
+  subject: 'Awai OS Meiji 7735HS',
+  observedOn: '2026-12-06',
+  artifact: check.result,
+  publication: check.tracker ? `残作業 ${check.tracker}` : '残作業なし',
+  device: deviceColumn[check.state],
+  sourceId: otaPolicySourceId,
+}));

@@ -1,6 +1,7 @@
 import { productEfiSourceId, productEfiScenarios, productEfiTasks } from './product-efi-plan.mts';
 import { releaseOptimizationAttempts, releaseOptimizationDependencies, releaseOptimizationEvidence, releaseOptimizationMeasurements, releaseOptimizationPlans, releaseOptimizationSources } from './release-optimization.mts';
 import { postEfiOtaPlanSourceId, postEfiOtaScenarios, postEfiOtaTasks } from './post-efi-ota-plan.mts';
+import { otaPolicyCheckpoints, otaPolicySources } from './ota-policy.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
 import { factoryInstallPolicies, factoryInstallPolicySourceId } from './factory-install-policy.mts';
 import { macNativeEfiFixtureSourceId, physicalFactorySignedSourceId, physicalFactorySignTimingSource, productionFullOtaSourceId, productionOtaParitySourceId, releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseRouteDecisions, releaseRouteDecisionSourceId, releaseStages, vmOtaBootBSource } from './release-operations.mts';
@@ -256,6 +257,7 @@ export const shipmentCheckpoints = [
     publication: '7735HS 向け F-Droid 配信未確認',
     device: '署名付き更新とデータ保持は未確認',
   })),
+  ...otaPolicyCheckpoints,
 ].map(checkpoint => ({ observedOn: shipmentObservedOn, ...checkpoint, targetId }));
 
 export const signingBaselines = [{
@@ -392,7 +394,8 @@ export const shipmentRows = {
   AndroidReleaseOptimizationDependency: releaseOptimizationDependencies,
   AndroidReleaseOptimizationEvidence: releaseOptimizationEvidence,
   AndroidShipmentCheckpoint: shipmentCheckpoints,
-  AndroidSource: [...shipmentSources, ...buildSources],
+  AndroidSource: [...shipmentSources, ...buildSources,
+    ...otaPolicySources.map(({ tracker: _tracker, ...source }) => source)],
   AndroidBuildFamily: buildFamilies,
   AndroidBuildTarget: buildTargets,
   AndroidBuildLayer: buildLayers,

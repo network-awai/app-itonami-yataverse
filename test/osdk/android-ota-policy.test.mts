@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   automaticMaintenance, checksIn, deviceReadings, documentMismatches, ownerDecisions, securityChecks,
-  otaPolicySourceId, otaPolicySources, signedReleases,
+  otaPolicyCheckpoints, otaPolicySourceId, otaPolicySources, signedReleases,
   semiForcedBlockers, semiForcedPolicy, semiForcedReady, signingDelegation, unattendedSigningFor,
 } from '../../examples/android-os/ota-policy.mts';
 
@@ -112,4 +112,15 @@ test('the signed 1796450120 package is applied on the device and not published',
   assert.ok(ownerDecisions.some(decision => decision.decisionId === 'manifest-key-delegation'));
   assert.deepEqual(otaPolicySources.map(source => [source.sourceId, source.url]),
     [[otaPolicySourceId, 'https://linear.app/kotobalabs/issue/AWAI-4293']]);
+});
+
+test('the shipment rows keep VM and device results apart', () => {
+  assert.equal(otaPolicyCheckpoints.length, securityChecks.length);
+  const device = (checkId: string) => otaPolicyCheckpoints.find(row => row.checkpointId === `ota-check-${checkId}`)?.device ?? '';
+  assert.match(device('boot-fallback'), /KVM で確認。7735HS の実機は未確認/);
+  assert.equal(device('auto-resume'), '未実装');
+  // Only a device-verified check may say it was confirmed on the device.
+  for (const check of securityChecks) {
+    assert.equal(device(check.checkId) === '7735HS の実機で確認', check.state === 'device-verified', check.checkId);
+  }
 });
