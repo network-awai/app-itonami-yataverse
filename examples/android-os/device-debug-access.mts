@@ -138,6 +138,9 @@ export const findings: Finding[] = [
   { findingId: 'signing-needs-owner', label: '起動できるイメージの作成には毎回オーナーの 1Password 承認が要る', area: 'lab', state: 'open',
     evidence: 'vbmeta は製品 AVB 鍵、OTA は ota-release 鍵で署名する。鍵は 1Password にあり、承認はオーナー本人が行う。',
     basis: 'observed-device', fixCarrier: 'none' },
+  { findingId: 'wifi-2g-slow-transfer', label: 'Wi-Fi 経由の転送が 1〜3 MB/s と遅い', area: 'lab', state: 'open',
+    evidence: '実機は 2.4 GHz の SSID（2432 MHz、20 MHz 幅、11ax）につながり、リンクは送信 143 Mbps、受信 121 Mbps、RSSI -51 dBm、再送と損失は 0（cmd wifi status、2026-12-06 02:50 UTC）。無線は RTL8851BE（rtw89_8851be、1 ストリーム）で、143 Mbps はこの条件の上限。Mac も同じ AP の 2.4 GHz（229 Mbps）にいるので、Mac → 実機は同じ電波を 2 回使う。Mac 上のファイルの adb push は 7.2 MB/s、gad → Mac → 実機の流し込みは 1〜3 MB/s だった。同じルータの 5 GHz の SSID が -49 dBm で見えている。5 GHz に替えるにはパスワードの入力（オーナー）が要る。未検証: 5 GHz での実測。',
+    basis: 'observed-device', fixCarrier: 'lab-setup' },
 ];
 
 // Routes that can perform the operation on the given image, optionally only those that need nobody present.
@@ -261,7 +264,7 @@ export type ModelCandidate = {
 
 export const modelCandidates: ModelCandidate[] = [
   { role: 'text', repo: 'prism-ml/Ternary-Bonsai-2.5-27B-GGUF', sizeGb: 7.88, license: 'apache-2.0', recommended: true,
-    note: 'PQ2_0 7.25 GB と画像入力の mmproj 0.63 GB。PTQ1_0 は 5.99 GB。量子化形式が標準の llama.cpp と Ollama で読めるかは未確認。' },
+    note: 'PQ2_0 7.25 GB と画像入力の mmproj 0.63 GB。PTQ1_0 は 5.99 GB。PQ2_0 と PTQ1_0 は PrismML の llama.cpp fork が要る（inferenceRuntimes）。stock 向けの Q2_0 は 7.67 GB。' },
   { role: 'text', repo: 'prism-ml/Ternary-Bonsai-2-9B-gguf', sizeGb: 2.42, license: 'apache-2.0', recommended: false, note: 'PQ2_0。画像入力可。' },
   { role: 'text', repo: 'google/gemma-4-12B-it-qat-q4_0-gguf', sizeGb: 6.98, license: 'apache-2.0', recommended: false, note: '標準の GGUF。' },
   { role: 'text', repo: 'openbmb/MiniCPM5-15B-A2.5B-GGUF', sizeGb: 9.12, license: 'apache-2.0', recommended: false, note: 'Q4_K_M。' },
@@ -280,3 +283,113 @@ export function recommendedSetSizeGb(): number {
   return modelCandidates.filter(model => model.recommended).reduce((sum, model) => sum + model.sizeGb, 0);
 }
 
+
+// Which runtime loads the owner's default text model (measured 2026-12-06 on gad and on the 7735HS).
+export type InferenceRuntime = {
+  runtimeId: string;
+  revision: string;
+  loadsBonsai25: 'yes' | 'no' | 'not-run';
+  evidence: string;
+  basis: Basis;
+};
+
+export const inferenceRuntimes: InferenceRuntime[] = [
+  { runtimeId: 'ollama', revision: '0.24.0', loadsBonsai25: 'no',
+    evidence: 'ollama pull hf.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF:Q2_0 は成功するが、取得されるのは PQ2_0 のファイル（sha256 103a11c94324…、7.253 GB）で、実行は「tensor output.weight has invalid ggml type 142」で失敗する（gad、2026-12-06 01:51 UTC）。Ollama 自体は 7735HS 上で起動する（glibc 一式を /data/local/tmp/o に置き、CPU のみ、メモリ 22.7 GiB を検出）。',
+    basis: 'read-from-device-log' },
+  { runtimeId: 'llama.cpp-upstream', revision: 'b13023 (7258196b)', loadsBonsai25: 'no',
+    evidence: 'PQ2_0 を「invalid ggml type 142. should be in [0, 44)」で拒否する（gad）。モデルカードは stock 向けに Q2_0（7.673 GB、b11556 以降）を挙げるが、そのファイルは未取得・未実行。',
+    basis: 'read-from-device-log' },
+  { runtimeId: 'llama.cpp-prismml-fork', revision: 'PrismML-Eng/llama.cpp ba8becbe', loadsBonsai25: 'yes',
+    evidence: 'gad で AVX2 向け・CPU のみ（GGML_NATIVE=OFF）でビルドし、PQ2_0 を読んで生成できた。gad の CPU 8 スレッドで prompt 14.9 token/s、生成 5.8 token/s（llama-bench -p 64 -n 32 -r 1）。',
+    basis: 'read-from-device-log' },
+];
+
+// Generation measured on the 7735HS itself (build 1796450119, 16 threads available, RAM 23.8 GB).
+export type DeviceInferenceRun = {
+  model: string;
+  runtime: string;
+  backend: 'cpu' | 'vulkan';
+  promptTokensPerSecond: number;
+  generatedTokensPerSecond: number;
+  residentMemoryGb: number | 'unknown';
+  measuredAt: string;
+  note: string;
+};
+
+export const deviceInferenceRuns: DeviceInferenceRun[] = [
+  { model: 'prism-ml/Ternary-Bonsai-2.5-27B-GGUF PQ2_0 + mmproj Q8_0', runtime: 'llama.cpp-prismml-fork', backend: 'cpu',
+    promptTokensPerSecond: 12.3, generatedTokensPerSecond: 4.4, residentMemoryGb: 9.3, measuredAt: '2026-12-06T02:47Z',
+    note: 'llama-server、8 スレッド、context 8192。日本語の質問 1 回（prompt 63 token、生成 56 token、うち思考 215 文字）で「日本の首都は東京です。」と答えた。読込はページキャッシュに載った状態で 2.2 秒。llama-bench（-p 64 -n 32 -r 1）は 12.5 / 4.35 token/s。ファイルの sha256 は実機上で 103a11c94324… と一致。glibc 一式を /data/local/tmp/o に置いて adb shell から実行したもので、アプリからの実行ではない。' },
+];
+
+// Slowest generation speed that counts as usable in a conversation on this device. Owner instruction
+// 2026-12-06: pick only what generates at a practical speed for a 7735HS user. The number is the
+// agent's working threshold, not an owner decision.
+export const practicalTokensPerSecond = 10;
+
+export function practicalOnDevice(run: DeviceInferenceRun): boolean {
+  return run.generatedTokensPerSecond >= practicalTokensPerSecond;
+}
+
+// Owner requirement 2026-12-06: when loading a model, the user picks from staff picks and recommended
+// models, as in LM Studio. The owner's defaults are below; whether each can be a pick is decided by
+// what was measured on the device.
+export type StaffPick = {
+  role: ModelCandidate['role'];
+  ownerDefault: string;
+  state: 'measured-practical' | 'measured-too-slow' | 'not-a-fit' | 'not-measured';
+  evidence: string;
+};
+
+export const staffPicks: StaffPick[] = [
+  { role: 'text', ownerDefault: 'Ternary Bonsai 2.5 27B', state: 'measured-too-slow',
+    evidence: 'CPU で生成 4.4 token/s（deviceInferenceRuns）。GPU（Vulkan、Radeon 680M）での実測がまだ無い。gad の CPU では 9B（Ternary-Bonsai-2-9B PQ2_0、2.42 GB）が 23.0 token/s、27B が 5.8 token/s で、9B は約 3.9 倍速い。9B の実機での実測もまだ無い。' },
+  { role: 'image', ownerDefault: 'eriktonon/qwen-image-2.1-turbo-uncensored (Ollama)', state: 'not-a-fit',
+    evidence: 'Ollama の /api/show は capabilities を completion と vision とだけ返し、中身は Qwen3-VL-8B の Q4_K_M（8.2B）で、画像を読むモデル。画像は生成しない。gad の Ollama 0.24.0 では GGML_ASSERT で落ち、応答も得られなかった（2026-12-06 02:27 UTC）。画像生成の候補は modelCandidates の image を実機で測って決める。' },
+];
+
+// Critical path (CPM) for "the owner's default models generate at a practical speed on the 7735HS".
+// Durations are minutes: measured where done, estimated otherwise. Updated with each progress record.
+export type PathTask = {
+  taskId: string;
+  label: string;
+  dependsOn: string[];
+  minutes: number;
+  state: 'done' | 'running' | 'pending' | 'blocked';
+  note: string;
+};
+
+export const inferencePath = {
+  updatedAt: '2026-12-06T03:00Z',
+  tasks: [
+    { taskId: 'runtime', label: 'Bonsai 2.5 を読める実行系を特定してビルド', dependsOn: [], minutes: 25, state: 'done', note: 'PrismML fork、CPU。' },
+    { taskId: 'transfer-27b', label: '27B を実機へ転送して照合', dependsOn: [], minutes: 65, state: 'done', note: 'Wi-Fi が遅く、接続の張り直しで 1 回やり直した。' },
+    { taskId: 'cpu-27b', label: '27B を CPU で実測', dependsOn: ['runtime', 'transfer-27b'], minutes: 5, state: 'done', note: '4.4 token/s。' },
+    { taskId: 'vulkan-build', label: 'Android 向けに Vulkan 付きでビルド（NDK）', dependsOn: ['runtime'], minutes: 30, state: 'running', note: 'fork の Vulkan バックエンドは PQ2_0 に対応（ソースで確認）。' },
+    { taskId: 'gpu-27b', label: '27B を GPU（Radeon 680M）で実測', dependsOn: ['vulkan-build', 'transfer-27b'], minutes: 15, state: 'pending', note: '' },
+    { taskId: 'device-9b', label: '9B を実機へ転送して CPU と GPU で実測', dependsOn: ['vulkan-build'], minutes: 30, state: 'pending', note: '2.42 GB。' },
+    { taskId: 'text-pick', label: 'テキストの staff pick を実測で決める', dependsOn: ['gpu-27b', 'device-9b'], minutes: 5, state: 'pending', note: '' },
+    { taskId: 'image-measure', label: '画像生成の候補を実機で実測', dependsOn: ['vulkan-build'], minutes: 60, state: 'pending', note: '実行系（stable-diffusion.cpp など）が未定。' },
+    { taskId: 'image-pick', label: '画像の staff pick を実測で決める', dependsOn: ['image-measure'], minutes: 5, state: 'pending', note: '' },
+    { taskId: 'loader-ui', label: 'モデル読込画面に staff pick を出す', dependsOn: ['text-pick', 'image-pick'], minutes: 0, state: 'blocked', note: '読込画面を持つ app（Murakumo）が実機に無い。所要は未見積もり。' },
+  ] as PathTask[],
+};
+
+// Longest chain of remaining work, in minutes, and the tasks on it.
+export function remainingCriticalPath(): { minutes: number; taskIds: string[] } {
+  const byId = new Map(inferencePath.tasks.map(task => [task.taskId, task]));
+  const best = new Map<string, { minutes: number; taskIds: string[] }>();
+  const visit = (taskId: string): { minutes: number; taskIds: string[] } => {
+    const known = best.get(taskId);
+    if (known) return known;
+    const task = byId.get(taskId)!;
+    const before = task.dependsOn.map(visit).reduce((a, b) => (b.minutes > a.minutes ? b : a), { minutes: 0, taskIds: [] as string[] });
+    const own = task.state === 'done' ? 0 : task.minutes;
+    const result = { minutes: before.minutes + own, taskIds: own > 0 || task.state !== 'done' ? [...before.taskIds, taskId] : before.taskIds };
+    best.set(taskId, result);
+    return result;
+  };
+  // On a tie the later task wins, so a zero-length blocked task at the end stays on the path.
+  return inferencePath.tasks.map(task => visit(task.taskId)).reduce((a, b) => (b.minutes >= a.minutes ? b : a));
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appChecks, coreExperience, findings, humanGates, modelCandidates, recommendedSetSizeGb, routes, routesFor, unattendedGaps } from '../../examples/android-os/device-debug-access.mts';
+import { appChecks, coreExperience, deviceInferenceRuns, findings, humanGates, inferencePath, inferenceRuntimes, modelCandidates, practicalOnDevice, recommendedSetSizeGb, remainingCriticalPath, routes, routesFor, staffPicks, unattendedGaps } from '../../examples/android-os/device-debug-access.mts';
 
 test('every blocker named by a route is a recorded finding', () => {
   const ids = new Set(findings.map(finding => finding.findingId));
@@ -54,3 +54,20 @@ test('the recommended model set covers every role once and fits the free memory 
   assert.ok(recommendedSetSizeGb() < 20.9, String(recommendedSetSizeGb()));
 });
 
+
+test('a staff pick is called practical only when a device run at or above the threshold exists', () => {
+  assert.equal(inferenceRuntimes.filter(runtime => runtime.loadsBonsai25 === 'yes').length, 1);
+  const practical = deviceInferenceRuns.filter(practicalOnDevice);
+  for (const pick of staffPicks) {
+    if (pick.state === 'measured-practical') assert.ok(practical.length > 0, pick.role);
+  }
+  assert.equal(staffPicks.find(pick => pick.role === 'image')?.state, 'not-a-fit');
+});
+
+test('the critical path has no unknown dependency and ends at the loader screen', () => {
+  const ids = new Set(inferencePath.tasks.map(task => task.taskId));
+  for (const task of inferencePath.tasks) for (const dep of task.dependsOn) assert.ok(ids.has(dep), `${task.taskId}: ${dep}`);
+  const path = remainingCriticalPath();
+  assert.ok(path.minutes > 0);
+  assert.equal(path.taskIds.at(-1), 'loader-ui');
+});
