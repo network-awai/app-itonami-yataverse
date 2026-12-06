@@ -67,7 +67,8 @@ test('the critical path has no unknown dependency and ends at the loader screen'
   const ids = new Set(inferencePath.tasks.map(task => task.taskId));
   for (const task of inferencePath.tasks) for (const dep of task.dependsOn) assert.ok(ids.has(dep), `${task.taskId}: ${dep}`);
   const path = remainingCriticalPath();
-  assert.ok(path.minutes > 0);
+  // The loader screen is blocked and not estimated, so the remaining minutes can be 0.
+  assert.ok(path.minutes >= 0);
   assert.equal(path.taskIds.at(-1), 'loader-ui');
 });
 
@@ -75,4 +76,16 @@ test('every experience gap names where it is tracked', () => {
   assert.equal(new Set(experienceGaps.map(gap => gap.gapId)).size, experienceGaps.length);
   for (const gap of experienceGaps) for (const key of gap.tracking) assert.match(key, /^[A-Z]+-\d+$/, gap.gapId);
   for (const area of ['text', 'image', 'agent', 'first-screen']) assert.ok(experienceGaps.some(gap => gap.area === area), area);
+});
+
+test('the text default is the model that reached a practical speed on the device', () => {
+  const pick = staffPicks.find(entry => entry.role === 'text');
+  assert.equal(pick?.state, 'measured-practical');
+  assert.ok(deviceInferenceRuns.some(run => run.model.includes('2-9B') && practicalOnDevice(run)));
+  assert.equal(modelCandidates.find(model => model.role === 'text' && model.recommended)?.repo, 'prism-ml/Ternary-Bonsai-2-9B-gguf');
+});
+
+test('both owner defaults are decided and the remaining path is only the loader screen', () => {
+  for (const pick of staffPicks) assert.equal(pick.state, 'measured-practical', pick.role);
+  assert.deepEqual(remainingCriticalPath().taskIds, ['loader-ui']);
 });
