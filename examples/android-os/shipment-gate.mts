@@ -54,6 +54,9 @@ export const gateItems: GateItem[] = [
   item('fresh-device-reaches-feed', '初期化した端末が、初期設定と Wi-Fi 接続だけで配信元に届き、更新が入る', 'before-ship', 'reach-feed', 'inferred',
     '今の実機はラボの設定（無線 adb、手で入れた app、切り替えた Wi-Fi）が残っている。rfkill unblock が user ビルドで実行されない件も、初期化した端末で Wi-Fi が使えることを見て閉じる。未実行。',
     ['AWAI-3612']),
+  item('factory-reset-safe', '利用者が Settings から初期化しても起動不能にならない', 'before-ship', 'keeps-ota-working', 'observed-device',
+    '2026-12-06 に 1796450122 の実機で Settings の「Erase all data」を実行すると、GBL が recovery の起動モードで panic（UnificationError(SecurityViolation)）し、再起動を繰り返した。wipe は走らず、自力では戻らない。復旧には USB の Recovery、有線 LAN、手作業の電源入れ直しが要った。起動しない端末には OTA も届かない。原因は未調査。',
+    ['AWAI-4308', 'AWAI-4307']),
   // What an update cannot change.
   item('firmware-secure-boot', 'UEFI の Secure Boot と鍵の登録', 'before-ship', 'not-ota-changeable', 'observed-device',
     '実機は Secure Boot disabled、Setup Mode、PK 未登録（shipment-data の physical-firmware-setup-readback）。ファームウェアの設定は OTA で変えられない。owner 決定 2026-12-06: 今回の出荷は Secure Boot 無効のまま出す。UEFI PK は使わない。起動の検証は AVB（verified boot green）だけになり、UEFI の段階では署名を確かめない。',
@@ -144,9 +147,11 @@ export const gatePath: GateTask[] = [
     closes: ['ota-bad-build-falls-back'], note: '壊した boot を製品鍵で署名する。戻らなければ USB からの入れ直しになり、人が要る。' },
   { taskId: 'power-loss', label: '更新の途中で電源を切り、復旧を見る', dependsOn: ['feed-update-on-device'], minutes: 40, state: 'blocked',
     closes: ['ota-survives-power-loss'], note: '電源を切る人、または切り替えられる電源が要る。' },
+  { taskId: 'fix-factory-reset', label: '初期化で起動不能になる件を直すか、初期化の入口を塞ぎ、実機で見る', dependsOn: [], minutes: 0, state: 'pending',
+    closes: ['factory-reset-safe'], note: 'AWAI-4308。原因が未調査で、見積もりは無い（minutes の 0 は「不明」で、所要 0 分の意味ではない）。直す場所が GBL か boot なら出荷候補のビルドに入れる。' },
   { taskId: 'fresh-device-acceptance', label: '製品イメージを入れ直し、初期設定と Wi-Fi だけで配信元から最新の版が入ることを見る',
     dependsOn: ['feed-update-on-device', 'bad-build-fallback', 'power-loss', 'decide-firmware-and-data'], minutes: 90, state: 'pending',
-    closes: ['fresh-device-reaches-feed', 'factory-install'], note: 'ラボの状態（モデル、無線 adb のペアリング）は消える。' },
+    closes: ['fresh-device-reaches-feed', 'factory-install'], note: 'ラボの状態（モデル、無線 adb のペアリング）は消える。2026-12-06 に実機を Recovery v12 で工場の 1796450117 に書き直し、初期設定画面で起動した（Comet の画面で確認）。pilot の配信元には 1796450117 → 1796450123 を載せた（awai-os#685）。初期設定後に更新が入るかは未実行。' },
 ];
 
 export function gateCriticalPath(): { minutes: number; taskIds: string[]; waitingOnOwner: string[] } {
