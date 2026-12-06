@@ -79,11 +79,13 @@ test('owner decisions and document mismatches point at issues', () => {
   for (const mismatch of documentMismatches) assert.equal(mismatch.tracker, 'AWAI-4297');
 });
 
-test('the OTA and AVB keys can be delegated, and nothing is unattended before the owner setup', () => {
+test('the OTA and AVB keys are delegated after the owner setup, and the other keys are not', () => {
   const delegated = signingDelegation.keys.filter(key => key.state === 'delegated-tooling-ready').map(key => key.keyId);
   assert.deepEqual(delegated, ['ota-release', 'avb-release']);
-  assert.equal(signingDelegation.ownerSetupDone, false);
-  assert.equal(unattendedSigningFor(['ota-release', 'avb-release']), false);
+  assert.equal(signingDelegation.ownerSetupDone, true);
+  assert.equal(unattendedSigningFor(['ota-release', 'avb-release']), true);
+  assert.equal(unattendedSigningFor(['ota-release', 'release-manifest']), false);
+  assert.match(signingDelegation.firstUse, /実際の OTA にはまだ使っていない/);
   // The manifest and UEFI keys stay with the owner whatever the setup state.
   for (const keyId of ['release-manifest', 'uefi-pk']) {
     assert.equal(signingDelegation.keys.find(key => key.keyId === keyId)?.state, 'owner-approval-each-time', keyId);
