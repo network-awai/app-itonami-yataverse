@@ -83,3 +83,8 @@ test('the text default is the model that reached a practical speed on the device
   assert.ok(deviceInferenceRuns.some(run => run.model.includes('2-9B') && practicalOnDevice(run)));
   assert.equal(modelCandidates.find(model => model.role === 'text' && model.recommended)?.repo, 'prism-ml/Ternary-Bonsai-2-9B-gguf');
 });
+
+test('both owner defaults are decided and the remaining path is only the loader screen', () => {
+  for (const pick of staffPicks) assert.equal(pick.state, 'measured-practical', pick.role);
+  assert.deepEqual(remainingCriticalPath().taskIds, ['loader-ui']);
+});
