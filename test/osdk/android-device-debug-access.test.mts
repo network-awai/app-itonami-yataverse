@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appChecks, coreExperience, findings, humanGates, routes, routesFor, unattendedGaps } from '../../examples/android-os/device-debug-access.mts';
+import { appChecks, coreExperience, findings, humanGates, modelCandidates, recommendedSetSizeGb, routes, routesFor, unattendedGaps } from '../../examples/android-os/device-debug-access.mts';
 
 test('every blocker named by a route is a recorded finding', () => {
   const ids = new Set(findings.map(finding => finding.findingId));
@@ -46,5 +46,11 @@ test('signing stays an owner decision and no gate is called removed without devi
   for (const gate of humanGates) {
     if (gate.state === 'removed') assert.equal(gate.basis, 'observed-device', gate.gateId);
   }
+});
+
+test('the recommended model set covers every role once and fits the free memory after boot', () => {
+  const roles = modelCandidates.filter(model => model.recommended).map(model => model.role).sort();
+  assert.deepEqual(roles, ['image', 'speech-to-text', 'text', 'text-to-speech']);
+  assert.ok(recommendedSetSizeGb() < 20.9, String(recommendedSetSizeGb()));
 });
 
