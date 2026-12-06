@@ -54,7 +54,7 @@ test('the path closes every open before-ship item and has no unknown or cyclic d
 
 test('the critical path runs from the build through the feed to the fresh-device acceptance', () => {
   const path = gateCriticalPath();
-  assert.deepEqual(path.taskIds, ['decide-auto-update', 'build-ship-candidate', 'publish-pilot', 'feed-update-on-device', 'power-loss', 'fresh-device-acceptance']);
+  assert.deepEqual(path.taskIds, ['build-ship-candidate', 'publish-pilot', 'feed-update-on-device', 'power-loss', 'fresh-device-acceptance']);
   assert.equal(path.minutes, 200 + 30 + 60 + 40 + 90);
-  assert.deepEqual(path.waitingOnOwner, ['decide-pilot-feed', 'decide-auto-update', 'decide-firmware-and-data', 'power-loss']);
+  assert.deepEqual(path.waitingOnOwner, ['decide-pilot-feed', 'decide-firmware-and-data', 'power-loss']);
 });
