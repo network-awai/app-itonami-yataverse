@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   automaticMaintenance, checksIn, deviceReadings, documentMismatches, ownerDecisions, securityChecks,
-  semiForcedBlockers, semiForcedPolicy, semiForcedReady,
+  semiForcedBlockers, semiForcedPolicy, semiForcedReady, signingDelegation, unattendedSigningFor,
 } from '../../examples/android-os/ota-policy.mts';
 
 test('every check states where it was seen and what is left', () => {
@@ -77,4 +77,16 @@ test('owner decisions and document mismatches point at issues', () => {
   }
   assert.equal(documentMismatches.length, 2);
   for (const mismatch of documentMismatches) assert.equal(mismatch.tracker, 'AWAI-4297');
+});
+
+test('the OTA and AVB keys can be delegated, and nothing is unattended before the owner setup', () => {
+  const delegated = signingDelegation.keys.filter(key => key.state === 'delegated-tooling-ready').map(key => key.keyId);
+  assert.deepEqual(delegated, ['ota-release', 'avb-release']);
+  assert.equal(signingDelegation.ownerSetupDone, false);
+  assert.equal(unattendedSigningFor(['ota-release', 'avb-release']), false);
+  // The manifest and UEFI keys stay with the owner whatever the setup state.
+  for (const keyId of ['release-manifest', 'uefi-pk']) {
+    assert.equal(signingDelegation.keys.find(key => key.keyId === keyId)?.state, 'owner-approval-each-time', keyId);
+  }
+  assert.ok(signingDelegation.notCovered.includes('顧客向けの配信の公開'));
 });
