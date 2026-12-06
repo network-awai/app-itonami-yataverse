@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findings, routes, routesFor, unattendedGaps } from '../../examples/android-os/device-debug-access.mts';
+import { appChecks, findings, routes, routesFor, unattendedGaps } from '../../examples/android-os/device-debug-access.mts';
 
 test('every blocker named by a route is a recorded finding', () => {
   const ids = new Set(findings.map(finding => finding.findingId));
@@ -25,4 +25,10 @@ test('blocked routes are never offered', () => {
   assert.deepEqual(routesFor('transfer-ota', 'lab', true).map(route => route.routeId), ['adb-tcp-lab']);
   assert.deepEqual(routesFor('read-logs', 'release', true).map(route => route.routeId), ['bugreport-upload', 'adb-wireless-debugging']);
   assert.deepEqual(routesFor('run-shell', 'release', true).map(route => route.routeId), ['adb-wireless-debugging']);
+});
+
+test('app checks name a build and keep unrun steps visible', () => {
+  for (const check of appChecks) assert.match(check.build, /^\d{10}$/, check.step);
+  assert.ok(appChecks.some(check => check.result === 'not-run'));
+  assert.equal(appChecks.filter(check => check.result === 'fails').length, 0);
 });

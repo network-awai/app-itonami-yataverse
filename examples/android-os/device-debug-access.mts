@@ -70,7 +70,7 @@ export const routes: Route[] = [
     basis: 'observed-device' },
   { routeId: 'adb-wireless-debugging', label: 'Wireless debugging', image: 'release', state: 'works', needsPerson: false,
     operations: ['read-screen', 'key-input', 'pointer-input', 'read-logs', 'run-shell', 'transfer-ota', 'apply-ota', 'verify-slot-and-build'], blockedBy: [],
-    note: 'Wi-Fi 接続時だけ有効になる。有線 LAN がつながっているあいだは Wi-Fi が接続しないので使えない（wifi-no-connect-while-ethernet）。最初の準備には人が要る: アクセスポイントのパスワード入力、有線を外す、「Allow wireless debugging on this network?」で Always allow を付けて Allow、Developer options > Wireless debugging > Pair device with pairing code。ペアリングは Mac から adb mdns services で _adb-tls-pairing の宛先を取り、adb pair で行う。1796450119 で確認（2026-12-06 00:40 UTC）: ペアリング後に adb connect、getprop でビルド 1796450119、スロット a、verified boot green を読めた。adb reboot の後は誰も操作せずに Wireless debugging が有効に戻り、ポートは変わるが mdns の _adb-tls-connect から再接続できた（ロック画面のまま）。user ビルドなので root は無い。adb だけで OTA を 1 周できた（2026-12-06 00:58 UTC）: adb push で /sdcard/Download/ へ 1.25 GB を 216 秒、実機側の sha256 一致。am start -n org.lineageos.updater/.UpdatesActivity、uiautomator dump で画面要素と座標を読み、input tap で Install local update → Downloads → ファイル → Install → OK。update_engine は ErrorCode::kSuccess、adb reboot の後にスロット b、verified boot green。画面は uiautomator dump と screencap、操作は input tap / keyevent で行う（Comet と違いポインタも効く）。Recent 一覧には adb で置いたファイルが出ないので Downloads から選ぶ。スロットの起動成功マークは bootctl が無く直接は読めない。有線を外しているあいだは gad（10.10.10.22）の配信とアップロードの経路は使えない。',
+    note: 'Wi-Fi 接続時だけ有効になる。有線 LAN がつながっているあいだは Wi-Fi が接続しないので使えない（wifi-no-connect-while-ethernet）。最初の準備には人が要る: アクセスポイントのパスワード入力、有線を外す、「Allow wireless debugging on this network?」で Always allow を付けて Allow、Developer options > Wireless debugging > Pair device with pairing code。ペアリングは Mac から adb mdns services で _adb-tls-pairing の宛先を取り、adb pair で行う。1796450119 で確認（2026-12-06 00:40 UTC）: ペアリング後に adb connect、getprop でビルド 1796450119、スロット a、verified boot green を読めた。adb reboot の後は誰も操作せずに Wireless debugging が有効に戻り、ポートは変わるが mdns の _adb-tls-connect から再接続できた（ロック画面のまま）。user ビルドなので root は無い。adb だけで OTA を 1 周できた（2026-12-06 00:58 UTC）: adb push で /sdcard/Download/ へ 1.25 GB を 216 秒、実機側の sha256 一致。am start -n org.lineageos.updater/.UpdatesActivity、uiautomator dump で画面要素と座標を読み、input tap で Install local update → Downloads → ファイル → Install → OK。update_engine は ErrorCode::kSuccess、adb reboot の後にスロット b、verified boot green。画面は uiautomator dump と screencap、操作は input tap / keyevent で行う（Comet と違いポインタも効く）。Recent 一覧には adb で置いたファイルが出ないので Downloads から選ぶ。起動成功マークは bootctl が無いので logcat の「Checkpoint: Marked slot as booted successfully」で読む（スロット b で 00:59:38 UTC に確認、その後の再起動でも b のまま）。有線を外しているあいだは gad（10.10.10.22）の配信とアップロードの経路は使えない。',
     basis: 'observed-device' },
   { routeId: 'adb-tcp-lab', label: 'ラボ版の adb（有線、TCP 5555、事前承認キー）', image: 'lab', state: 'untested', needsPerson: false,
     operations: ['read-logs', 'run-shell', 'transfer-ota', 'apply-ota', 'verify-slot-and-build'], blockedBy: [],
@@ -120,6 +120,9 @@ export const findings: Finding[] = [
   { findingId: 'no-wired-adb', label: 'user ビルドで有線の adb を使えない', area: 'lab', state: 'fix-candidate-built',
     evidence: 'TCP 5555 は接続拒否。Settings に ADB over network が無く、Wireless debugging は Wi-Fi 接続時のみ。',
     basis: 'observed-device', fixCarrier: 'none' },
+  { findingId: 'release-log-errors-1796450119', label: '起動後のログに毎回出るエラー（動作への影響は未確認）', area: 'product', state: 'open',
+    evidence: '1796450119、スロット b、起動から約 5 分の logcat 全バッファ（16,189 行、2026-12-06 01:05 UTC、adb で取得）。FATAL EXCEPTION、ANR、Fatal signal は 0 件。avc の拒否は shell から読めるバッファには 0 件（kernel の audit は user ビルドの shell では読めないので、無いとは言えない）。繰り返すエラー: perfetto「Failed to create vsock://-1 … Failed to start the traced service」45 回、ISupplicantStaIface.setSuspendModeEnabled の service specific exception 5 回、stopRxFilter 4 回、AppOpService.setUidMode の RuntimeException 11 回（PermissionPolicyService から）、UsbDeviceManager「Failed to kick USB config」3 回、libgralloc_gm を含む行 3,119 行。Wi-Fi の接続、OTA、Itonami Store の起動は、これらが出ている状態で動いた。',
+    basis: 'read-from-device-log', fixCarrier: 'ota' },
   { findingId: 'lineage-branding', label: 'Updater とセットアップに LineageOS の表記が残る', area: 'product', state: 'open',
     evidence: 'System updates に「LineageOS 24.0」。Recent changes は download.lineageos.org を開く。セットアップに LineageOS features の画面。インターネットに届くと Updater は LineageOS の更新サーバーに問い合わせ、「No updates available」と表示する。',
     basis: 'observed-device', fixCarrier: 'ota' },
@@ -145,3 +148,31 @@ const otaDebugOperations: Operation[] = ['read-screen', 'key-input', 'read-logs'
 export function unattendedGaps(image: 'release' | 'lab'): Operation[] {
   return otaDebugOperations.filter(operation => routesFor(operation, image, true).length === 0);
 }
+
+// What was exercised in an app on the device, and what was seen. Not defects: a record of coverage.
+export type AppCheck = {
+  appId: string;
+  build: string;
+  step: string;
+  result: 'works' | 'fails' | 'not-run';
+  evidence: string;
+  basis: Basis;
+};
+
+export const appChecks: AppCheck[] = [
+  { appId: 'network.awai.store', build: '1796450119', step: '起動して一覧を表示', result: 'works',
+    evidence: 'itonami Store 0.1.17（versionCode 18、/system/product/app/AwaiStandardItonamiStore）。am start -W で COLD 起動 407 ms。Yotei のおすすめ、Torihiki v0.1.15（同梱アプリ）、「署名済みカタログ revision 16（2026-12-27 まで有効）」を表示。2026-12-06 01:03 UTC。',
+    basis: 'observed-device' },
+  { appId: 'network.awai.store', build: '1796450119', step: 'Torihiki の取得で確認画面が出る', result: 'works',
+    evidence: '「取得」で「追加する前に」の画面: 配布元 Awai Network LLC、取得先 この Store に同梱、版 v0.1.15、大きさ 4.2 MB、送る情報、許可の範囲（今回の端末への追加 1 回）を表示。',
+    basis: 'observed-device' },
+  { appId: 'network.awai.store', build: '1796450119', step: '「今は追加しない」で何も追加されない', result: 'works',
+    evidence: '拒否後はアプリの詳細に戻り、パッケージ数は 167 のまま、PackageInstaller のログは 0 件。',
+    basis: 'observed-device' },
+  { appId: 'network.awai.store', build: '1796450119', step: '「今回の追加を確認」で Torihiki が入り、起動する', result: 'not-run',
+    evidence: '同意の操作はオーナーが行うため未実施。',
+    basis: 'observed-device' },
+  { appId: 'network.awai.store', build: '1796450119', step: '「署名付きカタログを確認」（オンライン）', result: 'not-run',
+    evidence: '外部への通信と同意を伴うため未実施。',
+    basis: 'observed-device' },
+];
