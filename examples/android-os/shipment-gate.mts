@@ -1,0 +1,164 @@
+// Shipment gate for the 7735HS under the owner's premise of 2026-12-06: "as long as OTA works, the device can be
+// updated remotely". Each gap is put in one class. Only what an update cannot repair, and the update path itself,
+// has to be closed before the device leaves. The states of the OTA checks are read from ota-policy.mts, so this
+// file follows that record instead of copying it.
+import { securityChecks } from './ota-policy.mts';
+
+export const shipmentGateObservedOn = '2026-12-06';
+
+export type GateClass = 'before-ship' | 'before-first-update' | 'ota-later' | 'lab-only';
+export type GateReason = 'ota-path' | 'reach-feed' | 'not-ota-changeable' | 'keeps-ota-working' | 'remote-fixable' | 'lab';
+
+export type GateItem = {
+  itemId: string;
+  label: string;
+  gateClass: GateClass;
+  reason: GateReason;
+  // The OTA checks that close this item. It is closed when every one of them is device-verified.
+  otaChecks: string[];
+  // Used when there is no OTA check behind the item.
+  closed: boolean;
+  basis: 'observed-device' | 'observed-vm' | 'read-from-code' | 'inferred';
+  note: string;
+  tracking: string[];
+  needsOwner: boolean;
+};
+
+const item = (
+  itemId: string, label: string, gateClass: GateClass, reason: GateReason, basis: GateItem['basis'], note: string,
+  tracking: string[], more: Partial<Pick<GateItem, 'otaChecks' | 'closed' | 'needsOwner'>> = {},
+): GateItem => ({ itemId, label, gateClass, reason, basis, note, tracking, otaChecks: [], closed: false, needsOwner: false, ...more });
+
+export const gateItems: GateItem[] = [
+  // The update path itself.
+  item('ota-applies', '製品鍵で署名した OTA が入り、スロットが切り替わり、検証起動が green', 'before-ship', 'ota-path', 'observed-device',
+    '118 → 119 → 120 を実機で適用した。', ['AWAI-3612', 'AWAI-4296'], { otaChecks: ['ota-apply', 'verified-boot'] }),
+  item('ota-rejects-bad', '署名なし、別の鍵、古い版を受け付けない', 'before-ship', 'ota-path', 'observed-device',
+    'Updater の取り込みの検査で拒否した。', ['AWAI-4296'],
+    { otaChecks: ['reject-unsigned', 'reject-wrong-key', 'accept-product-signed', 'reject-downgrade'] }),
+  item('ota-survives-reboot', '更新の途中で再起動しても、前の版で起動し、更新をやり直せる', 'before-ship', 'ota-path', 'observed-device',
+    '46% で再起動し、前のスロットで起動。Install を押し直すと再開して成功した。', ['AWAI-4296'], { otaChecks: ['interrupted-update'] }),
+  item('ota-from-feed', '配信元（ota.awai.network）から更新を見つけ、取得して入る', 'before-ship', 'ota-path', 'observed-device',
+    '配信が 0 件で、一度も動いていない。ここまでの適用はすべて無線 adb で ZIP を渡したローカル更新。遠隔の更新はこの経路だけなので、出荷前に実機で 1 回通す。',
+    ['AWAI-3064'], { otaChecks: ['feed-auto-install'], needsOwner: true }),
+  item('ota-reaches-user', '利用者が何もしなくても更新が入る、または更新があることが利用者に伝わる', 'before-ship', 'ota-path', 'read-from-code',
+    '自動メンテナンスは既定でオフ、通知なし、中断後の自動再開なし。このまま出すと、利用者が Updater を自分で開かない限り最初の更新が入らない。既定をオンにするか通知を出すかはオーナー判断。',
+    ['AWAI-4295'], { otaChecks: ['auto-resume'], needsOwner: true }),
+  item('ota-bad-build-falls-back', '起動しない更新を配っても前のスロットに戻る', 'before-ship', 'ota-path', 'observed-vm',
+    'KVM では boot_b を壊すとスロット a に戻った。実機は未実行で、カーネルは起動するが Android が起動しない場合も未実行。戻らないと遠隔の更新で端末を失う。',
+    ['AWAI-4296'], { otaChecks: ['boot-fallback'] }),
+  item('ota-survives-power-loss', '更新の途中で電源が落ちても、更新できる状態に戻る', 'before-ship', 'ota-path', 'observed-vm',
+    'KVM では再開が失敗し、手動の reset_status が要った。user ビルドの利用者にはこの操作ができない。実機では未実行で、電源を切る人または切り替えられる電源が要る。',
+    ['AWAI-4296'], { otaChecks: ['power-loss-update'], needsOwner: true }),
+  // Reaching the feed from a device as it leaves.
+  item('fresh-device-reaches-feed', '初期化した端末が、初期設定と Wi-Fi 接続だけで配信元に届き、更新が入る', 'before-ship', 'reach-feed', 'inferred',
+    '今の実機はラボの設定（無線 adb、手で入れた app、切り替えた Wi-Fi）が残っている。rfkill unblock が user ビルドで実行されない件も、初期化した端末で Wi-Fi が使えることを見て閉じる。未実行。',
+    ['AWAI-3612']),
+  // What an update cannot change.
+  item('firmware-secure-boot', 'UEFI の Secure Boot と鍵の登録', 'before-ship', 'not-ota-changeable', 'observed-device',
+    '実機は Secure Boot disabled、Setup Mode、PK 未登録（shipment-data の physical-firmware-setup-readback）。ファームウェアの設定は OTA で変えられない。UEFI PK を使う承認は出ていない。無効のまま出すか登録してから出すかはオーナー判断。',
+    ['AWAI-3612'], { needsOwner: true }),
+  item('userdata-size', '/data の大きさ（今は 16 GiB）', 'before-ship', 'not-ota-changeable', 'inferred',
+    '9B と画像一式で 12.3 GB を使う。区画の大きさを OTA で広げられるかは未確認で、できない前提で扱う。出荷前に大きさを決める。',
+    ['AWAI-4285'], { needsOwner: true }),
+  item('factory-install', '出荷する個体に製品イメージを入れ直し、ラボの状態を残さない', 'before-ship', 'not-ota-changeable', 'inferred',
+    '内蔵 NVMe の上書きは 2026-12-03 に承認済み（factory-install-policy）。入れ直した後に配信元から最新の版を取らせれば、それが配信の受入にもなる。',
+    ['AWAI-3612']),
+  // What keeps the update path alive after the first update.
+  item('build-keeps-updater', '次のビルドにも OTA の patch と検査が必ず入る', 'before-first-update', 'keeps-ota-working', 'read-from-code',
+    'Generic のビルド手順に自動メンテナンスの patch が固定されていない。patch の抜けた版を配ると、その端末は次から更新を取れなくなる。',
+    ['AWAI-4297'], { otaChecks: ['build-path-pins'] }),
+  item('rollback-index-enforced', '起動時に巻き戻し番号を強制する', 'before-first-update', 'keeps-ota-working', 'read-from-code',
+    '古い版の拒否は Updater と update_engine が行う。起動時の照合は未実装。', ['AWAI-3612'], { otaChecks: ['rollback-index'] }),
+  // Remote-fixable: these ride on an update after shipment.
+  item('feed-integrity', '配信情報の署名、manifest の端末側検証、URL の SHA-256', 'ota-later', 'remote-fixable', 'read-from-code',
+    '更新の中身は payload の署名で守られている。配信情報の改ざんでできるのは更新を止めることまで。Updater の更新で直せる。',
+    ['AWAI-4294'], { otaChecks: ['feed-signature', 'manifest-on-device', 'package-url-digest'] }),
+  item('itonami-crash', 'Itonami が起動直後に落ちる（gralloc が標準出力を閉じる）', 'ota-later', 'remote-fixable', 'observed-device',
+    '修正は awai-os#671。1796450121 に入れて署名の途中。', ['AWAI-4299']),
+  item('itonami-signin-off', 'Itonami のサインイン連携を外し、Android 本体の認証を使う', 'ota-later', 'remote-fixable', 'read-from-code',
+    'ソースは awai-os#672。APK は未ビルド。', ['AWAI-4300']),
+  item('murakumo-and-models', 'Murakumo とテキスト・画像のモデルが端末に入る', 'ota-later', 'remote-fixable', 'observed-device',
+    'イメージにも Store のカタログにも無い。system の app は OTA、モデルは /data への取得。', ['AWAI-4285']),
+  item('awai-home-drive', 'Awai Home と Awai Drive が端末に入る', 'ota-later', 'remote-fixable', 'observed-device',
+    '実機に無い。', ['AWAI-4285']),
+  item('default-browser', '標準ブラウザ（Brave）', 'ota-later', 'remote-fixable', 'read-from-code',
+    'Brave の配布条件は未確認で、製品ビルドには入れない設定のまま。確認が取れてから OTA か Store で入れる。', ['AWAI-4285'], { needsOwner: true }),
+  item('branding-and-store-key', 'LineageOS の表記、Store の「開発用の署名鍵」の表示', 'ota-later', 'remote-fixable', 'observed-device',
+    '出荷時点では画面に残る。OTA で直せる。', ['AWAI-3612']),
+  item('device-polish', '外部メディア、起動後のコンソール文字、WebView の WebGPU、起動ログのエラー、有線 LAN の扱い', 'ota-later', 'remote-fixable', 'observed-device',
+    'device-debug-access の findings のうち fixCarrier が ota のもの。', ['AWAI-3612']),
+  item('lab-access', '有線 adb、Comet への大きいイメージの取り込み、ラボの回線', 'lab-only', 'lab', 'observed-device',
+    '出荷する端末には関係しない。', ['AWAI-3612']),
+];
+
+export function isClosed(gateItem: GateItem): boolean {
+  if (gateItem.otaChecks.length === 0) return gateItem.closed;
+  return gateItem.otaChecks.every(checkId => securityChecks.find(check => check.checkId === checkId)?.state === 'device-verified');
+}
+
+export const openItems = (gateClass: GateClass) => gateItems.filter(gateItem => gateItem.gateClass === gateClass && !isClosed(gateItem));
+
+export type ShipDecision = { decision: 'ship' | 'hold'; blockers: string[]; ownerDecisions: string[]; deferred: string[] };
+
+// Ship only when nothing is open in 'before-ship'. Items of the other classes never block shipment.
+export function shipDecision(): ShipDecision {
+  const blockers = openItems('before-ship');
+  return {
+    decision: blockers.length === 0 ? 'ship' : 'hold',
+    blockers: blockers.map(gateItem => gateItem.itemId),
+    ownerDecisions: blockers.filter(gateItem => gateItem.needsOwner).map(gateItem => gateItem.itemId),
+    deferred: [...openItems('before-first-update'), ...openItems('ota-later')].map(gateItem => gateItem.itemId),
+  };
+}
+
+// The path to shipment. Minutes are estimates, not measurements; an owner decision takes 0 minutes of work and
+// stays 'blocked' until it is given.
+export type GateTask = {
+  taskId: string;
+  label: string;
+  dependsOn: string[];
+  minutes: number;
+  state: 'done' | 'pending' | 'blocked';
+  closes: string[];
+  note: string;
+};
+
+export const gatePath: GateTask[] = [
+  { taskId: 'decide-pilot-feed', label: 'オーナー: ラボの 1 台に向けて配信元へ 1 件を公開してよいか', dependsOn: [], minutes: 0, state: 'blocked', closes: [],
+    note: 'AWAI-3064。顧客向けの公開とは別に、pilot の 1 台だけに出す。' },
+  { taskId: 'decide-auto-update', label: 'オーナー: 自動メンテナンスを既定でオンにするか、通知にするか', dependsOn: [], minutes: 0, state: 'blocked', closes: [],
+    note: 'AWAI-4295。' },
+  { taskId: 'decide-firmware-and-data', label: 'オーナー: Secure Boot の扱いと /data の大きさ', dependsOn: [], minutes: 0, state: 'blocked',
+    closes: ['firmware-secure-boot', 'userdata-size'], note: 'OTA で変えられない 2 件。' },
+  { taskId: 'build-ship-candidate', label: '出荷候補をビルドして署名（自動更新の既定、gralloc の修正、OTA の patch の固定）', dependsOn: ['decide-auto-update'],
+    minutes: 200, state: 'pending', closes: ['build-keeps-updater'], note: 'ビルド 180 分と委譲署名 20 分の見積もり。フルビルドの実測は無い。' },
+  { taskId: 'publish-pilot', label: 'pilot の配信元へ公開し、別の経路で読み戻す', dependsOn: ['decide-pilot-feed', 'build-ship-candidate'], minutes: 30,
+    state: 'pending', closes: [], note: '配信元の公開の操作はオーナーの承認の範囲で行う。' },
+  { taskId: 'feed-update-on-device', label: '実機が配信元から自分で取得して入れ、再起動する', dependsOn: ['publish-pilot'], minutes: 60, state: 'pending',
+    closes: ['ota-from-feed', 'ota-reaches-user'], note: '画面を消し、電源につないだ状態で待つ。' },
+  { taskId: 'bad-build-fallback', label: '起動しない版を実機に入れ、前のスロットに戻ることを見る', dependsOn: ['build-ship-candidate'], minutes: 120, state: 'pending',
+    closes: ['ota-bad-build-falls-back'], note: '壊した boot を製品鍵で署名する。戻らなければ USB からの入れ直しになり、人が要る。' },
+  { taskId: 'power-loss', label: '更新の途中で電源を切り、復旧を見る', dependsOn: ['feed-update-on-device'], minutes: 40, state: 'blocked',
+    closes: ['ota-survives-power-loss'], note: '電源を切る人、または切り替えられる電源が要る。' },
+  { taskId: 'fresh-device-acceptance', label: '製品イメージを入れ直し、初期設定と Wi-Fi だけで配信元から最新の版が入ることを見る',
+    dependsOn: ['feed-update-on-device', 'bad-build-fallback', 'power-loss', 'decide-firmware-and-data'], minutes: 90, state: 'pending',
+    closes: ['fresh-device-reaches-feed', 'factory-install'], note: 'ラボの状態（モデル、無線 adb のペアリング）は消える。' },
+];
+
+export function gateCriticalPath(): { minutes: number; taskIds: string[]; waitingOnOwner: string[] } {
+  const byId = new Map(gatePath.map(task => [task.taskId, task]));
+  const best = new Map<string, { minutes: number; taskIds: string[] }>();
+  const visit = (taskId: string): { minutes: number; taskIds: string[] } => {
+    const known = best.get(taskId);
+    if (known) return known;
+    const task = byId.get(taskId)!;
+    // On a tie the later dependency wins, so a zero-minute owner decision stays on the path.
+    const before = task.dependsOn.map(visit).reduce((a, b) => (b.minutes >= a.minutes ? b : a), { minutes: 0, taskIds: [] as string[] });
+    const result = task.state === 'done' ? before : { minutes: before.minutes + task.minutes, taskIds: [...before.taskIds, taskId] };
+    best.set(taskId, result);
+    return result;
+  };
+  const longest = gatePath.map(task => visit(task.taskId)).reduce((a, b) => (b.minutes >= a.minutes ? b : a));
+  return { ...longest, waitingOnOwner: gatePath.filter(task => task.state === 'blocked').map(task => task.taskId) };
+}
