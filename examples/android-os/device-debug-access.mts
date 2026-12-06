@@ -344,7 +344,12 @@ export type StaffPick = {
   evidence: string;
 };
 
-
+export const staffPicks: StaffPick[] = [
+  { role: 'text', ownerDefault: 'Ternary Bonsai 2.5 27B', state: 'measured-too-slow',
+    evidence: '実機の生成は CPU 4.4 token/s、GPU（Vulkan、Radeon 680M）4.2 token/s（deviceInferenceRuns）。GPU で速くなるのは prompt 処理だけ。gad の CPU では 9B（Ternary-Bonsai-2-9B PQ2_0、2.42 GB）が 23.0 token/s、27B が 5.8 token/s。9B の実機での実測はまだ無い。' },
+  { role: 'image', ownerDefault: 'Qwen Image 2.1 Turbo + eriktonon/qwen-image-2.1-turbo-uncensored (Ollama)', state: 'not-measured',
+    evidence: 'Ollama のモデルは単体では画像を生成しない（/api/show の capabilities は completion と vision、中身は Qwen3-VL-8B の Q4_K_M、5.03 GB）。これは Qwen Image 2.1 のテキストエンコーダにあたる。拡散モデル（abenzerps/Qwen-Image-2.1-Turbo-Quantized の Q4_0、4.13 GB、sha256 b07cd52d7dd2…）と VAE（Comfy-Org/Qwen-Image-2.1、0.68 GB）を足し、stable-diffusion.cpp（6f3aac6、Vulkan）で、gad の GPU（Radeon 8060S）では 512×512・4 ステップの画像 1 枚が合計 12.4 秒で出た（富士山と桜と分かるが粒状のノイズが多い、2026-12-06 03:10 UTC）。3 ファイルで 9.84 GB。実機（Radeon 680M）での実測はまだ無い。Android 向けの sd-cli はビルド済み。' },
+];
 
 // Critical path (CPM) for "the owner's default models generate at a practical speed on the 7735HS".
 // Durations are minutes: measured where done, estimated otherwise. Updated with each progress record.
