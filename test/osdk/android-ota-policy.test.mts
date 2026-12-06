@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   automaticMaintenance, checksIn, deviceReadings, documentMismatches, ownerDecisions, securityChecks,
+  otaPolicySourceId, otaPolicySources, signedReleases,
   semiForcedBlockers, semiForcedPolicy, semiForcedReady, signingDelegation, unattendedSigningFor,
 } from '../../examples/android-os/ota-policy.mts';
 
@@ -22,7 +23,7 @@ test('VM results are not counted as device results', () => {
     ['verified-boot', 'ota-apply', 'reject-unsigned', 'reject-wrong-key', 'accept-product-signed', 'reject-downgrade', 'interrupted-update']);
   assert.deepEqual(checksIn('vm-verified').map(check => check.checkId), ['engine-payload-key', 'engine-timestamp', 'boot-fallback']);
   assert.deepEqual(checksIn('missing').map(check => check.checkId),
-    ['auto-resume', 'feed-signature', 'manifest-on-device', 'package-url-digest', 'build-path-pins']);
+    ['same-build-install', 'auto-resume', 'feed-signature', 'manifest-on-device', 'package-url-digest', 'build-path-pins']);
 });
 
 test('rejections seen on the device name the Updater check, not update_engine', () => {
@@ -100,4 +101,15 @@ test('an interrupted update recovers on the device only when a person retries it
   assert.equal(check('power-loss-update')?.state, 'unverified');
   assert.equal(check('auto-resume')?.state, 'missing');
   assert.equal(check('auto-resume')?.tracker, 'AWAI-4295');
+});
+
+test('the signed 1796450120 package is applied on the device and not published', () => {
+  const [release] = signedReleases;
+  assert.equal(release.build, '1796450120');
+  assert.match(release.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(release.appliedOnDevice, true);
+  assert.equal(release.publishedToCustomers, false);
+  assert.ok(ownerDecisions.some(decision => decision.decisionId === 'manifest-key-delegation'));
+  assert.deepEqual(otaPolicySources.map(source => [source.sourceId, source.url]),
+    [[otaPolicySourceId, 'https://linear.app/kotobalabs/issue/AWAI-4293']]);
 });
