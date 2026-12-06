@@ -24,16 +24,16 @@ function ShipmentDashboard() {
         {loading && <p>出荷記録を読み込んでいます。</p>}
         {!failure && !loading && rows.length === 0 && <p>出荷記録はありません。</p>}
         {!failure && !loading && [
-          { id: 'os', title: 'OS と配布基盤' },
-          { id: 'app', title: '標準アプリ' },
+          { id: 'os', title: 'OS と配布基盤', columns: ['対象', '成果物', '公開', '実機受入', '出典'] },
+          { id: 'app', title: '標準アプリ', columns: ['対象', '成果物', '公開', '実機受入', '出典'] },
+          { id: 'ota', title: 'OTA の安全対策', columns: ['検査', '結果', '残作業', '実機での確認', '出典'] },
         ].map(group => (
           <section className="section" key={group.id} aria-labelledby={group.id}>
             <header className="section-head"><h2 id={group.id}>{group.title}</h2></header>
             <div className="table-region" tabIndex={0} role="region" aria-labelledby={group.id}>
               <table aria-labelledby={group.id}>
                 <thead>
-                  <tr><th scope="col">対象</th><th scope="col">成果物</th><th scope="col">公開</th>
-                    <th scope="col">実機受入</th><th scope="col">出典</th></tr>
+                  <tr>{group.columns.map(column => <th scope="col" key={column}>{column}</th>)}</tr>
                 </thead>
                 <tbody>
                   {rows.filter(row => row.group === group.id).map(row => {
