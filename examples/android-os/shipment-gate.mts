@@ -55,7 +55,7 @@ export const gateItems: GateItem[] = [
     '今の実機はラボの設定（無線 adb、手で入れた app、切り替えた Wi-Fi）が残っている。rfkill unblock が user ビルドで実行されない件も、初期化した端末で Wi-Fi が使えることを見て閉じる。未実行。',
     ['AWAI-3612']),
   item('factory-reset-safe', '利用者が Settings から初期化しても起動不能にならない', 'before-ship', 'keeps-ota-working', 'observed-device',
-    '2026-12-06 に 1796450122 の実機で Settings の「Erase all data」を実行すると、GBL が recovery の起動モードで panic（UnificationError(SecurityViolation)）し、再起動を繰り返した。wipe は走らず、自力では戻らない。復旧には USB の Recovery、有線 LAN、手作業の電源入れ直しが要った。起動しない端末には OTA も届かない。原因は未調査。',
+    '2026-12-06 に 1796450122 の実機で Settings の「Erase all data」を実行すると、GBL が recovery の起動モードで panic（UnificationError(SecurityViolation)）し、再起動を繰り返した。wipe は走らず、自力では戻らない。復旧には USB の Recovery、有線 LAN、手作業の電源入れ直しが要った。起動しない端末には OTA も届かない。原因（2026-12-06 に gad の VM で再現）: 製品の GBL が recovery の起動を拒否し（SecurityViolation）、BCB の boot-recovery が消えずに残る。BCB を消すと通常起動に戻り、/data も残る。misc だけを消す Recovery を awai-os#689 で入れ、VM で確認した。実機では未実行。製品側の修正（GBL か初期化の入口）は未着手。',
     ['AWAI-4308', 'AWAI-4307']),
   // What an update cannot change.
   item('firmware-secure-boot', 'UEFI の Secure Boot と鍵の登録', 'before-ship', 'not-ota-changeable', 'observed-device',
@@ -148,7 +148,7 @@ export const gatePath: GateTask[] = [
   { taskId: 'power-loss', label: '更新の途中で電源を切り、復旧を見る', dependsOn: ['feed-update-on-device'], minutes: 40, state: 'blocked',
     closes: ['ota-survives-power-loss'], note: '電源を切る人、または切り替えられる電源が要る。' },
   { taskId: 'fix-factory-reset', label: '初期化で起動不能になる件を直すか、初期化の入口を塞ぎ、実機で見る', dependsOn: [], minutes: 0, state: 'pending',
-    closes: ['factory-reset-safe'], note: 'AWAI-4308。原因が未調査で、見積もりは無い（minutes の 0 は「不明」で、所要 0 分の意味ではない）。直す場所が GBL か boot なら出荷候補のビルドに入れる。' },
+    closes: ['factory-reset-safe'], note: 'AWAI-4308。原因は特定済み（GBL が recovery の起動を拒否）。押した後の復旧手段（misc だけを消す Recovery、awai-os#689）は VM で確認済み。製品側の修正の見積もりは無い（minutes の 0 は「不明」で、所要 0 分の意味ではない）。候補: GBL が recovery 指定を消して通常起動する、Settings の初期化の入口を無効にする、init_fatal_reboot_target=recovery を外す。' },
   { taskId: 'fresh-device-acceptance', label: '製品イメージを入れ直し、初期設定と Wi-Fi だけで配信元から最新の版が入ることを見る',
     dependsOn: ['feed-update-on-device', 'bad-build-fallback', 'power-loss', 'decide-firmware-and-data'], minutes: 90, state: 'pending',
     closes: ['fresh-device-reaches-feed', 'factory-install'], note: 'ラボの状態（モデル、無線 adb のペアリング）は消える。2026-12-06 に実機を Recovery v12 で工場の 1796450117 に書き直し、初期設定画面で起動した（Comet の画面で確認）。pilot の配信元には 1796450117 → 1796450123 を載せた（awai-os#685）。初期設定後に更新が入るかは未実行。' },
