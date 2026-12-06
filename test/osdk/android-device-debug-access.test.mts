@@ -18,9 +18,10 @@ test('both images can be OTA-debugged without a person', () => {
 });
 
 test('blocked routes are never offered', () => {
-  // Wireless debugging stays blocked while the wired LAN keeps Wi-Fi from connecting.
+  // Wireless debugging works for logs and shell; passing an OTA over it is not verified, so it is not offered for that.
   assert.deepEqual(routesFor('transfer-ota', 'release').map(route => route.routeId), ['browser-download-ota']);
   assert.deepEqual(routesFor('transfer-ota', 'release', true).map(route => route.routeId), ['browser-download-ota']);
   assert.deepEqual(routesFor('transfer-ota', 'lab', true).map(route => route.routeId), ['adb-tcp-lab']);
-  assert.deepEqual(routesFor('read-logs', 'release', true).map(route => route.routeId), ['bugreport-upload']);
+  assert.deepEqual(routesFor('read-logs', 'release', true).map(route => route.routeId), ['bugreport-upload', 'adb-wireless-debugging']);
+  assert.deepEqual(routesFor('run-shell', 'release', true).map(route => route.routeId), ['adb-wireless-debugging']);
 });
