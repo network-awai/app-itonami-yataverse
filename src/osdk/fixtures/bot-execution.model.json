@@ -1,0 +1,7068 @@
+{
+  "id": "bot-execution",
+  "apiName": "bot-execution",
+  "rid": "ri.ontology.yataverse.ontology.bot-execution",
+  "displayName": "Bot execution gate",
+  "description": "Shared pre-flight execution admission, lease and receipt ontology",
+  "source": {
+    "label": "shared/bot-execution-ontology",
+    "path": "shared/bot-execution-ontology/ontology.mts",
+    "sha256": "7ceed65acd57bb4923687314580fee77c6e61ed2282defeb73d7bca528b63403",
+    "makerVersion": "0.94.0",
+    "irSha256": "f91b5ec46ce0a8a40d6079b9a656411169392de051d3c8342ce5b7b2770f5942",
+    "matchesFolderIr": true
+  },
+  "objectTypes": {
+    "AuthorityEscalation": {
+      "apiName": "AuthorityEscalation",
+      "displayName": "Authority Escalation",
+      "pluralDisplayName": "Authority Escalations",
+      "primaryKey": "escalationId",
+      "titleProperty": "reasonCode",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "admissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "escalationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "reasonCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "requestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "targetBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "unlockCondition": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        }
+      }
+    },
+    "AutomationControlRecord": {
+      "apiName": "AutomationControlRecord",
+      "displayName": "Automation Control Record",
+      "pluralDisplayName": "Automation Control Records",
+      "primaryKey": "controlId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "automationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "controlId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "controlled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "hasMtsPrompt": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "hasOsdkPrecheck": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "recurring": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "verifiedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        }
+      }
+    },
+    "BotAuthorityProfile": {
+      "apiName": "BotAuthorityProfile",
+      "displayName": "Bot Authority Profile",
+      "pluralDisplayName": "Bot Authority Profiles",
+      "primaryKey": "profileId",
+      "titleProperty": "botName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "allowedDomains": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "delegations": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "forbiddenDomains": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "l4RequiresOwnerApproval": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "profileId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "soulPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "soulSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "standingOutreachGrant": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "standingWriteGrant": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        }
+      }
+    },
+    "CodeGateEvent": {
+      "apiName": "CodeGateEvent",
+      "displayName": "Code Gate Event",
+      "pluralDisplayName": "Code Gate Events",
+      "primaryKey": "eventId",
+      "titleProperty": "hookKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "blockers": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "branch": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "evaluatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "eventId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "evidenceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "hookKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "repoPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "stagedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        }
+      }
+    },
+    "ControlledDocument": {
+      "apiName": "ControlledDocument",
+      "displayName": "Controlled Document",
+      "pluralDisplayName": "Controlled Documents",
+      "primaryKey": "docId",
+      "titleProperty": "canonicalPath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "byteSize": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "canonicalPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "docId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "hasForbiddenRef": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "hasSecretRisk": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "lineCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "ownerName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "repoName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "verifiedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        }
+      }
+    },
+    "ControlledRepository": {
+      "apiName": "ControlledRepository",
+      "displayName": "Controlled Repository",
+      "pluralDisplayName": "Controlled Repositories",
+      "primaryKey": "repoId",
+      "titleProperty": "repoName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "branch": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "canonicalPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "dirtyFiles": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "gitCommonDir": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "headSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "orgScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "packageManagerPolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "preCommitHookInstalled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "prePushHookInstalled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "repoName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "verifiedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "volumeBacking": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        }
+      }
+    },
+    "ControlledRule": {
+      "apiName": "ControlledRule",
+      "displayName": "Controlled Rule",
+      "pluralDisplayName": "Controlled Rules",
+      "primaryKey": "ruleId",
+      "titleProperty": "canonicalPath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "byteSize": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "canonicalPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "hasNpmPolicyViolation": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "hasPreFlightDirective": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "hasSecretRisk": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "ruleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "ruleKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "verifiedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        }
+      }
+    },
+    "DiskVolume": {
+      "apiName": "DiskVolume",
+      "displayName": "Disk Volume",
+      "pluralDisplayName": "Disk Volumes",
+      "primaryKey": "volumeId",
+      "titleProperty": "mountPoint",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "apfsSnapshotCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "backingImagePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "backingKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "deviceNode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "freeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "freeInodes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "fsType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "gitCompatible": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "inodeUsedPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "measuredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "mountPoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "sparsebundleProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "threePointMinFreeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "totalBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "totalInodes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "usedPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "volumeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "writable": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        }
+      }
+    },
+    "ExecutionAdmission": {
+      "apiName": "ExecutionAdmission",
+      "displayName": "Execution Admission",
+      "pluralDisplayName": "Execution Admissions",
+      "primaryKey": "admissionId",
+      "titleProperty": "decision",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "admissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "authorityVerdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "blockerCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "blockers": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "diskVerdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "evaluatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "evidenceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "folderId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "folderVerdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "leaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "lockVerdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "processVerdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "profileId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "requestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "resolutionPaths": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "resourceVerdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "volumeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        }
+      }
+    },
+    "ExecutionHost": {
+      "apiName": "ExecutionHost",
+      "displayName": "Execution Host",
+      "pluralDisplayName": "Execution Hosts",
+      "primaryKey": "hostId",
+      "titleProperty": "hostname",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "buildFloorGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "cpuCores": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "escalationAuthorityBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "escalationDiskBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "escalationResourceBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "hardFloorGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "hostname": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "maxLoadPerCore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "maxProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "maxSwapUsedGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "minFreePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "minMemoryFreePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "osVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "ramBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "role": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "rootMinFreeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "warnFreeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "workerCap": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "worktreeCap": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        }
+      }
+    },
+    "ExecutionReceipt": {
+      "apiName": "ExecutionReceipt",
+      "displayName": "Execution Receipt",
+      "pluralDisplayName": "Execution Receipts",
+      "primaryKey": "receiptId",
+      "titleProperty": "outcome",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "admissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "artifactSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "leaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "peakRssBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "processCountDelta": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "ramFreeDeltaPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "readbackRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "receiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "requestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "rootFreeDeltaBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        }
+      }
+    },
+    "ExecutionRequest": {
+      "apiName": "ExecutionRequest",
+      "displayName": "Execution Request",
+      "pluralDisplayName": "Execution Requests",
+      "primaryKey": "requestId",
+      "titleProperty": "operation",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "actorType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "authorityBasis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "dispatchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "estimatedRamGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "estimatedWriteGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "itemRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "onFailurePlan": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "operation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "processCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "requestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "requestedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "requiresExternalSsd": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "targetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "targetPid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "targetRepo": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "targetScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "verificationPlan": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        }
+      }
+    },
+    "FolderBudgetInventory": {
+      "apiName": "FolderBudgetInventory",
+      "displayName": "Folder Budget Inventory",
+      "pluralDisplayName": "Folder Budget Inventories",
+      "primaryKey": "inventoryId",
+      "titleProperty": "canonicalPath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "budgetBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "canonicalPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "cleanupTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "folderRole": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "inventoryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "measuredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "policyAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "sizeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "usagePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "volumeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "worktreeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        }
+      }
+    },
+    "GovernanceScorecard": {
+      "apiName": "GovernanceScorecard",
+      "displayName": "Governance Scorecard",
+      "pluralDisplayName": "Governance Scorecards",
+      "primaryKey": "scorecardId",
+      "titleProperty": "hostId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "automationsControlled": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "automationsPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "automationsTotal": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "botsControlled": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "botsPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "botsTotal": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "codePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "codeReposControlled": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "codeReposTotal": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "diskHealthStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "docsControlled": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "docsPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "docsTotal": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "evaluatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "foldersAudited": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "goalMet": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "manifestSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "overallPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "processAnomaliesOpen": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "processesAudited": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "ramPressureLevel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "rulesControlled": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "rulesPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "rulesTotal": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "scorecardId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "targetPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "volumesAudited": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        }
+      }
+    },
+    "HostResourcePolicy": {
+      "apiName": "HostResourcePolicy",
+      "displayName": "Host Resource Policy",
+      "pluralDisplayName": "Host Resource Policies",
+      "primaryKey": "policyId",
+      "titleProperty": "hostId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "cpuCores": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "diskBuildFloorGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "diskHardFloorGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "diskMinFreePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "diskWarnGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "loadPerCoreHold": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "loadPerCoreWarn": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "maxHeavyBuilds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "maxMcpServers": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "maxProcessesHold": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "maxProcessesWarn": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "maxSshTunnels": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "memFreeCriticalPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "memFreeHoldPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "memFreeWarnPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "mjsProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "openFilesHoldPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "openFilesWarnPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "pnpmOnly": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "ramTotalGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "role": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "singleProcessRssHoldGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "singleProcessRssWarnGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "sparsebundleProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "swapHoldGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "swapWarnGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "tmpWorkspaceProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "workerCap": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "worktreeCap": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        }
+      }
+    },
+    "ManagedFolder": {
+      "apiName": "ManagedFolder",
+      "displayName": "Managed Folder",
+      "pluralDisplayName": "Managed Folders",
+      "primaryKey": "folderId",
+      "titleProperty": "canonicalPath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "budgetBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "budgetStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "canonicalPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "cleanupTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "compliant": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "folderId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "folderKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "hasDirtyWip": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "isGitWorktree": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "lockState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "measuredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "protectedScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "requestedPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "sizeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "volumeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "worktreeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        }
+      }
+    },
+    "MemoryTelemetry": {
+      "apiName": "MemoryTelemetry",
+      "displayName": "Memory Telemetry",
+      "pluralDisplayName": "Memory Telemetries",
+      "primaryKey": "telemetryId",
+      "titleProperty": "pressureLevel",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "activeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "availableEstimateBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "compressedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "compressorOccupiedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "freeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "inactiveBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "measuredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "memoryFreePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "pageSizeBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "pageins": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "pageouts": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "pressureLevel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "purgeableBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "speculativeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "swapFreeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "swapToRamRatio": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "swapTotalBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "swapUsedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "swapins": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "swapouts": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "telemetryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "totalBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "wiredBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        }
+      }
+    },
+    "ProcessCategoryBudget": {
+      "apiName": "ProcessCategoryBudget",
+      "displayName": "Process Category Budget",
+      "pluralDisplayName": "Process Category Budgets",
+      "primaryKey": "budgetId",
+      "titleProperty": "category",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "anomalyCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "budgetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "maxCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "maxRssBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "measuredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "processCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "totalCpuPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "totalRssBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        }
+      }
+    },
+    "ProcessControlAction": {
+      "apiName": "ProcessControlAction",
+      "displayName": "Process Control Action",
+      "pluralDisplayName": "Process Control Actions",
+      "primaryKey": "controlActionId",
+      "titleProperty": "actionKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "actorName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "admissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "afterCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "beforeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "controlActionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "dryRun": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "executed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "executedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "protectedSkipped": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "reasonCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "reclaimedRssBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "targetCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "targetPids": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        }
+      }
+    },
+    "ProcessRecord": {
+      "apiName": "ProcessRecord",
+      "displayName": "Process Record",
+      "pluralDisplayName": "Process Records",
+      "primaryKey": "processId",
+      "titleProperty": "command",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "anomalyCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "argsPreview": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "argsSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "command": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "controlStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "cpuPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "elapsedSec": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "measuredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "memPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "ownerKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "pgid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "pid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "ppid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "processId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "protectedProcess": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "rssBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "uid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "user": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "vszBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        }
+      }
+    },
+    "ResourceSnapshot": {
+      "apiName": "ResourceSnapshot",
+      "displayName": "Resource Snapshot",
+      "pluralDisplayName": "Resource Snapshots",
+      "primaryKey": "snapshotId",
+      "titleProperty": "hostId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "activeLocalWorkers": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "activeLocalWorktrees": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "agentProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "cpuCores": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "extremeSsdFreeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "extremeSsdMounted": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        },
+        "heavyBuildProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "loadAvg15m": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "loadAvg1m": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "loadAvg5m": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "loadPerCore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "maxFiles": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "maxProcPerUid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "mcpProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "measuredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "memoryFreePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "memoryPressureLevel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "openFiles": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "openFilesPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "processAnomalyCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "ramActiveBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "ramAvailableEstimateBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "ramCompressedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "ramFreeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "ramInactiveBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "ramTotalBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "ramWiredBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "rootFreeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "sparsebundleCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "sshTunnelProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "swapFreeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "swapToRamRatio": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "swapTotalBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "swapUsedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "totalProcesses": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "userProcesses": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "workerCap": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "worktreeCap": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "worktreeTruncated": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GitCompatible"
+        }
+      }
+    },
+    "WorkspaceLease": {
+      "apiName": "WorkspaceLease",
+      "displayName": "Workspace Lease",
+      "pluralDisplayName": "Workspace Leases",
+      "primaryKey": "leaseId",
+      "titleProperty": "targetPath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "acquiredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "actorName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "admissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "expiresAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "leaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "leaseKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "pid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuCores"
+        },
+        "releasedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "releasedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "requestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "reservedRamGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RamBytes"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "targetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "admission",
+      "displayName": "Admission",
+      "linkTypeId": "admission-escalations",
+      "sourceType": "AuthorityEscalation",
+      "targetType": "ExecutionAdmission",
+      "cardinality": "ONE",
+      "sourceKey": "admissionId",
+      "targetKey": "admissionId",
+      "foreignKeyProperty": "admissionId"
+    },
+    {
+      "apiName": "host",
+      "displayName": "Host",
+      "linkTypeId": "host-automation-controls",
+      "sourceType": "AutomationControlRecord",
+      "targetType": "ExecutionHost",
+      "cardinality": "ONE",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "host",
+      "displayName": "Host",
+      "linkTypeId": "host-code-gate-events",
+      "sourceType": "CodeGateEvent",
+      "targetType": "ExecutionHost",
+      "cardinality": "ONE",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "host",
+      "displayName": "Host",
+      "linkTypeId": "host-controlled-docs",
+      "sourceType": "ControlledDocument",
+      "targetType": "ExecutionHost",
+      "cardinality": "ONE",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "host",
+      "displayName": "Host",
+      "linkTypeId": "host-controlled-repos",
+      "sourceType": "ControlledRepository",
+      "targetType": "ExecutionHost",
+      "cardinality": "ONE",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "host",
+      "displayName": "Host",
+      "linkTypeId": "host-controlled-rules",
+      "sourceType": "ControlledRule",
+      "targetType": "ExecutionHost",
+      "cardinality": "ONE",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "folders",
+      "displayName": "Folders",
+      "linkTypeId": "volume-folders",
+      "sourceType": "DiskVolume",
+      "targetType": "ManagedFolder",
+      "cardinality": "MANY",
+      "sourceKey": "volumeId",
+      "targetKey": "volumeId",
+      "foreignKeyProperty": "volumeId"
+    },
+    {
+      "apiName": "host",
+      "displayName": "Host",
+      "linkTypeId": "host-volumes",
+      "sourceType": "DiskVolume",
+      "targetType": "ExecutionHost",
+      "cardinality": "ONE",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "escalations",
+      "displayName": "Escalations",
+      "linkTypeId": "admission-escalations",
+      "sourceType": "ExecutionAdmission",
+      "targetType": "AuthorityEscalation",
+      "cardinality": "MANY",
+      "sourceKey": "admissionId",
+      "targetKey": "admissionId",
+      "foreignKeyProperty": "admissionId"
+    },
+    {
+      "apiName": "leases",
+      "displayName": "Leases",
+      "linkTypeId": "admission-leases",
+      "sourceType": "ExecutionAdmission",
+      "targetType": "WorkspaceLease",
+      "cardinality": "MANY",
+      "sourceKey": "admissionId",
+      "targetKey": "admissionId",
+      "foreignKeyProperty": "admissionId"
+    },
+    {
+      "apiName": "processControlActions",
+      "displayName": "ProcessControlActions",
+      "linkTypeId": "admission-process-control-actions",
+      "sourceType": "ExecutionAdmission",
+      "targetType": "ProcessControlAction",
+      "cardinality": "MANY",
+      "sourceKey": "admissionId",
+      "targetKey": "admissionId",
+      "foreignKeyProperty": "admissionId"
+    },
+    {
+      "apiName": "receipts",
+      "displayName": "Receipts",
+      "linkTypeId": "admission-receipts",
+      "sourceType": "ExecutionAdmission",
+      "targetType": "ExecutionReceipt",
+      "cardinality": "MANY",
+      "sourceKey": "admissionId",
+      "targetKey": "admissionId",
+      "foreignKeyProperty": "admissionId"
+    },
+    {
+      "apiName": "request",
+      "displayName": "Request",
+      "linkTypeId": "request-admissions",
+      "sourceType": "ExecutionAdmission",
+      "targetType": "ExecutionRequest",
+      "cardinality": "ONE",
+      "sourceKey": "requestId",
+      "targetKey": "requestId",
+      "foreignKeyProperty": "requestId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-admissions",
+      "sourceType": "ExecutionAdmission",
+      "targetType": "ResourceSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "automationControls",
+      "displayName": "AutomationControls",
+      "linkTypeId": "host-automation-controls",
+      "sourceType": "ExecutionHost",
+      "targetType": "AutomationControlRecord",
+      "cardinality": "MANY",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "codeGateEvents",
+      "displayName": "CodeGateEvents",
+      "linkTypeId": "host-code-gate-events",
+      "sourceType": "ExecutionHost",
+      "targetType": "CodeGateEvent",
+      "cardinality": "MANY",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "controlledDocs",
+      "displayName": "ControlledDocs",
+      "linkTypeId": "host-controlled-docs",
+      "sourceType": "ExecutionHost",
+      "targetType": "ControlledDocument",
+      "cardinality": "MANY",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "controlledRepos",
+      "displayName": "ControlledRepos",
+      "linkTypeId": "host-controlled-repos",
+      "sourceType": "ExecutionHost",
+      "targetType": "ControlledRepository",
+      "cardinality": "MANY",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "controlledRules",
+      "displayName": "ControlledRules",
+      "linkTypeId": "host-controlled-rules",
+      "sourceType": "ExecutionHost",
+      "targetType": "ControlledRule",
+      "cardinality": "MANY",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "folders",
+      "displayName": "Folders",
+      "linkTypeId": "host-folders",
+      "sourceType": "ExecutionHost",
+      "targetType": "ManagedFolder",
+      "cardinality": "MANY",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "processControlActions",
+      "displayName": "ProcessControlActions",
+      "linkTypeId": "host-process-control-actions",
+      "sourceType": "ExecutionHost",
+      "targetType": "ProcessControlAction",
+      "cardinality": "MANY",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "processes",
+      "displayName": "Processes",
+      "linkTypeId": "host-processes",
+      "sourceType": "ExecutionHost",
+      "targetType": "ProcessRecord",
+      "cardinality": "MANY",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "resourcePolicies",
+      "displayName": "ResourcePolicies",
+      "linkTypeId": "host-resource-policies",
+      "sourceType": "ExecutionHost",
+      "targetType": "HostResourcePolicy",
+      "cardinality": "MANY",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "scorecards",
+      "displayName": "Scorecards",
+      "linkTypeId": "host-scorecards",
+      "sourceType": "ExecutionHost",
+      "targetType": "GovernanceScorecard",
+      "cardinality": "MANY",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "snapshots",
+      "displayName": "Snapshots",
+      "linkTypeId": "host-snapshots",
+      "sourceType": "ExecutionHost",
+      "targetType": "ResourceSnapshot",
+      "cardinality": "MANY",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "volumes",
+      "displayName": "Volumes",
+      "linkTypeId": "host-volumes",
+      "sourceType": "ExecutionHost",
+      "targetType": "DiskVolume",
+      "cardinality": "MANY",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "admission",
+      "displayName": "Admission",
+      "linkTypeId": "admission-receipts",
+      "sourceType": "ExecutionReceipt",
+      "targetType": "ExecutionAdmission",
+      "cardinality": "ONE",
+      "sourceKey": "admissionId",
+      "targetKey": "admissionId",
+      "foreignKeyProperty": "admissionId"
+    },
+    {
+      "apiName": "admissions",
+      "displayName": "Admissions",
+      "linkTypeId": "request-admissions",
+      "sourceType": "ExecutionRequest",
+      "targetType": "ExecutionAdmission",
+      "cardinality": "MANY",
+      "sourceKey": "requestId",
+      "targetKey": "requestId",
+      "foreignKeyProperty": "requestId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-folder-inventories",
+      "sourceType": "FolderBudgetInventory",
+      "targetType": "ResourceSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "host",
+      "displayName": "Host",
+      "linkTypeId": "host-scorecards",
+      "sourceType": "GovernanceScorecard",
+      "targetType": "ExecutionHost",
+      "cardinality": "ONE",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "host",
+      "displayName": "Host",
+      "linkTypeId": "host-resource-policies",
+      "sourceType": "HostResourcePolicy",
+      "targetType": "ExecutionHost",
+      "cardinality": "ONE",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "host",
+      "displayName": "Host",
+      "linkTypeId": "host-folders",
+      "sourceType": "ManagedFolder",
+      "targetType": "ExecutionHost",
+      "cardinality": "ONE",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "volume",
+      "displayName": "Volume",
+      "linkTypeId": "volume-folders",
+      "sourceType": "ManagedFolder",
+      "targetType": "DiskVolume",
+      "cardinality": "ONE",
+      "sourceKey": "volumeId",
+      "targetKey": "volumeId",
+      "foreignKeyProperty": "volumeId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-memory-telemetry",
+      "sourceType": "MemoryTelemetry",
+      "targetType": "ResourceSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-process-budgets",
+      "sourceType": "ProcessCategoryBudget",
+      "targetType": "ResourceSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "admission",
+      "displayName": "Admission",
+      "linkTypeId": "admission-process-control-actions",
+      "sourceType": "ProcessControlAction",
+      "targetType": "ExecutionAdmission",
+      "cardinality": "ONE",
+      "sourceKey": "admissionId",
+      "targetKey": "admissionId",
+      "foreignKeyProperty": "admissionId"
+    },
+    {
+      "apiName": "host",
+      "displayName": "Host",
+      "linkTypeId": "host-process-control-actions",
+      "sourceType": "ProcessControlAction",
+      "targetType": "ExecutionHost",
+      "cardinality": "ONE",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "host",
+      "displayName": "Host",
+      "linkTypeId": "host-processes",
+      "sourceType": "ProcessRecord",
+      "targetType": "ExecutionHost",
+      "cardinality": "ONE",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-processes",
+      "sourceType": "ProcessRecord",
+      "targetType": "ResourceSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "admissions",
+      "displayName": "Admissions",
+      "linkTypeId": "snapshot-admissions",
+      "sourceType": "ResourceSnapshot",
+      "targetType": "ExecutionAdmission",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "folderInventories",
+      "displayName": "FolderInventories",
+      "linkTypeId": "snapshot-folder-inventories",
+      "sourceType": "ResourceSnapshot",
+      "targetType": "FolderBudgetInventory",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "host",
+      "displayName": "Host",
+      "linkTypeId": "host-snapshots",
+      "sourceType": "ResourceSnapshot",
+      "targetType": "ExecutionHost",
+      "cardinality": "ONE",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "memoryTelemetries",
+      "displayName": "MemoryTelemetries",
+      "linkTypeId": "snapshot-memory-telemetry",
+      "sourceType": "ResourceSnapshot",
+      "targetType": "MemoryTelemetry",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "processBudgets",
+      "displayName": "ProcessBudgets",
+      "linkTypeId": "snapshot-process-budgets",
+      "sourceType": "ResourceSnapshot",
+      "targetType": "ProcessCategoryBudget",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "processes",
+      "displayName": "Processes",
+      "linkTypeId": "snapshot-processes",
+      "sourceType": "ResourceSnapshot",
+      "targetType": "ProcessRecord",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "admission",
+      "displayName": "Admission",
+      "linkTypeId": "admission-leases",
+      "sourceType": "WorkspaceLease",
+      "targetType": "ExecutionAdmission",
+      "cardinality": "ONE",
+      "sourceKey": "admissionId",
+      "targetKey": "admissionId",
+      "foreignKeyProperty": "admissionId"
+    }
+  ],
+  "actionTypes": {
+    "acquire-workspace-lease": {
+      "apiName": "acquire-workspace-lease",
+      "displayName": "Acquire Workspace Lease",
+      "description": "Acquire an exclusive workspace/resource lease after ExecutionAdmission allows execution.",
+      "parameterOrdering": [
+        "leaseId",
+        "requestId",
+        "admissionId",
+        "actorName",
+        "targetPath",
+        "hostId",
+        "scope",
+        "leaseKind",
+        "reservedRamGib",
+        "pid",
+        "state",
+        "acquiredAt",
+        "expiresAt",
+        "releasedAt",
+        "releasedBy"
+      ],
+      "parameters": {
+        "acquiredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "actorName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "admissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "expiresAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "leaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "leaseKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "pid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "releasedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "releasedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "requestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "reservedRamGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "targetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "WorkspaceLease",
+          "propertyValues": {
+            "leaseId": {
+              "type": "parameterId",
+              "parameterId": "leaseId"
+            },
+            "requestId": {
+              "type": "parameterId",
+              "parameterId": "requestId"
+            },
+            "admissionId": {
+              "type": "parameterId",
+              "parameterId": "admissionId"
+            },
+            "actorName": {
+              "type": "parameterId",
+              "parameterId": "actorName"
+            },
+            "targetPath": {
+              "type": "parameterId",
+              "parameterId": "targetPath"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "scope": {
+              "type": "parameterId",
+              "parameterId": "scope"
+            },
+            "leaseKind": {
+              "type": "parameterId",
+              "parameterId": "leaseKind"
+            },
+            "reservedRamGib": {
+              "type": "parameterId",
+              "parameterId": "reservedRamGib"
+            },
+            "pid": {
+              "type": "parameterId",
+              "parameterId": "pid"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "acquiredAt": {
+              "type": "parameterId",
+              "parameterId": "acquiredAt"
+            },
+            "expiresAt": {
+              "type": "parameterId",
+              "parameterId": "expiresAt"
+            },
+            "releasedAt": {
+              "type": "parameterId",
+              "parameterId": "releasedAt"
+            },
+            "releasedBy": {
+              "type": "parameterId",
+              "parameterId": "releasedBy"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "certify-controlled-document": {
+      "apiName": "certify-controlled-document",
+      "displayName": "Certify Controlled Document",
+      "description": "Certify a bot memory or repository document with SHA-256 baseline and secret scan.",
+      "parameterOrdering": [
+        "docId",
+        "hostId",
+        "scope",
+        "ownerName",
+        "repoName",
+        "canonicalPath",
+        "sha256",
+        "byteSize",
+        "lineCount",
+        "hasSecretRisk",
+        "hasForbiddenRef",
+        "status",
+        "verifiedAt"
+      ],
+      "parameters": {
+        "byteSize": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "canonicalPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "docId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "hasForbiddenRef": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "hasSecretRisk": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "lineCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "ownerName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "repoName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "verifiedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ControlledDocument",
+          "propertyValues": {
+            "docId": {
+              "type": "parameterId",
+              "parameterId": "docId"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "scope": {
+              "type": "parameterId",
+              "parameterId": "scope"
+            },
+            "ownerName": {
+              "type": "parameterId",
+              "parameterId": "ownerName"
+            },
+            "repoName": {
+              "type": "parameterId",
+              "parameterId": "repoName"
+            },
+            "canonicalPath": {
+              "type": "parameterId",
+              "parameterId": "canonicalPath"
+            },
+            "sha256": {
+              "type": "parameterId",
+              "parameterId": "sha256"
+            },
+            "byteSize": {
+              "type": "parameterId",
+              "parameterId": "byteSize"
+            },
+            "lineCount": {
+              "type": "parameterId",
+              "parameterId": "lineCount"
+            },
+            "hasSecretRisk": {
+              "type": "parameterId",
+              "parameterId": "hasSecretRisk"
+            },
+            "hasForbiddenRef": {
+              "type": "parameterId",
+              "parameterId": "hasForbiddenRef"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "verifiedAt": {
+              "type": "parameterId",
+              "parameterId": "verifiedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "certify-controlled-repository": {
+      "apiName": "certify-controlled-repository",
+      "displayName": "Certify Controlled Repository",
+      "description": "Certify a git repository with OSDK pre-commit/pre-push hook status and pnpm policy.",
+      "parameterOrdering": [
+        "repoId",
+        "hostId",
+        "orgScope",
+        "repoName",
+        "canonicalPath",
+        "gitCommonDir",
+        "volumeBacking",
+        "headSha",
+        "branch",
+        "dirtyFiles",
+        "preCommitHookInstalled",
+        "prePushHookInstalled",
+        "packageManagerPolicy",
+        "status",
+        "verifiedAt"
+      ],
+      "parameters": {
+        "branch": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "canonicalPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "dirtyFiles": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "gitCommonDir": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "headSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "orgScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "packageManagerPolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "preCommitHookInstalled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "prePushHookInstalled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "repoName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "verifiedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "volumeBacking": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ControlledRepository",
+          "propertyValues": {
+            "repoId": {
+              "type": "parameterId",
+              "parameterId": "repoId"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "orgScope": {
+              "type": "parameterId",
+              "parameterId": "orgScope"
+            },
+            "repoName": {
+              "type": "parameterId",
+              "parameterId": "repoName"
+            },
+            "canonicalPath": {
+              "type": "parameterId",
+              "parameterId": "canonicalPath"
+            },
+            "gitCommonDir": {
+              "type": "parameterId",
+              "parameterId": "gitCommonDir"
+            },
+            "volumeBacking": {
+              "type": "parameterId",
+              "parameterId": "volumeBacking"
+            },
+            "headSha": {
+              "type": "parameterId",
+              "parameterId": "headSha"
+            },
+            "branch": {
+              "type": "parameterId",
+              "parameterId": "branch"
+            },
+            "dirtyFiles": {
+              "type": "parameterId",
+              "parameterId": "dirtyFiles"
+            },
+            "preCommitHookInstalled": {
+              "type": "parameterId",
+              "parameterId": "preCommitHookInstalled"
+            },
+            "prePushHookInstalled": {
+              "type": "parameterId",
+              "parameterId": "prePushHookInstalled"
+            },
+            "packageManagerPolicy": {
+              "type": "parameterId",
+              "parameterId": "packageManagerPolicy"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "verifiedAt": {
+              "type": "parameterId",
+              "parameterId": "verifiedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "certify-controlled-rule": {
+      "apiName": "certify-controlled-rule",
+      "displayName": "Certify Controlled Rule",
+      "description": "Certify a bot rule file (SOUL, MEMORY, SKILL) with SHA-256 baseline and compliance scan.",
+      "parameterOrdering": [
+        "ruleId",
+        "hostId",
+        "botName",
+        "ruleKind",
+        "canonicalPath",
+        "sha256",
+        "byteSize",
+        "hasPreFlightDirective",
+        "hasSecretRisk",
+        "hasNpmPolicyViolation",
+        "status",
+        "verifiedAt"
+      ],
+      "parameters": {
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "byteSize": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "canonicalPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "hasNpmPolicyViolation": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "hasPreFlightDirective": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "hasSecretRisk": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "ruleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "ruleKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "verifiedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ControlledRule",
+          "propertyValues": {
+            "ruleId": {
+              "type": "parameterId",
+              "parameterId": "ruleId"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "botName": {
+              "type": "parameterId",
+              "parameterId": "botName"
+            },
+            "ruleKind": {
+              "type": "parameterId",
+              "parameterId": "ruleKind"
+            },
+            "canonicalPath": {
+              "type": "parameterId",
+              "parameterId": "canonicalPath"
+            },
+            "sha256": {
+              "type": "parameterId",
+              "parameterId": "sha256"
+            },
+            "byteSize": {
+              "type": "parameterId",
+              "parameterId": "byteSize"
+            },
+            "hasPreFlightDirective": {
+              "type": "parameterId",
+              "parameterId": "hasPreFlightDirective"
+            },
+            "hasSecretRisk": {
+              "type": "parameterId",
+              "parameterId": "hasSecretRisk"
+            },
+            "hasNpmPolicyViolation": {
+              "type": "parameterId",
+              "parameterId": "hasNpmPolicyViolation"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "verifiedAt": {
+              "type": "parameterId",
+              "parameterId": "verifiedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "certify-folder-budget": {
+      "apiName": "certify-folder-budget",
+      "displayName": "Certify Folder Budget",
+      "description": "Certify a managed folder size, worktree count, budget status, and cleanup tier.",
+      "parameterOrdering": [
+        "inventoryId",
+        "hostId",
+        "snapshotId",
+        "volumeId",
+        "canonicalPath",
+        "folderRole",
+        "ownerBot",
+        "cleanupTier",
+        "sizeBytes",
+        "budgetBytes",
+        "usagePct",
+        "worktreeCount",
+        "status",
+        "policyAction",
+        "measuredAt"
+      ],
+      "parameters": {
+        "budgetBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "canonicalPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "cleanupTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "folderRole": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "inventoryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "measuredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "policyAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "sizeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "usagePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "volumeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "worktreeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "FolderBudgetInventory",
+          "propertyValues": {
+            "inventoryId": {
+              "type": "parameterId",
+              "parameterId": "inventoryId"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "volumeId": {
+              "type": "parameterId",
+              "parameterId": "volumeId"
+            },
+            "canonicalPath": {
+              "type": "parameterId",
+              "parameterId": "canonicalPath"
+            },
+            "folderRole": {
+              "type": "parameterId",
+              "parameterId": "folderRole"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "cleanupTier": {
+              "type": "parameterId",
+              "parameterId": "cleanupTier"
+            },
+            "sizeBytes": {
+              "type": "parameterId",
+              "parameterId": "sizeBytes"
+            },
+            "budgetBytes": {
+              "type": "parameterId",
+              "parameterId": "budgetBytes"
+            },
+            "usagePct": {
+              "type": "parameterId",
+              "parameterId": "usagePct"
+            },
+            "worktreeCount": {
+              "type": "parameterId",
+              "parameterId": "worktreeCount"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "policyAction": {
+              "type": "parameterId",
+              "parameterId": "policyAction"
+            },
+            "measuredAt": {
+              "type": "parameterId",
+              "parameterId": "measuredAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-code-gate-event": {
+      "apiName": "record-code-gate-event",
+      "displayName": "Record Code Gate Event",
+      "description": "Record a pre-commit or pre-push OSDK code gate evaluation event.",
+      "parameterOrdering": [
+        "eventId",
+        "hostId",
+        "hookKind",
+        "repoPath",
+        "branch",
+        "decision",
+        "blockers",
+        "stagedCount",
+        "evidenceSha256",
+        "evaluatedAt"
+      ],
+      "parameters": {
+        "blockers": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "branch": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "evaluatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "eventId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "evidenceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "hookKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "repoPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "stagedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CodeGateEvent",
+          "propertyValues": {
+            "eventId": {
+              "type": "parameterId",
+              "parameterId": "eventId"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "hookKind": {
+              "type": "parameterId",
+              "parameterId": "hookKind"
+            },
+            "repoPath": {
+              "type": "parameterId",
+              "parameterId": "repoPath"
+            },
+            "branch": {
+              "type": "parameterId",
+              "parameterId": "branch"
+            },
+            "decision": {
+              "type": "parameterId",
+              "parameterId": "decision"
+            },
+            "blockers": {
+              "type": "parameterId",
+              "parameterId": "blockers"
+            },
+            "stagedCount": {
+              "type": "parameterId",
+              "parameterId": "stagedCount"
+            },
+            "evidenceSha256": {
+              "type": "parameterId",
+              "parameterId": "evidenceSha256"
+            },
+            "evaluatedAt": {
+              "type": "parameterId",
+              "parameterId": "evaluatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-execution-admission": {
+      "apiName": "record-execution-admission",
+      "displayName": "Record Execution Admission",
+      "description": "Record pre-flight resource, process, disk, folder, authority, and lock admission decision.",
+      "parameterOrdering": [
+        "admissionId",
+        "requestId",
+        "snapshotId",
+        "volumeId",
+        "folderId",
+        "profileId",
+        "decision",
+        "evaluatedAt",
+        "resourceVerdict",
+        "processVerdict",
+        "diskVerdict",
+        "folderVerdict",
+        "authorityVerdict",
+        "lockVerdict",
+        "blockers",
+        "blockerCount",
+        "resolutionPaths",
+        "evidenceSha256",
+        "leaseId"
+      ],
+      "parameters": {
+        "admissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "authorityVerdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "blockerCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "blockers": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "diskVerdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "evaluatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "evidenceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "folderId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "folderVerdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "leaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "lockVerdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "processVerdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "profileId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "requestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "resolutionPaths": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "resourceVerdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "volumeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ExecutionAdmission",
+          "propertyValues": {
+            "admissionId": {
+              "type": "parameterId",
+              "parameterId": "admissionId"
+            },
+            "requestId": {
+              "type": "parameterId",
+              "parameterId": "requestId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "volumeId": {
+              "type": "parameterId",
+              "parameterId": "volumeId"
+            },
+            "folderId": {
+              "type": "parameterId",
+              "parameterId": "folderId"
+            },
+            "profileId": {
+              "type": "parameterId",
+              "parameterId": "profileId"
+            },
+            "decision": {
+              "type": "parameterId",
+              "parameterId": "decision"
+            },
+            "evaluatedAt": {
+              "type": "parameterId",
+              "parameterId": "evaluatedAt"
+            },
+            "resourceVerdict": {
+              "type": "parameterId",
+              "parameterId": "resourceVerdict"
+            },
+            "processVerdict": {
+              "type": "parameterId",
+              "parameterId": "processVerdict"
+            },
+            "diskVerdict": {
+              "type": "parameterId",
+              "parameterId": "diskVerdict"
+            },
+            "folderVerdict": {
+              "type": "parameterId",
+              "parameterId": "folderVerdict"
+            },
+            "authorityVerdict": {
+              "type": "parameterId",
+              "parameterId": "authorityVerdict"
+            },
+            "lockVerdict": {
+              "type": "parameterId",
+              "parameterId": "lockVerdict"
+            },
+            "blockers": {
+              "type": "parameterId",
+              "parameterId": "blockers"
+            },
+            "blockerCount": {
+              "type": "parameterId",
+              "parameterId": "blockerCount"
+            },
+            "resolutionPaths": {
+              "type": "parameterId",
+              "parameterId": "resolutionPaths"
+            },
+            "evidenceSha256": {
+              "type": "parameterId",
+              "parameterId": "evidenceSha256"
+            },
+            "leaseId": {
+              "type": "parameterId",
+              "parameterId": "leaseId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-execution-receipt": {
+      "apiName": "record-execution-receipt",
+      "displayName": "Record Execution Receipt",
+      "description": "Record post-execution readback, artifact SHA-256, and resource/disk delta receipt.",
+      "parameterOrdering": [
+        "receiptId",
+        "requestId",
+        "admissionId",
+        "leaseId",
+        "actorName",
+        "outcome",
+        "recordedAt",
+        "readbackRef",
+        "artifactSha256",
+        "rootFreeDeltaBytes",
+        "ramFreeDeltaPct",
+        "processCountDelta",
+        "peakRssBytes",
+        "summary"
+      ],
+      "parameters": {
+        "actorName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "admissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "artifactSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "leaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "peakRssBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "processCountDelta": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "ramFreeDeltaPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "readbackRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "receiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "requestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "rootFreeDeltaBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ExecutionReceipt",
+          "propertyValues": {
+            "receiptId": {
+              "type": "parameterId",
+              "parameterId": "receiptId"
+            },
+            "requestId": {
+              "type": "parameterId",
+              "parameterId": "requestId"
+            },
+            "admissionId": {
+              "type": "parameterId",
+              "parameterId": "admissionId"
+            },
+            "leaseId": {
+              "type": "parameterId",
+              "parameterId": "leaseId"
+            },
+            "actorName": {
+              "type": "parameterId",
+              "parameterId": "actorName"
+            },
+            "outcome": {
+              "type": "parameterId",
+              "parameterId": "outcome"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            },
+            "readbackRef": {
+              "type": "parameterId",
+              "parameterId": "readbackRef"
+            },
+            "artifactSha256": {
+              "type": "parameterId",
+              "parameterId": "artifactSha256"
+            },
+            "rootFreeDeltaBytes": {
+              "type": "parameterId",
+              "parameterId": "rootFreeDeltaBytes"
+            },
+            "ramFreeDeltaPct": {
+              "type": "parameterId",
+              "parameterId": "ramFreeDeltaPct"
+            },
+            "processCountDelta": {
+              "type": "parameterId",
+              "parameterId": "processCountDelta"
+            },
+            "peakRssBytes": {
+              "type": "parameterId",
+              "parameterId": "peakRssBytes"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-execution-request": {
+      "apiName": "record-execution-request",
+      "displayName": "Record Execution Request",
+      "description": "Record the bot/worker execution request (actor, operation, target, estimates, verification and rollback plans) that an admission evaluates.",
+      "parameterOrdering": [
+        "requestId",
+        "actorType",
+        "actorName",
+        "hostId",
+        "operation",
+        "targetPath",
+        "targetRepo",
+        "targetScope",
+        "estimatedWriteGib",
+        "estimatedRamGib",
+        "processCategory",
+        "targetPid",
+        "requiresExternalSsd",
+        "itemRef",
+        "dispatchId",
+        "requestedAt",
+        "authorityBasis",
+        "verificationPlan",
+        "onFailurePlan"
+      ],
+      "parameters": {
+        "actorName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "actorType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "authorityBasis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "dispatchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "estimatedRamGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "estimatedWriteGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "itemRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "onFailurePlan": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "operation": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "processCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "requestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "requestedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "requiresExternalSsd": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "targetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "targetPid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "targetRepo": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "targetScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "verificationPlan": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ExecutionRequest",
+          "propertyValues": {
+            "requestId": {
+              "type": "parameterId",
+              "parameterId": "requestId"
+            },
+            "actorType": {
+              "type": "parameterId",
+              "parameterId": "actorType"
+            },
+            "actorName": {
+              "type": "parameterId",
+              "parameterId": "actorName"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "operation": {
+              "type": "parameterId",
+              "parameterId": "operation"
+            },
+            "targetPath": {
+              "type": "parameterId",
+              "parameterId": "targetPath"
+            },
+            "targetRepo": {
+              "type": "parameterId",
+              "parameterId": "targetRepo"
+            },
+            "targetScope": {
+              "type": "parameterId",
+              "parameterId": "targetScope"
+            },
+            "estimatedWriteGib": {
+              "type": "parameterId",
+              "parameterId": "estimatedWriteGib"
+            },
+            "estimatedRamGib": {
+              "type": "parameterId",
+              "parameterId": "estimatedRamGib"
+            },
+            "processCategory": {
+              "type": "parameterId",
+              "parameterId": "processCategory"
+            },
+            "targetPid": {
+              "type": "parameterId",
+              "parameterId": "targetPid"
+            },
+            "requiresExternalSsd": {
+              "type": "parameterId",
+              "parameterId": "requiresExternalSsd"
+            },
+            "itemRef": {
+              "type": "parameterId",
+              "parameterId": "itemRef"
+            },
+            "dispatchId": {
+              "type": "parameterId",
+              "parameterId": "dispatchId"
+            },
+            "requestedAt": {
+              "type": "parameterId",
+              "parameterId": "requestedAt"
+            },
+            "authorityBasis": {
+              "type": "parameterId",
+              "parameterId": "authorityBasis"
+            },
+            "verificationPlan": {
+              "type": "parameterId",
+              "parameterId": "verificationPlan"
+            },
+            "onFailurePlan": {
+              "type": "parameterId",
+              "parameterId": "onFailurePlan"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-governance-scorecard": {
+      "apiName": "record-governance-scorecard",
+      "displayName": "Record Governance Scorecard",
+      "description": "Record the aggregate OSDK/.mts/Actions control coverage scorecard across rules, docs, code, automations, and host resources.",
+      "parameterOrdering": [
+        "scorecardId",
+        "hostId",
+        "evaluatedAt",
+        "rulesTotal",
+        "rulesControlled",
+        "rulesPct",
+        "docsTotal",
+        "docsControlled",
+        "docsPct",
+        "codeReposTotal",
+        "codeReposControlled",
+        "codePct",
+        "automationsTotal",
+        "automationsControlled",
+        "automationsPct",
+        "botsTotal",
+        "botsControlled",
+        "botsPct",
+        "processesAudited",
+        "processAnomaliesOpen",
+        "foldersAudited",
+        "volumesAudited",
+        "ramPressureLevel",
+        "diskHealthStatus",
+        "overallPct",
+        "targetPct",
+        "goalMet",
+        "manifestSha256"
+      ],
+      "parameters": {
+        "automationsControlled": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "automationsPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "automationsTotal": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "botsControlled": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "botsPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "botsTotal": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "codePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "codeReposControlled": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "codeReposTotal": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "diskHealthStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "docsControlled": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "docsPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "docsTotal": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "evaluatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "foldersAudited": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "goalMet": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "manifestSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "overallPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "processAnomaliesOpen": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "processesAudited": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "ramPressureLevel": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "rulesControlled": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "rulesPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "rulesTotal": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "scorecardId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "targetPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "volumesAudited": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "GovernanceScorecard",
+          "propertyValues": {
+            "scorecardId": {
+              "type": "parameterId",
+              "parameterId": "scorecardId"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "evaluatedAt": {
+              "type": "parameterId",
+              "parameterId": "evaluatedAt"
+            },
+            "rulesTotal": {
+              "type": "parameterId",
+              "parameterId": "rulesTotal"
+            },
+            "rulesControlled": {
+              "type": "parameterId",
+              "parameterId": "rulesControlled"
+            },
+            "rulesPct": {
+              "type": "parameterId",
+              "parameterId": "rulesPct"
+            },
+            "docsTotal": {
+              "type": "parameterId",
+              "parameterId": "docsTotal"
+            },
+            "docsControlled": {
+              "type": "parameterId",
+              "parameterId": "docsControlled"
+            },
+            "docsPct": {
+              "type": "parameterId",
+              "parameterId": "docsPct"
+            },
+            "codeReposTotal": {
+              "type": "parameterId",
+              "parameterId": "codeReposTotal"
+            },
+            "codeReposControlled": {
+              "type": "parameterId",
+              "parameterId": "codeReposControlled"
+            },
+            "codePct": {
+              "type": "parameterId",
+              "parameterId": "codePct"
+            },
+            "automationsTotal": {
+              "type": "parameterId",
+              "parameterId": "automationsTotal"
+            },
+            "automationsControlled": {
+              "type": "parameterId",
+              "parameterId": "automationsControlled"
+            },
+            "automationsPct": {
+              "type": "parameterId",
+              "parameterId": "automationsPct"
+            },
+            "botsTotal": {
+              "type": "parameterId",
+              "parameterId": "botsTotal"
+            },
+            "botsControlled": {
+              "type": "parameterId",
+              "parameterId": "botsControlled"
+            },
+            "botsPct": {
+              "type": "parameterId",
+              "parameterId": "botsPct"
+            },
+            "processesAudited": {
+              "type": "parameterId",
+              "parameterId": "processesAudited"
+            },
+            "processAnomaliesOpen": {
+              "type": "parameterId",
+              "parameterId": "processAnomaliesOpen"
+            },
+            "foldersAudited": {
+              "type": "parameterId",
+              "parameterId": "foldersAudited"
+            },
+            "volumesAudited": {
+              "type": "parameterId",
+              "parameterId": "volumesAudited"
+            },
+            "ramPressureLevel": {
+              "type": "parameterId",
+              "parameterId": "ramPressureLevel"
+            },
+            "diskHealthStatus": {
+              "type": "parameterId",
+              "parameterId": "diskHealthStatus"
+            },
+            "overallPct": {
+              "type": "parameterId",
+              "parameterId": "overallPct"
+            },
+            "targetPct": {
+              "type": "parameterId",
+              "parameterId": "targetPct"
+            },
+            "goalMet": {
+              "type": "parameterId",
+              "parameterId": "goalMet"
+            },
+            "manifestSha256": {
+              "type": "parameterId",
+              "parameterId": "manifestSha256"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-host-resource-policy": {
+      "apiName": "record-host-resource-policy",
+      "displayName": "Record Host Resource Policy",
+      "description": "Record host-specific resource, RAM, process, disk, and folder budgets.",
+      "parameterOrdering": [
+        "policyId",
+        "hostId",
+        "role",
+        "ramTotalGib",
+        "cpuCores",
+        "workerCap",
+        "worktreeCap",
+        "diskHardFloorGib",
+        "diskBuildFloorGib",
+        "diskWarnGib",
+        "diskMinFreePct",
+        "memFreeWarnPct",
+        "memFreeHoldPct",
+        "memFreeCriticalPct",
+        "swapWarnGib",
+        "swapHoldGib",
+        "loadPerCoreWarn",
+        "loadPerCoreHold",
+        "maxProcessesWarn",
+        "maxProcessesHold",
+        "maxSshTunnels",
+        "maxMcpServers",
+        "maxHeavyBuilds",
+        "singleProcessRssWarnGib",
+        "singleProcessRssHoldGib",
+        "openFilesWarnPct",
+        "openFilesHoldPct",
+        "sparsebundleProhibited",
+        "tmpWorkspaceProhibited",
+        "pnpmOnly",
+        "mjsProhibited",
+        "updatedAt"
+      ],
+      "parameters": {
+        "cpuCores": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "diskBuildFloorGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "diskHardFloorGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "diskMinFreePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "diskWarnGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "loadPerCoreHold": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "loadPerCoreWarn": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "maxHeavyBuilds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "maxMcpServers": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "maxProcessesHold": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "maxProcessesWarn": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "maxSshTunnels": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "memFreeCriticalPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "memFreeHoldPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "memFreeWarnPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "mjsProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "openFilesHoldPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "openFilesWarnPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "pnpmOnly": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "ramTotalGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "role": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "singleProcessRssHoldGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "singleProcessRssWarnGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "sparsebundleProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "swapHoldGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "swapWarnGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "tmpWorkspaceProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "workerCap": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "worktreeCap": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HostResourcePolicy",
+          "propertyValues": {
+            "policyId": {
+              "type": "parameterId",
+              "parameterId": "policyId"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "role": {
+              "type": "parameterId",
+              "parameterId": "role"
+            },
+            "ramTotalGib": {
+              "type": "parameterId",
+              "parameterId": "ramTotalGib"
+            },
+            "cpuCores": {
+              "type": "parameterId",
+              "parameterId": "cpuCores"
+            },
+            "workerCap": {
+              "type": "parameterId",
+              "parameterId": "workerCap"
+            },
+            "worktreeCap": {
+              "type": "parameterId",
+              "parameterId": "worktreeCap"
+            },
+            "diskHardFloorGib": {
+              "type": "parameterId",
+              "parameterId": "diskHardFloorGib"
+            },
+            "diskBuildFloorGib": {
+              "type": "parameterId",
+              "parameterId": "diskBuildFloorGib"
+            },
+            "diskWarnGib": {
+              "type": "parameterId",
+              "parameterId": "diskWarnGib"
+            },
+            "diskMinFreePct": {
+              "type": "parameterId",
+              "parameterId": "diskMinFreePct"
+            },
+            "memFreeWarnPct": {
+              "type": "parameterId",
+              "parameterId": "memFreeWarnPct"
+            },
+            "memFreeHoldPct": {
+              "type": "parameterId",
+              "parameterId": "memFreeHoldPct"
+            },
+            "memFreeCriticalPct": {
+              "type": "parameterId",
+              "parameterId": "memFreeCriticalPct"
+            },
+            "swapWarnGib": {
+              "type": "parameterId",
+              "parameterId": "swapWarnGib"
+            },
+            "swapHoldGib": {
+              "type": "parameterId",
+              "parameterId": "swapHoldGib"
+            },
+            "loadPerCoreWarn": {
+              "type": "parameterId",
+              "parameterId": "loadPerCoreWarn"
+            },
+            "loadPerCoreHold": {
+              "type": "parameterId",
+              "parameterId": "loadPerCoreHold"
+            },
+            "maxProcessesWarn": {
+              "type": "parameterId",
+              "parameterId": "maxProcessesWarn"
+            },
+            "maxProcessesHold": {
+              "type": "parameterId",
+              "parameterId": "maxProcessesHold"
+            },
+            "maxSshTunnels": {
+              "type": "parameterId",
+              "parameterId": "maxSshTunnels"
+            },
+            "maxMcpServers": {
+              "type": "parameterId",
+              "parameterId": "maxMcpServers"
+            },
+            "maxHeavyBuilds": {
+              "type": "parameterId",
+              "parameterId": "maxHeavyBuilds"
+            },
+            "singleProcessRssWarnGib": {
+              "type": "parameterId",
+              "parameterId": "singleProcessRssWarnGib"
+            },
+            "singleProcessRssHoldGib": {
+              "type": "parameterId",
+              "parameterId": "singleProcessRssHoldGib"
+            },
+            "openFilesWarnPct": {
+              "type": "parameterId",
+              "parameterId": "openFilesWarnPct"
+            },
+            "openFilesHoldPct": {
+              "type": "parameterId",
+              "parameterId": "openFilesHoldPct"
+            },
+            "sparsebundleProhibited": {
+              "type": "parameterId",
+              "parameterId": "sparsebundleProhibited"
+            },
+            "tmpWorkspaceProhibited": {
+              "type": "parameterId",
+              "parameterId": "tmpWorkspaceProhibited"
+            },
+            "pnpmOnly": {
+              "type": "parameterId",
+              "parameterId": "pnpmOnly"
+            },
+            "mjsProhibited": {
+              "type": "parameterId",
+              "parameterId": "mjsProhibited"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-memory-telemetry": {
+      "apiName": "record-memory-telemetry",
+      "displayName": "Record Memory Telemetry",
+      "description": "Record Mach VM memory breakdown, swap usage, and pressure level.",
+      "parameterOrdering": [
+        "telemetryId",
+        "hostId",
+        "snapshotId",
+        "pageSizeBytes",
+        "totalBytes",
+        "freeBytes",
+        "activeBytes",
+        "inactiveBytes",
+        "wiredBytes",
+        "speculativeBytes",
+        "purgeableBytes",
+        "compressedBytes",
+        "compressorOccupiedBytes",
+        "availableEstimateBytes",
+        "memoryFreePct",
+        "swapTotalBytes",
+        "swapUsedBytes",
+        "swapFreeBytes",
+        "swapToRamRatio",
+        "pageins",
+        "pageouts",
+        "swapins",
+        "swapouts",
+        "pressureLevel",
+        "measuredAt"
+      ],
+      "parameters": {
+        "activeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "availableEstimateBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "compressedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "compressorOccupiedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "freeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "inactiveBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "measuredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "memoryFreePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "pageSizeBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "pageins": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "pageouts": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "pressureLevel": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "purgeableBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "speculativeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "swapFreeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "swapToRamRatio": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "swapTotalBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "swapUsedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "swapins": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "swapouts": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "telemetryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "totalBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "wiredBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "MemoryTelemetry",
+          "propertyValues": {
+            "telemetryId": {
+              "type": "parameterId",
+              "parameterId": "telemetryId"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "pageSizeBytes": {
+              "type": "parameterId",
+              "parameterId": "pageSizeBytes"
+            },
+            "totalBytes": {
+              "type": "parameterId",
+              "parameterId": "totalBytes"
+            },
+            "freeBytes": {
+              "type": "parameterId",
+              "parameterId": "freeBytes"
+            },
+            "activeBytes": {
+              "type": "parameterId",
+              "parameterId": "activeBytes"
+            },
+            "inactiveBytes": {
+              "type": "parameterId",
+              "parameterId": "inactiveBytes"
+            },
+            "wiredBytes": {
+              "type": "parameterId",
+              "parameterId": "wiredBytes"
+            },
+            "speculativeBytes": {
+              "type": "parameterId",
+              "parameterId": "speculativeBytes"
+            },
+            "purgeableBytes": {
+              "type": "parameterId",
+              "parameterId": "purgeableBytes"
+            },
+            "compressedBytes": {
+              "type": "parameterId",
+              "parameterId": "compressedBytes"
+            },
+            "compressorOccupiedBytes": {
+              "type": "parameterId",
+              "parameterId": "compressorOccupiedBytes"
+            },
+            "availableEstimateBytes": {
+              "type": "parameterId",
+              "parameterId": "availableEstimateBytes"
+            },
+            "memoryFreePct": {
+              "type": "parameterId",
+              "parameterId": "memoryFreePct"
+            },
+            "swapTotalBytes": {
+              "type": "parameterId",
+              "parameterId": "swapTotalBytes"
+            },
+            "swapUsedBytes": {
+              "type": "parameterId",
+              "parameterId": "swapUsedBytes"
+            },
+            "swapFreeBytes": {
+              "type": "parameterId",
+              "parameterId": "swapFreeBytes"
+            },
+            "swapToRamRatio": {
+              "type": "parameterId",
+              "parameterId": "swapToRamRatio"
+            },
+            "pageins": {
+              "type": "parameterId",
+              "parameterId": "pageins"
+            },
+            "pageouts": {
+              "type": "parameterId",
+              "parameterId": "pageouts"
+            },
+            "swapins": {
+              "type": "parameterId",
+              "parameterId": "swapins"
+            },
+            "swapouts": {
+              "type": "parameterId",
+              "parameterId": "swapouts"
+            },
+            "pressureLevel": {
+              "type": "parameterId",
+              "parameterId": "pressureLevel"
+            },
+            "measuredAt": {
+              "type": "parameterId",
+              "parameterId": "measuredAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-process-control-action": {
+      "apiName": "record-process-control-action",
+      "displayName": "Record Process Control Action",
+      "description": "Record a dry-run or graceful process governance intervention with protected-process guard.",
+      "parameterOrdering": [
+        "controlActionId",
+        "hostId",
+        "admissionId",
+        "actorName",
+        "actionKind",
+        "targetPids",
+        "targetCategory",
+        "reasonCode",
+        "dryRun",
+        "executed",
+        "protectedSkipped",
+        "beforeCount",
+        "afterCount",
+        "reclaimedRssBytes",
+        "outcome",
+        "summary",
+        "executedAt"
+      ],
+      "parameters": {
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "actorName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "admissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "afterCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "beforeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "controlActionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "dryRun": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "executed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "executedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "protectedSkipped": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "reasonCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "reclaimedRssBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "targetCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "targetPids": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ProcessControlAction",
+          "propertyValues": {
+            "controlActionId": {
+              "type": "parameterId",
+              "parameterId": "controlActionId"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "admissionId": {
+              "type": "parameterId",
+              "parameterId": "admissionId"
+            },
+            "actorName": {
+              "type": "parameterId",
+              "parameterId": "actorName"
+            },
+            "actionKind": {
+              "type": "parameterId",
+              "parameterId": "actionKind"
+            },
+            "targetPids": {
+              "type": "parameterId",
+              "parameterId": "targetPids"
+            },
+            "targetCategory": {
+              "type": "parameterId",
+              "parameterId": "targetCategory"
+            },
+            "reasonCode": {
+              "type": "parameterId",
+              "parameterId": "reasonCode"
+            },
+            "dryRun": {
+              "type": "parameterId",
+              "parameterId": "dryRun"
+            },
+            "executed": {
+              "type": "parameterId",
+              "parameterId": "executed"
+            },
+            "protectedSkipped": {
+              "type": "parameterId",
+              "parameterId": "protectedSkipped"
+            },
+            "beforeCount": {
+              "type": "parameterId",
+              "parameterId": "beforeCount"
+            },
+            "afterCount": {
+              "type": "parameterId",
+              "parameterId": "afterCount"
+            },
+            "reclaimedRssBytes": {
+              "type": "parameterId",
+              "parameterId": "reclaimedRssBytes"
+            },
+            "outcome": {
+              "type": "parameterId",
+              "parameterId": "outcome"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "executedAt": {
+              "type": "parameterId",
+              "parameterId": "executedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-resource-inventory": {
+      "apiName": "record-resource-inventory",
+      "displayName": "Record Resource Inventory",
+      "description": "Record full host telemetry snapshot including all processes, RAM/Mach VM, disk volumes, and managed folders.",
+      "parameterOrdering": [
+        "snapshotId",
+        "hostId",
+        "measuredAt",
+        "cpuCores",
+        "memoryFreePct",
+        "swapUsedBytes",
+        "swapTotalBytes",
+        "swapFreeBytes",
+        "swapToRamRatio",
+        "loadAvg1m",
+        "loadAvg5m",
+        "loadAvg15m",
+        "loadPerCore",
+        "totalProcesses",
+        "userProcesses",
+        "maxProcPerUid",
+        "openFiles",
+        "maxFiles",
+        "openFilesPct",
+        "ramTotalBytes",
+        "ramFreeBytes",
+        "ramActiveBytes",
+        "ramInactiveBytes",
+        "ramWiredBytes",
+        "ramCompressedBytes",
+        "ramAvailableEstimateBytes",
+        "memoryPressureLevel",
+        "processAnomalyCount",
+        "heavyBuildProcessCount",
+        "sshTunnelProcessCount",
+        "mcpProcessCount",
+        "agentProcessCount",
+        "activeLocalWorkers",
+        "workerCap",
+        "activeLocalWorktrees",
+        "worktreeCap",
+        "worktreeTruncated",
+        "rootFreeBytes",
+        "extremeSsdMounted",
+        "extremeSsdFreeBytes",
+        "sparsebundleCount"
+      ],
+      "parameters": {
+        "activeLocalWorkers": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "activeLocalWorktrees": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "agentProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "cpuCores": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "extremeSsdFreeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "extremeSsdMounted": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        },
+        "heavyBuildProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "loadAvg15m": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "loadAvg1m": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "loadAvg5m": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "loadPerCore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "maxFiles": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "maxProcPerUid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "mcpProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "measuredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "memoryFreePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "memoryPressureLevel": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "openFiles": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "openFilesPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "processAnomalyCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "ramActiveBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "ramAvailableEstimateBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "ramCompressedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "ramFreeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "ramInactiveBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "ramTotalBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "ramWiredBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "rootFreeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "sparsebundleCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "sshTunnelProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "swapFreeBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "swapToRamRatio": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "swapTotalBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "swapUsedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "totalProcesses": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "userProcesses": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "workerCap": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "worktreeCap": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "worktreeTruncated": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GitCompatible"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ResourceSnapshot",
+          "propertyValues": {
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "measuredAt": {
+              "type": "parameterId",
+              "parameterId": "measuredAt"
+            },
+            "cpuCores": {
+              "type": "parameterId",
+              "parameterId": "cpuCores"
+            },
+            "memoryFreePct": {
+              "type": "parameterId",
+              "parameterId": "memoryFreePct"
+            },
+            "swapUsedBytes": {
+              "type": "parameterId",
+              "parameterId": "swapUsedBytes"
+            },
+            "swapTotalBytes": {
+              "type": "parameterId",
+              "parameterId": "swapTotalBytes"
+            },
+            "swapFreeBytes": {
+              "type": "parameterId",
+              "parameterId": "swapFreeBytes"
+            },
+            "swapToRamRatio": {
+              "type": "parameterId",
+              "parameterId": "swapToRamRatio"
+            },
+            "loadAvg1m": {
+              "type": "parameterId",
+              "parameterId": "loadAvg1m"
+            },
+            "loadAvg5m": {
+              "type": "parameterId",
+              "parameterId": "loadAvg5m"
+            },
+            "loadAvg15m": {
+              "type": "parameterId",
+              "parameterId": "loadAvg15m"
+            },
+            "loadPerCore": {
+              "type": "parameterId",
+              "parameterId": "loadPerCore"
+            },
+            "totalProcesses": {
+              "type": "parameterId",
+              "parameterId": "totalProcesses"
+            },
+            "userProcesses": {
+              "type": "parameterId",
+              "parameterId": "userProcesses"
+            },
+            "maxProcPerUid": {
+              "type": "parameterId",
+              "parameterId": "maxProcPerUid"
+            },
+            "openFiles": {
+              "type": "parameterId",
+              "parameterId": "openFiles"
+            },
+            "maxFiles": {
+              "type": "parameterId",
+              "parameterId": "maxFiles"
+            },
+            "openFilesPct": {
+              "type": "parameterId",
+              "parameterId": "openFilesPct"
+            },
+            "ramTotalBytes": {
+              "type": "parameterId",
+              "parameterId": "ramTotalBytes"
+            },
+            "ramFreeBytes": {
+              "type": "parameterId",
+              "parameterId": "ramFreeBytes"
+            },
+            "ramActiveBytes": {
+              "type": "parameterId",
+              "parameterId": "ramActiveBytes"
+            },
+            "ramInactiveBytes": {
+              "type": "parameterId",
+              "parameterId": "ramInactiveBytes"
+            },
+            "ramWiredBytes": {
+              "type": "parameterId",
+              "parameterId": "ramWiredBytes"
+            },
+            "ramCompressedBytes": {
+              "type": "parameterId",
+              "parameterId": "ramCompressedBytes"
+            },
+            "ramAvailableEstimateBytes": {
+              "type": "parameterId",
+              "parameterId": "ramAvailableEstimateBytes"
+            },
+            "memoryPressureLevel": {
+              "type": "parameterId",
+              "parameterId": "memoryPressureLevel"
+            },
+            "processAnomalyCount": {
+              "type": "parameterId",
+              "parameterId": "processAnomalyCount"
+            },
+            "heavyBuildProcessCount": {
+              "type": "parameterId",
+              "parameterId": "heavyBuildProcessCount"
+            },
+            "sshTunnelProcessCount": {
+              "type": "parameterId",
+              "parameterId": "sshTunnelProcessCount"
+            },
+            "mcpProcessCount": {
+              "type": "parameterId",
+              "parameterId": "mcpProcessCount"
+            },
+            "agentProcessCount": {
+              "type": "parameterId",
+              "parameterId": "agentProcessCount"
+            },
+            "activeLocalWorkers": {
+              "type": "parameterId",
+              "parameterId": "activeLocalWorkers"
+            },
+            "workerCap": {
+              "type": "parameterId",
+              "parameterId": "workerCap"
+            },
+            "activeLocalWorktrees": {
+              "type": "parameterId",
+              "parameterId": "activeLocalWorktrees"
+            },
+            "worktreeCap": {
+              "type": "parameterId",
+              "parameterId": "worktreeCap"
+            },
+            "worktreeTruncated": {
+              "type": "parameterId",
+              "parameterId": "worktreeTruncated"
+            },
+            "rootFreeBytes": {
+              "type": "parameterId",
+              "parameterId": "rootFreeBytes"
+            },
+            "extremeSsdMounted": {
+              "type": "parameterId",
+              "parameterId": "extremeSsdMounted"
+            },
+            "extremeSsdFreeBytes": {
+              "type": "parameterId",
+              "parameterId": "extremeSsdFreeBytes"
+            },
+            "sparsebundleCount": {
+              "type": "parameterId",
+              "parameterId": "sparsebundleCount"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "release-workspace-lease": {
+      "apiName": "release-workspace-lease",
+      "displayName": "Release Workspace Lease",
+      "description": "Release an active WorkspaceLease after execution completes or aborts.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "requestId",
+        "admissionId",
+        "actorName",
+        "targetPath",
+        "hostId",
+        "scope",
+        "leaseKind",
+        "reservedRamGib",
+        "pid",
+        "state",
+        "acquiredAt",
+        "expiresAt",
+        "releasedAt",
+        "releasedBy"
+      ],
+      "parameters": {
+        "acquiredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "actorName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "admissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "expiresAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "leaseKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "WorkspaceLease",
+            "objectTypeApiName": "WorkspaceLease"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "pid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuCores"
+        },
+        "releasedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "releasedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "requestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "reservedRamGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RamBytes"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "targetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "WorkspaceLease",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "requestId": {
+              "type": "parameterId",
+              "parameterId": "requestId"
+            },
+            "admissionId": {
+              "type": "parameterId",
+              "parameterId": "admissionId"
+            },
+            "actorName": {
+              "type": "parameterId",
+              "parameterId": "actorName"
+            },
+            "targetPath": {
+              "type": "parameterId",
+              "parameterId": "targetPath"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "scope": {
+              "type": "parameterId",
+              "parameterId": "scope"
+            },
+            "leaseKind": {
+              "type": "parameterId",
+              "parameterId": "leaseKind"
+            },
+            "reservedRamGib": {
+              "type": "parameterId",
+              "parameterId": "reservedRamGib"
+            },
+            "pid": {
+              "type": "parameterId",
+              "parameterId": "pid"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "acquiredAt": {
+              "type": "parameterId",
+              "parameterId": "acquiredAt"
+            },
+            "expiresAt": {
+              "type": "parameterId",
+              "parameterId": "expiresAt"
+            },
+            "releasedAt": {
+              "type": "parameterId",
+              "parameterId": "releasedAt"
+            },
+            "releasedBy": {
+              "type": "parameterId",
+              "parameterId": "releasedBy"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "request-authority-escalation": {
+      "apiName": "request-authority-escalation",
+      "displayName": "Request Authority Escalation",
+      "description": "Escalate hold or deny pre-flight blockers to the responsible governance bot.",
+      "parameterOrdering": [
+        "escalationId",
+        "requestId",
+        "admissionId",
+        "actorName",
+        "targetBot",
+        "reasonCode",
+        "severity",
+        "status",
+        "createdAt",
+        "unlockCondition",
+        "summary"
+      ],
+      "parameters": {
+        "actorName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "admissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "escalationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "reasonCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "requestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "targetBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "unlockCondition": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AuthorityEscalation",
+          "propertyValues": {
+            "escalationId": {
+              "type": "parameterId",
+              "parameterId": "escalationId"
+            },
+            "requestId": {
+              "type": "parameterId",
+              "parameterId": "requestId"
+            },
+            "admissionId": {
+              "type": "parameterId",
+              "parameterId": "admissionId"
+            },
+            "actorName": {
+              "type": "parameterId",
+              "parameterId": "actorName"
+            },
+            "targetBot": {
+              "type": "parameterId",
+              "parameterId": "targetBot"
+            },
+            "reasonCode": {
+              "type": "parameterId",
+              "parameterId": "reasonCode"
+            },
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "unlockCondition": {
+              "type": "parameterId",
+              "parameterId": "unlockCondition"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

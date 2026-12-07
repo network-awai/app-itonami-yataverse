@@ -1,0 +1,610 @@
+{
+  "id": "itonami-yotei",
+  "apiName": "itonami-yotei",
+  "rid": "ri.ontology.yataverse.ontology.itonami-yotei",
+  "displayName": "Itonami Yotei",
+  "description": "Yotei local calendar events, human-confirmed schedule proposals, and reminder rules (network-awai/app-yotei)",
+  "source": {
+    "label": "github.com/network-awai/app-yotei/osdk",
+    "path": "github.com/network-awai/app-yotei/osdk/ontology.mts",
+    "sha256": "bc489d665845a841973085fe4dc1c35f3ac72f26a56ba611abb51c8b9e14b062",
+    "makerVersion": "0.94.0",
+    "irSha256": "6e335783e2c92e0f8af1f3c67cdf267aea12ee87b4c9ecdc49e8d54defe843d0",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "CalendarEvent": {
+      "apiName": "CalendarEvent",
+      "displayName": "Calendar Event",
+      "pluralDisplayName": "Calendar Events",
+      "primaryKey": "eventId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorKind"
+        },
+        "durationMinutes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "DurationMinutes"
+        },
+        "eventId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EventId"
+        },
+        "scheduledAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ScheduledAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "ReminderRule": {
+      "apiName": "ReminderRule",
+      "displayName": "Reminder Rule",
+      "pluralDisplayName": "Reminder Rules",
+      "primaryKey": "ruleId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorKind"
+        },
+        "enabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Enabled"
+        },
+        "eventId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EventId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "leadMinutes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "LeadMinutes"
+        },
+        "ruleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RuleId"
+        }
+      }
+    },
+    "ScheduleProposal": {
+      "apiName": "ScheduleProposal",
+      "displayName": "Schedule Proposal",
+      "pluralDisplayName": "Schedule Proposals",
+      "primaryKey": "proposalId",
+      "titleProperty": "summary",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorKind"
+        },
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Decision"
+        },
+        "eventId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EventId"
+        },
+        "proposalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProposalId"
+        },
+        "proposedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ProposedAt"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Summary"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "proposals",
+      "displayName": "Proposals",
+      "linkTypeId": "yotei-event-proposals",
+      "sourceType": "CalendarEvent",
+      "targetType": "ScheduleProposal",
+      "cardinality": "MANY",
+      "sourceKey": "eventId",
+      "targetKey": "eventId",
+      "foreignKeyProperty": "eventId"
+    },
+    {
+      "apiName": "reminders",
+      "displayName": "Reminders",
+      "linkTypeId": "yotei-event-reminders",
+      "sourceType": "CalendarEvent",
+      "targetType": "ReminderRule",
+      "cardinality": "MANY",
+      "sourceKey": "eventId",
+      "targetKey": "eventId",
+      "foreignKeyProperty": "eventId"
+    },
+    {
+      "apiName": "event",
+      "displayName": "Event",
+      "linkTypeId": "yotei-event-reminders",
+      "sourceType": "ReminderRule",
+      "targetType": "CalendarEvent",
+      "cardinality": "ONE",
+      "sourceKey": "eventId",
+      "targetKey": "eventId",
+      "foreignKeyProperty": "eventId"
+    },
+    {
+      "apiName": "event",
+      "displayName": "Event",
+      "linkTypeId": "yotei-event-proposals",
+      "sourceType": "ScheduleProposal",
+      "targetType": "CalendarEvent",
+      "cardinality": "ONE",
+      "sourceKey": "eventId",
+      "targetKey": "eventId",
+      "foreignKeyProperty": "eventId"
+    }
+  ],
+  "actionTypes": {
+    "confirm-schedule-proposal": {
+      "apiName": "confirm-schedule-proposal",
+      "displayName": "予定提案を確定する",
+      "description": "yotei.proposal.confirm → ScheduleProposal. Human-only confirmation of a schedule proposal.",
+      "parameterOrdering": [
+        "proposalId",
+        "eventId",
+        "summary",
+        "proposedAt",
+        "decision",
+        "actorKind"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "human"
+          ],
+          "displayName": "ActorKind"
+        },
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "confirmed",
+            "rejected"
+          ],
+          "displayName": "Decision"
+        },
+        "eventId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "EventId"
+        },
+        "proposalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ProposalId"
+        },
+        "proposedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "ProposedAt"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Summary"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ScheduleProposal",
+          "propertyValues": {
+            "proposalId": {
+              "type": "parameterId",
+              "parameterId": "proposalId"
+            },
+            "eventId": {
+              "type": "parameterId",
+              "parameterId": "eventId"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "proposedAt": {
+              "type": "parameterId",
+              "parameterId": "proposedAt"
+            },
+            "decision": {
+              "type": "parameterId",
+              "parameterId": "decision"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "propose-schedule-change": {
+      "apiName": "propose-schedule-change",
+      "displayName": "予定変更を提案する",
+      "description": "yotei.proposal.create → ScheduleProposal. Propose a schedule slot pending human confirmation.",
+      "parameterOrdering": [
+        "proposalId",
+        "eventId",
+        "summary",
+        "proposedAt",
+        "decision",
+        "actorKind"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "human",
+            "agent"
+          ],
+          "displayName": "ActorKind"
+        },
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "pending"
+          ],
+          "displayName": "Decision"
+        },
+        "eventId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "EventId"
+        },
+        "proposalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ProposalId"
+        },
+        "proposedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "ProposedAt"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Summary"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ScheduleProposal",
+          "propertyValues": {
+            "proposalId": {
+              "type": "parameterId",
+              "parameterId": "proposalId"
+            },
+            "eventId": {
+              "type": "parameterId",
+              "parameterId": "eventId"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "proposedAt": {
+              "type": "parameterId",
+              "parameterId": "proposedAt"
+            },
+            "decision": {
+              "type": "parameterId",
+              "parameterId": "decision"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "save-calendar-event": {
+      "apiName": "save-calendar-event",
+      "displayName": "予定を保存する",
+      "description": "yotei.event.save → CalendarEvent. Save or update a local calendar event.",
+      "parameterOrdering": [
+        "eventId",
+        "title",
+        "scheduledAt",
+        "durationMinutes",
+        "status",
+        "actorKind",
+        "updatedAt"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "human",
+            "agent"
+          ],
+          "displayName": "ActorKind"
+        },
+        "durationMinutes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "DurationMinutes"
+        },
+        "eventId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "EventId"
+        },
+        "scheduledAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "ScheduledAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "scheduled",
+            "cancelled"
+          ],
+          "displayName": "Status"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CalendarEvent",
+          "propertyValues": {
+            "eventId": {
+              "type": "parameterId",
+              "parameterId": "eventId"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "scheduledAt": {
+              "type": "parameterId",
+              "parameterId": "scheduledAt"
+            },
+            "durationMinutes": {
+              "type": "parameterId",
+              "parameterId": "durationMinutes"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "set-reminder-rule": {
+      "apiName": "set-reminder-rule",
+      "displayName": "リマインダーを設定する",
+      "description": "yotei.reminder.set → ReminderRule. Configure an agenda reminder lead time.",
+      "parameterOrdering": [
+        "ruleId",
+        "eventId",
+        "label",
+        "leadMinutes",
+        "enabled",
+        "actorKind"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "human",
+            "agent"
+          ],
+          "displayName": "ActorKind"
+        },
+        "enabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": true,
+          "displayName": "Enabled"
+        },
+        "eventId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "EventId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Label"
+        },
+        "leadMinutes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "LeadMinutes"
+        },
+        "ruleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "RuleId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ReminderRule",
+          "propertyValues": {
+            "ruleId": {
+              "type": "parameterId",
+              "parameterId": "ruleId"
+            },
+            "eventId": {
+              "type": "parameterId",
+              "parameterId": "eventId"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "leadMinutes": {
+              "type": "parameterId",
+              "parameterId": "leadMinutes"
+            },
+            "enabled": {
+              "type": "parameterId",
+              "parameterId": "enabled"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

@@ -1,0 +1,3471 @@
+{
+  "id": "itonami-kaikei",
+  "apiName": "itonami-kaikei",
+  "rid": "ri.ontology.yataverse.ontology.itonami-kaikei",
+  "displayName": "Itonami Kaikei",
+  "description": "Kaikei append-only accounting ledgers, journal entries, invoices, tax drafts, approvals, and statutory exports (cloud-itonami/app-itonami-kaikei)",
+  "source": {
+    "label": "github.com/cloud-itonami/app-itonami-kaikei/osdk",
+    "path": "github.com/cloud-itonami/app-itonami-kaikei/osdk/ontology.mts",
+    "sha256": "d40365ebf506b15b172e3daad8424880d2851490e17e63953f0efd9345d19440",
+    "makerVersion": "0.94.0",
+    "irSha256": "4552b8c92726079c2b96e8bcd955ecdd75ef076b59a5a8e771af0a336749708a",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "KaikeiAccount": {
+      "apiName": "KaikeiAccount",
+      "displayName": "Kaikei Account",
+      "pluralDisplayName": "Kaikei Accounts",
+      "primaryKey": "accountId",
+      "titleProperty": "nameJa",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "accountId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AccountId"
+        },
+        "active": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Active"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Category"
+        },
+        "code": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Code"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LedgerId"
+        },
+        "nameJa": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "NameJa"
+        },
+        "normalSide": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "NormalSide"
+        },
+        "taxCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TaxCategory"
+        }
+      }
+    },
+    "KaikeiApprovalCard": {
+      "apiName": "KaikeiApprovalCard",
+      "displayName": "Kaikei Approval Card",
+      "pluralDisplayName": "Kaikei Approval Cards",
+      "primaryKey": "approvalId",
+      "titleProperty": "op",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ApprovalId"
+        },
+        "argsSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ArgsSha256"
+        },
+        "confirmMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ConfirmMode"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "CreatedAt"
+        },
+        "decidedByHumanId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DecidedByHumanId"
+        },
+        "dryRunSummaryJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DryRunSummaryJson"
+        },
+        "expiresAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ExpiresAt"
+        },
+        "honestDisclosure": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HonestDisclosure"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LedgerId"
+        },
+        "op": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Op"
+        },
+        "requestedById": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RequestedById"
+        },
+        "requestedByKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RequestedByKind"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "targetObjectApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetObjectApiName"
+        },
+        "targetObjectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetObjectId"
+        }
+      }
+    },
+    "KaikeiAuditRecord": {
+      "apiName": "KaikeiAuditRecord",
+      "displayName": "Kaikei Audit Record",
+      "pluralDisplayName": "Kaikei Audit Records",
+      "primaryKey": "auditId",
+      "titleProperty": "op",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actionApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActionApiName"
+        },
+        "actorId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorId"
+        },
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorKind"
+        },
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ApprovalId"
+        },
+        "argsSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ArgsSha256"
+        },
+        "auditId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AuditId"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LedgerId"
+        },
+        "op": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Op"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Outcome"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "RecordedAt"
+        },
+        "retainedOnReset": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RetainedOnReset"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Seq"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Summary"
+        },
+        "targetObjectApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetObjectApiName"
+        },
+        "targetObjectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetObjectId"
+        }
+      }
+    },
+    "KaikeiEvidenceDocument": {
+      "apiName": "KaikeiEvidenceDocument",
+      "displayName": "Kaikei Evidence Document",
+      "pluralDisplayName": "Kaikei Evidence Documents",
+      "primaryKey": "evidenceId",
+      "titleProperty": "fileName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "byteLength": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ByteLength"
+        },
+        "docKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DocKind"
+        },
+        "evidenceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceId"
+        },
+        "fileName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FileName"
+        },
+        "fiscalYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "FiscalYear"
+        },
+        "invoiceMatchStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InvoiceMatchStatus"
+        },
+        "issuerRegistrationNo": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "IssuerRegistrationNo"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LedgerId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "RecordedAt"
+        },
+        "retainedOnLedgerReset": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RetainedOnLedgerReset"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Sha256"
+        },
+        "storageState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StorageState"
+        }
+      }
+    },
+    "KaikeiInvoice": {
+      "apiName": "KaikeiInvoice",
+      "displayName": "Kaikei Invoice",
+      "pluralDisplayName": "Kaikei Invoices",
+      "primaryKey": "invoiceId",
+      "titleProperty": "counterpartyName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "counterpartyName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CounterpartyName"
+        },
+        "direction": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Direction"
+        },
+        "dueDate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DueDate"
+        },
+        "invoiceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InvoiceId"
+        },
+        "journalEntryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "JournalEntryId"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LedgerId"
+        },
+        "qualifiedInvoiceValid": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "QualifiedInvoiceValid"
+        },
+        "registrationNumber": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RegistrationNumber"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "subtotalMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "SubtotalMinor"
+        },
+        "taxMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "TaxMinor"
+        },
+        "totalMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "TotalMinor"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "KaikeiJournalEntry": {
+      "apiName": "KaikeiJournalEntry",
+      "displayName": "Kaikei Journal Entry",
+      "pluralDisplayName": "Kaikei Journal Entries",
+      "primaryKey": "entryId",
+      "titleProperty": "description",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "amountMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AmountMinor"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "CreatedAt"
+        },
+        "createdById": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CreatedById"
+        },
+        "createdByKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CreatedByKind"
+        },
+        "creditAccountId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CreditAccountId"
+        },
+        "currency": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Currency"
+        },
+        "debitAccountId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DebitAccountId"
+        },
+        "description": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Description"
+        },
+        "entryDate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EntryDate"
+        },
+        "entryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EntryId"
+        },
+        "evidenceIdsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceIdsJson"
+        },
+        "fiscalYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "FiscalYear"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LedgerId"
+        },
+        "reversalOfEntryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReversalOfEntryId"
+        },
+        "reversedByEntryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReversedByEntryId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "taxRateBps": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "TaxRateBps"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "KaikeiLedger": {
+      "apiName": "KaikeiLedger",
+      "displayName": "Kaikei Ledger",
+      "pluralDisplayName": "Kaikei Ledgers",
+      "primaryKey": "ledgerId",
+      "titleProperty": "entityName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "accountingStandard": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AccountingStandard"
+        },
+        "currency": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Currency"
+        },
+        "entityName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EntityName"
+        },
+        "fiscalYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "FiscalYear"
+        },
+        "lastSeq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "LastSeq"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LedgerId"
+        },
+        "retentionBoundaryPolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RetentionBoundaryPolicy"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "KaikeiStatementImport": {
+      "apiName": "KaikeiStatementImport",
+      "displayName": "Kaikei Statement Import",
+      "pluralDisplayName": "Kaikei Statement Imports",
+      "primaryKey": "importId",
+      "titleProperty": "sourceKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "importId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ImportId"
+        },
+        "importedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ImportedAt"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LedgerId"
+        },
+        "reconciledCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ReconciledCount"
+        },
+        "rowCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "RowCount"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Sha256"
+        },
+        "sourceKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceKind"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        }
+      }
+    },
+    "KaikeiStatutoryExport": {
+      "apiName": "KaikeiStatutoryExport",
+      "displayName": "Kaikei Statutory Export",
+      "pluralDisplayName": "Kaikei Statutory Exports",
+      "primaryKey": "exportId",
+      "titleProperty": "format",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "entryCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EntryCount"
+        },
+        "exportId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ExportId"
+        },
+        "exportedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ExportedAt"
+        },
+        "exportedByKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ExportedByKind"
+        },
+        "fiscalYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "FiscalYear"
+        },
+        "format": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Format"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LedgerId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Sha256"
+        },
+        "unmaskedStatutoryFields": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "UnmaskedStatutoryFields"
+        }
+      }
+    },
+    "KaikeiTaxFilingDraft": {
+      "apiName": "KaikeiTaxFilingDraft",
+      "displayName": "Kaikei Tax Filing Draft",
+      "pluralDisplayName": "Kaikei Tax Filing Drafts",
+      "primaryKey": "filingId",
+      "titleProperty": "taxType",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "approvedByHumanId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ApprovedByHumanId"
+        },
+        "autoSubmitProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "AutoSubmitProhibited"
+        },
+        "deductionsMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "DeductionsMinor"
+        },
+        "estimatedTaxMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EstimatedTaxMinor"
+        },
+        "filingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FilingId"
+        },
+        "fiscalYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "FiscalYear"
+        },
+        "grossIncomeMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "GrossIncomeMinor"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LedgerId"
+        },
+        "manualChecklistCompleted": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ManualChecklistCompleted"
+        },
+        "preparedById": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PreparedById"
+        },
+        "preparedByKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PreparedByKind"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "taxType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TaxType"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "ledger",
+      "displayName": "Ledger",
+      "linkTypeId": "kaikei-ledger-accounts",
+      "sourceType": "KaikeiAccount",
+      "targetType": "KaikeiLedger",
+      "cardinality": "ONE",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "auditRecords",
+      "displayName": "AuditRecords",
+      "linkTypeId": "kaikei-approval-audits",
+      "sourceType": "KaikeiApprovalCard",
+      "targetType": "KaikeiAuditRecord",
+      "cardinality": "MANY",
+      "sourceKey": "approvalId",
+      "targetKey": "approvalId",
+      "foreignKeyProperty": "approvalId"
+    },
+    {
+      "apiName": "ledger",
+      "displayName": "Ledger",
+      "linkTypeId": "kaikei-ledger-approvals",
+      "sourceType": "KaikeiApprovalCard",
+      "targetType": "KaikeiLedger",
+      "cardinality": "ONE",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "approvalCard",
+      "displayName": "ApprovalCard",
+      "linkTypeId": "kaikei-approval-audits",
+      "sourceType": "KaikeiAuditRecord",
+      "targetType": "KaikeiApprovalCard",
+      "cardinality": "ONE",
+      "sourceKey": "approvalId",
+      "targetKey": "approvalId",
+      "foreignKeyProperty": "approvalId"
+    },
+    {
+      "apiName": "ledger",
+      "displayName": "Ledger",
+      "linkTypeId": "kaikei-ledger-audits",
+      "sourceType": "KaikeiAuditRecord",
+      "targetType": "KaikeiLedger",
+      "cardinality": "ONE",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "ledger",
+      "displayName": "Ledger",
+      "linkTypeId": "kaikei-ledger-evidence",
+      "sourceType": "KaikeiEvidenceDocument",
+      "targetType": "KaikeiLedger",
+      "cardinality": "ONE",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "journalEntry",
+      "displayName": "JournalEntry",
+      "linkTypeId": "kaikei-entry-invoices",
+      "sourceType": "KaikeiInvoice",
+      "targetType": "KaikeiJournalEntry",
+      "cardinality": "ONE",
+      "sourceKey": "journalEntryId",
+      "targetKey": "entryId",
+      "foreignKeyProperty": "journalEntryId"
+    },
+    {
+      "apiName": "ledger",
+      "displayName": "Ledger",
+      "linkTypeId": "kaikei-ledger-invoices",
+      "sourceType": "KaikeiInvoice",
+      "targetType": "KaikeiLedger",
+      "cardinality": "ONE",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "ledger",
+      "displayName": "Ledger",
+      "linkTypeId": "kaikei-ledger-entries",
+      "sourceType": "KaikeiJournalEntry",
+      "targetType": "KaikeiLedger",
+      "cardinality": "ONE",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "linkedInvoices",
+      "displayName": "LinkedInvoices",
+      "linkTypeId": "kaikei-entry-invoices",
+      "sourceType": "KaikeiJournalEntry",
+      "targetType": "KaikeiInvoice",
+      "cardinality": "MANY",
+      "sourceKey": "entryId",
+      "targetKey": "journalEntryId",
+      "foreignKeyProperty": "journalEntryId"
+    },
+    {
+      "apiName": "accounts",
+      "displayName": "Accounts",
+      "linkTypeId": "kaikei-ledger-accounts",
+      "sourceType": "KaikeiLedger",
+      "targetType": "KaikeiAccount",
+      "cardinality": "MANY",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "approvalCards",
+      "displayName": "ApprovalCards",
+      "linkTypeId": "kaikei-ledger-approvals",
+      "sourceType": "KaikeiLedger",
+      "targetType": "KaikeiApprovalCard",
+      "cardinality": "MANY",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "auditRecords",
+      "displayName": "AuditRecords",
+      "linkTypeId": "kaikei-ledger-audits",
+      "sourceType": "KaikeiLedger",
+      "targetType": "KaikeiAuditRecord",
+      "cardinality": "MANY",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "evidenceDocuments",
+      "displayName": "EvidenceDocuments",
+      "linkTypeId": "kaikei-ledger-evidence",
+      "sourceType": "KaikeiLedger",
+      "targetType": "KaikeiEvidenceDocument",
+      "cardinality": "MANY",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "invoices",
+      "displayName": "Invoices",
+      "linkTypeId": "kaikei-ledger-invoices",
+      "sourceType": "KaikeiLedger",
+      "targetType": "KaikeiInvoice",
+      "cardinality": "MANY",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "journalEntries",
+      "displayName": "JournalEntries",
+      "linkTypeId": "kaikei-ledger-entries",
+      "sourceType": "KaikeiLedger",
+      "targetType": "KaikeiJournalEntry",
+      "cardinality": "MANY",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "statementImports",
+      "displayName": "StatementImports",
+      "linkTypeId": "kaikei-ledger-imports",
+      "sourceType": "KaikeiLedger",
+      "targetType": "KaikeiStatementImport",
+      "cardinality": "MANY",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "statutoryExports",
+      "displayName": "StatutoryExports",
+      "linkTypeId": "kaikei-ledger-exports",
+      "sourceType": "KaikeiLedger",
+      "targetType": "KaikeiStatutoryExport",
+      "cardinality": "MANY",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "taxFilingDrafts",
+      "displayName": "TaxFilingDrafts",
+      "linkTypeId": "kaikei-ledger-tax-drafts",
+      "sourceType": "KaikeiLedger",
+      "targetType": "KaikeiTaxFilingDraft",
+      "cardinality": "MANY",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "ledger",
+      "displayName": "Ledger",
+      "linkTypeId": "kaikei-ledger-imports",
+      "sourceType": "KaikeiStatementImport",
+      "targetType": "KaikeiLedger",
+      "cardinality": "ONE",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "ledger",
+      "displayName": "Ledger",
+      "linkTypeId": "kaikei-ledger-exports",
+      "sourceType": "KaikeiStatutoryExport",
+      "targetType": "KaikeiLedger",
+      "cardinality": "ONE",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    },
+    {
+      "apiName": "ledger",
+      "displayName": "Ledger",
+      "linkTypeId": "kaikei-ledger-tax-drafts",
+      "sourceType": "KaikeiTaxFilingDraft",
+      "targetType": "KaikeiLedger",
+      "cardinality": "ONE",
+      "sourceKey": "ledgerId",
+      "targetKey": "ledgerId",
+      "foreignKeyProperty": "ledgerId"
+    }
+  ],
+  "actionTypes": {
+    "create-kaikei-account": {
+      "apiName": "create-kaikei-account",
+      "displayName": "Create Kaikei Account",
+      "description": "Register an account in the chart of accounts.",
+      "parameterOrdering": [
+        "accountId",
+        "ledgerId",
+        "code",
+        "nameJa",
+        "category",
+        "normalSide",
+        "taxCategory",
+        "active"
+      ],
+      "parameters": {
+        "accountId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AccountId"
+        },
+        "active": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Active"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Category"
+        },
+        "code": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Code"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LedgerId"
+        },
+        "nameJa": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "NameJa"
+        },
+        "normalSide": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "NormalSide"
+        },
+        "taxCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TaxCategory"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KaikeiAccount",
+          "propertyValues": {
+            "accountId": {
+              "type": "parameterId",
+              "parameterId": "accountId"
+            },
+            "ledgerId": {
+              "type": "parameterId",
+              "parameterId": "ledgerId"
+            },
+            "code": {
+              "type": "parameterId",
+              "parameterId": "code"
+            },
+            "nameJa": {
+              "type": "parameterId",
+              "parameterId": "nameJa"
+            },
+            "category": {
+              "type": "parameterId",
+              "parameterId": "category"
+            },
+            "normalSide": {
+              "type": "parameterId",
+              "parameterId": "normalSide"
+            },
+            "taxCategory": {
+              "type": "parameterId",
+              "parameterId": "taxCategory"
+            },
+            "active": {
+              "type": "parameterId",
+              "parameterId": "active"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "create-kaikei-ledger": {
+      "apiName": "create-kaikei-ledger",
+      "displayName": "Create Kaikei Ledger",
+      "description": "Create a fiscal-year accounting ledger with explicit reset retention boundary.",
+      "parameterOrdering": [
+        "ledgerId",
+        "fiscalYear",
+        "entityName",
+        "currency",
+        "accountingStandard",
+        "status",
+        "lastSeq",
+        "retentionBoundaryPolicy",
+        "updatedAt"
+      ],
+      "parameters": {
+        "accountingStandard": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AccountingStandard"
+        },
+        "currency": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Currency"
+        },
+        "entityName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EntityName"
+        },
+        "fiscalYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FiscalYear"
+        },
+        "lastSeq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "LastSeq"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LedgerId"
+        },
+        "retentionBoundaryPolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RetentionBoundaryPolicy"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KaikeiLedger",
+          "propertyValues": {
+            "ledgerId": {
+              "type": "parameterId",
+              "parameterId": "ledgerId"
+            },
+            "fiscalYear": {
+              "type": "parameterId",
+              "parameterId": "fiscalYear"
+            },
+            "entityName": {
+              "type": "parameterId",
+              "parameterId": "entityName"
+            },
+            "currency": {
+              "type": "parameterId",
+              "parameterId": "currency"
+            },
+            "accountingStandard": {
+              "type": "parameterId",
+              "parameterId": "accountingStandard"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "lastSeq": {
+              "type": "parameterId",
+              "parameterId": "lastSeq"
+            },
+            "retentionBoundaryPolicy": {
+              "type": "parameterId",
+              "parameterId": "retentionBoundaryPolicy"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "create-tax-filing-draft": {
+      "apiName": "create-tax-filing-draft",
+      "displayName": "Create Tax Filing Draft",
+      "description": "Create an isolated fiscal-year tax filing draft (AWAI-4076; autoSubmitProhibited=true).",
+      "parameterOrdering": [
+        "filingId",
+        "ledgerId",
+        "fiscalYear",
+        "taxType",
+        "grossIncomeMinor",
+        "deductionsMinor",
+        "estimatedTaxMinor",
+        "status",
+        "preparedByKind",
+        "preparedById",
+        "approvedByHumanId",
+        "manualChecklistCompleted",
+        "autoSubmitProhibited",
+        "updatedAt"
+      ],
+      "parameters": {
+        "approvedByHumanId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ApprovedByHumanId"
+        },
+        "autoSubmitProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "AutoSubmitProhibited"
+        },
+        "deductionsMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "DeductionsMinor"
+        },
+        "estimatedTaxMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "EstimatedTaxMinor"
+        },
+        "filingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FilingId"
+        },
+        "fiscalYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FiscalYear"
+        },
+        "grossIncomeMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "GrossIncomeMinor"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LedgerId"
+        },
+        "manualChecklistCompleted": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "ManualChecklistCompleted"
+        },
+        "preparedById": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PreparedById"
+        },
+        "preparedByKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PreparedByKind"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "taxType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TaxType"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KaikeiTaxFilingDraft",
+          "propertyValues": {
+            "filingId": {
+              "type": "parameterId",
+              "parameterId": "filingId"
+            },
+            "ledgerId": {
+              "type": "parameterId",
+              "parameterId": "ledgerId"
+            },
+            "fiscalYear": {
+              "type": "parameterId",
+              "parameterId": "fiscalYear"
+            },
+            "taxType": {
+              "type": "parameterId",
+              "parameterId": "taxType"
+            },
+            "grossIncomeMinor": {
+              "type": "parameterId",
+              "parameterId": "grossIncomeMinor"
+            },
+            "deductionsMinor": {
+              "type": "parameterId",
+              "parameterId": "deductionsMinor"
+            },
+            "estimatedTaxMinor": {
+              "type": "parameterId",
+              "parameterId": "estimatedTaxMinor"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "preparedByKind": {
+              "type": "parameterId",
+              "parameterId": "preparedByKind"
+            },
+            "preparedById": {
+              "type": "parameterId",
+              "parameterId": "preparedById"
+            },
+            "approvedByHumanId": {
+              "type": "parameterId",
+              "parameterId": "approvedByHumanId"
+            },
+            "manualChecklistCompleted": {
+              "type": "parameterId",
+              "parameterId": "manualChecklistCompleted"
+            },
+            "autoSubmitProhibited": {
+              "type": "parameterId",
+              "parameterId": "autoSubmitProhibited"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "decide-kaikei-approval": {
+      "apiName": "decide-kaikei-approval",
+      "displayName": "Decide Kaikei Approval",
+      "description": "Record a human approval or denial decision on a Kaikei approval card.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "ledgerId",
+        "op",
+        "targetObjectApiName",
+        "targetObjectId",
+        "argsSha256",
+        "confirmMode",
+        "requestedByKind",
+        "requestedById",
+        "decidedByHumanId",
+        "status",
+        "honestDisclosure",
+        "dryRunSummaryJson",
+        "createdAt",
+        "expiresAt"
+      ],
+      "parameters": {
+        "argsSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ArgsSha256"
+        },
+        "confirmMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ConfirmMode"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "decidedByHumanId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DecidedByHumanId"
+        },
+        "dryRunSummaryJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DryRunSummaryJson"
+        },
+        "expiresAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ExpiresAt"
+        },
+        "honestDisclosure": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HonestDisclosure"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LedgerId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "KaikeiApprovalCard",
+            "objectTypeApiName": "KaikeiApprovalCard"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "op": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Op"
+        },
+        "requestedById": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RequestedById"
+        },
+        "requestedByKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RequestedByKind"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "targetObjectApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetObjectApiName"
+        },
+        "targetObjectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetObjectId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "KaikeiApprovalCard",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "ledgerId": {
+              "type": "parameterId",
+              "parameterId": "ledgerId"
+            },
+            "op": {
+              "type": "parameterId",
+              "parameterId": "op"
+            },
+            "targetObjectApiName": {
+              "type": "parameterId",
+              "parameterId": "targetObjectApiName"
+            },
+            "targetObjectId": {
+              "type": "parameterId",
+              "parameterId": "targetObjectId"
+            },
+            "argsSha256": {
+              "type": "parameterId",
+              "parameterId": "argsSha256"
+            },
+            "confirmMode": {
+              "type": "parameterId",
+              "parameterId": "confirmMode"
+            },
+            "requestedByKind": {
+              "type": "parameterId",
+              "parameterId": "requestedByKind"
+            },
+            "requestedById": {
+              "type": "parameterId",
+              "parameterId": "requestedById"
+            },
+            "decidedByHumanId": {
+              "type": "parameterId",
+              "parameterId": "decidedByHumanId"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "honestDisclosure": {
+              "type": "parameterId",
+              "parameterId": "honestDisclosure"
+            },
+            "dryRunSummaryJson": {
+              "type": "parameterId",
+              "parameterId": "dryRunSummaryJson"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "expiresAt": {
+              "type": "parameterId",
+              "parameterId": "expiresAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "mark-journal-entry-reversed": {
+      "apiName": "mark-journal-entry-reversed",
+      "displayName": "Mark Journal Entry Reversed",
+      "description": "Link an existing posted entry to its reversing entry without deleting history (AWAI-4171).",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "ledgerId",
+        "fiscalYear",
+        "entryDate",
+        "description",
+        "debitAccountId",
+        "creditAccountId",
+        "amountMinor",
+        "currency",
+        "taxRateBps",
+        "status",
+        "reversalOfEntryId",
+        "reversedByEntryId",
+        "evidenceIdsJson",
+        "createdByKind",
+        "createdById",
+        "createdAt",
+        "updatedAt"
+      ],
+      "parameters": {
+        "amountMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AmountMinor"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "createdById": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CreatedById"
+        },
+        "createdByKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CreatedByKind"
+        },
+        "creditAccountId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CreditAccountId"
+        },
+        "currency": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Currency"
+        },
+        "debitAccountId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DebitAccountId"
+        },
+        "description": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Description"
+        },
+        "entryDate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EntryDate"
+        },
+        "evidenceIdsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceIdsJson"
+        },
+        "fiscalYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FiscalYear"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LedgerId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "KaikeiJournalEntry",
+            "objectTypeApiName": "KaikeiJournalEntry"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "reversalOfEntryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReversalOfEntryId"
+        },
+        "reversedByEntryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReversedByEntryId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "taxRateBps": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "TaxRateBps"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "KaikeiJournalEntry",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "ledgerId": {
+              "type": "parameterId",
+              "parameterId": "ledgerId"
+            },
+            "fiscalYear": {
+              "type": "parameterId",
+              "parameterId": "fiscalYear"
+            },
+            "entryDate": {
+              "type": "parameterId",
+              "parameterId": "entryDate"
+            },
+            "description": {
+              "type": "parameterId",
+              "parameterId": "description"
+            },
+            "debitAccountId": {
+              "type": "parameterId",
+              "parameterId": "debitAccountId"
+            },
+            "creditAccountId": {
+              "type": "parameterId",
+              "parameterId": "creditAccountId"
+            },
+            "amountMinor": {
+              "type": "parameterId",
+              "parameterId": "amountMinor"
+            },
+            "currency": {
+              "type": "parameterId",
+              "parameterId": "currency"
+            },
+            "taxRateBps": {
+              "type": "parameterId",
+              "parameterId": "taxRateBps"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "reversalOfEntryId": {
+              "type": "parameterId",
+              "parameterId": "reversalOfEntryId"
+            },
+            "reversedByEntryId": {
+              "type": "parameterId",
+              "parameterId": "reversedByEntryId"
+            },
+            "evidenceIdsJson": {
+              "type": "parameterId",
+              "parameterId": "evidenceIdsJson"
+            },
+            "createdByKind": {
+              "type": "parameterId",
+              "parameterId": "createdByKind"
+            },
+            "createdById": {
+              "type": "parameterId",
+              "parameterId": "createdById"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-journal-entry": {
+      "apiName": "record-journal-entry",
+      "displayName": "Record Journal Entry",
+      "description": "Append a new posted or reversing journal entry.",
+      "parameterOrdering": [
+        "entryId",
+        "ledgerId",
+        "fiscalYear",
+        "entryDate",
+        "description",
+        "debitAccountId",
+        "creditAccountId",
+        "amountMinor",
+        "currency",
+        "taxRateBps",
+        "status",
+        "reversalOfEntryId",
+        "reversedByEntryId",
+        "evidenceIdsJson",
+        "createdByKind",
+        "createdById",
+        "createdAt",
+        "updatedAt"
+      ],
+      "parameters": {
+        "amountMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AmountMinor"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "createdById": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CreatedById"
+        },
+        "createdByKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CreatedByKind"
+        },
+        "creditAccountId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CreditAccountId"
+        },
+        "currency": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Currency"
+        },
+        "debitAccountId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DebitAccountId"
+        },
+        "description": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Description"
+        },
+        "entryDate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EntryDate"
+        },
+        "entryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EntryId"
+        },
+        "evidenceIdsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceIdsJson"
+        },
+        "fiscalYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FiscalYear"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LedgerId"
+        },
+        "reversalOfEntryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReversalOfEntryId"
+        },
+        "reversedByEntryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReversedByEntryId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "taxRateBps": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "TaxRateBps"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KaikeiJournalEntry",
+          "propertyValues": {
+            "entryId": {
+              "type": "parameterId",
+              "parameterId": "entryId"
+            },
+            "ledgerId": {
+              "type": "parameterId",
+              "parameterId": "ledgerId"
+            },
+            "fiscalYear": {
+              "type": "parameterId",
+              "parameterId": "fiscalYear"
+            },
+            "entryDate": {
+              "type": "parameterId",
+              "parameterId": "entryDate"
+            },
+            "description": {
+              "type": "parameterId",
+              "parameterId": "description"
+            },
+            "debitAccountId": {
+              "type": "parameterId",
+              "parameterId": "debitAccountId"
+            },
+            "creditAccountId": {
+              "type": "parameterId",
+              "parameterId": "creditAccountId"
+            },
+            "amountMinor": {
+              "type": "parameterId",
+              "parameterId": "amountMinor"
+            },
+            "currency": {
+              "type": "parameterId",
+              "parameterId": "currency"
+            },
+            "taxRateBps": {
+              "type": "parameterId",
+              "parameterId": "taxRateBps"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "reversalOfEntryId": {
+              "type": "parameterId",
+              "parameterId": "reversalOfEntryId"
+            },
+            "reversedByEntryId": {
+              "type": "parameterId",
+              "parameterId": "reversedByEntryId"
+            },
+            "evidenceIdsJson": {
+              "type": "parameterId",
+              "parameterId": "evidenceIdsJson"
+            },
+            "createdByKind": {
+              "type": "parameterId",
+              "parameterId": "createdByKind"
+            },
+            "createdById": {
+              "type": "parameterId",
+              "parameterId": "createdById"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-kaikei-audit": {
+      "apiName": "record-kaikei-audit",
+      "displayName": "Record Kaikei Audit",
+      "description": "Append an immutable audit record retained across ledger resets.",
+      "parameterOrdering": [
+        "auditId",
+        "ledgerId",
+        "seq",
+        "op",
+        "actionApiName",
+        "targetObjectApiName",
+        "targetObjectId",
+        "argsSha256",
+        "actorKind",
+        "actorId",
+        "approvalId",
+        "outcome",
+        "summary",
+        "retainedOnReset",
+        "recordedAt"
+      ],
+      "parameters": {
+        "actionApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActionApiName"
+        },
+        "actorId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActorId"
+        },
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActorKind"
+        },
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ApprovalId"
+        },
+        "argsSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ArgsSha256"
+        },
+        "auditId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AuditId"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LedgerId"
+        },
+        "op": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Op"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Outcome"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "RecordedAt"
+        },
+        "retainedOnReset": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RetainedOnReset"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Seq"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Summary"
+        },
+        "targetObjectApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetObjectApiName"
+        },
+        "targetObjectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetObjectId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KaikeiAuditRecord",
+          "propertyValues": {
+            "auditId": {
+              "type": "parameterId",
+              "parameterId": "auditId"
+            },
+            "ledgerId": {
+              "type": "parameterId",
+              "parameterId": "ledgerId"
+            },
+            "seq": {
+              "type": "parameterId",
+              "parameterId": "seq"
+            },
+            "op": {
+              "type": "parameterId",
+              "parameterId": "op"
+            },
+            "actionApiName": {
+              "type": "parameterId",
+              "parameterId": "actionApiName"
+            },
+            "targetObjectApiName": {
+              "type": "parameterId",
+              "parameterId": "targetObjectApiName"
+            },
+            "targetObjectId": {
+              "type": "parameterId",
+              "parameterId": "targetObjectId"
+            },
+            "argsSha256": {
+              "type": "parameterId",
+              "parameterId": "argsSha256"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "actorId": {
+              "type": "parameterId",
+              "parameterId": "actorId"
+            },
+            "approvalId": {
+              "type": "parameterId",
+              "parameterId": "approvalId"
+            },
+            "outcome": {
+              "type": "parameterId",
+              "parameterId": "outcome"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "retainedOnReset": {
+              "type": "parameterId",
+              "parameterId": "retainedOnReset"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-kaikei-invoice": {
+      "apiName": "record-kaikei-invoice",
+      "displayName": "Record Kaikei Invoice",
+      "description": "Record an invoice and offline qualified-invoice registration verification result.",
+      "parameterOrdering": [
+        "invoiceId",
+        "ledgerId",
+        "direction",
+        "counterpartyName",
+        "registrationNumber",
+        "qualifiedInvoiceValid",
+        "subtotalMinor",
+        "taxMinor",
+        "totalMinor",
+        "dueDate",
+        "status",
+        "journalEntryId",
+        "updatedAt"
+      ],
+      "parameters": {
+        "counterpartyName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CounterpartyName"
+        },
+        "direction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Direction"
+        },
+        "dueDate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DueDate"
+        },
+        "invoiceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InvoiceId"
+        },
+        "journalEntryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JournalEntryId"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LedgerId"
+        },
+        "qualifiedInvoiceValid": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "QualifiedInvoiceValid"
+        },
+        "registrationNumber": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RegistrationNumber"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "subtotalMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "SubtotalMinor"
+        },
+        "taxMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "TaxMinor"
+        },
+        "totalMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "TotalMinor"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KaikeiInvoice",
+          "propertyValues": {
+            "invoiceId": {
+              "type": "parameterId",
+              "parameterId": "invoiceId"
+            },
+            "ledgerId": {
+              "type": "parameterId",
+              "parameterId": "ledgerId"
+            },
+            "direction": {
+              "type": "parameterId",
+              "parameterId": "direction"
+            },
+            "counterpartyName": {
+              "type": "parameterId",
+              "parameterId": "counterpartyName"
+            },
+            "registrationNumber": {
+              "type": "parameterId",
+              "parameterId": "registrationNumber"
+            },
+            "qualifiedInvoiceValid": {
+              "type": "parameterId",
+              "parameterId": "qualifiedInvoiceValid"
+            },
+            "subtotalMinor": {
+              "type": "parameterId",
+              "parameterId": "subtotalMinor"
+            },
+            "taxMinor": {
+              "type": "parameterId",
+              "parameterId": "taxMinor"
+            },
+            "totalMinor": {
+              "type": "parameterId",
+              "parameterId": "totalMinor"
+            },
+            "dueDate": {
+              "type": "parameterId",
+              "parameterId": "dueDate"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "journalEntryId": {
+              "type": "parameterId",
+              "parameterId": "journalEntryId"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-statutory-export": {
+      "apiName": "record-statutory-export",
+      "displayName": "Record Statutory Export",
+      "description": "Record an unmasked statutory ledger/tax export receipt (AWAI-4171 ZB6-036).",
+      "parameterOrdering": [
+        "exportId",
+        "ledgerId",
+        "fiscalYear",
+        "format",
+        "unmaskedStatutoryFields",
+        "entryCount",
+        "sha256",
+        "exportedByKind",
+        "exportedAt"
+      ],
+      "parameters": {
+        "entryCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "EntryCount"
+        },
+        "exportId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ExportId"
+        },
+        "exportedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ExportedAt"
+        },
+        "exportedByKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ExportedByKind"
+        },
+        "fiscalYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FiscalYear"
+        },
+        "format": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Format"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LedgerId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Sha256"
+        },
+        "unmaskedStatutoryFields": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "UnmaskedStatutoryFields"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KaikeiStatutoryExport",
+          "propertyValues": {
+            "exportId": {
+              "type": "parameterId",
+              "parameterId": "exportId"
+            },
+            "ledgerId": {
+              "type": "parameterId",
+              "parameterId": "ledgerId"
+            },
+            "fiscalYear": {
+              "type": "parameterId",
+              "parameterId": "fiscalYear"
+            },
+            "format": {
+              "type": "parameterId",
+              "parameterId": "format"
+            },
+            "unmaskedStatutoryFields": {
+              "type": "parameterId",
+              "parameterId": "unmaskedStatutoryFields"
+            },
+            "entryCount": {
+              "type": "parameterId",
+              "parameterId": "entryCount"
+            },
+            "sha256": {
+              "type": "parameterId",
+              "parameterId": "sha256"
+            },
+            "exportedByKind": {
+              "type": "parameterId",
+              "parameterId": "exportedByKind"
+            },
+            "exportedAt": {
+              "type": "parameterId",
+              "parameterId": "exportedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "register-evidence-document": {
+      "apiName": "register-evidence-document",
+      "displayName": "Register Evidence Document",
+      "description": "Record receipt/invoice evidence metadata and SHA-256 digest retained across ledger resets (AWAI-4151).",
+      "parameterOrdering": [
+        "evidenceId",
+        "ledgerId",
+        "fiscalYear",
+        "docKind",
+        "fileName",
+        "sha256",
+        "byteLength",
+        "storageState",
+        "issuerRegistrationNo",
+        "invoiceMatchStatus",
+        "retainedOnLedgerReset",
+        "recordedAt"
+      ],
+      "parameters": {
+        "byteLength": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ByteLength"
+        },
+        "docKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DocKind"
+        },
+        "evidenceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceId"
+        },
+        "fileName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FileName"
+        },
+        "fiscalYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FiscalYear"
+        },
+        "invoiceMatchStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InvoiceMatchStatus"
+        },
+        "issuerRegistrationNo": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IssuerRegistrationNo"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LedgerId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "RecordedAt"
+        },
+        "retainedOnLedgerReset": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RetainedOnLedgerReset"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Sha256"
+        },
+        "storageState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StorageState"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KaikeiEvidenceDocument",
+          "propertyValues": {
+            "evidenceId": {
+              "type": "parameterId",
+              "parameterId": "evidenceId"
+            },
+            "ledgerId": {
+              "type": "parameterId",
+              "parameterId": "ledgerId"
+            },
+            "fiscalYear": {
+              "type": "parameterId",
+              "parameterId": "fiscalYear"
+            },
+            "docKind": {
+              "type": "parameterId",
+              "parameterId": "docKind"
+            },
+            "fileName": {
+              "type": "parameterId",
+              "parameterId": "fileName"
+            },
+            "sha256": {
+              "type": "parameterId",
+              "parameterId": "sha256"
+            },
+            "byteLength": {
+              "type": "parameterId",
+              "parameterId": "byteLength"
+            },
+            "storageState": {
+              "type": "parameterId",
+              "parameterId": "storageState"
+            },
+            "issuerRegistrationNo": {
+              "type": "parameterId",
+              "parameterId": "issuerRegistrationNo"
+            },
+            "invoiceMatchStatus": {
+              "type": "parameterId",
+              "parameterId": "invoiceMatchStatus"
+            },
+            "retainedOnLedgerReset": {
+              "type": "parameterId",
+              "parameterId": "retainedOnLedgerReset"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "request-kaikei-approval": {
+      "apiName": "request-kaikei-approval",
+      "displayName": "Request Kaikei Approval",
+      "description": "Create an approval card bound to op, target object, and canonical args SHA-256.",
+      "parameterOrdering": [
+        "approvalId",
+        "ledgerId",
+        "op",
+        "targetObjectApiName",
+        "targetObjectId",
+        "argsSha256",
+        "confirmMode",
+        "requestedByKind",
+        "requestedById",
+        "decidedByHumanId",
+        "status",
+        "honestDisclosure",
+        "dryRunSummaryJson",
+        "createdAt",
+        "expiresAt"
+      ],
+      "parameters": {
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ApprovalId"
+        },
+        "argsSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ArgsSha256"
+        },
+        "confirmMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ConfirmMode"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "decidedByHumanId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DecidedByHumanId"
+        },
+        "dryRunSummaryJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DryRunSummaryJson"
+        },
+        "expiresAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ExpiresAt"
+        },
+        "honestDisclosure": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HonestDisclosure"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LedgerId"
+        },
+        "op": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Op"
+        },
+        "requestedById": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RequestedById"
+        },
+        "requestedByKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RequestedByKind"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "targetObjectApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetObjectApiName"
+        },
+        "targetObjectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetObjectId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KaikeiApprovalCard",
+          "propertyValues": {
+            "approvalId": {
+              "type": "parameterId",
+              "parameterId": "approvalId"
+            },
+            "ledgerId": {
+              "type": "parameterId",
+              "parameterId": "ledgerId"
+            },
+            "op": {
+              "type": "parameterId",
+              "parameterId": "op"
+            },
+            "targetObjectApiName": {
+              "type": "parameterId",
+              "parameterId": "targetObjectApiName"
+            },
+            "targetObjectId": {
+              "type": "parameterId",
+              "parameterId": "targetObjectId"
+            },
+            "argsSha256": {
+              "type": "parameterId",
+              "parameterId": "argsSha256"
+            },
+            "confirmMode": {
+              "type": "parameterId",
+              "parameterId": "confirmMode"
+            },
+            "requestedByKind": {
+              "type": "parameterId",
+              "parameterId": "requestedByKind"
+            },
+            "requestedById": {
+              "type": "parameterId",
+              "parameterId": "requestedById"
+            },
+            "decidedByHumanId": {
+              "type": "parameterId",
+              "parameterId": "decidedByHumanId"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "honestDisclosure": {
+              "type": "parameterId",
+              "parameterId": "honestDisclosure"
+            },
+            "dryRunSummaryJson": {
+              "type": "parameterId",
+              "parameterId": "dryRunSummaryJson"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "expiresAt": {
+              "type": "parameterId",
+              "parameterId": "expiresAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "stage-statement-import": {
+      "apiName": "stage-statement-import",
+      "displayName": "Stage Statement Import",
+      "description": "Record a read-only statement import batch and SHA-256 digest.",
+      "parameterOrdering": [
+        "importId",
+        "ledgerId",
+        "sourceKind",
+        "sha256",
+        "rowCount",
+        "reconciledCount",
+        "status",
+        "importedAt"
+      ],
+      "parameters": {
+        "importId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ImportId"
+        },
+        "importedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ImportedAt"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LedgerId"
+        },
+        "reconciledCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ReconciledCount"
+        },
+        "rowCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "RowCount"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Sha256"
+        },
+        "sourceKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceKind"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KaikeiStatementImport",
+          "propertyValues": {
+            "importId": {
+              "type": "parameterId",
+              "parameterId": "importId"
+            },
+            "ledgerId": {
+              "type": "parameterId",
+              "parameterId": "ledgerId"
+            },
+            "sourceKind": {
+              "type": "parameterId",
+              "parameterId": "sourceKind"
+            },
+            "sha256": {
+              "type": "parameterId",
+              "parameterId": "sha256"
+            },
+            "rowCount": {
+              "type": "parameterId",
+              "parameterId": "rowCount"
+            },
+            "reconciledCount": {
+              "type": "parameterId",
+              "parameterId": "reconciledCount"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "importedAt": {
+              "type": "parameterId",
+              "parameterId": "importedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-kaikei-ledger": {
+      "apiName": "update-kaikei-ledger",
+      "displayName": "Update Kaikei Ledger",
+      "description": "Update ledger sequence counter or reset status while preserving retained audit/evidence boundaries.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "fiscalYear",
+        "entityName",
+        "currency",
+        "accountingStandard",
+        "status",
+        "lastSeq",
+        "retentionBoundaryPolicy",
+        "updatedAt"
+      ],
+      "parameters": {
+        "accountingStandard": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AccountingStandard"
+        },
+        "currency": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Currency"
+        },
+        "entityName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EntityName"
+        },
+        "fiscalYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FiscalYear"
+        },
+        "lastSeq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "LastSeq"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "KaikeiLedger",
+            "objectTypeApiName": "KaikeiLedger"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "retentionBoundaryPolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RetentionBoundaryPolicy"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "KaikeiLedger",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "fiscalYear": {
+              "type": "parameterId",
+              "parameterId": "fiscalYear"
+            },
+            "entityName": {
+              "type": "parameterId",
+              "parameterId": "entityName"
+            },
+            "currency": {
+              "type": "parameterId",
+              "parameterId": "currency"
+            },
+            "accountingStandard": {
+              "type": "parameterId",
+              "parameterId": "accountingStandard"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "lastSeq": {
+              "type": "parameterId",
+              "parameterId": "lastSeq"
+            },
+            "retentionBoundaryPolicy": {
+              "type": "parameterId",
+              "parameterId": "retentionBoundaryPolicy"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-tax-filing-draft": {
+      "apiName": "update-tax-filing-draft",
+      "displayName": "Update Tax Filing Draft",
+      "description": "Record human approval and manual submission checklist completion for a tax filing draft.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "ledgerId",
+        "fiscalYear",
+        "taxType",
+        "grossIncomeMinor",
+        "deductionsMinor",
+        "estimatedTaxMinor",
+        "status",
+        "preparedByKind",
+        "preparedById",
+        "approvedByHumanId",
+        "manualChecklistCompleted",
+        "autoSubmitProhibited",
+        "updatedAt"
+      ],
+      "parameters": {
+        "approvedByHumanId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ApprovedByHumanId"
+        },
+        "autoSubmitProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "AutoSubmitProhibited"
+        },
+        "deductionsMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "DeductionsMinor"
+        },
+        "estimatedTaxMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "EstimatedTaxMinor"
+        },
+        "fiscalYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FiscalYear"
+        },
+        "grossIncomeMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "GrossIncomeMinor"
+        },
+        "ledgerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LedgerId"
+        },
+        "manualChecklistCompleted": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "ManualChecklistCompleted"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "KaikeiTaxFilingDraft",
+            "objectTypeApiName": "KaikeiTaxFilingDraft"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "preparedById": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PreparedById"
+        },
+        "preparedByKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PreparedByKind"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "taxType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TaxType"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "KaikeiTaxFilingDraft",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "ledgerId": {
+              "type": "parameterId",
+              "parameterId": "ledgerId"
+            },
+            "fiscalYear": {
+              "type": "parameterId",
+              "parameterId": "fiscalYear"
+            },
+            "taxType": {
+              "type": "parameterId",
+              "parameterId": "taxType"
+            },
+            "grossIncomeMinor": {
+              "type": "parameterId",
+              "parameterId": "grossIncomeMinor"
+            },
+            "deductionsMinor": {
+              "type": "parameterId",
+              "parameterId": "deductionsMinor"
+            },
+            "estimatedTaxMinor": {
+              "type": "parameterId",
+              "parameterId": "estimatedTaxMinor"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "preparedByKind": {
+              "type": "parameterId",
+              "parameterId": "preparedByKind"
+            },
+            "preparedById": {
+              "type": "parameterId",
+              "parameterId": "preparedById"
+            },
+            "approvedByHumanId": {
+              "type": "parameterId",
+              "parameterId": "approvedByHumanId"
+            },
+            "manualChecklistCompleted": {
+              "type": "parameterId",
+              "parameterId": "manualChecklistCompleted"
+            },
+            "autoSubmitProhibited": {
+              "type": "parameterId",
+              "parameterId": "autoSubmitProhibited"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

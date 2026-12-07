@@ -1,0 +1,848 @@
+{
+  "id": "patrol-ontology",
+  "apiName": "patrol-ontology",
+  "rid": "ri.ontology.yataverse.ontology.patrol-ontology",
+  "displayName": "Junkai-kantoku patrol",
+  "description": "Bot patrol snapshots, stall incidents and recovery dispatches",
+  "source": {
+    "label": "junkai-kantoku/patrol-ontology",
+    "path": "junkai-kantoku/patrol-ontology/ontology.mts",
+    "sha256": "721afc0a5fb52f563513a9102b10dfdbe9cd2999684f55cb39b7c11996b48e6a",
+    "makerVersion": "0.94.0",
+    "irSha256": "2c09b568b0abf7b18b19c24ff28381483496ba3f5e8ee50578d4e32a5fda5a11",
+    "matchesFolderIr": true
+  },
+  "objectTypes": {
+    "AutomationJob": {
+      "apiName": "AutomationJob",
+      "displayName": "AutomationJob",
+      "pluralDisplayName": "AutomationJobs",
+      "primaryKey": "id",
+      "titleProperty": "id",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "id": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        }
+      }
+    },
+    "AutomationRun": {
+      "apiName": "AutomationRun",
+      "displayName": "AutomationRun",
+      "pluralDisplayName": "AutomationRuns",
+      "primaryKey": "id",
+      "titleProperty": "id",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "id": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "jobId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "scheduledAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        }
+      }
+    },
+    "BotChat": {
+      "apiName": "BotChat",
+      "displayName": "BotChat",
+      "pluralDisplayName": "BotChats",
+      "primaryKey": "id",
+      "titleProperty": "id",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "id": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        }
+      }
+    },
+    "BotProfile": {
+      "apiName": "BotProfile",
+      "displayName": "BotProfile",
+      "pluralDisplayName": "BotProfiles",
+      "primaryKey": "id",
+      "titleProperty": "id",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "id": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        }
+      }
+    },
+    "PatrolBot": {
+      "apiName": "PatrolBot",
+      "displayName": "PatrolBot",
+      "pluralDisplayName": "PatrolBots",
+      "primaryKey": "id",
+      "titleProperty": "id",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "agent": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "id": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        }
+      }
+    },
+    "PatrolSnapshot": {
+      "apiName": "PatrolSnapshot",
+      "displayName": "PatrolSnapshot",
+      "pluralDisplayName": "PatrolSnapshots",
+      "primaryKey": "id",
+      "titleProperty": "id",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "id": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "inventoryJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        }
+      }
+    },
+    "RecoveryDispatch": {
+      "apiName": "RecoveryDispatch",
+      "displayName": "RecoveryDispatch",
+      "pluralDisplayName": "RecoveryDispatchs",
+      "primaryKey": "id",
+      "titleProperty": "id",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "dispatchRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "id": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "incidentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        }
+      }
+    },
+    "StallIncident": {
+      "apiName": "StallIncident",
+      "displayName": "StallIncident",
+      "pluralDisplayName": "StallIncidents",
+      "primaryKey": "id",
+      "titleProperty": "id",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "id": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "source": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        }
+      }
+    },
+    "WorkerDispatch": {
+      "apiName": "WorkerDispatch",
+      "displayName": "WorkerDispatch",
+      "pluralDisplayName": "WorkerDispatchs",
+      "primaryKey": "id",
+      "titleProperty": "id",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "id": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "runs",
+      "displayName": "Runs",
+      "linkTypeId": "automation-runs",
+      "sourceType": "AutomationJob",
+      "targetType": "AutomationRun",
+      "cardinality": "MANY",
+      "sourceKey": "id",
+      "targetKey": "jobId",
+      "foreignKeyProperty": "jobId"
+    },
+    {
+      "apiName": "job",
+      "displayName": "Job",
+      "linkTypeId": "automation-runs",
+      "sourceType": "AutomationRun",
+      "targetType": "AutomationJob",
+      "cardinality": "ONE",
+      "sourceKey": "jobId",
+      "targetKey": "id",
+      "foreignKeyProperty": "jobId"
+    },
+    {
+      "apiName": "bot",
+      "displayName": "Bot",
+      "linkTypeId": "bot-chats",
+      "sourceType": "BotChat",
+      "targetType": "PatrolBot",
+      "cardinality": "ONE",
+      "sourceKey": "botId",
+      "targetKey": "id",
+      "foreignKeyProperty": "botId"
+    },
+    {
+      "apiName": "chats",
+      "displayName": "Chats",
+      "linkTypeId": "bot-chats",
+      "sourceType": "PatrolBot",
+      "targetType": "BotChat",
+      "cardinality": "MANY",
+      "sourceKey": "id",
+      "targetKey": "botId",
+      "foreignKeyProperty": "botId"
+    },
+    {
+      "apiName": "workers",
+      "displayName": "Workers",
+      "linkTypeId": "bot-workers",
+      "sourceType": "PatrolBot",
+      "targetType": "WorkerDispatch",
+      "cardinality": "MANY",
+      "sourceKey": "id",
+      "targetKey": "botId",
+      "foreignKeyProperty": "botId"
+    },
+    {
+      "apiName": "incidents",
+      "displayName": "Incidents",
+      "linkTypeId": "incident-target",
+      "sourceType": "PatrolSnapshot",
+      "targetType": "StallIncident",
+      "cardinality": "MANY",
+      "sourceKey": "id",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "incident",
+      "displayName": "Incident",
+      "linkTypeId": "incident-recovery",
+      "sourceType": "RecoveryDispatch",
+      "targetType": "StallIncident",
+      "cardinality": "ONE",
+      "sourceKey": "incidentId",
+      "targetKey": "id",
+      "foreignKeyProperty": "incidentId"
+    },
+    {
+      "apiName": "recoveries",
+      "displayName": "Recoveries",
+      "linkTypeId": "incident-recovery",
+      "sourceType": "StallIncident",
+      "targetType": "RecoveryDispatch",
+      "cardinality": "MANY",
+      "sourceKey": "id",
+      "targetKey": "incidentId",
+      "foreignKeyProperty": "incidentId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "incident-target",
+      "sourceType": "StallIncident",
+      "targetType": "PatrolSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "id",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "bot",
+      "displayName": "Bot",
+      "linkTypeId": "bot-workers",
+      "sourceType": "WorkerDispatch",
+      "targetType": "PatrolBot",
+      "cardinality": "ONE",
+      "sourceKey": "botId",
+      "targetKey": "id",
+      "foreignKeyProperty": "botId"
+    }
+  ],
+  "actionTypes": {
+    "detect-stall-incident": {
+      "apiName": "detect-stall-incident",
+      "displayName": "Detect stall incident",
+      "parameterOrdering": [
+        "snapshotId",
+        "targetId",
+        "kind",
+        "source",
+        "status",
+        "observedAt",
+        "id"
+      ],
+      "parameters": {
+        "id": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ObservedAt"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "source": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "StallIncident",
+          "propertyValues": {
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "targetId": {
+              "type": "parameterId",
+              "parameterId": "targetId"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "source": {
+              "type": "parameterId",
+              "parameterId": "source"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "id": {
+              "type": "parameterId",
+              "parameterId": "id"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "dispatch-recovery": {
+      "apiName": "dispatch-recovery",
+      "displayName": "Dispatch recovery",
+      "parameterOrdering": [
+        "incidentId",
+        "dispatchRef",
+        "observedAt",
+        "id"
+      ],
+      "parameters": {
+        "dispatchRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "id": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "incidentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ObservedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "RecoveryDispatch",
+          "propertyValues": {
+            "incidentId": {
+              "type": "parameterId",
+              "parameterId": "incidentId"
+            },
+            "dispatchRef": {
+              "type": "parameterId",
+              "parameterId": "dispatchRef"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "id": {
+              "type": "parameterId",
+              "parameterId": "id"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-missed-slot": {
+      "apiName": "record-missed-slot",
+      "displayName": "Record missed slot",
+      "parameterOrdering": [
+        "snapshotId",
+        "targetId",
+        "kind",
+        "source",
+        "status",
+        "observedAt",
+        "id"
+      ],
+      "parameters": {
+        "id": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ObservedAt"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "source": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "StallIncident",
+          "propertyValues": {
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "targetId": {
+              "type": "parameterId",
+              "parameterId": "targetId"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "source": {
+              "type": "parameterId",
+              "parameterId": "source"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "id": {
+              "type": "parameterId",
+              "parameterId": "id"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-patrol-snapshot": {
+      "apiName": "record-patrol-snapshot",
+      "displayName": "Record patrol snapshot",
+      "parameterOrdering": [
+        "observedAt",
+        "inventoryJson",
+        "id"
+      ],
+      "parameters": {
+        "id": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "inventoryJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ObservedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "PatrolSnapshot",
+          "propertyValues": {
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "inventoryJson": {
+              "type": "parameterId",
+              "parameterId": "inventoryJson"
+            },
+            "id": {
+              "type": "parameterId",
+              "parameterId": "id"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "resolve-stall-incident": {
+      "apiName": "resolve-stall-incident",
+      "displayName": "Resolve stall incident",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "snapshotId",
+        "targetId",
+        "kind",
+        "source",
+        "status",
+        "observedAt"
+      ],
+      "parameters": {
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "StallIncident",
+            "objectTypeApiName": "StallIncident"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ObservedAt"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "source": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "StallIncident",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "targetId": {
+              "type": "parameterId",
+              "parameterId": "targetId"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "source": {
+              "type": "parameterId",
+              "parameterId": "source"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

@@ -1,0 +1,68 @@
+import type { LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
+import { linksFrom, objectRid } from './query.mts';
+import type { PrimaryKey, Row } from './store.mts';
+
+type Json = Record<string, any>;
+const ICON = { type: 'blueprint', name: 'cube', color: '#2D72D2' };
+
+export function ontologyV2(model: OntologyModel): Json {
+  return { apiName: model.apiName, displayName: model.displayName, description: model.description, rid: model.rid };
+}
+
+export function objectTypeV2(model: OntologyModel, type: ObjectTypeModel): Json {
+  const rid = `ri.ontology.yataverse.object-type.${model.id}.${type.apiName}`;
+  return {
+    apiName: type.apiName,
+    displayName: type.displayName,
+    pluralDisplayName: type.pluralDisplayName,
+    ...(type.description ? { description: type.description } : {}),
+    status: type.status,
+    primaryKey: type.primaryKey,
+    titleProperty: type.titleProperty,
+    properties: Object.fromEntries(Object.entries(type.properties).map(([name, prop]) => [name, {
+      dataType: prop.dataType,
+      rid: `${rid}.property.${name}`,
+      ...(prop.displayName ? { displayName: prop.displayName } : {}),
+      ...(prop.description ? { description: prop.description } : {}),
+    }])),
+    rid,
+    icon: ICON,
+    visibility: type.visibility,
+  };
+}
+
+export function linkTypeSide(model: OntologyModel, link: LinkModel): Json {
+  return {
+    apiName: link.apiName,
+    displayName: link.displayName,
+    status: 'ACTIVE',
+    objectTypeApiName: link.targetType,
+    cardinality: link.cardinality,
+    ...(link.cardinality === 'ONE' ? { foreignKeyPropertyApiName: link.foreignKeyProperty } : {}),
+    linkTypeRid: `ri.ontology.yataverse.link-type.${model.id}.${link.linkTypeId}`,
+  };
+}
+
+export function fullMetadata(model: OntologyModel, type: ObjectTypeModel): Json {
+  return {
+    objectType: objectTypeV2(model, type),
+    linkTypes: linksFrom(model, type.apiName).map((link) => linkTypeSide(model, link)),
+    implementsInterfaces: [],
+    implementsInterfaces2: {},
+    sharedPropertyTypeMapping: {},
+  };
+}
+
+export function wireObject(model: OntologyModel, typeName: string, row: Row, select: string[] | undefined, excludeRid: boolean): Json {
+  const type = model.objectTypes[typeName];
+  const pk = row[type.primaryKey] as PrimaryKey;
+  const props = select?.length ? select : Object.keys(type.properties);
+  const out: Json = { __apiName: typeName, __primaryKey: pk };
+  if (!excludeRid) out.__rid = objectRid(model, typeName, pk);
+  const title = row[type.titleProperty];
+  if (title !== undefined) out.__title = String(title);
+  for (const name of props) if (row[name] !== undefined) out[name] = row[name];
+  // The primary key property is always present.
+  out[type.primaryKey] = pk;
+  return out;
+}
