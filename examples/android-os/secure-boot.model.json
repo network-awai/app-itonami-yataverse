@@ -1,0 +1,2076 @@
+{
+  "id": "awai-secure-boot",
+  "apiName": "awai-secure-boot",
+  "rid": "ri.ontology.yataverse.ontology.awai-secure-boot",
+  "displayName": "Awai 7735HS Secure Boot trust architecture",
+  "description": "Keys, firmware variables, signed boot artifacts, unit trust states, premises, threats, controls, checks, signings and owner decisions",
+  "source": {
+    "label": "examples/android-os/secure-boot-ontology",
+    "path": "examples/android-os/secure-boot-ontology/ontology.mts",
+    "sha256": "1b7f8cec93b79f57d7dc01fc0c63eecd3b22e6d01e67c2c940548cb533129058",
+    "makerVersion": "0.94.0",
+    "irSha256": "4db6c56e4833ed86aa092d91c3dabef77991d6b3dddad6238f776c6be1a230ad",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "AwaiSbArtifact": {
+      "apiName": "AwaiSbArtifact",
+      "displayName": "Boot artifact",
+      "pluralDisplayName": "Boot artifacts",
+      "primaryKey": "artifactId",
+      "titleProperty": "fileName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ArtifactId"
+        },
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "fileName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FileName"
+        },
+        "intendedToBoot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "IntendedToBoot"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "location": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Location"
+        },
+        "purpose": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Purpose"
+        },
+        "revokedInDbx": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RevokedInDbx"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Sha256"
+        },
+        "signerKeyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SignerKeyId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "writesDisk": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WritesDisk"
+        }
+      }
+    },
+    "AwaiSbCheck": {
+      "apiName": "AwaiSbCheck",
+      "displayName": "Control check",
+      "pluralDisplayName": "Control checks",
+      "primaryKey": "checkId",
+      "titleProperty": "checkId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "checkId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CheckId"
+        },
+        "controlId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ControlId"
+        },
+        "environment": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Environment"
+        },
+        "method": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Method"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObservedAt"
+        },
+        "result": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Result"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AwaiSbControl": {
+      "apiName": "AwaiSbControl",
+      "displayName": "Control",
+      "pluralDisplayName": "Controls",
+      "primaryKey": "controlId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "codeRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CodeRef"
+        },
+        "controlId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ControlId"
+        },
+        "enforcedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EnforcedBy"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "layer": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Layer"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Note"
+        },
+        "requiredFor": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RequiredFor"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        }
+      }
+    },
+    "AwaiSbControlPremise": {
+      "apiName": "AwaiSbControlPremise",
+      "displayName": "Control premise",
+      "pluralDisplayName": "Control premises",
+      "primaryKey": "linkId",
+      "titleProperty": "linkId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "controlId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ControlId"
+        },
+        "linkId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LinkId"
+        },
+        "premiseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PremiseId"
+        }
+      }
+    },
+    "AwaiSbDecision": {
+      "apiName": "AwaiSbDecision",
+      "displayName": "Owner decision",
+      "pluralDisplayName": "Owner decisions",
+      "primaryKey": "decisionId",
+      "titleProperty": "question",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "choice": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Choice"
+        },
+        "decidedOn": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DecidedOn"
+        },
+        "decisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DecisionId"
+        },
+        "options": {
+          "dataType": {
+            "type": "array",
+            "subType": {
+              "type": "string"
+            }
+          },
+          "displayName": "Options"
+        },
+        "question": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Question"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        },
+        "supersedes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Supersedes"
+        },
+        "tracker": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Tracker"
+        }
+      }
+    },
+    "AwaiSbKey": {
+      "apiName": "AwaiSbKey",
+      "displayName": "Key",
+      "pluralDisplayName": "Keys",
+      "primaryKey": "keyId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "algorithm": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Algorithm"
+        },
+        "approval": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Approval"
+        },
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "certificateSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CertificateSha256"
+        },
+        "custody": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Custody"
+        },
+        "keyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KeyId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "notAfter": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "NotAfter"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Note"
+        },
+        "role": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Role"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        }
+      }
+    },
+    "AwaiSbMitigation": {
+      "apiName": "AwaiSbMitigation",
+      "displayName": "Mitigation",
+      "pluralDisplayName": "Mitigations",
+      "primaryKey": "linkId",
+      "titleProperty": "linkId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "controlId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ControlId"
+        },
+        "linkId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LinkId"
+        },
+        "threatId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ThreatId"
+        }
+      }
+    },
+    "AwaiSbPremise": {
+      "apiName": "AwaiSbPremise",
+      "displayName": "Premise",
+      "pluralDisplayName": "Premises",
+      "primaryKey": "premiseId",
+      "titleProperty": "statement",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Evidence"
+        },
+        "howToVerify": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HowToVerify"
+        },
+        "premiseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PremiseId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "statement": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Statement"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        }
+      }
+    },
+    "AwaiSbSigning": {
+      "apiName": "AwaiSbSigning",
+      "displayName": "Signing event",
+      "pluralDisplayName": "Signing events",
+      "primaryKey": "signingId",
+      "titleProperty": "signingId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "approval": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Approval"
+        },
+        "keyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KeyId"
+        },
+        "signedOn": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SignedOn"
+        },
+        "signingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SigningId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "subject": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Subject"
+        },
+        "subjectSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SubjectSha256"
+        }
+      }
+    },
+    "AwaiSbSource": {
+      "apiName": "AwaiSbSource",
+      "displayName": "Source",
+      "pluralDisplayName": "Sources",
+      "primaryKey": "sourceId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "recordedOn": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RecordedOn"
+        },
+        "ref": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Ref"
+        },
+        "revision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Revision"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AwaiSbThreat": {
+      "apiName": "AwaiSbThreat",
+      "displayName": "Threat",
+      "pluralDisplayName": "Threats",
+      "primaryKey": "threatId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "access": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Access"
+        },
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Actor"
+        },
+        "consequence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Consequence"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "threatId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ThreatId"
+        }
+      }
+    },
+    "AwaiSbUnitState": {
+      "apiName": "AwaiSbUnitState",
+      "displayName": "Unit trust state",
+      "pluralDisplayName": "Unit trust states",
+      "primaryKey": "stateId",
+      "titleProperty": "stateId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "biosPassword": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BiosPassword"
+        },
+        "biosSecureBootOption": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BiosSecureBootOption"
+        },
+        "dbBytes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DbBytes"
+        },
+        "dbxBytes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DbxBytes"
+        },
+        "kekBytes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KekBytes"
+        },
+        "method": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Method"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObservedAt"
+        },
+        "pkBytes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PkBytes"
+        },
+        "secureBoot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SecureBoot"
+        },
+        "setupMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SetupMode"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stateId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StateId"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        }
+      }
+    },
+    "AwaiSbVariable": {
+      "apiName": "AwaiSbVariable",
+      "displayName": "Firmware variable",
+      "pluralDisplayName": "Firmware variables",
+      "primaryKey": "variableId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "holds": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Holds"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "signerKeyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SignerKeyId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "variableId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VariableId"
+        },
+        "vendorGuid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VendorGuid"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "signer",
+      "displayName": "Signer",
+      "linkTypeId": "sb-key-artifacts",
+      "sourceType": "AwaiSbArtifact",
+      "targetType": "AwaiSbKey",
+      "cardinality": "ONE",
+      "sourceKey": "signerKeyId",
+      "targetKey": "keyId",
+      "foreignKeyProperty": "signerKeyId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "sb-source-artifacts",
+      "sourceType": "AwaiSbArtifact",
+      "targetType": "AwaiSbSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "control",
+      "displayName": "Control",
+      "linkTypeId": "sb-control-checks",
+      "sourceType": "AwaiSbCheck",
+      "targetType": "AwaiSbControl",
+      "cardinality": "ONE",
+      "sourceKey": "controlId",
+      "targetKey": "controlId",
+      "foreignKeyProperty": "controlId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "sb-source-checks",
+      "sourceType": "AwaiSbCheck",
+      "targetType": "AwaiSbSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "checks",
+      "displayName": "Checks",
+      "linkTypeId": "sb-control-checks",
+      "sourceType": "AwaiSbControl",
+      "targetType": "AwaiSbCheck",
+      "cardinality": "MANY",
+      "sourceKey": "controlId",
+      "targetKey": "controlId",
+      "foreignKeyProperty": "controlId"
+    },
+    {
+      "apiName": "mitigations",
+      "displayName": "Mitigations",
+      "linkTypeId": "sb-control-mitigations",
+      "sourceType": "AwaiSbControl",
+      "targetType": "AwaiSbMitigation",
+      "cardinality": "MANY",
+      "sourceKey": "controlId",
+      "targetKey": "controlId",
+      "foreignKeyProperty": "controlId"
+    },
+    {
+      "apiName": "premiseLinks",
+      "displayName": "PremiseLinks",
+      "linkTypeId": "sb-control-premises",
+      "sourceType": "AwaiSbControl",
+      "targetType": "AwaiSbControlPremise",
+      "cardinality": "MANY",
+      "sourceKey": "controlId",
+      "targetKey": "controlId",
+      "foreignKeyProperty": "controlId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "sb-source-controls",
+      "sourceType": "AwaiSbControl",
+      "targetType": "AwaiSbSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "control",
+      "displayName": "Control",
+      "linkTypeId": "sb-control-premises",
+      "sourceType": "AwaiSbControlPremise",
+      "targetType": "AwaiSbControl",
+      "cardinality": "ONE",
+      "sourceKey": "controlId",
+      "targetKey": "controlId",
+      "foreignKeyProperty": "controlId"
+    },
+    {
+      "apiName": "premise",
+      "displayName": "Premise",
+      "linkTypeId": "sb-premise-controls",
+      "sourceType": "AwaiSbControlPremise",
+      "targetType": "AwaiSbPremise",
+      "cardinality": "ONE",
+      "sourceKey": "premiseId",
+      "targetKey": "premiseId",
+      "foreignKeyProperty": "premiseId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "sb-source-decisions",
+      "sourceType": "AwaiSbDecision",
+      "targetType": "AwaiSbSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "signedArtifacts",
+      "displayName": "SignedArtifacts",
+      "linkTypeId": "sb-key-artifacts",
+      "sourceType": "AwaiSbKey",
+      "targetType": "AwaiSbArtifact",
+      "cardinality": "MANY",
+      "sourceKey": "keyId",
+      "targetKey": "signerKeyId",
+      "foreignKeyProperty": "signerKeyId"
+    },
+    {
+      "apiName": "signings",
+      "displayName": "Signings",
+      "linkTypeId": "sb-key-signings",
+      "sourceType": "AwaiSbKey",
+      "targetType": "AwaiSbSigning",
+      "cardinality": "MANY",
+      "sourceKey": "keyId",
+      "targetKey": "keyId",
+      "foreignKeyProperty": "keyId"
+    },
+    {
+      "apiName": "signsVariables",
+      "displayName": "SignsVariables",
+      "linkTypeId": "sb-key-variables",
+      "sourceType": "AwaiSbKey",
+      "targetType": "AwaiSbVariable",
+      "cardinality": "MANY",
+      "sourceKey": "keyId",
+      "targetKey": "signerKeyId",
+      "foreignKeyProperty": "signerKeyId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "sb-source-keys",
+      "sourceType": "AwaiSbKey",
+      "targetType": "AwaiSbSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "control",
+      "displayName": "Control",
+      "linkTypeId": "sb-control-mitigations",
+      "sourceType": "AwaiSbMitigation",
+      "targetType": "AwaiSbControl",
+      "cardinality": "ONE",
+      "sourceKey": "controlId",
+      "targetKey": "controlId",
+      "foreignKeyProperty": "controlId"
+    },
+    {
+      "apiName": "threat",
+      "displayName": "Threat",
+      "linkTypeId": "sb-threat-mitigations",
+      "sourceType": "AwaiSbMitigation",
+      "targetType": "AwaiSbThreat",
+      "cardinality": "ONE",
+      "sourceKey": "threatId",
+      "targetKey": "threatId",
+      "foreignKeyProperty": "threatId"
+    },
+    {
+      "apiName": "controlLinks",
+      "displayName": "ControlLinks",
+      "linkTypeId": "sb-premise-controls",
+      "sourceType": "AwaiSbPremise",
+      "targetType": "AwaiSbControlPremise",
+      "cardinality": "MANY",
+      "sourceKey": "premiseId",
+      "targetKey": "premiseId",
+      "foreignKeyProperty": "premiseId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "sb-source-premises",
+      "sourceType": "AwaiSbPremise",
+      "targetType": "AwaiSbSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "key",
+      "displayName": "Key",
+      "linkTypeId": "sb-key-signings",
+      "sourceType": "AwaiSbSigning",
+      "targetType": "AwaiSbKey",
+      "cardinality": "ONE",
+      "sourceKey": "keyId",
+      "targetKey": "keyId",
+      "foreignKeyProperty": "keyId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "sb-source-signings",
+      "sourceType": "AwaiSbSigning",
+      "targetType": "AwaiSbSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "artifacts",
+      "displayName": "Artifacts",
+      "linkTypeId": "sb-source-artifacts",
+      "sourceType": "AwaiSbSource",
+      "targetType": "AwaiSbArtifact",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "checks",
+      "displayName": "Checks",
+      "linkTypeId": "sb-source-checks",
+      "sourceType": "AwaiSbSource",
+      "targetType": "AwaiSbCheck",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "controls",
+      "displayName": "Controls",
+      "linkTypeId": "sb-source-controls",
+      "sourceType": "AwaiSbSource",
+      "targetType": "AwaiSbControl",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "decisions",
+      "displayName": "Decisions",
+      "linkTypeId": "sb-source-decisions",
+      "sourceType": "AwaiSbSource",
+      "targetType": "AwaiSbDecision",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "keys",
+      "displayName": "Keys",
+      "linkTypeId": "sb-source-keys",
+      "sourceType": "AwaiSbSource",
+      "targetType": "AwaiSbKey",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "premises",
+      "displayName": "Premises",
+      "linkTypeId": "sb-source-premises",
+      "sourceType": "AwaiSbSource",
+      "targetType": "AwaiSbPremise",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "signings",
+      "displayName": "Signings",
+      "linkTypeId": "sb-source-signings",
+      "sourceType": "AwaiSbSource",
+      "targetType": "AwaiSbSigning",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "threats",
+      "displayName": "Threats",
+      "linkTypeId": "sb-source-threats",
+      "sourceType": "AwaiSbSource",
+      "targetType": "AwaiSbThreat",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "unitStates",
+      "displayName": "UnitStates",
+      "linkTypeId": "sb-source-unit-states",
+      "sourceType": "AwaiSbSource",
+      "targetType": "AwaiSbUnitState",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "variables",
+      "displayName": "Variables",
+      "linkTypeId": "sb-source-variables",
+      "sourceType": "AwaiSbSource",
+      "targetType": "AwaiSbVariable",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "mitigations",
+      "displayName": "Mitigations",
+      "linkTypeId": "sb-threat-mitigations",
+      "sourceType": "AwaiSbThreat",
+      "targetType": "AwaiSbMitigation",
+      "cardinality": "MANY",
+      "sourceKey": "threatId",
+      "targetKey": "threatId",
+      "foreignKeyProperty": "threatId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "sb-source-threats",
+      "sourceType": "AwaiSbThreat",
+      "targetType": "AwaiSbSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "sb-source-unit-states",
+      "sourceType": "AwaiSbUnitState",
+      "targetType": "AwaiSbSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "signer",
+      "displayName": "Signer",
+      "linkTypeId": "sb-key-variables",
+      "sourceType": "AwaiSbVariable",
+      "targetType": "AwaiSbKey",
+      "cardinality": "ONE",
+      "sourceKey": "signerKeyId",
+      "targetKey": "keyId",
+      "foreignKeyProperty": "signerKeyId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "sb-source-variables",
+      "sourceType": "AwaiSbVariable",
+      "targetType": "AwaiSbSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    }
+  ],
+  "actionTypes": {
+    "record-artifact-revoked": {
+      "apiName": "record-artifact-revoked",
+      "displayName": "Modify Boot artifact",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "basis",
+        "revokedInDbx",
+        "sourceId"
+      ],
+      "parameters": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed-device"
+          ],
+          "displayName": "Basis"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiSbArtifact",
+            "objectTypeApiName": "AwaiSbArtifact"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "revokedInDbx": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RevokedInDbx"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiSbArtifact",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "revokedInDbx": {
+              "type": "parameterId",
+              "parameterId": "revokedInDbx"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-control-check": {
+      "apiName": "record-control-check",
+      "displayName": "Create Control check",
+      "parameterOrdering": [
+        "environment",
+        "result",
+        "checkId",
+        "controlId",
+        "observedAt",
+        "method",
+        "sourceId"
+      ],
+      "parameters": {
+        "checkId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CheckId"
+        },
+        "controlId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ControlId"
+        },
+        "environment": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "device",
+            "vm",
+            "host"
+          ],
+          "displayName": "Environment"
+        },
+        "method": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Method"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObservedAt"
+        },
+        "result": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "pass",
+            "fail"
+          ],
+          "displayName": "Result"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiSbCheck",
+          "propertyValues": {
+            "checkId": {
+              "type": "parameterId",
+              "parameterId": "checkId"
+            },
+            "controlId": {
+              "type": "parameterId",
+              "parameterId": "controlId"
+            },
+            "environment": {
+              "type": "parameterId",
+              "parameterId": "environment"
+            },
+            "result": {
+              "type": "parameterId",
+              "parameterId": "result"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "method": {
+              "type": "parameterId",
+              "parameterId": "method"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-sb-owner-decision": {
+      "apiName": "record-sb-owner-decision",
+      "displayName": "Modify Owner decision",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "state",
+        "choice",
+        "decidedOn",
+        "supersedes",
+        "sourceId"
+      ],
+      "parameters": {
+        "choice": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Choice"
+        },
+        "decidedOn": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DecidedOn"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiSbDecision",
+            "objectTypeApiName": "AwaiSbDecision"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "decided"
+          ],
+          "displayName": "State"
+        },
+        "supersedes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Supersedes"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiSbDecision",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "choice": {
+              "type": "parameterId",
+              "parameterId": "choice"
+            },
+            "decidedOn": {
+              "type": "parameterId",
+              "parameterId": "decidedOn"
+            },
+            "supersedes": {
+              "type": "parameterId",
+              "parameterId": "supersedes"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-signing": {
+      "apiName": "record-signing",
+      "displayName": "Create Signing event",
+      "parameterOrdering": [
+        "approval",
+        "signingId",
+        "keyId",
+        "subject",
+        "subjectSha256",
+        "signedOn",
+        "sourceId"
+      ],
+      "parameters": {
+        "approval": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "owner-1password-prompt",
+            "delegated-ledger"
+          ],
+          "displayName": "Approval"
+        },
+        "keyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KeyId"
+        },
+        "signedOn": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SignedOn"
+        },
+        "signingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SigningId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "subject": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Subject"
+        },
+        "subjectSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SubjectSha256"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiSbSigning",
+          "propertyValues": {
+            "signingId": {
+              "type": "parameterId",
+              "parameterId": "signingId"
+            },
+            "keyId": {
+              "type": "parameterId",
+              "parameterId": "keyId"
+            },
+            "subject": {
+              "type": "parameterId",
+              "parameterId": "subject"
+            },
+            "subjectSha256": {
+              "type": "parameterId",
+              "parameterId": "subjectSha256"
+            },
+            "approval": {
+              "type": "parameterId",
+              "parameterId": "approval"
+            },
+            "signedOn": {
+              "type": "parameterId",
+              "parameterId": "signedOn"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-unit-trust-state": {
+      "apiName": "record-unit-trust-state",
+      "displayName": "Create Unit trust state",
+      "parameterOrdering": [
+        "basis",
+        "stateId",
+        "unitId",
+        "observedAt",
+        "setupMode",
+        "secureBoot",
+        "pkBytes",
+        "kekBytes",
+        "dbBytes",
+        "dbxBytes",
+        "biosSecureBootOption",
+        "biosPassword",
+        "method",
+        "sourceId"
+      ],
+      "parameters": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed-device",
+            "observed-vm"
+          ],
+          "displayName": "Basis"
+        },
+        "biosPassword": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BiosPassword"
+        },
+        "biosSecureBootOption": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BiosSecureBootOption"
+        },
+        "dbBytes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DbBytes"
+        },
+        "dbxBytes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DbxBytes"
+        },
+        "kekBytes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KekBytes"
+        },
+        "method": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Method"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObservedAt"
+        },
+        "pkBytes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PkBytes"
+        },
+        "secureBoot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SecureBoot"
+        },
+        "setupMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SetupMode"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "stateId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StateId"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiSbUnitState",
+          "propertyValues": {
+            "stateId": {
+              "type": "parameterId",
+              "parameterId": "stateId"
+            },
+            "unitId": {
+              "type": "parameterId",
+              "parameterId": "unitId"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "setupMode": {
+              "type": "parameterId",
+              "parameterId": "setupMode"
+            },
+            "secureBoot": {
+              "type": "parameterId",
+              "parameterId": "secureBoot"
+            },
+            "pkBytes": {
+              "type": "parameterId",
+              "parameterId": "pkBytes"
+            },
+            "kekBytes": {
+              "type": "parameterId",
+              "parameterId": "kekBytes"
+            },
+            "dbBytes": {
+              "type": "parameterId",
+              "parameterId": "dbBytes"
+            },
+            "dbxBytes": {
+              "type": "parameterId",
+              "parameterId": "dbxBytes"
+            },
+            "biosSecureBootOption": {
+              "type": "parameterId",
+              "parameterId": "biosSecureBootOption"
+            },
+            "biosPassword": {
+              "type": "parameterId",
+              "parameterId": "biosPassword"
+            },
+            "method": {
+              "type": "parameterId",
+              "parameterId": "method"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "register-boot-artifact": {
+      "apiName": "register-boot-artifact",
+      "displayName": "Create Boot artifact",
+      "parameterOrdering": [
+        "basis",
+        "intendedToBoot",
+        "artifactId",
+        "fileName",
+        "sha256",
+        "kind",
+        "purpose",
+        "signerKeyId",
+        "writesDisk",
+        "revokedInDbx",
+        "location",
+        "sourceId"
+      ],
+      "parameters": {
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ArtifactId"
+        },
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed-host",
+            "observed-device"
+          ],
+          "displayName": "Basis"
+        },
+        "fileName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FileName"
+        },
+        "intendedToBoot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "ship",
+            "factory",
+            "service",
+            "lab-only",
+            "superseded",
+            "unknown"
+          ],
+          "displayName": "IntendedToBoot"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Kind"
+        },
+        "location": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Location"
+        },
+        "purpose": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Purpose"
+        },
+        "revokedInDbx": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RevokedInDbx"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Sha256"
+        },
+        "signerKeyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SignerKeyId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "writesDisk": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WritesDisk"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiSbArtifact",
+          "propertyValues": {
+            "artifactId": {
+              "type": "parameterId",
+              "parameterId": "artifactId"
+            },
+            "fileName": {
+              "type": "parameterId",
+              "parameterId": "fileName"
+            },
+            "sha256": {
+              "type": "parameterId",
+              "parameterId": "sha256"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "purpose": {
+              "type": "parameterId",
+              "parameterId": "purpose"
+            },
+            "signerKeyId": {
+              "type": "parameterId",
+              "parameterId": "signerKeyId"
+            },
+            "intendedToBoot": {
+              "type": "parameterId",
+              "parameterId": "intendedToBoot"
+            },
+            "writesDisk": {
+              "type": "parameterId",
+              "parameterId": "writesDisk"
+            },
+            "revokedInDbx": {
+              "type": "parameterId",
+              "parameterId": "revokedInDbx"
+            },
+            "location": {
+              "type": "parameterId",
+              "parameterId": "location"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "set-control-state": {
+      "apiName": "set-control-state",
+      "displayName": "Modify Control",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "state",
+        "codeRef",
+        "sourceId",
+        "note"
+      ],
+      "parameters": {
+        "codeRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CodeRef"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Note"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiSbControl",
+            "objectTypeApiName": "AwaiSbControl"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "in-place",
+            "partial",
+            "missing",
+            "planned"
+          ],
+          "displayName": "State"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiSbControl",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "codeRef": {
+              "type": "parameterId",
+              "parameterId": "codeRef"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "note": {
+              "type": "parameterId",
+              "parameterId": "note"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "set-premise-status": {
+      "apiName": "set-premise-status",
+      "displayName": "Modify Premise",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "status",
+        "basis",
+        "evidence",
+        "sourceId"
+      ],
+      "parameters": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed-device",
+            "observed-vm",
+            "observed-host",
+            "read-from-code",
+            "owner-statement",
+            "unknown"
+          ],
+          "displayName": "Basis"
+        },
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Evidence"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiSbPremise",
+            "objectTypeApiName": "AwaiSbPremise"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "verified",
+            "refuted",
+            "assumed",
+            "unverified"
+          ],
+          "displayName": "Status"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiSbPremise",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "evidence": {
+              "type": "parameterId",
+              "parameterId": "evidence"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

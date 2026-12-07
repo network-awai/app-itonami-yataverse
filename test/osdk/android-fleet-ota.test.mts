@@ -74,11 +74,12 @@ test('VM runs never count as device measurements, and the five-minute setup is n
   assert.equal(data.fleetFiveMinuteSetupProven(), false);
 });
 
-test('the 7735HS #2 was written after the owner decided, its first boot waits for the owner, and no identity conflict remains', () => {
+test('the 7735HS #2 was written after the owner decided, Secure Boot is decided, and no identity conflict remains', () => {
   assert.deepEqual(data.fleetUnitNextAction('7735hs-609d34'), {
-    unitId: '7735hs-609d34', action: 'wait-for-owner', blockedBy: ['efi-requires-secure-boot', 'fleet-image'],
-    ownerDecisions: ['first-boot-secure-boot', 'fleet-image-release'],
+    unitId: '7735hs-609d34', action: 'wait-for-owner', blockedBy: ['kernel-silent-after-gbl', 'fleet-image'],
+    ownerDecisions: ['fleet-image-release'],
   });
+  assert.equal(data.decisions.find(d => d.decisionId === 'first-boot-secure-boot')!.state, 'decided');
   assert.deepEqual(data.fleetIdentityConflicts(), []);
   assert.equal(data.fleetUnitNextAction('nope').action, 'unknown-unit');
   assert.equal(data.decisions.find(d => d.decisionId === 'unit2-wipe-or-keep')!.choice, 'A');
@@ -102,7 +103,7 @@ test('the factory image is not a from-build of the pilot feed, and pending decis
   assert.equal(data.fleetImageInFeed('factory-v4-1796368467').inFeed, false);
   const pending = Object.fromEntries(data.fleetPendingOwnerDecisions().map(d => [d.decisionId, d.blocks]));
   assert.deepEqual(pending, {
-    'fleet-image-release': ['fleet-image'], 'comet-video-format': ['snapshot-on-comet-q'], 'first-boot-secure-boot': ['efi-requires-secure-boot'],
+    'fleet-image-release': ['fleet-image'], 'comet-video-format': ['snapshot-on-comet-q'],
   });
   const readiness = Object.fromEntries(data.fleetStageReadiness().map(s => [s.stageId, s]));
   assert.deepEqual(readiness['boot-installer'], { stageId: 'boot-installer', state: 'ready', openBlockers: [], ownerDecisions: [] });
