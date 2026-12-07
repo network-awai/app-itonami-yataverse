@@ -69,6 +69,8 @@ export const sources: Source[] = [
   src('linear-awai-4316', '7735HS 量産セットアップ', 'linear', 'https://linear.app/kotobalabs/issue/AWAI-4316'),
   src('linear-awai-4315', 'F7 起動メニューと識別の食い違い', 'linear', 'https://linear.app/kotobalabs/issue/AWAI-4315'),
   src('linear-awai-4317', 'Comet Q の snapshot', 'linear', 'https://linear.app/kotobalabs/issue/AWAI-4317'),
+  src('unit2-ota-123-20261207', '7735HS #2 の OTA 1796450117 → 1796450123（2026-12-07 08:58–09:18Z）：gad の dnsmasq、Comet の画面と HID、公開 feed の読み出し', 'screen',
+    'Chrome の Comet 画面、gad: awai-4316-fleet/live/pxe/dnsmasq.log と dnsmasq.conf（.bak-20261207-ota）、https://ota.awai.network/v1/pc/pilot/Generic_x86_64/{1796450117,1796450123}/builds.json'),
 ];
 
 // ---------- Hardware, image, hosts, services, fleet, installer ----------
@@ -351,6 +353,14 @@ export const observations: Observation[] = [
   seen('unit2-unsigned-pxe-refused', 'unit', '7735hs-609d34', '未署名の EFI を PXE で渡すと「Secure Boot Violation」で止まり、Enter で NVMe へ進んだ', 'Comet の画面', '2026-12-07T03:14Z', 'observed-device', 'device-operations-record'),
   seen('unit2-diag-pxe', 'unit', '7735hs-609d34', 'db 署名の読み取り専用診断が PXE から起動し、区画を表示、PSTORE_EMPTY', 'Comet の画面', '2026-12-07T03:21Z', 'observed-device', 'device-operations-record'),
   seen('unit2-installer-stopped-no-cad', 'unit', '7735hs-609d34', '止まったインストーラーは Ctrl+Alt+Del で再起動しない（init が無限に待つ）', 'Comet の画面', '2026-12-07', 'observed-device', 'unit2-bios-screen'),
+  seen('unit2-android-dhcp-inet', 'unit', '7735hs-609d34', 'Android が 10.10.10.99 と router 10.10.10.1、DNS 1.1.1.1・8.8.8.8 を受けた。PXEClient の要求は同じ MAC でも無視（tag inet と pxe）', 'dnsmasq のログ', '2026-12-07T09:00:05Z', 'observed-host', 'unit2-ota-123-20261207'),
+  seen('comet-mouse-usb-rel', 'host', 'comet-q-1', 'mouse_output を usb から usb_touch に変えると online、Android では無反応。usb_rel（相対）でクリックとホイールが効いた。左上に寄せてから 10 単位ずつ動かす（約 0.6 画面 px／単位）', 'POST /api/hid/set_params、/api/hid/events/send_mouse_relative・send_mouse_button・send_mouse_wheel', '2026-12-07T09:05Z', 'observed-device', 'unit2-ota-123-20261207'),
+  seen('unit2-setup-wizard-done', 'unit', '7735hs-609d34', '初期設定を完了：日本語、復元はスキップ、位置情報と診断データは既定のまま、画面ロックは後で（未設定）、ジェスチャー', 'Comet の画面', '2026-12-07T09:08Z', 'observed-device', 'unit2-ota-123-20261207'),
+  seen('unit2-updater-offer-123', 'unit', '7735hs-609d34', 'Updater（設定 › システム › システムアップデート）に 12月5日、1.3 GB、フルインストールの offer が 1 件。feed の 1796450117 は datetime 1796450123、efeffdd5…c90c、1252649166 バイトの 1 件だけ', 'Comet の画面と feed の GET', '2026-12-07T09:10Z', 'observed-device', 'unit2-ota-123-20261207'),
+  seen('unit2-ota-applied-123', 'unit', '7735hs-609d34', 'インストールを 09:12:08Z に押し、09:13:5x までに「保留中の再起動を更新」（約 1 分 45 秒、GitHub の asset から streaming）。自動の適用は使っていない', 'Comet の画面', '2026-12-07T09:13:50Z', 'observed-device', 'unit2-ota-123-20261207'),
+  seen('unit2-ota-reboot-123', 'unit', '7735hs-609d34', '再起動 09:14:05Z。ファームウェアの PXE は dnsmasq が無視（09:14:22、09:14:30）、Esc で次の起動項目へ、09:15Z に Android のロック画面。GBL の表示は読めていない', 'Comet の画面と dnsmasq のログ', '2026-12-07T09:15Z', 'observed-device', 'unit2-ota-123-20261207'),
+  seen('unit2-ota-installed-123', 'unit', '7735hs-609d34', '再起動後の 09:18 の確認で Updater は「アップデートはありません」。feed の 1796450117 は 1796450123 を出し、1796450123 は [] を返すので、導入済みの incremental は 1796450123 以降（画面と feed からの推論、getprop は読んでいない）。ビルド番号 CP2A.260605.016、LineageOS 24.0-20261203-UNOFFICIAL-Generic_x86_64_awai_ab、稼働 2 分 14 秒', 'Comet の画面と feed の GET', '2026-12-07T09:18Z', 'observed-device', 'unit2-ota-123-20261207'),
+  seen('unit2-ota-unknowns-123', 'unit', '7735hs-609d34', '未確認：ro.boot.slot_suffix、verifiedbootstate、logcat の「Marked slot as booted successfully」、ro.build.date.utc。user build で TCP の adb が無く、同じ LAN からも読めていない', '—', '2026-12-07T09:18Z', 'unknown', 'unit2-ota-123-20261207'),
   seen('gad-status-empty', 'host', 'gad', 'fleet-server の /status に登録済みの機体なし', 'GET /status', '2026-12-07T01:14:24Z', 'observed-host', 'gad-status-read'),
   seen('comet-snapshot-h264', 'host', 'comet-q-1', 'snapshot が image/jpeg を名乗る H.264 の差分フレーム（約 207 バイト）。40 回でキーフレームなし', 'GET /api/streamer/snapshot', '2026-12-07', 'observed-device', 'comet-kvm-record'),
   seen('comet-no-atx', 'host', 'comet-q-1', 'ATX は enabled=false', 'GET /api/atx', '2026-12-07', 'observed-device', 'comet-kvm-record'),
