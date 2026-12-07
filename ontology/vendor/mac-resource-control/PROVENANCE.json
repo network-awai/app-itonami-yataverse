@@ -1,0 +1,7 @@
+{
+  "id": "mac-resource-control",
+  "upstream": "kanji/mac-resource-control-ontology/ontology.mts",
+  "upstreamRoot": "YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces)",
+  "sha256": "6a92a5b2ce9e0db439d2ddf6fa4bbea0f28fb7c6866fc35e81e714ccb2a4df9b",
+  "note": "Byte-for-byte copy. Do not edit here; change upstream and run pnpm osdk:vendor <id>, then pnpm osdk:compile <id>."
+}

@@ -248,6 +248,20 @@
       "source": "orca-bots-linear-osdk",
       "displayName": "Orca Bots Linear Initiative Orchestration Ontology",
       "description": "Orca bots operating around Linear Initiatives, Projects and Issues (schema only; Kanji fixed input 847-registry-inputs-20261207, Yataverse item 847)."
+    },
+    {
+      "id": "awai-toc-tps",
+      "source": "kanji/awai-toc-tps-ontology",
+      "vendored": "ontology/vendor/awai-toc-tps",
+      "displayName": "AWAI TOC & TPS Flow Governance Ontology",
+      "description": "Theory of Constraints (The Goal) and Toyota Production System (TPS) telemetry, bottleneck diagnosis, DBR buffer management, 7-wastes quantification, Andon signals, and Kanban/Kaizen ontology for AWAI (AWAI/KOTOBA/JUN only)."
+    },
+    {
+      "id": "mac-resource-control",
+      "source": "kanji/mac-resource-control-ontology",
+      "vendored": "ontology/vendor/mac-resource-control",
+      "displayName": "AWAI 21mbp TOC Mac Resource & Process Control Ontology",
+      "description": "Theory of Constraints (TOC 5 Focusing Steps + Drum-Buffer-Rope + Andon) complete resource, MCP, disk, and process control ontology for 21mbp (AWAI/KOTOBA/JUN scope only)."
     }
   ]
 }
