@@ -78,8 +78,9 @@
     "idBytes": 4194304,
     "netWrites": 200,
     "netBytes": 33554432,
-    "allWrites": 100000,
-    "allBytes": 1073741824
+    "allWrites": 10000,
+    "allBytes": 268435456,
+    "nonceAll": 50000
   },
   "sybil": [
     {
@@ -106,8 +107,8 @@
       "networks": 50,
       "attemptsPerWallet": 30,
       "writeBytes": 204800,
-      "freeWrites": 5242,
-      "freeBytes": 1073561600
+      "freeWrites": 1310,
+      "freeBytes": 268288000
     },
     {
       "scenario": "20,000 wallets over 5,000 networks (botnet)",
@@ -115,8 +116,8 @@
       "networks": 5000,
       "attemptsPerWallet": 20,
       "writeBytes": 204800,
-      "freeWrites": 5242,
-      "freeBytes": 1073561600
+      "freeWrites": 1310,
+      "freeBytes": 268288000
     }
   ],
   "b2": {
@@ -130,11 +131,11 @@
     "dataBytes": 2048293,
     "receiptBytes": 314000,
     "receiptBytesPerWrite": 628,
-    "ledgerRowsAfter": 251,
-    "localMsPerWrite": 3.62
+    "ledgerRowsAfter": 252,
+    "localMsPerWrite": 3.34
   },
   "verifyMs": {
-    "did:pkh EIP-191 (secp256k1 recover)": 1.457,
-    "did:key Ed25519": 1.365
+    "did:pkh EIP-191 (secp256k1 recover)": 1.46,
+    "did:key Ed25519": 1.44
   }
 }

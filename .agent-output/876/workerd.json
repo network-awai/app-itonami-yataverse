@@ -1,0 +1,63 @@
+{
+  "runtime": "workerd via miniflare 4.20260730.0 (local)",
+  "concurrency": [
+    {
+      "concurrent": 50,
+      "cap": 50,
+      "admitted": 50,
+      "rowsWritten": 150,
+      "rowsRead": 147,
+      "wallMs": 54
+    },
+    {
+      "concurrent": 200,
+      "cap": 50,
+      "admitted": 50,
+      "rowsWritten": 150,
+      "rowsRead": 597,
+      "wallMs": 129
+    },
+    {
+      "concurrent": 1000,
+      "cap": 50,
+      "admitted": 50,
+      "rowsWritten": 150,
+      "rowsRead": 2997,
+      "wallMs": 410
+    }
+  ],
+  "fullPath": {
+    "writes": 100,
+    "accepted": 100,
+    "statuses": [
+      201
+    ],
+    "rowsPerNonce": 2,
+    "rowsPerAcceptedWrite": 6,
+    "rowsReadPerAcceptedWrite": 5.54,
+    "refused": 20,
+    "refusedStatuses": [
+      429
+    ],
+    "rowsPerRefusedWrite": 3,
+    "b2": {
+      "put": 201,
+      "get": 200,
+      "head": 100
+    },
+    "b2ObjectsStored": 201,
+    "metricsToday": {
+      "day": "2026-12-07",
+      "writes": 100,
+      "bytes": 409600,
+      "networks": 25,
+      "capReached": false,
+      "nonces": 121,
+      "topBytes": 163840,
+      "topWrites": 40,
+      "topShareOfCap": 0.004,
+      "topShareOfUsed": 0.4
+    },
+    "unusedNonce": true
+  }
+}

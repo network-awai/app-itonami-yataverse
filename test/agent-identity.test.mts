@@ -3,12 +3,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { ENV, NOW, fakeStore, dataKeys } from './worker-fixtures.mts';
 import { handle } from '../worker/src/index.mts';
 import { rawCid } from '../src/cid.mts';
 import { blockResource } from '../src/cacao.mts';
 import { agentIdentityConfig, requesterHmac, receiptRequesterHex, networkKey, ledgerCore, ERASE_RESOURCE,
-         DISCLOSE_RESOURCE, DEFAULT_LIMITS, NONCE_TTL_S } from '../worker/src/agent-identity.mts';
+         DISCLOSE_RESOURCE, DEFAULT_LIMITS, NONCE_TTL_S, ABUSE, AgentIdLedgerCore, sqlStorage } from '../worker/src/agent-identity.mts';
 import { AGENT_ENV, X402_ENV, wallet, edKey, authFor, doLedger, memStorage, kvSim } from './agent-identity-fixtures.mts';
 
 const RAW = 'application/vnd.ipld.raw';
@@ -222,4 +224,103 @@ test('runbook: AGENT_ID_DENY stops one ID, a global cap of 0 sends everyone to x
   assert.equal((await zero.put(wallet())).r.status, 402);
   assert.equal(agentIdentityConfig({ ...probe.env, AGENT_ID_PEPPER: undefined }), null);
   assert.deepEqual(dataKeys(zero.s), []);
+});
+
+const MiB = 1024 * 1024; const DAY = 86_400_000;
+const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
+
+test('limits are the Decision values (msg_516a5d4a4181) and the nonce cap is service-wide per day', async () => {
+  assert.deepEqual({ ...DEFAULT_LIMITS }, { idWrites: 20, idBytes: 4 * MiB, netWrites: 200, netBytes: 32 * MiB,
+    allWrites: 10_000, allBytes: 256 * MiB, nonceAll: 50_000 });
+  assert.deepEqual({ ...ABUSE }, { capStreakDays: 3, top: 10, topShareOfCap: 0.5 });
+  const w = world({ AGENT_NONCE_GLOBAL_PER_DAY: '3' });
+  const got = [];
+  for (const ip of ['192.0.2.1', '198.51.100.1', '203.0.113.1', '100.64.0.1'])
+    got.push((await handle(new Request('https://yataverse.com/agent-id/nonce', { headers: { 'cf-connecting-ip': ip } }), w.env, w.deps)).status);
+  assert.deepEqual(got, [200, 200, 200, 429]);
+  const r = await handle(new Request('https://yataverse.com/agent-id/nonce'), w.env, w.deps);
+  assert.equal((await r.json()).error, 'nonce-quota-exhausted');
+  // The next UTC day starts a new count.
+  const next = { ...w.deps, now: () => new Date(NOW().getTime() + DAY) };
+  assert.equal((await handle(new Request('https://yataverse.com/agent-id/nonce'), w.env, next)).status, 200);
+});
+
+test('abuse criteria: three days in a row at the global cap, or the top 10 networks using half the free quota', async () => {
+  const core = ledgerCore(memStorage()); const t0 = NOW().getTime();
+  const limits = { ...DEFAULT_LIMITS, allWrites: 30, allBytes: 1e12, netWrites: 1e9 };
+  const fill = async (dayMs, nets) => {
+    for (let i = 0; i < 40; i++) await core.charge({ requesterHex: `r${i}`, netHex: `n${i % nets}`, bytes: 1000, nowMs: dayMs, limits });
+    return core.closeDay(dayMs + DAY - 61_000, limits);
+  };
+  // Spread over 40 networks: top 10 use 10/30 of the cap, below half.
+  const d1 = await fill(t0, 40);
+  assert.equal(d1.capReached, true); assert.equal(d1.writes, 30); assert.equal(d1.topShareOfCap, 0.3333);
+  let m = await core.metrics(t0 + DAY + 1000, limits);
+  assert.equal(m.capStreak, 1); assert.equal(m.abuse.action, null);
+  await fill(t0 + DAY, 40);
+  await fill(t0 + 2 * DAY, 40);
+  m = await core.metrics(t0 + 3 * DAY + 1000, limits);
+  assert.equal(m.capStreak, 3); assert.equal(m.abuse.capStreak, true); assert.match(m.abuse.action, /halve/);
+  assert.equal(m.storedFreeWrites, 90); assert.equal(m.storedFreeBytes, 90_000);
+  assert.equal(m.days.length, 3);
+  // A gap day breaks the run.
+  m = await core.metrics(t0 + 4 * DAY + 1000, limits);
+  assert.equal(m.capStreak, 0);
+  // Concentrated: 5 networks take all 30 free writes on one day.
+  const c2 = ledgerCore(memStorage());
+  const s = await (async () => { for (let i = 0; i < 30; i++) await c2.charge({ requesterHex: `r${i}`, netHex: `n${i % 5}`, bytes: 10, nowMs: t0, limits: { ...limits, allWrites: 100 } }); return c2.daySummary(t0, { ...limits, allWrites: 50 }); })();
+  assert.equal(s.topShareOfCap, 0.6);
+  assert.equal((await c2.metrics(t0, { ...limits, allWrites: 50 })).abuse.topNetworks, true);
+  // Aggregates only: no requester or network key leaves the ledger.
+  assert.ok(!JSON.stringify(m).match(/r\d|n\d/));
+});
+
+test('metrics route: off without its token setting, 401 with a wrong token, aggregates with the right one', async () => {
+  const w = world();
+  assert.equal((await w.put(wallet())).r.status, 201);
+  const get = (env, auth) => handle(new Request('https://yataverse.com/agent-id/metrics', { headers: auth ? { authorization: auth } : {} }), env, w.deps);
+  assert.equal((await get(w.env, 'Bearer ' + 'a'.repeat(32))).status, 404);
+  const token = crypto.randomBytes(24).toString('base64url');
+  const env = { ...w.env, AGENT_ID_METRICS_TOKEN_SHA256: sha(token) };
+  assert.equal((await get(env, 'Bearer ' + 'b'.repeat(32))).status, 401);
+  const r = await get(env, `Bearer ${token}`);
+  assert.equal(r.status, 200);
+  const m = await r.json();
+  assert.equal(m.today.writes, 1); assert.equal(m.today.networks, 1); assert.equal(m.abuse.action, null);
+  assert.ok(!/[0-9a-f]{64}/.test(JSON.stringify(m)), 'no HMAC in the metrics');
+});
+
+test('the SQLite ledger store (Durable Object storage) keeps the same rules and counts its row writes', async () => {
+  const db = new DatabaseSync(':memory:');
+  const sql = { exec(q, ...a) {
+    const st = db.prepare(q);
+    if (/^\s*(SELECT)/i.test(q)) { const rows = st.all(...a); return { toArray: () => rows, rowsRead: rows.length, rowsWritten: 0 }; }
+    const r = st.run(...a); return { toArray: () => [], rowsRead: 0, rowsWritten: Number(r.changes) };
+  } };
+  let alarm = null;
+  const ctx = { storage: { sql, getAlarm: async () => alarm, setAlarm: async (t) => { alarm = t; } } };
+  const led = new AgentIdLedgerCore(ctx, { AGENT_FREE_ID_WRITES_PER_DAY: '2' });
+  assert.equal(led.limits.idWrites, 2); assert.equal(led.limits.allWrites, 10_000);
+  const nowMs = NOW().getTime();
+  const { nonce } = await led.issueNonce(nowMs);
+  assert.equal(alarm, Date.parse('2026-11-18T23:59:00Z'));
+  assert.equal(await led.consumeNonce(nonce, nowMs), true);
+  assert.equal(await led.consumeNonce(nonce, nowMs), false);
+  const req = { requesterHex: 'aa', netHex: 'bb', bytes: 5, nowMs, limits: led.limits };
+  assert.deepEqual([(await led.charge(req)).ok, (await led.charge(req)).ok, (await led.charge(req)).ok], [true, true, false]);
+  const u = led.usage();
+  // issue: counter + nonce = 2, consume: delete = 1, two charges: 3 counters each = 6.
+  assert.equal(u.rowsWritten, 9);
+  assert.equal((await led.metrics(nowMs)).today.writes, 2);
+  db.close();
+});
+
+test('wrangler.jsonc binds the ledger Durable Object and its migration, and leaves the agent path off', () => {
+  const t = fs.readFileSync(new URL('../worker/wrangler.jsonc', import.meta.url), 'utf8');
+  const cfg = JSON.parse(t.replace(/^\s*\/\/.*$/mg, '').replace(/,(\s*[}\]])/g, '$1'));
+  assert.deepEqual(cfg.durable_objects.bindings, [{ name: 'AGENT_ID_LEDGER', class_name: 'AgentIdLedger' }]);
+  assert.deepEqual(cfg.migrations, [{ tag: 'v1-agent-id-ledger', new_sqlite_classes: ['AgentIdLedger'] }]);
+  assert.ok(!Object.keys(cfg.vars).some((k) => k.startsWith('AGENT_')), 'no AGENT_* var in production');
+  assert.equal(agentIdentityConfig({ ...cfg.vars, AGENT_ID_LEDGER: {} }), null);
+  assert.match(fs.readFileSync(new URL('../worker/src/entry.mts', import.meta.url), 'utf8'), /export \{ AgentIdLedger \}/);
 });

@@ -542,7 +542,17 @@ async function agentIdRoute(request, url, agent, env, deps) {
     if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
     const limited = await admitWriteRequest(request, env);
     if (limited) return fail(...limited);
-    return json(200, await ledger.issueNonce(nowMs), { 'cache-control': 'no-store' });
+    const n = await ledger.issueNonce(nowMs, agent.limits);
+    if (n.error) return fail(429, n.error, { 'retry-after': '3600', 'cache-control': 'no-store' });
+    return json(200, n, { 'cache-control': 'no-store' });
+  }
+  if (url.pathname === '/agent-id/metrics') {
+    // Operator view for the abuse criteria (aggregates only). Off unless AGENT_ID_METRICS_TOKEN_SHA256 is set.
+    if (!env.AGENT_ID_METRICS_TOKEN_SHA256) return fail(404, 'not-found');
+    if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
+    if (!tokenAllowed(request.headers.get('authorization'), env.AGENT_ID_METRICS_TOKEN_SHA256))
+      return fail(401, 'unauthorized', { 'www-authenticate': 'Bearer' });
+    return json(200, await ledger.metrics(nowMs, agent.limits), { 'cache-control': 'no-store' });
   }
   if (url.pathname === '/agent-id/requests') {
     if (request.method !== 'POST') return fail(405, 'method-not-allowed', { allow: 'POST' });

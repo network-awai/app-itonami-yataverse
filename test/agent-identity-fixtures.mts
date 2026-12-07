@@ -72,7 +72,7 @@ export function memStorage() {
 export function doLedger() {
   const storage = memStorage(); const core = ledgerCore(storage); let tail = Promise.resolve();
   const serial = (f) => (...a) => { const r = tail.then(() => f(...a)); tail = r.catch(() => {}); return r; };
-  const stub = Object.fromEntries(['issueNonce', 'consumeNonce', 'charge', 'refund', 'forget', 'sweep'].map((k) => [k, serial(core[k])]));
+  const stub = Object.fromEntries(['issueNonce', 'consumeNonce', 'charge', 'refund', 'forget', 'sweep', 'daySummary', 'closeDay', 'metrics'].map((k) => [k, serial(core[k])]));
   return { ...stub, storage };
 }
 
