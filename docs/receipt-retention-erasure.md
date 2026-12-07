@@ -38,7 +38,7 @@ DID や address を知っていれば計算し直せるので、`requester` は�
 
 適用の方法（推奨は L1）:
 
-- **L1 B2 の lifecycle rule:** `fileNamePrefix: "ipld/receipts/by-request/"`、`daysFromUploadingToHiding: 180`、`daysFromHidingToDeleting: 1`。受領証は `acceptedAt` の直後（秒の単位）に書くので、upload 時刻を発行時刻とみなせる。B2 の lifecycle は日単位で処理されるので、非表示は 180 日目、bytes の削除はその翌日以降になる。既存のファイルにも適用される（最古の受領証は 2026-11-18 なので、180 日を過ぎるものは 2027-05 まで無い）。
+- **L1 B2 の lifecycle rule:** `fileNamePrefix: "ipld/receipts/by-request/"`、`daysFromUploadingToHiding: 181`、`daysFromHidingToDeleting: 7`（AWAI-297 の Kanji review で 180 + 1 から変更。根拠は [item-845 E](item-845/e-receipt-retention.md) §E1）。upload 時刻と `acceptedAt` の差は実測で 65〜530 ms（2,178 件、2026-12-07）なので、1 日の余裕で 180 日より前に非表示になることはない。7 日は誤った非表示を戻せる期間である。B2 の lifecycle は非同期で、処理の遅れに公表された上限が無い。だから告知は削除の日数を約束せず、「発行から 180 日保持し、その後は使わない。通常の処理でおおむね 2 週間以内に削除する」とする（Legal addendum 6）。180 日を過ぎた受領証は、lifecycle の処理を待たずに、読む側がすべて無いものとして扱う（§E3）。既存のファイルにも適用される（最古の受領証は 2026-11-18 なので、180 日を過ぎるものは 2027-05 まで無い）。
 - L2 定期 job が消す: 削除の鍵を常時動く job に持たせることになるので採らない。
 
 lifecycle の prefix は `ipld/receipts/by-request/` にし、`ipld/receipts/archive/` を含めない。lease の受領証は lease の期限（`ARCHIVE_MAX_LOCK_DAYS`、既定 90 日）と結びつくので、その保持期間は §7 で別に決める。
