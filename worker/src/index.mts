@@ -84,6 +84,7 @@ import {
   x402Config, decodePayment, requirementsFor, paymentMismatch, paymentRequired, verifyPayment, settlePayment, payerDid,
   PAYMENT_RESPONSE_HEADER, PAYMENT_SIGNATURE_HEADER, PAYMENT_REQUIRED_HEADER,
 } from './x402-pay.mts';
+import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, isDenied, verifyAgentSiwe, ledgerFor, networkKeys, requesterHexes, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, erasureAcceptance, erasureStatusText } from './agent-identity.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
 import { FOUNDRY_ONTOLOGIES, handleFoundryOntologies } from './foundry-v2.mts';
@@ -219,6 +220,10 @@ function b2(env, deps) {
     getReceipt: (rid) => call('GET', `receipts/by-request/${rid}`),
     putReceipt: (rid, bytes) => call('PUT', `receipts/by-request/${rid}`, { body: bytes, payloadHash: hex(sha256(bytes)),
       headers: { 'content-type': 'application/vnd.ipld.dag-cbor' } }),
+    // Requester index for erasure (item 876, agent path only): an empty object at
+    // <B2_PREFIX>receipts/by-requester/<pepper version>/<requester HMAC>/<requestId hex>.
+    putRequesterMarker: (pepperVersion, requesterHex, rid) => call('PUT', `receipts/by-requester/${pepperVersion}/${requesterHex}/${rid}`,
+      { body: new Uint8Array(0), headers: { 'content-type': 'application/octet-stream' } }),
     putPack: (id, bytes) => call('PUT', `drive-packs/${id}`, { body: bytes, payloadHash: id,
       headers: { 'content-type': 'application/octet-stream' } }),
   };
@@ -420,6 +425,9 @@ async function writeBlock(request, cid, parsed, env, deps, store) {
   let writerDid = null;
   const x402 = x402For(request, env);
   if (x402?.error) return fail(...x402.error);
+  // Agent identity evaluation (item 876): only when AGENT_IDENTITY_EVAL is on; off, nothing changes.
+  const agent = !x402 && isAgentSiwe(authorization) ? agentIdentityConfig(env) : null;
+  if (agent) return await writeAgentBlock(request, cid, parsed, agent, env, deps, store);
   if (x402) {
     // Paid with x402: no write token or CACAO; the payer is the writer.
   } else if (isCacao(authorization)) {
@@ -480,6 +488,140 @@ async function writeBlock(request, cid, parsed, env, deps, store) {
   if (receipt.error) return fail(...receipt.error);
   logWrite(deps, scheme, 'block', bytes.length);
   return json(201, { cid, bytes: bytes.length, verified: true, receipt: receipt.json, receiptCid: receipt.cid }, writeHeaders([cid], env));
+}
+
+/**
+ * PUT /ipfs/<cid> with `Authorization: AgentSIWE ...` (item 876, evaluation, off by default):
+ * a wallet-signed ID made on the spot, charged to the free quota; when the quota is used up the
+ * answer is the x402 offer (402) so the agent can pay instead. The receipt's requester is the
+ * HMAC from agent-identity.mts.
+ */
+async function writeAgentBlock(request, cid, parsed, agent, env, deps, store) {
+  const nowMs = deps.now().getTime();
+  const v = verifyAgentSiwe(request.headers.get('authorization'), blockResource(cid), agent, nowMs);
+  if (v.error) return fail(...v.error, v.error[0] === 401 ? { 'www-authenticate': 'AgentSIWE' } : {});
+  // Denied under any pepper version, so a deny survives a rotation (runbook §4, §6).
+  if (isDenied(agent, v.did)) return fail(403, 'agent-id-denied');
+  if (parsed.version !== 1) return fail(400, 'put-requires-cidv1-sha2-256');
+  if (request.headers.has(LEASE_HEADER)) return fail(400, 'agent-free-tier-does-not-cover-leases');
+  const limited = await admitWriteRequest(request, env);
+  if (limited) return fail(...limited);
+  const ledger = ledgerFor(env);
+  if (!(await ledger.consumeNonce(v.nonce, nowMs))) return fail(401, 'agent-siwe-nonce-not-valid', { 'www-authenticate': 'AgentSIWE' });
+  const bytes = await readCapped(request, maxBytes(env));
+  if (!bytes) return fail(413, 'too-large');
+  const overBytes = await admitWriteBytes(request, env, bytes.length);
+  if (overBytes) return fail(...overBytes);
+  const bad = checkWritableBlock(cid, bytes);
+  if (bad) return fail(400, bad);
+  const contentDigest = new Uint8Array(parsed.digest);
+  const rid = requestIdOf(request, contentDigest);
+  if (rid.error) return fail(...rid.error);
+  // The quota counts the ID and network under every quota pepper version (current first, which is
+  // the one charged), so neither a rotation nor old and new deploys side by side reset the day.
+  const charge = { ids: requesterHexes(agent, v.did, 'quota'), nets: networkKeys(agent, request.headers.get('cf-connecting-ip')),
+                   bytes: bytes.length, nowMs, limits: agent.limits };
+  const c = await ledger.charge(charge);
+  if (!c.ok) {
+    const x402 = x402Config(env);
+    if (x402 && !x402.error) return paymentRequired(x402, request, bytes.length, c.reason, BLOCK_OFFER);
+    return fail(429, c.reason);
+  }
+  const claim = { kind: KIND.block, subject: cidToBytes(cid), size: bytes.length, contentDigest,
+                  requestId: rid.requestId, requester: v.requester };
+  const ops = receiptOps(env, deps, store);
+  const done = async (res) => { await ledger.refund({ ...charge, day: c.day }); return res; };
+  const begun = await ops.begin(claim);
+  if (begun.error) return done(fail(...begun.error));
+  // The requester index entry goes first, so a stored receipt always has one (an entry whose write
+  // then fails points at no receipt and is removed with the others on erasure).
+  const marker = await store.putRequesterMarker(agent.pepperVersion, hex(v.requester), hex(rid.requestId));
+  if (marker.status !== 200) return done(fail(502, `store-write-failed-${marker.status}`));
+  const err = await storeBlock(cid, bytes, env, store);
+  if (err) return done(fail(...err));
+  const receipt = await ops.finish(begun, claim);
+  if (receipt.error) return fail(...receipt.error);
+  logWrite(deps, 'agent-siwe', 'block', bytes.length);
+  return json(201, { cid, bytes: bytes.length, verified: true, receipt: receipt.json, receiptCid: receipt.cid }, writeHeaders([cid], env));
+}
+
+/** GET /agent-id/nonce and POST /agent-id/requests (erasure / disclosure identification). */
+async function agentIdRoute(request, url, agent, env, deps) {
+  const nowMs = deps.now().getTime();
+  const ledger = ledgerFor(env);
+  if (url.pathname === '/agent-id/nonce') {
+    if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
+    const limited = await admitWriteRequest(request, env);
+    if (limited) return fail(...limited);
+    const n = await ledger.issueNonce(nowMs, agent.limits);
+    if (n.error) return fail(429, n.error, { 'retry-after': '3600', 'cache-control': 'no-store' });
+    return json(200, n, { 'cache-control': 'no-store' });
+  }
+  if (url.pathname === '/agent-id/metrics') {
+    // Operator view for the abuse criteria (aggregates only). Off unless AGENT_ID_METRICS_TOKEN_SHA256 is set.
+    if (!env.AGENT_ID_METRICS_TOKEN_SHA256) return fail(404, 'not-found');
+    if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
+    if (!tokenAllowed(request.headers.get('authorization'), env.AGENT_ID_METRICS_TOKEN_SHA256))
+      return fail(401, 'unauthorized', { 'www-authenticate': 'Bearer' });
+    return json(200, await ledger.metrics(nowMs, agent.limits), { 'cache-control': 'no-store' });
+  }
+  if (url.pathname === '/agent-id/requests') {
+    if (request.method !== 'POST') return fail(405, 'method-not-allowed', { allow: 'POST' });
+    const action = url.searchParams.get('action');
+    const resource = action === 'erase' ? ERASE_RESOURCE : action === 'disclose' ? DISCLOSE_RESOURCE : null;
+    if (!resource) return fail(400, 'action-must-be-erase-or-disclose');
+    const v = verifyAgentSiwe(request.headers.get('authorization'), resource, agent, nowMs);
+    if (v.error) return fail(...v.error);
+    if (!(await ledger.consumeNonce(v.nonce, nowMs))) return fail(401, 'agent-siwe-nonce-not-valid');
+    const requesters = requesterHmacs(agent, v.did).map(({ pepperVersion, requester }) => ({ pepperVersion, requester: hex(requester) }));
+    if (action === 'disclose') return json(202, { action, requesters }, { 'cache-control': 'no-store' });
+    // Step 1 of 2: accepted, never "deleted". The operator lists receipts/by-requester/<version>/<requester>/
+    // (a hint only), verifies each receipt version's signed requester (scripts/agent-id-erasure-plan.mts),
+    // deletes the confirmed versions and the entries, and completes the request (runbook §5). The day's free-quota
+    // counter is kept (Legal msg_7f3fddbbb537).
+    const { requestId, acceptedAt } = await ledger.openErasure(requesters, nowMs);
+    const statusUrl = `${agent.uri}/agent-id/requests/${requestId}`;
+    return json(202, { action, requestId, state: 'accepted', acceptedAt, statusUrl, notice: erasureAcceptance(requestId, statusUrl) },
+                { 'cache-control': 'no-store' });
+  }
+  return (await erasureServiceRoute(request, url, env, deps)) ?? fail(404, 'not-found');
+}
+
+/**
+ * The status of an accepted erasure request and the operator's pending list and completion.
+ * Served while intake is on, and also after it is stopped (erasureServiceOpen), with the same
+ * authorization, so a stop never strands a request already accepted. -> Response or null.
+ */
+async function erasureServiceRoute(request, url, env, deps) {
+  const nowMs = deps.now().getTime();
+  const ledger = ledgerFor(env);
+  // Step 2 of 2: the status by request ID (the ID is 128 random bits and the answer holds no requester).
+  const statusMatch = /^\/agent-id\/requests\/([0-9a-f]{32})$/.exec(url.pathname);
+  if (statusMatch) {
+    if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
+    const st = await ledger.erasureStatus(statusMatch[1], nowMs);
+    if (!st) return fail(404, 'unknown-request', { 'cache-control': 'no-store' });
+    return json(200, { ...st, message: erasureStatusText(st) }, { 'cache-control': 'no-store' });
+  }
+  // Operator: pending requests and completion (AGENT_ID_OPERATOR_TOKEN_SHA256).
+  if (url.pathname === '/agent-id/erasures' || url.pathname.startsWith('/agent-id/erasures/')) {
+    if (!operatorAllowed(request.headers.get('authorization'), env.AGENT_ID_OPERATOR_TOKEN_SHA256))
+      return fail(401, 'unauthorized', { 'www-authenticate': 'Bearer' });
+    if (url.pathname === '/agent-id/erasures') {
+      if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
+      return json(200, { pending: await ledger.pendingErasures(nowMs) }, { 'cache-control': 'no-store' });
+    }
+    const done = /^\/agent-id\/erasures\/([0-9a-f]{32})\/complete$/.exec(url.pathname);
+    if (!done) return fail(404, 'not-found');
+    if (request.method !== 'POST') return fail(405, 'method-not-allowed', { allow: 'POST' });
+    let body = {};
+    try { const t = await request.text(); body = t ? JSON.parse(t) : {}; } catch { return fail(400, 'bad-json'); }
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) return fail(400, 'bad-json');
+    const r = await ledger.completeErasure(done[1], { nowMs, kept: body.kept ?? null });
+    if (r.error) return fail(...r.error);
+    return json(200, { ...r, message: erasureStatusText(r) }, { 'cache-control': 'no-store' });
+  }
+  return null;
 }
 
 export const LEASE_HEADER = 'yataverse-lease';
@@ -887,6 +1029,15 @@ async function handleCore(request, env, deps = {}) {
         return storeFailure(failure);
       }
     }, deps.fetchImpl);
+  }
+  if (url.pathname.startsWith('/agent-id/')) {
+    const agent = agentIdentityConfig(env);
+    if (agent) return await agentIdRoute(request, url, agent, env, deps);
+    // Intake and writes stopped: requests already accepted stay answerable and can be completed.
+    if (erasureServiceOpen(env)) {
+      const r = await erasureServiceRoute(request, url, env, deps);
+      if (r) return r;
+    }
   }
   if (url.pathname === '/auth/nonce') {
     if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
