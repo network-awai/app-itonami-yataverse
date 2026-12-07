@@ -32,6 +32,14 @@ export const sources: Source[] = [
   src('vm-android-console-20261207', 'gad の VM：V4 の GBL の後の Android を、仮想画面（virtio-vga の tty0）の 0.5〜60 秒ごとの取り込みと macOS Vision の OCR、NIC の pcap、disk の書き込み範囲で読む', 'file',
     'gad: workspaces/claude/awai-4316-uefi-enroll/src/vm-android-boot.sh、vm-android-screen.sh、vm-android-rapid.sh、vm-android-*/'),
   src('fleet-installer', 'gad の fleet installer（installer.efi = installer-fleet.efi、fc68accc…、未署名の UKI）', 'file', 'gad: awai-4316-fleet/autorun-fleet.sh、installer-fleet.sha256'),
+  src('fleet-image-selinux-20261207', 'gad：factory V4（1796368467）と RC 1796450117 の super から system_a・vendor_a を lpunpack し、erofs を読み取り専用で mount して mac_permissions、mediaswcodec の seccomp、APK の署名証明書を比べた', 'file',
+    'gad: workspaces/claude/awai-4316-uefi-enroll/src/mac-perm-compare.sh、mac-perm-read.sh、apk-cert.sh、macperm.kn4Hvt/'),
+  src('recovery-v12-1796450117', 'Recovery v12（1796450117）：#2 専用の RAM recovery と、gad の serve-recovery.py（10.10.10.22:8772、assets-1796450117、2026-12-05 から動作中）', 'file',
+    'gad: workspaces/claude/awai-3612-v2-transition.1F6zGgHW/recovery/（recovery-manifest-v12、ram-v12/root-install-nvme.sh）'),
+  src('avb-key-scan-20261207', 'GBL と vbmeta に入っている AVB 公開鍵（release-avb-key.h の v1 = f514fffb…、v2 = 09689088… の 1032 byte）をバイト列で探した', 'file',
+    'gad: factory-v4-BOOTX64.EFI（3050d8cf）、efi/product-v2-unsigned.efi（ec5484f7）、product-vbmeta-1796450117.img（8260438d）'),
+  src('linear-awai-3612', 'AWAI-3612 の Codex の記録：RC 1796450117 は #2 で Welcome まで届いた（2026-12-05、再起動後も）。1796450117 → 1796450118 の A→B OTA も機体で通った', 'issue',
+    'https://linear.app/kotobalabs/issue/AWAI-3612', '2026-12-05'),
 ];
 
 // ---------- Screens and items ----------
@@ -153,6 +161,10 @@ export const procedures: Procedure[] = [
   { procedureId: 'rekey-db-v2', label: 'db 鍵を作り直し、出荷用の EFI だけに署名して登録し直す', purpose: '出荷機で起動させない製品署名の EFI（29 種）を信頼しない',
     preconditions: '鍵の作り直しは owner が許可（2026-12-07）。BIOS で鍵を消して Setup Mode に戻す手順は画面を見ていない', state: 'planned',
     needsOwner: '新しい鍵の 1Password での生成と署名の承認', changesFirmware: 'yes', writesDisk: 'no', tracker: 'AWAI-4316', sourceId: 'owner-chat-20261207' },
+  { procedureId: 'restore-rc-1796450117', label: '#2 を RC 1796450117（機体で Welcome まで届いた版）に戻す',
+    purpose: 'fleet の V4 の工場イメージでは Android が起動しないので、AWAI-3612 で Welcome と A→B OTA が通った版で #2 の OTA の検証を続ける',
+    preconditions: 'ESP の GBL を v2（Awai-7735HS-Product-V2.efi、18c55973、db 署名済み。署名を外すと未署名の ec5484f7 と PE の CheckSum 以外は同じ）にする。今の V4 の GBL（3050d8cf）は v1 の AVB 鍵だけを持ち、RC の vbmeta（v2 の鍵）を検証できない（v4-gbl-lacks-v2-avb-key）。v2 の GBL の TPM の設定は source 0x01500026/27・enrolled 0x01500028/29、V4 は source 0x01500024/25・enrolled 0x01500026/27。2026-12-07 の fleet の入れ直しの後の #2 の TPM を v2 の GBL が受け付けるかは未確認。Recovery v12（96f4a3f3、db 署名済み = 未署名の 590925ed）は #2 専用（SMBIOS E17C4588…609D20、NVMe の EUI、disk GUID DE8E770F）で、ESP と TPM は書かない。ディスクの書き換えの承認',
+    state: 'planned', needsOwner: 'ディスクの書き換えの承認（新しい署名は要らない）', changesFirmware: 'no', writesDisk: 'yes', tracker: 'AWAI-4316', sourceId: 'recovery-v12-1796450117' },
 ];
 
 export type Step = { stepId: string; procedureId: string; seq: number; actor: 'comet-hid' | 'comet-video' | 'gad' | 'firmware' | 'unit' | 'operator';
@@ -227,6 +239,14 @@ export const steps: Step[] = [
     ['gad', '', '', 'fleet-server が done で pxe.hosts を <mac>,ignore に戻す', '', 'pxe.hosts が ignore', '戻らなければ手で ignore にして kill -HUP'],
     ['comet-video', 'gbl-console', 'gbl-avb', 'GBL の表示を読む', '', 'AVB verification passed、Booting kernel', '入れ直しの後も、Android が成功を記録しない限り slot a は 3 回で止まる'],
   ]),
+  ...steps_('restore-rc-1796450117', 'recovery-v12-1796450117', [
+    ['gad', '', '', 'ESP の 2 つの boot file を v2 の GBL（18c55973）にする方法を決める（esp-v2 の中身は未読）', '', '', '', 'unverified'],
+    ['gad', '', '', 'V4 の GBL が作った TPM の後に v2 の GBL を起動する組み合わせを VM（vm-v2 の profile）で試すか、tpm-inventory-v2 で #2 の NV index を読む', '', '0x01500026/27 があり、v2 の GBL が拒否しない', '拒否なら TPM の移行（product-migration）か clear が要る', 'unverified'],
+    ['gad', '', '', '10.10.10.22:8772 の serve-recovery.py が assets-1796450117 を配っていることを確かめる（GET /ready）', '', '200', '', 'unverified'],
+    ['gad', '', '', 'pxe-boot-one で Awai-7735HS-1796450117-Recovery-v12.efi（96f4a3f3）を渡す', 'tag の行を足す', '', '', 'unverified'],
+    ['unit', '', '', 'recovery が super、vendor_boot a/b、vbmeta a/b、misc、awai_ab_metadata、userdata、awai_boot_state を書いて読み戻す', '', 'NVME_RELEASE_1796450117_READBACK_VERIFIED', '書く前の hash の不一致は書かずに止まる', 'unverified'],
+    ['comet-video', 'gbl-console', 'gbl-avb', 'GBL の表示と Android の画面を読む', '', 'AVB verification passed、Android の Welcome', '', 'unverified'],
+  ]),
   ...steps_('rekey-db-v2', 'owner-chat-20261207', [
     ['operator', '', '', '1Password で db v2 の鍵を作る（owner の承認）', '', '', '', 'unverified'],
     ['operator', '', '', '出荷・工場・サービス用の EFI だけに db v2 で署名し、台帳に残す', '', '', '', 'unverified'],
@@ -288,6 +308,15 @@ export const hypotheses: Hypothesis[] = [
     evidenceFor: 'VM：53 秒から 8 分まで、servicemanager の「SurfaceFlingerAIDL could not be found」と system_server の SIGKILL が続く。init は surfaceflinger を起動し（109 秒、pid 3227）、allocator も見つかるが、登録まで進まない。0.15 秒ごとの取り込みでは、surfaceflinger は起動のたびに登録せずに終わる（例：pid 1933 が exited with status 0。128.87 秒に pid 2156 で再起動）。traced は boot completed の前に 4 回落ち UPDATABLE_CRASHING。Android の送信は無い（pcap は QEMU の RA だけ）',
     evidenceAgainst: 'VM の GPU（virtio-vga）は 7735HS（AMD）と違う。機体では Android の画面も記録も読めていない。surfaceflinger が登録しない理由は kernel console に出ない（logcat が要る。adb も LAN も使えない）',
     testProcedureId: 'kernel-console-gbl', sourceId: 'vm-android-console-20261207' },
+  { hypothesisId: 'fleet-image-v4-mac-permissions', statement: 'V4 の工場イメージ（1796368467）の Android が boot completed に届かないのは、mac_permissions の platform 証明書が APK の署名と違い、platform の app が正しい SELinux の domain に入れないため。RC 1796450117 ではこれが直っている',
+    status: 'supported',
+    evidenceFor: 'V4 の plat_mac_permissions.xml と vendor_mac_permissions.xml の platform の signer は AOSP の test 証明書（O=Android、Mountain View、308204a8…b3998086）。V4 の framework-res.apk の署名は Awai OS の platform 証明書（3082042b…5b2670ef）。RC 1796450117 の 2 つの mac_permissions は Awai OS の platform 証明書。V4 の mediaswcodec.policy には sched_setaffinity が無く、RC にはある。RC 1796450117 は #2 で Welcome まで届いた（linear-awai-3612）',
+    evidenceAgainst: '#2 で V4 のこの 2 点だけを直して起動したことは無い。V4 の機体の logcat は読めていない',
+    testProcedureId: 'restore-rc-1796450117', sourceId: 'fleet-image-selinux-20261207' },
+  { hypothesisId: 'v4-gbl-lacks-v2-avb-key', statement: '今の #2 の ESP の V4 の GBL（3050d8cf）は v1 の AVB 鍵だけを持ち、v2 の鍵で署名した RC 1796450117 の vbmeta を検証できない',
+    status: 'supported',
+    evidenceFor: 'factory-v4-BOOTX64.EFI には v1 の鍵（1032 byte）があり v2 の鍵は無い。v2 の GBL（ec5484f7）には v2 だけ。RC の vbmeta（8260438d、recovery v12 の中と同じ）には v2 だけ',
+    evidenceAgainst: 'この組み合わせを機体でも VM でも起動していない（バイト列の確認だけ）', testProcedureId: 'restore-rc-1796450117', sourceId: 'avb-key-scan-20261207' },
   { hypothesisId: 'cad-needs-usb-keyboard', statement: 'Ctrl+Alt+Del が効くのは、機体の OS が USB キーボードを使える時だけ（Comet の keyboard.online が true）',
     status: 'untested', evidenceFor: 'Android から再起動できた 03:12 は online:true。診断（nvme の module だけ）では online:false で効かない。Android では kernel 開始から約 5 分以降だけ効いた',
     evidenceAgainst: '', testProcedureId: 'remote-reboot', sourceId: 'gad-dnsmasq-20261207' },
