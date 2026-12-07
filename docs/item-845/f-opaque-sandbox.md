@@ -6,7 +6,7 @@ Status: **Draft.** Code, tests and local evidence only. Nothing is deployed. DNS
 **`/run` stays off.** Off is the technical default: the route answers only when `RUN_EXECUTION`
 is exactly `on`, and `worker/wrangler.jsonc` does not set it, so the deployed Worker would answer
 404 on `/run`. Turning it on in production is a separate owner decision (owner msg_951e1414e589).
-It also waits for condition (a) to be met (§F3, §F6, §F7).
+It also waits for condition (a) to be met (§F3, §F6, §F7). The origin choice is deferred (F-O6).
 
 - Linear: AWAI-297 (item 845). Approval: owner #844/e13766. Spec: msg_fedb237f4e20.
 - Design: [B](b-cid-origins.md) and the option comparison with acceptance conditions (a)–(c)
@@ -128,7 +128,8 @@ Each of these is **unverified**: no run was possible here.
 | F-O2 | The broker takes `invoke` from the canonical `kotoba-client-runtime`; no product wires it yet. Before calling a product integrated, its builder must import the canonical module | product owners |
 | F-O3 | The clients in §F4 | Dev |
 | F-O4 | `/run` stays off (`RUN_EXECUTION` unset). Turning it on and deploying are separate, approved operations | owner |
-| F-O6 | Choose between §F3 option 1 (a cookie-free yataverse.com, an operating rule) and §F7 (a separate execution domain, structural) | owner |
+| F-O6 | **Deferred** (owner msg_dfd05822530e, 2026-12-07). Neither option is chosen, and `/run` stays off. F7a is not chosen because buying a new domain would reverse the #844 decision not to buy one. Enabling `/run` needs a new owner decision that cites the §F6 cookie audit, the F7a cost (§F7) and #844 | owner |
+| F-O7 | Read-only check of the Cloudflare zone's cookie-setting features for yataverse.com (bot management, challenge and similar cookies) once the wrangler token is renewed. They are unknown in §F6 | Node Ops |
 | F-O5 | `frame-ancestors 'self'` by default; Awai apps on other origins need `RUN_FRAME_ANCESTORS` | owner |
 
 ## F6. Cookie audit of the public yataverse.com routes (read-only, 2026-12-07T15:06Z)
@@ -193,7 +194,7 @@ Why cookies cannot arrive:
 
 Two variants:
 
-| | F7a: one execution host, opaque sandbox (recommended) | F7b: per-CID subdomains plus a PSL entry (layout 7) |
+| | F7a: one execution host, opaque sandbox (not chosen; F-O6) | F7b: per-CID subdomains plus a PSL entry (layout 7) |
 |---|---|---|
 | URL | `https://<exec-domain>/run/<cid>/` | `https://<cid>.<exec-domain>/` |
 | Isolation between CIDs | Opaque origin per page, as in option 1. No per-CID storage, which is constraint (c) | Real per-CID origins, with storage, after the PSL entry is picked up |
