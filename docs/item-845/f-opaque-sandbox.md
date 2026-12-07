@@ -1,8 +1,12 @@
 # F. Opaque-origin execution on yataverse.com (option 1): implementation and local verification
 
 Status: **Draft.** Code, tests and local evidence only. Nothing is deployed. DNS, TLS,
-`READ_FALLBACK_URL` and every fallback are unchanged. The route is off unless `RUN_EXECUTION`
-is `on`, and `worker/wrangler.jsonc` does not set it.
+`READ_FALLBACK_URL` and every fallback are unchanged.
+
+**`/run` stays off.** Off is the technical default: the route answers only when `RUN_EXECUTION`
+is exactly `on`, and `worker/wrangler.jsonc` does not set it, so the deployed Worker would answer
+404 on `/run`. Turning it on in production is a separate owner decision (owner msg_951e1414e589).
+It also waits for condition (a) to be met (§F3, §F6, §F7).
 
 - Linear: AWAI-297 (item 845). Approval: owner #844/e13766. Spec: msg_fedb237f4e20.
 - Design: [B](b-cid-origins.md) and the option comparison with acceptance conditions (a)–(c)
@@ -123,5 +127,104 @@ Each of these is **unverified**: no run was possible here.
 | F-O1 | Choose how condition (a) is met (§F3 options); option 1 needs a live cookie audit of yataverse.com and every `*.yataverse.com` host | owner, Node Ops |
 | F-O2 | The broker takes `invoke` from the canonical `kotoba-client-runtime`; no product wires it yet. Before calling a product integrated, its builder must import the canonical module | product owners |
 | F-O3 | The clients in §F4 | Dev |
-| F-O4 | Turning `/run` on (`RUN_EXECUTION`) and deploying are separate, approved operations | owner |
+| F-O4 | `/run` stays off (`RUN_EXECUTION` unset). Turning it on and deploying are separate, approved operations | owner |
+| F-O6 | Choose between §F3 option 1 (a cookie-free yataverse.com, an operating rule) and §F7 (a separate execution domain, structural) | owner |
 | F-O5 | `frame-ancestors 'self'` by default; Awai apps on other origins need `RUN_FRAME_ANCESTORS` | owner |
+
+## F6. Cookie audit of the public yataverse.com routes (read-only, 2026-12-07T15:06Z)
+
+Method: plain HTTPS `HEAD` and `GET` from Node `fetch`, with no cookie sent, redirects not
+followed, no login and no form. Only these were recorded: whether `Set-Cookie` was present, its
+attribute **names**, and whether the cookie name has a `__Host-` or `__Secure-` prefix. No cookie
+name or value was recorded.
+
+Hosts: the apex, `www`, `api`, `datoms`, `wiki`, `search`, `auth`, `ipfs`, `ipns`, and one
+`<cid>.ipfs` host. These come from the earlier DNS map and from the worker configs that name
+yataverse.com hosts. Script: [`evidence/f-sandbox/cookie-audit.mts`](evidence/f-sandbox/cookie-audit.mts).
+Results: [`evidence/f-sandbox/cookie-audit-2026-12-07.json`](evidence/f-sandbox/cookie-audit-2026-12-07.json).
+
+| Host | Paths (HEAD and GET) | Result | `Set-Cookie` |
+|---|---|---|---|
+| `yataverse.com` | `/`, `/health`, `/.well-known/did.json` | 200 | **none** |
+| `yataverse.com` | `/ipfs/<stored CID>` | 200 | **none** |
+| `yataverse.com` | `/ipfs/<CID not in B2>` | 504 (fallback) | **none** |
+| `yataverse.com` | `/ipfs/<CID>` read from the fallback | timeout at 15 s | not observed |
+| `yataverse.com` | `/run/x/`, `/no-such-route` | 404 (`/run` is not deployed) | **none** |
+| `datoms.yataverse.com` | `/` 200; `/health`, `/.well-known/did.json` 405 | answered | **none** |
+| `wiki.yataverse.com` | `/` and `/health` 200; `/.well-known/did.json` 404 | answered | **none** |
+| `ipfs.yataverse.com` (the `READ_FALLBACK_URL` reader) | all three | timeout at 8 s | not observed |
+| `<cid>.ipfs.yataverse.com` | all three | TLS handshake failure: no certificate | not observed |
+| `www`, `api`, `search`, `auth`, `ipns` | all three | no DNS record (`ENOTFOUND`) | n/a |
+
+**Reading.**
+
+- No answering yataverse.com route set a cookie on a cookie-less request.
+- This is an observation, not a guarantee:
+  - A Cloudflare zone feature can add a cookie only under some conditions. Bot management and
+    challenge cookies are examples. Those settings are **unknown**: the wrangler token has
+    expired, and it was not refreshed.
+  - A host that did not answer (`ipfs.`) could not be checked.
+  - A future host or Worker change could add a cookie.
+- So option 1 rests on an **operating rule**: no yataverse.com host and no Cloudflare feature
+  sets a cookie, ever, enforced by review and a live check.
+
+## F7. Alternative: a separate execution domain where cookies cannot arrive
+
+Serve `/run/<cid>/` only from a **dedicated registrable domain** that hosts nothing else. An
+example is `yatacid.dev`, from the domain research for B (layout 7 in [B](b-cid-origins.md)). The
+host page stays on yataverse.com, or in an Awai app, and frames
+`https://<exec-domain>/run/<cid>/` through the same broker. `openRunFrame` already takes the
+execution origin as a parameter.
+
+Why cookies cannot arrive:
+
+- A browser sends a request only the cookies **in scope for the target host**. Cookies of
+  yataverse.com or its subdomains, including `Domain=yataverse.com`, are never in scope for
+  another registrable domain.
+- The only parties that can create a cookie for `<exec-domain>` are its own hosts, the Worker on
+  it and its Cloudflare zone. The domain serves only the `/run` code, which never sets a cookie
+  (pinned by `test/worker-run.test.mts`). The CID pages themselves cannot set one: they are
+  opaque, as tested in §F3.
+- So condition (a) holds **by construction** on the first navigation, on top-level navigation and
+  on every subresource, in every client. It does not depend on SameSite behaviour, which differs
+  between engines (§F3: WebKit sends `Strict` cookies from opaque pages).
+- What is left is one zone's settings: no cookie-setting Cloudflare feature on that zone. That is
+  a single checklist item, with no rule spread across every yataverse.com host.
+
+Two variants:
+
+| | F7a: one execution host, opaque sandbox (recommended) | F7b: per-CID subdomains plus a PSL entry (layout 7) |
+|---|---|---|
+| URL | `https://<exec-domain>/run/<cid>/` | `https://<cid>.<exec-domain>/` |
+| Isolation between CIDs | Opaque origin per page, as in option 1. No per-CID storage, which is constraint (c) | Real per-CID origins, with storage, after the PSL entry is picked up |
+| Condition (a) | **Holds by construction** (above) | Holds by construction, and the PSL also stops CID-to-CID cookies |
+| PSL | **Not needed** | Needed. Blocked today on the 2,000–3,000 users threshold; needs a term of 2+ years, a `_psl` record, and an abuse site with mailboxes |
+| Cost class | One ordinary domain, about USD 10–13 a year (domain research, 2026-12-07); Universal SSL covers it; no ACM | The same domain with a term of 3+ years (about USD 31–36 for 3 years), plus running the abuse site and mailboxes |
+| Client effects | The frame is cross-site to the host page. The opaque page has no storage either way, so third-party storage partitioning changes nothing. `frame-ancestors` must list each host origin (`RUN_FRAME_ANCESTORS`) | Same, plus PSL pickup per client: months for Apple and Linux webviews, during which the sandbox stays the fallback |
+| Lead time | Purchase, a DNS zone, Worker route and settings; days | Weeks to months for PSL review, plus client pickup |
+| Code change | Docs-level now. Before go-live: answer `/run` only on the execution host, and keep `RUN_EXECUTION` off on yataverse.com | Per-host routing and B's acceptance tests T1–T11 |
+
+**Comparison on condition (a).**
+
+| | Option 1 on yataverse.com | F7a separate domain |
+|---|---|---|
+| First navigation (frame) | Fails if any yataverse.com cookie exists (§F3), except in a Chromium `credentialless` frame | Holds: no cookie exists in scope |
+| Top-level navigation | Fails if any cookie exists | Holds |
+| Subresources from the page | Fails for `SameSite=None` cookies, and in WebKit for all of them | Holds |
+| What keeps it true | An operating rule over every yataverse.com host and its Cloudflare zone, forever (§F6) | Code that never sets a cookie, plus one zone's settings |
+| Cost | none | one domain |
+
+Not done here, because each is a separate approved operation:
+
+- buying the domain;
+- creating DNS records;
+- TLS;
+- the Worker route;
+- deploying.
+
+Verification once a staging host exists:
+
+- rerun the §F3 harness with the host page and the execution host on two different sites;
+- seed cookies on both;
+- record that no `/run` request carries a cookie in each client;
+- rerun the §F6 audit on the execution domain.
