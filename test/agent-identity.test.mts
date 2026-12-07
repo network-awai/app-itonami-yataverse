@@ -243,11 +243,13 @@ test('metrics route: off without its token setting, 401 with a wrong token, aggr
 });
 
 
-test('wrangler.jsonc binds the ledger Durable Object and its migration, and leaves the agent path off', () => {
+// Release item 898 (Decision msg_b58ac3705033 C): no ledger binding and no migration, so a rollback
+// to the version before it stays possible. The binding and migration ship later on their own (e14370).
+test('wrangler.jsonc (release 898) has no ledger binding or migration, and leaves the agent path off', () => {
   const t = fs.readFileSync(new URL('../worker/wrangler.jsonc', import.meta.url), 'utf8');
   const cfg = JSON.parse(t.replace(/^\s*\/\/.*$/mg, '').replace(/,(\s*[}\]])/g, '$1'));
-  assert.deepEqual(cfg.durable_objects.bindings, [{ name: 'AGENT_ID_LEDGER', class_name: 'AgentIdLedger' }]);
-  assert.deepEqual(cfg.migrations, [{ tag: 'v1-agent-id-ledger', new_sqlite_classes: ['AgentIdLedger'] }]);
+  assert.equal(cfg.durable_objects, undefined);
+  assert.equal(cfg.migrations, undefined);
   assert.ok(!Object.keys(cfg.vars).some((k) => k.startsWith('AGENT_')), 'no AGENT_* var in production');
   assert.equal(agentIdentityConfig({ ...cfg.vars, AGENT_ID_LEDGER: {} }), null);
   assert.match(fs.readFileSync(new URL('../worker/src/entry.mts', import.meta.url), 'utf8'), /export \{ AgentIdLedger \}/);

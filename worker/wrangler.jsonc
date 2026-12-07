@@ -148,19 +148,12 @@
     { "name": "WRITE_REQUEST_LIMITER", "namespace_id": "3160001", "simple": { "limit": 60, "period": 60 } },
     { "name": "WRITE_MIB_LIMITER", "namespace_id": "3160002", "simple": { "limit": 64, "period": 60 } }
   ],
-  // Agent identity free-quota ledger (item 876, worker/src/agent-identity.mts). Decision
-  // msg_516a5d4a4181 (2026-12-08): the free quota is counted only in a Durable Object (KV cannot
-  // hold a cap). Exception to ADR 0031 D1 ("no Durable Objects") for this one class only (item 876
-  // e14355; docs/agent-identity-design.md). The first deploy with this migration needs its own owner
-  // approval (e14370), and after it the class, binding and migration stay: Cloudflare refuses a
-  // version rollback across a Durable Object class change, so recovery goes forward. The binding
-  // is inert: the agent path stays OFF until AGENT_IDENTITY_EVAL is "on" and the AGENT_ID_* values
-  // and the AGENT_ID_PEPPER secret are set, none of which is set here. The migration creates the
-  // (empty) SQLite-backed class at the next deploy.
-  "durable_objects": {
-    "bindings": [{ "name": "AGENT_ID_LEDGER", "class_name": "AgentIdLedger" }]
-  },
-  "migrations": [{ "tag": "v1-agent-id-ledger", "new_sqlite_classes": ["AgentIdLedger"] }],
+  // Agent identity (item 876): this release (item 898, Decision msg_b58ac3705033 C) ships without the
+  // AGENT_ID_LEDGER Durable Object binding and its migration, so a rollback to 9872fe68 stays possible.
+  // Without the binding every /agent-id/* route answers 404 and an AgentSIWE write is 401
+  // (test/agent-identity-no-binding.test.mts). entry.mts still exports AgentIdLedger; an exported
+  // class with no binding or migration creates nothing. The binding and the `v1-agent-id-ledger`
+  // migration go out in their own deploy after owner approval e14370 (docs/agent-identity-design.md).
   // Workers Logs (docs/log-privacy.md, item 864). The invocation log of a fetch records the request
   // URL and the request headers; Cloudflare documents no redaction of header values, so it would
   // keep Authorization (write tokens, OAuth bearers, CACAO), PAYMENT-SIGNATURE (a wallet address)
