@@ -108,6 +108,8 @@ export type Stage = {
   targetSeconds: number;
   // Seconds measured on a device for this stage, or null when none was measured.
   measuredSeconds: number | null;
+  // Seconds measured in the gad VM check (QEMU, file-backed disk). Not a device measurement.
+  vmSeconds: number | null;
   gate: string;
   state: 'ready' | 'needs-build' | 'blocked';
   blockedBy: string[];
@@ -116,8 +118,8 @@ export type Stage = {
 };
 
 const stage = (stageId: string, label: string, actor: Actor, targetSeconds: number, gate: string, state: Stage['state'], basis: Basis, note: string,
-  more: Partial<Pick<Stage, 'needsPerson' | 'measuredSeconds' | 'blockedBy'>> = {}): Stage => ({
-  stageId, label, actor, targetSeconds, gate, state, basis, note, needsPerson: actor === 'person', measuredSeconds: null, blockedBy: [], ...more });
+  more: Partial<Pick<Stage, 'needsPerson' | 'measuredSeconds' | 'vmSeconds' | 'blockedBy'>> = {}): Stage => ({
+  stageId, label, actor, targetSeconds, gate, state, basis, note, needsPerson: actor === 'person', measuredSeconds: null, vmSeconds: null, blockedBy: [], ...more });
 
 export const fleetStages: Stage[] = [
   stage('cable', 'Comet Q（HDMI と USB）、LAN（gad と同じスイッチ）、電源をつなぐ', 'person', 30, 'comet-sees-keyboard', 'ready', 'inferred',
@@ -127,14 +129,15 @@ export const fleetStages: Stage[] = [
   stage('boot-installer', 'F7 の起動メニューから Comet の仮想メディア（共通インストーラー）を起動する', 'comet-cli', 40, 'installer-running', 'blocked', 'observed-device',
     '電源投入の直後から key-repeat F7 を送り、メニューで仮想メディアを選ぶ。7735HS の 1 台目では F7 のメニューで起動できた。2 台目は、電源を入れたままの再起動では F7 も Delete も効かなかった（Fast Boot とみられる）。',
     { blockedBy: ['cold-boot-menu-unverified', 'snapshot-on-comet-q'] }),
-  stage('identify', '識別情報（SMBIOS UUID、NVMe EUI、容量、LAN MAC）を読み、gad に送る', 'fleet-installer', 10, 'identity-recorded', 'needs-build', 'read-from-code',
-    '今の工場インストーラーは 1 台ごとに識別情報を埋め込んでおり、台ごとに UKI の作り直しが要る。共通のインストーラーが読んで送る方式に変える。', { blockedBy: ['generic-installer'] }),
-  stage('approve', 'gad が台帳に登録し、owner 承認済みの上書きポリシーで判定して、書き込み計画を返す', 'gad-fleet-server', 5, 'overwrite-approved', 'needs-build', 'read-from-code',
-    'ポリシー awai-production-factory-nvme-overwrite（2026-12-03、出荷用の内蔵 NVMe、本番イメージ）。台帳の項目から device JSON（awai.pc.device.v1）を作る。',
-    { blockedBy: ['generic-installer', 'fleet-server'] }),
+  stage('identify', '識別情報（SMBIOS UUID、NVMe EUI、容量、LAN MAC）を読み、gad に送る', 'fleet-installer', 10, 'identity-recorded', 'ready', 'observed-vm',
+    '共通インストーラー（awai-os#704、#705）が probe-unit.sh（#703）で読み、仮の probe アドレスから gad の fleet-server に送る。gad の VM で、登録から disk 確認まで 2 秒（2026-12-07）。',
+    { vmSeconds: 2 }),
+  stage('approve', 'gad が台帳に登録し、id と LAN アドレスを返す。書き込みの可否はインストーラーが判定する', 'gad-fleet-server', 5, 'overwrite-approved', 'ready', 'observed-vm',
+    'ポリシー awai-production-factory-nvme-overwrite（2026-12-03、出荷用の内蔵 NVMe、本番イメージ）。fleet-server が gen-device-json.py で device JSON（awai.pc.device.v1）を作り、id と address だけを返す（スクリプトは返さない）。空でも fleet の GUID でもないディスクには書かない判定はインストーラー側。VM で他人の GPT を拒否し、ディスクは変わらなかった。',
+    { vmSeconds: 1 }),
   stage('write', '工場イメージを取得して書き、ダイジェストを確認し、読み戻す', 'fleet-installer', 120, 'readback-verified', 'needs-build', 'observed-vm',
-    '6600H 用のインストーラーで VM 上の空ディスクに書けることを確認済み（2026-12-06）。実機の 32 GiB の書き込みと読み戻しの時間は未計測。',
-    { blockedBy: ['fleet-image'] }),
+    '共通インストーラーで、gad の VM 上の空ディスクに取得、書き込み、読み戻しまで 218 秒（2026-12-07、ファイルの仮想ディスク）。目標の 120 秒を超える。実機の NVMe での時間は未計測。',
+    { blockedBy: ['fleet-image'], vmSeconds: 218 }),
   stage('first-boot', 'NVMe から起動し、GBL の EFI が TPM NV を初期化する', 'device-firmware', 60, 'first-boot-reached', 'needs-build', 'observed-vm',
     'ディスク GUID を DE8E770F のまま保つので、EFI は全台で共通、台ごとの署名は要らない。Secure Boot は無効（owner 決定 2026-12-06）。VM では factory-v4 の初期化を確認済み。',
     { blockedBy: ['fleet-image'] }),
@@ -142,7 +145,7 @@ export const fleetStages: Stage[] = [
     '画面の読み取りが要る（snapshot）。読めない間は、netconsole か gad へのアップロードで確かめる。', { blockedBy: ['snapshot-on-comet-q'] }),
 ];
 
-export type Blocker = { blockerId: string; label: string; needsOwner: boolean; tracking: string[]; note: string };
+export type Blocker = { blockerId: string; label: string; needsOwner: boolean; tracking: string[]; note: string; resolved?: string };
 
 export const fleetBlockers: Blocker[] = [
   { blockerId: 'cold-boot-menu-unverified', label: '電源投入の直後に F7 の起動メニューへ入れるか未確認', needsOwner: false, tracking: ['AWAI-4315'],
@@ -150,8 +153,10 @@ export const fleetBlockers: Blocker[] = [
   { blockerId: 'snapshot-on-comet-q', label: 'Comet Q の snapshot が H.264 の差分フレームで、画像にならない', needsOwner: true, tracking: ['AWAI-4317'],
     note: '/api/streamer で encoder RV1126-H264、jpeg sink の利用者なし、h264_gop 30。対処の候補は、映像を MJPEG にする（video_format）、GOP=1 にしてキーフレームを ffmpeg で復号する、WebRTC を受けるクライアントを作る。前の 2 つは KVM の設定変更なので owner が決める。' },
   { blockerId: 'generic-installer', label: '台ごとに作り直さない共通インストーラー', needsOwner: false, tracking: ['AWAI-4313', 'AWAI-4316'],
-    note: 'gen-installer-autorun.py（awai-os#693）の照合を、埋め込みからサーバーへの問い合わせに変える。書き込み前の拒否（空でも自機の GUID でもないディスク）は gad の判定に移す。' },
-  { blockerId: 'fleet-server', label: 'gad の台帳と判定のサーバー', needsOwner: false, tracking: ['AWAI-4316'], note: '識別情報の受付、ポリシー判定、device JSON の生成、結果の記録。' },
+    note: 'gen-installer-autorun.py --fleet（awai-os#704、#705）。書き込み前の拒否（空でも fleet の GUID でもないディスク）はインストーラーに残した。',
+    resolved: 'awai-os#704 と #705 で解消。gad の VM で確認（2026-12-07）。実機では未確認。' },
+  { blockerId: 'fleet-server', label: 'gad の台帳と判定のサーバー', needsOwner: false, tracking: ['AWAI-4316'], note: '識別情報の受付、device JSON の生成、結果の記録。',
+    resolved: 'lab/fleet-server.py（awai-os#704）。gad の 10.10.10.22:8777 で稼働中（2026-12-07）。' },
   { blockerId: 'fleet-image', label: '出荷する版を入れた 1 枚の工場イメージ', needsOwner: true, tracking: ['AWAI-4316'],
     note: '今の factory V4 は 1796368467 で、OTA の feed が受ける 1796450117 以降ではない。Recovery v12（1796450117）を別に起動すると、Comet Q のメディアが 1 枚のため手順が増える。V4 の区画配置に出荷版を入れたイメージを 1 度だけ作る。どの版を入れるかと、その成果物の作成は owner が決める。' },
 ];
