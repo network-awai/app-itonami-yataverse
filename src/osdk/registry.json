@@ -262,6 +262,14 @@
       "vendored": "ontology/vendor/mac-resource-control",
       "displayName": "AWAI 21mbp TOC Mac Resource & Process Control Ontology",
       "description": "Theory of Constraints (TOC 5 Focusing Steps + Drum-Buffer-Rope + Andon) complete resource, MCP, disk, and process control ontology for 21mbp (AWAI/KOTOBA/JUN scope only)."
+    },
+    {
+      "id": "itonami-agent-core",
+      "source": "kanji/itonami-agent-sform-osdk",
+      "vendored": "ontology/vendor/itonami-agent-core",
+      "entry": "exports/yataverse-model.json",
+      "displayName": "Itonami Agent Core (S-formed OaC)",
+      "description": "Itonami agent loop as S-formed Ontology-as-Code: sessions, turns, model steps, tool-call proposal, admission and enactment, context compaction, plan items, execution receipts and formal invariant checks (Kanji fixed input, Yataverse item 889)."
     }
   ]
 }
