@@ -148,5 +148,18 @@
     { "name": "WRITE_REQUEST_LIMITER", "namespace_id": "3160001", "simple": { "limit": 60, "period": 60 } },
     { "name": "WRITE_MIB_LIMITER", "namespace_id": "3160002", "simple": { "limit": 64, "period": 60 } }
   ],
-  "observability": { "enabled": true, "logs": { "head_sampling_rate": 1 } }
+  // Workers Logs (docs/log-privacy.md, item 864). The invocation log of a fetch records the request
+  // URL and the request headers; Cloudflare documents no redaction of header values, so it would
+  // keep Authorization (write tokens, OAuth bearers, CACAO), PAYMENT-SIGNATURE (a wallet address)
+  // and CF-Connecting-IP. invocation_logs false drops it; the Worker's own console lines (a fixed
+  // shape, plus redacted error messages) stay. redact_query_string removes query strings from the
+  // URLs kept in logs and traces; no route reads an identifier from the query today, but a future
+  // client or a wrong link could put one there (Legal, item 864).
+  // Takes effect only at the next deploy; until then the 2026-12-07 settings stay live
+  // (invocation_logs true, redact_query_string false).
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "head_sampling_rate": 1, "invocation_logs": false }
+  }
 }

@@ -85,6 +85,7 @@ import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEA
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
 import { FOUNDRY_ONTOLOGIES, handleFoundryOntologies } from './foundry-v2.mts';
 import { isPublicFoundryRequest } from './foundry-ontology.mts';
+import { errorLogFields } from './log-redact.mts';
 
 // Authenticated Foundry reads resolve only the deployment's pinned public CIDs.
 const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({ ...WORKER_SNAPSHOT_LIMITS, maxBytes: 2 * 1024 * 1024 });
@@ -325,12 +326,13 @@ function writeHeaders(cids, env) {
 
 /**
  * One line per accepted write, so the use of each authorization scheme can be counted from the
- * Worker's logs (JUN-1429). It carries the scheme, the kind of write, the size and the first 12 hex
- * characters of the receipt's `requester` (a SHA-256 of the token or of the writer DID). It never
- * carries a token, a DID, a CID or any part of the body.
+ * Worker's logs (JUN-1429). It carries the scheme, the kind of write and the size. It never carries
+ * a token, a DID, a CID, any part of the body, or the receipt's `requester`: a prefix of
+ * SHA-256(DID) is recomputable by anyone who knows the DID or wallet address, so it would identify
+ * the writer (item 864, docs/log-privacy.md). The requester stays in the receipt record in B2.
  */
-function logWrite(deps, scheme, kind, requester, bytes) {
-  const line = JSON.stringify({ event: 'yataverse-write', scheme, kind, requester: hex(requester).slice(0, 12), bytes });
+function logWrite(deps, scheme, kind, bytes) {
+  const line = JSON.stringify({ event: 'yataverse-write', scheme, kind, bytes });
   (deps.log ?? console.log)(line);
 }
 
@@ -452,7 +454,7 @@ async function writeBlock(request, cid, parsed, env, deps, store) {
       receipt = await ops.finish(c.begun, c.claim);
     } catch (e) { return withHeaders(storeFailure(e), paidHeaders(c.paid)); }  // paid: hand back the transaction
     if (receipt.error) return fail(...receipt.error, paidHeaders(c.paid));
-    logWrite(deps, 'x402', 'block', c.claim.requester, bytes.length);
+    logWrite(deps, 'x402', 'block', bytes.length);
     return json(201, { cid, bytes: bytes.length, verified: true, receipt: receipt.json, receiptCid: receipt.cid },
                 { ...writeHeaders([cid], env), ...paidHeaders(c.paid) });
   }
@@ -468,7 +470,7 @@ async function writeBlock(request, cid, parsed, env, deps, store) {
   if (err) return fail(...err);
   const receipt = await ops.finish(begun, claim);
   if (receipt.error) return fail(...receipt.error);
-  logWrite(deps, scheme, 'block', claim.requester, bytes.length);
+  logWrite(deps, scheme, 'block', bytes.length);
   return json(201, { cid, bytes: bytes.length, verified: true, receipt: receipt.json, receiptCid: receipt.cid }, writeHeaders([cid], env));
 }
 
@@ -526,7 +528,7 @@ async function writeLeasedBlock(request, cid, bytes, claim, env, deps, store, sc
   const archive = { versionId, lockMode: 'COMPLIANCE', retainUntil };
   const receipt = await finishArchiveReceipt(begun, aclaim, archive, env, deps, store, writeLimits(env));
   if (receipt.error) return fail(...receipt.error);
-  logWrite(deps, scheme, 'leased-block', claim.requester, bytes.length);
+  logWrite(deps, scheme, 'leased-block', bytes.length);
   return json(201, { cid, bytes: bytes.length, verified: true, receipt: receipt.json, receiptCid: receipt.cid, archive });
 }
 
@@ -711,7 +713,7 @@ async function importCar(request, env, deps, store, oauth) {
     return withHeaders(storeFailure(e), paidHeaders(paid));          // paid: hand back the transaction
   }
   if (receipt.error) return fail(...receipt.error, paidHeaders(paid));
-  logWrite(deps, x402 ? 'x402' : oauth ? 'oauth' : viaServiceAuth ? 'service-auth' : viaCacao ? 'cacao' : 'token', 'car', claim.requester, total);
+  logWrite(deps, x402 ? 'x402' : oauth ? 'oauth' : viaServiceAuth ? 'service-auth' : viaCacao ? 'cacao' : 'token', 'car', total);
   return json(201, { roots: car.roots, carVersion: car.version, blocks: blocks.size, bytes: total,
                      external: closure.external, verified: true, receipt: receipt.json, receiptCid: receipt.cid },
               { ...writeHeaders([...blocks.keys()], env), ...paidHeaders(paid) });
@@ -985,9 +987,21 @@ async function handleCore(request, env, deps = {}) {
 
 function storeFailure(e) {
   if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return fail(504, 'store-timeout');
-  // Name and message only: neither carries a token, key or request body.
-  console.error('store-unreachable', e?.name, String(e?.message ?? '').slice(0, 300));
+  // Name and a redacted message only: no token, key, URL, DID, CID or request body (log-redact.mts).
+  console.error('store-unreachable', ...errorLogFields(e));
   return fail(502, 'store-unreachable');
 }
 
-export default { fetch: (request, env) => handle(request, env) };
+/**
+ * An exception that escapes handle() would be recorded by Workers Logs with its full message, and a
+ * runtime message can quote input (a URL, a JSON fragment). Catch it here and log only the redacted
+ * form (docs/log-privacy.md).
+ */
+export async function handleLogged(request, env, deps = {}) {
+  try { return await handle(request, env, deps); } catch (e) {
+    (deps.logError ?? console.error)('unhandled', ...errorLogFields(e));
+    return fail(500, 'internal-error', { 'cache-control': 'no-store' });
+  }
+}
+
+export default { fetch: (request, env) => handleLogged(request, env) };
