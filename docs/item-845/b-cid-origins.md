@@ -254,7 +254,7 @@ behaviour of layouts 5 and 7. It does **not** show:
 
 - the cookie boundary of any real domain;
 - the pre-PSL case;
-- any parent-domain cookie (test T2–T4).
+- any parent-domain cookie (tests T2, T3, T4a and T4b).
 
 It does not replace B5.
 
@@ -325,27 +325,42 @@ separate, approved dispatch. This document only defines them.
 ### B5.2 Tests
 
 Run on the real domain with two synthetic CIDs, A and B, over HTTPS, in every
-matrix client. The expected results are for layouts 5 and 7.
+matrix client. The expected results are for layouts 5 and 7. Where a test applies
+to one layout only, it says so.
+
+**What proves the PSL listing.** P1 (the entry is merged) plus the cookie tests
+T2, T3 and T4a (layout 5) in each client. T9 is a separate requirement on client
+storage isolation and proves nothing about the PSL.
 
 | ID | Test | Pass condition |
 |---|---|---|
 | T1 | A sets a host-only cookie (`__Host-t1=1; Secure; Path=/`) | Present in A's `document.cookie` and in A's request `Cookie` header; **absent** in B's script and in every request to B |
 | T2 | A's script sets `Domain=<registrable parent>` (layout 5: `Domain=itonami.app`; layout 7: `Domain=<new-domain>`) | Not stored (absent from A's `document.cookie`), and **not sent** on any request to B, including top-level navigation, subresource and fetch with credentials |
 | T3 | A's script sets `Domain=ipfs.<parent>` (layout 5), or the listed suffix (layout 7) | Rejected: not stored, not sent to A or B. Failing T3 in a client means that client lacks the PSL entry (P2) |
-| T4 | A non-CID host under the parent tries `Set-Cookie: …; Domain=<parent>`. Layout 5: a staging Name-plane site; layout 7: the apex | Rejected, and absent from requests to A and B |
+| T4a | **Layout 5 only.** A non-apex, non-CID host under the parent (a staging Name-plane site, for example `t4.itonami.app`) sends `Set-Cookie: t4a=1; Domain=itonami.app` | **Rejected**: not stored, and absent from requests to A, to B and to the setting host itself. `itonami.app` is a public suffix that differs from the request host, so RFC 6265 §5.3 step 5 ignores the cookie |
+| T4b | **Layouts 5 and 7.** The apex host (layout 5: `itonami.app`; layout 7: `<new-domain>`) sends `Set-Cookie: t4b=1; Domain=<apex>` | **Never sent to A or B**, on any request type. The cookie may be stored as host-only for the apex: step 5 turns a `Domain` value equal to the request host into host-only. "Rejected" is not the pass condition here. Stored-for-apex is acceptable, though P3 still forbids the apex from setting cookies in production |
 | T5 | A sets `SameSite=Lax` and `SameSite=Strict` cookies; B then starts a top-level GET navigation, a top-level POST form, an `<img>` subresource and `fetch(…, {credentials:"include"})` to A | `Strict`: not sent on any of them. `Lax`: sent only on the top-level GET navigation. Server sees `Sec-Fetch-Site: cross-site` on all four |
 | T6 | A sets `SameSite=None; Secure`; B makes an `<img>` request and a credentialed fetch to A | Record per client. It is sent or blocked by that client's third-party cookie policy, and it never appears in B's script. The response is unreadable by B without CORS |
 | T7 | B tries to overwrite A's `__Host-t1` with a `Domain=` or `Path=` variant | Rejected; A still sees only its own value |
 | T8 | Repeat the 14 checks of B4 over HTTPS on the real domain | 14/14 |
-| T9 | A framed inside B | A's storage in the frame is **partitioned**: it does not see its top-level `from-A` values. This needs distinct sites, so it is a PSL check |
+| T9 | **Client storage isolation** (not a PSL test). A is framed inside B | A's storage in the frame is **partitioned**: it does not see its top-level `from-A` values. This is a requirement on each client's storage partitioning. A T9 result is **not** evidence that the PSL entry is effective, and the PSL being effective is not evidence that T9 passes. Report T9 separately |
 | T10 | A bundle served with the CSP sandbox (B1.2) | `document.cookie` read is empty or throws, write has no effect; localStorage and IndexedDB throw; no SW registration |
 | T11 | Readback | The bytes served at `https://<cid>.<suffix>/` hash to the CID |
 
 ### B5.3 Go and no-go
 
-- **Go:** P1–P4 hold and T1–T11 pass in every client of the matrix.
-- **No-go:** any failure of T2, T3, T4 or T9 in a client. That client must then
-  receive only CSP-sandboxed CID pages (T10), or go-live waits.
+- **Go:** P1–P4 hold, and every test that applies to the chosen layout passes in
+  every client of the matrix. That is T1–T11, with T4a for layout 5 only and T4b
+  for both layouts.
+- **No-go: cookie boundary or PSL listing.** Any of these, in any client:
+  - T2 or T3 fails;
+  - T4a fails (layout 5);
+  - T4b shows the apex cookie sent to A or B. A T4b cookie stored as host-only
+    for the apex is **not** a failure.
+- **No-go: client storage isolation.** T9 fails in a client. This is recorded
+  separately from the PSL result.
+- **Mitigation for either no-go:** the affected client receives only
+  CSP-sandboxed CID pages (T10), or go-live waits.
 - **Evidence:** record per client the client version, the PSL version or date
   and every result in a dated evidence file in this directory. Do it before
   turning on the production route.
