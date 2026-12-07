@@ -9,7 +9,8 @@ const tables: [string, Record<string, unknown>[]][] = [
   ['AwaiSbSource', data.sources], ['AwaiSbKey', data.keys], ['AwaiSbVariable', data.variables], ['AwaiSbArtifact', data.artifacts],
   ['AwaiSbUnitState', data.unitStates], ['AwaiSbPremise', data.premises], ['AwaiSbThreat', data.threats], ['AwaiSbControl', data.controls],
   ['AwaiSbControlPremise', data.controlPremises], ['AwaiSbMitigation', data.mitigations], ['AwaiSbCheck', data.checks],
-  ['AwaiSbSigning', data.signings], ['AwaiSbDecision', data.decisions],
+  ['AwaiSbSigning', data.signings], ['AwaiSbDecision', data.decisions], ['AwaiSbAlgorithm', data.algorithms],
+  ['AwaiSbCryptoUse', data.cryptoUses],
 ];
 
 test('every resource is an object type with rows that match it, and every primary key is unique', () => {
@@ -38,7 +39,7 @@ test('every link joins on a foreign key, and every non-empty foreign key resolve
 test('the actions are the only writes, with kebab-case names', () => {
   const names = Object.values(model.actionTypes as Record<string, { apiName: string }>).map(action => action.apiName).sort();
   assert.deepEqual(names, [
-    'record-artifact-revoked', 'record-control-check', 'record-sb-owner-decision', 'record-signing', 'record-unit-trust-state',
+    'record-artifact-revoked', 'record-control-check', 'record-crypto-use-change', 'record-sb-owner-decision', 'record-signing', 'record-unit-trust-state',
     'register-boot-artifact', 'set-control-state', 'set-premise-status',
   ]);
 });
@@ -80,9 +81,18 @@ test('the GBL controls are verified on the device; shipping is not ready while c
   assert.equal(coverage.get('signed-tool-misuse')!.covered, false); // dbx is empty
   const ready = data.sbShipReadiness();
   assert.equal(ready.ready, false);
-  for (const id of ['dbx-revokes-non-shipping', 'bios-locked', 'signing-ledger', 'ship-image-boots-enforced', 'firmware-db-only'])
+  for (const id of ['dbx-revokes-non-shipping', 'bios-locked', 'signing-ledger', 'ship-image-boots-enforced'])
     assert.ok(ready.missingControls.includes(id), id);
-  assert.ok(!ready.missingControls.includes('gbl-refuses-not-enforcing'));
+  for (const id of ['gbl-refuses-not-enforcing', 'firmware-db-only']) assert.ok(!ready.missingControls.includes(id), id);
   assert.ok(ready.openPremises.includes('factory-v4-boots-android-enforcing'));
   assert.deepEqual(ready.pendingDecisions.sort(), ['bios-admin-password', 'factory-enforce-order', 'non-shipping-signed-efis']);
+});
+
+test('no signature in the boot or update chain is post-quantum today, and each names what blocks its move', () => {
+  const exposure = data.sbPqcExposure();
+  assert.equal(exposure.length, data.cryptoUses.length);
+  for (const e of exposure) assert.equal(e.quantumResistant, 'no', e.useId);
+  // Vendor- and upstream-verified signatures wait on a premise; the verifiers we own do not.
+  for (const e of exposure) assert.equal(e.verifierOwner === 'ours', e.blockedBy === '', e.useId);
+  assert.ok(data.algorithms.some(a => a.quantumResistant === 'yes'));
 });

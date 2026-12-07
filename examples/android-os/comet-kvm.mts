@@ -161,7 +161,7 @@ export const fleetBlockers: Blocker[] = [
     note: '7735HS #2 のファームウェアは Setup Mode で、GBL が SECURE_BOOT_SETUP_MODE で拒否した。製品の UEFI 鍵を登録して有効にするか、Secure Boot が無効でも起動する工場用 EFI でイメージを作り直すかは owner が決める。',
     resolved: 'owner が選択 1（2026-12-07）。awai-os#710 の登録用 UKI で db・KEK・PK を書き、BIOS の Secure Boot を Enabled にした。GBL は Secure Boot の検査と AVB（green）を通った。工場の手順（BIOS の項目、未署名のインストーラー）は secure-boot.mts の制御として残る。' },
   { blockerId: 'kernel-silent-after-gbl', label: 'GBL が kernel に渡した後、画面にも LAN にも何も出ない', needsOwner: false, tracking: ['AWAI-4316'],
-    note: '7735HS #2（2026-12-07）：Booting kernel（68.2 秒）の後、5 分以上、画面の出力・リセット・DHCP 要求が無い。Comet に ATX が無く、遠隔で電源を入れ直せない。kernel の出力を読む経路（シリアル、netconsole）が要る。原因は未確認。' },
+    note: '7735HS #2（2026-12-07）：Booting kernel（68.2 秒）の後、15 分以上、画面の出力・DHCP 要求が無い。画面が変わらないのは V4 の GBL が framebuffer を Linux に渡さないため（awai-os#655 の差分から）。Android が止まっているかは未確認。遠隔の再起動は Ctrl+Alt+Del で、kernel の開始から約 5 分以降に効いた。既存の #655 の 2 build は V4 の disk で SLOT_STORAGE で拒否された（VM）。V4 互換の build と db 署名（owner の承認）が要る。手順は device-operations.mts の kernel-console-gbl。' },
   { blockerId: 'fleet-image', label: '出荷する版を入れた 1 枚の工場イメージ', needsOwner: true, tracking: ['AWAI-4316'],
     note: '今の factory V4 は 1796368467 で、OTA の feed が受ける 1796450117 以降ではない。Recovery v12（1796450117）を別に起動すると、Comet Q のメディアが 1 枚のため手順が増える。V4 の区画配置に出荷版を入れたイメージを 1 度だけ作る。どの版を入れるかと、その成果物の作成は owner が決める。' },
 ];

@@ -1,0 +1,1736 @@
+{
+  "id": "awai-device-operations",
+  "apiName": "awai-device-operations",
+  "rid": "ri.ontology.yataverse.ontology.awai-device-operations",
+  "displayName": "Awai 7735HS screens and unattended procedures",
+  "description": "Firmware, boot loader and diagnostic screens, their items and readings, procedures, steps, runs and hypotheses",
+  "source": {
+    "label": "examples/android-os/device-operations-ontology",
+    "path": "examples/android-os/device-operations-ontology/ontology.mts",
+    "sha256": "ee2bc6dd6f9b4ea16819acd966aef91420d028131904720c9569aefa344f7f5b",
+    "makerVersion": "0.94.0",
+    "irSha256": "39dea6689c179d0c6b72aa894f918dbd8e95654f1faf63a70efdb3ecb85c34d0",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "AwaiOpHypothesis": {
+      "apiName": "AwaiOpHypothesis",
+      "displayName": "Hypothesis",
+      "pluralDisplayName": "Hypotheses",
+      "primaryKey": "hypothesisId",
+      "titleProperty": "statement",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "evidenceAgainst": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceAgainst"
+        },
+        "evidenceFor": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceFor"
+        },
+        "hypothesisId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HypothesisId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "statement": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Statement"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "testProcedureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TestProcedureId"
+        }
+      }
+    },
+    "AwaiOpItem": {
+      "apiName": "AwaiOpItem",
+      "displayName": "Screen item",
+      "pluralDisplayName": "Screen items",
+      "primaryKey": "itemId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ItemId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Note"
+        },
+        "opensScreenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OpensScreenId"
+        },
+        "position": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Position"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "values": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Values"
+        }
+      }
+    },
+    "AwaiOpProcedure": {
+      "apiName": "AwaiOpProcedure",
+      "displayName": "Procedure",
+      "pluralDisplayName": "Procedures",
+      "primaryKey": "procedureId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "changesFirmware": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ChangesFirmware"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "needsOwner": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "NeedsOwner"
+        },
+        "preconditions": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Preconditions"
+        },
+        "procedureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProcedureId"
+        },
+        "purpose": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Purpose"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        },
+        "tracker": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Tracker"
+        },
+        "writesDisk": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WritesDisk"
+        }
+      }
+    },
+    "AwaiOpReading": {
+      "apiName": "AwaiOpReading",
+      "displayName": "Item reading",
+      "pluralDisplayName": "Item readings",
+      "primaryKey": "readingId",
+      "titleProperty": "readingId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ItemId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObservedAt"
+        },
+        "readingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReadingId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "value": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Value"
+        }
+      }
+    },
+    "AwaiOpRun": {
+      "apiName": "AwaiOpRun",
+      "displayName": "Procedure run",
+      "pluralDisplayName": "Procedure runs",
+      "primaryKey": "runId",
+      "titleProperty": "runId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "finding": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Finding"
+        },
+        "procedureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProcedureId"
+        },
+        "result": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Result"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StartedAt"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        }
+      }
+    },
+    "AwaiOpScreen": {
+      "apiName": "AwaiOpScreen",
+      "displayName": "Screen",
+      "pluralDisplayName": "Screens",
+      "primaryKey": "screenId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "firmware": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Firmware"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "parentScreenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ParentScreenId"
+        },
+        "producer": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Producer"
+        },
+        "reachedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReachedBy"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AwaiOpSource": {
+      "apiName": "AwaiOpSource",
+      "displayName": "Source",
+      "pluralDisplayName": "Sources",
+      "primaryKey": "sourceId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "recordedOn": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RecordedOn"
+        },
+        "ref": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Ref"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AwaiOpStep": {
+      "apiName": "AwaiOpStep",
+      "displayName": "Procedure step",
+      "pluralDisplayName": "Procedure steps",
+      "primaryKey": "stepId",
+      "titleProperty": "instruction",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Actor"
+        },
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "expect": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Expect"
+        },
+        "input": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Input"
+        },
+        "instruction": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Instruction"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ItemId"
+        },
+        "onFailure": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OnFailure"
+        },
+        "procedureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProcedureId"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Seq"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StepId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-hypotheses",
+      "sourceType": "AwaiOpHypothesis",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "testProcedure",
+      "displayName": "TestProcedure",
+      "linkTypeId": "op-procedure-hypotheses",
+      "sourceType": "AwaiOpHypothesis",
+      "targetType": "AwaiOpProcedure",
+      "cardinality": "ONE",
+      "sourceKey": "testProcedureId",
+      "targetKey": "procedureId",
+      "foreignKeyProperty": "testProcedureId"
+    },
+    {
+      "apiName": "opens",
+      "displayName": "Opens",
+      "linkTypeId": "op-item-opens",
+      "sourceType": "AwaiOpItem",
+      "targetType": "AwaiOpScreen",
+      "cardinality": "ONE",
+      "sourceKey": "opensScreenId",
+      "targetKey": "screenId",
+      "foreignKeyProperty": "opensScreenId"
+    },
+    {
+      "apiName": "readings",
+      "displayName": "Readings",
+      "linkTypeId": "op-item-readings",
+      "sourceType": "AwaiOpItem",
+      "targetType": "AwaiOpReading",
+      "cardinality": "MANY",
+      "sourceKey": "itemId",
+      "targetKey": "itemId",
+      "foreignKeyProperty": "itemId"
+    },
+    {
+      "apiName": "screen",
+      "displayName": "Screen",
+      "linkTypeId": "op-screen-items",
+      "sourceType": "AwaiOpItem",
+      "targetType": "AwaiOpScreen",
+      "cardinality": "ONE",
+      "sourceKey": "screenId",
+      "targetKey": "screenId",
+      "foreignKeyProperty": "screenId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-items",
+      "sourceType": "AwaiOpItem",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "steps",
+      "displayName": "Steps",
+      "linkTypeId": "op-item-steps",
+      "sourceType": "AwaiOpItem",
+      "targetType": "AwaiOpStep",
+      "cardinality": "MANY",
+      "sourceKey": "itemId",
+      "targetKey": "itemId",
+      "foreignKeyProperty": "itemId"
+    },
+    {
+      "apiName": "runs",
+      "displayName": "Runs",
+      "linkTypeId": "op-procedure-runs",
+      "sourceType": "AwaiOpProcedure",
+      "targetType": "AwaiOpRun",
+      "cardinality": "MANY",
+      "sourceKey": "procedureId",
+      "targetKey": "procedureId",
+      "foreignKeyProperty": "procedureId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-procedures",
+      "sourceType": "AwaiOpProcedure",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "steps",
+      "displayName": "Steps",
+      "linkTypeId": "op-procedure-steps",
+      "sourceType": "AwaiOpProcedure",
+      "targetType": "AwaiOpStep",
+      "cardinality": "MANY",
+      "sourceKey": "procedureId",
+      "targetKey": "procedureId",
+      "foreignKeyProperty": "procedureId"
+    },
+    {
+      "apiName": "tests",
+      "displayName": "Tests",
+      "linkTypeId": "op-procedure-hypotheses",
+      "sourceType": "AwaiOpProcedure",
+      "targetType": "AwaiOpHypothesis",
+      "cardinality": "MANY",
+      "sourceKey": "procedureId",
+      "targetKey": "testProcedureId",
+      "foreignKeyProperty": "testProcedureId"
+    },
+    {
+      "apiName": "item",
+      "displayName": "Item",
+      "linkTypeId": "op-item-readings",
+      "sourceType": "AwaiOpReading",
+      "targetType": "AwaiOpItem",
+      "cardinality": "ONE",
+      "sourceKey": "itemId",
+      "targetKey": "itemId",
+      "foreignKeyProperty": "itemId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-readings",
+      "sourceType": "AwaiOpReading",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "procedure",
+      "displayName": "Procedure",
+      "linkTypeId": "op-procedure-runs",
+      "sourceType": "AwaiOpRun",
+      "targetType": "AwaiOpProcedure",
+      "cardinality": "ONE",
+      "sourceKey": "procedureId",
+      "targetKey": "procedureId",
+      "foreignKeyProperty": "procedureId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-runs",
+      "sourceType": "AwaiOpRun",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "childScreens",
+      "displayName": "ChildScreens",
+      "linkTypeId": "op-screen-children",
+      "sourceType": "AwaiOpScreen",
+      "targetType": "AwaiOpScreen",
+      "cardinality": "MANY",
+      "sourceKey": "screenId",
+      "targetKey": "parentScreenId",
+      "foreignKeyProperty": "parentScreenId"
+    },
+    {
+      "apiName": "items",
+      "displayName": "Items",
+      "linkTypeId": "op-screen-items",
+      "sourceType": "AwaiOpScreen",
+      "targetType": "AwaiOpItem",
+      "cardinality": "MANY",
+      "sourceKey": "screenId",
+      "targetKey": "screenId",
+      "foreignKeyProperty": "screenId"
+    },
+    {
+      "apiName": "openedBy",
+      "displayName": "OpenedBy",
+      "linkTypeId": "op-item-opens",
+      "sourceType": "AwaiOpScreen",
+      "targetType": "AwaiOpItem",
+      "cardinality": "MANY",
+      "sourceKey": "screenId",
+      "targetKey": "opensScreenId",
+      "foreignKeyProperty": "opensScreenId"
+    },
+    {
+      "apiName": "parentScreen",
+      "displayName": "ParentScreen",
+      "linkTypeId": "op-screen-children",
+      "sourceType": "AwaiOpScreen",
+      "targetType": "AwaiOpScreen",
+      "cardinality": "ONE",
+      "sourceKey": "parentScreenId",
+      "targetKey": "screenId",
+      "foreignKeyProperty": "parentScreenId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-screens",
+      "sourceType": "AwaiOpScreen",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "steps",
+      "displayName": "Steps",
+      "linkTypeId": "op-screen-steps",
+      "sourceType": "AwaiOpScreen",
+      "targetType": "AwaiOpStep",
+      "cardinality": "MANY",
+      "sourceKey": "screenId",
+      "targetKey": "screenId",
+      "foreignKeyProperty": "screenId"
+    },
+    {
+      "apiName": "hypotheses",
+      "displayName": "Hypotheses",
+      "linkTypeId": "op-source-hypotheses",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpHypothesis",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "items",
+      "displayName": "Items",
+      "linkTypeId": "op-source-items",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpItem",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "procedures",
+      "displayName": "Procedures",
+      "linkTypeId": "op-source-procedures",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpProcedure",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "readings",
+      "displayName": "Readings",
+      "linkTypeId": "op-source-readings",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpReading",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "runs",
+      "displayName": "Runs",
+      "linkTypeId": "op-source-runs",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpRun",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "screens",
+      "displayName": "Screens",
+      "linkTypeId": "op-source-screens",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpScreen",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "steps",
+      "displayName": "Steps",
+      "linkTypeId": "op-source-steps",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpStep",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "item",
+      "displayName": "Item",
+      "linkTypeId": "op-item-steps",
+      "sourceType": "AwaiOpStep",
+      "targetType": "AwaiOpItem",
+      "cardinality": "ONE",
+      "sourceKey": "itemId",
+      "targetKey": "itemId",
+      "foreignKeyProperty": "itemId"
+    },
+    {
+      "apiName": "procedure",
+      "displayName": "Procedure",
+      "linkTypeId": "op-procedure-steps",
+      "sourceType": "AwaiOpStep",
+      "targetType": "AwaiOpProcedure",
+      "cardinality": "ONE",
+      "sourceKey": "procedureId",
+      "targetKey": "procedureId",
+      "foreignKeyProperty": "procedureId"
+    },
+    {
+      "apiName": "screen",
+      "displayName": "Screen",
+      "linkTypeId": "op-screen-steps",
+      "sourceType": "AwaiOpStep",
+      "targetType": "AwaiOpScreen",
+      "cardinality": "ONE",
+      "sourceKey": "screenId",
+      "targetKey": "screenId",
+      "foreignKeyProperty": "screenId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-steps",
+      "sourceType": "AwaiOpStep",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    }
+  ],
+  "actionTypes": {
+    "add-procedure-step": {
+      "apiName": "add-procedure-step",
+      "displayName": "Create Procedure step",
+      "parameterOrdering": [
+        "state",
+        "stepId",
+        "procedureId",
+        "seq",
+        "actor",
+        "screenId",
+        "itemId",
+        "instruction",
+        "input",
+        "expect",
+        "onFailure",
+        "basis",
+        "sourceId"
+      ],
+      "parameters": {
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Actor"
+        },
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Basis"
+        },
+        "expect": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Expect"
+        },
+        "input": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Input"
+        },
+        "instruction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Instruction"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ItemId"
+        },
+        "onFailure": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OnFailure"
+        },
+        "procedureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProcedureId"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Seq"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "verified",
+            "unverified"
+          ],
+          "displayName": "State"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StepId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiOpStep",
+          "propertyValues": {
+            "stepId": {
+              "type": "parameterId",
+              "parameterId": "stepId"
+            },
+            "procedureId": {
+              "type": "parameterId",
+              "parameterId": "procedureId"
+            },
+            "seq": {
+              "type": "parameterId",
+              "parameterId": "seq"
+            },
+            "actor": {
+              "type": "parameterId",
+              "parameterId": "actor"
+            },
+            "screenId": {
+              "type": "parameterId",
+              "parameterId": "screenId"
+            },
+            "itemId": {
+              "type": "parameterId",
+              "parameterId": "itemId"
+            },
+            "instruction": {
+              "type": "parameterId",
+              "parameterId": "instruction"
+            },
+            "input": {
+              "type": "parameterId",
+              "parameterId": "input"
+            },
+            "expect": {
+              "type": "parameterId",
+              "parameterId": "expect"
+            },
+            "onFailure": {
+              "type": "parameterId",
+              "parameterId": "onFailure"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-item-reading": {
+      "apiName": "record-item-reading",
+      "displayName": "Create Item reading",
+      "parameterOrdering": [
+        "basis",
+        "readingId",
+        "unitId",
+        "itemId",
+        "value",
+        "observedAt",
+        "sourceId"
+      ],
+      "parameters": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed-device"
+          ],
+          "displayName": "Basis"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ItemId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObservedAt"
+        },
+        "readingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReadingId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "value": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Value"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiOpReading",
+          "propertyValues": {
+            "readingId": {
+              "type": "parameterId",
+              "parameterId": "readingId"
+            },
+            "unitId": {
+              "type": "parameterId",
+              "parameterId": "unitId"
+            },
+            "itemId": {
+              "type": "parameterId",
+              "parameterId": "itemId"
+            },
+            "value": {
+              "type": "parameterId",
+              "parameterId": "value"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-procedure-run": {
+      "apiName": "record-procedure-run",
+      "displayName": "Create Procedure run",
+      "parameterOrdering": [
+        "result",
+        "runId",
+        "procedureId",
+        "unitId",
+        "startedAt",
+        "finding",
+        "sourceId"
+      ],
+      "parameters": {
+        "finding": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Finding"
+        },
+        "procedureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProcedureId"
+        },
+        "result": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "pass",
+            "fail",
+            "aborted"
+          ],
+          "displayName": "Result"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StartedAt"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiOpRun",
+          "propertyValues": {
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "procedureId": {
+              "type": "parameterId",
+              "parameterId": "procedureId"
+            },
+            "unitId": {
+              "type": "parameterId",
+              "parameterId": "unitId"
+            },
+            "startedAt": {
+              "type": "parameterId",
+              "parameterId": "startedAt"
+            },
+            "result": {
+              "type": "parameterId",
+              "parameterId": "result"
+            },
+            "finding": {
+              "type": "parameterId",
+              "parameterId": "finding"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-screen": {
+      "apiName": "record-screen",
+      "displayName": "Create Screen",
+      "parameterOrdering": [
+        "basis",
+        "screenId",
+        "label",
+        "producer",
+        "kind",
+        "parentScreenId",
+        "reachedBy",
+        "firmware",
+        "sourceId"
+      ],
+      "parameters": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed-device",
+            "observed-vm"
+          ],
+          "displayName": "Basis"
+        },
+        "firmware": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Firmware"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Label"
+        },
+        "parentScreenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ParentScreenId"
+        },
+        "producer": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Producer"
+        },
+        "reachedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReachedBy"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiOpScreen",
+          "propertyValues": {
+            "screenId": {
+              "type": "parameterId",
+              "parameterId": "screenId"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "producer": {
+              "type": "parameterId",
+              "parameterId": "producer"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "parentScreenId": {
+              "type": "parameterId",
+              "parameterId": "parentScreenId"
+            },
+            "reachedBy": {
+              "type": "parameterId",
+              "parameterId": "reachedBy"
+            },
+            "firmware": {
+              "type": "parameterId",
+              "parameterId": "firmware"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-screen-item": {
+      "apiName": "record-screen-item",
+      "displayName": "Create Screen item",
+      "parameterOrdering": [
+        "basis",
+        "itemId",
+        "screenId",
+        "label",
+        "kind",
+        "position",
+        "opensScreenId",
+        "values",
+        "sourceId",
+        "note"
+      ],
+      "parameters": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed-device",
+            "observed-vm"
+          ],
+          "displayName": "Basis"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ItemId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Label"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Note"
+        },
+        "opensScreenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OpensScreenId"
+        },
+        "position": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Position"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "values": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Values"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiOpItem",
+          "propertyValues": {
+            "itemId": {
+              "type": "parameterId",
+              "parameterId": "itemId"
+            },
+            "screenId": {
+              "type": "parameterId",
+              "parameterId": "screenId"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "position": {
+              "type": "parameterId",
+              "parameterId": "position"
+            },
+            "opensScreenId": {
+              "type": "parameterId",
+              "parameterId": "opensScreenId"
+            },
+            "values": {
+              "type": "parameterId",
+              "parameterId": "values"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "note": {
+              "type": "parameterId",
+              "parameterId": "note"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "set-hypothesis-status": {
+      "apiName": "set-hypothesis-status",
+      "displayName": "Modify Hypothesis",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "status",
+        "evidenceFor",
+        "evidenceAgainst",
+        "testProcedureId",
+        "sourceId"
+      ],
+      "parameters": {
+        "evidenceAgainst": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceAgainst"
+        },
+        "evidenceFor": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceFor"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiOpHypothesis",
+            "objectTypeApiName": "AwaiOpHypothesis"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "untested",
+            "supported",
+            "refuted"
+          ],
+          "displayName": "Status"
+        },
+        "testProcedureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TestProcedureId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiOpHypothesis",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "evidenceFor": {
+              "type": "parameterId",
+              "parameterId": "evidenceFor"
+            },
+            "evidenceAgainst": {
+              "type": "parameterId",
+              "parameterId": "evidenceAgainst"
+            },
+            "testProcedureId": {
+              "type": "parameterId",
+              "parameterId": "testProcedureId"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "set-procedure-state": {
+      "apiName": "set-procedure-state",
+      "displayName": "Modify Procedure",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "state",
+        "preconditions",
+        "needsOwner",
+        "changesFirmware",
+        "writesDisk",
+        "tracker",
+        "sourceId"
+      ],
+      "parameters": {
+        "changesFirmware": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ChangesFirmware"
+        },
+        "needsOwner": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "NeedsOwner"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiOpProcedure",
+            "objectTypeApiName": "AwaiOpProcedure"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "preconditions": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Preconditions"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "verified",
+            "partial",
+            "planned"
+          ],
+          "displayName": "State"
+        },
+        "tracker": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Tracker"
+        },
+        "writesDisk": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WritesDisk"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiOpProcedure",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "preconditions": {
+              "type": "parameterId",
+              "parameterId": "preconditions"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "needsOwner": {
+              "type": "parameterId",
+              "parameterId": "needsOwner"
+            },
+            "changesFirmware": {
+              "type": "parameterId",
+              "parameterId": "changesFirmware"
+            },
+            "writesDisk": {
+              "type": "parameterId",
+              "parameterId": "writesDisk"
+            },
+            "tracker": {
+              "type": "parameterId",
+              "parameterId": "tracker"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

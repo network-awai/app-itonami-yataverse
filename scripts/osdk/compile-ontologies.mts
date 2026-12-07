@@ -122,6 +122,14 @@ const LOCAL_SOURCES = [
     out: path.join(root, 'examples/android-os/secure-boot.model.json'),
   },
   {
+    id: 'awai-device-operations',
+    label: 'examples/android-os/device-operations-ontology',
+    path: path.join(root, 'examples/android-os/device-operations-ontology.mts'),
+    displayName: 'Awai 7735HS screens and unattended procedures',
+    description: 'Firmware, boot loader and diagnostic screens, their items and readings, procedures, steps, runs and hypotheses',
+    out: path.join(root, 'examples/android-os/device-operations.model.json'),
+  },
+  {
     id: 'source-android-ja',
     label: 'examples/source-android-ja',
     path: path.join(root, 'examples/source-android-ja/ontology.mts'),

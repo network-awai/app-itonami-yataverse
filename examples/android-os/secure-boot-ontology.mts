@@ -25,7 +25,7 @@ const oneOf = (...values: string[]) => ({
   type: 'oneOf' as const,
   oneOf: values.map(value => ({ label: value, value: { type: 'string' as const, string: value } })),
 });
-const basisValues = oneOf('observed-device', 'observed-vm', 'observed-host', 'read-from-code', 'owner-statement', 'unknown');
+const basisValues = oneOf('observed-device', 'observed-vm', 'observed-host', 'read-from-code', 'read-from-document', 'owner-statement', 'unknown');
 
 const object = (apiName: string, displayName: string, pluralDisplayName: string, primaryKey: string, title: string,
   properties: Record<string, Property>) =>
@@ -96,6 +96,19 @@ export const decision = object('AwaiSbDecision', 'Owner decision', 'Owner decisi
   supersedes: string(), tracker: string(), sourceId: string(),
 });
 
+// A signature algorithm and its standing under NIST's post-quantum transition.
+export const algorithm = object('AwaiSbAlgorithm', 'Algorithm', 'Algorithms', 'algorithmId', 'label', {
+  algorithmId: string(), label: string(), family: string(), standard: string(), quantumResistant: string(), nistStatus: string(),
+  basis: string(), sourceId: string(),
+});
+
+// One place in the boot and update chain where a signature is made and checked: who verifies it, with which key and
+// algorithm, and what has to change before it can move to a post-quantum algorithm.
+export const cryptoUse = object('AwaiSbCryptoUse', 'Signature use', 'Signature uses', 'useId', 'label', {
+  useId: string(), label: string(), layer: string(), keyId: string(), algorithmId: string(), verifier: string(),
+  verifierOwner: string(), pqcPath: string(), pqcBlockedBy: string(), basis: string(), sourceId: string(),
+});
+
 // ---------- Links ----------
 
 const link = (apiName: string, one: ReturnType<typeof defineObject>, oneSide: string,
@@ -112,9 +125,11 @@ link('sb-premise-controls', premise, 'controlLinks', controlPremise, 'premise', 
 link('sb-threat-mitigations', threat, 'mitigations', mitigation, 'threat', 'threatId');
 link('sb-control-mitigations', control, 'mitigations', mitigation, 'control', 'controlId');
 link('sb-control-checks', control, 'checks', check, 'control', 'controlId');
+link('sb-algorithm-uses', algorithm, 'uses', cryptoUse, 'algorithm', 'algorithmId');
 for (const [name, target] of [
   ['keys', key], ['variables', variable], ['artifacts', artifact], ['unitStates', unitState], ['premises', premise],
   ['threats', threat], ['controls', control], ['checks', check], ['signings', signing], ['decisions', decision],
+  ['algorithms', algorithm], ['cryptoUses', cryptoUse],
 ] as const) link(`sb-source-${name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`, source, name, target, 'source', 'sourceId');
 
 // ---------- Actions ----------
@@ -169,6 +184,13 @@ defineModifyObjectAction({
 defineCreateObjectAction({
   objectType: signing, apiName: 'record-signing',
   parameterConfiguration: { approval: { required: true, allowedValues: oneOf('owner-1password-prompt', 'delegated-ledger') } },
+});
+
+// A signature use changes algorithm only with the verifier's support observed (VM or device).
+defineModifyObjectAction({
+  objectType: cryptoUse, apiName: 'record-crypto-use-change',
+  excludedProperties: ['label', 'layer', 'verifierOwner'],
+  parameterConfiguration: { basis: { required: true, allowedValues: oneOf('observed-device', 'observed-vm', 'read-from-code') } },
 });
 
 defineModifyObjectAction({
