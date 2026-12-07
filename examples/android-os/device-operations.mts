@@ -25,6 +25,8 @@ export const sources: Source[] = [
   src('comet-boot-loop-20261207', '7735HS #2 の電源の入れ直し後の起動の繰り返し（Comet の映像を 0.1 秒ごとに取り込み）', 'screen', 'Chrome の Comet 画面、2026-12-07 03:37–03:47Z'),
   src('gbl-v4-source', 'V4 の GBL の source（pinned-gbl）', 'code',
     'gad: codex/awai-3064-mainline-real-build/.agent-output/awai-3612-boot-console.fcHG9kae/pinned-gbl/gbl（efi/app/main.rs:183、efi/src/ops.rs:1086–1104、efi/awai/avb-platform.c:18–27、94–140）'),
+  src('vm-slot-attempts-20261207', 'gad の VM：db 署名の V4 の GBL を同じ disk・TPM・変数で 5 回起動し、毎回 awai_boot_state の slot 状態を読む', 'file',
+    'gad: workspaces/claude/awai-4316-uefi-enroll/src/vm-slot-attempts.sh、vm-attempts.xMe6Kt/'),
   src('fleet-installer', 'gad の fleet installer（installer.efi = installer-fleet.efi、fc68accc…、未署名の UKI）', 'file', 'gad: awai-4316-fleet/autorun-fleet.sh、installer-fleet.sha256'),
 ];
 
@@ -261,7 +263,8 @@ export const hypotheses: Hypothesis[] = [
   { hypothesisId: 'slot-a-attempts-exhausted', statement: 'GBL の panic（UnificationError(InvalidInput)）は、成功の記録の無い slot a の試行 3 回を使い切り、slot b も起動できないため',
     status: 'supported',
     evidenceFor: 'source: InvalidInput は awai_efi_prepare_android_slot が false の時（ops.rs:1099–1100）。成功していない slot は 3 回まで（avb-platform.c:21–24）、slot b に切り替えても priority 0 なら false（110–114）。工場の状態は slot_a_is_successful=false、slot_b_is_bootable=false（product-v4-profile.c）。Secure Boot 有効で kernel まで進んだのは 3 回（BIOS の変更の後、cad-u2-1 の後、unsigned-u2-1 の後）で、4 回目が拒否された',
-    evidenceAgainst: 'ディスクの abootctrl_slot_a_retry_count は読んでいない（試行の数は記録からの数え上げ）', testProcedureId: 'reinstall-signed-installer', sourceId: 'gbl-v4-source' },
+    evidenceAgainst: '#2 のディスクの abootctrl_slot_a_retry_count は読んでいない（#2 の試行の数は記録からの数え上げ）。VM では同じ挙動を観測（vm-slot-attempts-20261207）：1〜3 回目は AVB green・Booting kernel、4・5 回目は main.rs:183:21 の同じ panic。retry_count は X が増え、4 回目以降は変わらない',
+    testProcedureId: 'reinstall-signed-installer', sourceId: 'vm-slot-attempts-20261207' },
   { hypothesisId: 'cad-needs-usb-keyboard', statement: 'Ctrl+Alt+Del が効くのは、機体の OS が USB キーボードを使える時だけ（Comet の keyboard.online が true）',
     status: 'untested', evidenceFor: 'Android から再起動できた 03:12 は online:true。診断（nvme の module だけ）では online:false で効かない。Android では kernel 開始から約 5 分以降だけ効いた',
     evidenceAgainst: '', testProcedureId: 'remote-reboot', sourceId: 'gad-dnsmasq-20261207' },
