@@ -195,7 +195,7 @@ which is an owner or billing check.
 
 - **Setup.** Local only. No deploy, DNS, TLS or public setting was touched.
 - **Location.** `evidence/b-isolation/`. The harness is `server.mts` and
-  `run.mts`; the results are `results.json`, `run.log` and three screenshots.
+  `run.mts`; the results are `results.json` and three screenshots.
 - **Browser.** System Google Chrome 158.0.8127.108, headless, driven by
   playwright-core 1.49.1.
 - **Sites.** Two synthetic sites on `127.0.0.1:47845`, with origins

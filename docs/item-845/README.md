@@ -28,7 +28,8 @@ Their replacement is `https://yataverse.com/ipfs/<cid>`.
   - The harness is `server.mts` and `run.mts`. It needs `playwright-core@1.49.1`
     and an installed Google Chrome. Run it with `node run.mts` in a scratch
     directory.
-  - The output is `results.json`, `run.log` and three screenshots.
+  - The output is `results.json` and three screenshots. `run.log` is ignored by
+    the repository's .gitignore; `results.json` holds the same checks.
 - `evidence/b-domains/`: read-only DNS, RDAP and crt.sh checks, and the
   itonami.app probe.
 - `evidence/c-analysis.txt`: group C counts by kind and by repo.
