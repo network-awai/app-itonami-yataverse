@@ -149,7 +149,7 @@ const cad = 'POST /api/hid/events/send_shortcut?keys=ControlLeft,AltLeft,Delete'
 const key = (k: string) => `POST /api/hid/events/send_key?key=${k}`;
 export const steps: Step[] = [
   ...steps_('remote-reboot', 'gad-dnsmasq-20261207', [
-    ['comet-hid', '', '', '30 秒ごとに Ctrl+Alt+Del を送る', cad, 'gad の dnsmasq log にこの MAC の DHCPDISCOVER が出る',
+    ['comet-hid', '', '', '30 秒ごとに Ctrl+Alt+Del を送る。GET /api/hid の keyboard.online も見る', cad, 'gad の dnsmasq log にこの MAC の DHCPDISCOVER が出る',
       'kernel の開始から約 5 分より前は効かなかった。送り続ける。10 分で出なければ人が電源を入れ直す'],
     ['gad', '', '', 'DHCPDISCOVER を見たら送るのを止める', 'clearInterval', '再起動した', ''],
   ]),
@@ -190,7 +190,8 @@ export const steps: Step[] = [
   ...steps_('readonly-diagnostic', 'comet-boot-20261207', [
     ['gad', '', '', 'pxe-boot-one で diag-readonly.efi を渡す', 'tag diag', '', ''],
     ['comet-video', 'diag-readonly-console', 'diag-partitions', '画面を読む', '', 'READ_ONLY、区画、PSTORE、DIAGNOSTIC_COMPLETE', ''],
-    ['comet-hid', 'diag-readonly-console', '', 'remote-reboot で NVMe に戻す', cad, '', '診断は待ち続ける。Ctrl+Alt+Del が効くかは未確認', 'unverified'],
+    ['operator', 'diag-readonly-console', '', '人が電源を入れ直して NVMe に戻す', '電源ボタン', 'PXE は ignore なので NVMe から起動',
+      '診断は Ctrl+Alt+Del で再起動しない（2026-12-07 03:34Z、4 回。Comet の /api/hid の keyboard.online が false）。診断の前に、戻し方を用意してから渡す'],
   ]),
   ...steps_('kernel-console-gbl', 'vm-pr655-20261207', [
     ['gad', '', '', 'V4 の GBL（f0b55183）に #655 の framebuffer の変更だけを入れて build する', '', 'V4 と同じ GBL の設定', '', 'unverified'],
@@ -222,6 +223,8 @@ export const runs: Run[] = [
     finding: 'Secure Boot Violation。Enter で NVMe へ', sourceId: 'comet-boot-20261207' },
   { runId: 'pxe-u2-diag-1', procedureId: 'pxe-boot-one', unitId: unit2, startedAt: '2026-12-07T03:20Z', result: 'pass',
     finding: 'TFTP の前に ignore に戻したため最初の要求は無視されたが、PXE が再試行して 03:21:10 に送った', sourceId: 'gad-dnsmasq-20261207' },
+  { runId: 'cad-u2-diag', procedureId: 'remote-reboot', unitId: unit2, startedAt: '2026-12-07T03:34Z', result: 'fail',
+    finding: '読み取り専用診断の動作中に 4 回送ったが再起動しない。Comet の keyboard.online は false（03:12 に Android から再起動できた時は true）', sourceId: 'gad-dnsmasq-20261207' },
   { runId: 'diag-u2-1', procedureId: 'readonly-diagnostic', unitId: unit2, startedAt: '2026-12-07T03:21Z', result: 'pass',
     finding: 'db 署名の診断が起動。区画を表示、PSTORE_EMPTY', sourceId: 'comet-boot-20261207' },
 ];
@@ -235,6 +238,9 @@ export const hypotheses: Hypothesis[] = [
   { hypothesisId: 'android-userspace-stalled', statement: 'Android の起動がどこかで止まり、GPU と LAN の driver が使われない',
     status: 'untested', evidenceFor: '15 分以上、GPU による画面の切り替えも DHCP 要求も無い', evidenceAgainst: 'Ctrl+Alt+Del は kernel 開始から約 5 分後に効くようになる（kernel は動いている）',
     testProcedureId: 'kernel-console-gbl', sourceId: 'gad-dnsmasq-20261207' },
+  { hypothesisId: 'cad-needs-usb-keyboard', statement: 'Ctrl+Alt+Del が効くのは、機体の OS が USB キーボードを使える時だけ（Comet の keyboard.online が true）',
+    status: 'untested', evidenceFor: 'Android から再起動できた 03:12 は online:true。診断（nvme の module だけ）では online:false で効かない。Android では kernel 開始から約 5 分以降だけ効いた',
+    evidenceAgainst: '', testProcedureId: 'remote-reboot', sourceId: 'gad-dnsmasq-20261207' },
 ];
 
 // ---------- Functions ----------
