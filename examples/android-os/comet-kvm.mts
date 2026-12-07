@@ -126,9 +126,8 @@ export const fleetStages: Stage[] = [
     'comet info で keyboardOnline=true を確かめる。LAN は gad のスイッチにつながないと工場イメージを取得できない。'),
   stage('power-on', '電源ボタンを押す', 'person', 5, 'powered', 'ready', 'inferred',
     'Comet Q に ATX の配線がないため人が押す。ATX ボードをつなげば comet atx-power on に置き換わり、人の作業は配線だけになる。'),
-  stage('boot-installer', 'F7 の起動メニューから Comet の仮想メディア（共通インストーラー）を起動する', 'comet-cli', 40, 'installer-running', 'blocked', 'observed-device',
-    '電源投入の直後から key-repeat F7 を送り、メニューで仮想メディアを選ぶ。7735HS の 1 台目では F7 のメニューで起動できた。2 台目は、電源を入れたままの再起動では F7 も Delete も効かなかった（Fast Boot とみられる）。',
-    { blockedBy: ['cold-boot-menu-unverified', 'snapshot-on-comet-q'] }),
+  stage('boot-installer', 'gad から PXE で共通インストーラーを起動する（起動順の 1 番目が PXE IPv4）', 'gad-fleet-server', 40, 'installer-running', 'ready', 'observed-device',
+    '7735HS #2（2026-12-07）：F7 の起動メニューに Comet の仮想メディアが出なかったため、gad の一時 dnsmasq（登録した MAC にだけ応答）から PXE で起動した。人が電源を入れ直すと F7 なしで PXE から起動した。DHCP の応答から probe の登録まで 10 秒。電源投入からの時間は未計測。'),
   stage('identify', '識別情報（SMBIOS UUID、NVMe EUI、容量、LAN MAC）を読み、gad に送る', 'fleet-installer', 10, 'identity-recorded', 'ready', 'observed-vm',
     '共通インストーラー（awai-os#704、#705）が probe-unit.sh（#703）で読み、仮の probe アドレスから gad の fleet-server に送る。gad の VM で、登録から disk 確認まで 2 秒（2026-12-07）。',
     { vmSeconds: 2 }),
@@ -149,7 +148,8 @@ export type Blocker = { blockerId: string; label: string; needsOwner: boolean; t
 
 export const fleetBlockers: Blocker[] = [
   { blockerId: 'cold-boot-menu-unverified', label: '電源投入の直後に F7 の起動メニューへ入れるか未確認', needsOwner: false, tracking: ['AWAI-4315'],
-    note: '7735HS の 2 台目で電源を入れ直して確かめる。入れなければ BIOS で Fast Boot を切るか、USB を起動順の先頭にする（BIOS の変更は承認が要る）。' },
+    note: '7735HS の 2 台目で電源を入れ直して確かめる。入れなければ BIOS で Fast Boot を切るか、USB を起動順の先頭にする（BIOS の変更は承認が要る）。',
+    resolved: 'F7 を使わなくなった。7735HS #2 は起動順の 1 番目が PXE で、電源を入れ直すと gad からインストーラーが起動した（2026-12-07）。電源を入れたままの再起動では F7 のメニューも出た。BIOS は変えていない。' },
   { blockerId: 'snapshot-on-comet-q', label: 'Comet Q の snapshot が H.264 の差分フレームで、画像にならない', needsOwner: true, tracking: ['AWAI-4317'],
     note: '/api/streamer で encoder RV1126-H264、jpeg sink の利用者なし、h264_gop 30。対処の候補は、映像を MJPEG にする（video_format）、GOP=1 にしてキーフレームを ffmpeg で復号する、WebRTC を受けるクライアントを作る。前の 2 つは KVM の設定変更なので owner が決める。' },
   { blockerId: 'generic-installer', label: '台ごとに作り直さない共通インストーラー', needsOwner: false, tracking: ['AWAI-4313', 'AWAI-4316'],
