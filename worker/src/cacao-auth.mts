@@ -148,7 +148,16 @@ export function strictEd25519Point(pub) {
 export function verifyEd25519Strict(sig, msg, pub) {
   try { return sig.length === 64 && strictEd25519Point(pub) && ed25519.verify(sig, msg, pub, { zip215: false }); } catch { return false; }
 }
-export function ed25519PubFromDidKey(did) { return ed25519FromDidKey(did); }
+// The point checks cost a scalar multiplication, so results are memoized per DID (bounded).
+const DID_KEY_CACHE = new Map();
+export function ed25519PubFromDidKey(did) {
+  const k = String(did ?? '');
+  if (DID_KEY_CACHE.has(k)) return DID_KEY_CACHE.get(k);
+  const pub = ed25519FromDidKey(k);
+  if (DID_KEY_CACHE.size >= 4096) DID_KEY_CACHE.delete(DID_KEY_CACHE.keys().next().value);
+  DID_KEY_CACHE.set(k, pub);
+  return pub;
+}
 
 const time = (s) => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s) ? Date.parse(s) : NaN);
 const STR = ['iss', 'aud', 'iat', 'nonce', 'domain', 'version', 'exp'];
@@ -182,7 +191,7 @@ function verifyCacaoImpl(authorization, resource, env, deps, checkWriter) {
   if (STR.some((k) => typeof p[k] !== 'string') || !Array.isArray(p.resources)) return deny('cacao-malformed');
   if (Object.keys(p).some((k) => !STR.includes(k) && k !== 'resources')) return deny('cacao-malformed');
   if (s.t !== 'EdDSA' || typeof s.s !== 'string' || !/^[A-Za-z0-9_-]{86}$/.test(s.s)) return deny('cacao-signature-form-not-accepted');
-  const pub = ed25519FromDidKey(p.iss);
+  const pub = ed25519PubFromDidKey(p.iss);
   if (!pub) return deny('cacao-issuer-not-ed25519-did-key');
   const sig = Buffer.from(s.s, 'base64url');
   if (sig.length !== 64 || b64url(sig) !== s.s) return deny('cacao-signature-form-not-accepted');
