@@ -37,17 +37,27 @@ for (const entry of entries) {
     continue;
   }
   const folder = path.join(root, entry.vendored!);
-  const copy = path.join(folder, 'ontology.mts');
+  const entryFile = entry.entry ?? 'ontology.mts';
+  const copy = path.join(folder, entryFile);
   const provenanceFile = path.join(folder, 'PROVENANCE.json');
   const upstream = upstreamPath(entry);
+  // A compiled-IR export (Yataverse item 889) travels with the demo rows Kanji
+  // exported next to it (<name>-model.json -> <name>-rows.jsonl); both are
+  // copied byte for byte and listed in PROVENANCE.json "files".
+  const rowsFile = entryFile.endsWith('-model.json') ? entryFile.replace(/-model\.json$/, '-rows.jsonl') : undefined;
   const committed = existsSync(copy) ? readFileSync(copy) : undefined;
   const provenance = existsSync(provenanceFile) ? JSON.parse(readFileSync(provenanceFile, 'utf8')) : undefined;
   if (committed && provenance?.sha256 !== sha256(committed)) {
     failed = true;
     console.log(`${entry.id}: PROVENANCE.json sha256 does not match the committed copy`);
   }
+  const badFiles = Object.entries<string>(provenance?.files ?? {}).filter(([file, digest]) => !existsSync(path.join(folder, file)) || sha256(readFileSync(path.join(folder, file))) !== digest);
+  if (badFiles.length) {
+    failed = true;
+    console.log(`${entry.id}: files differ from PROVENANCE.json: ${badFiles.map(([file]) => file).join(', ')}`);
+  }
   if (!existsSync(upstream)) {
-    console.log(`${entry.id}: upstream ${entry.source}/ontology.mts not present on this host; committed copy ${committed ? sha256(committed) : 'MISSING'}`);
+    console.log(`${entry.id}: upstream ${entry.source}/${entryFile} not present on this host; committed copy ${committed ? sha256(committed) : 'MISSING'}`);
     if (!committed) failed = true;
     continue;
   }
@@ -58,15 +68,36 @@ for (const entry of entries) {
     console.log(`${entry.id}: ${same ? 'matches upstream' : 'DRIFTED from upstream'} (upstream sha256 ${sha256(bytes)})`);
     continue;
   }
-  mkdirSync(folder, { recursive: true });
+  mkdirSync(path.dirname(copy), { recursive: true });
   writeFileSync(copy, bytes);
+  const files: Record<string, string> = {};
+  let exportMeta: Record<string, unknown> = {};
+  if (entryFile.endsWith('.json')) {
+    files[entryFile] = sha256(bytes);
+    const document = JSON.parse(bytes.toString('utf8'));
+    if (document.ontologyIr) {
+      exportMeta = {
+        ontologyRid: document.ontologyRid, apiName: document.apiName, formalProfile: document.formalProfile,
+        vocabularyConstraint: document.vocabularyConstraint, sourceBlockCids: document.sourceBlockCids,
+        counts: { objectTypes: document.objectTypeCount, directedLinks: document.linkTypeCount, actionTypes: document.actionTypeCount },
+      };
+    }
+    const upstreamRows = rowsFile && path.join(path.dirname(upstream), path.basename(rowsFile));
+    if (rowsFile && upstreamRows && existsSync(upstreamRows)) {
+      const rowBytes = readFileSync(upstreamRows);
+      writeFileSync(path.join(folder, rowsFile), rowBytes);
+      files[rowsFile] = sha256(rowBytes);
+    }
+  }
   writeFileSync(provenanceFile, JSON.stringify({
     id: entry.id,
-    upstream: `${entry.source}/ontology.mts`,
+    upstream: `${entry.source}/${entryFile}`,
     upstreamRoot: 'YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces)',
     sha256: sha256(bytes),
+    ...(Object.keys(files).length ? { files } : {}),
+    ...exportMeta,
     note: 'Byte-for-byte copy. Do not edit here; change upstream and run pnpm osdk:vendor <id>, then pnpm osdk:compile <id>.',
   }, null, 2) + '\n');
-  console.log(`${entry.id}: copied ${bytes.length} bytes, sha256 ${sha256(bytes)}`);
+  console.log(`${entry.id}: copied ${Object.keys(files).length > 1 ? Object.entries(files).map(([file, digest]) => `${file} sha256 ${digest}`).join(', ') : `${bytes.length} bytes, sha256 ${sha256(bytes)}`}`);
 }
 if (failed) process.exit(1);

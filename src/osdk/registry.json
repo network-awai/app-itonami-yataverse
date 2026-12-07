@@ -269,6 +269,14 @@
       "vendored": "ontology/vendor/edn-to-osdk-mts",
       "displayName": "EDN-to-Palantir-OSDK (.mts) Unified Catalog & Parity Ontology",
       "description": "Unified Palantir OSDK / Yataverse meta-ontology cataloging EDN schema/data artifacts, generated .mts OSDK ontologies and data modules, dual-run parity verification records, and migration rollout waves across cloud-itonami, kotoba-lang/network-awai, and com-junkawasaki (Kanji Item #655)."
+    },
+    {
+      "id": "itonami-agent-core",
+      "source": "kanji/itonami-agent-sform-osdk",
+      "vendored": "ontology/vendor/itonami-agent-core",
+      "entry": "exports/yataverse-model.json",
+      "displayName": "Itonami Agent Core (S-formed OaC)",
+      "description": "Itonami agent loop as S-formed Ontology-as-Code: sessions, turns, model steps, tool-call proposal, admission and enactment, context compaction, plan items, execution receipts and formal invariant checks (Kanji fixed input, Yataverse item 889)."
     }
   ]
 }

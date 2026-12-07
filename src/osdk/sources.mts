@@ -37,7 +37,12 @@ export interface RegistryEntry {
   source: string;
   /** Repository-relative folder that holds the committed copy of ontology.mts. */
   vendored?: string;
-  /** Maker entry file inside the vendored folder (default ontology.mts). Only with "vendored". */
+  /**
+   * Maker entry file inside the vendored folder (default ontology.mts). Only
+   * with "vendored". A .json entry is already-compiled maker ontology IR (an
+   * IR document, or a Kanji S-form export whose "ontologyIr" holds it) and is
+   * compiled without running maker (Yataverse item 889).
+   */
   entry?: string;
   /** Git upstream of a vendored entry (cloud-itonami acceptance, Yataverse item 543). */
   upstream?: GitUpstream;
@@ -70,8 +75,8 @@ export function parseRegistry(document: unknown): RegistryEntry[] {
       throw new Error(`registry entry ${entry.id}: vendored must be a relative folder without ..`);
     }
     const relative = (value: unknown) => typeof value === 'string' && !!value && !value.startsWith('/') && !value.split('/').includes('..');
-    if (entry.entry !== undefined && (!entry.vendored || !relative(entry.entry) || !/\.(m?ts|m?js)$/.test(entry.entry))) {
-      throw new Error(`registry entry ${entry.id}: entry must be a relative .mts/.ts/.mjs/.js path inside a vendored folder`);
+    if (entry.entry !== undefined && (!entry.vendored || !relative(entry.entry) || !/\.(m?ts|m?js|json)$/.test(entry.entry))) {
+      throw new Error(`registry entry ${entry.id}: entry must be a relative .mts/.ts/.mjs/.js/.json path inside a vendored folder`);
     }
     if (entry.upstream !== undefined) {
       const up = entry.upstream;
@@ -104,8 +109,8 @@ export const REGISTRY: RegistryEntry[] = parseRegistry(JSON.parse(readFileSync(f
 export const WORKSPACES = process.env.YATAVERSE_OSDK_WORKSPACES ?? `${os.homedir()}/github/workspaces`;
 const repoRoot = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
-/** Upstream ontology.mts of a registry entry, under the workspaces root. */
-export const upstreamPath = (entry: RegistryEntry) => `${WORKSPACES}/${entry.source}/ontology.mts`;
+/** Upstream entry file (ontology.mts unless "entry" names another) of a registry entry, under the workspaces root. */
+export const upstreamPath = (entry: RegistryEntry) => `${WORKSPACES}/${entry.source}/${entry.entry ?? 'ontology.mts'}`;
 
 export const SOURCES: OntologySource[] = REGISTRY.map((entry) => ({
   id: entry.id,

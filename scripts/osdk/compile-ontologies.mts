@@ -1,5 +1,6 @@
 // Compile the pinned @osdk/maker ontology.mts sources into the compact models
-// that the loopback OSDK server serves.
+// that the loopback OSDK server serves. A vendored entry whose file is .json
+// holds maker IR that is already compiled (Yataverse item 889) and skips maker.
 //
 //   node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts [--check]
 //
@@ -181,19 +182,43 @@ for (const source of selected) {
     copy = path.join(scratch, relativeEntry);
   }
   writeFileSync(copy, bytes);
-  const irPath = path.join(scratch, 'ontology.ir.json');
-  execFileSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), '--child', copy, irPath], { stdio: ['ignore', 'ignore', 'inherit'] });
-  const irText = readFileSync(irPath, 'utf8');
-  const ir = JSON.parse(irText);
+  let irText: string;
+  let ir: any;
   let matchesFolderIr: boolean | null = null;
-  const folderIr = path.join(path.dirname(source.path), 'ontology.json');
-  if (existsSync(folderIr)) matchesFolderIr = JSON.stringify(JSON.parse(readFileSync(folderIr, 'utf8')).ontology) === JSON.stringify(ir.ontology);
+  const irEntry = source.path.endsWith('.json');
+  if (irEntry) {
+    // Already-compiled maker ontology IR (Yataverse item 889): a Kanji S-form
+    // export carries it in "ontologyIr" with its RID and counts, which must
+    // agree with this registry entry; the IR is then compiled as maker output.
+    irText = bytes.toString('utf8');
+    const document = JSON.parse(irText);
+    ir = { ontology: document.ontologyIr ?? document.ontology ?? document };
+    if (document.ontologyIr) {
+      const expectedRid = `ri.ontology.yataverse.ontology.${source.id}`;
+      if (document.apiName !== source.id || document.ontologyRid !== expectedRid) throw new Error(`${source.id}: export names ${document.apiName} / ${document.ontologyRid}, expected ${source.id} / ${expectedRid}`);
+    }
+  } else {
+    const irPath = path.join(scratch, 'ontology.ir.json');
+    execFileSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), '--child', copy, irPath], { stdio: ['ignore', 'ignore', 'inherit'] });
+    irText = readFileSync(irPath, 'utf8');
+    ir = JSON.parse(irText);
+    const folderIr = path.join(path.dirname(source.path), 'ontology.json');
+    if (existsSync(folderIr)) matchesFolderIr = JSON.stringify(JSON.parse(readFileSync(folderIr, 'utf8')).ontology) === JSON.stringify(ir.ontology);
+  }
   const model = fromMakerIr(ir, {
     id: source.id,
     displayName: source.displayName,
     description: source.description,
-    source: { label: source.label, path: `${source.label}/ontology.mts`, sha256: digest, makerVersion, irSha256: sha256(irText), matchesFolderIr },
+    source: { label: source.label, path: `${source.label}/${irEntry ? path.basename(source.path) : 'ontology.mts'}`, sha256: digest, makerVersion: irEntry ? 'n/a (compiled IR)' : makerVersion, irSha256: sha256(irText), matchesFolderIr },
   });
+  if (irEntry) {
+    const document = JSON.parse(irText);
+    const counts = { objectTypes: Object.keys(model.objectTypes).length, directedLinks: model.links.length, actionTypes: Object.keys(model.actionTypes).length };
+    const declared = { objectTypes: document.objectTypeCount, directedLinks: document.linkTypeCount, actionTypes: document.actionTypeCount };
+    for (const key of Object.keys(counts) as Array<keyof typeof counts>) {
+      if (declared[key] !== undefined && declared[key] !== counts[key]) throw new Error(`${source.id}: compiled ${counts[key]} ${key}, export declares ${declared[key]}`);
+    }
+  }
   const out = source.out ?? path.join(root, 'src', 'osdk', 'fixtures', `${source.id}.model.json`);
   const text = JSON.stringify(model, null, 2) + '\n';
   if (check) {
