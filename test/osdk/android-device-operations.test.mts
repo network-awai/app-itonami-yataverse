@@ -7,6 +7,8 @@ const model = JSON.parse(readFileSync(new URL('../../examples/android-os/device-
 const tables: [string, Record<string, unknown>[]][] = [
   ['AwaiOpSource', data.sources], ['AwaiOpScreen', data.screens], ['AwaiOpItem', data.items], ['AwaiOpReading', data.readings],
   ['AwaiOpProcedure', data.procedures], ['AwaiOpStep', data.steps], ['AwaiOpRun', data.runs], ['AwaiOpHypothesis', data.hypotheses],
+  ['AwaiOpProcess', data.processes], ['AwaiOpArtifact', data.artifacts], ['AwaiOpProcessArtifact', data.processArtifacts],
+  ['AwaiOpGate', data.gates], ['AwaiOpMeasure', data.measures],
 ];
 
 test('every resource is an object type with rows that match it, and every primary key is unique', () => {
@@ -32,8 +34,9 @@ test('every link joins on a foreign key, and every non-empty foreign key resolve
 
 test('the actions are the only writes, and functions have implementations', () => {
   const names = Object.values(model.actionTypes as Record<string, { apiName: string }>).map(a => a.apiName).sort();
-  assert.deepEqual(names, ['add-procedure-step', 'record-item-reading', 'record-procedure-run', 'record-screen', 'record-screen-item',
-    'set-hypothesis-status', 'set-procedure-state']);
+  assert.deepEqual(names, ['add-procedure-step', 'decide-gate', 'link-process-artifact', 'record-artifact', 'record-gate',
+    'record-item-reading', 'record-measure', 'record-procedure-run', 'record-process', 'record-screen', 'record-screen-item',
+    'set-artifact-state', 'set-hypothesis-status', 'set-procedure-state', 'set-process-state']);
   assert.deepEqual(Object.keys(data.deviceOperationsFunctionImplementations).sort(), data.deviceOperationsFunctions.map(f => f.apiName).sort());
 });
 
@@ -79,4 +82,41 @@ test('unit 2 reads the GBL panic last, and recovery is a disk-writing procedure 
   const h = data.hypotheses.find(x => x.hypothesisId === 'slot-a-attempts-exhausted')!;
   assert.equal(h.status, 'supported');
   assert.match(h.evidenceAgainst, /読んでいない/);
+});
+
+test('the recovery of unit 2 is one ordered process chain, and every gate and artifact it names exists', () => {
+  const flow = data.opProcessFlow('recover-unit2-v4-migration');
+  assert.deepEqual(flow.map(p => p.seq), flow.map((_, i) => i + 1));
+  for (const p of data.processes) {
+    if (p.gateId) assert.ok(data.gates.some(g => g.gateId === p.gateId), p.processId);
+    if (p.afterProcessId) assert.ok(data.processes.find(x => x.processId === p.afterProcessId)!.seq < p.seq, p.processId);
+  }
+  // A signed artifact carries both hashes, and a signing process is always the owner's.
+  for (const a of data.artifacts.filter(x => x.state === 'signed')) assert.match(a.signedSha256, /^[0-9a-f]{64}$/, a.artifactId);
+  for (const p of data.processes.filter(x => x.kind === 'sign')) assert.equal(p.actor, 'owner', p.processId);
+});
+
+test('the agent continues staging next, and asks the owner before revoking db v1', () => {
+  const next = data.opNextActions('recover-unit2-v4-migration');
+  assert.deepEqual(next.map(n => [n.processId, n.action]), [['u2-stage', 'continue']]);
+  // Walk the chain forward: once every device step is done, only the open db v1 gate is left, as a question.
+  const saved = data.processes.map(p => p.state);
+  try {
+    for (const p of data.processes) if (p.seq <= 18) p.state = 'done';
+    assert.deepEqual(data.opNextActions('recover-unit2-v4-migration').map(n => [n.processId, n.action, n.holder]),
+      [['u2-revoke-db-v1', 'ask', 'owner']]);
+  } finally { data.processes.forEach((p, i) => { p.state = saved[i]; }); }
+});
+
+test('the constraint is the owner: most measured seconds are waits for a holder, and unknown is never counted as 0', () => {
+  const [top] = data.opConstraint('recover-unit2-v4-migration');
+  assert.equal(top.resource, 'owner');
+  assert.equal(top.seconds, top.waitSeconds);
+  assert.equal(top.unknown, 1);
+  for (const m of data.measures) assert.match(m.seconds, /^(\d+|unknown)$/, m.measureId);
+});
+
+test('the ESP recovery traces back through the signed GBL to the NV policy read on the unit', () => {
+  const lineage = data.opArtifactLineage('esp-recovery-609d34').map(x => x.artifactId);
+  assert.deepEqual(lineage, ['esp-recovery-609d34', 'gbl-v4mig-609d34', 'u2-nv-policy', 'inv-609d34', 'inv-609d34-unsigned']);
 });
