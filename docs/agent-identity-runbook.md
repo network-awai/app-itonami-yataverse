@@ -1,6 +1,8 @@
 # Agent identity の無料枠: 濫用の基準と止め方、受領証の一覧と削除
 
-item 876。対象は `worker/src/agent-identity.mts`（wallet 署名の ID、無料枠、x402）。**この経路は既定でオフ**で、本番では動いていない。オンにするには `AGENT_IDENTITY_EVAL=on`、`AGENT_ID_*` の値、secret `AGENT_ID_PEPPER` が要る（どれも未設定）。上限と基準は Decision の裁定（msg_516a5d4a4181、2026-12-08）による。
+item 876。対象は `worker/src/agent-identity.mts`（wallet 署名の ID、無料枠、x402）。**この経路は既定でオフ**で、本番では動いていない。オンにするには `AGENT_IDENTITY_EVAL=on`、`AGENT_ID_*` の値、secret `AGENT_ID_PEPPER` が要る（どれも未設定）。
+
+**開く条件（Legal msg_2203c6ce72a5 (3)）:** そのうえ `AGENT_ID_ERASURE_READY=on` と secret `AGENT_ID_OPERATOR_TOKEN_SHA256`（運営の token の SHA-256 hex）がそろうまで、経路全体はオフのまま。`AGENT_ID_ERASURE_READY=on` にしてよいのは、(1) §5 の削除の鍵をオーナーが承認し、(2) §5 の手順を毎日回す作業者と記録の置き場所が決まっているときだけ。受け付けの文の「normally within the same UTC day」はこの前提で言っている。手順が整う前に開く必要が出たら、先に受け付けの文を「without delay, normally within a few days」のような正直な期間に変えて Legal に確認する（msg_1241c6719fc4）。上限と基準は Decision の裁定（msg_516a5d4a4181、2026-12-08）による。
 
 ## 1. 上限（UTC の 1 日、Durable Object `AgentIdLedger` だけで数える）
 
@@ -39,7 +41,7 @@ secret `AGENT_ID_METRICS_TOKEN_SHA256`（運営の token の SHA-256 hex）を�
 | 段階 | すること | 効き目 |
 |---|---|---|
 | ネットワークを絞る（基準に当たったとき） | `AGENT_FREE_NET_WRITES_PER_DAY=100`、`AGENT_FREE_NET_BYTES_PER_DAY=16777216`（いまの半分）にして deploy | 1 か所からの大量 wallet を半分に抑える。CGNAT の利用者も巻き込む |
-| 1 つの ID を止める | 受領証から requester の HMAC を見つけ、`AGENT_ID_DENY` に足す（カンマ区切り） | その ID は 403。同じ wallet は chain や大文字小文字が違っても同じ HMAC。新しい鍵では抜けられる |
+| 1 つの ID を止める | 受領証から requester の HMAC を見つけ、`AGENT_ID_DENY` に足す（カンマ区切り、どの pepper 版の HMAC でもよい） | その ID は 403。deny は全部の pepper 版（deny only の版も）で照合するので、ローテーションのあとも止まったまま。同じ wallet は chain や大文字小文字が違っても同じ HMAC。新しい鍵では抜けられる |
 | 無料枠を止めて x402 だけにする | `AGENT_FREE_GLOBAL_BYTES_PER_DAY=0` | 全員に 402 と支払い条件 |
 | nonce の乱発を止める | `AGENT_NONCE_GLOBAL_PER_DAY` を下げる | nonce の発行は 429 `nonce-quota-exhausted` |
 | 経路ごと止める | `AGENT_IDENTITY_EVAL` を外して deploy する。急ぐときは `wrangler secret delete AGENT_ID_PEPPER` でもよいが、これは**その場で新しい version を deploy する**（secret の変更は deploy と同じ）。消す前に pepper を §6 の保管場所に残すこと（残さないと、それまでの受領証の requester を誰のものか計算できず、削除・開示の請求に答えられない） | `AgentSIWE` は未知の方式として 401 |
@@ -66,23 +68,42 @@ wallet 署名の書き込みは、受領証（`ipld/receipts/by-request/<request
 
 オーナーに確認すること: (1) 削除の鍵を作ってよいか（作るなら上の prefix と権限）、請求ごとに作って消すか、(2) lifecycle の L1 と by-requester の規則を入れてよいか、(3) 作業者と記録の置き場所。
 
-### 手順（請求 1 件）
+### 手順（請求 1 件、2 段階。Legal msg_2203c6ce72a5）
 
-1. 本人確認: 請求者がその wallet で `POST /agent-id/requests?action=erase`（開示なら `disclose`）に署名する。答えの `requesters`（pepper 版ごとの HMAC）を控える。erase の答えには Legal が決めた次の文が入る: "We have deleted your publishing records and their index entries. Today's free-quota counter (write count and bytes only) remains until the end of the current UTC day so that the free allowance is not reset, and is then deleted automatically." この答えは本人確認の時点で返るので、手順 3〜5 は請求を受けたその日のうちに終える。
-2. 保全の確認: Hold の台帳にその HMAC があれば、その案件の受領証は終了まで消さない。
-3. 一覧: 各 pepper 版について `ipld/receipts/by-requester/<版>/<HMAC>/` を列挙する（`yataverse-usage-ro`）。名前の最後が `requestId`。
-4. 開示ならここで、`ipld/receipts/by-request/<requestId>` を読んで渡す。削除なら、各 `requestId` について受領証と索引の**全 version を version id を指定して**消す（[受領証の保持と消去](receipt-retention-erasure.md) §3(b) 手順 4、名前だけの DELETE は hide marker を付けるだけ）。
-5. 確認: 手順 3 の一覧が 0 件、受領証が 404 であることを確かめ、§5 の作業記録に件数と日時を書く（HMAC と CID は記録に残さない）。
-6. 枠: その日の ID の枠カウンタ（回数とバイトだけ）は消さない（Legal msg_7f3fddbbb537）。UTC の日の終わりに失効し、Durable Object の alarm が消す。
+1. 受け付け（自動）: 請求者がその wallet で `POST /agent-id/requests?action=erase` に署名する。台帳が請求を残し、答えは request ID、状態の URL、Legal の受け付けの文（"We have received your erasure request (request ID …). Your publishing records and their index entries will be deleted, normally within the same UTC day. …"）。この時点では「消した」とは言わない。開示（`disclose`）は答えの `requesters`（pepper 版ごとの HMAC）を使う。
+2. 一覧（毎日、例: 00:30 UTC の確認と一緒に）: `GET /agent-id/erasures`（`Authorization: Bearer <運営の token>`）が受け付け済みの請求と、その `requesters` を返す。
+3. 索引の列挙: 各 pepper 版について `ipld/receipts/by-requester/<版>/<HMAC>/` を列挙する（`yataverse-usage-ro`）。名前の最後が `requestId`。**索引は探す手がかりにすぎない。**
+4. 受領証の取得: 各 `requestId` について `ipld/receipts/by-request/<requestId>` の**全 version**（`b2_list_file_versions`）を読む。
+5. 持ち主の確認（Dev 6224993701 の 1）: `node scripts/agent-id-erasure-plan.mts <input.json>` に、公開鍵（`/.well-known/yataverse-receipt-keys.json`）、`requesters`、索引、ダウンロードした version、Hold の台帳でその HMAC に当たる `requestId` を渡す。各 version の署名を検証し、署名された requester が請求の HMAC のどれかで、署名された requestId が名前と同じものだけが対象になる。合わない version（他人のもの、署名が通らないもの）と、持ち主の version がない索引（stale）は対象にしない（他人の受領証は開示も削除もしない）。出力は `disclose`、`deleteVersions`、`deleteIndex`、`kept`、`skipped`（理由付き）。
+6. 開示ならここで、`disclose` の version だけを渡す。
+7. 削除: `deleteVersions` の各 version を version id を指定して消す（[受領証の保持と消去](receipt-retention-erasure.md) §3(b) 手順 4、名前だけの DELETE は hide marker を付けるだけ）。`deleteIndex` の索引（請求者自身の HMAC の名前なので、指す先にかかわらず消す）も全 version を消す。
+8. Hold: Hold の台帳にある案件の受領証は、**持ち主を確かめた version だけ**を残す（出力の `kept`）。持ち主の確認できない version に Hold を掛けない。残した受領証の索引も残す。
+9. 確認: 手順 3 の一覧が `kept` の分だけ、`deleteVersions` の受領証が 404 であることを確かめ、作業記録に件数と日時を書く（HMAC と CID は記録に残さない）。
+10. 完了: `POST /agent-id/erasures/<requestId>/complete`（運営の token）。Hold で残したものがあれば本文 `{"kept": {"count": <残した受領証の数>, "reason": "legal-hold"}}`。台帳は requester を消し、状態だけを 90 日残す。請求者が `GET /agent-id/requests/<requestId>` で見る状態は「Deleted on <UTC 時刻>.」、残したものがあれば「Part of your records was not deleted: n record(s) are kept because they are under a legal hold (…).」。
+11. 枠: その日の ID の枠カウンタ（回数とバイトだけ）は消さない（Legal msg_7f3fddbbb537）。UTC の日の終わりに失効し、Durable Object の alarm が消す。
 
-索引があるので、全件を読んで照合する必要はない。
+索引があるので、全件を読んで照合する必要はない。照合するのは索引が指す受領証の version だけ。
 
 ## 6. pepper の版とローテーション
 
-- requester は `HMAC-SHA-256(pepper, "requester:" + DID)`。版は `AGENT_ID_PEPPER_VERSION`（既定 `1`）で、索引の名前に入る。
-- ローテーション（漏れた疑いがあるときだけ）: (1) 今の pepper を `AGENT_ID_RETIRED_PEPPERS`（secret、JSON `{"<版>": "<pepper>"}`）に足す、(2) 新しい pepper を `AGENT_ID_PEPPER` に、`AGENT_ID_PEPPER_VERSION` を次の版にする、(3) deploy。どれも secret か var の変更なので、その場で新しい version になる。
-- 新しい版では同じ wallet が別の HMAC になり、その日の枠も別に数えられる（1 日だけ枠が 2 倍になり得る）。
-- 古い版は、その版の最後の受領証が lifecycle で消えるまで（最後の書き込みから 180 日と 1 日）と、その版の Hold が終わるまで `AGENT_ID_RETIRED_PEPPERS` に残す。削除・開示の答えは全部の版の HMAC を返す。
+- requester は `HMAC-SHA-256(pepper, "requester:" + DID)`。版は `AGENT_ID_PEPPER_VERSION`（既定 `1`）で、索引の名前に入る。ネットワークの鍵も同じ pepper の HMAC。
+- 版の役割:
+
+| 役割 | 設定 | 検索（削除・開示） | deny | 枠 |
+|---|---|---|---|---|
+| current | `AGENT_ID_PEPPER`、`AGENT_ID_PEPPER_VERSION` | ○ | ○ | ○（ここに足す） |
+| next | `AGENT_ID_NEXT_PEPPER`（secret）、`AGENT_ID_NEXT_PEPPER_VERSION` | — | ○ | ○ |
+| retired | `AGENT_ID_RETIRED_PEPPERS`（secret、JSON `{"<版>": "<pepper>"}`） | ○ | ○ | ○ |
+| deny only | `AGENT_ID_RETIRED_PEPPERS` の `{"<版>": {"pepper": "<pepper>", "lookup": false}}` | — | ○ | — |
+
+- 枠は、ID とネットワークのカウンタを枠の版全部で足して比べ、current にだけ足す。だから日の途中のローテーションで枠は戻らない。
+- ローテーション（漏れた疑いがあるときだけ）。古い deploy と新しい deploy が並んで動く間も枠が戻らないように 2 回に分ける:
+  1. 新しい pepper を `AGENT_ID_NEXT_PEPPER`、版を `AGENT_ID_NEXT_PEPPER_VERSION` に置いて deploy する。この deploy が全体に行き渡るのを待つ（gradual deploy なら 100% になるまで）。
+  2. 今の pepper を `AGENT_ID_RETIRED_PEPPERS` に足し、新しい pepper を `AGENT_ID_PEPPER`、版を `AGENT_ID_PEPPER_VERSION` に移し、next を消して deploy する。1 と 2 の deploy は両方とも両方の版を知っているので、並んで動いても枠は同じに数える。
+  どれも secret か var の変更なので、その場で新しい version になる。1 を飛ばすと、古い deploy が残っている間は新しい版のカウンタを見ないので、その間だけ枠が増え得る。
+- 古い版は、その版の最後の受領証が lifecycle で消えるまで（最後の書き込みから 180 日と 1 日）と、その版の Hold が終わるまで retired に置く。そのあとは `"lookup": false`（deny only）にする。**`AGENT_ID_DENY` にその版の HMAC が残っている間は消さない**（消すと deny が外れる）。
+- 設定が壊れている（短い pepper、current と同じ版、版のない next）と、経路全体がオフになる（黙って版を落とさない）。deploy のあと `/agent-id/nonce` が 200 を返すことを確かめる。
+- 削除・開示の答えは検索の版（current と retired）の HMAC を返す。
 - pepper の写しは運営者の手元の暗号化した場所にも置く（secret は読み戻せない）。
 
 ## 7. Durable Object の migration と復旧

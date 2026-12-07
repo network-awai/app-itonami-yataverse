@@ -84,7 +84,7 @@ import {
   x402Config, decodePayment, requirementsFor, paymentMismatch, paymentRequired, verifyPayment, settlePayment, payerDid,
   PAYMENT_RESPONSE_HEADER, PAYMENT_SIGNATURE_HEADER, PAYMENT_REQUIRED_HEADER,
 } from './x402-pay.mts';
-import { agentIdentityConfig, isAgentSiwe, verifyAgentSiwe, ledgerFor, networkKey, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, ERASURE_NOTICE } from './agent-identity.mts';
+import { agentIdentityConfig, isAgentSiwe, isDenied, verifyAgentSiwe, ledgerFor, networkKeys, requesterHexes, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, erasureAcceptance, erasureStatusText } from './agent-identity.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
 import { FOUNDRY_ONTOLOGIES, handleFoundryOntologies } from './foundry-v2.mts';
@@ -500,7 +500,8 @@ async function writeAgentBlock(request, cid, parsed, agent, env, deps, store) {
   const nowMs = deps.now().getTime();
   const v = verifyAgentSiwe(request.headers.get('authorization'), blockResource(cid), agent, nowMs);
   if (v.error) return fail(...v.error, v.error[0] === 401 ? { 'www-authenticate': 'AgentSIWE' } : {});
-  if (agent.denied.has(hex(v.requester))) return fail(403, 'agent-id-denied');
+  // Denied under any pepper version, so a deny survives a rotation (runbook §4, §6).
+  if (isDenied(agent, v.did)) return fail(403, 'agent-id-denied');
   if (parsed.version !== 1) return fail(400, 'put-requires-cidv1-sha2-256');
   if (request.headers.has(LEASE_HEADER)) return fail(400, 'agent-free-tier-does-not-cover-leases');
   const limited = await admitWriteRequest(request, env);
@@ -516,7 +517,9 @@ async function writeAgentBlock(request, cid, parsed, agent, env, deps, store) {
   const contentDigest = new Uint8Array(parsed.digest);
   const rid = requestIdOf(request, contentDigest);
   if (rid.error) return fail(...rid.error);
-  const charge = { requesterHex: hex(v.requester), netHex: networkKey(agent, request.headers.get('cf-connecting-ip')),
+  // The quota counts the ID and network under every quota pepper version (current first, which is
+  // the one charged), so neither a rotation nor old and new deploys side by side reset the day.
+  const charge = { ids: requesterHexes(agent, v.did, 'quota'), nets: networkKeys(agent, request.headers.get('cf-connecting-ip')),
                    bytes: bytes.length, nowMs, limits: agent.limits };
   const c = await ledger.charge(charge);
   if (!c.ok) {
@@ -570,12 +573,42 @@ async function agentIdRoute(request, url, agent, env, deps) {
     const v = verifyAgentSiwe(request.headers.get('authorization'), resource, agent, nowMs);
     if (v.error) return fail(...v.error);
     if (!(await ledger.consumeNonce(v.nonce, nowMs))) return fail(401, 'agent-siwe-nonce-not-valid');
-    // The identity check for the request. The operator then lists
-    // receipts/by-requester/<pepperVersion>/<requester>/ for each entry and deletes (or returns) those
-    // receipts and the entries (docs/agent-identity-runbook.md §5). The free-quota counter is kept
-    // (Legal msg_7f3fddbbb537): erasure must not reset the day's allowance.
     const requesters = requesterHmacs(agent, v.did).map(({ pepperVersion, requester }) => ({ pepperVersion, requester: hex(requester) }));
-    return json(202, { action, requesters, ...(action === 'erase' ? { notice: ERASURE_NOTICE } : {}) }, { 'cache-control': 'no-store' });
+    if (action === 'disclose') return json(202, { action, requesters }, { 'cache-control': 'no-store' });
+    // Step 1 of 2: accepted, never "deleted". The operator lists receipts/by-requester/<version>/<requester>/
+    // (a hint only), verifies each receipt version's signed requester (scripts/agent-id-erasure-plan.mts),
+    // deletes the confirmed versions and the entries, and completes the request (runbook §5). The day's free-quota
+    // counter is kept (Legal msg_7f3fddbbb537).
+    const { requestId, acceptedAt } = await ledger.openErasure(requesters, nowMs);
+    const statusUrl = `${agent.uri}/agent-id/requests/${requestId}`;
+    return json(202, { action, requestId, state: 'accepted', acceptedAt, statusUrl, notice: erasureAcceptance(requestId, statusUrl) },
+                { 'cache-control': 'no-store' });
+  }
+  // Step 2 of 2: the status by request ID (the ID is 128 random bits and the answer holds no requester).
+  const statusMatch = /^\/agent-id\/requests\/([0-9a-f]{32})$/.exec(url.pathname);
+  if (statusMatch) {
+    if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
+    const st = await ledger.erasureStatus(statusMatch[1], nowMs);
+    if (!st) return fail(404, 'unknown-request', { 'cache-control': 'no-store' });
+    return json(200, { ...st, message: erasureStatusText(st) }, { 'cache-control': 'no-store' });
+  }
+  // Operator: pending requests and completion (AGENT_ID_OPERATOR_TOKEN_SHA256).
+  if (url.pathname === '/agent-id/erasures' || url.pathname.startsWith('/agent-id/erasures/')) {
+    if (!tokenAllowed(request.headers.get('authorization'), env.AGENT_ID_OPERATOR_TOKEN_SHA256))
+      return fail(401, 'unauthorized', { 'www-authenticate': 'Bearer' });
+    if (url.pathname === '/agent-id/erasures') {
+      if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
+      return json(200, { pending: await ledger.pendingErasures(nowMs) }, { 'cache-control': 'no-store' });
+    }
+    const done = /^\/agent-id\/erasures\/([0-9a-f]{32})\/complete$/.exec(url.pathname);
+    if (!done) return fail(404, 'not-found');
+    if (request.method !== 'POST') return fail(405, 'method-not-allowed', { allow: 'POST' });
+    let body = {};
+    try { const t = await request.text(); body = t ? JSON.parse(t) : {}; } catch { return fail(400, 'bad-json'); }
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) return fail(400, 'bad-json');
+    const r = await ledger.completeErasure(done[1], { nowMs, kept: body.kept ?? null });
+    if (r.error) return fail(...r.error);
+    return json(200, { ...r, message: erasureStatusText(r) }, { 'cache-control': 'no-store' });
   }
   return fail(404, 'not-found');
 }

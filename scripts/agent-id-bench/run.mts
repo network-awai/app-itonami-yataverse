@@ -67,5 +67,37 @@ for (const conc of [50, 200, 1000]) {
   await w.mf.dispose();
 }
 
+// 3. Expiry work (Dev 6224993701 item 3): many unused nonces at staggered times, then a day close
+//    with full counters. Rows read and written per alarm.
+{
+  const w = await start();
+  const DAY = 86_400_000; const day0 = Math.floor(Date.now() / DAY) * DAY + DAY;   // the start of tomorrow (UTC)
+  const limits = { idWrites: 1e9, idBytes: 1e15, netWrites: 1e9, netBytes: 1e15, allWrites: 1e9, allBytes: 1e15, nonceAll: 1e9 };
+  const N = 5000; const step = 10_000;   // one unused nonce every 10 s, 13.9 hours
+  for (let i = 0; i < N; i += 500) await w.post('/bench/issue-many', { times: Array.from({ length: Math.min(500, N - i) }, (_, j) => day0 + (i + j) * step), limits });
+  // Full counters: the global cap's worth of writes (10,000), every one from its own ID and network.
+  const W = 10_000;
+  for (let i = 0; i < W; i += 1000) await w.post('/bench/charge-many', { list: Array.from({ length: 1000 }, (_, j) => ({ requesterHex: `${(i + j).toString(16).padStart(64, '0')}`, netHex: `${(i + j).toString(16).padStart(64, 'f')}`, bytes: 26_843, nowMs: day0 + 1000 + i + j, limits })) });
+  let at = (await w.get('/bench/alarm-at')).at; const sweeps = [];
+  while (at !== null && at < day0 + DAY) {
+    const u0 = await w.get('/bench/usage');
+    const { next } = await w.post('/bench/alarm', { nowMs: at });
+    const u1 = await w.get('/bench/usage');
+    sweeps.push({ read: u1.rowsRead - u0.rowsRead, written: u1.rowsWritten - u0.rowsWritten });
+    at = next;
+  }
+  const deleted = sweeps.reduce((a, s) => a + s.written, 0);
+  const u0 = await w.get('/bench/usage');
+  await w.post('/bench/alarm', { nowMs: at });
+  const u1 = await w.get('/bench/usage');
+  out.expiry = {
+    unusedNonces: N, nonceSpacingMs: step, sweeps: sweeps.length, noncesDeleted: deleted,
+    rowsReadPerSweepMax: Math.max(...sweeps.map((s) => s.read)), rowsReadPerSweepFixed: Math.max(...sweeps.map((s) => s.read - s.written)),
+    rowsWrittenPerNonceDeleted: +(deleted / N).toFixed(3),
+    dayClose: { freeWrites: W, counterRows: 2 * W + 2, rowsRead: u1.rowsRead - u0.rowsRead, rowsWritten: u1.rowsWritten - u0.rowsWritten },
+  };
+  await w.mf.dispose();
+}
+
 const text = JSON.stringify(out, null, 2);
 if (process.argv[2]) fs.writeFileSync(process.argv[2], text + '\n'); else console.log(text);

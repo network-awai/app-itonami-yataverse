@@ -58,3 +58,24 @@ test('global cap under concurrency: many IDs and networks stop exactly at the ca
     assert.equal(m.today.writes, 75); assert.equal(m.today.capReached, true);
   } finally { await w.mf.dispose(); }
 });
+
+test('nonce sweep (Dev 6224993701 item 3): rows read per alarm are the nonces it deletes plus a fixed few, whatever else is stored', async () => {
+  const w = await start();
+  try {
+    const DAY = 86_400_000; const day0 = Math.floor(now / DAY) * DAY + DAY;
+    const limits = { ...DEFAULT_LIMITS, nonceAll: 1e9, allWrites: 1e9, allBytes: 1e15, netWrites: 1e9, netBytes: 1e15 };
+    await w.post('/bench/charge-many', { list: Array.from({ length: 2000 }, (_, i) => ({ requesterHex: `i${i}`, netHex: `n${i}`, bytes: 1, nowMs: day0 + i, limits })) });
+    await w.post('/bench/issue-many', { times: Array.from({ length: 300 }, (_, i) => day0 + 60_000 + i * 7_000), limits });
+    let at = (await w.get('/bench/alarm-at')).at; let deleted = 0; let worst = 0; let sweeps = 0;
+    while (at !== null && at < day0 + DAY) {
+      const u0 = await w.get('/bench/usage');
+      ({ next: at } = await w.post('/bench/alarm', { nowMs: at }));
+      const u1 = await w.get('/bench/usage');
+      deleted += u1.rowsWritten - u0.rowsWritten; worst = Math.max(worst, u1.rowsRead - u0.rowsRead - (u1.rowsWritten - u0.rowsWritten)); sweeps++;
+    }
+    assert.equal(deleted, 300);
+    assert.ok(worst <= 16, `fixed rows read per sweep: ${worst}`);
+    assert.ok(sweeps <= Math.ceil((300 * 7_000) / 60_000) + 2, `sweeps: ${sweeps}`);
+    assert.equal(await w.post('/bench/rows', { prefix: 'd:' }), 2 * 2000 + 2);   // ID, network, service and nonce counters untouched until the day close
+  } finally { await w.mf.dispose(); }
+});

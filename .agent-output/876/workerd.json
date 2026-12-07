@@ -6,24 +6,24 @@
       "cap": 50,
       "admitted": 50,
       "rowsWritten": 150,
-      "rowsRead": 147,
-      "wallMs": 39
+      "rowsRead": 245,
+      "wallMs": 48
     },
     {
       "concurrent": 200,
       "cap": 50,
       "admitted": 50,
       "rowsWritten": 150,
-      "rowsRead": 597,
-      "wallMs": 100
+      "rowsRead": 695,
+      "wallMs": 95
     },
     {
       "concurrent": 1000,
       "cap": 50,
       "admitted": 50,
       "rowsWritten": 150,
-      "rowsRead": 2997,
-      "wallMs": 462
+      "rowsRead": 3095,
+      "wallMs": 513
     }
   ],
   "fullPath": {
@@ -34,7 +34,7 @@
     ],
     "rowsPerNonce": 2,
     "rowsPerAcceptedWrite": 6,
-    "rowsReadPerAcceptedWrite": 5.54,
+    "rowsReadPerAcceptedWrite": 7.09,
     "refused": 20,
     "refusedStatuses": [
       429
@@ -60,6 +60,21 @@
       "topWrites": 40,
       "topShareOfCap": 0.004,
       "topShareOfUsed": 0.4
+    }
+  },
+  "expiry": {
+    "unusedNonces": 5000,
+    "nonceSpacingMs": 10000,
+    "sweeps": 835,
+    "noncesDeleted": 5000,
+    "rowsReadPerSweepMax": 18,
+    "rowsReadPerSweepFixed": 12,
+    "rowsWrittenPerNonceDeleted": 1,
+    "dayClose": {
+      "freeWrites": 10000,
+      "counterRows": 20002,
+      "rowsRead": 58994,
+      "rowsWritten": 19749
     }
   }
 }

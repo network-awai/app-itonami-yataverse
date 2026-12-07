@@ -9,6 +9,10 @@ export class AgentIdLedger extends DurableObject {
   consumeNonce(nonce, nowMs) { return this.impl.consumeNonce(nonce, nowMs); }
   charge(a) { return this.impl.charge(a); }
   refund(a) { return this.impl.refund(a); }
+  openErasure(requesters, nowMs) { return this.impl.openErasure(requesters, nowMs); }
+  erasureStatus(requestId, nowMs) { return this.impl.erasureStatus(requestId, nowMs); }
+  pendingErasures(nowMs) { return this.impl.pendingErasures(nowMs); }
+  completeErasure(requestId, a) { return this.impl.completeErasure(requestId, a); }
   metrics(nowMs, limits) { return this.impl.metrics(nowMs, limits); }
   usage() { return this.impl.usage(); }
   alarm() { return this.impl.alarm(); }

@@ -9,10 +9,13 @@ import { ENV, NOW } from './worker-fixtures.mts';
 
 export const TERMS = 'https://yataverse.com/terms';
 export const POLICY = 'https://yataverse.com/privacy';
+/** The operator token of the test env (throwaway, per run). */
+export const OPERATOR_TOKEN = crypto.randomBytes(24).toString('base64url');
 export const AGENT_ENV = (ledger, extra = {}) => ({
   ...ENV, AGENT_IDENTITY_EVAL: 'on', AGENT_ID_PEPPER: crypto.randomBytes(32).toString('base64url'),
   AGENT_ID_DOMAIN: 'yataverse.com', AGENT_ID_URI: 'https://yataverse.com', AGENT_ID_TERMS_URL: TERMS,
-  AGENT_ID_POLICY_URL: POLICY, AGENT_ID_LEDGER: ledger, ...extra,
+  AGENT_ID_POLICY_URL: POLICY, AGENT_ID_LEDGER: ledger,
+  AGENT_ID_ERASURE_READY: 'on', AGENT_ID_OPERATOR_TOKEN_SHA256: crypto.createHash('sha256').update(OPERATOR_TOKEN).digest('hex'), ...extra,
 });
 export const X402_ENV = {
   X402_PAY_TO: '0x000000000000000000000000000000000000dEaD', X402_NETWORK: 'eip155:8453',
@@ -66,11 +69,12 @@ export function authFor(key, resource, nonce, over = {}) {
 export function memStorage() {
   const m = new Map(); let fail = null;
   const store = {
-    m, writes: 0,
-    get: (k) => m.get(k) ?? null,
+    m, writes: 0, reads: 0,
+    get: (k) => { const r = m.get(k) ?? null; if (r) store.reads++; return r; },
     put: (k, v, exp) => { if (fail && k.startsWith(fail)) { fail = null; throw new Error('injected'); } store.writes++; m.set(k, { v: structuredClone(v), exp }); },
     delete: (k) => { if (m.delete(k)) store.writes++; },
-    list: (prefix, upTo) => [...m.keys()].filter((k) => k.startsWith(prefix) && (!upTo || k < upTo)).sort(),
+    list: (prefix, upTo) => { const ks = [...m.keys()].filter((k) => k.startsWith(prefix) && (!upTo || k < upTo)).sort(); store.reads += ks.length; return ks; },
+    first: (prefix) => { const k = [...m.keys()].filter((x) => x.startsWith(prefix)).sort()[0] ?? null; if (k) store.reads++; return k; },
     tx: (fn) => { const snap = new Map([...m].map(([k, v]) => [k, structuredClone(v)])); try { return fn(); } catch (e) { m.clear(); for (const [k, v] of snap) m.set(k, v); throw e; } },
     failOn: (prefix) => { fail = prefix; },
   };

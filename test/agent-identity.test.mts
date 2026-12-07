@@ -9,12 +9,16 @@ import { ENV, NOW, fakeStore, dataKeys } from './worker-fixtures.mts';
 import { handle } from '../worker/src/index.mts';
 import { rawCid } from '../src/cid.mts';
 import { blockResource } from '../src/cacao.mts';
-import { agentIdentityConfig, requesterHmac, receiptRequesterHex, networkKey, ledgerCore, ERASE_RESOURCE,
-         DISCLOSE_RESOURCE, DEFAULT_LIMITS, NONCE_TTL_S, ABUSE, AgentIdLedgerCore, ERASURE_NOTICE, CLOSE_DELAY_MS, endOfDay } from '../worker/src/agent-identity.mts';
-import { AGENT_ENV, X402_ENV, wallet, edKey, authFor, doLedger, memStorage, kvSim, fakeCtx } from './agent-identity-fixtures.mts';
+import { agentIdentityConfig, requesterHmac, requesterHmacs, requesterHexes, isDenied, receiptRequesterHex, networkKey, networkKeys, ledgerCore, ERASE_RESOURCE, NONCE_SWEEP_MS,
+         DISCLOSE_RESOURCE, DEFAULT_LIMITS, NONCE_TTL_S, ABUSE, AgentIdLedgerCore, erasureAcceptance, CLOSE_DELAY_MS, endOfDay, ERASURE_STATUS_DAYS } from '../worker/src/agent-identity.mts';
+import { AGENT_ENV, X402_ENV, OPERATOR_TOKEN, wallet, edKey, authFor, doLedger, memStorage, kvSim, fakeCtx } from './agent-identity-fixtures.mts';
 import { ed25519 } from '@noble/curves/ed25519';
 import { ed25519PubFromDidKey, verifyEd25519Strict } from '../worker/src/cacao-auth.mts';
 import { keyFromSeed, base58btc } from '../src/cacao.mts';
+import { RECEIPT_KEY } from './worker-fixtures.mts';
+import { publishedKeys } from '../worker/src/receipts.mts';
+import { importSigningKey, signReceipt, envelopeFromDagCbor, envelopeToDagCbor } from '../src/receipt.mts';
+import { erasurePlan } from '../src/agent-id-erasure.mts';
 
 const RAW = 'application/vnd.ipld.raw';
 const hex = (b) => Buffer.from(b).toString('hex');
@@ -85,7 +89,7 @@ test('re-registration is idempotent: one wallet on any chain and in any spelling
   const results = [];
   for (const k of spellings) results.push((await w.put(k)).r.status);
   assert.deepEqual(results, [201, 201, 201, 429]);
-  const ids = [...w.ledger.storage.m.keys()].filter((k) => k.startsWith('q:id:'));
+  const ids = [...w.ledger.storage.m.keys()].filter((k) => /^d:[0-9-]{10}:id:/.test(k));
   assert.equal(ids.length, 1);
   // The same block written twice by the same wallet costs quota twice (content dedup is B2's, not the quota's).
   const w2 = world({ AGENT_FREE_ID_WRITES_PER_DAY: '2' }); const one = block();
@@ -153,7 +157,7 @@ test('quota: per-ID, per-network and daily global caps; exhausted -> the x402 of
   for (let i = 0; i < 5; i++) g.push((await all.put(wallet(), block(64), { ip: `10.${i}.0.1` })).r.status);
   assert.deepEqual(g, [201, 201, 201, 429, 429]);
   // A refused write gives its quota back only when the store failed, not when it was refused.
-  assert.equal(all.ledger.storage.m.get(`q:all:${NOW().toISOString().slice(0, 10)}`).v.bytes, 192);
+  assert.equal(all.ledger.storage.m.get(`d:${NOW().toISOString().slice(0, 10)}:all`).v.bytes, 192);
 });
 
 test('IPv6 networks are grouped by /48; the network key is an HMAC, not the address', () => {
@@ -251,6 +255,17 @@ test('wrangler.jsonc binds the ledger Durable Object and its migration, and leav
 
 const day0 = NOW().getTime();  // 2026-11-18T00:00:00Z
 const D = (iso) => Date.parse(iso);
+/** What the operator lists and downloads for one request (one stored version per name here). */
+async function operatorPlan(w, requesters, { extraVersions = {}, hold } = {}) {
+  const index = requesters.flatMap(({ pepperVersion, requester }) => markersOf(w.s, pepperVersion, requester)
+    .map((m) => ({ pepperVersion, requester, requestId: m.split('/').pop() })));
+  const receipts = {};
+  for (const { requestId } of index) {
+    const cur = w.s.objects.get(`ipld/receipts/by-request/${requestId}`);
+    receipts[requestId] = [...(cur ? [{ versionId: 'current', bytes: new Uint8Array(cur) }] : []), ...(extraVersions[requestId] ?? [])];
+  }
+  return erasurePlan({ index, receipts, requesters, keys: publishedKeys(w.env), hold });
+}
 const markersOf = (st, pv, h) => [...st.objects.keys()].filter((k) => k.startsWith(`ipld/receipts/by-requester/${pv}/${h}/`));
 const receiptsOf = (st, h) => [...st.objects.entries()].filter(([k, v]) => k.startsWith('ipld/receipts/by-request/') && receiptRequesterHex(v) === h).map(([k]) => k);
 
@@ -288,7 +303,7 @@ test('Ed25519 IDs: only the canonical did:key spelling and prime-order keys; no 
   assert.equal(markersOf(w.s, '1', h).length, 2);
 });
 
-test('erasure keeps the day\'s ID counter (Legal msg_7f3fddbbb537), answers with the notice and every pepper version; the operator removes receipts and index entries', async () => {
+test('erasure keeps the day\'s ID counter (Legal msg_7f3fddbbb537), accepts with a request ID (never "deleted"), the operator deletes receipts and index entries and completes it, the status then says "Deleted on"', async () => {
   const retired = crypto.randomBytes(32).toString('base64url');
   const w = world({ ...X402_ENV, AGENT_FREE_ID_WRITES_PER_DAY: '2', AGENT_ID_PEPPER_VERSION: '2', AGENT_ID_RETIRED_PEPPERS: JSON.stringify({ 1: retired }) });
   const a = wallet(); const b = wallet();
@@ -310,16 +325,45 @@ test('erasure keeps the day\'s ID counter (Legal msg_7f3fddbbb537), answers with
   const e = await w.ask(a, 'erase', { useNonce: n });
   assert.equal(e.status, 202);
   const ej = await e.json();
-  assert.equal(ej.notice, ERASURE_NOTICE);
-  assert.match(ej.notice, /^We have deleted your publishing records and their index entries\. Today's free-quota counter \(write count and bytes only\) remains until the end of the current UTC day so that the free allowance is not reset, and is then deleted automatically\.$/);
-  // Operator step (runbook §5): list the index entries per pepper version, delete receipts and entries.
-  for (const { pepperVersion, requester } of ej.requesters)
-    for (const m of markersOf(w.s, pepperVersion, requester)) { w.s.objects.delete(`ipld/receipts/by-request/${m.split('/').pop()}`); w.s.objects.delete(m); }
+  // Step 1: accepted. Legal msg_1241c6719fc4 text, with the request ID and the status address.
+  assert.match(ej.requestId, /^[0-9a-f]{32}$/);
+  assert.equal(ej.state, 'accepted'); assert.equal(ej.requesters, undefined);
+  const statusUrl = `https://yataverse.com/agent-id/requests/${ej.requestId}`;
+  assert.equal(ej.statusUrl, statusUrl);
+  assert.equal(ej.notice, `We have received your erasure request (request ID ${ej.requestId}). Your publishing records and their index entries will be deleted, normally within the same UTC day. Today's free-quota counter (write count and bytes only) remains until the end of the current UTC day so that the free allowance is not reset, and is then deleted automatically. You can check the status at ${statusUrl} with this request ID.`);
+  assert.equal(ej.notice, erasureAcceptance(ej.requestId, statusUrl));
+  assert.ok(!/\bdeleted on\b|have deleted/i.test(ej.notice));
+  const status = async (id = ej.requestId) => handle(new Request(`https://yataverse.com/agent-id/requests/${id}`), w.env, w.deps);
+  let st = await (await status()).json();
+  assert.equal(st.state, 'accepted'); assert.equal(st.requesters, undefined);
+  assert.equal(st.message, `Your erasure request was received on ${st.acceptedAt} and is being processed.`);
+  // Operator (token): the pending request carries the requesters to look up.
+  const op = (path, init = {}, token = OPERATOR_TOKEN) => handle(new Request(`https://yataverse.com${path}`, { ...init, headers: { authorization: `Bearer ${token}` } }), w.env, w.deps);
+  assert.equal((await op('/agent-id/erasures', {}, 'x'.repeat(32))).status, 401);
+  const pending = (await (await op('/agent-id/erasures')).json()).pending;
+  assert.equal(pending.length, 1); assert.equal(pending[0].requestId, ej.requestId);
+  assert.deepEqual(pending[0].requesters, dj.requesters);
+  // Operator step (runbook §5): list the index entries per pepper version, verify each receipt
+  // version's owner, delete the confirmed versions and the entries.
+  const plan = await operatorPlan(w, pending[0].requesters);
+  assert.equal(plan.deleteVersions.length, 2); assert.deepEqual(plan.skipped, []);
+  for (const { requestId } of plan.deleteVersions) w.s.objects.delete(`ipld/receipts/by-request/${requestId}`);
+  for (const e of plan.deleteIndex) w.s.objects.delete(`ipld/receipts/by-requester/${e}`);
   assert.equal(receiptsOf(w.s, ha).length, 0); assert.equal(markersOf(w.s, '2', ha).length, 0);
   assert.equal(receiptsOf(w.s, hb).length, 1); assert.equal(markersOf(w.s, '2', hb).length, 1);
+  // Step 2: complete. The status says "Deleted on <UTC time>" and holds no requester any more.
+  const c = await op(`/agent-id/erasures/${ej.requestId}/complete`, { method: 'POST' });
+  assert.equal(c.status, 200);
+  st = await (await status()).json();
+  assert.equal(st.state, 'complete'); assert.equal(st.message, `Deleted on ${st.completedAt}.`);
+  assert.equal(st.completedAt, '2026-11-18T00:00:00Z');
+  assert.ok(!JSON.stringify([...w.ledger.storage.m.entries()].filter(([k]) => k.startsWith('e:'))).includes(ha), 'requesters dropped on completion');
+  assert.equal((await op(`/agent-id/erasures/${ej.requestId}/complete`, { method: 'POST' })).status, 409);
+  assert.deepEqual((await (await op('/agent-id/erasures')).json()).pending, []);
+  assert.equal((await status('0'.repeat(32))).status, 404);
   // The allowance is not reset: a is still at its cap today.
   assert.equal((await w.put(a)).r.status, 402);
-  const row = w.ledger.storage.m.get(`q:id:${ha}:2026-11-18`);
+  const row = w.ledger.storage.m.get(`d:2026-11-18:id:${ha}`);
   assert.deepEqual(Object.keys(row.v).sort(), ['bytes', 'writes']);
   // Replay and impersonation are refused.
   assert.equal((await w.ask(a, 'erase', { useNonce: n })).status, 401);
@@ -330,7 +374,7 @@ test('the ID counter row holds only {writes, bytes} and expires exactly at the e
   const led = doLedger(); const limits = DEFAULT_LIMITS;
   const t = D('2026-11-18T23:59:59.000Z');
   await led.charge({ requesterHex: 'aa'.repeat(32), netHex: 'bb'.repeat(32), bytes: 7, nowMs: t, limits });
-  const row = led.storage.m.get(`q:id:${'aa'.repeat(32)}:2026-11-18`);
+  const row = led.storage.m.get(`d:2026-11-18:id:${'aa'.repeat(32)}`);
   assert.deepEqual(row.v, { writes: 1, bytes: 7 });
   assert.equal(row.exp, D('2026-11-19T00:00:00Z'));
   // Still counted one millisecond before the boundary, gone at it (logically, then physically by the alarm).
@@ -338,8 +382,8 @@ test('the ID counter row holds only {writes, bytes} and expires exactly at the e
   assert.equal(led.core.charge({ requesterHex: 'aa'.repeat(32), netHex: 'cc', bytes: 1, nowMs: D('2026-11-19T00:00:00.000Z'), limits: { ...limits, idWrites: 1 } }).ok, true);
   assert.equal(led.ctx.alarm, D('2026-11-19T00:00:00Z') + CLOSE_DELAY_MS);
   await led.alarm(led.ctx.alarm);
-  assert.equal(led.storage.m.has(`q:id:${'aa'.repeat(32)}:2026-11-18`), false);
-  assert.ok(![...led.storage.m.keys()].some((k) => k.endsWith(':2026-11-18') && k.startsWith('q:')));
+  assert.equal(led.storage.m.has(`d:2026-11-18:id:${'aa'.repeat(32)}`), false);
+  assert.ok(![...led.storage.m.keys()].some((k) => k.startsWith('d:2026-11-18:')));
 });
 
 test('nonces are deleted at their expiry by the alarm, not by a daily sweep', async () => {
@@ -372,7 +416,7 @@ test('day close: a late alarm closes each completed day once, by its own counter
   // A charge stamped on a closed day (the request started before midnight) counts in the open day.
   const late = c(D('2026-11-19T23:59:59Z'), 'n3', 'i3');
   assert.deepEqual([late.ok, late.day, late.late], [true, '2026-11-20', true]);
-  assert.equal(led.storage.m.get('q:all:2026-11-20').v.late, 1);
+  assert.equal(led.storage.m.get('d:2026-11-20:all').v.late, 1);
   // A refund for a write charged on day 2 (now closed) corrects day 2's summary and the total.
   led.core.refund({ requesterHex: 'i2', netHex: 'n2', bytes: 10, day: '2026-11-19', nowMs: D('2026-11-20T16:00:00Z') });
   assert.equal(led.storage.m.get('m:day:2026-11-19').v.writes, 0);
@@ -384,7 +428,7 @@ test('day close: a late alarm closes each completed day once, by its own counter
 
 test('a charge commits all three counters or none', () => {
   const led = doLedger();
-  led.storage.failOn('q:all:');
+  led.storage.failOn('d:2026-11-18:all');
   assert.throws(() => led.core.charge({ requesterHex: 'i', netHex: 'n', bytes: 1, nowMs: day0, limits: DEFAULT_LIMITS }), /injected/);
   assert.deepEqual([...led.storage.m.keys()], []);
   assert.equal(led.core.charge({ requesterHex: 'i', netHex: 'n', bytes: 1, nowMs: day0, limits: DEFAULT_LIMITS }).ok, true);
@@ -421,7 +465,7 @@ test('the SQLite ledger store (Durable Object storage) keeps the same rules, rol
   const db = new DatabaseSync(':memory:');
   let failAll = false;
   const sql = { exec(q, ...a) {
-    if (failAll && /^INSERT/.test(q) && String(a[0]).startsWith('q:all:')) throw new Error('injected');
+    if (failAll && /^INSERT/.test(q) && /^d:[0-9-]{10}:all$/.test(String(a[0]))) throw new Error('injected');
     const st = db.prepare(q);
     if (/^\s*SELECT/i.test(q)) { const rows = st.all(...a); return { toArray: () => rows, rowsRead: rows.length, rowsWritten: 0 }; }
     const r = st.run(...a); return { toArray: () => [], rowsRead: 0, rowsWritten: Number(r.changes) };
@@ -443,7 +487,159 @@ test('the SQLite ledger store (Durable Object storage) keeps the same rules, rol
   failAll = true;
   assert.throws(() => led.core.charge({ ...req, requesterHex: 'zz' }), /injected/);
   failAll = false;
-  assert.equal(db.prepare("SELECT count(*) AS n FROM ledger WHERE k LIKE 'q:id:zz:%'").get().n, 0);
-  assert.equal(db.prepare("SELECT v FROM ledger WHERE k LIKE 'q:net:bb:%'").get().v, JSON.stringify({ writes: 2, bytes: 10 }));
+  assert.equal(db.prepare("SELECT count(*) AS n FROM ledger WHERE k LIKE 'd:%:id:zz'").get().n, 0);
+  assert.equal(db.prepare("SELECT v FROM ledger WHERE k LIKE 'd:%:net:bb'").get().v, JSON.stringify({ writes: 2, bytes: 10 }));
   db.close();
+});
+
+test('erasure with receipts kept under a hold: the status says part was not deleted and why; the status expires after its period', async () => {
+  const w = world(); const a = wallet();
+  assert.equal((await w.put(a)).r.status, 201);
+  const ej = await (await w.ask(a, 'erase')).json();
+  const op = (path, body) => handle(new Request(`https://yataverse.com${path}`, { method: 'POST', body: JSON.stringify(body),
+    headers: { authorization: `Bearer ${OPERATOR_TOKEN}` } }), w.env, w.deps);
+  assert.equal((await op(`/agent-id/erasures/${ej.requestId}/complete`, { kept: { count: 1, reason: 'because-i-said-so' } })).status, 400);
+  const c = await op(`/agent-id/erasures/${ej.requestId}/complete`, { kept: { count: 2, reason: 'legal-hold' } });
+  assert.equal(c.status, 200);
+  const st = await (await handle(new Request(`https://yataverse.com/agent-id/requests/${ej.requestId}`), w.env, w.deps)).json();
+  assert.equal(st.message, `Deleted on ${st.completedAt}. Part of your records was not deleted: 2 record(s) are kept because they are under a legal hold (a dispute, a preservation request or a fraud investigation).`);
+  const later = { ...w.deps, now: () => new Date(NOW().getTime() + ERASURE_STATUS_DAYS * DAY + 1) };
+  assert.equal((await handle(new Request(`https://yataverse.com/agent-id/requests/${ej.requestId}`), w.env, later)).status, 404);
+});
+
+test('opening condition: the agent path stays off until erasure is ready (admin key approved, procedure running) and the operator token is set', () => {
+  const env = AGENT_ENV(doLedger());
+  assert.ok(agentIdentityConfig(env));
+  assert.equal(agentIdentityConfig({ ...env, AGENT_ID_ERASURE_READY: undefined }), null);
+  assert.equal(agentIdentityConfig({ ...env, AGENT_ID_ERASURE_READY: 'yes' }), null);
+  assert.equal(agentIdentityConfig({ ...env, AGENT_ID_OPERATOR_TOKEN_SHA256: '' }), null);
+});
+
+test('erasure ownership (Dev 6224993701 item 1): the index is only a hint; each receipt version is verified and must name the requester', async () => {
+  const w = world(); const a = wallet(); const b = wallet();
+  const ra = [(await w.put(a)).r, (await w.put(a)).r]; const rb = (await w.put(b)).r;
+  const [a1, a2] = await Promise.all(ra.map(async (r) => (await r.json()).receipt.receipt.requestId.slice(2)));
+  const b1 = (await rb.json()).receipt.receipt.requestId.slice(2);
+  const req = requesterHmacs(w.cfg, `did:pkh:eip155:${a.address}`).map(({ pepperVersion, requester }) => ({ pepperVersion, requester: hex(requester) }));
+  const ha = req[0].requester;
+  // Stale or planted index entries under a's own HMAC: one names b's receipt, one names nothing.
+  w.s.objects.set(`ipld/receipts/by-requester/1/${ha}/${b1}`, Buffer.from('{}'));
+  w.s.objects.set(`ipld/receipts/by-requester/1/${ha}/${'0'.repeat(64)}`, Buffer.from('{}'));
+  // Mixed versions under a's first request ID: b's requester signed for the same request ID (a
+  // validly signed record that is not a's), a record with a broken signature, and b's own receipt.
+  const signer = await importSigningKey(RECEIPT_KEY.jwk);
+  const own = envelopeFromDagCbor(new Uint8Array(w.s.objects.get(`ipld/receipts/by-request/${a1}`)));
+  const hbBytes = Buffer.from(hex(requesterHmac(w.cfg, `did:pkh:eip155:${b.address}`)), 'hex');
+  const othersSameId = envelopeToDagCbor(await signReceipt({ ...own.receipt, requester: new Uint8Array(hbBytes) }, signer)).bytes;
+  const broken = envelopeToDagCbor({ ...own, sig: { ...own.sig, sig: own.sig.sig.map((x, i) => (i === 0 ? x ^ 1 : x)) } }).bytes;
+  const extraVersions = { [a1]: [{ versionId: 'v-other', bytes: othersSameId }, { versionId: 'v-broken', bytes: broken },
+                                 { versionId: 'v-b', bytes: new Uint8Array(w.s.objects.get(`ipld/receipts/by-request/${b1}`)) }] };
+  const plan = await operatorPlan(w, req, { extraVersions });
+  const ids = (xs) => xs.map((x) => `${x.requestId.slice(0, 8)}/${x.versionId}`).sort();
+  assert.deepEqual(ids(plan.deleteVersions), ids([{ requestId: a1, versionId: 'current' }, { requestId: a2, versionId: 'current' }]));
+  assert.deepEqual(ids(plan.disclose), ids(plan.deleteVersions));
+  const why = Object.fromEntries(plan.skipped.map((x) => [`${x.requestId.slice(0, 8)}/${x.versionId ?? '-'}`, x.reason]));
+  assert.equal(why[`${a1.slice(0, 8)}/v-other`], 'other-requester');
+  assert.equal(why[`${a1.slice(0, 8)}/v-broken`], 'unverified:bad-signature');
+  assert.equal(why[`${a1.slice(0, 8)}/v-b`], 'unverified:requestId-mismatch');
+  assert.equal(why[`${b1.slice(0, 8)}/current`], 'other-requester');
+  assert.equal(why[`${b1.slice(0, 8)}/-`], 'stale-index-entry');
+  assert.equal(why['00000000/-'], 'no-receipt');
+  // b's receipt is never disclosed or deleted; a's own index entries (all four) are deleted.
+  assert.ok(![...plan.deleteVersions, ...plan.disclose].some((x) => x.requestId === b1));
+  assert.equal(plan.deleteIndex.length, 4);
+  // A hold applies only to versions whose owner was confirmed: holding a1 keeps a1's own version
+  // (and its index entry), not the other versions under a1; a "hold" on b1 through a's stale entry keeps nothing.
+  const held = await operatorPlan(w, req, { extraVersions, hold: new Set([a1, b1]) });
+  assert.deepEqual(ids(held.kept), ids([{ requestId: a1, versionId: 'current' }]));
+  assert.deepEqual(ids(held.deleteVersions), ids([{ requestId: a2, versionId: 'current' }]));
+  assert.ok(!held.deleteIndex.some((e) => e.endsWith(a1)));
+  assert.ok(held.deleteIndex.some((e) => e.endsWith(b1)));
+});
+
+test('pepper rotation (Dev 6224993701 item 2): a deny survives it, and neither a mid-day rotation nor old and new deploys side by side reset the quota', async () => {
+  const p1 = crypto.randomBytes(32).toString('base64url'); const p2 = crypto.randomBytes(32).toString('base64url');
+  const limits = { AGENT_FREE_ID_WRITES_PER_DAY: '4', AGENT_FREE_NET_WRITES_PER_DAY: '6' };
+  const w = world({ ...limits, AGENT_ID_PEPPER: p1 });
+  const envs = {
+    old: w.env,
+    staged: AGENT_ENV(w.ledger, { ...limits, AGENT_ID_PEPPER: p1, AGENT_ID_NEXT_PEPPER: p2, AGENT_ID_NEXT_PEPPER_VERSION: '2' }),
+    rotated: AGENT_ENV(w.ledger, { ...limits, AGENT_ID_PEPPER: p2, AGENT_ID_PEPPER_VERSION: '2', AGENT_ID_RETIRED_PEPPERS: JSON.stringify({ 1: p1 }) }),
+  };
+  const put = async (env, key, ip = '198.51.100.9') => {
+    const n = (await (await handle(new Request('https://yataverse.com/agent-id/nonce', { headers: { 'cf-connecting-ip': ip } }), env, w.deps)).json()).nonce;
+    const { b, cid } = block();
+    const r = await handle(new Request(`https://yataverse.com/ipfs/${cid}`, { method: 'PUT', body: b,
+      headers: { 'content-type': RAW, authorization: authFor(key, blockResource(cid), n), 'cf-connecting-ip': ip } }), env, w.deps);
+    return [r.status, r.status === 201 ? null : (await r.json()).error];
+  };
+  const a = wallet(); const b = wallet();
+  // 1 write before the rotation, 1 after staging, then the staged and rotated deploys interleave.
+  for (const e of ['old', 'staged', 'rotated', 'staged']) assert.deepEqual(await put(envs[e], a), [201, null]);
+  for (const e of ['staged', 'rotated']) assert.deepEqual(await put(envs[e], a), [429, 'free-quota-exhausted-id']);
+  // (An unstaged old deploy sees version 1 only: it must be gone before the rotated deploy starts,
+  // which is what the staging step is for, runbook §6.)
+  // The network quota (also an HMAC under the pepper) holds the same way: 4 + 2 = 6.
+  for (const e of ['rotated', 'staged']) assert.deepEqual(await put(envs[e], b), [201, null]);
+  assert.deepEqual(await put(envs.rotated, b), [429, 'free-quota-exhausted-net']);
+  // The day's counters are under both versions and each write was counted once.
+  const day = dayRows(w.ledger, '2026-11-18', 'id');
+  assert.equal(day.length, 4); assert.equal(day.reduce((x, r) => x + r.writes, 0), 4 + 2);   // a and b, each under v1 and v2
+
+  // A deny copied from a version-1 receipt still matches after the rotation, while version 1 is
+  // retired with lookup and after it becomes deny-only; the deny-only version is no longer looked up.
+  const did = `did:pkh:eip155:${a.address}`;
+  const h1 = hex(crypto.createHmac('sha256', p1).update(`requester:${did}`).digest());
+  const denyOnly = { ...limits, AGENT_ID_PEPPER: p2, AGENT_ID_PEPPER_VERSION: '2', AGENT_ID_RETIRED_PEPPERS: JSON.stringify({ 1: { pepper: p1, lookup: false } }), AGENT_ID_DENY: h1 };
+  for (const extra of [{ ...limits, AGENT_ID_PEPPER: p1, AGENT_ID_DENY: h1 }, { ...limits, AGENT_ID_PEPPER: p2, AGENT_ID_PEPPER_VERSION: '2', AGENT_ID_RETIRED_PEPPERS: JSON.stringify({ 1: p1 }), AGENT_ID_DENY: h1 }, denyOnly]) {
+    const fresh = world(extra);
+    assert.equal(isDenied(fresh.cfg, did), true);
+    assert.deepEqual(await (async () => { const { r } = await fresh.put(a); return [r.status, (await r.json()).error]; })(), [403, 'agent-id-denied']);
+    assert.equal((await fresh.put(wallet())).r.status, 201);
+  }
+  const cfg = agentIdentityConfig(AGENT_ENV(doLedger(), denyOnly));
+  assert.deepEqual(requesterHmacs(cfg, did).map((x) => x.pepperVersion), ['2']);
+  assert.equal(requesterHexes(cfg, did, 'deny').length, 2); assert.equal(requesterHexes(cfg, did, 'quota').length, 1);
+  assert.equal(networkKeys(cfg, '192.0.2.1').length, 1);
+  // A broken rotation setting turns the path off rather than dropping a version silently.
+  for (const bad of [{ AGENT_ID_RETIRED_PEPPERS: JSON.stringify({ 1: 'short' }) }, { AGENT_ID_RETIRED_PEPPERS: JSON.stringify({ 1: p1 }) },
+                     { AGENT_ID_NEXT_PEPPER: p2 }, { AGENT_ID_NEXT_PEPPER: p2, AGENT_ID_NEXT_PEPPER_VERSION: '1' }])
+    assert.equal(agentIdentityConfig(AGENT_ENV(doLedger(), { AGENT_ID_PEPPER: p1, ...bad })), null, JSON.stringify(Object.keys(bad)));
+});
+const dayRows = (led, day, kind) => [...led.storage.m.entries()].filter(([k]) => k.startsWith(`d:${day}:${kind}:`)).map(([, r]) => r.v);
+
+test('bounded expiry (Dev 6224993701 item 3): the nonce sweep reads only what it deletes plus a fixed few rows; the day close is off that path', async () => {
+  const led = doLedger(); const st = led.storage; const limits = DEFAULT_LIMITS;
+  const fire = async (at) => { led.ctx.alarm = null; await led.alarm(at); };   // a fired alarm is unset, as in workerd
+  // A busy day: 500 IDs on 100 networks with counters, 30 completed erasure statuses.
+  for (let i = 0; i < 500; i++) led.core.charge({ requesterHex: `i${i}`, netHex: `n${i % 100}`, bytes: 10, nowMs: day0 + i, limits });
+  for (let i = 0; i < 30; i++) { const { requestId } = led.core.openErasure([], day0); await led.completeErasure(requestId, { nowMs: day0 + i }); }
+  // 2,000 unused nonces issued one per 10 s (staggered expiries).
+  for (let i = 0; i < 2000; i++) await led.issueNonce(day0 + 3_600_000 + i * 10_000);
+  const rows = st.m.size;
+  // Each nonce alarm: reads = nonces deleted + the three first-row reads (n:, d:, x:) and two for closeDue.
+  let alarms = 0; let deleted = 0; let worst = 0;
+  while (led.ctx.alarm !== null && led.ctx.alarm < endOfDay(day0)) {
+    const at = led.ctx.alarm; const r0 = st.reads; const n0 = [...st.m.keys()].filter((k) => k.startsWith('n:')).length;
+    await fire(at);
+    const n1 = [...st.m.keys()].filter((k) => k.startsWith('n:')).length;
+    deleted += n0 - n1; alarms++; worst = Math.max(worst, st.reads - r0 - (n0 - n1));
+    assert.ok(led.ctx.alarm === null || led.ctx.alarm >= at + NONCE_SWEEP_MS || led.ctx.alarm > endOfDay(day0), 'one sweep per NONCE_SWEEP_MS at most');
+  }
+  assert.equal(deleted, 2000);
+  assert.ok(worst <= 5, `fixed rows read per nonce sweep: ${worst}`);
+  assert.ok(alarms <= Math.ceil((2000 * 10_000) / NONCE_SWEEP_MS) + 1, `alarms: ${alarms}`);
+  assert.equal(st.m.size, rows - 2000, 'no counter, metric or erasure row touched by the sweeps');
+  // The day close: reads the closing day's rows (counters and networks) plus a fixed few.
+  const dayKeys = [...st.m.keys()].filter((k) => k.startsWith('d:2026-11-18:')).length;
+  const r0 = st.reads;
+  assert.equal(led.ctx.alarm, endOfDay(day0) + CLOSE_DELAY_MS);
+  await fire(led.ctx.alarm);
+  assert.ok(st.reads - r0 <= dayKeys * 2 + 120, `day close reads ${st.reads - r0} for ${dayKeys} rows`);
+  assert.equal([...st.m.keys()].filter((k) => k.startsWith('d:')).length, 0);
+  // Completed erasure statuses are deleted at their expiry through their index, by the alarm.
+  assert.equal(led.ctx.alarm, day0 + ERASURE_STATUS_DAYS * DAY);
+  await fire(day0 + ERASURE_STATUS_DAYS * DAY + 29);
+  assert.equal([...st.m.keys()].filter((k) => k.startsWith('e:') || k.startsWith('x:')).length, 0);
+  assert.equal(led.ctx.alarm, null);
 });

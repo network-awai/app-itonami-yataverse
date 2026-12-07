@@ -132,10 +132,10 @@
     "receiptBytes": 314000,
     "receiptBytesPerWrite": 628,
     "ledgerRowsAfter": 252,
-    "localMsPerWrite": 5.35
+    "localMsPerWrite": 4.96
   },
   "verifyMs": {
-    "did:pkh EIP-191 (secp256k1 recover)": 1.467,
-    "did:key Ed25519": 3.555
+    "did:pkh EIP-191 (secp256k1 recover)": 1.46,
+    "did:key Ed25519": 2.511
   }
 }
