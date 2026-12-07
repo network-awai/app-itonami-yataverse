@@ -56,7 +56,10 @@ See A4.2 for who holds that access.
 3. **Resolver location.** Candidates are `kotoba-lang/kotoba-lang`
    `lang/compat/kotoba/protocol/install.kotoba` and
    `lang/compat/kotobase/projection/publication.kotoba`. Both read `bundle-cid`.
-   The owner must confirm which one is the market resolver (open question C-Q9).
+   Per the C-Q9 recommendation, neither is the fetch point. The change belongs in
+   the market or registry host adapter that fetches the bundle. The deployed entry
+   point is unverified: Kotoba Lang confirms the library call chain and Itonami
+   confirms the Store consumer.
 4. **CORS.** The Yataverse gateway answers only `IPFS_READ_ORIGINS`:
    - `http://tauri.localhost`
    - `tauri://localhost`

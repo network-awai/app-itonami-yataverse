@@ -1,7 +1,11 @@
 # C. Shared service: planes, identity, CACAO audience and Biscuit scopes
 
-Status: design. C-Q2, C-Q3, C-Q6 and C-Q11 are decided; C-Q8 is conditional;
-C-Q1, C-Q4, C-Q5, C-Q7, C-Q9 and C-Q10 are open. Linear: AWAI-297 (item 845).
+Status: design.
+
+- C-Q2, C-Q3, C-Q6 and C-Q11 are decided.
+- C-Q8 is conditional.
+- C-Q1, C-Q4, C-Q5, C-Q7, C-Q9 and C-Q10 have recommended answers with named
+  owners, but no owner ruling yet. Linear: AWAI-297 (item 845).
 Basis: ADR 0050 D2 and D4 (kotobase is a library, Yataverse is the service).
 Evidence: `inv3.csv`, group C, 2026-12-07.
 
@@ -64,7 +68,7 @@ Two facts from the deploy configs shape this design:
 | Plane | Operations | Target | Not allowed |
 |---|---|---|---|
 | **Bytes / read** | `GET /ipfs/<cid>` (raw block), and later `HEAD`; uploads only through the authorized uploader | `yataverse.com/ipfs/<cid>`, later the per-CID origins of B | No auth cookies, no CACAO, no Biscuit on read. The client checks the digest |
-| **Datom / query / xrpc** | `xrpc` methods, datom transact and query, SPARQL, GraphQL and similar adapters, the MCP recording channel | A Yataverse service host that is **not** `yataverse.com/ipfs`; the host is an open question (C-Q1) | No byte serving. Never on the bytes origin or the CID origins |
+| **Datom / query / xrpc** | `xrpc` methods, datom transact and query, SPARQL, GraphQL and similar adapters, the MCP recording channel | A Yataverse service host that is **not** `yataverse.com/ipfs`; recommended `api.yataverse.com` (C-Q1; listener unverified) | No byte serving. Never on the bytes origin or the CID origins |
 | **Identity / auth** | DID document, CACAO verification, Biscuit minting (`/v1/biscuit/token`), passkeys | The authn worker: `auth.kotoba.cloud` already serves it | Not on the bytes origin, CID origins or `itonami.app` |
 
 Rules:
@@ -174,25 +178,65 @@ registration origin `https://auth.kotobase.net`.
 
 ## C6. Spec questions
 
-**Still open, for Awai OS/Dev (descriptor and runtime).** The coordinator takes
-these to the spec-owner bots. Itonami has not answered yet.
+**Recommended answers from Itonami, for Awai OS/Dev** (msg_4c58bf79cef9,
+relayed by the coordinator on 2026-12-07). These are **recommendations with
+named owners, not owner rulings**. Items marked *unverified* have not been
+checked against live state.
 
-- **C-Q1.** Which host serves the datom/query/xrpc plane? Candidates: a
-  Yataverse service subdomain such as `api.yataverse.com`, or the existing
-  kotoba.cloud API. It must not be `yataverse.com/ipfs` or a CID origin.
-- **C-Q4.** Does the app descriptor (`kotoba.app.client-runtime.v1`) declare the
-  datom-plane endpoints as separate operations from the bytes-plane read, so
-  that consent is per plane?
-- **C-Q5.** What happens to `KOTOBA_URL` and `KOTOBASE_*` env and backend
-  defaults (132 rows, 34 repos)? One new default, or no default (fail closed)?
-- **C-Q7.** What does the 57-row APEX and host-routing table (4 repos) map the
-  retired hosts to? Should they be removed, or should they map to the new hosts?
-- **C-Q9.** Which module is the registry/market resolver that A changes? The
-  candidates are in `kotoba-lang/kotoba-lang` (`install.kotoba` or
-  `projection/publication.kotoba`).
-- **C-Q10.** Should the CORS allow-list on the path gateway
-  (`IPFS_READ_ORIGINS`) grow per app origin, or should browser apps read through
-  the per-CID origins of B only?
+- **C-Q1. Recommended: `api.yataverse.com`** as the origin for
+  datom/query/XRPC.
+  - It matches the service DID host (C-Q2).
+  - It has its own origin and cookie scope, separate from `/ipfs`, the CID
+    origins and the authn issuer ([ADR 0050 L28–50](https://github.com/network-awai/network-awai-apex/blob/627c32e/docs/adr/0050-kotobase-is-a-library-yataverse-is-the-service.md#L28-L50)).
+  - **Owners:** Yataverse owns the API contract. Dev owns ingress and cutover.
+  - *Unverified:* the `api.yataverse.com` listener and route ownership.
+- **C-Q4. Recommended: yes, for operations a guest invokes.**
+  - The v1 descriptor already declares, per operation, the
+    capability/service/operation tuple, data categories, a bounded endpoint and
+    each-operation consent
+    ([`client-runtime.md` L105–137 at kotoba@e58ae70](https://github.com/kotoba-lang/kotoba/blob/e58ae70/lib/kotoba.wasmWebcomponent/docs/client-runtime.md#L105-L137)).
+  - Bytes reads, datom queries and writes get separate bindings and separate
+    consent. Each app declares only the operations it uses.
+  - The host's install-time bundle fetch is separate from guest network access.
+  - **Owners:** AwaiSpec owns the binding names. Awai OS enforces them in the
+    broker.
+- **C-Q5. Recommended: remove the implicit legacy default and bind each
+  operation explicitly.**
+  - Public CID reads go to the path gateway, API calls to the configured origin,
+    and auth calls to the configured issuer.
+  - A missing binding fails closed.
+  - When the 132 rows are classified, credential, audience and tenant values are
+    kept apart from transport URLs. Tenant values stay unchanged, per C-Q3.
+  - **Owners:** Dev owns the runtime and SDK config contract. App maintainers
+    own their callers.
+- **C-Q7. Recommended target:** explicit maps from host + method/path to
+  service, covering api, auth, bytes and CID execution.
+  - Read-only compatibility redirects are allowed only where equivalence has
+    been verified.
+  - A host being retired goes into the 410 or redirect observation window first.
+  - Unverified or non-equivalent routes are left out.
+  - **Owners:** Dev coordinates ingress. APEX and each service repo own their
+    config.
+  - *Unverified:* the live route inventory. It matches the "unknown" live state
+    in D.
+- **C-Q9. Recommended: apply the moved-set plan of section A**
+  ([A2–A3](a-bundle-cid-resolution.md#a2-mechanism)) and keep `:archive`
+  unchanged.
+  - `kotoba.protocol.install` records the bundle CID, and
+    `kotobase.projection.publication` publishes view epochs. Neither is the
+    fetch point.
+  - The change belongs in the market or registry host adapter that actually
+    fetches the bundle.
+  - **Owners:** Kotoba Lang confirms the library call chain. Itonami confirms
+    the Store consumer.
+  - *Unverified:* the deployed market resolver entry point.
+- **C-Q10. Recommended: do not add per-app entries to `IPFS_READ_ORIGINS`.**
+  - Keep the exact-origin GET/HEAD entries.
+  - Bundles use their own CID origin (B) for execution and assets.
+  - Cross-origin guest requests go through the broker binding.
+  - CID origins are never a wildcard or a credentialed CORS entry.
+  - **Owners:** Yataverse owns any narrow path-gateway exception. AwaiSpec owns
+    the browser boundary.
 
 **Decided by Dev/Decision** (ruling msg_ee84ca94fec2, relayed by the
 coordinator on 2026-12-07). The ruling covers the design text only. It does not
