@@ -13,7 +13,7 @@ export const fleetOtaObservedOn = '2026-12-07';
 
 export type Basis = 'observed-device' | 'observed-vm' | 'observed-host' | 'read-from-code' | 'owner-statement' | 'unknown';
 const awaiOs = 'https://github.com/network-awai/awai-os';
-const awaiRev = '6a7ae481dc3714a371c0a412d7af9e3f5dcf66ec';
+const awaiRev = 'a8e39a7e1730bbe7abcf8d34b39c3b7ffa26ddb8';
 const file = (path: string) => `${awaiOs}/blob/${awaiRev}/${path}`;
 const pcab = 'android/desktop/pc-ab-device';
 
@@ -39,7 +39,13 @@ export const sources: Source[] = [
   src('gad-status-read', 'gad の fleet-server の GET /status', 'command', 'curl http://10.10.10.22:8777/status（gad 上、2026-12-07T01:14:24Z）'),
   src('gad-vm-runs', 'gad の VM での共通インストーラーの実行ログ', 'file', 'gad: github/workspaces/claude/awai-4316-fleet/.agent-output/vm-fleet-{1,2}.log'),
   src('mac-installer-copy', 'Mac に置いたインストーラーの sha256', 'command', 'shasum -a 256 github/workspaces/claude/awai-4316-fleet/.agent-output/fleet-installer.img'),
-  src('gad-lan-unit2', 'gad から見た 7735HS #2 の LAN', 'command', 'gad: ip neigh、ping6、TCP 接続（2026-12-07）'),
+  src('gad-lan-99-4a', 'gad から見た MAC 99:4a の機体の LAN', 'command', 'gad: ip neigh、ping6、TCP 接続（2026-12-07）'),
+  src('gad-lan-9d-34', 'gad の近隣表に出た MAC 9d:34', 'command', 'gad: ip neigh（2026-12-07T01:31Z）'),
+  src('unit2-bios-screen', '7735HS #2 の F7 メニューと BIOS 設定画面（見ただけ）', 'screen', 'Chrome の Comet 画面（WebRTC）、2026-12-07 10:29〜10:31 JST'),
+  src('unit2-probe', '7735HS #2 の probe（awai.pc.probe.v1）', 'file', 'gad: awai-4316-fleet/live/state/units/7735hs-609d34/probe.json'),
+  src('gad-fleet-events', 'fleet-server の events.jsonl', 'file', 'gad: awai-4316-fleet/live/state/events.jsonl'),
+  src('gad-pxe-log', 'gad の一時 dnsmasq（PXE）のログ', 'file', 'gad: awai-4316-fleet/live/pxe/dnsmasq.log'),
+  src('awai-os-708', 'owner が承認した 1 台のディスクだけ上書きする', 'pull-request', `${awaiOs}/pull/708`, 'a8e39a7e'),
   src('comet-info-20261207', 'comet info の出力', 'command', 'comet info（Mac から、2026-12-07）'),
   src('comet-config', 'comet CLI の設定（URL と証明書の pin だけ）', 'file', '~/.config/itonami-comet/config.json'),
   src('owner-chat-20261207', 'owner の指示と回答（2026-12-07）', 'owner-statement', 'Claude Code session b1e335ef'),
@@ -55,7 +61,7 @@ export const hardwareModels: HardwareModel[] = [
   { modelId: '7735hs', cpu: 'AMD Ryzen 7 7735HS', bios: 'unknown', basis: 'read-from-code', sourceId: 'shipment-device-json',
     note: 'device JSON の model.cpu。BIOS の版は 7735HS ではどの記録にも無い。' },
   { modelId: '6600h', cpu: 'AMD Ryzen 5 6600H', bios: 'AMI Aptio 5.24, SELPV1_FP7RD9ZMM_4800_016, 2026-08-21', basis: 'read-from-code', sourceId: 'lab-6600h-json',
-    note: 'lab-6600h-1.json の値。この JSON の識別情報は 7735HS #2 から読んだ疑いがある（blocker unit2-identity-conflict）。' },
+    note: 'lab-6600h-1.json の値。7735HS #2 の probe でも BIOS の版は同じ SELPV1_FP7RD9ZMM_4800_016 だった。' },
 ];
 
 export type Image = {
@@ -87,6 +93,8 @@ export const services: Service[] = [
     code: `${pcab}/lab/fleet-server.py@${awaiRev.slice(0, 8)}`, state: 'running, units=0', observedAt: '2026-12-07T01:14:24Z', basis: 'observed-host', sourceId: 'gad-status-read' },
   { serviceId: 'kvmd', hostId: 'comet-q-1', label: 'kvmd（HID、MSD、streamer、ATX）', endpoint: 'https://glkvm.local/api',
     code: 'comet firmware V1.8.5', state: 'reachable', observedAt: fleetOtaObservedOn, basis: 'observed-device', sourceId: 'comet-kvm-record' },
+  { serviceId: 'pxe-dnsmasq', hostId: 'gad', label: '一時の PXE（DHCP と TFTP）。eno1 だけで、登録した MAC にだけ応答する', endpoint: 'udp 67 / 69 on 10.10.10.22',
+    code: 'dnsmasq（gad の live/pxe/dnsmasq.conf）', state: 'running', observedAt: '2026-12-07T01:45:48Z', basis: 'observed-host', sourceId: 'gad-pxe-log' },
 ];
 
 export type Fleet = {
@@ -107,6 +115,10 @@ export const installers: Installer[] = [
     sha256: 'c648cf579faea60a7adf42feca818f5a670c21920e97c5c8feeb3d1d1a55e1ab', bytes: 25165824, builtOn: '2026-12-07',
     builtWith: 'gen-installer-autorun.py --fleet と build-fleet-uki.sh（gad）', location: 'gad の作業場所と Mac の .agent-output',
     verifiedIn: 'vm', sourceId: 'mac-installer-copy' },
+  { installerId: 'fleet-installer-efi-3109658a', fleetId: '7735hs-fleet-1', fileName: 'installer-fleet.efi',
+    sha256: '3109658aa357a1b72a008715fb7e7a228a5061a1f99abe1703d5c7215966d2f6', bytes: 20267008, builtOn: '2026-12-07',
+    builtWith: 'build-fleet-uki.sh（gad）、awai-os#708 の autorun', location: 'gad の /srv/awai-fleet-pxe（PXE で配る）',
+    verifiedIn: 'device', sourceId: 'awai-os-708' },
 ];
 
 // ---------- Units ----------
@@ -120,14 +132,16 @@ export const units: Unit[] = [
     smbiosUuid: 'E17C4588-8669-66FC-1CAF-0C47A9609D20', diskBytes: '256060514304', currentOs: 'unknown', network: 'unknown',
     state: 'shipped', basis: 'read-from-code', sourceId: 'shipment-device-json',
     note: 'device JSON の status は "Shipped unit"。comet-kvm.mts の「1 台目」と同じ機体かはこの記録では未確認。' },
-  { unitId: '7735hs-2', label: '7735HS #2（Comet Q と gad の LAN につないだ機体）', modelId: '7735hs', fleetId: '7735hs-fleet-1', lanMac: '0c:47:a9:60:99:4a',
-    smbiosUuid: 'unknown', diskBytes: 'unknown', currentOs: 'unknown', network: 'IPv6 link-local fe80::e47:a9ff:fe60:994a のみ。IPv4 なし',
-    state: 'awaiting-owner-decision', basis: 'observed-device', sourceId: 'gad-lan-unit2',
-    note: 'owner が「The 7735HS #2」と回答（2026-12-07）。fleet-server には未登録。入っている OS とビルドは観測していない。' },
+  { unitId: '7735hs-609d34', label: '7735HS #2（Comet Q と gad の LAN につないだ機体）', modelId: '7735hs', fleetId: '7735hs-fleet-1', lanMac: '0c:47:a9:60:9d:34',
+    smbiosUuid: 'C918AE26-AFDD-61FE-9693-0C47A9609D34', diskBytes: '256060514304', currentOs: 'factory V4（1796368467）を書いた。NVMe からの起動は未確認',
+    network: 'PXE で gad の一時 dnsmasq から 10.10.10.99、インストーラーは 10.10.10.31',
+    state: 'written', basis: 'observed-device', sourceId: 'unit2-probe',
+    note: 'id は fleet-server が MAC の末尾から付けた。前の記録では MAC を 99:4a と取り違えていた（BIOS の画面と probe で 9d:34 と確認）。' },
   { unitId: 'lab-6600h-1', label: '6600H（ラボ機）', modelId: '6600h', fleetId: '', lanMac: '0c:47:a9:60:99:4a',
-    smbiosUuid: '1C969B33-CEAA-7C1F-27AA0C47A960994A', diskBytes: 'unknown', currentOs: 'unknown', network: 'unknown',
+    smbiosUuid: '1C969B33-CEAA-7C1F-27AA0C47A960994A', diskBytes: 'unknown', currentOs: 'unknown',
+    network: 'gad の LAN に MAC 99:4a の機体がいる。IPv6 link-local のみ',
     state: 'unknown', basis: 'read-from-code', sourceId: 'lab-6600h-json',
-    note: 'JSON の lanMac が 7735HS #2 の観測した MAC と同じ。JSON はまだ直していない。' },
+    note: 'LAN にいる 99:4a の機体がこの 6600H かは、MAC が JSON と一致する以外に確かめていない。' },
 ];
 
 // ---------- KVM operations, stages, installer steps, reports, measurements ----------
@@ -157,27 +171,50 @@ const step = (stepId: string, stageId: string, outcome: InstallerStep['outcome']
   ({ stepId, stageId, outcome, meaning, codeRef: `${file(`${pcab}/devices/fleets/golden/7735hs-fleet-1.autorun.sh`)}#L${line}` });
 // The report names the golden autorun sends, in order.
 export const installerSteps: InstallerStep[] = [
-  step('registered', 'approve', 'progress', 'fleet-server が id と address を返した', 50),
-  step('disk-size', 'identify', 'progress', 'ディスクの容量とセクタの大きさ（disk-size=<bytes>-ss=<bytes> で送る）', 53),
-  step('mounted-refused', 'approve', 'refused', '書き込み先がマウントされているので止めた', 57),
-  step('existing-device-guid-rewrite', 'approve', 'progress', 'fleet のディスク GUID を持つディスクを書き直す', 62),
-  step('existing-data-not-written', 'approve', 'refused', '空でも fleet の GUID でもないディスクには書かない', 65),
-  step('blank-disk', 'approve', 'progress', '空のディスク', 70),
-  step('fetching', 'write', 'progress', 'gad からイメージを取得中', 74),
-  step('writing', 'write', 'progress', '書き込み中', 79),
-  step('readback-verified', 'write', 'progress', '読み戻しのダイジェストが一致', 83),
-  step('done', 'write', 'done', 'インストーラーの終わり', 88),
+  step('registered', 'approve', 'progress', 'fleet-server が id と address を返した', 51),
+  step('disk-size', 'identify', 'progress', 'ディスクの容量とセクタの大きさ（disk-size=<bytes>-ss=<bytes> で送る）', 54),
+  step('mounted-refused', 'approve', 'refused', '書き込み先がマウントされているので止めた', 58),
+  step('existing-device-guid-rewrite', 'approve', 'progress', 'fleet のディスク GUID を持つディスクを書き直す', 63),
+  step('existing-data-not-written', 'approve', 'refused', '空でも fleet の GUID でもないディスクには書かない', 68),
+  step('approved-wipe', 'approve', 'progress', 'owner が承認した GUID のディスクを書き直す（awai-os#708）', 65),
+  step('blank-disk', 'approve', 'progress', '空のディスク', 73),
+  step('fetching', 'write', 'progress', 'gad からイメージを取得中', 77),
+  step('writing', 'write', 'progress', '書き込み中', 82),
+  step('readback-verified', 'write', 'progress', '読み戻しのダイジェストが一致', 86),
+  step('done', 'write', 'done', 'インストーラーの終わり', 91),
 ];
 
 export type InstallerReport = { reportId: string; unitId: string; stepId: string; sender: string; receivedAt: string; environment: 'device' | 'vm'; serviceId: string };
-// GET /status on 2026-12-07T01:14:24Z listed no unit. No device report exists yet; the VM runs used their own state.
-export const installerReports: InstallerReport[] = [];
+// The reports of the 7735HS #2 in gad's events.jsonl. The first run stopped on its disk; the second ran after the
+// owner's approval (awai-os#708). The step part of 'disk-size=...' is recorded under the step 'disk-size'.
+const report = (n: number, stepId: string, receivedAt: string): InstallerReport => ({
+  reportId: `7735hs-609d34-${String(n).padStart(2, '0')}`, unitId: '7735hs-609d34', stepId, sender: '10.10.10.31',
+  receivedAt, environment: 'device', serviceId: 'fleet-server',
+});
+export const installerReports: InstallerReport[] = [
+  report(1, 'registered', '2026-12-07T01:33:39Z'), report(2, 'disk-size', '2026-12-07T01:33:39Z'),
+  report(3, 'existing-data-not-written', '2026-12-07T01:33:39Z'),
+  report(4, 'registered', '2026-12-07T01:46:00Z'), report(5, 'disk-size', '2026-12-07T01:46:00Z'),
+  report(6, 'approved-wipe', '2026-12-07T01:46:00Z'), report(7, 'fetching', '2026-12-07T01:46:00Z'),
+  report(8, 'writing', '2026-12-07T01:46:34Z'), report(9, 'readback-verified', '2026-12-07T01:50:22Z'),
+  report(10, 'done', '2026-12-07T01:50:23Z'),
+];
 
 export type StageRun = { runId: string; stageId: string; unitId: string; environment: 'device' | 'vm'; seconds: number; observedOn: string; sourceId: string; note: string };
-export const stageRuns: StageRun[] = fleetStages.filter(s => s.vmSeconds !== null).map(s => ({
-  runId: `vm-${s.stageId}-20261207`, stageId: s.stageId, unitId: '', environment: 'vm' as const, seconds: s.vmSeconds!,
-  observedOn: fleetOtaObservedOn, sourceId: 'gad-vm-runs', note: 'gad の QEMU、ファイルの仮想ディスク。実機の計測ではない。',
-}));
+export const stageRuns: StageRun[] = [
+  ...fleetStages.filter(s => s.vmSeconds !== null).map(s => ({
+    runId: `vm-${s.stageId}-20261207`, stageId: s.stageId, unitId: '', environment: 'vm' as const, seconds: s.vmSeconds!,
+    observedOn: fleetOtaObservedOn, sourceId: 'gad-vm-runs', note: 'gad の QEMU、ファイルの仮想ディスク。実機の計測ではない。',
+  })),
+  // The 7735HS #2, second run (events.jsonl, whole seconds).
+  { runId: 'device-identify-7735hs-609d34', stageId: 'identify', unitId: '7735hs-609d34', environment: 'device', seconds: 2,
+    observedOn: fleetOtaObservedOn, sourceId: 'gad-fleet-events', note: 'probe-registered 01:45:58 から disk-size 01:46:00 まで。' },
+  { runId: 'device-approve-7735hs-609d34', stageId: 'approve', unitId: '7735hs-609d34', environment: 'device', seconds: 0,
+    observedOn: fleetOtaObservedOn, sourceId: 'gad-fleet-events', note: 'disk-size と approved-wipe が同じ秒（01:46:00）。1 秒未満。' },
+  { runId: 'device-write-7735hs-609d34', stageId: 'write', unitId: '7735hs-609d34', environment: 'device', seconds: 263,
+    observedOn: fleetOtaObservedOn, sourceId: 'gad-fleet-events',
+    note: 'fetching 01:46:00 から done 01:50:23 まで。取得と検証 34 秒、書き込みと読み戻し 228 秒。目標 120 秒を超える。' },
+];
 
 // ---------- Owner decisions, blockers ----------
 
@@ -185,7 +222,7 @@ export type Decision = { decisionId: string; question: string; options: string[]
 export const decisions: Decision[] = [
   { decisionId: 'unit2-wipe-or-keep', question: '7735HS #2 を共通インストーラーで消して入れ直すか、今のディスクを残して adb を通すか',
     options: ['A: 共通インストーラーで factory V4（1796368467）を書く（ディスクは消える）', 'B: 今のディスクを残し、adb を通す'],
-    state: 'pending', choice: '', decidedOn: '', tracker: 'AWAI-4316', sourceId: 'owner-chat-20261207' },
+    state: 'decided', choice: 'A', decidedOn: '2026-12-07', tracker: 'AWAI-4316', sourceId: 'owner-chat-20261207' },
   { decisionId: 'fleet-image-release', question: '共通の工場イメージに入れる版と、その成果物を作るか',
     options: ['今の factory V4（1796368467）のまま', 'V4 の区画配置に出荷版を入れたイメージを作る（版は owner が指定）'],
     state: 'pending', choice: '', decidedOn: '', tracker: 'AWAI-4316', sourceId: 'comet-kvm-record' },
@@ -209,14 +246,17 @@ export const blockers: Blocker[] = [
     state: b.resolved ? 'resolved' as const : 'open' as const, resolution: b.resolved ?? '', sourceId: 'comet-kvm-record', note: b.note,
   })),
   { blockerId: 'unit2-disk-not-blank', label: '7735HS #2 のディスクの中身を観測していない。空でも fleet の GUID でもなければインストーラーは書かない',
-    decisionId: 'unit2-wipe-or-keep', unitId: '7735hs-2', tracker: ['AWAI-4316'], state: 'open', resolution: '', sourceId: 'owner-chat-20261207',
-    note: 'A を選べばインストーラーの判定（autorun の 62〜70 行目）に従う。中身を残すなら B。' },
-  { blockerId: 'unit2-no-network-service', label: '7735HS #2 に IPv4 がなく、adb・SSH・HTTP に接続できない', decisionId: '', unitId: '7735hs-2',
-    tracker: ['AWAI-4316'], state: 'open', resolution: '', sourceId: 'gad-lan-unit2',
-    note: 'ping6 には応答。OTA を LAN から始められない。' },
-  { blockerId: 'unit2-identity-conflict', label: 'lab-6600h-1.json の識別情報が 7735HS #2 の MAC と一致する', decisionId: '', unitId: '7735hs-2',
-    tracker: ['AWAI-4315', 'AWAI-4312'], state: 'open', resolution: '', sourceId: 'lab-6600h-json',
-    note: '両方の機体で probe-unit.sh を走らせて直す。直るまで 6600H 用のインストーラーは使わない。' },
+    decisionId: 'unit2-wipe-or-keep', unitId: '7735hs-609d34', tracker: ['AWAI-4316'], state: 'resolved', sourceId: 'awai-os-708',
+    resolution: 'ディスクは GUID C6138627-326F-473F-988A-11488443072D（EFI、awai_generic、metadata、userdata）。owner の判断 A を wipe-approvals.json に書き、awai-os#708 のインストーラーが approved-wipe で書いた。',
+    note: '最初の実行は existing-data-not-written で止まり、何も書かなかった（設計どおり）。' },
+  { blockerId: 'unit2-identity-conflict', label: 'lab-6600h-1.json の識別情報が 7735HS #2 の MAC と一致する（取り違え）', decisionId: '', unitId: '7735hs-609d34',
+    tracker: ['AWAI-4315', 'AWAI-4312'], state: 'resolved', sourceId: 'unit2-probe',
+    resolution: '衝突ではなかった。7735HS #2 の MAC は 9d:34（BIOS と probe）。99:4a は gad の LAN にいる別の機体で、lab-6600h-1.json の MAC と一致する。',
+    note: '99:4a の観測を 7735HS #2 のものとして記録したのが誤りだった。' },
+  { blockerId: 'unit2-comet-usb-not-bootable', label: '7735HS #2 の F7 メニューに Comet の仮想メディア（USB）が出ない', decisionId: '', unitId: '7735hs-609d34',
+    tracker: ['AWAI-4315'], state: 'resolved', sourceId: 'unit2-bios-screen',
+    resolution: 'USB を使わず、gad から PXE で起動した（起動順の 1 番目が PXE IPv4）。インストーラーの Linux からは Comet のメディアが sda として見える。',
+    note: 'メディアをつなぎ直して 2 回試しても出なかった。BIOS の Boot 画面に USB の候補も Fast Boot の項目も無い。原因は未確認。' },
 ];
 
 export type StageBlock = { blockId: string; stageId: string; blockerId: string };
@@ -228,11 +268,19 @@ export type Observation = { observationId: string; subjectKind: 'unit' | 'host';
 const seen = (observationId: string, subjectKind: Observation['subjectKind'], id: string, fact: string, method: string, observedAt: string, basis: Basis, sourceId: string): Observation =>
   ({ observationId, subjectKind, unitId: subjectKind === 'unit' ? id : '', hostId: subjectKind === 'host' ? id : '', fact, method, observedAt, basis, sourceId });
 export const observations: Observation[] = [
-  seen('unit2-mac', 'unit', '7735hs-2', 'LAN の MAC は 0c:47:a9:60:99:4a', 'gad の ip neigh と ping6', '2026-12-07', 'observed-device', 'gad-lan-unit2'),
-  seen('unit2-ipv6', 'unit', '7735hs-2', 'fe80::e47:a9ff:fe60:994a が ping6 に応答', 'gad から ping6', '2026-12-07', 'observed-device', 'gad-lan-unit2'),
-  seen('unit2-no-ipv4', 'unit', '7735hs-2', 'IPv4 アドレスなし', 'gad の ip -4 neigh', '2026-12-07', 'observed-device', 'gad-lan-unit2'),
-  seen('unit2-ports-closed', 'unit', '7735hs-2', 'adb（5555）、SSH（22）、HTTP（80）に接続できない', 'gad から link-local へ TCP 接続', '2026-12-07', 'observed-device', 'gad-lan-unit2'),
-  seen('unit2-is-7735hs', 'unit', '7735hs-2', 'Comet と LAN につないだのは 7735HS #2', 'owner の回答', '2026-12-07', 'owner-statement', 'owner-chat-20261207'),
+  seen('lan-99-4a-ipv6', 'unit', 'lab-6600h-1', 'MAC 99:4a の機体の fe80::e47:a9ff:fe60:994a が ping6 に応答（lab-6600h-1.json と同じ MAC）', 'gad から ping6', '2026-12-07', 'observed-device', 'gad-lan-99-4a'),
+  seen('lan-99-4a-no-ipv4', 'unit', 'lab-6600h-1', 'MAC 99:4a の機体に IPv4 アドレスなし', 'gad の ip -4 neigh', '2026-12-07', 'observed-device', 'gad-lan-99-4a'),
+  seen('lan-99-4a-ports-closed', 'unit', 'lab-6600h-1', 'MAC 99:4a の機体の adb（5555）、SSH（22）、HTTP（80）に接続できない', 'gad から link-local へ TCP 接続', '2026-12-07', 'observed-device', 'gad-lan-99-4a'),
+  seen('lan-99-4a-dhcp-ignored', 'unit', 'lab-6600h-1', 'MAC 99:4a の DHCPDISCOVER を一時 dnsmasq が無視した', 'dnsmasq のログ', '2026-12-07T01:33:36Z', 'observed-host', 'gad-pxe-log'),
+  seen('unit2-is-7735hs', 'unit', '7735hs-609d34', 'Comet と LAN につないだのは 7735HS #2', 'owner の回答', '2026-12-07', 'owner-statement', 'owner-chat-20261207'),
+  seen('unit2-mac', 'unit', '7735hs-609d34', 'LAN の MAC は 0c:47:a9:60:9d:34', 'BIOS の Advanced 画面、gad の ip neigh、probe', '2026-12-07', 'observed-device', 'unit2-probe'),
+  seen('unit2-bios', 'unit', '7735hs-609d34', 'AMI 5.24、SELPV1_FP7RD9ZMM_4800_016（2026-08-21）、Ryzen 7 7735HS、メモリ 24576 MB', 'BIOS の Main 画面', '2026-12-07', 'observed-device', 'unit2-bios-screen'),
+  seen('unit2-boot-order', 'unit', '7735hs-609d34', '起動順は #1 PXE IPv4（Realtek）、#2 UEFI OS（YXF800E3-256GT）。Fast Boot の項目は無い', 'BIOS の Boot 画面', '2026-12-07', 'observed-device', 'unit2-bios-screen'),
+  seen('unit2-f7-warm', 'unit', '7735hs-609d34', '電源を入れたままの Ctrl+Alt+Del の後、F7 を押し続けると起動メニューが出た。Comet の USB は候補に無い', 'Comet の画面（Chrome）', '2026-12-07', 'observed-device', 'unit2-bios-screen'),
+  seen('unit2-disk', 'unit', '7735hs-609d34', 'NVMe YXF800E3-256GT、eui.541d61c0310e2930、256060514304 バイト、GUID C6138627-326F-473F-988A-11488443072D', 'probe-unit.sh', '2026-12-07T01:33:37Z', 'observed-device', 'unit2-probe'),
+  seen('unit2-pxe', 'unit', '7735hs-609d34', 'PXE で 10.10.10.99 を受け、installer.efi を TFTP で取得した', 'dnsmasq のログ', '2026-12-07T01:33:27Z', 'observed-host', 'gad-pxe-log'),
+  seen('unit2-pxe-cold', 'unit', '7735hs-609d34', '人が電源を入れ直すと、F7 なしで PXE からインストーラーが起動した', 'dnsmasq のログと Comet の画面', '2026-12-07T01:45:48Z', 'observed-device', 'gad-pxe-log'),
+  seen('unit2-installer-stopped-no-cad', 'unit', '7735hs-609d34', '止まったインストーラーは Ctrl+Alt+Del で再起動しない（init が無限に待つ）', 'Comet の画面', '2026-12-07', 'observed-device', 'unit2-bios-screen'),
   seen('gad-status-empty', 'host', 'gad', 'fleet-server の /status に登録済みの機体なし', 'GET /status', '2026-12-07T01:14:24Z', 'observed-host', 'gad-status-read'),
   seen('comet-snapshot-h264', 'host', 'comet-q-1', 'snapshot が image/jpeg を名乗る H.264 の差分フレーム（約 207 バイト）。40 回でキーフレームなし', 'GET /api/streamer/snapshot', '2026-12-07', 'observed-device', 'comet-kvm-record'),
   seen('comet-no-atx', 'host', 'comet-q-1', 'ATX は enabled=false', 'GET /api/atx', '2026-12-07', 'observed-device', 'comet-kvm-record'),
@@ -279,7 +327,8 @@ export function fleetUnitNextAction(unitId: string) {
   if (!unit) return { unitId, action: 'unknown-unit', blockedBy: [] as string[], ownerDecisions: [] as string[] };
   const open = blockers.filter(b => b.unitId === unitId && b.state === 'open');
   const pending = [...new Set(open.map(b => b.decisionId).filter(id => decisions.find(d => d.decisionId === id)?.state === 'pending'))];
-  const action = pending.length ? 'wait-for-owner' : open.length ? 'resolve-blockers' : unit.state === 'shipped' ? 'none' : 'run-installer';
+  const next: Record<string, string> = { shipped: 'none', written: 'verify-first-boot', accepted: 'none' };
+  const action = pending.length ? 'wait-for-owner' : open.length ? 'resolve-blockers' : next[unit.state] ?? 'run-installer';
   return { unitId, action, blockedBy: open.map(b => b.blockerId), ownerDecisions: pending };
 }
 
