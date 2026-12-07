@@ -106,6 +106,14 @@ const LOCAL_SOURCES = [
     out: path.join(root, 'examples/android-os/signing.model.json'),
   },
   {
+    id: 'awai-fleet-ota',
+    label: 'examples/android-os/fleet-ota-ontology',
+    path: path.join(root, 'examples/android-os/fleet-ota-ontology.mts'),
+    displayName: 'Awai 7735HS fleet setup and OTA debug',
+    description: 'Units, image, installer, hosts, services, KVM operations, stages, reports, measurements, blockers, owner decisions and observations',
+    out: path.join(root, 'examples/android-os/fleet-ota.model.json'),
+  },
+  {
     id: 'source-android-ja',
     label: 'examples/source-android-ja',
     path: path.join(root, 'examples/source-android-ja/ontology.mts'),
