@@ -137,9 +137,9 @@ export const fleetStages: Stage[] = [
   stage('write', '工場イメージを取得して書き、ダイジェストを確認し、読み戻す', 'fleet-installer', 120, 'readback-verified', 'needs-build', 'observed-vm',
     '共通インストーラーで、gad の VM 上の空ディスクに取得、書き込み、読み戻しまで 218 秒（2026-12-07、ファイルの仮想ディスク）。目標の 120 秒を超える。実機の NVMe での時間は未計測。',
     { blockedBy: ['fleet-image'], vmSeconds: 218 }),
-  stage('first-boot', 'NVMe から起動し、GBL の EFI が TPM NV を初期化する', 'device-firmware', 60, 'first-boot-reached', 'needs-build', 'observed-vm',
-    'ディスク GUID を DE8E770F のまま保つので、EFI は全台で共通、台ごとの署名は要らない。Secure Boot は無効（owner 決定 2026-12-06）。VM では factory-v4 の初期化を確認済み。',
-    { blockedBy: ['fleet-image'] }),
+  stage('first-boot', 'NVMe から起動し、GBL の EFI が TPM NV を初期化する', 'device-firmware', 60, 'first-boot-reached', 'blocked', 'observed-device',
+    '7735HS #2（2026-12-07）：V4 を書いた NVMe から GBL が起動したが、AWAI_EFI_REFUSED=SECURE_BOOT_SETUP_MODE で panic し、約 67 秒ごとにリセットを繰り返した。V4 の EFI は Secure Boot が有効のときだけ通る（AWAI-3612 のブランチの linked-backend.c と同じ拒否コード）。「Secure Boot は無効、EFI は全台共通」という前の前提は実機で成り立たなかった。VM では factory-v4 の初期化を確認済み。',
+    { blockedBy: ['fleet-image', 'efi-requires-secure-boot'] }),
   stage('verify', 'ビルド番号と起動の状態を確かめ、台帳に結果を書く', 'comet-cli', 30, 'unit-accepted', 'blocked', 'inferred',
     '画面の読み取りが要る（snapshot）。読めない間は、netconsole か gad へのアップロードで確かめる。', { blockedBy: ['snapshot-on-comet-q'] }),
 ];
@@ -157,6 +157,8 @@ export const fleetBlockers: Blocker[] = [
     resolved: 'awai-os#704 と #705 で解消。gad の VM で確認（2026-12-07）。実機では未確認。' },
   { blockerId: 'fleet-server', label: 'gad の台帳と判定のサーバー', needsOwner: false, tracking: ['AWAI-4316'], note: '識別情報の受付、device JSON の生成、結果の記録。',
     resolved: 'lab/fleet-server.py（awai-os#704）。gad の 10.10.10.22:8777 で稼働中（2026-12-07）。' },
+  { blockerId: 'efi-requires-secure-boot', label: '工場イメージ V4 の EFI は Secure Boot が有効でないと起動しない', needsOwner: true, tracking: ['AWAI-4316', 'AWAI-3612'],
+    note: '7735HS #2 のファームウェアは Setup Mode で、GBL が SECURE_BOOT_SETUP_MODE で拒否した。製品の UEFI 鍵を登録して有効にするか（製品鍵での署名と登録は未承認）、Secure Boot が無効でも起動する工場用 EFI でイメージを作り直すかは owner が決める。' },
   { blockerId: 'fleet-image', label: '出荷する版を入れた 1 枚の工場イメージ', needsOwner: true, tracking: ['AWAI-4316'],
     note: '今の factory V4 は 1796368467 で、OTA の feed が受ける 1796450117 以降ではない。Recovery v12（1796450117）を別に起動すると、Comet Q のメディアが 1 枚のため手順が増える。V4 の区画配置に出荷版を入れたイメージを 1 度だけ作る。どの版を入れるかと、その成果物の作成は owner が決める。' },
 ];
