@@ -43,7 +43,7 @@ test('the device is a locked user build with no downgrade opt-in', () => {
   assert.equal(value('ro.boot.verifiedbootstate'), 'green');
   assert.equal(value('ro.boot.vbmeta.device_state'), 'locked');
   assert.equal(value('ro.ota.allow_downgrade'), '(unset)');
-  assert.match(value('updater-feed-url') ?? '', /^https:\/\/ota\.awai\.network\//);
+  assert.doesNotMatch(value('updater-feed-url') ?? '', /https?:\/\//);
 });
 
 test('today there is no prompt, deferral, deadline or mandatory update', () => {

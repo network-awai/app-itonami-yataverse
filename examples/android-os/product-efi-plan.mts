@@ -1,8 +1,8 @@
 import { scheduleRows, type Step } from './post-efi-ota-plan.mts';
 
 export const productEfiSourceId = 'awai-7735hs-product-efi-plan';
-const lab = 'GAD · GBL・隔離試験';
-const signing = '21mbp · 署名・イメージ';
+const lab = 'ビルドホスト · GBL・隔離試験';
+const signing = '署名ホスト · 署名・イメージ';
 const device = 'Comet · 出荷機';
 
 const steps: Step[] = [
@@ -26,10 +26,10 @@ const steps: Step[] = [
 
 const plans = [
   { scenarioId: '7735hs-product-efi-parallel', label: '製品 EFI の資格確認と導入を分業', status: 'selected',
-    staffing: 'GAD が製品リンク、21mbp が署名と組み立て、Comet 単独担当が実機操作。',
+    staffing: 'ビルドホストが製品リンク、署名ホストが署名と組み立て、Comet 単独担当が実機操作。',
     ordered: steps },
   { scenarioId: '7735hs-product-efi-serial', label: '製品 EFI と実機を単独担当で順次処理', status: 'comparison',
-    staffing: 'GAD、21mbp、Comet の作業を順に実施。',
+    staffing: 'ビルドホスト、署名ホスト、Comet の作業を順に実施。',
     ordered: steps.map((step, index) => index === 0 ? step : { ...step, after: [steps[index - 1].key] }) },
 ];
 
@@ -37,7 +37,7 @@ export const productEfiScenarios = plans.map(({ ordered, ...plan }) => {
   const { tasks, ...timing } = scheduleRows(ordered, 'efi-cold-boot');
   return { ...plan, ...timing, sourceId: productEfiSourceId, targetMaxMinutes: 280,
     assumption: '保護プロファイルに必要な既存実装を再利用。全面設計、追加承認の待機、実機 UEFI 画面の未確認手続きにかかる追加時間は未計測。',
-    basis: '推定。参照 EFI の GAD Bazel ビルドは53.916秒。正式 Android アーカイブの protected-v3 構造は読戻し済み。製品 EFI と実機の所要時間は未計測。',
+    basis: '推定。参照 EFI のビルドホスト Bazel ビルドは53.916秒。正式 Android アーカイブの protected-v3 構造は読戻し済み。製品 EFI と実機の所要時間は未計測。',
     start: '製品プロファイルの実装・選定を開始。同時に Android と公開 UEFI 証明書を固定。',
     stop: '署名、同一媒体、TPM、回復経路のどれかが未検証なら当該作業を保留。NVMe 冷間起動・Android 初回版の読戻しが成功したら OTA の T0。' };
 });
