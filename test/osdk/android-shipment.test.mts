@@ -21,7 +21,23 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       workload: 'sdk-test', inputSha256: '1'.repeat(64), scope: 'fixture', status: 'failed',
       recordedAt: '2026-12-03T03:15:00Z', durationMs: 19, queueMs: 0,
     } as const;
-    const server = await startShipmentCatalog(join(directory, 'store'), [capture]);
+    const session = {
+      sessionId: 'test-signing-session', baselineId: '7735hs-nvme-first-product',
+      inputSha256: '2'.repeat(64), scope: 'os-target-files-and-full-ota', state: 'signing',
+      authenticationObservedAt: '2026-12-03T03:19:00Z', observedAt: '2026-12-03T03:20:00Z', maximumRuntimeSeconds: 6900,
+      internalFixtureField: 'excluded-from-osdk',
+    } as const;
+    await assert.rejects(async () =>
+      startShipmentCatalog(join(directory, 'invalid-store'), [], [{ ...session, baselineId: 'no-baseline' }]),
+    /Invalid signing-session observation/);
+    const successor = {
+      ...session, sessionId: 'test-signing-successor', inputSha256: '3'.repeat(64),
+      credentialAuthorizationId: session.sessionId, scope: 'os-target-files-and-incremental-ota',
+    } as const;
+    await assert.rejects(async () =>
+      startShipmentCatalog(join(directory, 'invalid-authorization'), [], [successor]),
+    /Invalid signing-session observation/);
+    const server = await startShipmentCatalog(join(directory, 'store'), [capture], [session, successor]);
     try {
       const api = new URL(`/api/v2/ontologies/${shipmentModel.rid}/`, server.url);
       const headers = { authorization: `Bearer ${server.token}` };
@@ -54,7 +70,13 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 20);
+      assert.equal(data.length, 50);
+      const otaChecks = data.filter(row => row.group === 'ota');
+      assert.equal(otaChecks.length, 20);
+      assert.ok(otaChecks.every(row => row.sourceId === 'awai-7735hs-ota-policy-20261206' && row.observedOn === '2026-12-06'));
+      assert.match((await read('objects/AndroidSource/awai-7735hs-ota-policy-20261206')).url, /AWAI-4293$/);
+      assert.equal((await read('objects/AndroidShipmentCheckpoint/ota-check-interrupted-update')).device, '7735HS の実機で確認');
+      assert.match((await read('objects/AndroidShipmentCheckpoint/ota-check-boot-fallback')).device, /実機は未確認/);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -117,6 +139,76 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(vmUpdateCheck.publication, /HTTP 200、空配列.*取得.*未確認/);
       const isoFeed = await read('objects/AndroidShipmentCheckpoint/pc-iso-feed-deployment');
       assert.match(isoFeed.publication, /HTTP 404.*HTTP 200.*空配列.*成果物は未公開/);
+      const physicalGpu = await read('objects/AndroidShipmentCheckpoint/physical-gpu-readback');
+      assert.match(physicalGpu.device, /1002:1681.*0000:00:08\.1\/0000:05:00\.0.*card1.*renderD128/);
+      assert.match(physicalGpu.artifact, /初回 NVMe 候補 1796337753.*OTA 更新先候補 1796337754/);
+      assert.match(physicalGpu.publication, /製品署名.*未確認/);
+      const signingFailure = await read('objects/AndroidShipmentCheckpoint/physical-signing-apex-readback');
+      assert.match(signingFailure.artifact, /1回承認後に APEX 展開で停止.*loop-ext4 で成功/);
+      assert.match(signingFailure.publication, /署名済み成果物は未生成.*1796339153.*1796339154/);
+      const signingPreflight = await read('objects/AndroidShipmentCheckpoint/physical-signing-preflight-readback');
+      assert.match(signingPreflight.artifact, /初回 NVMe 1796339153.*フル OTA 更新先 1796339154.*SHA-256.*AVB/);
+      assert.match(signingPreflight.publication, /58 APEX.*99 件.*署名済み成果物と公開はこの時点では未確認/);
+      const factorySigned = await read('objects/AndroidShipmentCheckpoint/physical-factory-signed-readback');
+      assert.match(factorySigned.artifact, /1796339153.*dab02912.*APK 137.*APEX 58.*OTA 証明書/);
+      assert.match(factorySigned.publication, /EFI.*NVMe イメージ.*公開はこの時点では未確認/);
+      const fullOtaSigned = await read('objects/AndroidShipmentCheckpoint/physical-production-full-ota-readback');
+      assert.match(fullOtaSigned.artifact, /4f21c9c7.*7パーティションの一致/);
+      assert.match(fullOtaSigned.device, /1796339153.*1796339154.*実機 OTA 適用は保留/);
+      const firmwareReadback = await read('objects/AndroidShipmentCheckpoint/physical-firmware-setup-readback');
+      assert.equal(firmwareReadback.observedOn, '2026-12-04');
+      assert.match(firmwareReadback.device, /Setup Mode.*PK は未登録。KEK・db・dbx の内容は未照合/);
+      assert.match(firmwareReadback.publication, /HTTP 200 と空の配信一覧.*公開は保留/);
+      const firmwareRoles = (await read('objects/AndroidFirmwareTrustRole')).data;
+      assert.deepEqual(firmwareRoles.map(row => row.role).sort(), ['KEK', 'PK', 'db', 'dbx']);
+      const vaultRoles = firmwareRoles.filter(row => row.status === 'vault-readback-verified');
+      assert.equal(vaultRoles.length, 3);
+      assert.ok(vaultRoles.every(row => /^[0-9a-f]{64}$/.test(row.publicFingerprint)));
+      assert.equal(new Set(vaultRoles.map(row => row.publicFingerprint)).size, 3);
+      assert.equal(firmwareRoles.find(row => row.role === 'dbx').publicFingerprint, 'unknown');
+      const firmwareCustody = await read('objects/AndroidShipmentCheckpoint/physical-firmware-trust-custody');
+      assert.match(firmwareCustody.device, /NVMe での受入は保留/);
+      const recoveryUki = await read('objects/AndroidShipmentCheckpoint/recovery-uki-qa');
+      assert.match(recoveryUki.device, /Secure Boot.*内蔵ディスクなし.*Access Denied.*実機.*未確認/);
+      assert.match(recoveryUki.publication, /テスト証明書のみ.*未実施/);
+      const productRecovery = await read('objects/AndroidShipmentCheckpoint/recovery-uki-product-signed');
+      assert.match(productRecovery.artifact, /製品 db.*9c4e6a8a/);
+      assert.match(productRecovery.device, /隔離 OVMF.*旧 QA 署名を拒否.*実機未確認/);
+      const bootStateSeed = await read('objects/AndroidShipmentCheckpoint/physical-factory-boot-state-seed');
+      assert.match(bootStateSeed.artifact, /B は無効.*snapshot merge は none.*feb31fc6/);
+      const routes = (await read('objects/AndroidReleaseRouteDecision')).data;
+      assert.deepEqual(routes.filter(row => row.disposition === 'excluded').map(row => row.configurationId).sort(), [
+        'vm-nbd', 'vm-virtiofs',
+      ]);
+      assert.ok(routes.some(row => row.configurationId === 'vm-loop-ext4' && row.disposition === 'fallback-only'));
+      assert.ok(routes.some(row => row.configurationId === 'mac-native-efi-signer' && row.stageId === 'firmware'));
+      assert.ok(routes.some(row => row.configurationId === 'gad-wired-payload' && row.disposition === 'qualification-required'));
+      const schedule = (await read('objects/AndroidShipmentScheduleScenario')).data;
+      const otaScenarios = schedule.filter(row => row.sourceId === 'awai-7735hs-post-efi-ota-plan');
+      assert.deepEqual(otaScenarios.map(row => [row.status, row.minMinutes, row.maxMinutes]).sort(), [
+        ['comparison', 165, 240], ['contingency', 150, 235], ['selected', 120, 175],
+      ]);
+      const scheduleTasks = JSON.parse(otaScenarios.find(row => row.status === 'selected').schedule);
+      const publish = scheduleTasks.find(row => row.taskId === 'publish');
+      assert.equal(publish.latestPlannedStartMinutes, 140);
+      assert.deepEqual(publish.after, ['recovery', 'prepare-feed']);
+      assert.match((await read('objects/AndroidShipmentScheduleTask/publish')).evidence, /HTTP 206/);
+      const efiPlan = schedule.find(row => row.scenarioId === '7735hs-product-efi-parallel');
+      assert.deepEqual([efiPlan.minMinutes, efiPlan.maxMinutes], [150, 280]);
+      const coldBoot = JSON.parse(efiPlan.schedule).find(row => row.taskId === 'efi-cold-boot');
+      assert.deepEqual(coldBoot.after, ['efi-assemble', 'efi-enroll']);
+      assert.match((await read('objects/AndroidShipmentScheduleTask/efi-cold-boot')).evidence, /AVB green/);
+      const internalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-nvme-recovery');
+      const externalRecovery = await read('objects/AndroidRecoveryProfile/7735hs-external-recovery');
+      assert.match(internalRecovery.completionEvidence, /両スロットが起動不能.*ログイン不要/);
+      assert.match(externalRecovery.completionEvidence, /NVMe 不在.*署名不正.*期限切れ/);
+      for (const recovery of [internalRecovery, externalRecovery]) {
+        assert.equal(recovery.targetId, 'awai-desktop-7735hs');
+        assert.equal(recovery.status, 'planned');
+        assert.match(recovery.diskWritePolicy, /読み取り専用/);
+        const decision = await read('objects/AndroidSource/' + recovery.sourceId);
+        assert.match(decision.url, /AWAI-3600#comment-bea73565-33dc-4d54-8766-5ce507a920f6$/);
+      }
       const nvmeEvidence = await read('objects/AndroidSource/' + nvmeBoot.sourceId);
       assert.match(nvmeEvidence.url, /AWAI-3612#comment-6bc85d6c-98ca-4523-b050-8ab115b1f505$/);
       const metadata = await read('fullMetadata');
@@ -125,7 +217,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         shipmentModel.id, fs, sdk, 'module');
       const bundle = join(directory, 'sdk.mjs');
       await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan } = await import(pathToFileURL(bundle).href);
+      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidSigningSession, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan } = await import(pathToFileURL(bundle).href);
       const client = createClient(server.url, shipmentModel.rid, async () => server.token);
       const family = await client(AndroidBuildFamily).fetchOne('awai-meiji-lineage-24');
       const targets = await family.$link.buildTargets.fetchPage({ $pageSize: 10 });
@@ -149,6 +241,18 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.match(baseline.otaSigning, /専用 OTA 証明書/);
       assert.match(baseline.avbSigning, /専用の製品 AVB 鍵/);
       assert.equal((await baseline.$link.buildTarget.fetchOne()).buildTargetId, otaCandidate.buildTargetId);
+      const sessions = await baseline.$link.signingSessions.fetchPage();
+      assert.deepEqual(sessions.data.map(row => row.sessionId).sort(), [session.sessionId, successor.sessionId]);
+      const reused = await client(AndroidSigningSession).fetchOne(successor.sessionId);
+      assert.equal(reused.credentialAuthorizationId, session.sessionId);
+      assert.equal(reused.scope, 'os-target-files-and-incremental-ota');
+      const observedSession = await client(AndroidSigningSession).fetchOne(session.sessionId);
+      assert.equal(observedSession.state, 'signing');
+      assert.equal(observedSession.maximumRuntimeSeconds, 6900);
+      assert.equal(observedSession.inputSha256, session.inputSha256);
+      assert.equal((await observedSession.$link.baseline.fetchOne()).baselineId, baseline.baselineId);
+      const storedSession = await read('objects/AndroidSigningSession/' + session.sessionId);
+      assert.equal(storedSession.internalFixtureField, undefined);
       const decision = await baseline.$link.decisionSource.fetchOne();
       assert.match(decision.url, /AWAI-3064#comment-/);
       assert.equal((await decision.$link.signingBaselines.fetchPage()).data[0].baselineId, baseline.baselineId);
@@ -195,10 +299,20 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const layers = await family.$link.layers.fetchPage({ $pageSize: 10 });
       assert.equal(layers.data.find(row => row.layerId === 'release-binary').scope, 'per-target');
       const stages = await otaCandidate.$link.releaseStages.fetchPage({ $pageSize: 30 });
-      assert.equal(stages.data.length, 17);
+      assert.equal(stages.data.length, 22);
       const nvme = await client(AndroidReleaseStage).fetchOne('nvme');
       const requirements = await nvme.$link.dependencies.fetchPage();
       assert.deepEqual(requirements.data.map(row => row.prerequisiteId).sort(), ['firmware', 'verify']);
+      for (const [stageId, dependencies] of [
+        ['firmware-trust', []],
+        ['firmware-tpm', []],
+        ['firmware-persist', []],
+        ['firmware-link', ['firmware-persist', 'firmware-tpm']],
+        ['firmware-hil', ['firmware-link', 'firmware-trust', 'verify']],
+      ] as const) {
+        const stage = await client(AndroidReleaseStage).fetchOne(stageId);
+        assert.deepEqual((await stage.$link.dependencies.fetchPage()).data.map(row => row.prerequisiteId).sort(), dependencies);
+      }
       const osOta = await client(AndroidReleaseStage).fetchOne('ota-build');
       const osOtaRequirements = await osOta.$link.dependencies.fetchPage();
       assert.deepEqual(osOtaRequirements.data.map(row => row.prerequisiteId), ['verify']);
@@ -230,7 +344,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.equal(analysis.observations.filter(row => row.status === 'interrupted').length, 2);
       assert.ok(analysis.stages.some(row => row.stageId === 'ota-publish' && row.productAttemptCount === 0));
       const optimization = await client(AndroidReleaseOptimizationPlan).fetchPage({ $pageSize: 10 });
-      assert.equal(optimization.data.length, 7);
+      assert.equal(optimization.data.length, 9);
       for (const plan of optimization.data) {
         assert.equal(plan.status, 'proposed');
         assert.equal(plan.unit, 'ms');
@@ -240,6 +354,20 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
           assert.ok((await dependency.$link.prerequisite.fetchOne()).wave < plan.wave);
         }
       }
+      const compression = analyzeRelease('7735hs-1796285576');
+      assert.deepEqual(compression.comparisons.map(row => [row.scope, row.workload, row.configurations]), [
+        ['fixture', 'vendor-boot-lz4-verified-reuse', [{ configurationId: 'host-verified-vendor-boot-reuse', sampleCount: 3, medianMs: 350 }]],
+        ['fixture', 'vendor-boot-lz4-roundtrip', [{ configurationId: 'gad-native-vendor-boot-relay', sampleCount: 3, medianMs: 75499 }]],
+        ['fixture', 'vendor-boot-lz4', [
+          { configurationId: 'gad-native-vendor-boot-fixture', sampleCount: 3, medianMs: 16070 },
+          { configurationId: 'host-arm-vendor-boot-fixture', sampleCount: 1, medianMs: 19700 },
+        ]],
+      ]);
+      const translated = compression.observations.find(row => row.attemptId === 'vendor-boot-lz4-lima-product-window');
+      assert.equal(translated?.scope, 'product');
+      assert.deepEqual(translated.measurements.map(row => [row.metric, row.value]), [['logged-window-duration', 719000]]);
+      const nativePlan = await client(AndroidReleaseOptimizationPlan).fetchOne('native-x86-vendor-boot');
+      assert.equal((await nativePlan.$link.observations.fetchPage({ $pageSize: 15 })).data.length, 11);
       const apex = await client(AndroidReleaseOptimizationPlan).fetchOne('apex-scratch-layout');
       assert.equal((await apex.$link.stage.fetchOne()).stageId, 'sign');
       const { data: observations } = await apex.$link.observations.fetchPage({ $pageSize: 10 });
@@ -250,7 +378,8 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      assert.ok(server.snapshot.carBytes.length < 1024 * 1024);
+      // Ceiling raised from 1 MiB on 2026-12-06 (owner decision, AWAI-4301) to hold the OTA checks; 1,142,177 bytes then.
+      assert.ok(server.snapshot.carBytes.length < 2 * 1024 * 1024, String(server.snapshot.carBytes.length));
     } finally {
       await server.close();
     }

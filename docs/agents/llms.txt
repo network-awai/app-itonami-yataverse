@@ -1,0 +1,41 @@
+# Yataverse
+
+> yataverse.com is a content-addressed block store with an IPFS-compatible read path. Every block is checked against its CID before it is served or stored, and every accepted write returns a signed storage receipt (YataverseStorageReceipt v1, Ed25519, signer did:web:yataverse.com).
+
+Reads are public and need no account. Writes are paid per request with x402 (USDC on Base), or are made by the few writers the operator has authorised (an allow-listed CACAO did:key, an ATProto account on an allowed PDS, or an operator-issued write token). Errors are JSON `{"error": "<code>"}`. The full reference, with request and response examples and error codes, is at /llms-full.txt.
+
+## Read (public)
+
+- [GET|HEAD /ipfs/<cid>](https://yataverse.com/llms-full.txt): one raw block (`application/vnd.ipld.raw`), served only after it hashes to the CID. sha2-256 CIDs only (CIDv0 or CIDv1). A single `Range: bytes=` is honoured (206, or 416).
+- [GET /ipfs/<cid>?format=car](https://yataverse.com/llms-full.txt): a CARv1 (`order=dfs; dups=n`) of the DAG under the root. `Accept: application/vnd.ipld.car` works too. `dag-scope=all` (default) or `dag-scope=block`. `entity-bytes` is not supported (400). An incomplete DAG is an error, never a truncated CAR.
+- Limits: a block is at most MAX_BLOCK_BYTES (16 MiB); a CAR export is at most MAX_CAR_BLOCKS blocks (256) and MAX_CAR_BYTES (32 MiB).
+- Read deny: a CID on the operator's READ_DENY_CIDS list is answered with 451 `unavailable-for-legal-reasons` on every public read path, including a CAR export that contains it.
+
+## Write
+
+- [PUT /ipfs/<cid>](https://yataverse.com/llms-full.txt): store one block. CIDv1, sha2-256, codec raw or canonical dag-cbor; `Content-Type: application/vnd.ipld.raw`. Stored, read back and verified before 201.
+- [POST /ipfs/](https://yataverse.com/llms-full.txt): import a CARv1 or CARv2 (`Content-Type: application/vnd.ipld.car`). All blocks, roots and the DAG closure are checked before anything is stored.
+- x402 (anyone with USDC on Base): send the write with no `Authorization` header and get 402 with a `PAYMENT-REQUIRED` quote priced from `Content-Length` (X402_PRICE_PER_MIB per MiB, at least X402_PRICE_MIN, in USDC smallest units: 0.01 USDC per MiB, at least 0.001 USDC). Repeat the same write with a signed `PAYMENT-SIGNATURE`; the payment is settled before anything is stored, and `PAYMENT-RESPONSE` carries the settlement.
+- CACAO (allow-listed writers only): `GET /auth/nonce`, then `Authorization: CACAO <envelope>` naming exactly this block or CAR. Only did:key issuers on the operator's CACAO_WRITER_DIDS list may write; others get 403.
+- ATProto service auth (CAR import only, ATProto accounts on an allowed PDS): `Authorization: Bearer <ES256K JWT>` with `aud` = SERVICE_AUTH_AUD (`did:web:yataverse.com`) and `lxm` = `com.yataverse.importCar`. The issuer's PDS must be in SERVICE_AUTH_PDS (`https://pds.aozora.app`) and report the repo active.
+- Write tokens: `Authorization: Bearer <token>`, issued by the operator. There is no sign-up endpoint.
+- Rate limits: per client IP and Cloudflare location, WRITE_REQUEST_LIMITER (60 write requests per minute) and WRITE_MIB_LIMITER (64 MiB per minute); over either, 429 with `Retry-After: 60`.
+
+## Receipts and keys
+
+- [/.well-known/yataverse-receipt-keys.json](https://yataverse.com/.well-known/yataverse-receipt-keys.json): the published receipt signing keys.
+- [/.well-known/did.json](https://yataverse.com/.well-known/did.json): the did:web:yataverse.com DID document with the same keys.
+- [/.well-known/yataverse-policy/current.json](https://yataverse.com/.well-known/yataverse-policy/current.json): the write policy in force (limits, source commit) and its revision, which every receipt names.
+- A write response carries `receipt` (JSON envelope) and `receiptCid` (its dag-cbor record). Send `Yataverse-Request-Id` (64 hex) to make a write idempotent: a repeat gets the same receipt; a different write under the same id is 409.
+- Receipts from these routes have storeClass 1 (edge gateway) and retentionUntil 0: they attest that the bytes were stored and read back, not a retention period.
+
+## Service
+
+- [GET /health](https://yataverse.com/health): liveness, `{"ok": true, "service": "yataverse-bytes"}`.
+- [/](https://yataverse.com/): human landing page and IPLD ontology viewer.
+
+## Optional
+
+- [llms-full.txt](https://yataverse.com/llms-full.txt): every route above in detail, with examples and error codes.
+- [Storage receipt design](https://github.com/network-awai/app-itonami-yataverse/blob/main/docs/storage-receipt-design.md): receipt fields, EIP-712 digest and verification.
+- [Source](https://github.com/network-awai/app-itonami-yataverse): the Worker is `worker/src/index.mts`.

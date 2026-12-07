@@ -7,8 +7,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import WebSocket from 'ws';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { loadModels } from '../../src/osdk/models.mts';
+import { handle } from '../../worker/src/index.mts';
 
 type Json = any;
 
@@ -61,13 +63,45 @@ test('documented React spec gaps still reproduce (update docs/osdk-react-spec-ga
     });
     assert.equal(linkSocket, '404');
 
-    // G7 property display names: sources that share one `{ type: "string" }`
-    // object across properties get the first property's name from maker for
-    // all of them, so ObjectTable headers and ActionForm labels repeat it.
+    // G7 (closed): upstream now builds each property spec with a factory, so
+    // every property keeps its own display name. Kept here as a regression
+    // check for ObjectTable headers and ActionForm labels.
     const meta = await call('GET', '/objectTypes/ItonamiReviewItem/fullMetadata');
-    assert.equal(meta.body.objectType.properties.summary.displayName, 'ScreenId');
-    assert.equal(meta.body.objectType.properties.recordedAt.displayName, 'UpdatedAt');
+    assert.equal(meta.body.objectType.properties.summary.displayName, 'Summary');
+    assert.equal(meta.body.objectType.properties.recordedAt.displayName, 'RecordedAt');
   } finally {
     await server.close();
+  }
+});
+
+// G8: Actions from browser pages stay closed on the public Worker (AWAI-4238,
+// permanent common spec). From an allowed Origin, with a token that carries
+// the write scope, the Worker answers 403 BrowserActionNotAllowed to the
+// preflight, the actual POST and a VALIDATE_ONLY POST alike.
+test('G8: Worker actions/{a}/apply refuses browser preflight, POST and VALIDATE_ONLY with 403 BrowserActionNotAllowed', async () => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const env = {
+    FOUNDRY_ONTOLOGY_RID: 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713',
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'test' }] }),
+    FOUNDRY_BROWSER_ORIGIN: 'https://example.com',
+  };
+  const bearer = await new SignJWT({ scope: 'api:ontologies-read api:ontologies-write', client_id: 'test-user' })
+    .setProtectedHeader({ alg: 'ES256', kid: 'test', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com').setSubject('test-user')
+    .setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const url = 'https://yataverse.com/api/v2/ontologies/yataverse/actions/importCar/apply';
+  const body = (mode?: string) => JSON.stringify({ parameters: { carBase64: '' }, ...(mode ? { options: { mode } } : {}) });
+  for (const origin of ['https://example.com', 'http://127.0.0.1:5173', 'http://localhost:1420', 'tauri://localhost', 'http://tauri.localhost']) {
+    const requests = {
+      preflight: new Request(url, { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization, content-type' } }),
+      post: new Request(url, { method: 'POST', headers: { origin, authorization: `Bearer ${bearer}`, 'content-type': 'application/json' }, body: body() }),
+      validateOnly: new Request(url, { method: 'POST', headers: { origin, authorization: `Bearer ${bearer}`, 'content-type': 'application/json' }, body: body('VALIDATE_ONLY') }),
+    };
+    for (const [kind, request] of Object.entries(requests)) {
+      const response = await handle(request, env);
+      assert.equal(response.status, 403, `${origin} ${kind}`);
+      assert.equal((await response.json()).errorName, 'BrowserActionNotAllowed', `${origin} ${kind}`);
+      assert.equal(response.headers.get('access-control-allow-origin'), null, `${origin} ${kind}`);
+    }
   }
 });

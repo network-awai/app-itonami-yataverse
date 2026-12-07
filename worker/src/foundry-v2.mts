@@ -2,7 +2,9 @@ import { createLocalJWKSet, jwtVerify } from 'jose';
 import { androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
-import { countSnapshotQuads, importCarAction, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
+import { countSnapshotQuads, forecastAwaiVmQuery, importCarAction, listAwaiPublicResources, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
+
+import { forecastAwaiVm } from '../../src/awai-vm-forecast.mts';
 
 export const FOUNDRY_ONTOLOGIES = '/api/v2/ontologies';
 const issuer = 'https://auth.awai.network';
@@ -41,7 +43,7 @@ function configuredKeys(env) {
   return createLocalJWKSet(jwks);
 }
 
-export async function handleFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar) {
+export async function handleFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl) {
   const origin = request.headers.get('origin');
   const headers = new Headers({ vary: 'Origin', 'cache-control': 'no-store' });
   if (origin !== null) {
@@ -72,13 +74,13 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     headers.set('access-control-max-age', '600');
     return new Response(null, { status: 204, headers });
   }
-  const response = await serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar);
+  const response = await serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl);
   const responseHeaders = new Headers(response.headers);
   for (const [key, value] of headers) responseHeaders.set(key, value);
   return new Response(response.body, { status: response.status, headers: responseHeaders });
 }
 
-async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar) {
+async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl) {
   const androidOntology = androidOntologyPath(url.pathname);
   const androidOntologyLoad = androidOntology?.parts.join('/') === 'objectSets/loadObjects';
   const detail = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
@@ -158,12 +160,15 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   }
   const functionName = (query ?? queryType)?.[2];
   if (functionName) {
-    if (functionName !== countSnapshotQuads.apiName) return error(404, 'NOT_FOUND', 'QueryTypeNotFound');
+    const definition = [countSnapshotQuads, forecastAwaiVmQuery, listAwaiPublicResources].find(item => item.apiName === functionName);
+    if (!definition) return error(404, 'NOT_FOUND', 'QueryTypeNotFound');
     const versions = url.searchParams.getAll('version');
-    if (url.searchParams.size && (url.searchParams.size !== 1 || versions[0] !== countSnapshotQuads.version)) {
+    if (url.searchParams.size && (url.searchParams.size !== 1 || versions[0] !== definition.version)) {
       return unsupportedQuery();
     }
-    if (queryType) return reply(countSnapshotQuads);
+    if (queryType) return reply(definition);
+    if (definition === forecastAwaiVmQuery) return executeAwaiVmForecast(request, readCapped);
+    if (definition === listAwaiPublicResources) return executePublicResourceList(request, readCapped, fetchImpl);
     return executeSnapshotCount(request, env, readCapped, loadSnapshot);
   }
   if (metadata) {
@@ -304,6 +309,58 @@ async function readBoundedJson(request, readCapped, cap = 4096) {
   if (!bytes) return null;
   const body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   return body && typeof body === 'object' && !Array.isArray(body) ? body : null;
+}
+
+async function executeAwaiVmForecast(request, readCapped) {
+  try {
+    const body = await readBoundedJson(request, readCapped);
+    const scenario = body?.parameters?.scenarioJson;
+    if (Object.keys(body).length !== 1 || Object.keys(body.parameters).length !== 1
+        || typeof scenario !== 'string' || scenario.length > 4096) return unsupportedQuery();
+    return reply({ value: JSON.stringify(forecastAwaiVm(JSON.parse(scenario))) });
+  } catch {
+    return error(400, 'INVALID_ARGUMENT', 'InvalidQueryParameters');
+  }
+}
+
+async function executePublicResourceList(request, readCapped, fetchImpl) {
+  let pathPrefix;
+  try {
+    const body = await readBoundedJson(request, readCapped);
+    pathPrefix = body?.parameters?.pathPrefix;
+    if (Object.keys(body).length !== 1 || Object.keys(body.parameters).length !== 1
+        || typeof pathPrefix !== 'string' || !/^\/[A-Za-z0-9/._{}%-]{0,180}$/.test(pathPrefix)) {
+      return unsupportedQuery();
+    }
+  } catch {
+    return error(400, 'INVALID_ARGUMENT', 'InvalidQueryParameters');
+  }
+
+  try {
+    const response = await fetchImpl('https://awai.network/network/public-resources.json', {
+      headers: { accept: 'application/json' },
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'application/json') {
+      throw new Error('Public resource registry unavailable');
+    }
+    const bytes = await readCapped(response, 262_144);
+    if (!bytes) throw new Error('Public resource registry exceeds limit');
+    const manifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    if (manifest.schema !== 'awai.public.site.manifest.v1' || manifest.origin !== 'https://awai.network'
+        || !Array.isArray(manifest.resources) || manifest.resources.length > 1000
+        || manifest.resources.some(resource => typeof resource?.path !== 'string' || !resource.path.startsWith('/'))) {
+      throw new Error('Invalid public resource registry');
+    }
+    return reply({ value: JSON.stringify({
+      schema: manifest.schema,
+      origin: manifest.origin,
+      resources: manifest.resources.filter(resource => resource.path.startsWith(pathPrefix)),
+    }) });
+  } catch {
+    return error(503, 'UNAVAILABLE', 'PublicResourceRegistryUnavailable');
+  }
 }
 
 async function executeSnapshotCount(request, env, readCapped, loadSnapshot) {

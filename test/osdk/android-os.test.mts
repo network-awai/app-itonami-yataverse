@@ -8,8 +8,8 @@ import { build } from 'esbuild';
 import { createClient } from '@osdk/client';
 import { catalog } from '../../examples/android-os/catalog.mts';
 import { model, startAndroidCatalog, verifiedCatalog, writeAndroidCatalog } from '../../examples/android-os/build.mts';
-import { verifyOntologySnapshot } from '../../src/ontology.mjs';
-import { executeSql } from '../../src/ontology-sql.mjs';
+import { verifyOntologySnapshot } from '../../src/ontology.mts';
+import { executeSql } from '../../src/ontology-sql.mts';
 
 const example = new URL('../../examples/android-os/', import.meta.url);
 const scratch = join(import.meta.dirname, '..', '..', '.agent-output');

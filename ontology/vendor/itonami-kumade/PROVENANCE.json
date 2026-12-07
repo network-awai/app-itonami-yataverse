@@ -1,0 +1,14 @@
+{
+  "id": "itonami-kumade",
+  "upstream": {
+    "repo": "cloud-itonami/app-itonami-kumade",
+    "commit": "c1387615e7e8d26326521289f73e4c6d404ee922",
+    "path": "osdk/ontology.mts"
+  },
+  "sha256": "66bde9ac504da24cab4b46db8fe04588e4a1f6176795d7e1ed4a134ea4cb1bf5",
+  "files": {
+    "osdk/ontology.mts": "66bde9ac504da24cab4b46db8fe04588e4a1f6176795d7e1ed4a134ea4cb1bf5"
+  },
+  "acceptedAt": "2026-12-04T01:07:10.499Z",
+  "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
+}

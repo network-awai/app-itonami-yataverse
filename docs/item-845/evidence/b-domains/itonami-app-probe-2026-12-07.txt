@@ -1,0 +1,7 @@
+itonami.app https=000
+www.itonami.app https=404
+auth.itonami.app https=404
+api.itonami.app https=404
+admin.itonami.app https=404
+zz-845-probe.itonami.app https=404
+animator.itonami.app https=000

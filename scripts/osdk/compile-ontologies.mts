@@ -98,6 +98,38 @@ const LOCAL_SOURCES = [
     out: path.join(root, 'examples/android-os/shipment.model.json'),
   },
   {
+    id: 'awai-signing-custody',
+    label: 'examples/android-os/signing-ontology',
+    path: path.join(root, 'examples/android-os/signing-ontology.mts'),
+    displayName: 'Awai signing key custody',
+    description: 'Signing keys, the stores that hold them, what each key may sign, and the signatures made',
+    out: path.join(root, 'examples/android-os/signing.model.json'),
+  },
+  {
+    id: 'awai-fleet-ota',
+    label: 'examples/android-os/fleet-ota-ontology',
+    path: path.join(root, 'examples/android-os/fleet-ota-ontology.mts'),
+    displayName: 'Awai 7735HS fleet setup and OTA debug',
+    description: 'Units, image, installer, hosts, services, KVM operations, stages, reports, measurements, blockers, owner decisions and observations',
+    out: path.join(root, 'examples/android-os/fleet-ota.model.json'),
+  },
+  {
+    id: 'awai-secure-boot',
+    label: 'examples/android-os/secure-boot-ontology',
+    path: path.join(root, 'examples/android-os/secure-boot-ontology.mts'),
+    displayName: 'Awai 7735HS Secure Boot trust architecture',
+    description: 'Keys, firmware variables, signed boot artifacts, unit trust states, premises, threats, controls, checks, signings and owner decisions',
+    out: path.join(root, 'examples/android-os/secure-boot.model.json'),
+  },
+  {
+    id: 'awai-device-operations',
+    label: 'examples/android-os/device-operations-ontology',
+    path: path.join(root, 'examples/android-os/device-operations-ontology.mts'),
+    displayName: 'Awai 7735HS screens and unattended procedures',
+    description: 'Firmware, boot loader and diagnostic screens, their items and readings, procedures, steps, runs and hypotheses',
+    out: path.join(root, 'examples/android-os/device-operations.model.json'),
+  },
+  {
     id: 'source-android-ja',
     label: 'examples/source-android-ja',
     path: path.join(root, 'examples/source-android-ja/ontology.mts'),
@@ -112,6 +144,14 @@ const LOCAL_SOURCES = [
     displayName: 'Delete probe',
     description: 'Test-only ontology with a delete action',
     out: path.join(root, 'test/osdk/fixtures/delete-probe.model.json'),
+  },
+  {
+    id: 'oneof-probe',
+    label: 'test/osdk/fixtures/oneof-probe',
+    path: path.join(root, 'test/osdk/fixtures/oneof-probe/ontology.mts'),
+    displayName: 'oneOf probe',
+    description: 'Test-only ontology with closed allowedValues (oneOf) action parameters',
+    out: path.join(root, 'test/osdk/fixtures/oneof-probe.model.json'),
   },
 ];
 

@@ -24,6 +24,56 @@ const factoryInstallPolicy = defineObject({
   },
 });
 
+const recoveryProfile = defineObject({
+  apiName: 'AndroidRecoveryProfile', displayName: 'Android recovery profile',
+  pluralDisplayName: 'Android recovery profiles',
+  primaryKeyPropertyApiName: 'profileId', titlePropertyApiName: 'label',
+  properties: {
+    profileId: string, label: string, targetId: string, sourceId: string, status: string,
+    bootLocation: string, bootSelection: string, imageTrust: string, diagnosticAccess: string,
+    diskWritePolicy: string, completionEvidence: string,
+  },
+});
+
+const firmwareTrustRole = defineObject({
+  apiName: 'AndroidFirmwareTrustRole', displayName: 'Android firmware trust role',
+  pluralDisplayName: 'Android firmware trust roles',
+  primaryKeyPropertyApiName: 'roleId', titlePropertyApiName: 'label',
+  properties: {
+    roleId: string, label: string, targetId: string, sourceId: string, role: string,
+    purpose: string, custody: string, status: string, enrollmentEvidence: string,
+    publicFingerprint: string,
+  },
+});
+
+defineLink({
+  apiName: 'target-firmware-trust-roles',
+  one: { object: androidTarget, metadata: { apiName: 'firmwareTrustRoles' } },
+  toMany: { object: firmwareTrustRole, metadata: { apiName: 'target' } },
+  manyForeignKeyProperty: 'targetId',
+});
+
+defineLink({
+  apiName: 'source-firmware-trust-roles',
+  one: { object: androidSource, metadata: { apiName: 'firmwareTrustRoles' } },
+  toMany: { object: firmwareTrustRole, metadata: { apiName: 'definitionSource' } },
+  manyForeignKeyProperty: 'sourceId',
+});
+
+defineLink({
+  apiName: 'target-recovery-profiles',
+  one: { object: androidTarget, metadata: { apiName: 'recoveryProfiles' } },
+  toMany: { object: recoveryProfile, metadata: { apiName: 'target' } },
+  manyForeignKeyProperty: 'targetId',
+});
+
+defineLink({
+  apiName: 'source-recovery-profiles',
+  one: { object: androidSource, metadata: { apiName: 'recoveryProfiles' } },
+  toMany: { object: recoveryProfile, metadata: { apiName: 'decisionSource' } },
+  manyForeignKeyProperty: 'sourceId',
+});
+
 defineLink({
   apiName: 'source-factory-install-policies',
   one: { object: androidSource, metadata: { apiName: 'factoryInstallPolicies' } },
@@ -145,6 +195,25 @@ defineLink({
   manyForeignKeyProperty: 'sourceId',
 });
 
+const signingSession = defineObject({
+  apiName: 'AndroidSigningSession',
+  displayName: 'Android signing session', pluralDisplayName: 'Android signing sessions',
+  primaryKeyPropertyApiName: 'sessionId', titlePropertyApiName: 'sessionId',
+  properties: {
+    sessionId: string, baselineId: string, inputSha256: string, scope: string, state: string,
+    credentialAuthorizationId: string,
+    authenticationObservedAt: { type: 'timestamp' }, observedAt: { type: 'timestamp' },
+    maximumRuntimeSeconds: { type: 'integer' },
+  },
+});
+
+defineLink({
+  apiName: 'baseline-signing-sessions',
+  one: { object: signingBaseline, metadata: { apiName: 'signingSessions' } },
+  toMany: { object: signingSession, metadata: { apiName: 'baseline' } },
+  manyForeignKeyProperty: 'baselineId',
+});
+
 const appPublisherSigning = defineObject({
   apiName: 'AndroidAppPublisherSigning', displayName: 'Android app publisher signing',
   pluralDisplayName: 'Android app publisher signing records',
@@ -188,6 +257,25 @@ const releaseConfiguration = defineObject({
   properties: { configurationId: string, label: string, runner: string, storage: string, custody: string, qualification: string },
 });
 
+const releaseRouteDecision = defineObject({
+  apiName: 'AndroidReleaseRouteDecision', displayName: 'Android release route decision',
+  pluralDisplayName: 'Android release route decisions', primaryKeyPropertyApiName: 'decisionId', titlePropertyApiName: 'label',
+  properties: {
+    decisionId: string, label: string, stageId: string, configurationId: string, sourceId: string,
+    disposition: string, scope: string, observation: string, nextValidation: string,
+  },
+});
+
+defineLink({ apiName: 'release-stage-route-decisions',
+  one: { object: releaseStage, metadata: { apiName: 'routeDecisions' } },
+  toMany: { object: releaseRouteDecision, metadata: { apiName: 'stage' } }, manyForeignKeyProperty: 'stageId' });
+defineLink({ apiName: 'release-configuration-route-decisions',
+  one: { object: releaseConfiguration, metadata: { apiName: 'routeDecisions' } },
+  toMany: { object: releaseRouteDecision, metadata: { apiName: 'configuration' } }, manyForeignKeyProperty: 'configurationId' });
+defineLink({ apiName: 'source-release-route-decisions',
+  one: { object: androidSource, metadata: { apiName: 'releaseRouteDecisions' } },
+  toMany: { object: releaseRouteDecision, metadata: { apiName: 'decisionSource' } }, manyForeignKeyProperty: 'sourceId' });
+
 const releaseAttempt = defineObject({
   apiName: 'AndroidReleaseAttempt', displayName: 'Android release attempt', pluralDisplayName: 'Android release attempts',
   primaryKeyPropertyApiName: 'attemptId', titlePropertyApiName: 'attemptId',
@@ -227,6 +315,29 @@ defineLink({ apiName: 'source-release-attempts',
 defineLink({ apiName: 'release-attempt-measurements',
   one: { object: releaseAttempt, metadata: { apiName: 'measurements' } },
   toMany: { object: releaseMeasurement, metadata: { apiName: 'attempt' } }, manyForeignKeyProperty: 'attemptId' });
+
+const minutes = { type: 'integer' } as const;
+const shipmentScheduleScenario = defineObject({
+  apiName: 'AndroidShipmentScheduleScenario', displayName: 'Android shipment schedule scenario',
+  pluralDisplayName: 'Android shipment schedule scenarios', primaryKeyPropertyApiName: 'scenarioId', titlePropertyApiName: 'label',
+  properties: { scenarioId: string, label: string, status: string, sourceId: string, assumption: string,
+    staffing: string, basis: string, start: string, stop: string, schedule: string,
+    minMinutes: minutes, maxMinutes: minutes, targetMaxMinutes: minutes },
+});
+const shipmentScheduleTask = defineObject({
+  apiName: 'AndroidShipmentScheduleTask', displayName: 'Android shipment schedule task',
+  pluralDisplayName: 'Android shipment schedule tasks', primaryKeyPropertyApiName: 'taskId', titlePropertyApiName: 'label',
+  properties: { taskId: string, sourceId: string, stageId: string, label: string, lane: string, evidence: string },
+});
+defineLink({ apiName: 'source-shipment-schedule-scenarios',
+  one: { object: androidSource, metadata: { apiName: 'shipmentScheduleScenarios' } },
+  toMany: { object: shipmentScheduleScenario, metadata: { apiName: 'planSource' } }, manyForeignKeyProperty: 'sourceId' });
+defineLink({ apiName: 'source-shipment-schedule-tasks',
+  one: { object: androidSource, metadata: { apiName: 'shipmentScheduleTasks' } },
+  toMany: { object: shipmentScheduleTask, metadata: { apiName: 'planSource' } }, manyForeignKeyProperty: 'sourceId' });
+defineLink({ apiName: 'release-stage-shipment-schedule-tasks',
+  one: { object: releaseStage, metadata: { apiName: 'shipmentScheduleTasks' } },
+  toMany: { object: shipmentScheduleTask, metadata: { apiName: 'stage' } }, manyForeignKeyProperty: 'stageId' });
 
 const optimizationPlan = defineObject({
   apiName: 'AndroidReleaseOptimizationPlan',

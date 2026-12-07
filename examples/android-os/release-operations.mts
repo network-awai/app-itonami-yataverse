@@ -6,7 +6,12 @@ export const releaseStages = [
   ['sign', 'APK・APEX・AVB の正式署名', 'ota', '対象の署名と AVB を再検証できる signed target-files を生成'],
   ['sign-apk', 'SignApk の APK 署名処理', 'ota', '署名証明書、入力と出力 APK、処理構成を照合'],
   ['verify', '署名済み成果物の独立検証', 'ota', '公開鍵、証明書、対象ビルド、内容とハッシュを検証'],
-  ['firmware', '署名済み EFI と TPM の構成', 'ota', 'UEFI 信頼、same-disk 更新状態、TPM ロールバック保護を確認'],
+  ['firmware', '署名済み EFI と TPM の構成', 'ota', '製品 EFI、TPM、NVMe を同じ候補で受入'],
+  ['firmware-trust', 'UEFI Secure Boot の信頼と EFI 署名', 'ota', '署名、公開証明書、Secure Boot と db/dbx を照合'],
+  ['firmware-tpm', 'TPM 2.0 NV の登録とロールバック保護', 'ota', 'AVB rollback と TPM NV の属性・進行を検証'],
+  ['firmware-persist', '同じ NVMe の保護された更新状態', 'ota', '同一 NVMe の識別と保護状態の永続化を確認'],
+  ['firmware-link', '製品 x64 EFI に保護バックエンドをリンク', 'ota', '固定 GBL と保護バックエンドを完全リンクして読戻し'],
+  ['firmware-hil', '7735HS で署名済み EFI を実機検証', 'ota', '実機で正常、拒否、復旧、電源断の各経路を確認'],
   ['nvme', '7735HS NVMe への初回導入', 'ota', 'NVMe A/B の冷間起動、AVB と初期セットアップを実機確認'],
   ['ota-build', 'OS 単体 OTA の署名済みペイロード生成', 'ota', '新ビルド、切替先スロット、専用 OTA 署名を検証'],
   ['ota-canary', '実機での OTA 受入', 'ota', 'OS 更新、中断復旧、ロールバック、userdata 保持を実機確認'],
@@ -22,6 +27,9 @@ export const releaseStages = [
 const prerequisites: Record<string, string[]> = {
   build: ['inputs'], transfer: ['build'], keys: ['inputs'], sign: ['transfer', 'keys'],
   'sign-apk': ['keys'], verify: ['sign'], nvme: ['verify', 'firmware'],
+  firmware: ['firmware-hil'],
+  'firmware-link': ['firmware-tpm', 'firmware-persist'],
+  'firmware-hil': ['verify', 'firmware-trust', 'firmware-link'],
   'ota-build': ['verify'], 'ota-canary': ['nvme', 'ota-build'], 'ota-publish': ['ota-canary'],
   'app-build': ['inputs'], 'repo-sign': ['app-build'], 'app-stage': ['repo-sign'],
   'app-canary': ['app-stage', 'ota-canary'], 'app-publish': ['app-canary', 'ota-publish'],
@@ -52,17 +60,100 @@ export const releaseConfigurations = [
   { configurationId: 'gad-build-nbd', label: 'gad の外付けビルド NBD',
     runner: 'gad Linux', storage: '21mbp の Extreme SSD 上のビルドボリュームを NBD で接続',
     custody: 'ソースとビルド出力。製品鍵は署名環境で管理', qualification: 'readback-failed' },
+  { configurationId: 'gad-native-vendor-boot-fixture', label: 'gad のネイティブ x86_64 圧縮',
+    runner: 'gad Linux x86_64 / AMD Ryzen AI MAX+ 395 / 32 logical CPUs',
+    storage: 'gad ローカル ext4、転送時間は圧縮に含めない',
+    custody: 'CPIO と圧縮ツールのみ、製品鍵は既存の署名環境内', qualification: 'fixture-only' },
+  { configurationId: 'gad-native-vendor-boot-relay', label: '21mbp から gad へ圧縮を往復',
+    runner: '21mbp macOS arm64 / gad Linux x86_64',
+    storage: 'CPIO を zstd 圧縮して既存 SSH 経路で送り、戻した結果の SHA-256 を照合',
+    custody: 'CPIO と圧縮データのみ、製品鍵は既存の署名環境内', qualification: 'fixture-only' },
+  { configurationId: 'host-arm-vendor-boot-fixture', label: '21mbp の ARM64 ネイティブ圧縮',
+    runner: '21mbp macOS arm64 / AOSP ソースの lz4 v1.10.0',
+    storage: '21mbp ローカル。転送なし',
+    custody: 'CPIO と圧縮ツールのみ、製品鍵は既存の署名環境内', qualification: 'fixture-only' },
+  { configurationId: 'host-verified-vendor-boot-reuse', label: '一致する圧縮済み ramdisk を再利用',
+    runner: '21mbp macOS arm64 / Awai の lz4 ランチャー',
+    storage: 'ローカルの CPIO と圧縮済み ramdisk を別々のピンで照合',
+    custody: 'CPIO と圧縮済みバイトのみ。製品署名は従来経路', qualification: 'fixture-only' },
   { configurationId: 'gad-isolated-nvme-updater', label: 'gad 隔離 NVMe の Updater',
     runner: 'gad Linux / KVM / OVMF', storage: '隔離 VM 内の仮想 NVMe',
     custody: 'AOSP 試験鍵と隔離 VM 向けの EFI 信頼設定', qualification: 'fixture-only' },
   { configurationId: 'native-x86-signer', label: '鍵管理境界内のネイティブ x86_64 ランナー',
     runner: '要資格確認', storage: 'ホストのネイティブブロックデバイス',
     custody: '製品鍵を別ホストへ移す前に鍵管理方針と資格を検証', qualification: 'proposed' },
+  { configurationId: 'mac-native-efi-signer', label: 'macOS arm64 のネイティブ EFI 署名',
+    runner: '21mbp macOS arm64 / osslsigncode 2.16', storage: '公開 EFI だけを作業ディレクトリに保存',
+    custody: '試験鍵はプロセスのメモリとパイプに限定。製品 db 鍵では未実施', qualification: 'fixture-only' },
+  { configurationId: 'vm-linux-efi-signer', label: '署名用 Linux VM の EFI 署名',
+    runner: '21mbp Lima arm64 / sbsign', storage: '署名の一時領域は swap 無し tmpfs',
+    custody: '1Password の db 鍵のみ一時読み出し。PK・KEK は読まない', qualification: 'product-recovery-verified' },
+  { configurationId: 'gad-wired-payload', label: 'gad 有線 RPC のフル OTA ペイロード生成',
+    runner: 'gad Linux へ有線転送', storage: '鍵を含まないパーティションイメージに限定',
+    custody: '製品署名は別途既存の鍵保管境界で実行', qualification: 'dispatch-unverified' },
+  { configurationId: 'gad-native-ota-readback', label: 'gad のネイティブ OTA 読戻し',
+    runner: 'gad Linux x86_64 / 固定 ota_extractor', storage: '有線転送した公開可能な ZIP と展開用の独立領域',
+    custody: '署名済み成果物と公開指紋のみ。秘密鍵は不要', qualification: 'product-package-verified' },
 ];
 
+export const releaseRouteDecisionSourceId = 'awai-7735hs-release-route-prune-decision';
+
+export const releaseRouteDecisions = [
+  { decisionId: 'exclude-direct-virtiofs', label: '直接 VirtioFS を Android 署名から除外',
+    stageId: 'sign', configurationId: 'vm-virtiofs', disposition: 'excluded',
+    scope: '新規 Android 製品署名',
+    observation: '実製品 APEX の展開で失敗。同じ APEX は ext4 で成功し、58 件を展開できた',
+    nextValidation: '比較証跡は保持。新規の署名用 scratch に使用しない' },
+  { decisionId: 'exclude-nbd-signing-io', label: 'NBD を署名の大量入出力から除外',
+    stageId: 'sign', configurationId: 'vm-nbd', disposition: 'excluded',
+    scope: '新規の署名用 scratch・大量の同期書き込み',
+    observation: '256 MiB の direct I/O と fdatasync に113.390秒。ホストの buffered I/O と単純な倍率比較はできない',
+    nextValidation: '既存ビルド用 NBD と証跡は別管理。署名の一時領域にはローカルブロックストレージを使用' },
+  { decisionId: 'retain-active-lima-ext4', label: '進行中の Lima 署名を保持し新規既定から外す',
+    stageId: 'sign', configurationId: 'vm-loop-ext4', disposition: 'fallback-only',
+    scope: 'Android 署名と読戻し',
+    observation: '後続製品の署名開始から ZIP まで76分25秒、ZIP 後の独立検証32分35秒。共有 SSD 上の ext4 で I/O 待ちを観測',
+    nextValidation: '進行中のバッチと唯一の成果物は保持。新規は適格な代替がない時の明示選択に限定' },
+  { decisionId: 'prefer-native-x86-android', label: 'ネイティブ x86_64 Linux を Android の次の候補にする',
+    stageId: 'sign', configurationId: 'native-x86-signer', disposition: 'preferred-candidate',
+    scope: '次回の Android target-files、署名、独立検証',
+    observation: 'Linux 向けの固定 AOSP ツールを Apple Silicon 上で変換実行しており、入出力と実行条件を切り分ける必要がある',
+    nextValidation: 'ローカルブロックストレージで同じ入力と出力の署名・内容を検証。鍵を使う前に保管境界を確認' },
+  { decisionId: 'retain-linux-efi-fallback', label: 'Lima EFI 署名を復旧用に限定',
+    stageId: 'firmware', configurationId: 'vm-linux-efi-signer', disposition: 'fallback-only',
+    scope: 'EFI の Authenticode 署名のみ',
+    observation: '製品 Recovery を署名し独立 Secure Boot VM でも起動した。Mac ネイティブ経路も試験で通過した',
+    nextValidation: 'Mac で製品 EFI の資格を確認するまで、再現と復旧用に環境と証跡を保持' },
+  { decisionId: 'prefer-native-mac-efi', label: 'Mac ネイティブを次回の EFI 署名候補にする',
+    stageId: 'firmware', configurationId: 'mac-native-efi-signer', disposition: 'preferred-candidate',
+    scope: '次回の EFI Authenticode 署名のみ',
+    observation: '同一 Recovery UKI の試験署名は121ms。独立 sbverify と Secure Boot 下の起動を確認',
+    nextValidation: '製品鍵は保管境界内でのみ使用し、製品出力を独立検証してから切り替える' },
+  { decisionId: 'hold-wired-payload-until-dispatch', label: 'gad ペイロード生成の有効化を実効経路で判定',
+    stageId: 'ota-build', configurationId: 'gad-wired-payload', disposition: 'qualification-required',
+    scope: 'フル OTA の鍵を使わないペイロード生成',
+    observation: '有線で到達できても、後続製品の実行で有線 RPC へ生成要求が届かず Lima で delta_generator が起動した',
+    nextValidation: '実際のツール選択、GAD 受信、同一入力のダイジェストと出力 receipt を照合してから採用' },
+].map(decision => ({ ...decision, sourceId: releaseRouteDecisionSourceId }));
+
 export const vmOtaBootBSource = 'awai-shipment-vm-ota-boot-b-readback';
+export const physicalFactorySignTimingSource = 'awai-shipment-physical-factory-sign-timing';
+export const physicalFactorySignedSourceId = 'awai-shipment-physical-factory-signed';
+export const macNativeEfiFixtureSourceId = 'awai-shipment-mac-native-efi-fixture';
+export const productionFullOtaSourceId = 'awai-shipment-production-full-ota-1796339154';
+export const productionOtaParitySourceId = 'awai-shipment-production-ota-parity-1796339154';
 const vmOtaCanary = 'vm-ota-1796324702-canary';
 const vmOtaDigest = 'dba68901abbdffb4c65b09c9646401e870c8fb2df7d3c05e4742d57bb000409b';
+const physicalFactoryImages = 'prod-sign-1796339153-images';
+const physicalFactorySign = 'prod-sign-1796339153';
+const physicalFactoryVerify = 'prod-verify-1796339153';
+const physicalFactoryPreparedSha = '21e780e0bdcec024d177d90da9dfd2708fdf70169193a25a0d655e24e149c93b';
+const physicalFactorySignedSha = 'dab029123d23eef0675e9d978f3caa03fed01006a5d213f10b97d4a2597e54cd';
+const macNativeEfiFixture = 'recovery-mac-native-efi-fixture';
+const productionFullOta = 'prod-full-ota-1796339154';
+const productionOtaParity = 'prod-full-ota-parity-1796339154';
+const productionOtaTargetSha = 'a414f1a4a527b3b4c2fc1dcb1cbf56e55060ce34c4dbe9981395376089fe9b51';
+const productionFullOtaSha = '4f21c9c7abdfc2a3687bc7c9ce4e0017eef2cef202cd1ba383ed6d326e5d7145';
 
 const fixture = { releaseId: '7735hs-1796262941', sourceId: 'awai-release-timing', status: 'succeeded',
   scope: 'fixture', recordedAt: '2026-12-03T04:14:34Z' };
@@ -93,6 +184,36 @@ const signingReadbacks = [
 ] as const;
 
 export const releaseAttempts = [
+  { attemptId: productionFullOta, releaseId: '7735hs-1796339154', stageId: 'ota-build',
+    sourceId: productionFullOtaSourceId, configurationId: 'vm-loop-ext4', status: 'succeeded',
+    scope: 'product', recordedAt: '2026-12-04T02:46:08Z', workload: 'android-signed-full-ota',
+    inputIdentity: 'sha256:' + productionOtaTargetSha,
+    outcome: 'フル A/B OTA を生成し、ZIP 全体と payload の署名およびストリーミング範囲を検証。初回候補 1796339153 からの実機更新は未確認' },
+  { attemptId: productionOtaParity, releaseId: '7735hs-1796339154', stageId: 'verify',
+    sourceId: productionOtaParitySourceId, configurationId: 'gad-native-ota-readback', status: 'succeeded',
+    scope: 'product', recordedAt: '2026-12-04T02:48:28Z', workload: 'full-ota-extracted-partition-readback',
+    inputIdentity: 'sha256:' + productionFullOtaSha,
+    outcome: 'フル OTA の7パーティションを展開し、署名済み target-files と全てバイト数・SHA-256 一致。出荷機への適用は未確認' },
+  { attemptId: macNativeEfiFixture, releaseId: '7735hs-recovery-efi-qa', stageId: 'firmware',
+    sourceId: macNativeEfiFixtureSourceId, configurationId: 'mac-native-efi-signer', status: 'succeeded',
+    scope: 'fixture', recordedAt: '2026-12-04T02:07:46Z', workload: 'recovery-uki-authenticode-signing',
+    inputIdentity: 'sha256:e9135012f0e87e639cff08ea0a0d20b67266bc004f3529d65aaa664be23e3767',
+    outcome: 'Mac arm64 で試験署名。独立 sbverify、別証明書の拒否、Secure Boot 有効の隔離 VM で診断起動を確認。製品署名・実機受入とは別' },
+  { attemptId: physicalFactorySign, releaseId: '7735hs-1796339153', stageId: 'sign',
+    sourceId: physicalFactorySignedSourceId, configurationId: 'vm-loop-ext4', status: 'succeeded',
+    scope: 'product', recordedAt: '2026-12-04T00:16:30Z', workload: 'full-target-files',
+    inputIdentity: 'sha256:' + physicalFactoryPreparedSha,
+    outcome: '初回 NVMe 版 signed target-files を生成。計測は最初のタイムスタンプ付き署名ログからアーカイブ mtime まで' },
+  { attemptId: physicalFactoryVerify, releaseId: '7735hs-1796339153', stageId: 'verify',
+    sourceId: physicalFactorySignedSourceId, configurationId: 'vm-loop-ext4', status: 'succeeded',
+    scope: 'product', recordedAt: '2026-12-04T00:21:38Z', workload: 'android-signers-and-ab-readback',
+    inputIdentity: 'sha256:' + physicalFactorySignedSha,
+    outcome: 'APK 137、APEX 内 APK 29、APEX 58、PRESIGNED APEX 1 の保持と OTA 証明書を照合。A/B の NVMe 実機起動は受入前' },
+  { attemptId: physicalFactoryImages, releaseId: '7735hs-1796339153', stageId: 'sign',
+    sourceId: physicalFactorySignTimingSource, configurationId: 'vm-loop-ext4', status: 'succeeded',
+    scope: 'product', recordedAt: '2026-12-03T23:52:24Z', workload: 'releasetools-image-generation',
+    inputIdentity: 'sha256:' + physicalFactoryPreparedSha,
+    outcome: '初回 NVMe 版のイメージ生成が完了。署名開始ログからイメージ生成開始までと、生成全体に含まれる system EROFS の観測窓も記録。アーカイブ組み立てと独立検証は計測外' },
   { attemptId: vmOtaCanary, releaseId: '7735hs-qa-1796324702', stageId: 'ota-canary',
     sourceId: vmOtaBootBSource, configurationId: 'gad-isolated-nvme-updater', status: 'succeeded',
     scope: 'fixture', recordedAt: '2026-12-03T19:39:12Z', workload: 'local-signed-full-ota-and-reboot',
@@ -124,6 +245,25 @@ export const releaseAttempts = [
 ];
 
 export const releaseMeasurements = [
+  { measurementId: `${productionFullOta}-generation-and-verification`, attemptId: productionFullOta,
+    metric: 'generator-to-signed-receipt', value: 2106000, unit: 'ms' },
+  { measurementId: `${productionOtaParity}-verification-readback`, attemptId: productionOtaParity,
+    metric: 'signed-receipt-to-independent-readback', value: 140000, unit: 'ms' },
+  { measurementId: `${macNativeEfiFixture}-sign-wall`, attemptId: macNativeEfiFixture, metric: 'run-duration', value: 121, unit: 'ms' },
+  ...([
+    [physicalFactorySign, 'signing-logged-window', 3014000],
+    [physicalFactorySign, 'archive-assembly-logged-window', 1446000],
+    [physicalFactoryVerify, 'artifact-to-verified-receipt', 308000],
+  ] as const).map(([attemptId, metric, value]) => ({
+    measurementId: `${attemptId}-${metric}`, attemptId, metric, value, unit: 'ms',
+  })),
+  ...([
+    ['pre-image', 'pre-image-logged-window', 796000],
+    ['images', 'image-generation-duration', 771976],
+    ['system-erofs', 'system-erofs-logged-window', 320000],
+  ] as const).map(([suffix, metric, value]) => ({
+    measurementId: `${physicalFactoryImages}-${suffix}`, attemptId: physicalFactoryImages, metric, value, unit: 'ms',
+  })),
   ...[
     ['apply-ui-observed', 'apply-ui-elapsed', 71700],
     ['apply-update-engine', 'update-engine-install-duration', 64156],
