@@ -264,6 +264,13 @@
       "description": "Theory of Constraints (TOC 5 Focusing Steps + Drum-Buffer-Rope + Andon) complete resource, MCP, disk, and process control ontology for 21mbp (AWAI/KOTOBA/JUN scope only)."
     },
     {
+      "id": "edn-to-osdk-mts",
+      "source": "kanji/edn-to-osdk-mts-ontology",
+      "vendored": "ontology/vendor/edn-to-osdk-mts",
+      "displayName": "EDN-to-Palantir-OSDK (.mts) Unified Catalog & Parity Ontology",
+      "description": "Unified Palantir OSDK / Yataverse meta-ontology cataloging EDN schema/data artifacts, generated .mts OSDK ontologies and data modules, dual-run parity verification records, and migration rollout waves across cloud-itonami, kotoba-lang/network-awai, and com-junkawasaki (Kanji Item #655)."
+    },
+    {
       "id": "itonami-agent-core",
       "source": "kanji/itonami-agent-sform-osdk",
       "vendored": "ontology/vendor/itonami-agent-core",

@@ -3,7 +3,8 @@
 //   pnpm osdk:import --ontology <id> --file <rows.json|rows.jsonl> [--data-dir <dir>] [--port 8788] [--dry-run]
 //
 // Input: a JSON object { "<ObjectType>": [row, ...], ... }, or JSON lines of
-// { "objectType": "<ObjectType>", "row": { ... } }. Rows are validated against
+// { "objectType": "<ObjectType>", "row": { ... } } (or "properties" in place of
+// "row", as Kanji's catalog exports write). Rows are validated against
 // the served model and committed through the store's journal in batches of
 // 500, so a backup taken afterwards includes them.
 //
@@ -19,9 +20,10 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { parseImportRows } from '../../src/osdk/import-rows.mts';
 import { loadModels } from '../../src/osdk/models.mts';
 import { checkDataDir, DEFAULT_DATA_DIR } from '../../src/osdk/placement.mts';
-import { OntologyStore, pkKey, type Edit, type Row } from '../../src/osdk/store.mts';
+import { OntologyStore, pkKey, type Edit } from '../../src/osdk/store.mts';
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((arg) => arg !== '--'),
@@ -49,17 +51,7 @@ try {
   if (listening) throw new Error(`a server answers on port ${values.port}; stop it before importing, or apply the rows through its actions`);
 
   const text = readFileSync(path.resolve(values.file), 'utf8');
-  const incoming: Array<{ objectType: string; row: Row }> = [];
-  let whole: unknown;
-  try { whole = JSON.parse(text); } catch { whole = undefined; } // not one document: JSON lines
-  if (whole && typeof whole === 'object' && !Array.isArray(whole) && !('objectType' in whole)) {
-    for (const [objectType, rows] of Object.entries(whole as Record<string, Row[]>)) {
-      if (!Array.isArray(rows)) throw new Error(`${objectType}: expected an array of rows`);
-      for (const row of rows) incoming.push({ objectType, row });
-    }
-  } else {
-    for (const line of text.split('\n')) if (line.trim()) incoming.push(JSON.parse(line));
-  }
+  const incoming = parseImportRows(text);
 
   const store = new OntologyStore(model, dataDir);
   // A journal without a snapshot is not loaded, so an empty store gets an
