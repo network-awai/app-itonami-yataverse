@@ -242,6 +242,12 @@
       "vendored": "ontology/vendor/antigravity-agent-task",
       "displayName": "Antigravity Agent Task Ledger",
       "description": "Self-recording, bottleneck analysis, and continuous improvement OSDK ontology for Antigravity agent tasks."
+    },
+    {
+      "id": "orca-bots-linear",
+      "source": "orca-bots-linear-osdk",
+      "displayName": "Orca Bots Linear Initiative Orchestration Ontology",
+      "description": "Orca bots operating around Linear Initiatives, Projects and Issues (schema only; Kanji fixed input 847-registry-inputs-20261207, Yataverse item 847)."
     }
   ]
 }
