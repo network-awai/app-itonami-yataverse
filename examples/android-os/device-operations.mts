@@ -42,6 +42,8 @@ export const sources: Source[] = [
     'gad: workspaces/claude/awai-3612-v2-transition.1F6zGgHW/efi/gbl-product-v2/gbl/efi/awai/linked-backend.c:162–173、product-v2-profile.c（old_images）、vm/rehearse.log'),
   src('vm-tpminv-20261207', 'gad の VM：製品の PK・KEK・db v1 の証明書を登録し、#2 の SMBIOS UUID と NVMe の EUI、V4 の工場 disk、swtpm で TPM inventory（e8d01009）と V4 の GBL を起動', 'file',
     'gad: workspaces/claude/awai-4316-uefi-enroll/src/vm-tpminv.sh、vm-tpminv.JwD7jD/、vm-tpminv.LLtCGP/、vm-tpminv.hSpEbF/'),
+  src('inventory-v3-20261207', 'TPM inventory v3（未署名、571ac334…）：各確認の結果を出し、拒否でも hlt で止まる。source は inventory-v3.c。GBL の prebuilt LLVM で build。VM の試験用鍵で 4 通り確認', 'file',
+    'gad: workspaces/claude/awai-4316-uefi-enroll/inv-v3/、src/build-inv.sh、src/vm-inv-v3.sh、vm-inv-v3.OPP6Rs/'),
   src('linear-awai-3612', 'AWAI-3612 の Codex の記録：RC 1796450117 は #2 で Welcome まで届いた（2026-12-05、再起動後も）。1796450117 → 1796450118 の A→B OTA も機体で通った', 'issue',
     'https://linear.app/kotobalabs/issue/AWAI-3612', '2026-12-05'),
 ];
@@ -248,6 +250,8 @@ export const steps: Step[] = [
     ['comet-video', 'gbl-console', 'gbl-avb', 'GBL の表示を読む', '', 'AVB verification passed、Booting kernel', '入れ直しの後も、Android が成功を記録しない限り slot a は 3 回で止まる'],
   ]),
   ...steps_('tpm-nv-inventory', 'gad-dnsmasq-20261207', [
+    ['operator', '', '', 'inventory v3（Awai-7735HS-TPM-Inventory-v3-unsigned.efi、571ac334…）に db 鍵で署名する（owner の承認）。v2（e8d01009）は #2 で何も出さずに戻るので使わない', 'uefi-keys/sign-efi.py', 'db v1 で verify OK',
+      'VM（試験用の鍵）：新しい TPM で全 index を読んで HALT、照合が合わない時は CHECK_* を出して REFUSED、HALT（NVMe に進まない）、V4 の commission の後は NV24・25 だけ', 'unverified'],
     ['comet-video', '', '', 'Comet のページで video を 0.2 秒ごとに canvas に取り込み、変わった frame だけ残し始める（再起動の前に）', '', '取り込みが動いている',
       '2026-12-07 05:35 は取り込みを始める前に inventory の画面が流れ、拒否の理由を読めなかった', 'unverified'],
     ['gad', '', '', 'pxe-boot-one で tag tpminv を使い、remote-reboot する', 'tag tpminv', 'sent /srv/awai-fleet-pxe/tpm-inventory-v2.efi', ''],
