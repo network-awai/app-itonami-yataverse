@@ -77,7 +77,7 @@ test('VM runs never count as device measurements, and the five-minute setup is n
 test('the 7735HS #2 was written after the owner decided, Secure Boot is decided, and no identity conflict remains', () => {
   assert.deepEqual(data.fleetUnitNextAction('7735hs-609d34'), {
     unitId: '7735hs-609d34', action: 'wait-for-owner',
-    blockedBy: ['kernel-silent-after-gbl', 'fleet-image', 'unit2-fleet-v4-selinux', 'unit2-v2-gbl-dbx-empty', 'unit2-dbx-auth-kek-unknown', 'unit2-v2-gbl-tpm-unknown'],
+    blockedBy: ['kernel-silent-after-gbl', 'fleet-image', 'unit2-fleet-v4-selinux', 'unit2-v2-gbl-dbx-empty', 'unit2-v2-gbl-tpm-unknown', 'unit2-gbl-attempts-low'],
     ownerDecisions: ['fleet-image-release', 'unit2-dbx-append'],
   });
   assert.equal(data.decisions.find(d => d.decisionId === 'first-boot-secure-boot')!.state, 'decided');
