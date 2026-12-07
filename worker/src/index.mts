@@ -84,6 +84,7 @@ import {
   x402Config, decodePayment, requirementsFor, paymentMismatch, paymentRequired, verifyPayment, settlePayment, payerDid,
   PAYMENT_RESPONSE_HEADER, PAYMENT_SIGNATURE_HEADER, PAYMENT_REQUIRED_HEADER,
 } from './x402-pay.mts';
+import { agentIdentityConfig, isAgentSiwe, verifyAgentSiwe, ledgerFor, networkKey, ERASE_RESOURCE, DISCLOSE_RESOURCE } from './agent-identity.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
 import { FOUNDRY_ONTOLOGIES, handleFoundryOntologies } from './foundry-v2.mts';
@@ -420,6 +421,9 @@ async function writeBlock(request, cid, parsed, env, deps, store) {
   let writerDid = null;
   const x402 = x402For(request, env);
   if (x402?.error) return fail(...x402.error);
+  // Agent identity evaluation (item 876): only when AGENT_IDENTITY_EVAL is on; off, nothing changes.
+  const agent = !x402 && isAgentSiwe(authorization) ? agentIdentityConfig(env) : null;
+  if (agent) return await writeAgentBlock(request, cid, parsed, agent, env, deps, store);
   if (x402) {
     // Paid with x402: no write token or CACAO; the payer is the writer.
   } else if (isCacao(authorization)) {
@@ -480,6 +484,81 @@ async function writeBlock(request, cid, parsed, env, deps, store) {
   if (receipt.error) return fail(...receipt.error);
   logWrite(deps, scheme, 'block', bytes.length);
   return json(201, { cid, bytes: bytes.length, verified: true, receipt: receipt.json, receiptCid: receipt.cid }, writeHeaders([cid], env));
+}
+
+/**
+ * PUT /ipfs/<cid> with `Authorization: AgentSIWE ...` (item 876, evaluation, off by default):
+ * a wallet-signed ID made on the spot, charged to the free quota; when the quota is used up the
+ * answer is the x402 offer (402) so the agent can pay instead. The receipt's requester is the
+ * HMAC from agent-identity.mts.
+ */
+async function writeAgentBlock(request, cid, parsed, agent, env, deps, store) {
+  const nowMs = deps.now().getTime();
+  const v = verifyAgentSiwe(request.headers.get('authorization'), blockResource(cid), agent, nowMs);
+  if (v.error) return fail(...v.error, v.error[0] === 401 ? { 'www-authenticate': 'AgentSIWE' } : {});
+  if (agent.denied.has(hex(v.requester))) return fail(403, 'agent-id-denied');
+  if (parsed.version !== 1) return fail(400, 'put-requires-cidv1-sha2-256');
+  if (request.headers.has(LEASE_HEADER)) return fail(400, 'agent-free-tier-does-not-cover-leases');
+  const limited = await admitWriteRequest(request, env);
+  if (limited) return fail(...limited);
+  const ledger = ledgerFor(env);
+  if (!(await ledger.consumeNonce(v.nonce, nowMs))) return fail(401, 'agent-siwe-nonce-not-valid', { 'www-authenticate': 'AgentSIWE' });
+  const bytes = await readCapped(request, maxBytes(env));
+  if (!bytes) return fail(413, 'too-large');
+  const overBytes = await admitWriteBytes(request, env, bytes.length);
+  if (overBytes) return fail(...overBytes);
+  const bad = checkWritableBlock(cid, bytes);
+  if (bad) return fail(400, bad);
+  const contentDigest = new Uint8Array(parsed.digest);
+  const rid = requestIdOf(request, contentDigest);
+  if (rid.error) return fail(...rid.error);
+  const charge = { requesterHex: hex(v.requester), netHex: networkKey(agent, request.headers.get('cf-connecting-ip')),
+                   bytes: bytes.length, nowMs, limits: agent.limits };
+  const c = await ledger.charge(charge);
+  if (!c.ok) {
+    const x402 = x402Config(env);
+    if (x402 && !x402.error) return paymentRequired(x402, request, bytes.length, c.reason, BLOCK_OFFER);
+    return fail(429, c.reason);
+  }
+  const claim = { kind: KIND.block, subject: cidToBytes(cid), size: bytes.length, contentDigest,
+                  requestId: rid.requestId, requester: v.requester };
+  const ops = receiptOps(env, deps, store);
+  const done = async (res) => { await ledger.refund(charge); return res; };
+  const begun = await ops.begin(claim);
+  if (begun.error) return done(fail(...begun.error));
+  const err = await storeBlock(cid, bytes, env, store);
+  if (err) return done(fail(...err));
+  const receipt = await ops.finish(begun, claim);
+  if (receipt.error) return fail(...receipt.error);
+  logWrite(deps, 'agent-siwe', 'block', bytes.length);
+  return json(201, { cid, bytes: bytes.length, verified: true, receipt: receipt.json, receiptCid: receipt.cid }, writeHeaders([cid], env));
+}
+
+/** GET /agent-id/nonce and POST /agent-id/requests (erasure / disclosure identification). */
+async function agentIdRoute(request, url, agent, env, deps) {
+  const nowMs = deps.now().getTime();
+  const ledger = ledgerFor(env);
+  if (url.pathname === '/agent-id/nonce') {
+    if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
+    const limited = await admitWriteRequest(request, env);
+    if (limited) return fail(...limited);
+    return json(200, await ledger.issueNonce(nowMs), { 'cache-control': 'no-store' });
+  }
+  if (url.pathname === '/agent-id/requests') {
+    if (request.method !== 'POST') return fail(405, 'method-not-allowed', { allow: 'POST' });
+    const action = url.searchParams.get('action');
+    const resource = action === 'erase' ? ERASE_RESOURCE : action === 'disclose' ? DISCLOSE_RESOURCE : null;
+    if (!resource) return fail(400, 'action-must-be-erase-or-disclose');
+    const v = verifyAgentSiwe(request.headers.get('authorization'), resource, agent, nowMs);
+    if (v.error) return fail(...v.error);
+    if (!(await ledger.consumeNonce(v.nonce, nowMs))) return fail(401, 'agent-siwe-nonce-not-valid');
+    const requester = hex(v.requester);
+    const countersRemoved = action === 'erase' ? await ledger.forget(requester) : 0;
+    // The receipt records are removed or returned by the operator (the gateway key cannot list or
+    // delete); this answer is the identity check that request needs.
+    return json(202, { action, requester, countersRemoved }, { 'cache-control': 'no-store' });
+  }
+  return fail(404, 'not-found');
 }
 
 export const LEASE_HEADER = 'yataverse-lease';
@@ -887,6 +966,10 @@ async function handleCore(request, env, deps = {}) {
         return storeFailure(failure);
       }
     }, deps.fetchImpl);
+  }
+  if (url.pathname.startsWith('/agent-id/')) {
+    const agent = agentIdentityConfig(env);
+    if (agent) return await agentIdRoute(request, url, agent, env, deps);
   }
   if (url.pathname === '/auth/nonce') {
     if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });

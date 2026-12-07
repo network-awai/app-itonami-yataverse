@@ -1,0 +1,140 @@
+{
+  "concurrency": [
+    {
+      "concurrent": 50,
+      "locations": 1,
+      "cap": 50,
+      "durableObject": 50,
+      "kvParallel": 50,
+      "kvSequential1s": 50
+    },
+    {
+      "concurrent": 50,
+      "locations": 4,
+      "cap": 50,
+      "durableObject": 50,
+      "kvParallel": 50,
+      "kvSequential1s": 50
+    },
+    {
+      "concurrent": 50,
+      "locations": 16,
+      "cap": 50,
+      "durableObject": 50,
+      "kvParallel": 50,
+      "kvSequential1s": 50
+    },
+    {
+      "concurrent": 200,
+      "locations": 1,
+      "cap": 50,
+      "durableObject": 50,
+      "kvParallel": 200,
+      "kvSequential1s": 50
+    },
+    {
+      "concurrent": 200,
+      "locations": 4,
+      "cap": 50,
+      "durableObject": 50,
+      "kvParallel": 200,
+      "kvSequential1s": 194
+    },
+    {
+      "concurrent": 200,
+      "locations": 16,
+      "cap": 50,
+      "durableObject": 50,
+      "kvParallel": 200,
+      "kvSequential1s": 200
+    },
+    {
+      "concurrent": 1000,
+      "locations": 1,
+      "cap": 50,
+      "durableObject": 50,
+      "kvParallel": 1000,
+      "kvSequential1s": 50
+    },
+    {
+      "concurrent": 1000,
+      "locations": 4,
+      "cap": 50,
+      "durableObject": 50,
+      "kvParallel": 1000,
+      "kvSequential1s": 194
+    },
+    {
+      "concurrent": 1000,
+      "locations": 16,
+      "cap": 50,
+      "durableObject": 50,
+      "kvParallel": 1000,
+      "kvSequential1s": 680
+    }
+  ],
+  "limits": {
+    "idWrites": 20,
+    "idBytes": 4194304,
+    "netWrites": 200,
+    "netBytes": 33554432,
+    "allWrites": 100000,
+    "allBytes": 1073741824
+  },
+  "sybil": [
+    {
+      "scenario": "one wallet, one network",
+      "wallets": 1,
+      "networks": 1,
+      "attemptsPerWallet": 1000,
+      "writeBytes": 204800,
+      "freeWrites": 20,
+      "freeBytes": 4096000
+    },
+    {
+      "scenario": "1,000 wallets, one network (/24)",
+      "wallets": 1000,
+      "networks": 1,
+      "attemptsPerWallet": 30,
+      "writeBytes": 204800,
+      "freeWrites": 163,
+      "freeBytes": 33382400
+    },
+    {
+      "scenario": "1,000 wallets over 50 networks (cloud IPs)",
+      "wallets": 1000,
+      "networks": 50,
+      "attemptsPerWallet": 30,
+      "writeBytes": 204800,
+      "freeWrites": 5242,
+      "freeBytes": 1073561600
+    },
+    {
+      "scenario": "20,000 wallets over 5,000 networks (botnet)",
+      "wallets": 20000,
+      "networks": 5000,
+      "attemptsPerWallet": 20,
+      "writeBytes": 204800,
+      "freeWrites": 5242,
+      "freeBytes": 1073561600
+    }
+  ],
+  "b2": {
+    "writes": 500,
+    "accepted": 500,
+    "blockBytes": 4096,
+    "puts": 1001,
+    "gets": 1000,
+    "heads": 500,
+    "objects": 1001,
+    "dataBytes": 2048293,
+    "receiptBytes": 314000,
+    "receiptBytesPerWrite": 628,
+    "ledgerRowsAfter": 251,
+    "localMsPerWrite": 3.62
+  },
+  "verifyMs": {
+    "did:pkh EIP-191 (secp256k1 recover)": 1.457,
+    "did:key Ed25519": 1.365
+  }
+}
