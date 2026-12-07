@@ -1,0 +1,1174 @@
+{
+  "schema": "awai.arm-d.eval-ir.v1",
+  "status": "draft before rule-ledger fixing; AwaiSpec semantic approval pending",
+  "contract": {
+    "repository": "kotoba-lang/kotoba",
+    "commit": "3ce4e9f80c232ff0b6e97d4a60916eb8d8ef5d16",
+    "canonical": "lib/kotoba.wasmWebcomponent/docs/client-runtime.md",
+    "referenceBase": "lib/kotoba.wasmWebcomponent/docs/"
+  },
+  "ontology": {
+    "file": "ontology.mts",
+    "namespace": "com.awai.armd.",
+    "predicateTypeClass": "armd.predicate",
+    "applied": false
+  },
+  "input": {
+    "bytes": {
+      "encoding": "UTF-8",
+      "bom": "reject",
+      "duplicateKeys": "reject",
+      "numbers": "ECMAScript JSON.parse double",
+      "diagnostic": null,
+      "status": "common entry; the rejection diagnostic is pending the all-arm common specification"
+    },
+    "config": {
+      "required": [
+        "requested",
+        "origins"
+      ],
+      "requested": "array",
+      "origins": "array",
+      "nonArray": "reject-at-common-entry",
+      "diagnostic": null,
+      "status": "AwaiSpec proposal: both keys explicit, origins an array, a string is rejected (not coerced); the rejection diagnostic is pending the all-arm common specification"
+    }
+  },
+  "selector": {
+    "encoding": "json-array",
+    "fields": [
+      [
+        "capability"
+      ],
+      [
+        "service"
+      ],
+      [
+        "operation"
+      ]
+    ]
+  },
+  "accumulators": {
+    "workerIds": {
+      "scope": "evaluation",
+      "initial": [],
+      "element": "string"
+    },
+    "selectors": {
+      "scope": "evaluation",
+      "initial": [],
+      "element": "string"
+    }
+  },
+  "verdict": {
+    "allow": "no unrepresented step reached and the diagnostic array is empty",
+    "refuse": "no unrepresented step reached and the diagnostic array is not empty",
+    "unrepresented": "an unrepresented step was reached; neither allow nor refuse"
+  },
+  "sideEffects": {
+    "observedBy": "external-evaluator",
+    "osdkWriteActions": "never-applied"
+  },
+  "evidence": "Results computed with this IR are not executions of Foundry-native conditions and must not be cited as such.",
+  "entry": "descriptor",
+  "subjects": {
+    "descriptor": {
+      "action": "admit-client-runtime",
+      "bindings": {
+        "descriptorId": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "subjectType": {
+          "from": "subject",
+          "path": [],
+          "as": "type"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "schema": {
+          "from": "subject",
+          "path": [
+            "schema"
+          ],
+          "as": "string"
+        },
+        "target": {
+          "from": "subject",
+          "path": [
+            "target"
+          ],
+          "as": "string"
+        },
+        "profile": {
+          "from": "subject",
+          "path": [
+            "profile"
+          ],
+          "as": "string"
+        },
+        "entry": {
+          "from": "subject",
+          "path": [
+            "entry"
+          ],
+          "as": "string"
+        },
+        "workersType": {
+          "from": "subject",
+          "path": [
+            "workers"
+          ],
+          "as": "type"
+        },
+        "localStateKeys": {
+          "from": "subject",
+          "path": [
+            "local-state"
+          ],
+          "as": "keys"
+        },
+        "localStateAdapter": {
+          "from": "subject",
+          "path": [
+            "local-state",
+            "adapter"
+          ],
+          "as": "string"
+        },
+        "localStateSchemaJson": {
+          "from": "subject",
+          "path": [
+            "local-state",
+            "schema"
+          ],
+          "as": "json"
+        },
+        "localStateVersionType": {
+          "from": "subject",
+          "path": [
+            "local-state",
+            "version"
+          ],
+          "as": "type"
+        },
+        "localStateVersion": {
+          "from": "subject",
+          "path": [
+            "local-state",
+            "version"
+          ],
+          "as": "number"
+        },
+        "operationsType": {
+          "from": "subject",
+          "path": [
+            "operations"
+          ],
+          "as": "type"
+        }
+      },
+      "steps": [
+        {
+          "kind": "check",
+          "rule": "R01.shape",
+          "predicate": "R01.shape",
+          "onFalse": {
+            "emit": {
+              "field": "client-runtime",
+              "error": "invalid-shape"
+            },
+            "shortCircuit": "whole-evaluation"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R02.keys",
+          "predicate": "R02.keys",
+          "onFalse": {
+            "emit": {
+              "field": "client-runtime",
+              "error": "invalid-keys"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R02.schema",
+          "predicate": "R02.schema",
+          "onFalse": {
+            "emit": {
+              "field": "schema",
+              "error": "invalid-schema"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R02.target",
+          "predicate": "R02.target",
+          "onFalse": {
+            "emit": {
+              "field": "target",
+              "error": "invalid-target"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R02.profile",
+          "predicate": "R02.profile",
+          "onFalse": {
+            "emit": {
+              "field": "profile",
+              "error": "invalid-profile"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R02.entry",
+          "predicate": "R02.entry",
+          "onFalse": {
+            "emit": {
+              "field": "entry",
+              "error": "invalid-entry"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R03.workers",
+          "predicate": "R03.workers",
+          "onFalse": {
+            "emit": {
+              "field": "workers",
+              "error": "invalid-workers"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "each",
+          "rule": "R03.each-worker",
+          "predicate": "R03.workers-is-array",
+          "path": [
+            "workers"
+          ],
+          "subject": "worker",
+          "order": "input-order"
+        },
+        {
+          "kind": "unrepresented",
+          "leaves": [
+            "R04.host-local.*"
+          ],
+          "predicate": "reach.R04.host-local",
+          "onFalse": {
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R05.local-state",
+          "predicate": "R05.local-state",
+          "onFalse": {
+            "emit": {
+              "field": "local-state",
+              "error": "invalid-local-state"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R06.operations",
+          "predicate": "R06.operations",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operations"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "each",
+          "rule": "R06.each-operation",
+          "predicate": "R06.operations",
+          "path": [
+            "operations"
+          ],
+          "subject": "operation",
+          "order": "input-order"
+        }
+      ]
+    },
+    "worker": {
+      "action": "admit-client-runtime-worker",
+      "bindings": {
+        "workerKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "idJson": {
+          "from": "subject",
+          "path": [
+            "id"
+          ],
+          "as": "json"
+        },
+        "id": {
+          "from": "subject",
+          "path": [
+            "id"
+          ],
+          "as": "string"
+        },
+        "entry": {
+          "from": "subject",
+          "path": [
+            "entry"
+          ],
+          "as": "string"
+        },
+        "protocolJson": {
+          "from": "subject",
+          "path": [
+            "protocol"
+          ],
+          "as": "json"
+        },
+        "priorIds": {
+          "from": "accumulator",
+          "path": [
+            "workerIds"
+          ],
+          "as": "list"
+        }
+      },
+      "steps": [
+        {
+          "kind": "check",
+          "rule": "R03.worker",
+          "predicate": "R03.worker",
+          "onFalse": {
+            "emit": {
+              "field": "workers",
+              "error": "invalid-worker"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R03.duplicate-worker-id",
+          "predicate": "R03.duplicate-worker-id",
+          "onFalse": {
+            "emit": {
+              "field": "workers",
+              "error": "duplicate-worker-id"
+            },
+            "shortCircuit": "none"
+          },
+          "accumulator": {
+            "name": "workerIds",
+            "value": "id",
+            "update": "after-check"
+          }
+        }
+      ]
+    },
+    "operation": {
+      "action": "admit-client-runtime-operation",
+      "bindings": {
+        "operationKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "subjectType": {
+          "from": "subject",
+          "path": [],
+          "as": "type"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "endpointType": {
+          "from": "subject",
+          "path": [
+            "endpoint"
+          ],
+          "as": "type"
+        },
+        "endpointKeys": {
+          "from": "subject",
+          "path": [
+            "endpoint"
+          ],
+          "as": "keys"
+        },
+        "transport": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "transport"
+          ],
+          "as": "string"
+        },
+        "origin": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "origin"
+          ],
+          "as": "string"
+        },
+        "path": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "path"
+          ],
+          "as": "string"
+        },
+        "method": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "method"
+          ],
+          "as": "string"
+        },
+        "browserActionJson": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "browser-action"
+          ],
+          "as": "json"
+        },
+        "browserAction": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "browser-action"
+          ],
+          "as": "string"
+        },
+        "recipient": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "recipient"
+          ],
+          "as": "string"
+        },
+        "scope": {
+          "from": "subject",
+          "path": [
+            "scope"
+          ],
+          "as": "string"
+        },
+        "capability": {
+          "from": "subject",
+          "path": [
+            "capability"
+          ],
+          "as": "string"
+        },
+        "capabilityJson": {
+          "from": "subject",
+          "path": [
+            "capability"
+          ],
+          "as": "json"
+        },
+        "serviceJson": {
+          "from": "subject",
+          "path": [
+            "service"
+          ],
+          "as": "json"
+        },
+        "operationJson": {
+          "from": "subject",
+          "path": [
+            "operation"
+          ],
+          "as": "json"
+        },
+        "dataCategoriesItems": {
+          "from": "subject",
+          "path": [
+            "data-categories"
+          ],
+          "as": "items"
+        },
+        "consent": {
+          "from": "subject",
+          "path": [
+            "consent"
+          ],
+          "as": "string"
+        },
+        "selector": {
+          "from": "selector"
+        },
+        "requested": {
+          "from": "config",
+          "path": [
+            "requested"
+          ],
+          "as": "list"
+        },
+        "appOrigins": {
+          "from": "config",
+          "path": [
+            "origins"
+          ],
+          "as": "nonempty-string-list"
+        },
+        "priorSelectors": {
+          "from": "accumulator",
+          "path": [
+            "selectors"
+          ],
+          "as": "list"
+        }
+      },
+      "steps": [
+        {
+          "kind": "check",
+          "rule": "R06.generic-origin",
+          "predicate": "R06.generic-origin",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "generic-network-endpoint"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "unrepresented",
+          "leaves": [
+            "R07.endpoint.path-params"
+          ],
+          "predicate": "reach.R07.endpoint.path-params",
+          "onFalse": {
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "unrepresented",
+          "leaves": [
+            "R07.endpoint.routes"
+          ],
+          "predicate": "reach.R07.endpoint.routes",
+          "onFalse": {
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R06.generic-path",
+          "predicate": "R06.generic-path",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "generic-network-endpoint"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "unrepresented",
+          "leaves": [
+            "R06.transport.ssh"
+          ],
+          "predicate": "reach.R06.transport.ssh",
+          "onFalse": {
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "unrepresented",
+          "leaves": [
+            "R06.transport.https-update"
+          ],
+          "predicate": "reach.R06.transport.https-update",
+          "onFalse": {
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "unrepresented",
+          "leaves": [
+            "R06.transport.native-process"
+          ],
+          "predicate": "reach.R06.transport.native-process",
+          "onFalse": {
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.scope",
+          "predicate": "R07.scope",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-scope"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "unrepresented",
+          "leaves": [
+            "R07.scope-lan",
+            "R08.lan-addresses"
+          ],
+          "predicate": "reach.R07.scope-lan",
+          "onFalse": {
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.operation.keys",
+          "predicate": "R07.operation.keys",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operation"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.operation.capability",
+          "predicate": "R07.operation.capability",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operation"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.operation.service",
+          "predicate": "R07.operation.service",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operation"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.operation.operation",
+          "predicate": "R07.operation.operation",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operation"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.operation.data-categories",
+          "predicate": "R07.operation.data-categories",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operation"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.operation.consent",
+          "predicate": "R07.operation.consent",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operation"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "unrepresented",
+          "leaves": [
+            "R09.artifact"
+          ],
+          "predicate": "reach.R09.artifact",
+          "onFalse": {
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "unrepresented",
+          "leaves": [
+            "R09.redirect"
+          ],
+          "predicate": "reach.R09.redirect",
+          "onFalse": {
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "unrepresented",
+          "leaves": [
+            "R07.endpoint.libp2p"
+          ],
+          "predicate": "reach.R07.endpoint.libp2p",
+          "onFalse": {
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "unrepresented",
+          "leaves": [
+            "R07.endpoint.nearby"
+          ],
+          "predicate": "reach.R07.endpoint.nearby",
+          "onFalse": {
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "unrepresented",
+          "leaves": [
+            "R07.endpoint.origin.idna"
+          ],
+          "predicate": "reach.R07.endpoint.origin.idna",
+          "onFalse": {
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.operation.endpoint",
+          "predicate": "R07.operation.endpoint",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operation"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.internal-address",
+          "predicate": "R07.internal-address",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "internal-address-requires-lan-scope",
+              "selector": "current-selector"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "delegate",
+          "rule": "R08.disclosure",
+          "path": [
+            "disclosure"
+          ],
+          "subject": "disclosure",
+          "shortCircuit": "none",
+          "projection": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-disclosure",
+              "selector": "current-selector",
+              "details": "delegated"
+            },
+            "into": "details",
+            "order": "delegated-detail-order",
+            "emitWhen": "non-empty"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R08.duplicate-operation",
+          "predicate": "R08.duplicate-operation",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "duplicate-operation"
+            },
+            "shortCircuit": "none"
+          },
+          "accumulator": {
+            "name": "selectors",
+            "value": "selector",
+            "update": "after-check"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R08.capability-not-requested",
+          "predicate": "R08.capability-not-requested",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "capability-not-requested",
+              "selector": "current-selector"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R08.service-origin-is-app-origin",
+          "predicate": "R08.service-origin-is-app-origin",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "service-origin-is-app-origin",
+              "selector": "current-selector"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "unrepresented",
+          "leaves": [
+            "R09.body"
+          ],
+          "predicate": "reach.R09.body",
+          "onFalse": {
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R09.generic-network-capability",
+          "predicate": "R09.generic-network-capability",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "generic-network-capability",
+              "selector": "current-selector"
+            },
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "disclosure": {
+      "action": "admit-client-runtime-disclosure",
+      "bindings": {
+        "disclosureKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "subjectType": {
+          "from": "subject",
+          "path": [],
+          "as": "type"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "countryStatus": {
+          "from": "subject",
+          "path": [
+            "countryStatus"
+          ],
+          "as": "string"
+        },
+        "country": {
+          "from": "subject",
+          "path": [
+            "country"
+          ],
+          "as": "string"
+        },
+        "countryType": {
+          "from": "subject",
+          "path": [
+            "country"
+          ],
+          "as": "type"
+        },
+        "specialCare": {
+          "from": "subject",
+          "path": [
+            "special-care"
+          ],
+          "as": "boolean"
+        },
+        "specialCareType": {
+          "from": "subject",
+          "path": [
+            "special-care"
+          ],
+          "as": "type"
+        },
+        "frequency": {
+          "from": "subject",
+          "path": [
+            "frequency"
+          ],
+          "as": "string"
+        },
+        "noteJson": {
+          "from": "subject",
+          "path": [
+            "note"
+          ],
+          "as": "json"
+        },
+        "recipientJson": {
+          "from": "subject",
+          "path": [
+            "recipient"
+          ],
+          "as": "json"
+        },
+        "confirmConditionJson": {
+          "from": "subject",
+          "path": [
+            "confirmCondition"
+          ],
+          "as": "json"
+        },
+        "dataItems": {
+          "from": "subject",
+          "path": [
+            "data"
+          ],
+          "as": "items"
+        },
+        "specialCareKindsItems": {
+          "from": "subject",
+          "path": [
+            "special-care-kinds"
+          ],
+          "as": "items"
+        },
+        "purposeJson": {
+          "from": "subject",
+          "path": [
+            "purpose"
+          ],
+          "as": "json"
+        },
+        "withdrawalJson": {
+          "from": "subject",
+          "path": [
+            "withdrawal"
+          ],
+          "as": "json"
+        },
+        "countryNameJson": {
+          "from": "subject",
+          "path": [
+            "country-name"
+          ],
+          "as": "json"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.missing",
+          "predicate": "R08.disclosure.missing",
+          "onFalse": {
+            "detail": "missing-disclosure",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.keys",
+          "predicate": "R08.disclosure.keys",
+          "onFalse": {
+            "detail": "invalid-disclosure-keys",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.note",
+          "predicate": "R08.disclosure.note",
+          "onFalse": {
+            "detail": "invalid-note",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.note-pending",
+          "predicate": "R08.disclosure.note-pending",
+          "onFalse": {
+            "detail": "invalid-note",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.recipient",
+          "predicate": "R08.disclosure.recipient",
+          "onFalse": {
+            "detail": "invalid-recipient",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.country-status",
+          "predicate": "R08.disclosure.country-status",
+          "onFalse": {
+            "detail": "invalid-country-status",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.country-pending",
+          "predicate": "R08.disclosure.country-pending",
+          "onFalse": {
+            "detail": "invalid-country",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.confirm-condition",
+          "predicate": "R08.disclosure.confirm-condition",
+          "onFalse": {
+            "detail": "invalid-confirm-condition",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.country",
+          "predicate": "R08.disclosure.country",
+          "onFalse": {
+            "detail": "invalid-country",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.data",
+          "predicate": "R08.disclosure.data",
+          "onFalse": {
+            "detail": "invalid-data",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.special-care",
+          "predicate": "R08.disclosure.special-care",
+          "onFalse": {
+            "detail": "invalid-special-care",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.special-care-kinds",
+          "predicate": "R08.disclosure.special-care-kinds",
+          "onFalse": {
+            "detail": "invalid-special-care-kinds",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.purpose",
+          "predicate": "R08.disclosure.purpose",
+          "onFalse": {
+            "detail": "invalid-purpose",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.frequency",
+          "predicate": "R08.disclosure.frequency",
+          "onFalse": {
+            "detail": "invalid-frequency",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.withdrawal",
+          "predicate": "R08.disclosure.withdrawal",
+          "onFalse": {
+            "detail": "invalid-withdrawal",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.country-name",
+          "predicate": "R08.disclosure.country-name",
+          "onFalse": {
+            "detail": "invalid-country-name",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "unrepresented",
+          "leaves": [
+            "R08.disclosure.foreign-info-url"
+          ],
+          "predicate": "reach.R08.disclosure.foreign-info-url",
+          "onFalse": {
+            "shortCircuit": "current-element"
+          }
+        }
+      ]
+    }
+  },
+  "shadowedLeaves": [
+    {
+      "leaf": "R09.update-set",
+      "shadowedBy": "R06.transport.https-update",
+      "reason": "update-operations-disagree needs two or more https operations; each one already reaches the unrepresented https-update leaf"
+    }
+  ]
+}

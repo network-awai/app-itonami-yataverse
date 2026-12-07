@@ -38,6 +38,7 @@
     "osdk:import": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/import.mts",
     "osdk:migrate:last-transition-seq": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/migrate-last-transition-seq.mts",
     "osdk:resident": "ops/launchd/osdk-resident.sh",
+    "armd:client-runtime:export": "node ontology/arm-d/awai-client-runtime/export.mts",
     "armd:client-runtime:verify": "node ontology/arm-d/awai-client-runtime/verify.mts",
     "armd:client-runtime:manifest": "node ontology/arm-d/awai-client-runtime/manifest.mts"
   },

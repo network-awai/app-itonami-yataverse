@@ -1,98 +1,101 @@
-# 差分: 規則台帳案 ↔ AwaiSpec 契約 ↔ ソース
+# 差分: 規則台帳案 ↔ AwaiSpec 契約 ↔ 正本 ↔ 実装
 
-**台帳固定前の下書き。** AwaiSpec の規則台帳固定と意味論承認の前に作ったので、レビューは保留です。
-規則 ID は rules.md と共通です。
+**台帳固定前の下書き。** 規則台帳が固定され、AwaiSpec が意味論を承認するまで、ここに挙げた差はすべてレビュー保留です。
 
-## 1. 表現不能（OSDK の condition に写せない規則）
+- 参照は `lib/kotoba.wasmWebcomponent/docs/` からの相対パスで書いています（`client-runtime.md:N`、`js:N` = `../src/kotoba-client-runtime.js:N`）。
+- 正本は固定 SHA の `client-runtime.md` です。正本と実装が食い違う箇所は §4 の差分表に保留として残し、D 専用の規則は足していません。
 
-ここに挙げた規則は、OSDK の condition では表せません。`ontology.mts` には条件として入れず、
-type class の注記にとどめました。注記の解釈は `verify.mts` が担います（rules.md の「評価器契約」）。
-解釈が正しいかどうかは、AwaiSpec の承認を受ける必要があります。
+## 1. OSDK 条件では表せない規則と、評価 IR での表し方
 
-| # | 規則 | 表現できない理由 | 下書きでの扱い |
+述語（`ontology.mts`）に入れられない規則は、版付きの評価 IR（`eval-ir.v1`）で宣言しています。
+評価 IR は型制約から独立しています。この IR で出した結果は、Foundry ネイティブ条件を実行した証跡にはなりません。
+
+| # | 規則 | OSDK 条件で表せない理由 | eval-ir.v1 での宣言 |
 |---|---|---|---|
-| 1 | X01 順序 | OSDK の action validation は、失敗した規則を集めるだけで、出力の順序を定めない | IR の規則の並び（"0".."n"）を順序とみなす |
-| 2 | X02 短絡（stop-subject、stop-all） | OSDK の condition には「この失敗の後は評価しない」という意味がない | `armd.on-fail` を付ける |
-| 3 | R03.each-worker、R06.each-operation（入力順の反復） | 1 つの action は 1 つの subject しか評価しない。配列の要素ごとに action を呼ぶ仕組みがない | `armd.each` を付ける |
-| 4 | R08.disclosure（details への集約） | 別の action の失敗を集め、1 件の診断の配列フィールドにまとめる仕組みがない | `armd.delegate` を付ける。failureMessage の `$details` に入れる |
-| 5 | R03.duplicate-worker-id、R08.duplicate-operation | 要素をまたぐ状態（先に見た id や selector の集合）を持てない。ほかの要素を参照する形の condition もない | `armd.accumulate` で集合を作り、パラメータとして渡す。比較は INTERSECTS |
-| 6 | selector（`JSON.stringify([capability, service, operation])`） | 文字列の連結や JSON 化を表す値の種類がない | `computed` 射影として評価器が組み立てる |
-| 7 | R08.disclosure.foreign-info-url（validHttpsUrl：`new URL(v).href === v`） | URL を正規化した結果との一致は regex で書けない（パーセントエンコード、パス正規化、IDNA） | GAP.disclosure.foreign-info-url |
-| 8 | validOrigin の IDNA（`xn--` ラベル） | punycode の復号と検証は regex で書けない | GAP.origin.punycode。ほかの非正規化（`:443`、数字で終わるホスト）は regex で写した |
-| 9 | R09.update-set（update-operations-disagree） | 全 operation にわたる集合の一致（package、鍵の canonical 形、platform）は condition で書けない | GAP.transport（https）の後ろにあるので、到達しない |
-| 10 | X04 副作用なし | validation の性質で、condition の規則ではない。また action の addObjectRule は、適用すれば書き込みになる | verify.mts が、凍結した入力の前後一致を確認する。addObjectRule は評価しない |
+| 1 | X01 順序 | action validation には、出力の順序という概念がない | `steps` の配列順。番号文字列をソートして並べることはしない |
+| 2 | X02 短絡 | 「この失敗のあとは評価しない」を条件として書けない | `onFalse.shortCircuit`：`none`／`current-element`／`whole-evaluation` |
+| 3 | R03.each-worker、R06.each-operation | 1 つの action は 1 つの subject しか評価できない | `kind: each`（`order: input-order`） |
+| 4 | R08.disclosure | 別の subject で集めた結果を、1 件の診断の配列にまとめられない | `kind: delegate`（`into: details`、`order: delegated-detail-order`、`emitWhen: non-empty`） |
+| 5 | R03.duplicate-worker-id、R08.duplicate-operation | 要素をまたいで状態を持てない | `check.accumulator`（`update: after-check`）。集合の有効範囲は 1 回の評価 |
+| 6 | selector | 文字列の連結や JSON 化を表す値型がない | `selector: {encoding: json-array, fields}` |
+| 7 | X04 副作用なし | 条件ではなく、評価器の性質だから | `sideEffects: {observedBy: external-evaluator, osdkWriteActions: never-applied}` |
+| 8 | R08.disclosure.foreign-info-url、R07.endpoint.origin.idna | URL の正規化（href 比較、IDNA）は regex では書けない | `unrepresented` |
 
-## 2. 未写像（下書きの範囲外。OSDK では原理上表現できる見込み）
+## 2. 未写像の葉（unrepresented。隠さずに表に出す）
 
-次の分岐はまだ写していません。入力がここに達すると、Arm D は `unrepresented` を返します。
-allow にも refuse にもしないので、評価の誤りとしては表に出ません。公開 vector 13 件は、どれもここには達しません。
+ここに挙げた葉は、条件をまだ写していません。入力がこの葉に到達すると、Arm D は判定を `unrepresented` にします。allow にも refuse にもしません。
+葉の契約段落、期待診断、評価順は `rules.md` に書いてあります。公開 vector 13 件は、どの葉にも到達しません。
 
-| GAP 規則 | 対象の分岐と診断 |
-|---|---|
-| GAP.host-local（R04） | clientHostLocalProblems の全コード：invalid-host-local-keys、invalid-host-local-schema、invalid-app-id、invalid-calls、storage-calls-need-storage-and-stores、invalid-storage、storage-must-be-device-only-excluded-encrypted-erasable、limit-over-global-cap、invalid-stores、invalid-keys、device-save-needs-save、invalid-save、octet-stream-needs-extensions、save-extension-not-allowed、save-type-not-allowed、device-open-link-needs-links、invalid-links、internal-address-requires-lan-scope |
-| GAP.transport（R06） | ssh（sshOperationProblem）、https 更新（appUpdateOperationProblem と update-operations-disagree）、native-process（agentOperationProblem）、libp2p と nearby の endpoint 形 |
-| GAP.scope-lan（R07） | lan での内部宛先の許可、lan-scope-requires-internal-addresses |
-| GAP.endpoint.path-params-or-routes | path-params の制約（validPathParams）、routes（validEndpointRoute と canonical 形の重複）、generic 判定のうち path-params の免除 |
-| GAP.operation.artifact-or-redirects | validArtifactDeclaration、redirect-origins の形、redirect-origin-is-app-origin、redirects-require-read-only-fixed-query、browser-operation-has-http-options、artifact-requires-read-only-fixed-query |
-| GAP.operation.body（R09） | body-declaration-requires-http-endpoint、invalid-body-declaration、bytes-limit-over-global-cap、invalid-content-type、invalid-timeout、host-local-body-requires-storage |
+| 葉 | IR 上の到達点 | 期待診断（要約） | 外/委 |
+|---|---|---|---|
+| R04.host-local.* | descriptor#9 | `{field:'host-local', error}` × n。18 種のコード、js:909-955 | 委 |
+| R07.endpoint.path-params | operation#2 | generic 判定の免除、形が不正なら invalid-operation | 外 |
+| R07.endpoint.routes | operation#3 | generic 判定、形が不正なら invalid-operation | 外 |
+| R06.transport.ssh | operation#5 | ssh 検査の最初のコード、selector は条件付き | 委 |
+| R06.transport.https-update | operation#6 | 更新検査の最初のコード | 委 |
+| R06.transport.native-process | operation#7 | agent 検査の最初のコード | 委 |
+| R07.scope-lan | operation#9 | lan で内部宛先を許可する | 外 |
+| R08.lan-addresses | operation#9 | lan-scope-requires-internal-addresses | 外 |
+| R09.artifact | operation#16 | invalid-operation、artifact-requires-read-only-fixed-query、browser-operation-has-http-options | 外 |
+| R09.redirect | operation#17 | invalid-operation、redirect-origin-is-app-origin（redirect ごと）、redirects-require-read-only-fixed-query、browser-operation-has-http-options | 外 |
+| R07.endpoint.libp2p | operation#18 | invalid-operation（内側の検査コードは出ない） | 外 |
+| R07.endpoint.nearby | operation#19 | invalid-operation（内側の検査コードは出ない） | 外 |
+| R07.endpoint.origin.idna | operation#20 | invalid-operation | 外 |
+| R09.body | operation#27 | body 検査の最初のコード、host-local-body-requires-storage | 委 |
+| R08.disclosure.foreign-info-url | disclosure#17 | detail `invalid-foreign-info-url` | 委 |
+| R09.update-set | （shadowed） | update-operations-disagree。R06.transport.https-update で先に止まるため、到達しない | 外 |
 
-GAP 規則は保守的に置いています。例えば `transport` キーがあれば、値が何であっても GAP になります。
-実装では未知の transport は invalid-operation になるので、そこでも unrepresented が出ます。
+**到達判定は保守的です。** transport が ssh・https・native-process・libp2p・nearby 以外の値なら写像済みの経路で評価が進み、外側の `invalid-operation` になります。実装も同じ結果になります。
+一方、ssh・https・native-process の検査を通る操作も、Arm D はこの到達点で止めて `unrepresented` にします。
 
-## 3. AwaiSpec 索引 v0.1（R01–R09）とソースの差・曖昧
+## 3. AwaiSpec 索引 v0.1（R01–R09）と実装の差・曖昧な点
 
 | ID | 差 |
 |---|---|
-| I-01 R03 | 索引の「ID重複」は、ソースでは**有効な worker の id 同士**だけを比べる。invalid-worker になった要素の id は集合に入らない（src:752-759） |
-| I-02 R04 | clientHostLocalProblems は、キーが不正なら `invalid-host-local-keys` だけを返して止まる（src:909）。索引はこの短絡に触れていない |
-| I-03 R06 | 専用 transport の診断に selector が付くのは、service が NAME のときだけ（src:791 ほか）。索引には書かれていない |
-| I-04 R07 | endpoint の形の検査は lan=true で行う（内部宛先を許す、src:818）。そのため、予約アドレス（IPv4 の 224 以上、IPv6 の予約域）は internal-address-requires-lan-scope ではなく invalid-operation になる。索引は「非 LAN の内部宛先」だけを挙げている |
-| I-05 R08 | `duplicate-operation` には selector が付かない（src:845）。公開 vector の duplicate はこれと一致する。索引は付くかどうかを書いていない |
-| I-06 R08 | `redirect-origin-is-app-origin` は、アプリ origin を許す redirect origin ごとに 1 件出る（src:855-859）。重複は畳まない |
-| I-07 R08 | duplicate 判定の集合に入るのは、invalid-operation、internal-address、generic、transport、scope で止まらなかった operation の selector だけ（src:845-846） |
-| I-08 R09 | ソースの body 診断には `bytes-limit-over-global-cap`（src:971）があるが、索引の R09 にはない。body の診断は最初の 1 件だけ（`return`） |
-| I-09 R08／doc | disclosure で、note が不正かつ pending のときは `invalid-note` が 2 回出る（src:182-183）。索引にも仕様にも書かれていない |
-| I-10 全体 | 索引の末尾には「補助規則と期待診断の平文化は残件」とある。この下書きの補助規則（rules.md の「補助定義」）は、ソースから起こした案にすぎない |
+| I-01 R03 | 重複する id を判定するとき、比較するのは有効な worker の id 同士だけ。invalid-worker になった要素の id は集合に入らない（js:752-759） |
+| I-02 R04 | host-local のキーが不正なときは `invalid-host-local-keys` だけを返して止まる（js:909） |
+| I-03 R06 | 専用 transport の診断に selector が付くのは、service が NAME のときだけ（js:791, 795, 799）。transport の検査を通った操作は、そのまま後続の検査に進む |
+| I-04 R07 | 予約アドレスは、外側の invalid-operation になる（形の検査が lan=true で行われるため。js:818） |
+| I-05 R08 | `duplicate-operation` には selector が付かない（js:845） |
+| I-06 R08 | `redirect-origin-is-app-origin` は、該当する redirect ごとに 1 件ずつ出る（js:855-859） |
+| I-07 R08 | 重複判定の集合に入るのは、要素短絡せずにここまで来た operation の selector だけ（js:845-846） |
+| I-08 R09 | 実装には `bytes-limit-over-global-cap`（js:971）があるが、索引にはない。body の診断は最初の 1 件だけが出る |
+| I-09 R08 | disclosure が pending で note が不正なら、`invalid-note` が 2 回出る（js:182-183） |
+| I-10 R07／R09 | 外側の invalid-operation と委譲診断の区別（rules.md の注記）を、索引は明示していない |
+| I-11 全体 | 索引の末尾に「補助規則の平文化は残件」とある。この下書きの補助定義は、実装から起こした案にすぎない |
 
-## 4. 共通契約（AWAI-4320 c1c9afbf）・仕様とソースの差・曖昧・未定義の分岐
+## 4. 正本（client-runtime.md）と実装の差（保留。D 専用の規則にはしない）
 
-| ID | 種別 | 内容 |
-|---|---|---|
-| D-01 | 差 | 依頼文の `docs/client-runtime.md` は、この commit ではリポジトリ直下にない。正本は `lib/kotoba.wasmWebcomponent/docs/client-runtime.md`（sha256 `028d3d12…774e`）。どのファイルを指すのか、AwaiSpec に確定してほしい |
-| D-02 | 差 | 共通契約は「C/D は Python 3 を推奨」としている。しかし Arm D は @osdk/maker（TypeScript）で書く指定なので、この評価器は Node（.mts）になった。言語を事前登録するときに整合を取る必要がある。Python で書くなら、整数の精度（JS の double と Python の int の違い）と regex の方言が変わる |
-| D-03 | 曖昧 | OSDK／Foundry の regex condition の方言は、ECMAScript と同じだとは保証されていない。この下書きは次の ECMAScript 固有の記法に依存している：後読み、`[^]`、`\s` の範囲、フラグなしでの UTF-16 コード単位の扱い。Foundry 上で実行したときの等価性は未確認 |
-| D-04 | 曖昧 | `INTERSECTS` は本来リスト同士の比較。スカラーとリストを比べたときに「所属」とみなすのは、この評価器の取り決め |
-| D-05 | 未定義 | config がないとき、実装では appOrigins の既定値が `globalThis.location?.origin` になる（Node では undefined）。Arm D は origins がなければ空集合として扱う。共通契約は「欠落 config の扱いは評価器契約で固定」としているが、まだ値が決まっていない |
-| D-06 | 差 | 実装は appOrigins に単一の文字列も受け付ける（src:728）。Arm D の `list` 射影は、配列でなければ空集合にする。config.origins が文字列だと結果が変わる（公開 vector は配列なので影響しない） |
-| D-07 | 未定義 | JSON 構文エラー、BOM、重複キーへの応答（どの診断を出すか、例外にするか）は、共通契約で未固定。verify.mts は vector ファイルについて検査し、違反があれば終了する |
-| D-08 | 曖昧 | safe integer の境界は「JS を再現」と決まっている。`9007199254740993` は JSON.parse で `9007199254740992` に丸められてから拒否される。`1.0` は整数として受理される。どちらも JSON.parse の挙動に依存する |
-| D-09 | 差 | 仕様（doc:68）の note の条件は「制御文字なし」だけ。実装（src:155-160）は、加えて bidi 制御、ゼロ幅文字、U+2028–202E、U+2066–2069、BOM、孤立サロゲートも拒否し、前後の空白も認めない |
-| D-10 | 差 | 次の規則は実装にだけあり、仕様の段落にない：schema の値、entry の文法、workers（R03）、push provider の endpoint（A3）、countryStatus pending（AWAI-3883）、`net/http-post`、selector の JSON 形、disclosure の閉じたキー集合（invalid-disclosure-keys） |
-| D-11 | 差 | 仕様（doc:103）は generic を「名前によらず」形で拒否するとしている。実装は加えて、名前による `generic-network-capability` も残している（src:879-882） |
-| D-12 | 未定義 | 仕様（doc:42-46）は「ユーザーデータを扱うアプリは restricted-wasm-v1 必須」としている。しかし validator はこれを検査しない（入力に判断材料がない）。契約外なので Arm D にも入れていない |
-| D-13 | 曖昧 | A2 と A3 は同じキー集合を持ち、recipient の値で区別される。A2 の browser-action は NAME なら何でもよいが、A3 は push の 3 値に限られる。仕様（doc:188-191）は A2 だけを記述している |
-
-## 5. 公開 vector で確かめた範囲
-
-公開 vector 13 件で、Arm D は expected と 13/13 一致しました。参照実装（固定 SHA）とも 13/13 一致です。
-各 vector を拒否した規則は次のとおりです。
-
-| vector | 拒否した規則 |
+| ID | 内容 |
 |---|---|
-| invalid-shape | R01.shape |
-| missing | R02.keys と R06.operations |
-| unknown | R02.keys |
-| schema | R02.schema |
-| version-over | R05.local-state |
-| consent | R07.operation.consent |
-| duplicate | R08.duplicate-operation |
-| unrequested | R08.capability-not-requested |
-| same-origin | R08.service-origin-is-app-origin |
-| missing-disclosure | R08.disclosure.missing |
+| D-01 | 依頼文の `docs/client-runtime.md` は、リポジトリ直下には存在しない。正本は `lib/kotoba.wasmWebcomponent/docs/client-runtime.md`。AwaiSpec の判断 3 でこちらに確定し、相対参照もこのディレクトリを基準にした |
+| D-09 | note の制約が食い違う。正本（client-runtime.md:68）は「制御文字なし」だけ。実装（js:155-160）は、加えて次のものも拒否する：bidi 制御、ゼロ幅文字、U+2028–202E、U+2066–2069、BOM、孤立サロゲート、前後の空白 |
+| D-10 | 正本に段落がなく、実装にだけある規則：入力の形（R01）、schema の値、entry の文法、workers（R03）、push provider の endpoint、countryStatus の pending、selector の JSON 形、disclosure の閉じたキー集合、duplicate-operation。これらは索引 R01–R09 に従って台帳に入れているが、段落の根拠は保留 |
+| D-11 | 正本（client-runtime.md:103）は generic を「名前によらず」拒否するとしている。実装は、それとは別に名前で判定する `net/http-post` の検査も残している（js:879-882） |
+| D-12 | 正本（client-runtime.md:42-46）の「ユーザーデータを扱うアプリは restricted-wasm-v1」は、validator では検査しない。そのため台帳にも入れていない |
+| D-13 | 正本（client-runtime.md:188-191）には share（user-selected-app）だけが書かれている。push provider（js:6-8, 424-425）は実装にしかない |
+| D-14 | https-update（app-update）、native-process（agent）、nearby には、正本に段落がない。補助資料（client-runtime-desktop-host-consent.md など）にだけ書かれている。葉は unrepresented のまま |
 
-allow の 3 件（local、declared、version-max）は、R07.operation.endpoint の A4、disclosure の国内・one-time の経路、
-safe integer の上限を通ります。
+## 5. 入口（bytes と config）の保留
 
-それ以外の規則（R02.target／profile／entry、R03、R06.generic-*、R07.scope、R07.operation の名前・カテゴリ・
-endpoint の否定側、R07.internal-address、disclosure の大半の細目、R09.generic-network-capability）は、
-公開 vector では一度も失敗していません。これらの正しさは未検証です。共通契約に従い、隠し入力と派生 oracle は作っていません。
+| ID | 内容 |
+|---|---|
+| E-01 | config の扱い（AwaiSpec 追補案）：requested と origins の両キーを必須にし、origins は配列に限る。文字列などの不正な config を黙って空配列に読み替えず、共通入口で拒否する。eval-ir.v1 の `input.config` に宣言し、確認用の verify もこれに従う。実装は、origins に単一の文字列を受け取り、requested が配列でなければ空集合として扱う（js:728, 782）。この差は共通入口で吸収する |
+| E-02 | bytes／config を拒否するときの診断は、全 arm 共通仕様の確定待ち。D 側では規則を足さず、`diagnostic: null` のままにしている |
+| E-03 | 数値の扱い：JS の double と safe integer の境界を再現する。`9007199254740993` は JSON.parse で丸められてから拒否され、`1.0` は整数として受理される。Python 3 で提出するときは、`int` と `float` の扱いを共通入口で合わせる必要がある |
+
+## 6. 言語と提出物
+
+| ID | 内容 |
+|---|---|
+| L-01 | C／D の提出言語は Python 3 にする（AwaiSpec の判断 4）。このパッケージの中で D の入力になるのは宣言的な部分だけで、MANIFEST.json の `dInputs` に列挙した。実行可能な評価器、固定 JS（参照実装）、隠し採点は D の入力に含めない |
+| L-02 | Node の `verify.mts`、`export.mts`、`manifest.mts` は独立確認用（`confirmationOnly`）。提出実装ではない |
+| L-03 | regex は ECMAScript の方言を前提にしている（後読み、`[^]`、`\s` の範囲、フラグなしの UTF-16 コード単位）。Python 3 の `re` や Foundry とは方言が違うため、等価性は未確認 |
+| L-04 | 比較演算子 `INTERSECTS` で、スカラーとリストを比べたときに「所属」とみなすのは評価 IR 側の取り決め |
+
+## 7. 確かめた範囲
+
+- 公開 vector 13 件で、Arm D は expected と 13/13 一致し、参照実装（固定 SHA）とも 13/13 一致した。unrepresented は 0 件、入力の変化も 0 件。
+- **これは公開範囲での一致にすぎない。全分岐での等価性は保留。**
+- 公開 vector で一度も失敗しない規則の正しさは確かめていない。例：target、profile、entry、workers、generic、scope、名前とカテゴリ、endpoint の否定側、internal-address、disclosure の細目の大半、net/http-post。
+- 隠し入力や派生 oracle は作っていない。

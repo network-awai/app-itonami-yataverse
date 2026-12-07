@@ -1,20 +1,26 @@
-// Arm D draft verifier (AWAI-4320, item 839). Draft written before the rule ledger is fixed.
+// Arm D independent confirmation (AWAI-4320, item 839). Not an Arm D input and not a submission:
+// the submission language for arms C/D is Python 3. Draft before the rule ledger is fixed.
 //
 //   pnpm run armd:client-runtime:verify [-- --reference <kotoba checkout>] [--json <out.json>]
 //
-// 1. Checks the public vector file (UTF-8, no BOM, no duplicate keys, sha256 bb27bddc…).
-// 2. Compiles ontology.mts with @osdk/maker and reads the action-level validation rules from the IR.
-// 3. Interprets those rules on each vector (rules.md, "Evaluator contract").
+// 1. Checks the public vector file (UTF-8, no BOM, no duplicate keys, sha256 bb27bddc…) and the
+//    common-entry config proposal (requested and origins explicit, origins an array).
+// 2. Reads the Arm D declarative inputs as data: osdk-ir.json (predicates) and eval-ir.v1.json
+//    (evaluation IR). Confirms both match their sources (ontology.mts, eval-ir.v1.mts) and that every
+//    predicate the IR names exists.
+// 3. Interprets the evaluation IR on each vector, evaluating predicates as OSDK conditions in this
+//    process. This is not an execution of Foundry-native conditions.
 // 4. Runs the reference clientRuntimeProblems at kotoba-lang/kotoba@3ce4e9f8 (source sha256 checked
 //    before import) on the same frozen input.
-// 5. Prints allow/refuse and diagnostic agreement for expected vs Arm D, expected vs reference and
-//    Arm D vs reference. Exits 1 on any disagreement, unrepresented case or input mutation.
+// 5. Prints agreement for expected vs Arm D, expected vs reference and Arm D vs reference, and lists
+//    unrepresented leaves reached. Exits 1 on any disagreement, unrepresented case or input mutation.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { defineOntology } from '@osdk/maker';
+import { compileOntology } from './export.mts';
+import { evalIr as evalIrSource, type Diagnostic, type EvalIr, type Projection, type Step } from './eval-ir.v1.mts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../..');
@@ -24,8 +30,6 @@ const PIN = {
   sourceSha256: '8401a32a1d44de79e4751a9ee292e55446067b518d45d071888112ed81872755',
   vectorsSha256: 'bb27bddc5790abe2d1daff2448cbff1379387317052452e4ef2375d263e44a8c',
 };
-const NS = 'com.awai.armd.';
-const ROOT_ACTION = 'admit-client-runtime';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
@@ -33,16 +37,21 @@ const referenceDir = path.resolve(root, flag('--reference') ?? process.env.ARMD_
 const jsonOut = flag('--json');
 const sha256 = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
 const fail = (message: string): never => { console.error(`armd verify: ${message}`); process.exit(2); };
+const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-// ------------------------------------------------------------------ vectors
+// ------------------------------------------------------------------ vectors and common entry
 const vectorBytes = readFileSync(path.join(here, 'fixtures/public-vectors.json'));
 if (sha256(vectorBytes) !== PIN.vectorsSha256) fail(`public-vectors.json sha256 ${sha256(vectorBytes)} != ${PIN.vectorsSha256}`);
 if (vectorBytes[0] === 0xef && vectorBytes[1] === 0xbb && vectorBytes[2] === 0xbf) fail('public-vectors.json has a BOM');
 const vectorText = new TextDecoder('utf-8', { fatal: true }).decode(vectorBytes);
 assertNoDuplicateKeys(vectorText);
-const vectors = JSON.parse(vectorText) as { config: { requested: unknown; origins: unknown }; cases: { id: string; input: unknown; expected: Diag[] }[] };
+type Diag = { field: string; error: string; selector?: string; details?: string[] };
+const vectors = JSON.parse(vectorText) as { config: Record<string, unknown>; cases: { id: string; input: unknown; expected: Diag[] }[] };
+// Common entry (AwaiSpec proposal; its rejection diagnostic is pending the all-arm specification).
+const config = vectors.config;
+if (!record(config) || !evalIrSource.input.config.required.every((key) => Object.hasOwn(config, key))
+    || !Array.isArray(config.requested) || !Array.isArray(config.origins)) fail('config rejected at the common entry (requested and origins must be explicit arrays)');
 
-// Evaluator contract: decoded JSON must not repeat a key inside one object.
 function assertNoDuplicateKeys(text: string) {
   let i = 0;
   const ws = () => { while (/\s/.test(text[i] ?? '')) i++; };
@@ -67,37 +76,39 @@ function assertNoDuplicateKeys(text: string) {
   value();
 }
 
-// ------------------------------------------------------------------ Arm D package (OSDK IR)
-type Diag = { field: string; error: string; selector?: string; details?: string[] };
-type Cond = { type: string; [key: string]: any };
-type Proj = { source: 'subject' | 'config' | 'acc' | 'computed'; path: string[]; as: string };
-type Rule = { id: string; kind: string; onFail: string; condition: Cond; message: string; each?: { action: string; path: string[] }; delegate?: { action: string; path: string[] }; accumulate?: { acc: string; param: string } };
-type Action = { params: Map<string, Proj>; rules: Rule[] };
+// ------------------------------------------------------------------ Arm D declarative inputs (data)
+const osdkText = readFileSync(path.join(here, 'osdk-ir.json'), 'utf8');
+const evalText = readFileSync(path.join(here, 'eval-ir.v1.json'), 'utf8');
+if (osdkText !== `${JSON.stringify(await compileOntology(), null, 2)}\n`) fail('osdk-ir.json is stale (run pnpm run armd:client-runtime:export)');
+if (evalText !== `${JSON.stringify(evalIrSource, null, 2)}\n`) fail('eval-ir.v1.json is stale (run pnpm run armd:client-runtime:export)');
+const osdk = JSON.parse(osdkText) as { actionTypes: Record<string, any> };
+const ir = JSON.parse(evalText) as EvalIr;
+if (ir.schema !== 'awai.arm-d.eval-ir.v1') fail(`unsupported eval IR ${ir.schema}`);
 
-const ontologyBytes = readFileSync(path.join(here, 'ontology.mts'));
-const ir = await defineOntology(NS, async () => { await import(pathToFileURL(path.join(here, 'ontology.mts')).href); }, undefined);
-const actions = new Map<string, Action>();
-for (const [apiName, entry] of Object.entries(ir.ontology.actionTypes as Record<string, any>)) {
-  const actionType = entry.actionType;
-  const params = new Map<string, Proj>();
-  for (const [id, p] of Object.entries(actionType.metadata.parameters as Record<string, any>)) {
-    const tc = p.displayMetadata.typeClasses.find((t: any) => t.kind === 'armd.projection');
-    if (!tc) fail(`${apiName}.${id} has no armd.projection`);
-    params.set(id, JSON.parse(tc.name));
+type Cond = { type: string; [key: string]: any };
+const predicates = new Map<string, Map<string, Cond>>(); // action -> predicate id -> condition
+for (const [apiName, entry] of Object.entries(osdk.actionTypes)) {
+  const rules = entry.actionType.actionTypeLogic.validation.actionTypeLevelValidation.rules as Record<string, any>;
+  const byId = new Map<string, Cond>();
+  for (const r of Object.values(rules)) {
+    const id = r.displayMetadata.typeClasses.find((t: any) => t.kind === ir.ontology.predicateTypeClass)?.name;
+    if (!id || byId.has(id)) fail(`${apiName}: missing or duplicate predicate id ${id}`);
+    byId.set(id, r.condition);
   }
-  const raw = actionType.actionTypeLogic.validation.actionTypeLevelValidation.rules as Record<string, any>;
-  const rules = Object.keys(raw).sort((a, b) => Number(a) - Number(b)).map((key) => {
-    const r = raw[key]; const tc = (kind: string) => r.displayMetadata.typeClasses.find((t: any) => t.kind === kind)?.name;
-    const json = (kind: string) => (tc(kind) ? JSON.parse(tc(kind)) : undefined);
-    return { id: tc('armd.rule'), kind: tc('armd.kind'), onFail: tc('armd.on-fail'), condition: r.condition, message: r.displayMetadata.failureMessage,
-      each: json('armd.each'), delegate: json('armd.delegate'), accumulate: json('armd.accumulate') } as Rule;
-  });
-  actions.set(apiName.startsWith(NS) ? apiName.slice(NS.length) : apiName, { params, rules });
+  predicates.set(apiName.startsWith(ir.ontology.namespace) ? apiName.slice(ir.ontology.namespace.length) : apiName, byId);
 }
-if (!actions.has(ROOT_ACTION)) fail(`no ${ROOT_ACTION} action in the IR`);
+const used = new Set<string>();
+for (const [name, subject] of Object.entries(ir.subjects)) {
+  const byId = predicates.get(subject.action) ?? fail(`subject ${name}: no action ${subject.action}`);
+  for (const step of subject.steps) {
+    if ('predicate' in step) { if (!byId.has(step.predicate)) fail(`subject ${name}: no predicate ${step.predicate}`); used.add(`${subject.action}/${step.predicate}`); }
+    if ((step.kind === 'each' || step.kind === 'delegate') && !ir.subjects[step.subject]) fail(`subject ${name}: no subject ${step.subject}`);
+  }
+}
+for (const [action, byId] of predicates) for (const id of byId.keys()) if (!used.has(`${action}/${id}`)) fail(`predicate ${action}/${id} is not used by the evaluation IR`);
+const unrepresentedLeaves = Object.values(ir.subjects).flatMap((s) => s.steps.flatMap((st) => (st.kind === 'unrepresented' ? st.leaves : [])));
 
 // ------------------------------------------------------------------ interpreter
-const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 function at(value: unknown, keys: string[]): { present: boolean; value?: unknown } {
   let v = value;
   for (const key of keys) { if (!record(v) || !Object.hasOwn(v, key)) return { present: false }; v = v[key]; }
@@ -111,13 +122,13 @@ function jsonType(found: { present: boolean; value?: unknown }) {
   if (typeof v === 'number') return Number.isInteger(v) ? 'integer' : 'number';
   return typeof v;
 }
-type Ctx = { config: Record<string, unknown>; acc: Record<string, unknown[]>; gaps: string[]; trace: string[] };
-function project(p: Proj, subject: unknown, ctx: Ctx): unknown {
-  if (p.source === 'computed') { // selector: JSON [capability, service, operation] (src:691-693)
+type Ctx = { config: Record<string, unknown>; acc: Record<string, unknown[]>; leaves: string[]; trace: string[] };
+function project(p: Projection, subject: unknown, ctx: Ctx): unknown {
+  if (p.from === 'selector') {
     const s = record(subject) ? subject : {};
-    return JSON.stringify([s.capability, s.service, s.operation]);
+    return JSON.stringify(ir.selector.fields.map((f) => at(s, f).value));
   }
-  const base = p.source === 'subject' ? subject : p.source === 'config' ? ctx.config : ctx.acc;
+  const base = p.from === 'subject' ? subject : p.from === 'config' ? ctx.config : ctx.acc;
   const found = at(base, p.path); const v = found.value;
   switch (p.as) {
     case 'type': return jsonType(found);
@@ -127,8 +138,9 @@ function project(p: Proj, subject: unknown, ctx: Ctx): unknown {
     case 'json': return found.present ? JSON.stringify(v) : null;
     case 'keys': return record(v) ? Object.keys(v).sort().map((k) => `${JSON.stringify(k)};`).join('') : null;
     case 'items': return Array.isArray(v) ? v.map((x) => `${JSON.stringify(x)}\n`).join('') : null;
-    case 'list': return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
-    default: return fail(`unknown projection ${p.as}`);
+    case 'list': return Array.isArray(v) ? v : fail(`list projection ${p.path.join('.')} is not an array`);
+    case 'nonempty-string-list': return Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.length > 0) : fail(`list projection ${p.path.join('.')} is not an array`);
+    default: return fail(`unknown projection ${(p as { as: string }).as}`);
   }
 }
 const regexCache = new Map<string, RegExp>();
@@ -165,51 +177,51 @@ function staticValue(s: any) {
   if (s.type === 'null') return null;
   return fail(`unsupported static value ${s.type}`);
 }
-function fill(message: string, selector: unknown, details: string[]): Diag {
-  const t = JSON.parse(message);
-  const out: Diag = { field: t.field, error: t.error };
-  if (t.selector === '$selector') out.selector = selector as string;
-  if (t.details === '$details') out.details = details;
-  return out;
-}
-function run(name: string, subject: unknown, ctx: Ctx): { diags: Diag[]; details: string[] } {
-  const action = actions.get(name) ?? fail(`unknown action ${name}`);
-  const diags: Diag[] = []; const details: string[] = [];
-  const cache = new Map<string, unknown>();
-  const param = (id: string) => {
-    if (!cache.has(id) || action.params.get(id)!.source === 'acc') cache.set(id, project(action.params.get(id) ?? fail(`${name}: unknown parameter ${id}`), subject, ctx));
-    return cache.get(id);
-  };
+const emit = (d: Diagnostic, selector: () => unknown, details: string[] = []): Diag => ({
+  field: d.field, error: d.error,
+  ...(d.selector === 'current-selector' ? { selector: selector() as string } : {}),
+  ...(d.details === 'delegated' ? { details } : {}),
+});
+type Outcome = { diags: Diag[]; details: string[]; stopAll: boolean };
+function run(subjectName: string, subject: unknown, ctx: Ctx): Outcome {
+  const spec = ir.subjects[subjectName];
+  const byId = predicates.get(spec.action)!;
+  const out: Outcome = { diags: [], details: [], stopAll: false };
+  const param = (id: string) => project(spec.bindings[id] ?? fail(`${subjectName}: no binding ${id}`), subject, ctx);
   const value = (v: any) => (v.type === 'parameterId' ? param(v.parameterId) : v.type === 'staticValue' ? staticValue(v.staticValue) : fail(`unsupported value ${v.type}`));
-  for (const rule of action.rules) {
-    const ok = evaluate(rule.condition, value);
-    if (rule.kind === 'each') {
-      if (ok) for (const item of at(subject, rule.each!.path).value as unknown[]) diags.push(...run(rule.each!.action, item, ctx).diags);
-      continue;
-    }
-    if (rule.kind === 'delegate') {
-      if (ok) {
-        const found = at(subject, rule.delegate!.path);
-        const sub = run(rule.delegate!.action, found.present ? found.value : undefined, ctx);
-        if (sub.details.length) diags.push(fill(rule.message, param('selector'), sub.details));
+  const holds = (step: Step & { predicate: string }) => evaluate(byId.get(step.predicate)!, value);
+  for (const step of spec.steps) {
+    if (step.kind === 'each') {
+      if (!holds(step)) continue;
+      for (const item of at(subject, step.path).value as unknown[]) {
+        const sub = run(step.subject, item, ctx);
+        out.diags.push(...sub.diags);
+        if (sub.stopAll) { out.stopAll = true; return out; }
       }
       continue;
     }
-    if (rule.accumulate) (ctx.acc[rule.accumulate.acc] ??= []).push(param(rule.accumulate.param));
+    if (step.kind === 'delegate') {
+      const found = at(subject, step.path);
+      const sub = run(step.subject, found.present ? found.value : undefined, ctx);
+      if (sub.details.length) out.diags.push(emit(step.projection.emit, () => param('selector'), sub.details));
+      continue;
+    }
+    const ok = holds(step);
+    if (step.kind === 'check' && step.accumulator) (ctx.acc[step.accumulator.name] ??= []).push(param(step.accumulator.value));
     if (ok) continue;
-    ctx.trace.push(rule.id);
-    if (rule.kind === 'gap') { ctx.gaps.push(rule.id); break; }
-    if (rule.kind === 'detail') details.push(rule.message);
-    else diags.push(fill(rule.message, action.params.has('selector') ? param('selector') : undefined, []));
-    if (rule.onFail === 'stop-all') return { diags: diags.slice(-1), details };
-    if (rule.onFail === 'stop-subject') break;
+    ctx.trace.push(step.kind === 'unrepresented' ? step.leaves.join('+') : step.rule);
+    if (step.kind === 'unrepresented') { ctx.leaves.push(...step.leaves); break; }
+    if (step.kind === 'detail') out.details.push(step.onFalse.detail);
+    else out.diags.push(emit(step.onFalse.emit, () => param('selector')));
+    if (step.onFalse.shortCircuit === 'whole-evaluation') { out.stopAll = true; return out; }
+    if (step.onFalse.shortCircuit === 'current-element') break;
   }
-  return { diags, details };
+  return out;
 }
-function armD(input: unknown, config: { requested: unknown; origins: unknown }) {
-  const ctx: Ctx = { config: { requested: config.requested, origins: config.origins }, acc: {}, gaps: [], trace: [] };
-  const { diags } = run(ROOT_ACTION, input, ctx);
-  return { diags, gaps: ctx.gaps, trace: ctx.trace };
+function armD(input: unknown) {
+  const ctx: Ctx = { config, acc: Object.fromEntries(Object.keys(ir.accumulators).map((k) => [k, []])), leaves: [], trace: [] };
+  const { diags } = run(ir.entry, input, ctx);
+  return { diags, leaves: ctx.leaves, trace: ctx.trace };
 }
 
 // ------------------------------------------------------------------ reference
@@ -223,28 +235,30 @@ const { clientRuntimeProblems } = await import(pathToFileURL(sourceFile).href);
 
 // ------------------------------------------------------------------ compare
 const deepFreeze = <T,>(v: T): T => { if (v && typeof v === 'object') { Object.values(v).forEach(deepFreeze); Object.freeze(v); } return v; };
+deepFreeze(config);
 const norm = (d: Diag[]) => JSON.stringify(d.map((x) => ({ field: x.field, error: x.error, ...(x.selector !== undefined ? { selector: x.selector } : {}), ...(x.details !== undefined ? { details: x.details } : {}) })));
 const verdict = (d: Diag[]) => (d.length === 0 ? 'allow' : 'refuse');
 const results = vectors.cases.map((c) => {
   const before = JSON.stringify(c.input);
   const inputA = deepFreeze(JSON.parse(before)); const inputR = deepFreeze(JSON.parse(before));
-  const config = deepFreeze(structuredClone(vectors.config));
-  const a = armD(inputA, config);
+  const a = armD(inputA);
   const ref = clientRuntimeProblems(inputR, config.requested, config.origins) as Diag[];
   const unchanged = JSON.stringify(inputA) === before && JSON.stringify(inputR) === before;
   return {
     id: c.id, expected: verdict(c.expected),
-    armD: a.gaps.length ? 'unrepresented' : verdict(a.diags), armDDiagnostics: a.diags, armDGaps: a.gaps, armDFailedRules: a.trace,
-    armDMatchesExpected: a.gaps.length === 0 && norm(a.diags) === norm(c.expected),
+    armD: a.leaves.length ? 'unrepresented' : verdict(a.diags), armDDiagnostics: a.diags, armDUnrepresentedLeaves: a.leaves, armDFailedSteps: a.trace,
+    armDMatchesExpected: a.leaves.length === 0 && norm(a.diags) === norm(c.expected),
     reference: verdict(ref), referenceDiagnostics: ref, referenceMatchesExpected: norm(ref) === norm(c.expected),
-    armDMatchesReference: a.gaps.length === 0 && norm(a.diags) === norm(ref), inputUnchanged: unchanged,
+    armDMatchesReference: a.leaves.length === 0 && norm(a.diags) === norm(ref), inputUnchanged: unchanged,
   };
 });
 
 const mark = (b: boolean) => (b ? 'match' : 'MISMATCH');
-console.log(`Arm D package  ontology.mts sha256 ${sha256(ontologyBytes)}; actions ${[...actions.keys()].join(', ')}; rules ${[...actions.values()].reduce((n, a) => n + a.rules.length, 0)}`);
+console.log(`Arm D inputs   osdk-ir.json sha256 ${sha256(osdkText)}; eval-ir.v1.json sha256 ${sha256(evalText)} (${ir.schema})`);
 console.log(`Reference      kotoba ${referenceCommit} ${PIN.sourcePath} sha256 ${sourceSha}`);
 console.log(`Vectors        fixtures/public-vectors.json sha256 ${PIN.vectorsSha256}; ${vectors.cases.length} cases`);
+console.log(`Unrepresented  ${unrepresentedLeaves.length} leaves declared: ${unrepresentedLeaves.join(', ')}; shadowed: ${ir.shadowedLeaves.map((l) => l.leaf).join(', ')}`);
+console.log('Scope          public-vector agreement only; equivalence over all branches is pending. Not a Foundry-native execution.');
 console.log('');
 console.log(['id'.padEnd(20), 'expected', 'armD'.padEnd(13), 'armD diag', 'reference', 'ref diag', 'armD≡ref', 'input'].join('  '));
 for (const r of results) {
@@ -259,6 +273,9 @@ const summary = {
 };
 console.log('');
 console.log(`Arm D vs expected ${summary.armDMatchesExpected}; reference vs expected ${summary.referenceMatchesExpected}; Arm D vs reference ${summary.armDMatchesReference}; unrepresented ${summary.unrepresented}; input unchanged ${summary.inputUnchanged}`);
-if (jsonOut) writeFileSync(path.resolve(jsonOut), `${JSON.stringify({ pin: { ...PIN, referenceCommit }, ontologySha256: sha256(ontologyBytes), summary, results }, null, 2)}\n`);
+if (jsonOut) {
+  writeFileSync(path.resolve(jsonOut), `${JSON.stringify({ pin: { ...PIN, referenceCommit }, inputs: { osdkIrSha256: sha256(osdkText), evalIrSha256: sha256(evalText) },
+    scope: 'public vectors only; not a Foundry-native execution', unrepresentedLeaves, shadowedLeaves: ir.shadowedLeaves, summary, results }, null, 2)}\n`);
+}
 const ok = results.every((r) => r.armDMatchesExpected && r.referenceMatchesExpected && r.armDMatchesReference && r.inputUnchanged);
 process.exit(ok ? 0 : 1);

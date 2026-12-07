@@ -1,18 +1,31 @@
 {
-  "schema": "awai.arm-d.package-manifest.v0-draft",
+  "schema": "awai.arm-d.package-manifest.v1-draft",
   "status": "draft before rule-ledger fixing (AwaiSpec semantic approval pending)",
   "item": "item 839 / AWAI-4320",
-  "target": {
+  "scope": "Agreement on the 13 public vectors only; equivalence over all branches is pending. Unmapped ledger leaves are reported as unrepresented.",
+  "evidence": "Results computed with eval-ir.v1 are not executions of Foundry-native conditions and are not evidence of one. No OSDK write action is applied.",
+  "submission": {
+    "language": "Python 3 (arms C and D)",
+    "dInputs": "declarative only: OSDK ontology source and its maker IR, the evaluation IR and its JSON, the shared public vectors",
+    "excludedFromDInputs": [
+      "executable evaluators (verify.mts and any other)",
+      "the pinned reference JavaScript",
+      "hidden scoring"
+    ]
+  },
+  "contract": {
     "repository": "kotoba-lang/kotoba",
     "commit": "3ce4e9f80c232ff0b6e97d4a60916eb8d8ef5d16",
-    "source": {
-      "path": "lib/kotoba.wasmWebcomponent/src/kotoba-client-runtime.js",
-      "export": "clientRuntimeProblems",
-      "sha256": "8401a32a1d44de79e4751a9ee292e55446067b518d45d071888112ed81872755"
-    },
-    "spec": {
+    "canonical": {
       "path": "lib/kotoba.wasmWebcomponent/docs/client-runtime.md",
       "sha256": "028d3d12221a06dd011d0d1ec01dad9fbbb964118050b7db054cc5cb17b0774e"
+    },
+    "referenceBase": "lib/kotoba.wasmWebcomponent/docs/",
+    "implementation": {
+      "path": "lib/kotoba.wasmWebcomponent/src/kotoba-client-runtime.js",
+      "export": "clientRuntimeProblems",
+      "sha256": "8401a32a1d44de79e4751a9ee292e55446067b518d45d071888112ed81872755",
+      "role": "confirmation reference only; not an Arm D input"
     },
     "schema": "kotoba.app.client-runtime.v1"
   },
@@ -30,7 +43,11 @@
       "file": "fixtures/awaispec-r-index-v0.1.txt",
       "sha256": "eb1ab24a6e729b00666ed07437d85c52f780566dbc53afd9fa6a4c2f83afd91b",
       "final": false
-    }
+    },
+    "awaiSpecDecisions": [
+      "msg_31b7b6fa6ce9",
+      "msg_a449d3c66e4d"
+    ]
   },
   "cid": {
     "version": 1,
@@ -38,30 +55,30 @@
     "multihash": "sha2-256",
     "multibase": "base32"
   },
-  "files": [
+  "dInputs": [
     {
-      "path": "README.md",
-      "bytes": 2415,
-      "sha256": "a56a8d2253a2ffb11cd63ad7bdc0cb54f777e126bf88a3b35b462a3989db1dd6",
-      "cid": "bafkreiffnkgseu5c76yrzvr22664bs2u6536cjv7rcr3gw2gfi4ytwy52y"
+      "path": "ontology.mts",
+      "bytes": 21147,
+      "sha256": "6f5f86563c66be8988f72c70be721bf511646658e4c51ffaff04cddd3a8ce815",
+      "cid": "bafkreidpl6dfmpdgx2eyr5zmoc7heg7vcfsgmwheyup7v7yezxotvdhicu"
     },
     {
-      "path": "diff.md",
-      "bytes": 12353,
-      "sha256": "7d67f5b45de5b8c3e6d3ee70733b6e0796a04a6ad7192282aa9d2860b78401c3",
-      "cid": "bafkreid5m723ixpfxdb6nu7oobztw3qhs2qeu2wxderifku5fbqlpbabym"
+      "path": "osdk-ir.json",
+      "bytes": 277637,
+      "sha256": "bc376e88490e8583d239b82e8eca2e304455e382ae95a361db6ffa70bb60738f",
+      "cid": "bafkreif4g5xiqsioqwb5eonyf2hmulrqirk6havoswrwdw3p7jylwydtr4"
     },
     {
-      "path": "fixtures/awaispec-r-index-v0.1.txt",
-      "bytes": 2361,
-      "sha256": "eb1ab24a6e729b00666ed07437d85c52f780566dbc53afd9fa6a4c2f83afd91b",
-      "cid": "bafkreihldkzeu3tstmagm3wqoq35qxcs66afm3n4kox5t6tkjqxyhl6zdm"
+      "path": "eval-ir.v1.mts",
+      "bytes": 14983,
+      "sha256": "c220b7b81e02134284c9a25778238538a8a2cefee05a70504c5602161aedf94a",
+      "cid": "bafkreigcec33qhqccnbijsnck54chbjyvcrm57xaljyfatcwailbv3pzji"
     },
     {
-      "path": "fixtures/index.json",
-      "bytes": 807,
-      "sha256": "58497890d49100b2702fa4c9c3a51c78f91c0dbb9c20a67f1a30cf990457cdbb",
-      "cid": "bafkreicyjf4jbveraczhal5ezhb2khdy7eoa3o44ecth6grqz6mqiv6nxm"
+      "path": "eval-ir.v1.json",
+      "bytes": 29461,
+      "sha256": "ff9dd567ea3c4cacb88f41b8a944f32b1e14d94e35e3524da0738dc4b7ae8271",
+      "cid": "bafkreih7txkwp2r4jswlrd2bxcuuj4zldyknstrv4nje3idtrxclplucoe"
     },
     {
       "path": "fixtures/public-vectors.json",
@@ -70,28 +87,56 @@
       "cid": "bafkreif3e665yv4qvprndwx7eremx7ytpe4hgfyferjoj3zdoxjghzckrq"
     },
     {
-      "path": "manifest.mts",
-      "bytes": 3594,
-      "sha256": "0f4fa2846634889de492bb98cee0a366134a245cf90bfecc41e3bfc3164ea4e8",
-      "cid": "bafkreiapj6riizrurco6jev3tdhobi3gcnfcixhzbp7myqpdx7brmtve5a"
-    },
+      "path": "fixtures/index.json",
+      "bytes": 807,
+      "sha256": "58497890d49100b2702fa4c9c3a51c78f91c0dbb9c20a67f1a30cf990457cdbb",
+      "cid": "bafkreicyjf4jbveraczhal5ezhb2khdy7eoa3o44ecth6grqz6mqiv6nxm"
+    }
+  ],
+  "reviewDocuments": [
     {
-      "path": "ontology.mts",
-      "bytes": 28264,
-      "sha256": "db5ce7484dcc82da56489886d74fc435554289dfe84ca4048fda35531d500351",
-      "cid": "bafkreig3lttuqtomqlnfmseyq3lu7rbvkvbitx7ijssajd62gvjr2uadke"
+      "path": "README.md",
+      "bytes": 3876,
+      "sha256": "ccfd8fdd1d835445b03d24255d58e40e3bc8fa929e1dbfdecd28cad86ba4c82f",
+      "cid": "bafkreigm7wh52hmdkrc3apjeevovrzaohpepveu6dw755tjizlmgxjgif4"
     },
     {
       "path": "rules.md",
-      "bytes": 21945,
-      "sha256": "b285d0c0e9cfe237891988bef4c8e8a2b6240f4bf1ad6f4af1abcde93b003592",
-      "cid": "bafkreifsqximb2op4i3ysgmix32mr2fcwysa6s7rvvxuv4nlzxutwabvsi"
+      "bytes": 21074,
+      "sha256": "8a578569ae7a9f470ef1e0bd9ffacc80261fa8e6b342fad48485d3e437222466",
+      "cid": "bafkreiekk6cwtlt2t5dq54paxwp7vteaeyp2rzvtil5njbef2psdoiremy"
+    },
+    {
+      "path": "diff.md",
+      "bytes": 11126,
+      "sha256": "c16d96ce7bbda47b39415cf0ffd9a15b09a2e5754e5d2a2560abb470b0f63d6f",
+      "cid": "bafkreigbnwlm4655ur5tsqk46d75tik3bgrok5koluvckyflwrylb5r5n4"
+    },
+    {
+      "path": "fixtures/awaispec-r-index-v0.1.txt",
+      "bytes": 2361,
+      "sha256": "eb1ab24a6e729b00666ed07437d85c52f780566dbc53afd9fa6a4c2f83afd91b",
+      "cid": "bafkreihldkzeu3tstmagm3wqoq35qxcs66afm3n4kox5t6tkjqxyhl6zdm"
+    }
+  ],
+  "confirmationOnly": [
+    {
+      "path": "export.mts",
+      "bytes": 1964,
+      "sha256": "bbe4fb56596ed1fef41104aa7cb54a1a13425ef28356b13cd24e37f714de6431",
+      "cid": "bafkreif34t5vmwlo2h7pieievj6lksq2cnbf54udk2ytzusog73rjxtege"
     },
     {
       "path": "verify.mts",
-      "bytes": 16180,
-      "sha256": "cc5b5077798c32240a0127e7d97f88f9319af8392f84e766bcbc4335f551ccf8",
-      "cid": "bafkreigmlniho6mmgisauajh47mx7chzggnpqojpqttwnpf4im27kuom7a"
+      "bytes": 17921,
+      "sha256": "253dee7eb9b4d7ef94b3f47cc536a156d92f09ff367f576d5afe86227aefa88a",
+      "cid": "bafkreibfhxxh5onu27xzjm7uptctnikw3exqt7zwp5lw2wx6qyrhv35iri"
+    },
+    {
+      "path": "manifest.mts",
+      "bytes": 5453,
+      "sha256": "4da27c91e359d6006f50477fb0423c35cbb59f6f8715e32b3f165d8e6aa34d6f",
+      "cid": "bafkreicnuj6jdy2z2yag6uchp6yeepbvzo2z634hcxrswpywlwhgvi2nn4"
     }
   ]
 }
