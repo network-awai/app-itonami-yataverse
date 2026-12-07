@@ -40,6 +40,9 @@
 //   GET  /awai-drive/v1/e2ee-heads/<headNameHex>
 //                          Head read for a live registered device (CACAO).
 //   GET /health           liveness, no configuration values.
+//   GET|HEAD /llms.txt, /llms-full.txt
+//                          guidance for AI agents (llmstxt.org), text/plain, generated from
+//                          docs/agents/ into agent-docs.generated.mts (item 875).
 //   GET|HEAD https://{name}{suffix}/{path}
 //                          the name plane (names.mts): a host one label under a suffix in
 //                          NAME_PLANE_SUFFIXES is served as a site from its DNSLink. Read-only;
@@ -86,6 +89,7 @@ import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT
 import { FOUNDRY_ONTOLOGIES, handleFoundryOntologies } from './foundry-v2.mts';
 import { isPublicFoundryRequest } from './foundry-ontology.mts';
 import { errorLogFields } from './log-redact.mts';
+import { LLMS_TXT, LLMS_FULL_TXT } from './agent-docs.generated.mts';
 
 // Authenticated Foundry reads resolve only the deployment's pinned public CIDs.
 const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({ ...WORKER_SNAPSHOT_LIMITS, maxBytes: 2 * 1024 * 1024 });
@@ -98,6 +102,10 @@ export const DEFAULT_MAX_CAR_BYTES = 32 * 1024 * 1024;
 const RAW = 'application/vnd.ipld.raw';
 const B2_TIMEOUT_MS = 30_000;
 const FALLBACK_TIMEOUT_MS = 15_000;
+
+// /llms.txt and /llms-full.txt (item 875): static text from docs/agents/, refreshed hourly.
+const AGENT_DOCS = Object.freeze({ __proto__: null, '/llms.txt': LLMS_TXT, '/llms-full.txt': LLMS_FULL_TXT });
+export const AGENT_DOCS_CACHE_CONTROL = 'public, max-age=3600';
 
 const json = (status, body, extra = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...extra } });
@@ -884,6 +892,14 @@ async function handleCore(request, env, deps = {}) {
     if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
     const n = issueNonce(env, deps);
     return n.error ? fail(...n.error) : json(200, n, { 'cache-control': 'no-store' });
+  }
+  const agentDoc = AGENT_DOCS[url.pathname];
+  if (agentDoc !== undefined) {
+    if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'method-not-allowed', { allow: 'GET, HEAD' });
+    const body = Buffer.from(agentDoc, 'utf8');
+    return new Response(request.method === 'HEAD' ? null : body, { status: 200, headers: {
+      'content-type': 'text/plain; charset=utf-8', 'content-length': String(body.length),
+      'cache-control': AGENT_DOCS_CACHE_CONTROL, 'x-content-type-options': 'nosniff' } });
   }
   if (url.pathname === '/health') {
     if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'method-not-allowed', { allow: 'GET, HEAD' });

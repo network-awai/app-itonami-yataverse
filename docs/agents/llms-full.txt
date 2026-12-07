@@ -1,0 +1,294 @@
+# Yataverse (full reference)
+
+> yataverse.com is a content-addressed block store with an IPFS-compatible read path. Every block is checked against its CID before it is served or stored, and every accepted write returns a signed storage receipt (YataverseStorageReceipt v1, Ed25519, signer did:web:yataverse.com).
+
+This is the long form of https://yataverse.com/llms.txt. It describes the Worker in https://github.com/network-awai/app-itonami-yataverse (`worker/src/index.mts`). Values in angle brackets are placeholders.
+
+Conventions:
+
+- Every error is JSON: `{"error": "<code>"}` with `Content-Type: application/json; charset=utf-8`. Some codes carry a suffix after `:`, such as the offending CID.
+- Only sha2-256 CIDs are accepted (CIDv0 `Qm...` or CIDv1). Anything else is 400 `bad-cid`.
+- The Worker never follows a redirect and never answers with one.
+
+## Read a block
+
+```
+GET /ipfs/<cid>
+HEAD /ipfs/<cid>
+```
+
+The bytes are served only after they hash to the CID. No authentication.
+
+```
+$ curl -i https://yataverse.com/ipfs/<cid>
+HTTP/2 200
+content-type: application/vnd.ipld.raw
+content-length: <n>
+cache-control: public, max-age=31536000, immutable
+etag: "<cid>"
+accept-ranges: bytes
+x-content-type-options: nosniff
+content-disposition: attachment; filename="<cid>.bin"
+yataverse-read-source: store
+
+<raw block bytes>
+```
+
+- `Yataverse-Read-Source` is `store` or `fallback` (a second, older reader). It is not a trust signal: the bytes are verified against the CID either way.
+- Range: one `Range: bytes=<start>-<end>`, `bytes=<start>-` or `bytes=-<n>` on GET is answered with 206 and `Content-Range`. A range past the end is 416 with `Content-Range: bytes */<length>`. Multiple ranges, another unit or a malformed header are ignored and the whole block is sent. `If-Range` must equal the ETag `"<cid>"`, or the whole block is sent.
+- `?format=raw` asks for the raw block explicitly. Any `format` other than `raw` or `car` is 400 `format-not-supported`.
+- A block is at most MAX_BLOCK_BYTES (16777216 bytes, 16 MiB).
+
+Errors:
+
+| Status | Code | Meaning |
+|---|---|---|
+| 400 | `bad-cid` | Not a CID, or not sha2-256 |
+| 400 | `format-not-supported` | `format` is not `raw` or `car` |
+| 404 | `block-not-found` | No copy anywhere |
+| 451 | `unavailable-for-legal-reasons` | The CID is on the read deny list (see below) |
+| 502 | `stored-block-does-not-hash-to-cid` | The stored copy failed verification; nothing was served |
+| 502 | `stored-block-too-large`, `store-read-failed-<status>`, `store-unreachable` | The block store failed |
+| 503 | `store-not-configured` | The service is not configured |
+| 504 | `store-timeout`, `read-fallback-unreachable` | The block store timed out |
+
+## Export a DAG as a CAR
+
+```
+GET /ipfs/<root>?format=car[&dag-scope=all|block]
+GET /ipfs/<root>    with Accept: application/vnd.ipld.car
+```
+
+```
+$ curl -s -D - -o out.car 'https://yataverse.com/ipfs/<root>?format=car'
+HTTP/2 200
+content-type: application/vnd.ipld.car; version=1; order=dfs; dups=n
+cache-control: public, max-age=31536000, immutable
+etag: "<root>.car.all"
+vary: accept
+accept-ranges: none
+content-disposition: attachment; filename="<root>.car"
+```
+
+- CARv1, one root, blocks in depth-first order, no duplicates. Every block is verified.
+- `dag-scope=all` (default) is the whole DAG; `dag-scope=block` is the root block only. Other values are 400 `dag-scope-not-supported`.
+- `entity-bytes` is not supported: any request that carries it is 400 `entity-bytes-not-supported`.
+- Range and If-Range are ignored; the whole CAR is sent.
+- An export is at most MAX_CAR_BLOCKS blocks (default 256) and MAX_CAR_BYTES bytes (default 33554432, 32 MiB).
+- If any block of the DAG is missing the answer is an error, never a truncated CAR.
+
+Errors: 404 `block-not-found` (no root), 451 `unavailable-for-legal-reasons` (the root or any block in the DAG is denied), 502 `closure-incomplete:<cid>` (a linked block is missing), 502 `<read error>:<cid>`, 422 `<dag error>:<cid>` (the DAG is too large or cannot be walked), 400 `dag-scope-not-supported`, 400 `entity-bytes-not-supported`.
+
+## Read deny list
+
+The operator keeps a list of CIDs that must not be served publicly (READ_DENY_CIDS, for example a file whose redistribution needs a licence the operator does not hold). Entries are compared by multihash, so CIDv0 and every CIDv1 spelling of the same digest are the same entry.
+
+```
+$ curl -i https://yataverse.com/ipfs/<denied-cid>
+HTTP/2 451
+cache-control: no-store
+content-type: application/json; charset=utf-8
+
+{"error":"unavailable-for-legal-reasons"}
+```
+
+- 451 is answered before the block store is asked, on GET/HEAD, on CAR exports that contain the CID, and on sites served from the name plane.
+- Writes are not affected. A write that stores a denied block succeeds and its 201 carries `Yataverse-Read-Denied: true`.
+- If the list itself is invalid, every public read fails closed with 503 `read-deny-list-invalid`.
+
+## Write: overview
+
+```
+PUT /ipfs/<cid>     one block
+POST /ipfs/         one CAR (CARv1 or CARv2)
+```
+
+Who can write, and how:
+
+| Scheme | Header | Who can use it | Block PUT | CAR POST |
+|---|---|---|---|---|
+| x402 | no `Authorization`; `PAYMENT-SIGNATURE` | Anyone who pays in USDC on Base | yes | yes |
+| CACAO | `Authorization: CACAO <envelope>` | Only did:key issuers listed in CACAO_WRITER_DIDS (set by the operator) | yes | yes |
+| ATProto service auth | `Authorization: Bearer <JWT>` | ATProto accounts whose PDS is in SERVICE_AUTH_PDS and active | no | yes |
+| Write token | `Authorization: Bearer <token>` | Holders of an operator-issued token; there is no sign-up endpoint | yes | yes |
+
+Rules for every write:
+
+- Block PUT: `Content-Type: application/vnd.ipld.raw`, else 415 `content-type-must-be-ipld-raw`. The CID must be CIDv1 sha2-256 (400 `put-requires-cidv1-sha2-256`) with codec raw or dag-cbor; dag-cbor must be canonical. The body must hash to the CID (400). Over MAX_BLOCK_BYTES is 413 `too-large`.
+- CAR POST: `Content-Type: application/vnd.ipld.car`, else 415 `content-type-must-be-ipld-car`. At most MAX_CAR_BYTES (413 `car-too-large`) and MAX_CAR_BLOCKS blocks (413 `car-too-many-blocks`). Every block is checked (400 `<problem>:<cid>`), every root must be in the CAR (400 `car-root-missing:<cid>`), every link must resolve to a block in the CAR or already stored (400 `closure-incomplete:<cid>`), and every block in the CAR must be reachable from a root (400 `block-not-reachable:<cid>`). A block over MAX_BLOCK_BYTES is 413 `block-too-large:<cid>`. Nothing is stored until all checks pass.
+- Each block is stored, read back and verified again before 201.
+- A browser write must come from an origin in IPFS_ALLOWED_ORIGINS; any other `Origin` header is 403 `origin-not-allowed`. Clients that send no `Origin` are unaffected.
+- Rate limits, per client IP and Cloudflare location: WRITE_REQUEST_LIMITER counts one unit per write request (60 per minute) and WRITE_MIB_LIMITER one unit per started MiB of body (64 per minute). Over either: 429 `write-rate-limited` or `write-bytes-limited` with `Retry-After: 60`. If the limiters are missing, writes fail closed with 503 `write-limits-not-configured`. The policy document also declares an edge rate rule of 10 requests per 10 seconds per IP.
+- `Yataverse-Request-Id: <64 hex>` names the request. Without it the content digest is the request id. A repeat of the same write gets the same receipt; a different write under the same id is 409 `request-id-conflict`; a malformed id is 400 `bad-request-id`.
+
+Success, block:
+
+```
+HTTP/2 201
+content-type: application/json; charset=utf-8
+
+{"cid":"<cid>","bytes":<n>,"verified":true,"receipt":{...},"receiptCid":"<bafyrei...>"}
+```
+
+Success, CAR:
+
+```
+HTTP/2 201
+
+{"roots":["<cid>"],"carVersion":1,"blocks":<n>,"bytes":<n>,"external":["<cid already stored>"],"verified":true,"receipt":{...},"receiptCid":"<bafyrei...>"}
+```
+
+## Write with x402 (paid, open to anyone)
+
+x402 v2, scheme `exact`: an EIP-3009 `TransferWithAuthorization` of USDC on Base (network `eip155:8453`). It applies only to a write that carries no `Authorization` header.
+
+Price: X402_PRICE_PER_MIB per MiB of request body, rounded up, and at least X402_PRICE_MIN, both in USDC smallest units (1 = 0.000001 USDC). Today X402_PRICE_PER_MIB is 10000 (0.01 USDC per MiB) and X402_PRICE_MIN is 1000 (0.001 USDC). A quote stands for 300 seconds (`maxTimeoutSeconds`).
+
+Step 1, ask for a quote: send the write with `Content-Length` and no `PAYMENT-SIGNATURE`. The body is not read.
+
+```
+$ curl -i -X PUT https://yataverse.com/ipfs/bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq \
+    -H 'content-type: application/vnd.ipld.raw' --data-binary 'hello'
+HTTP/2 402
+content-type: application/json; charset=utf-8
+cache-control: no-store
+payment-required: <base64 of the JSON body below>
+
+{"x402Version":2,"error":"payment-required",
+ "resource":{"url":"https://yataverse.com/ipfs/bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq",
+             "description":"Store one IPFS block on yataverse.com, verified and read back (edge gateway; no retention promise).",
+             "mimeType":"application/json"},
+ "accepts":[{"scheme":"exact","network":"eip155:8453","amount":"1000",
+             "asset":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","payTo":"<recipient address>",
+             "maxTimeoutSeconds":300,"extra":{"name":"USD Coin","version":"2"}}]}
+```
+
+Step 2, pay: sign an EIP-3009 authorization for exactly `accepts[0]` (same amount, asset, `payTo`, network) and send the same write again with `PAYMENT-SIGNATURE: <base64 of the x402 v2 PaymentPayload>`, whose `accepted` equals `accepts[0]` field by field.
+
+```
+$ curl -i -X PUT https://yataverse.com/ipfs/<cid> \
+    -H 'content-type: application/vnd.ipld.raw' \
+    -H 'payment-signature: <base64 PaymentPayload>' --data-binary @block.bin
+HTTP/2 201
+payment-response: <base64 JSON {"success":true,"transaction":"0x<tx hash>","network":"eip155:8453","payer":"0x<payer>"}>
+
+{"cid":"<cid>","bytes":5,"verified":true,"receipt":{...},"receiptCid":"<bafyrei...>"}
+```
+
+Order of checks: the body is read and checked first (CID, codec, CAR closure); the price is recomputed from the body actually received; the facilitator verifies the payment; then the payment is settled; only a settled payment is stored and receipted. If the same payer already holds a receipt for this request id, the receipt is returned and nothing is charged again. If storage fails after settlement, the error still carries `PAYMENT-RESPONSE` so the payer holds the transaction. The receipt's requester is SHA-256 of `did:pkh:eip155:8453:<payer address>`.
+
+x402 errors:
+
+| Status | Code | Meaning |
+|---|---|---|
+| 402 | `payment-required` | The quote (step 1) |
+| 402 | `payment-accepted-<field>-mismatch`, `payment-authorization-to-mismatch`, `payment-authorization-value-mismatch`, `payment-resource-mismatch` | The payment is not for this exact write; a fresh quote is attached |
+| 402 | `payment-invalid:<reason>`, `payment-settlement-failed:<reason>` | The facilitator refused the payment; a fresh quote is attached |
+| 400 | `payment-signature-malformed`, `payment-version-unsupported`, `payment-authorization-from-malformed` | The header cannot be read |
+| 400 | `x402-does-not-pay-for-leases` | A paid write cannot carry `Yataverse-Lease` |
+| 411 | `content-length-required-for-a-price` | Step 1 needs `Content-Length` |
+| 413 | `too-large` | Over the size limit, before a quote |
+| 502 | `x402-settlement-pending`, `x402-facilitator-<status>`, `x402-facilitator-bad-answer` | The facilitator could not complete |
+| 503 | `x402-not-fully-configured` and other `x402-*` | Paid writes are misconfigured |
+
+## Write with CACAO (allow-listed writers only)
+
+Only an ed25519 did:key listed in CACAO_WRITER_DIDS may write this way. The list is set by the operator; there is no way to add yourself. Anyone else gets 403 `cacao-writer-not-allowed`.
+
+Step 1, get a nonce (valid for 120 seconds; nothing is stored server side):
+
+```
+$ curl https://yataverse.com/auth/nonce
+{"nonce":"<expiry ms>.<random>.<mac>","expiresAt":"<ISO time>"}
+```
+
+Step 2, sign a SIWE-style CACAO whose `aud` is `https://yataverse.com`, `domain` is `yataverse.com`, `version` is `1`, `nonce` is the one above, lifetime (`exp` - `iat`) at most 300 seconds, and `resources` is exactly one entry: `yataverse:put:<cid>` for a block, or `yataverse:car:<sha256 hex of the CAR body>` for a CAR. Send it as `Authorization: CACAO <base64 of the CBOR envelope {p, s: {t: "EdDSA", s}}>`. The `yataverse` CLI in the repository mints this envelope when YATAVERSE_AUTH_MODE is `cacao` (`src/cacao.mts`).
+
+Errors: 401 `cacao-malformed`, `cacao-signature-form-not-accepted`, `cacao-issuer-not-ed25519-did-key`, `cacao-bad-signature`, `cacao-wrong-audience`, `cacao-issued-in-the-future`, `cacao-expired`, `cacao-lifetime-too-long`, `cacao-nonce-not-issued-here`, `cacao-nonce-expired` (401 answers carry `WWW-Authenticate: CACAO`); 403 `cacao-resource-does-not-match-this-write`, `cacao-writer-not-allowed`; 503 `cacao-not-configured` (also from `/auth/nonce`).
+
+A captured CACAO can be replayed until it or its nonce expires, but only for the same content-addressed write.
+
+## Write with ATProto service auth (CAR import only)
+
+For ATProto accounts on an allowed PDS. `POST /ipfs/` only; block PUT does not accept it.
+
+```
+Authorization: Bearer <JWT>
+JWT header:  {"typ": "JWT", "alg": "ES256K"}
+JWT payload: {"iss": "<did:plc or did:web>", "aud": "did:web:yataverse.com",
+              "lxm": "com.yataverse.importCar", "iat": <unix s>, "exp": <unix s>}
+```
+
+- `aud` must equal SERVICE_AUTH_AUD (`did:web:yataverse.com`); `lxm` must be `com.yataverse.importCar`; lifetime at most 300 seconds.
+- The issuer's DID document must name an `#atproto_pds` endpoint in SERVICE_AUTH_PDS (today `https://pds.aozora.app`) and a secp256k1 `#atproto` key that verifies the signature.
+- That PDS must report the repo active (`com.atproto.sync.getRepoStatus`).
+- A DID in SERVICE_AUTH_DENY_DIDS is refused.
+- A PDS whose service key is pinned in SERVICE_AUTH_PDS_KEYS may sign `{iss: <PDS did:web>, sub: <member DID>, ...}` for a member; none is pinned today.
+
+Errors: 401 `service-auth-malformed`, `service-auth-alg-not-supported`, `service-auth-wrong-audience`, `service-auth-times-missing`, `service-auth-expired`, `service-auth-lifetime-not-allowed`, `service-auth-issuer-not-supported`, `service-auth-bad-signature`, `service-auth-attester-not-trusted`, `service-auth-subject-not-supported`, `issuer-did-not-found`, `issuer-did-has-no-atproto-key-or-pds`; 403 `service-auth-wrong-method`, `service-auth-issuer-denied`, `service-auth-pds-not-allowed`, `issuer-not-hosted-by-pds`, `issuer-repo-not-active`; 502 `issuer-did-unresolvable`, `issuer-pds-unreachable`; 503 `service-auth-not-configured`.
+
+## Write with a write token (operator-issued)
+
+`Authorization: Bearer <token>`. Tokens are issued by the operator; only their SHA-256 is configured. There is no endpoint to request one. Errors: 401 `unauthorized` (with `WWW-Authenticate: Bearer`), 503 `writes-not-configured`.
+
+## Receipts
+
+Every successful write returns a `receipt` (JSON envelope) and `receiptCid` (the CID of its canonical dag-cbor record). The receipt is an EIP-712 typed-data struct `YataverseStorageReceipt` (domain `{"name": "Awai Yataverse Storage Receipt", "version": "1"}`), signed with Ed25519 over its EIP-712 digest.
+
+```
+{"v":1,
+ "receipt":{"kind":1,"subject":"0x<CID bytes>","size":5,"contentDigest":"0x<32 bytes>",
+            "requestId":"0x<32 bytes>","requester":"0x<SHA-256 of the writer identity>",
+            "reservationId":"0x00…","leaseId":"0x00…","pieceCommitment":"0x00…",
+            "policyRevision":"0x<32 bytes>","state":1,"storeClass":1,
+            "acceptedAt":<unix ms>,"retentionUntil":0,"keyId":"0x<keyId>","keyEpoch":<n>},
+ "sig":{"alg":"Ed25519","key":"0x<keyId>","sig":"<base64url, 64 bytes>"}}
+```
+
+- `kind`: 1 block, 2 CAR, 3 Drive pack. For a CAR, `subject` commits to the roots.
+- `requester`: SHA-256 of the writer's identity (the DID for CACAO and service auth, `did:pkh:eip155:8453:<address>` for x402, a token digest for write tokens). The identity itself is not in the receipt.
+- `state` 1 means stored and read back. `storeClass` 1 is the edge gateway. `retentionUntil` 0 means the receipt makes no retention promise.
+- `policyRevision` names the policy in force. The current policy is served at `/.well-known/yataverse-policy/<revision>.json`; earlier revisions remain readable as dag-cbor blocks at `/ipfs/<policy cid>`.
+- To verify: look up `sig.key` in /.well-known/yataverse-receipt-keys.json, check that the key was valid at `acceptedAt` (`notBefore`, `notAfter`, `revokedAt`, Unix ms), recompute the EIP-712 digest and verify the Ed25519 signature. `yataverse verify-receipt` (`src/verify-receipt.mts` in the repository) does this.
+
+If the service has no valid published signing key, writes fail closed with 503 (`receipts-not-configured`, `receipt-key-not-published`, `receipt-key-not-valid-now`); it never returns an unsigned success.
+
+## Well-known documents
+
+```
+GET /.well-known/yataverse-receipt-keys.json
+{"v":1,"signer":"did:web:yataverse.com",
+ "keys":[{"keyId":"0x<keyId>","keyEpoch":1,"alg":"Ed25519",
+          "publicKeyJwk":{"kty":"OKP","crv":"Ed25519","x":"<base64url>"},
+          "notBefore":<unix ms>,"notAfter":null,"revokedAt":null}]}
+
+GET /.well-known/did.json
+{"@context":["https://www.w3.org/ns/did/v1","https://w3id.org/security/suites/jws-2020/v1"],
+ "id":"did:web:yataverse.com",
+ "verificationMethod":[{"id":"did:web:yataverse.com#0x<keyId>","type":"JsonWebKey2020",
+                        "controller":"did:web:yataverse.com","publicKeyJwk":{...}}],
+ "assertionMethod":["did:web:yataverse.com#0x<keyId>"]}
+
+GET /.well-known/yataverse-policy/current.json
+{"revision":"0x<32 bytes>","cid":"<bafyrei...>",
+ "policy":{"source":"<source commit>",
+           "limits":{"maxBlockBytes":16777216,"maxCarBytes":33554432,"maxCarBlocks":256,
+                     "drivePackMaxBytes":12582912,"perClient":{"requestsPerMinute":60,"mibPerMinute":64},
+                     "external":{"wafRateLimit":{...}}},
+           "store":{...}}}
+```
+
+Key rotation adds a key with `keyEpoch` + 1 and sets `notAfter` on the old one, which stays listed; revocation sets `revokedAt`. Only GET and HEAD are allowed (405 otherwise); an unknown path is 404 `not-found`; a policy revision that is not current is 404 `policy-not-current`.
+
+## Health
+
+```
+$ curl https://yataverse.com/health
+{"ok":true,"service":"yataverse-bytes"}
+```
+
+GET and HEAD only. It reports liveness and no configuration values.
+
+## These files
+
+`/llms.txt` and `/llms-full.txt` are served as `text/plain; charset=utf-8`. The landing page at `/` links to `/llms.txt` with `<link rel="alternate" type="text/plain">`.
