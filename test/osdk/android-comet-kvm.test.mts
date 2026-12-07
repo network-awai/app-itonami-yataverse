@@ -30,7 +30,12 @@ test('blockers are recorded, owner decisions are visible, and nothing is called 
     for (const blocker of s.blockedBy) assert.ok(ids.has(blocker), `${s.stageId}: ${blocker}`);
     assert.equal(s.state === 'ready', s.blockedBy.length === 0, s.stageId);
   }
-  assert.deepEqual(openBlockers().map(b => b.blockerId).sort(), [...ids].sort());
+  // A blocker no stage waits on any more must say how it was resolved, and the other way round.
+  const open = openBlockers().map(b => b.blockerId);
+  for (const b of fleetBlockers) assert.equal(open.includes(b.blockerId), !b.resolved, b.blockerId);
+  assert.deepEqual(fleetBlockers.filter(b => b.resolved).map(b => b.blockerId).sort(), ['fleet-server', 'generic-installer']);
+  // VM seconds are kept apart from device measurements: a VM run never counts as measured.
+  assert.ok(fleetStages.some(s => s.vmSeconds !== null));
   assert.ok(fleetBlockers.some(b => b.needsOwner));
   assert.deepEqual(measuredStages(), []);
   assert.equal(fiveMinuteSetupProven(), false);
