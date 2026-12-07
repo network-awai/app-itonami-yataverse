@@ -1,206 +1,272 @@
 # B. Per-CID execution origins on a dedicated domain
 
 Status: **decided** (owner, #844 / e13505). This document covers the design that
-follows from the decision: which domain, the browser boundaries, PSL and TLS, and
-a local isolation test. Nothing here changes DNS, TLS, routes or public settings.
+follows from the decision:
 
-Evidence date: 2026-12-07. Linear: AWAI-297 (item 845).
+- which domain to use;
+- the cookie boundary each choice gives, and the conditions under which per-CID
+  cookie isolation holds;
+- the other browser boundaries;
+- PSL and TLS;
+- acceptance tests that must pass on the real domain before go-live;
+- a local isolation test.
 
-## B1. Domain candidates
+Nothing here changes DNS, TLS, routes or public settings. Evidence date:
+2026-12-07. Linear: AWAI-297 (item 845).
+
+Revision 2 (review of PR #251 at 5de033b): B1–B4 were rewritten around the
+RFC 6265 cookie-domain rule. Revision 1 assumed that a PSL entry for
+`ipfs.itonami.app` alone isolates CID origins. **That is wrong.** B0 explains
+why.
+
+## B0. The rule that decides cookie isolation
+
+[RFC 6265 §5.3](https://httpwg.org/specs/rfc6265.html#storage-model) (storage
+model) treats a `Set-Cookie` with `Domain=D`, received from request host `H`, as
+follows:
+
+1. **Step 5.** If `D` is a public suffix:
+   - if `D` equals `H`, the cookie becomes host-only;
+   - otherwise the cookie is **ignored**.
+2. **Step 6.** If `H` does not domain-match `D` (`H == D`, or `H` ends with
+   `"." + D`), the cookie is **ignored**.
+3. Otherwise the cookie is stored for `D`. It is then **sent to every host that
+   domain-matches `D`**. Sending never consults the PSL.
+
+Three consequences follow:
+
+- **What the PSL check covers.** It applies only to the `Domain` value itself.
+  An entry for `ipfs.itonami.app` makes `Domain=ipfs.itonami.app` fail. It says
+  nothing about `Domain=itonami.app`, because `itonami.app` is not a public
+  suffix unless it is listed itself.
+- **Which ancestors a CID page may use.** Under the RFC, a page on `H` may set a
+  cookie for **any ancestor of `H` that is not a public suffix**.
+- **Who can reach a CID host.** A cookie that any host sets for an ancestor
+  domain is sent to every CID host below that ancestor. This includes the apex,
+  a Name-plane site, or any other subdomain.
+
+Chromium adds a check that the RFC does not require: the `Domain` must have the
+same registrable domain (eTLD+1) as `H`. With that check, a CID page whose own
+host is a registrable domain cannot set a cookie for its parent. This is
+implementation behaviour, not a guarantee:
+
+- other engines are unverified;
+- it does nothing about cookies that **other** hosts set for the parent.
+
+The design does not rely on it. Test T2 (B5) measures it.
+
+**The isolation condition (RFC-sufficient).** Let `H` be a CID host. Only `H`'s
+own cookies can reach `H` when both of these hold:
+
+1. **Every proper ancestor of `H` is a public suffix in the browser's PSL.** Then
+   no host anywhere can store a cookie that domain-matches `H`, except a cookie
+   for `H` itself. Hosts below `H` could also set one, but the gateway serves no
+   hosts below a CID label.
+2. **Nothing serves a subdomain of `H`.** The gateway accepts only exactly
+   `<cid>.<suffix>`.
+
+When condition 1 does not hold for some ancestor `A`, isolation depends on
+**every** host under `A` never setting `Domain=A`. That includes every CID page
+running untrusted script. It cannot be guaranteed except by:
+
+- a CSP sandbox without `allow-same-origin` on every page under `A`; or
+- an implementation check such as Chromium's.
+
+## B1. Which cookies can reach a CID origin, by domain choice
+
+Notation:
+
+- *own*: host-only cookies set by `H` itself (always present, and wanted);
+- *parent-set*: `Domain=<ancestor>` cookies set by some host under that ancestor;
+- *CID-tossed*: `Domain=<ancestor>` cookies set by script in another CID page.
+
+| # | Layout | PSL entries | Cookies that can reach `<cid>` host | Per-CID isolation |
+|---|---|---|---|---|
+| 1 | `<cid>.itonami.app` | none | own; `Domain=itonami.app` set by **any** host under itonami.app: the apex, any Name-plane site, any other CID | **No.** Every CID and every named site can toss cookies to all others |
+| 2 | `<cid>.itonami.app` | `itonami.app` | own only. `Domain=itonami.app` is rejected from every subdomain (step 5); from the apex it becomes host-only for the apex | **Yes** (RFC-sufficient). Side effect: every Name-plane site also becomes its own site |
+| 3 | `<cid>.ipfs.itonami.app` | `ipfs.itonami.app` only | own; **parent-set** `Domain=itonami.app` from the apex or any Name-plane site (these hosts' registrable domain is itonami.app, so even Chromium accepts them); **CID-tossed** `Domain=itonami.app`, which the RFC permits and Chromium's same-registrable-domain check probably rejects (to be measured by T2). `Domain=ipfs.itonami.app` is rejected | **No.** Named sites run user-published script and can set `Domain=itonami.app`. This was revision 1's recommendation; it is withdrawn |
+| 4 | `<cid>.ipfs.itonami.app` | none | own; `Domain=ipfs.itonami.app` and `Domain=itonami.app` from any CID or named site | **No** |
+| 5 | `<cid>.ipfs.itonami.app` | `itonami.app` **and** `ipfs.itonami.app` | own only. Both ancestors are public suffixes, so both `Domain=` values are rejected from every host below them | **Yes** (RFC-sufficient). Same Name-plane side effect as row 2 |
+| 6 | `<cid>.<new-domain>` | none | own; `Domain=<new-domain>` from any CID page or from any other host on the new domain | **No.** Registering a separate domain only separates CIDs from *other products*, not from each other |
+| 7 | `<cid>.<new-domain>` | `<new-domain>` | own only | **Yes** (RFC-sufficient). One entry; no other product is affected |
+| 8 | `<cid>.ipfs.<new-domain>` | `ipfs.<new-domain>` only | own; `Domain=<new-domain>` from the apex or any other host on the new domain, and CID-tossed as in row 3 | Only if **no** host on `<new-domain>` other than CID hosts ever serves content. A CID page can still set `Domain=<new-domain>` under the RFC. Not sufficient by itself |
+
+Rows 2, 5 and 7 are the only layouts where isolation follows from the RFC alone.
+In every other row it depends on extra conditions (B1.2).
+
+### B1.1 Domain candidates (authority checked read-only)
 
 Rules from the dispatch:
 
-- Use only a domain we already control.
-- Keep it apart from the management and auth surfaces. It must not be
-  itonami.cloud, kotobase.net, auth.kotoba.cloud or yataverse.com, or any
-  parent of them.
-- Check authority read-only.
+- use only a domain we already control;
+- keep it apart from the management and auth surfaces (not itonami.cloud,
+  kotobase.net, auth.kotoba.cloud or yataverse.com, nor a parent of them);
+- check authority read-only.
 
-How authority was checked (read-only): public DNS NS and A records, RDAP registrar,
-and crt.sh certificate history. The Cloudflare API was not used: the stored
-wrangler OAuth token has expired, and refreshing it would write to the credential
-file. Raw output: `evidence/b-domains/`.
+The checks used DNS NS and A records, RDAP and crt.sh. The Cloudflare API was not
+used: the stored token has expired and was not refreshed. Raw output is in
+`evidence/b-domains/`.
 
-| Domain | Authority (read-only) | Current use | Verdict |
+| Domain | Authority | Current use | Verdict |
 |---|---|---|---|
-| itonami.app | Cloudflare NS (everton/vivienne, same pair as our other zones); Cloudflare Registrar; registered 2026-08-14, **expires 2027-08-14** | Yataverse Name plane (JUN-1414): worker route `*.itonami.app/*`, `NAME_PLANE_SUFFIXES ".itonami.app"` in `app-itonami-yataverse/worker/wrangler.jsonc`. Wildcard A. Probes of apex/www/auth/api/admin: 404 or no answer, no auth host seen | **Recommended, as the sublabel `ipfs.itonami.app`** (see B1.1) |
-| awai.network | Cloudflare NS; registered 2026-07-20 | Awai product surface | Excluded: product and management surface |
-| x402.nexus | Cloudflare NS; registered 2026-07-09 | Payments (nexus-x402) | Excluded: payment surface |
-| kotoba-lang.org | Cloudflare NS; registered 2026-08-03 | Language and docs site | Excluded: shared with tooling and docs |
-| isekai.network | Cloudflare NS; registered 2026-06-21 | network-isekai product | Excluded: product surface |
-| murakumo.cloud | Cloudflare NS | crt.sh: `auth.`, `api.`, `meter.` and other hosts | Excluded: auth surface (`auth.murakumo.cloud` is also a route of the kotobase-authn worker) |
-| aozora.app | Cloudflare NS | crt.sh: `auth.`, `pds.`, `appview.`, kotobase test hosts | Excluded: auth surface |
-| etzhayyim.com | Cloudflare NS | crt.sh: `authn.`, `atproto.`, `mcp.` | Excluded: auth surface |
+| itonami.app | Cloudflare NS (everton/vivienne, our pair); Cloudflare Registrar; registered 2026-08-14, **expires 2027-08-14** | Yataverse Name plane (JUN-1414): route `*.itonami.app/*`, `NAME_PLANE_SUFFIXES ".itonami.app"`; wildcard A; no auth host seen | **Only existing candidate**, and only in layout 5 (or 2) |
+| awai.network, x402.nexus, kotoba-lang.org, isekai.network | Cloudflare NS | Product, payment or docs surfaces | Excluded: layout 7 would need the whole domain on the PSL, which breaks those products' own cookies |
+| murakumo.cloud, aozora.app, etzhayyim.com | Cloudflare NS | crt.sh shows auth hosts (`auth.`, `authn.`, `pds.`) | Excluded: auth surface |
 | kotoba.cloud | Cloudflare NS | Parent of `auth.kotoba.cloud` | Excluded by rule |
-| awai.app | GoDaddy NS (domaincontrol.com) | Not in our Cloudflare account | Excluded: authority not shown |
-| itonami.network, yataverse.net | No NS record | None | Excluded: not shown to be ours |
+| awai.app | GoDaddy NS | Not in our account | Excluded: authority not shown |
+| itonami.network, yataverse.net | No NS | None | Excluded: not shown to be ours |
 
-### B1.1 Recommendation: `<cid>.ipfs.itonami.app`
+### B1.2 Recommendation
 
-- **Host shape.** Use one label per CID under a dedicated sublabel:
-  `https://<cid>.ipfs.itonami.app/`.
-  - `<cid>` is CIDv1 in base32 lower case, 59 characters for a raw sha256 CID,
-    which fits the 63-character DNS label limit.
-  - The gateway rewrites CIDv0 (`Qm…`) and any other base to this form, and
-    rejects other labels.
-- **PSL entry.** Submit a private-section entry for `ipfs.itonami.app`. Each
-  `<cid>.ipfs.itonami.app` then becomes its own site. The Name plane
-  (`<name>.itonami.app`) is not affected and keeps working as it does today.
-- **Why this domain.**
-  - itonami.app already serves user-published content.
-  - No auth or management host was seen on it.
-  - It is not a parent of any management surface.
-  - It is in the same Cloudflare account and NS pair as the Yataverse zone, so
-    no new account or registrar is needed.
-- **Why not the bare `<cid>.itonami.app`.** Those hosts would share a site with
-  every named app in the Name plane. A PSL entry for all of `itonami.app` would
-  fix that, but it would also change cookie and site semantics for the Name plane.
-  That change belongs to the Name plane's owner, not to this item.
+1. **Preferred: layout 7, a new domain used only for CID origins, with the whole
+   domain listed in the PSL private section.**
+   - This is the only layout that needs a single PSL entry and changes nothing
+     for any existing product.
+   - The apex serves nothing, or a static page that sets no cookie.
+   - Registering the domain is outside "domains we already control", so it is
+     the **owner's decision**.
+2. **Within existing domains: layout 5, `<cid>.ipfs.itonami.app`, with both
+   `itonami.app` and `ipfs.itonami.app` in the PSL private section.**
+   - Listing `itonami.app` makes every Name-plane site its own site. For a plane
+     that serves user-published apps, that is the right isolation too.
+   - It still changes the Name plane's cookie semantics: no cookie can be shared
+     across named sites. The Name-plane owner must agree. This is an open
+     question for Awai OS/Dev.
+   - Layout 2 (`<cid>.itonami.app`) also isolates. However, CID labels and Name
+     labels would then share one namespace, so the `ipfs.` label is kept.
+3. **Not acceptable: layouts 1, 3, 4, 6 and 8.** In these, isolation depends on
+   hosts that run untrusted script never setting a parent cookie.
 
-### B1.2 Risks of the recommendation
+If go-live must happen before the PSL entries are live in the target clients,
+then until they are:
 
-1. **Expiry blocks PSL.** The PSL requires at least 2 years of registration left
-   when the entry is submitted, and itonami.app expires on 2027-08-14. The domain
-   must be renewed for several years before submission. This is an owner action.
-2. **Shared registrable domain until the PSL entry ships.** The Name plane and the
-   CID origins share `itonami.app` (see B3.2). Until the entry ships, a CID site
-   can:
-   - set a `Domain=itonami.app` cookie that reaches named sites;
-   - make requests that count as same-site.
-3. **Route overlap.** The app-itonami-yataverse worker already routes
-   `*.itonami.app/*`. The archived `network-awai/kotobase-ipfs` config also
-   lists `*.itonami.app/*`.
-   - A `*.ipfs.itonami.app/*` route is more specific, so it takes precedence.
-   - Before cutover, confirm which worker actually holds the live route. This
-     could not be read: the API token has expired.
-4. **Advanced certificate needed.** Universal SSL covers only one wildcard level,
-   so a second-level wildcard needs an advanced certificate (B3.3).
-5. **Ownership.** The Name plane and the CID plane would share one zone, and the
-   operators for both must agree on route ownership. This is an open question for
-   Awai OS/Dev.
+- every CID page is served with
+  `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups`,
+  **without** `allow-same-origin`;
+- the page then has an opaque origin, cannot read or write `document.cookie`, and
+  has no storage or Service Worker;
+- storage-using bundles wait for the PSL entries.
 
-Alternative (the owner decides): register a new domain used only for CID origins.
-It removes risks 2, 3 and 5. It is outside "only domains we already control", so
-it is listed here as an option, not a recommendation.
+### B1.3 Risks
+
+1. **itonami.app expiry.** The PSL requires at least 2 years of registration left
+   at submission, and itonami.app expires on 2027-08-14. It must be renewed
+   first (owner action). This applies equally to a new domain.
+2. **PSL timing is outside our control.** Each browser and webview has its own
+   PSL copy (B3.1). Until a client has the entry, it behaves like layout 4 or 6,
+   with no isolation.
+3. **Name-plane impact (layout 5 only).** See B1.2.
+4. **Route overlap.** The live Yataverse worker routes `*.itonami.app/*`, and the
+   archived `kotobase-ipfs` config claims the same route. Confirm the live owner
+   before adding `*.ipfs.itonami.app/*`. Not readable now.
+5. **Advanced certificate needed.** A second-level wildcard needs Cloudflare ACM
+   (B3.3). Layout 7 needs only a first-level wildcard.
 
 ## B2. Boundaries
 
-Each CID origin is a security principal. The gateway enforces the following.
-Items marked *(test)* were checked by the local test in B4.
+The gateway enforces the following.
 
 - **Cookies**
-  - The gateway itself sends no `Set-Cookie`.
-  - Any cookie a CID page sets in script must be host-only, with no `Domain=`
-    attribute. *(test: `Domain=localhost` was refused; the host-only cookie
-    stayed on A.)*
-  - With the PSL entry, a `Domain=ipfs.itonami.app` or `Domain=itonami.app`
-    cookie from a CID page is refused by the browser. Before the entry ships, it
-    is accepted. That is the main pre-PSL risk.
-  - No CID origin is a cookie target for auth. Auth hosts stay on their own
-    domains (B1).
+  - The gateway sends no `Set-Cookie` on any CID, apex or `ipfs.` host. It
+    ignores request cookies.
+  - CID apps that use cookies should use the `__Host-` prefix. A `__Host-` cookie
+    must be host-only, `Secure` and `Path=/`, so a tossed `Domain=` cookie can
+    never carry the same name. This protects integrity, not confidentiality.
+  - In layouts 5 and 7 nothing else is needed (B0). In any other layout the
+    CSP sandbox above is required.
 - **Service Worker**
-  - A CID page may register a Service Worker only inside its own origin, with a
-    maximum scope of `/`. *(test: scope = A's root)*
+  - Registration is allowed only inside the CID's own origin, with a maximum
+    scope of `/`.
   - The gateway never sends `Service-Worker-Allowed`.
-  - One origin's Service Worker cannot control another origin. *(test: A's SW
-    did not intercept B)*
-  - Because the bytes are immutable, a Service Worker cannot change what a CID
-    serves to a fresh client. It can only change what the same origin sees later.
+  - Service Workers are per origin, whatever the PSL says.
 - **Storage**
-  - localStorage, sessionStorage, IndexedDB and Cache Storage are per origin.
-    *(test: B saw none of A's)*
-  - Storage partitioning applies only to third-party frames, and it is keyed by
-    the top-level site.
-    - Without a PSL entry, two CID origins framed inside each other share the
-      partition key `itonami.app`.
-    - In the local test, A framed inside B still saw A's first-party data. Its
-      storage was not partitioned under `.localhost` (B4.2).
-  - The design therefore relies on origin isolation, not on partitioning.
+  - localStorage, sessionStorage, IndexedDB and Cache Storage are per origin,
+    whatever the PSL says.
+  - Third-party storage partitioning is keyed by the top-level **site**, so it
+    separates CIDs from each other only in layouts 2, 5 and 7.
 - **Response headers on every CID response**
   - `Cross-Origin-Opener-Policy: same-origin`
   - `Cross-Origin-Resource-Policy: same-origin`
   - `Origin-Agent-Cluster: ?1`
   - `X-Content-Type-Options: nosniff`
   - `Referrer-Policy: no-referrer`
-  - The content type comes from the descriptor, not by sniffing.
+  - The content type comes from the descriptor.
   - `Cache-Control: public, max-age=31536000, immutable`
   - `ETag` is the CID.
-  - CORS is not opened by default.
-- **Relative URLs**
-  - A bundle's relative links and subresources must resolve inside its own
-    origin. *(test: link, image and fetched sub-page all resolved inside A)*
-  - Absolute links to other CIDs go to their own origins.
+  - No CORS by default.
+- **Host shape**
+  - Exactly one label, `<cid>`, as CIDv1 base32 lower case (59 characters for a
+    raw sha256 CID).
+  - The gateway rewrites other bases.
+  - Other labels and deeper subdomains are rejected.
+- **Relative URLs** resolve inside the CID's own origin.
 
 ## B3. PSL and TLS
 
 ### B3.1 PSL submission
 
-- The request is a pull request to `publicsuffix/list`, adding `ipfs.itonami.app`
-  to the private section, with the organisation name and a contact.
-- Proof of control is a DNS TXT record at `_psl.ipfs.itonami.app` that holds the
-  pull request URL. Adding it is a DNS write, outside this slice.
-- The domain needs at least 2 years of registration left (B1.2, risk 1).
-- The maintainers expect a rationale. Ours is security isolation of untrusted
-  user content on sibling subdomains, which is the use case the private section
-  exists for.
-- **Lead time.** Review takes weeks to months. After the merge, browsers pick up
-  the list in their own release trains: Chrome and Firefox take about one release
-  (4–6 weeks), and other clients take longer.
-  - Plan for 2–4 months before most clients have it.
-  - We do not control this timeline.
+- **What to submit.** A pull request to `publicsuffix/list` (private section).
+  - Layout 7: the new domain.
+  - Layout 5: `itonami.app` and `ipfs.itonami.app`.
+  - Include the organisation and a contact.
+- **Proof of control.** A `_psl` TXT record on each listed name, holding the pull
+  request URL. That is a DNS write, outside this slice.
+- **Registration time.** At least 2 years left (B1.3, risk 1).
+- **Rationale.** Security isolation of untrusted, user-published content on
+  sibling subdomains, which is what the private section is for.
+- **Lead time.**
+  - Review takes weeks to months.
+  - Browsers then ship the list in their release trains. Chrome and Firefox take
+    about one release, 4–6 weeks.
+  - Safari, iOS and macOS WebKit, WKWebView (Tauri on macOS and iOS), WebView2
+    (Windows) and WebKitGTK (Linux) take OS or library updates. They may lag for
+    months, and old installs never get the entry.
+  - Plan for 2–4 months for current browsers. Test every target client (B5).
 
-### B3.2 Risk without a PSL entry
+### B3.2 Behaviour before a client has the entry
 
-All `<cid>.ipfs.itonami.app` hosts, and the Name plane, are then one site
-(`itonami.app`). The consequences:
-
-- **Cookie tossing.** A CID page can set a `Domain=itonami.app` or
-  `Domain=ipfs.itonami.app` cookie, and it reaches every other CID and named site.
-- **SameSite cookies are sent.** `SameSite=Lax` and `Strict` cookies of one CID
-  are attached to requests started by another CID, because those requests count
-  as same-site. CORS still stops the other CID from reading the response.
-- **Shared partition key.** Third-party storage partitioning cannot separate CID
-  origins from each other.
-- **Server checks lose their signal.** `Sec-Fetch-Site: same-site` and the Origin
-  header give the server no cross-CID signal.
-
-Mitigations until the PSL entry ships:
-
-- No product may put an auth or session cookie on any `itonami.app` host.
-- The Name-plane worker ignores cookies it did not issue.
-- For bundles that need no storage, serve
-  `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups`
-  without `allow-same-origin`. That gives the page an opaque origin, so it has no
-  cookies or storage at all.
-- Ship storage-using bundles on CID origins only after the PSL entry is live in
-  the target browsers, if the owner decides so. This is an open question for
-  Awai OS/Dev.
+- In that client, layout 5 behaves like layout 4, and layout 7 like layout 6:
+  - cookie tossing between CIDs, and from named sites;
+  - SameSite cookies sent between CIDs;
+  - a shared partition key;
+  - `Sec-Fetch-Site: same-site` between CIDs.
+- CORS still stops one CID from reading another's responses.
+- Origin isolation of storage and Service Workers still holds.
+- The mitigation is the CSP sandbox in B1.2.
 
 ### B3.3 Wildcard certificate or one per CID
 
-| | Wildcard `*.ipfs.itonami.app` | One certificate per CID |
+| | Wildcard | One certificate per CID |
 |---|---|---|
-| Issuance | One Advanced Certificate (Cloudflare ACM) or a custom upload. Universal SSL does not cover a second-level wildcard | One per published CID, on demand |
-| Certificate Transparency | Logs only the wildcard; CIDs stay private | Every CID is published in CT logs, so app inventory becomes public |
-| Rate limits | None per CID | Let's Encrypt allows 50 certificates per registered domain per week. Once `ipfs.itonami.app` is on the PSL, each CID counts as its own registered domain, but issuance per account is still limited and on-demand issuance adds first-load latency |
-| Blast radius | One key covers all CID hosts; it is held by Cloudflare, not by us | Per-CID keys |
-| Operations | One renewal | Issuance at first request; failures make a CID unreachable |
+| Issuance | Layout 7: `*.<new-domain>`, which Universal SSL covers. Layout 5: `*.ipfs.itonami.app`, which needs an ACM advanced certificate | On demand, one per published CID |
+| Certificate Transparency | Logs only the wildcard; CIDs stay private | Every CID is published in CT logs |
+| Rate limits | None per CID | Per-account issuance limits, plus first-load latency |
+| Blast radius | One key for all CID hosts, held by Cloudflare | Per-CID keys |
+| Operations | One renewal | Issuance failures make a CID unreachable |
 
-**Recommendation: one wildcard advanced certificate for `*.ipfs.itonami.app`.**
-The CT privacy and the absence of per-CID failure modes outweigh the shared key.
-Cloudflare holds and renews the key. That needs the ACM entitlement on the zone,
-which is an owner or billing check.
+**Recommendation: one wildcard certificate.** The PSL has no effect on TLS.
 
-## B4. Local 2-CID isolation test
+## B4. Local 2-CID isolation test (local evidence only)
 
-- **Setup.** Local only. No deploy, DNS, TLS or public setting was touched.
-- **Location.** `evidence/b-isolation/`. The harness is `server.mts` and
-  `run.mts`; the results are `results.json` and three screenshots.
-- **Browser.** System Google Chrome 158.0.8127.108, headless, driven by
+**This test is local evidence only.** It ran on `*.localhost`, and Chrome treats
+sibling `*.localhost` hosts as **cross-site**. That models the **post-PSL**
+behaviour of layouts 5 and 7. It does **not** show:
+
+- the cookie boundary of any real domain;
+- the pre-PSL case;
+- any parent-domain cookie (test T2–T4).
+
+It does not replace B5.
+
+Setup:
+
+- Local only. No deploy, DNS, TLS or public setting was touched.
+- Location: `evidence/b-isolation/`. The harness is `server.mts` and `run.mts`;
+  the results are `results.json` and three screenshots.
+- Browser: system Google Chrome 158.0.8127.108, headless, driven by
   playwright-core 1.49.1.
-- **Sites.** Two synthetic sites on `127.0.0.1:47845`, with origins
-  `http://<cid>.localhost:47845`.
-- **Run.** 2026-12-07T07:16Z.
+- Sites: two synthetic sites on `127.0.0.1:47845`, at `http://<cid>.localhost:47845`.
+- Run: 2026-12-07T07:16Z.
 
 ### B4.1 Results: 14 of 14 checks passed
 
@@ -208,7 +274,7 @@ which is an owner or billing check.
 |---|---|
 | A: relative link resolves inside A | PASS |
 | A: relative subresource resolves inside A and is A's bytes | PASS |
-| A: `Domain=localhost` cookie refused; only the host-only cookie is set | PASS |
+| A: `Domain=localhost` cookie refused (`localhost` behaves as a public suffix); only the host-only cookie is set | PASS |
 | A: Service Worker scope is A's origin root | PASS |
 | A: A's Service Worker controls A | PASS |
 | B cannot read A's cookies | PASS |
@@ -221,22 +287,65 @@ which is an owner or billing check.
 | B cannot read A's response cross-origin (CORS) | PASS |
 | A framed in B sees only A-scoped state | PASS |
 
-Server-side view of the requests B started toward A's `/whoami`:
-`cookie: null` and `sec-fetch-site: cross-site`.
+Server-side view of the requests B started toward A: `cookie: null` and
+`sec-fetch-site: cross-site`.
 
-### B4.2 What this test does not show
+### B4.2 Limits
 
-- **`*.localhost` is not a real registrable domain.** Chrome treats sibling
-  `*.localhost` hosts as cross-site. That is the state the PSL entry would
-  create, so the test models the **post-PSL** case.
-  - It does not reproduce the pre-PSL risk in B3.2, where siblings are same-site
-    and A's `SameSite=Lax` cookie would be attached.
-  - Testing that case needs a real shared parent, for example a hosts-file test
-    zone with a local certificate. That is outside "no DNS or TLS changes".
-- **Framed storage was not partitioned.** When A was framed inside B, A saw its
-  own first-party localStorage and IndexedDB (`ls: "from-A"`, db `cid-db`).
-  - This is not a leak to B: B still cannot reach the frame's storage.
-  - It does show that partitioning did not separate the contexts here, which is
-    why B2 relies on origin isolation.
-- **Plain HTTP.** The test ran over HTTP, so `Secure` cookies and HSTS were not
-  covered.
+- **No parent below a public suffix.** The `Domain=localhost` refusal is the
+  step-5 rule for a public suffix. It says nothing about a non-public parent
+  such as `itonami.app`, which is the case that matters (B0).
+- **Framed storage was not partitioned.** A framed in B saw its own first-party
+  storage (`ls: "from-A"`, db `cid-db`). This is not a leak to B, but it shows
+  partitioning cannot be assumed.
+- **Plain HTTP.** `Secure` cookies, `__Host-` and HSTS were not covered.
+
+## B5. Acceptance criteria: production-like cookie boundary
+
+Go-live of per-CID origins on a real domain needs **all** of the following.
+Running them needs a staging deployment on the chosen domain, which is a
+separate, approved dispatch. This document only defines them.
+
+### B5.1 Preconditions
+
+- **P1. PSL entries merged.** The entries for the chosen layout (5 or 7) are
+  merged in `publicsuffix/list`, with the commit recorded.
+- **P2. Client matrix.** Every client in the matrix ships a PSL that contains
+  them, proven by T3 passing in that client. The matrix is:
+  - Chrome stable;
+  - Firefox stable;
+  - Safari (macOS and iOS);
+  - WKWebView, WebView2 and WebKitGTK as used by the Tauri apps (`tauri://localhost`, `http://tauri.localhost`).
+- **P3. No other cookie-setting hosts.** An inventory of every host under the
+  registrable parent shows **zero** responses with a `Set-Cookie` that has a
+  `Domain` attribute. Layout 5 means every named site under itonami.app.
+- **P4. Gateway policy.** The gateway rejects any host that is not exactly
+  `<cid>.<suffix>`, and sends no `Set-Cookie`.
+
+### B5.2 Tests
+
+Run on the real domain with two synthetic CIDs, A and B, over HTTPS, in every
+matrix client. The expected results are for layouts 5 and 7.
+
+| ID | Test | Pass condition |
+|---|---|---|
+| T1 | A sets a host-only cookie (`__Host-t1=1; Secure; Path=/`) | Present in A's `document.cookie` and in A's request `Cookie` header; **absent** in B's script and in every request to B |
+| T2 | A's script sets `Domain=<registrable parent>` (layout 5: `Domain=itonami.app`; layout 7: `Domain=<new-domain>`) | Not stored (absent from A's `document.cookie`), and **not sent** on any request to B, including top-level navigation, subresource and fetch with credentials |
+| T3 | A's script sets `Domain=ipfs.<parent>` (layout 5), or the listed suffix (layout 7) | Rejected: not stored, not sent to A or B. Failing T3 in a client means that client lacks the PSL entry (P2) |
+| T4 | A non-CID host under the parent tries `Set-Cookie: …; Domain=<parent>`. Layout 5: a staging Name-plane site; layout 7: the apex | Rejected, and absent from requests to A and B |
+| T5 | A sets `SameSite=Lax` and `SameSite=Strict` cookies; B then starts a top-level GET navigation, a top-level POST form, an `<img>` subresource and `fetch(…, {credentials:"include"})` to A | `Strict`: not sent on any of them. `Lax`: sent only on the top-level GET navigation. Server sees `Sec-Fetch-Site: cross-site` on all four |
+| T6 | A sets `SameSite=None; Secure`; B makes an `<img>` request and a credentialed fetch to A | Record per client. It is sent or blocked by that client's third-party cookie policy, and it never appears in B's script. The response is unreadable by B without CORS |
+| T7 | B tries to overwrite A's `__Host-t1` with a `Domain=` or `Path=` variant | Rejected; A still sees only its own value |
+| T8 | Repeat the 14 checks of B4 over HTTPS on the real domain | 14/14 |
+| T9 | A framed inside B | A's storage in the frame is **partitioned**: it does not see its top-level `from-A` values. This needs distinct sites, so it is a PSL check |
+| T10 | A bundle served with the CSP sandbox (B1.2) | `document.cookie` read is empty or throws, write has no effect; localStorage and IndexedDB throw; no SW registration |
+| T11 | Readback | The bytes served at `https://<cid>.<suffix>/` hash to the CID |
+
+### B5.3 Go and no-go
+
+- **Go:** P1–P4 hold and T1–T11 pass in every client of the matrix.
+- **No-go:** any failure of T2, T3, T4 or T9 in a client. That client must then
+  receive only CSP-sandboxed CID pages (T10), or go-live waits.
+- **Evidence:** record per client the client version, the PSL version or date
+  and every result in a dated evidence file in this directory. Do it before
+  turning on the production route.

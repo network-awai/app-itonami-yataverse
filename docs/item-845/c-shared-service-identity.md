@@ -1,6 +1,7 @@
 # C. Shared service: planes, identity, CACAO audience and Biscuit scopes
 
-Status: design with open spec questions. Linear: AWAI-297 (item 845).
+Status: design. C-Q2, C-Q3, C-Q6 and C-Q11 are decided; C-Q8 is conditional;
+C-Q1, C-Q4, C-Q5, C-Q7, C-Q9 and C-Q10 are open. Linear: AWAI-297 (item 845).
 Basis: ADR 0050 D2 and D4 (kotobase is a library, Yataverse is the service).
 Evidence: `inv3.csv`, group C, 2026-12-07.
 
@@ -99,18 +100,20 @@ it as a string still works.
   client. Old clients keep working while the set includes the old value.
 - **Tenant DIDs** (`did:web:kotobase.net:tenant:…`) are identifiers that are
   stored in data and in Biscuit scopes. Renaming them changes the identity of
-  every tenant. **Proposal:** keep them as stored, immutable strings. Map them to
-  the new DID method only in the resolver. See C-Q3.
+  every tenant. **Decided (C-Q3):** keep them as stored, immutable strings. Map
+  them to the new DID method only in the resolver.
 
 **Migration order**
 
-1. Publish the new service DID document on the chosen host (C-Q2).
+1. Publish the service DID document for `did:web:api.yataverse.com` (C-Q2,
+   decided) through the Yataverse repo. It lists the active key and a
+   pre-registered next key. Key generation needs the owner's prior confirmation.
 2. Deploy verifiers that accept the set, behind a config flag.
 3. Release SDK and client changes that sign with the new `aud`. The largest
    holders are kotoba-lang/kotoba, app-aozora, app-aozora-engine, cloud-murakumo
    and app-hyakka (see C0).
 4. Measure the share of CACAO messages that still use the old `aud`.
-5. Drop the old value only when the owner approves.
+5. Drop the old value only when the three C-Q8 conditions hold and #844 decides.
 
 **Rollback:** restore the accepted set to include the old value (a config flip).
 The signers' change is backward compatible as long as the set has both values.
@@ -149,7 +152,7 @@ origin they do not run on or never reach the verifier.
 - **Rollback.** None needed for the scopes. Callers can revert to the old host
   string, but it does not resolve, so revert only for code history, not for
   function.
-- **If tenant DIDs are renamed instead (C-Q3 answered "rename").** Use
+- **Not applicable (C-Q3 decided "keep"). Kept for the record: if tenant DIDs were ever renamed,** Use
   dual-scope tokens: the verifier accepts either form. Mint both forms for a
   transition period. A Biscuit is append-only, so a new block cannot widen an
   existing token; tokens must be reissued.
@@ -162,14 +165,17 @@ registration origin `https://auth.kotobase.net`.
 - Passkeys are bound to their RP ID and **cannot be moved** to another domain.
 - Any passkey registered under `kotobase.net` is lost to users once the host is
   gone. Today it is already unusable.
-- New registrations must use the RP ID of the live auth host. Existing users need
-  a recovery or re-registration path (C-Q6).
+- New registrations must use the RP ID of the live auth host.
+- Existing users recover through a verified alternative authenticator, which
+  returns them to the same Principal. They then register a new passkey
+  (C-Q6, decided).
+- A user without an alternative factor stays on hold. There is no manual
+  recovery.
 
-## C6. Open spec questions
+## C6. Spec questions
 
-The coordinator takes these to the spec-owner bots.
-
-**For Awai OS/Dev (descriptor and runtime):**
+**Still open, for Awai OS/Dev (descriptor and runtime).** The coordinator takes
+these to the spec-owner bots. Itonami has not answered yet.
 
 - **C-Q1.** Which host serves the datom/query/xrpc plane? Candidates: a
   Yataverse service subdomain such as `api.yataverse.com`, or the existing
@@ -188,17 +194,87 @@ The coordinator takes these to the spec-owner bots.
   (`IPFS_READ_ORIGINS`) grow per app origin, or should browser apps read through
   the per-CID origins of B only?
 
-**For Dev/Decision (keys and signing):**
+**Decided by Dev/Decision** (ruling msg_ee84ca94fec2, relayed by the
+coordinator on 2026-12-07). The ruling covers the design text only. It does not
+authorize key generation, ACL changes, deploy cutovers or archiving.
 
-- **C-Q2.** What is the new service DID? `did:web:auth.kotoba.cloud`, a
-  Yataverse DID, or a non-web method? Who holds its key, and where?
-- **C-Q3.** Should tenant DIDs `did:web:kotobase.net:tenant:<id>` stay as
-  immutable stored identifiers, or be renamed? Renaming means reissuing every
-  Biscuit and rewriting stored data.
-- **C-Q6.** Recovery for passkeys bound to RP ID `kotobase.net`: re-registration
-  under the live RP ID, and how is account ownership proven?
-- **C-Q8.** How long does the verifier accept the old `aud` and `domain` values,
-  and what measured share of old-`aud` messages is the drop condition?
-- **C-Q11.** Does the authn worker stay in `kotobase-control-plane`, a repo named
-  "kotobase", or move to a Yataverse or kotoba-cloud repo before
-  `kotobase-control-plane` can be archived? See D.
+- **C-Q2. Decided.** The new service DID is `did:web:api.yataverse.com`, with
+  split responsibility.
+  - **The DID document is published by Yataverse.** It changes only through a PR
+    in the Yataverse repo, review, and the existing deploy path.
+  - **The signing key is held by a signer that Dev names**, in an audited store.
+    Non-exportable keys (KMS/HSM) are preferred. If 1Password is used, every
+    access must be logged.
+  - **The DID document lists two keys:** the active key and a pre-registered
+    next key.
+  - **Revocation.** Dev executes it and Yataverse unpublishes the key. Either side
+    can trigger an emergency revocation.
+  - **Separate keys.** CACAO user keys, the Biscuit root and the service key are
+    three different keys.
+  - **Key generation** needs the owner's prior confirmation, raised through
+    Decision.
+- **C-Q3 and C-Q6. Decided.**
+  - **Tenant IDs and Biscuit scopes stay as they are.** This makes the C2
+    proposal the rule, and C4's "if renamed" branch does not apply.
+  - **Recovery.** A verified alternative authenticator returns the user to the
+    same Principal. The user then registers a passkey for the new RP ID.
+  - **No alternative factor.** Without one, access stays on hold by default.
+  - **No manual recovery for now.** Adding it later needs Legal review and
+    two-person approval.
+- **C-Q8. Conditional.** Removing the old `aud` and `domain` values is decided
+  separately in #844. It requires all three of these:
+  1. the old set has stopped issuing;
+  2. zero use on every path over an observation window of the maximum token TTL
+     plus 30 days;
+  3. that zero is measured, not assumed.
+
+  Raise it again after the TTL and usage measurements are in.
+- **C-Q11. Decided.** The deploy source of truth for authn moves to a new private
+  repo, `network-awai/awai-authn`, managed by Dev. Creating the repo is approved
+  (not done by this slice).
+  - **Unchanged:** the worker names, Cloudflare bindings, Principal and auth
+    data, and host contracts.
+  - **Cutover:** the production deploy cutover needs the owner's prior
+    confirmation.
+  - **Kept until the move is reconciled:** `kotobase-control-plane/authn` and the
+    `kotobase-authn` worker. Archiving is decided in #844.
+
+**Dev's detail** (msg_39c8830918b4, adding to the Decision ruling). The sources
+are pinned to `kotobase-control-plane@a42cf67`. That repo is private, so the
+links need read access.
+
+- **C-Q3**
+  - Stored `did:web:kotobase.net:tenant:*` values stay immutable, and there is
+    no bulk reissue.
+  - Where signature verification needs the old DID document, use the old public
+    keys and their history, with provenance verified.
+  - Never string-replace the old DID with the new service DID to reinterpret who
+    the signer is.
+- **C-Q6**
+  - An old passkey's RP ID cannot be reset.
+  - Recovery has three steps:
+    1. the user re-authenticates with an alternative authenticator already bound
+       to the same Principal (a passkey or a wallet);
+    2. the user registers on the new RP;
+    3. the result is read back against the old state.
+  - The RP inventory is wider than this document said before. The old docs say
+    `kotobase.net`, but the current source falls back to `AUTHN_BASE_DOMAIN`
+    `kotobase.net`, which gives the RP ID `auth.kotobase.net`. The RP ID is then
+    chosen per allowed host, for example `auth.kotoba.cloud`
+    ([`authn/src/authn/worker.cljk` L172–216](https://github.com/network-awai/kotobase-control-plane/blob/a42cf6790e462ab98cc5f5d6f35318a82d4d0007/authn/src/authn/worker.cljk#L172-L216)).
+  - Build the inventory from the RP IDs actually stored with credentials and the
+    deployed config, not from the docs.
+- **C-Q8**
+  - A gap in observation does not count as zero use.
+  - During the compatibility window, check each allowed combination of issuer,
+    audience and origin domain. Check the Biscuit tenant scope and the service
+    audience independently.
+  - TTL and per-path usage have not been measured yet, so there is no removal
+    date.
+- **C-Q11**
+  - The current config routes both `auth.kotoba.cloud` and `auth.murakumo.cloud`,
+    as well as `auth.kotobase.net`
+    ([`authn/wrangler.jsonc` L1–46](https://github.com/network-awai/kotobase-control-plane/blob/a42cf6790e462ab98cc5f5d6f35318a82d4d0007/authn/wrangler.jsonc#L1-L46)).
+  - `auth.kotoba.cloud/health` returns 200 today.
+  - `auth.murakumo.cloud` does not resolve in DNS from 21mbp, so whether it is
+    running is unconfirmed.
