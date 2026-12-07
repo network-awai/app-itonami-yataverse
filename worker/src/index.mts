@@ -84,7 +84,7 @@ import {
   x402Config, decodePayment, requirementsFor, paymentMismatch, paymentRequired, verifyPayment, settlePayment, payerDid,
   PAYMENT_RESPONSE_HEADER, PAYMENT_SIGNATURE_HEADER, PAYMENT_REQUIRED_HEADER,
 } from './x402-pay.mts';
-import { agentIdentityConfig, isAgentSiwe, isDenied, verifyAgentSiwe, ledgerFor, networkKeys, requesterHexes, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, erasureAcceptance, erasureStatusText } from './agent-identity.mts';
+import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, isDenied, verifyAgentSiwe, ledgerFor, networkKeys, requesterHexes, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, erasureAcceptance, erasureStatusText } from './agent-identity.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
 import { FOUNDRY_ONTOLOGIES, handleFoundryOntologies } from './foundry-v2.mts';
@@ -584,6 +584,17 @@ async function agentIdRoute(request, url, agent, env, deps) {
     return json(202, { action, requestId, state: 'accepted', acceptedAt, statusUrl, notice: erasureAcceptance(requestId, statusUrl) },
                 { 'cache-control': 'no-store' });
   }
+  return (await erasureServiceRoute(request, url, env, deps)) ?? fail(404, 'not-found');
+}
+
+/**
+ * The status of an accepted erasure request and the operator's pending list and completion.
+ * Served while intake is on, and also after it is stopped (erasureServiceOpen), with the same
+ * authorization, so a stop never strands a request already accepted. -> Response or null.
+ */
+async function erasureServiceRoute(request, url, env, deps) {
+  const nowMs = deps.now().getTime();
+  const ledger = ledgerFor(env);
   // Step 2 of 2: the status by request ID (the ID is 128 random bits and the answer holds no requester).
   const statusMatch = /^\/agent-id\/requests\/([0-9a-f]{32})$/.exec(url.pathname);
   if (statusMatch) {
@@ -594,7 +605,7 @@ async function agentIdRoute(request, url, agent, env, deps) {
   }
   // Operator: pending requests and completion (AGENT_ID_OPERATOR_TOKEN_SHA256).
   if (url.pathname === '/agent-id/erasures' || url.pathname.startsWith('/agent-id/erasures/')) {
-    if (!tokenAllowed(request.headers.get('authorization'), env.AGENT_ID_OPERATOR_TOKEN_SHA256))
+    if (!operatorAllowed(request.headers.get('authorization'), env.AGENT_ID_OPERATOR_TOKEN_SHA256))
       return fail(401, 'unauthorized', { 'www-authenticate': 'Bearer' });
     if (url.pathname === '/agent-id/erasures') {
       if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
@@ -610,7 +621,7 @@ async function agentIdRoute(request, url, agent, env, deps) {
     if (r.error) return fail(...r.error);
     return json(200, { ...r, message: erasureStatusText(r) }, { 'cache-control': 'no-store' });
   }
-  return fail(404, 'not-found');
+  return null;
 }
 
 export const LEASE_HEADER = 'yataverse-lease';
@@ -1022,6 +1033,11 @@ async function handleCore(request, env, deps = {}) {
   if (url.pathname.startsWith('/agent-id/')) {
     const agent = agentIdentityConfig(env);
     if (agent) return await agentIdRoute(request, url, agent, env, deps);
+    // Intake and writes stopped: requests already accepted stay answerable and can be completed.
+    if (erasureServiceOpen(env)) {
+      const r = await erasureServiceRoute(request, url, env, deps);
+      if (r) return r;
+    }
   }
   if (url.pathname === '/auth/nonce') {
     if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });

@@ -91,6 +91,34 @@ const HISTORY_DAYS = 31;
 
 export const isAgentSiwe = (authorization) => typeof authorization === 'string' && authorization.startsWith(`${SCHEME} `);
 
+/**
+ * A configured token setting (comma-separated SHA-256 hex digests) -> the digests, or null when it
+ * is empty or any entry is malformed. The operator routes authenticate with this and the opening
+ * condition requires it, so intake never opens on an operator setting that cannot authenticate.
+ */
+export function tokenDigests(configured) {
+  if (typeof configured !== 'string' || !configured.trim()) return null;
+  const hs = configured.split(',').map((x) => x.trim().toLowerCase());
+  return hs.every((h) => /^[0-9a-f]{64}$/.test(h)) ? hs.map((h) => Buffer.from(h, 'hex')) : null;
+}
+/** Bearer token -> true when its SHA-256 matches one of tokenDigests(configured). */
+export function operatorAllowed(authorization, configured) {
+  const ds = tokenDigests(configured);
+  const m = /^Bearer ([\x21-\x7e]{16,512})$/.exec(authorization ?? '');
+  if (!ds || !m) return false;
+  const got = crypto.createHash('sha256').update(m[1]).digest();
+  let ok = false;
+  for (const d of ds) if (crypto.timingSafeEqual(got, d)) ok = true;
+  return ok;
+}
+/**
+ * The erasure service (status by request ID, operator pending list and completion) stays open
+ * whenever the ledger binding and a valid operator digest are set, also after intake and writes
+ * are stopped (AGENT_IDENTITY_EVAL off, AGENT_ID_PEPPER deleted, AGENT_ID_ERASURE_READY off), so
+ * requests already accepted are still processed and answerable.
+ */
+export const erasureServiceOpen = (env) => Boolean(env.AGENT_ID_LEDGER) && tokenDigests(env.AGENT_ID_OPERATOR_TOKEN_SHA256) !== null;
+
 /** -> config, or null when the evaluation path is off (the default). */
 export function agentIdentityConfig(env) {
   if (String(env.AGENT_IDENTITY_EVAL ?? '') !== 'on') return null;
@@ -100,7 +128,8 @@ export function agentIdentityConfig(env) {
   // Opening condition (Legal msg_1241c6719fc4 (3), condition 5): erasure must actually work before
   // the path opens, so it stays off until the operator says the admin key is approved and the
   // procedure is running (AGENT_ID_ERASURE_READY=on) and the operator token for it is set.
-  if (String(env.AGENT_ID_ERASURE_READY ?? '') !== 'on' || !env.AGENT_ID_OPERATOR_TOKEN_SHA256) return null;
+  // The operator digest must pass the same check the operator routes authenticate with.
+  if (String(env.AGENT_ID_ERASURE_READY ?? '') !== 'on' || !tokenDigests(env.AGENT_ID_OPERATOR_TOKEN_SHA256)) return null;
   const limits = {};
   for (const [k, v] of Object.entries(LIMIT_VARS)) {
     const n = Number(env[v]); limits[k] = Number.isSafeInteger(n) && n >= 0 && env[v] !== undefined ? n : DEFAULT_LIMITS[k];
@@ -565,7 +594,7 @@ export class AgentIdLedgerCore {
     // Only the limits are read here; placeholders stand in for the values the ledger does not use.
     this.limits = (agentIdentityConfig({ ...env, AGENT_IDENTITY_EVAL: 'on', AGENT_ID_PEPPER: 'x'.repeat(32),
       AGENT_ID_DOMAIN: '-', AGENT_ID_URI: '-', AGENT_ID_TERMS_URL: '-', AGENT_ID_POLICY_URL: '-', AGENT_ID_LEDGER: {},
-      AGENT_ID_ERASURE_READY: 'on', AGENT_ID_OPERATOR_TOKEN_SHA256: '-', AGENT_ID_RETIRED_PEPPERS: undefined,
+      AGENT_ID_ERASURE_READY: 'on', AGENT_ID_OPERATOR_TOKEN_SHA256: '0'.repeat(64), AGENT_ID_RETIRED_PEPPERS: undefined,
       AGENT_ID_NEXT_PEPPER: undefined, AGENT_ID_NEXT_PEPPER_VERSION: undefined, AGENT_ID_PEPPER_VERSION: undefined }) ?? { limits: DEFAULT_LIMITS }).limits;
   }
   async issueNonce(nowMs, limits) {

@@ -7,9 +7,9 @@
 - 数字の出どころ:
   - workerd の実測: `node scripts/agent-id-bench/run.mts .agent-output/876/workerd.json`（miniflare 4.20260730.0、ローカルのみ。Cloudflare のアカウントには触れていない）。この workerd が受け付ける互換日付は 2026-08-06 までなので、計測だけその日付で動かした（本番の設定は 2026-11-01）。
   - Node の模擬: `node scripts/agent-identity-eval.mts .agent-output/876/results.json`（in-memory B2、KV の模擬）。
-  - テスト: `test/agent-identity.test.mts`（26 件）、workerd の回帰テスト `scripts/agent-id-bench/workerd.test.mts`（5 件、CI の `workerd-ledger` ジョブ）。件数は §10。
+  - テスト: `test/agent-identity.test.mts`（30 件）、workerd の回帰テスト `scripts/agent-id-bench/workerd.test.mts`（5 件、CI の `workerd-ledger` ジョブ）。件数は §10。
 - **Dev のレビュー（review 6224430678、msg_5995efcd5e7c）への対応は §11。** Legal の確認（msg_f13b41b5f928 の索引、msg_7f3fddbbb537 の erasure と枠）も反映した。
-- **削除の 2 段階（Legal msg_2203c6ce72a5）と Dev の再レビュー（review 6224993701）への対応は §12。**
+- **削除の 2 段階（Legal msg_2203c6ce72a5）と Dev の再レビュー（review 6224993701）への対応は §12。Dev の 3 回目のレビュー（review 6225424649）への対応は §13。**
 
 ## 実装したもの
 
@@ -256,7 +256,7 @@ Legal の開放条件の対応:
 - 削除は 2 段階にした（Legal msg_2203c6ce72a5）。受け付けの文の「normally within the same UTC day」は、管理鍵の承認と手順の稼働を開く条件（`AGENT_ID_ERASURE_READY`）にして守る。
 - **展開の注意: CACAO の厳格な Ed25519 検証は、`AgentSIWE` がオフでも CACAO の書き込み全部に効く**（非正規の did:key と、ZIP-215 でだけ通る署名は 401 になる）。deploy の前後で CACAO の 401 の増え方を比べる（`docs/agent-identity-design.md` の最後）。
 - **別の項目:** `worker/src/e2ee-packs.mts` の E2EE の文の署名の検証は、まだ noble の既定（ZIP-215）のまま（この PR の範囲外。鍵は同じ `ed25519PubFromDidKey` を通るので、退化鍵と別の綴りは拒否される）。
-- `pnpm test`: 950 件、885 pass、0 fail、65 skip（skip は既存）。`test/agent-identity.test.mts` は 26 件。workerd の回帰テスト: 5 件、5 pass、0 fail、0 skip。
+- `pnpm test`: 954 件、889 pass、0 fail、65 skip（skip は既存）。`test/agent-identity.test.mts` は 30 件。workerd の回帰テスト: 5 件、5 pass、0 fail、0 skip。
 
 ## 11. Dev のレビュー（6224430678）への対応
 
@@ -281,3 +281,13 @@ Legal の開放条件の対応:
 | Dev 2. deny と枠が pepper のローテーションで外れない | deny は全部の版（current、next、retired、deny only）の HMAC で照合。retired は検索期間のあと `{"pepper", "lookup": false}` で deny だけ残す。枠は ID とネットワークのカウンタを枠の版で足して比べ、current にだけ足す。ローテーションは next を先に置く 2 回の deploy（runbook §6）。壊れた版の設定は経路をオフにする | 止めた ID を retired と deny only のどちらでも 403、日の途中のローテーションと、staged と rotated の deploy の交互の書き込みで ID 枠 4 とネットワーク枠 6 がちょうど、deny only の版は検索に出ない、壊れた設定 4 種でオフ |
 | Dev 3. 期限切れの処理の上限と費用 | 行の名前を日付の先に（`d:<日付>:`）、削除の請求の期限の索引 `x:`。nonce の掃除は期限切れの範囲だけを消し、次の alarm は先頭の 1 行ずつで決める（60 秒に 1 回まで）。日を閉じるのは終わった日のカウンタか期限の来た `x:` があるときだけ。実測と月額は §4、§8 | Node: nonce 2,000 件で掃除 1 回の固定の読み込みは 5 行以下、カウンタと請求の行に触れない、日を閉じたら `d:` が 0、請求の状態は期限に消える。workerd: §4 の回帰テスト |
 | Dev 4. CACAO の厳格な検証は flag オフでも効く | 展開の注意として設計の記録と §10 に書いた。E2EE の文の検証（ZIP-215）は別の項目として §10 に残した | — |
+
+## 13. Dev の 3 回目のレビュー（6225424649、head 85dbe0e）への対応
+
+| 指摘 | 対応 | テスト |
+|---|---|---|
+| 1. 照合できなかった version を他者のものと分ける | `src/agent-id-erasure.mts` の `classifyVersion` は、version を請求者のもの、他者のもの（署名が検証でき、別の requester か別の requestId）、照合できていない（`pending`: 署名の鍵が手元の一覧にない、ダウンロードしていない、署名が検証できない）に分ける。`pending` のある索引は消さず、`complete: false` を返す。運用者は完了にせず、あとでもう一度照合する。対象外は他者と確定した version と stale な索引だけ。runbook §5 の手順 5〜10 を書き直した | 3 つに分けた: 鍵がない（鍵の一覧なし、空、別の鍵）、ダウンロード前、署名が壊れた写し → `pending`、索引は残り未完了、鍵と全 version がそろうと完了。stale（何も指さない、他者の受領証だけを指す）→ 索引だけ消す。他者と確定（同じ requestId に他人の requester、別の requestId）→ 触らない、Hold は自分の version だけ |
+| 2. 止めても受け付け済みの請求を閉じない | 状態と運用者の入口を `erasureServiceRoute` に分け、ledger の binding と有効な operator digest があれば、受付と書き込みが閉じていても同じ認可で答える（`erasureServiceOpen`）。runbook §4 の停止の行に、operator の secret を消さないことを書いた | 受付 → 停止（flag を外す、pepper を消す、`AGENT_ID_ERASURE_READY` を外す、nonce の上限 0 の 4 通り）→ 書き込みは 401、nonce は出ない → 同じ ID の状態、token なしは 401、未処理の一覧、完了、「Deleted on」 |
+| 3. operator digest は認証と同じ検証で有効なときだけ開く | `tokenDigests`（カンマ区切りの 64 桁 hex、1 つでも形が違えば null）を、開く条件と運用者の入口の認証（`operatorAllowed`）の両方で使う | 形の違う 9 通り（`-`、hex でない、63 桁、末尾のカンマ、1 つだけ不正、空白、空、未設定、65 桁）で、設定が null、書き込みは 401、受付と nonce は経路なし、何も保存しない |
+
+`pnpm test`: 954 件、889 pass、0 fail、65 skip（既存）。workerd の回帰テスト: 5 件、5 pass。

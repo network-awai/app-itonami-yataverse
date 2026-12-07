@@ -2,7 +2,7 @@
 
 item 876。対象は `worker/src/agent-identity.mts`（wallet 署名の ID、無料枠、x402）。**この経路は既定でオフ**で、本番では動いていない。オンにするには `AGENT_IDENTITY_EVAL=on`、`AGENT_ID_*` の値、secret `AGENT_ID_PEPPER` が要る（どれも未設定）。
 
-**開く条件（Legal msg_2203c6ce72a5 (3)）:** そのうえ `AGENT_ID_ERASURE_READY=on` と secret `AGENT_ID_OPERATOR_TOKEN_SHA256`（運営の token の SHA-256 hex）がそろうまで、経路全体はオフのまま。`AGENT_ID_ERASURE_READY=on` にしてよいのは、(1) §5 の削除の鍵をオーナーが承認し、(2) §5 の手順を毎日回す作業者と記録の置き場所が決まっているときだけ。受け付けの文の「normally within the same UTC day」はこの前提で言っている。手順が整う前に開く必要が出たら、先に受け付けの文を「without delay, normally within a few days」のような正直な期間に変えて Legal に確認する（msg_1241c6719fc4）。上限と基準は Decision の裁定（msg_516a5d4a4181、2026-12-08）による。
+**開く条件（Legal msg_2203c6ce72a5 (3)）:** そのうえ `AGENT_ID_ERASURE_READY=on` と secret `AGENT_ID_OPERATOR_TOKEN_SHA256`（運営の token の SHA-256 hex）がそろうまで、経路全体はオフのまま。digest は運用者の入口の認証と同じ検証（カンマ区切りの 64 桁の hex、1 つでも形が違えば不可）を通るときだけ有効で、通らなければ受付も書き込みも閉じたまま。`AGENT_ID_ERASURE_READY=on` にしてよいのは、(1) §5 の削除の鍵をオーナーが承認し、(2) §5 の手順を毎日回す作業者と記録の置き場所が決まっているときだけ。受け付けの文の「normally within the same UTC day」はこの前提で言っている。手順が整う前に開く必要が出たら、先に受け付けの文を「without delay, normally within a few days」のような正直な期間に変えて Legal に確認する（msg_1241c6719fc4）。上限と基準は Decision の裁定（msg_516a5d4a4181、2026-12-08）による。
 
 ## 1. 上限（UTC の 1 日、Durable Object `AgentIdLedger` だけで数える）
 
@@ -44,7 +44,7 @@ secret `AGENT_ID_METRICS_TOKEN_SHA256`（運営の token の SHA-256 hex）を�
 | 1 つの ID を止める | 受領証から requester の HMAC を見つけ、`AGENT_ID_DENY` に足す（カンマ区切り、どの pepper 版の HMAC でもよい） | その ID は 403。deny は全部の pepper 版（deny only の版も）で照合するので、ローテーションのあとも止まったまま。同じ wallet は chain や大文字小文字が違っても同じ HMAC。新しい鍵では抜けられる |
 | 無料枠を止めて x402 だけにする | `AGENT_FREE_GLOBAL_BYTES_PER_DAY=0` | 全員に 402 と支払い条件 |
 | nonce の乱発を止める | `AGENT_NONCE_GLOBAL_PER_DAY` を下げる | nonce の発行は 429 `nonce-quota-exhausted` |
-| 経路ごと止める | `AGENT_IDENTITY_EVAL` を外して deploy する。急ぐときは `wrangler secret delete AGENT_ID_PEPPER` でもよいが、これは**その場で新しい version を deploy する**（secret の変更は deploy と同じ）。消す前に pepper を §6 の保管場所に残すこと（残さないと、それまでの受領証の requester を誰のものか計算できず、削除・開示の請求に答えられない） | `AgentSIWE` は未知の方式として 401 |
+| 経路ごと止める | `AGENT_IDENTITY_EVAL` を外して deploy する（`AGENT_ID_ERASURE_READY` を外す、nonce の上限を 0 にするのも同じ扱い）。**受け付け済みの削除の請求は止めない**: ledger の binding と `AGENT_ID_OPERATOR_TOKEN_SHA256` が残っていれば、状態（`GET /agent-id/requests/<id>`）と運用者の入口（`/agent-id/erasures`）は同じ認可で動き続ける。だから止めるときも operator の secret は消さない。急ぐときは `wrangler secret delete AGENT_ID_PEPPER` でもよいが、これは**その場で新しい version を deploy する**（secret の変更は deploy と同じ）。消す前に pepper を §6 の保管場所に残すこと（残さないと、それまでの受領証の requester を誰のものか計算できず、削除・開示の請求に答えられない） | `AgentSIWE` は未知の方式として 401 |
 | 証拠を残す | 濫用の受領証を `ipld/receipts-hold/<caseId>/` にコピー（受領証の保持の例外） | 案件の終了から 30 日残る |
 
 経路の停止と pepper のローテーションは別の操作で、混ぜない。ローテーションは §6。
@@ -74,12 +74,16 @@ wallet 署名の書き込みは、受領証（`ipld/receipts/by-request/<request
 2. 一覧（毎日、例: 00:30 UTC の確認と一緒に）: `GET /agent-id/erasures`（`Authorization: Bearer <運営の token>`）が受け付け済みの請求と、その `requesters` を返す。
 3. 索引の列挙: 各 pepper 版について `ipld/receipts/by-requester/<版>/<HMAC>/` を列挙する（`yataverse-usage-ro`）。名前の最後が `requestId`。**索引は探す手がかりにすぎない。**
 4. 受領証の取得: 各 `requestId` について `ipld/receipts/by-request/<requestId>` の**全 version**（`b2_list_file_versions`）を読む。
-5. 持ち主の確認（Dev 6224993701 の 1）: `node scripts/agent-id-erasure-plan.mts <input.json>` に、公開鍵（`/.well-known/yataverse-receipt-keys.json`）、`requesters`、索引、ダウンロードした version、Hold の台帳でその HMAC に当たる `requestId` を渡す。各 version の署名を検証し、署名された requester が請求の HMAC のどれかで、署名された requestId が名前と同じものだけが対象になる。合わない version（他人のもの、署名が通らないもの）と、持ち主の version がない索引（stale）は対象にしない（他人の受領証は開示も削除もしない）。出力は `disclose`、`deleteVersions`、`deleteIndex`、`kept`、`skipped`（理由付き）。
-6. 開示ならここで、`disclose` の version だけを渡す。
-7. 削除: `deleteVersions` の各 version を version id を指定して消す（[受領証の保持と消去](receipt-retention-erasure.md) §3(b) 手順 4、名前だけの DELETE は hide marker を付けるだけ）。`deleteIndex` の索引（請求者自身の HMAC の名前なので、指す先にかかわらず消す）も全 version を消す。
+5. 持ち主の確認（Dev 6224993701 の 1、6225424649 の 1）: `node scripts/agent-id-erasure-plan.mts <input.json>` に、公開鍵（`/.well-known/yataverse-receipt-keys.json`）、`requesters`、索引、列挙した version（ダウンロードしたものは `file`）、Hold の台帳でその HMAC に当たる `requestId` を渡す。各 version は次の 3 つのどれかになる。
+   - `owned`（請求者のもの）: 署名が検証でき、署名された requester が請求の HMAC のどれかで、requestId が名前と同じ。
+   - 他者のもの（`skipped`、理由 `other-requester` か `other-request`）: 署名が検証でき、別の requester か別の requestId に署名されている。触らない。
+   - **照合できていない（`pending`）**: 署名の鍵がまだ手元の鍵の一覧にない（`keys-not-available`、`key-not-available:*`）、まだダウンロードしていない（`not-downloaded`）、署名が検証できない（`not-verified:*`、壊れた写しは持ち主について何も言わない）。他者のものとは扱わない。
+   索引は、指す version が全部「他者のもの」か、何も指さない（`stale-index-entry`、`no-receipt`）ときだけ stale として消す。
+6. 開示ならここで、`disclose` の version だけを渡す。`pending` があれば、その分はあとで渡すと伝える。
+7. 削除: `deleteVersions` の各 version を version id を指定して消す（[受領証の保持と消去](receipt-retention-erasure.md) §3(b) 手順 4、名前だけの DELETE は hide marker を付けるだけ）。`deleteIndex` の索引（請求者自身の HMAC の名前）も全 version を消す。**`pending` の version がある索引は `deleteIndex` に入らない。消さずに残す。**
 8. Hold: Hold の台帳にある案件の受領証は、**持ち主を確かめた version だけ**を残す（出力の `kept`）。持ち主の確認できない version に Hold を掛けない。残した受領証の索引も残す。
-9. 確認: 手順 3 の一覧が `kept` の分だけ、`deleteVersions` の受領証が 404 であることを確かめ、作業記録に件数と日時を書く（HMAC と CID は記録に残さない）。
-10. 完了: `POST /agent-id/erasures/<requestId>/complete`（運営の token）。Hold で残したものがあれば本文 `{"kept": {"count": <残した受領証の数>, "reason": "legal-hold"}}`。台帳は requester を消し、状態だけを 90 日残す。請求者が `GET /agent-id/requests/<requestId>` で見る状態は「Deleted on <UTC 時刻>.」、残したものがあれば「Part of your records was not deleted: n record(s) are kept because they are under a legal hold (…).」。
+9. 照合が残ったら: 出力の `complete` が `false`（`pending` がある）なら、**完了にしない**。鍵の一覧を取り直す、残りをダウンロードするなどして、次の日の作業で手順 4 からやり直す。2 日続けて同じ version が `not-verified` なら、壊れた写しとして Dev に回す（他者のものと決めない）。状態は「is being processed」のまま。
+10. 確認と完了: `complete` が `true` になったら、手順 3 の一覧が `kept` の分だけ、`deleteVersions` の受領証が 404 であることを確かめ、作業記録に件数と日時を書く（HMAC と CID は記録に残さない）。そのうえで `POST /agent-id/erasures/<requestId>/complete`（運営の token）。Hold で残したものがあれば本文 `{"kept": {"count": <残した受領証の数>, "reason": "legal-hold"}}`。台帳は requester を消し、状態だけを 90 日残す。請求者が `GET /agent-id/requests/<requestId>` で見る状態は「Deleted on <UTC 時刻>.」、残したものがあれば「Part of your records was not deleted: n record(s) are kept because they are under a legal hold (…).」。経路を止めたあとでも、この完了と状態は動く（§4）。
 11. 枠: その日の ID の枠カウンタ（回数とバイトだけ）は消さない（Legal msg_7f3fddbbb537）。UTC の日の終わりに失効し、Durable Object の alarm が消す。
 
 索引があるので、全件を読んで照合する必要はない。照合するのは索引が指す受領証の version だけ。

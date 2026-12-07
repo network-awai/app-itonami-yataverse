@@ -12,8 +12,9 @@
 ## 経路のオン・オフ
 
 - 既定はオフ。`AGENT_IDENTITY_EVAL=on`、`AGENT_ID_DOMAIN`、`AGENT_ID_URI`、`AGENT_ID_TERMS_URL`、`AGENT_ID_POLICY_URL`、secret `AGENT_ID_PEPPER` のどれかが欠けると、`AgentSIWE` は未知の方式（401）で、`/agent-id/*` は経路がない。
-- **開く条件（Legal msg_2203c6ce72a5 (3)）:** さらに `AGENT_ID_ERASURE_READY=on` と secret `AGENT_ID_OPERATOR_TOKEN_SHA256` がそろうまで、経路全体（書き込み、nonce、削除・開示の請求）はオフのまま。`AGENT_ID_ERASURE_READY=on` にしてよいのは、削除の管理鍵（runbook §5）がオーナーに承認され、オペレータの手順（runbook §5）が動いているときだけ。受け付けの文の「normally within the same UTC day」はこの前提で言っている。手順が整う前に開く必要が出たら、その前に文を「without delay, normally within a few days」のような正直な期間に変える（Legal msg_1241c6719fc4）。
+- **開く条件（Legal msg_2203c6ce72a5 (3)）:** さらに `AGENT_ID_ERASURE_READY=on` と secret `AGENT_ID_OPERATOR_TOKEN_SHA256` がそろうまで、経路全体（書き込み、nonce、削除・開示の請求）はオフのまま。digest は運用者の入口が認証に使う `tokenDigests` と同じ検証を通るときだけ有効（形の違う値では受付も書き込みも開かない、Dev 6225424649 の 3）。`AGENT_ID_ERASURE_READY=on` にしてよいのは、削除の管理鍵（runbook §5）がオーナーに承認され、オペレータの手順（runbook §5）が動いているときだけ。受け付けの文の「normally within the same UTC day」はこの前提で言っている。手順が整う前に開く必要が出たら、その前に文を「without delay, normally within a few days」のような正直な期間に変える（Legal msg_1241c6719fc4）。
 - pepper の版の設定が壊れている（短い pepper、現在と同じ版の retired、版のない next など）と、黙って版を落とさずに経路全体をオフにする。
+- **止めても受け付け済みの請求は残る（Dev 6225424649 の 2）:** `AGENT_IDENTITY_EVAL` を外す、pepper を消す、`AGENT_ID_ERASURE_READY` を外す、nonce の上限を 0 にする、のどれでも、ledger の binding と有効な operator digest があれば、状態（`GET /agent-id/requests/<id>`）と運用者の入口（`/agent-id/erasures`、完了）は同じ認可で動く（`erasureServiceOpen`）。本番の既定（operator digest なし）では `/agent-id/` は何も答えない。
 - オフでも Durable Object のクラスと namespace は残る（migration で作られたもの）。
 
 ## 削除の請求（2 段階、Legal msg_2203c6ce72a5）
@@ -24,7 +25,7 @@
 
 ## 受領証の持ち主の確認（Dev 6224993701 の 1）
 
-索引 `by-requester/<版>/<HMAC>/<requestId>` は探すための手がかりにすぎない（受領証の書き込みが失敗した残りや、名前だけの置き場所は中身を保証しない）。開示・削除・Hold の前に、`by-request/<requestId>` の**各 version** を公開鍵で検証し、署名された requester が請求の HMAC のどれかで、署名された requestId が名前と同じものだけを対象にする（`src/agent-id-erasure.mts`、`scripts/agent-id-erasure-plan.mts`）。合わない version と、持ち主の version がない索引（stale）は対象にしない。Hold は持ち主を確かめた version だけに掛ける。
+索引 `by-requester/<版>/<HMAC>/<requestId>` は探すための手がかりにすぎない（受領証の書き込みが失敗した残りや、名前だけの置き場所は中身を保証しない）。開示・削除・Hold の前に、`by-request/<requestId>` の**各 version** を公開鍵で検証し、署名された requester が請求の HMAC のどれかで、署名された requestId が名前と同じものだけを対象にする（`src/agent-id-erasure.mts`、`scripts/agent-id-erasure-plan.mts`）。version は 3 つに分ける: 請求者のもの、他者のもの（署名が検証でき、別の requester か requestId）、照合できていない（鍵が手元にない、ダウンロードしていない、署名が検証できない）。他者のものと確定した version と、指す version が全部他者のものか何も指さない索引（stale）だけを対象外にする。照合できていない version がある索引は消さず、その請求は完了にしないで、あとでもう一度照合する（Dev 6225424649 の 1）。Hold は持ち主を確かめた version だけに掛ける。
 
 ## pepper の版（Dev 6224993701 の 2）
 

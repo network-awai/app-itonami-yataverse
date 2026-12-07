@@ -9,7 +9,7 @@ import { ENV, NOW, fakeStore, dataKeys } from './worker-fixtures.mts';
 import { handle } from '../worker/src/index.mts';
 import { rawCid } from '../src/cid.mts';
 import { blockResource } from '../src/cacao.mts';
-import { agentIdentityConfig, requesterHmac, requesterHmacs, requesterHexes, isDenied, receiptRequesterHex, networkKey, networkKeys, ledgerCore, ERASE_RESOURCE, NONCE_SWEEP_MS,
+import { agentIdentityConfig, erasureServiceOpen, tokenDigests, requesterHmac, requesterHmacs, requesterHexes, isDenied, receiptRequesterHex, networkKey, networkKeys, ledgerCore, ERASE_RESOURCE, NONCE_SWEEP_MS,
          DISCLOSE_RESOURCE, DEFAULT_LIMITS, NONCE_TTL_S, ABUSE, AgentIdLedgerCore, erasureAcceptance, CLOSE_DELAY_MS, endOfDay, ERASURE_STATUS_DAYS } from '../worker/src/agent-identity.mts';
 import { AGENT_ENV, X402_ENV, OPERATOR_TOKEN, wallet, edKey, authFor, doLedger, memStorage, kvSim, fakeCtx } from './agent-identity-fixtures.mts';
 import { ed25519 } from '@noble/curves/ed25519';
@@ -256,7 +256,7 @@ test('wrangler.jsonc binds the ledger Durable Object and its migration, and leav
 const day0 = NOW().getTime();  // 2026-11-18T00:00:00Z
 const D = (iso) => Date.parse(iso);
 /** What the operator lists and downloads for one request (one stored version per name here). */
-async function operatorPlan(w, requesters, { extraVersions = {}, hold } = {}) {
+async function operatorPlan(w, requesters, { extraVersions = {}, hold, keys = publishedKeys(w.env) } = {}) {
   const index = requesters.flatMap(({ pepperVersion, requester }) => markersOf(w.s, pepperVersion, requester)
     .map((m) => ({ pepperVersion, requester, requestId: m.split('/').pop() })));
   const receipts = {};
@@ -264,7 +264,7 @@ async function operatorPlan(w, requesters, { extraVersions = {}, hold } = {}) {
     const cur = w.s.objects.get(`ipld/receipts/by-request/${requestId}`);
     receipts[requestId] = [...(cur ? [{ versionId: 'current', bytes: new Uint8Array(cur) }] : []), ...(extraVersions[requestId] ?? [])];
   }
-  return erasurePlan({ index, receipts, requesters, keys: publishedKeys(w.env), hold });
+  return erasurePlan({ index, receipts, requesters, keys, hold });
 }
 const markersOf = (st, pv, h) => [...st.objects.keys()].filter((k) => k.startsWith(`ipld/receipts/by-requester/${pv}/${h}/`));
 const receiptsOf = (st, h) => [...st.objects.entries()].filter(([k, v]) => k.startsWith('ipld/receipts/by-request/') && receiptRequesterHex(v) === h).map(([k]) => k);
@@ -515,46 +515,74 @@ test('opening condition: the agent path stays off until erasure is ready (admin 
   assert.equal(agentIdentityConfig({ ...env, AGENT_ID_OPERATOR_TOKEN_SHA256: '' }), null);
 });
 
-test('erasure ownership (Dev 6224993701 item 1): the index is only a hint; each receipt version is verified and must name the requester', async () => {
+/** a writes two blocks, b one; returns the request IDs and a's requesters. */
+async function ownershipWorld() {
   const w = world(); const a = wallet(); const b = wallet();
   const ra = [(await w.put(a)).r, (await w.put(a)).r]; const rb = (await w.put(b)).r;
   const [a1, a2] = await Promise.all(ra.map(async (r) => (await r.json()).receipt.receipt.requestId.slice(2)));
   const b1 = (await rb.json()).receipt.receipt.requestId.slice(2);
   const req = requesterHmacs(w.cfg, `did:pkh:eip155:${a.address}`).map(({ pepperVersion, requester }) => ({ pepperVersion, requester: hex(requester) }));
-  const ha = req[0].requester;
-  // Stale or planted index entries under a's own HMAC: one names b's receipt, one names nothing.
-  w.s.objects.set(`ipld/receipts/by-requester/1/${ha}/${b1}`, Buffer.from('{}'));
-  w.s.objects.set(`ipld/receipts/by-requester/1/${ha}/${'0'.repeat(64)}`, Buffer.from('{}'));
-  // Mixed versions under a's first request ID: b's requester signed for the same request ID (a
-  // validly signed record that is not a's), a record with a broken signature, and b's own receipt.
-  const signer = await importSigningKey(RECEIPT_KEY.jwk);
-  const own = envelopeFromDagCbor(new Uint8Array(w.s.objects.get(`ipld/receipts/by-request/${a1}`)));
-  const hbBytes = Buffer.from(hex(requesterHmac(w.cfg, `did:pkh:eip155:${b.address}`)), 'hex');
-  const othersSameId = envelopeToDagCbor(await signReceipt({ ...own.receipt, requester: new Uint8Array(hbBytes) }, signer)).bytes;
+  const receipt = (rid) => new Uint8Array(w.s.objects.get(`ipld/receipts/by-request/${rid}`));
+  return { w, a, b, a1, a2, b1, req, ha: req[0].requester, receipt };
+}
+const vids = (xs) => xs.map((x) => `${x.requestId.slice(0, 8)}/${x.versionId}`).sort();
+
+test('erasure ownership (Dev 6225424649 item 1): a version that cannot be verified yet is pending, keeps its index entry and holds completion; checked again it resolves', async () => {
+  const o = await ownershipWorld();
+  // 1. The operator's key set lacks the signing key (not fetched yet, or a new key): nothing is
+  //    judged, nothing is deleted, the request is not complete.
+  for (const keys of [null, { v: 1, keys: [] }, { ...publishedKeys(o.w.env), keys: publishedKeys(o.w.env).keys.map((k) => ({ ...k, keyId: `0x${'11'.repeat(32)}` })) }]) {
+    const p = await operatorPlan(o.w, o.req, { keys });
+    assert.equal(p.complete, false);
+    assert.deepEqual([p.deleteVersions, p.deleteIndex, p.disclose, p.skipped], [[], [], [], []]);
+    assert.equal(p.pending.length, 2); assert.ok(p.pending.every((x) => /^keys-not-available$|^key-not-available:unknown-key$/.test(x.reason)), JSON.stringify(p.pending));
+  }
+  // 2. Listed but not downloaded, and a damaged copy whose signature does not verify: pending too.
+  const own = envelopeFromDagCbor(o.receipt(o.a1));
   const broken = envelopeToDagCbor({ ...own, sig: { ...own.sig, sig: own.sig.sig.map((x, i) => (i === 0 ? x ^ 1 : x)) } }).bytes;
-  const extraVersions = { [a1]: [{ versionId: 'v-other', bytes: othersSameId }, { versionId: 'v-broken', bytes: broken },
-                                 { versionId: 'v-b', bytes: new Uint8Array(w.s.objects.get(`ipld/receipts/by-request/${b1}`)) }] };
-  const plan = await operatorPlan(w, req, { extraVersions });
-  const ids = (xs) => xs.map((x) => `${x.requestId.slice(0, 8)}/${x.versionId}`).sort();
-  assert.deepEqual(ids(plan.deleteVersions), ids([{ requestId: a1, versionId: 'current' }, { requestId: a2, versionId: 'current' }]));
-  assert.deepEqual(ids(plan.disclose), ids(plan.deleteVersions));
-  const why = Object.fromEntries(plan.skipped.map((x) => [`${x.requestId.slice(0, 8)}/${x.versionId ?? '-'}`, x.reason]));
-  assert.equal(why[`${a1.slice(0, 8)}/v-other`], 'other-requester');
-  assert.equal(why[`${a1.slice(0, 8)}/v-broken`], 'unverified:bad-signature');
-  assert.equal(why[`${a1.slice(0, 8)}/v-b`], 'unverified:requestId-mismatch');
-  assert.equal(why[`${b1.slice(0, 8)}/current`], 'other-requester');
-  assert.equal(why[`${b1.slice(0, 8)}/-`], 'stale-index-entry');
+  const p2 = await operatorPlan(o.w, o.req, { extraVersions: { [o.a1]: [{ versionId: 'v-listed' }, { versionId: 'v-broken', bytes: broken }] } });
+  assert.equal(p2.complete, false);
+  assert.deepEqual(p2.pending.map((x) => `${x.versionId}:${x.reason}`).sort(), ['v-broken:not-verified:bad-signature', 'v-listed:not-downloaded']);
+  // The verified own versions are handled; the entry with pending versions stays.
+  assert.deepEqual(vids(p2.deleteVersions), vids([{ requestId: o.a1, versionId: 'current' }, { requestId: o.a2, versionId: 'current' }]));
+  assert.deepEqual(p2.deleteIndex, [`1/${o.ha}/${o.a2}`]);
+  // 3. Later, with the keys and every version downloaded and intact: complete.
+  const p3 = await operatorPlan(o.w, o.req);
+  assert.equal(p3.complete, true); assert.deepEqual(p3.pending, []);
+  assert.equal(p3.deleteIndex.length, 2);
+});
+
+test('erasure ownership: stale index entries (pointing at nothing, or only at others\' receipts) are deleted; the receipts they point at are not', async () => {
+  const o = await ownershipWorld();
+  o.w.s.objects.set(`ipld/receipts/by-requester/1/${o.ha}/${o.b1}`, Buffer.from('{}'));
+  o.w.s.objects.set(`ipld/receipts/by-requester/1/${o.ha}/${'0'.repeat(64)}`, Buffer.from('{}'));
+  const p = await operatorPlan(o.w, o.req);
+  assert.equal(p.complete, true);
+  const why = Object.fromEntries(p.skipped.map((x) => [`${x.requestId.slice(0, 8)}/${x.versionId ?? '-'}`, x.reason]));
+  assert.equal(why[`${o.b1.slice(0, 8)}/current`], 'other-requester');
+  assert.equal(why[`${o.b1.slice(0, 8)}/-`], 'stale-index-entry');
   assert.equal(why['00000000/-'], 'no-receipt');
-  // b's receipt is never disclosed or deleted; a's own index entries (all four) are deleted.
-  assert.ok(![...plan.deleteVersions, ...plan.disclose].some((x) => x.requestId === b1));
-  assert.equal(plan.deleteIndex.length, 4);
-  // A hold applies only to versions whose owner was confirmed: holding a1 keeps a1's own version
-  // (and its index entry), not the other versions under a1; a "hold" on b1 through a's stale entry keeps nothing.
-  const held = await operatorPlan(w, req, { extraVersions, hold: new Set([a1, b1]) });
-  assert.deepEqual(ids(held.kept), ids([{ requestId: a1, versionId: 'current' }]));
-  assert.deepEqual(ids(held.deleteVersions), ids([{ requestId: a2, versionId: 'current' }]));
-  assert.ok(!held.deleteIndex.some((e) => e.endsWith(a1)));
-  assert.ok(held.deleteIndex.some((e) => e.endsWith(b1)));
+  assert.ok(p.deleteIndex.includes(`1/${o.ha}/${o.b1}`) && p.deleteIndex.includes(`1/${o.ha}/${'0'.repeat(64)}`));
+  assert.ok(![...p.deleteVersions, ...p.disclose].some((x) => x.requestId === o.b1));
+  assert.equal(p.deleteIndex.length, 4);
+});
+
+test('erasure ownership: versions confirmed as another requester\'s or another request\'s are left alone; a hold covers only confirmed own versions', async () => {
+  const o = await ownershipWorld();
+  const signer = await importSigningKey(RECEIPT_KEY.jwk);
+  const own = envelopeFromDagCbor(o.receipt(o.a1));
+  const hb = new Uint8Array(Buffer.from(hex(requesterHmac(o.w.cfg, `did:pkh:eip155:${o.b.address}`)), 'hex'));
+  const othersSameId = envelopeToDagCbor(await signReceipt({ ...own.receipt, requester: hb }, signer)).bytes;
+  const extraVersions = { [o.a1]: [{ versionId: 'v-other', bytes: othersSameId }, { versionId: 'v-b', bytes: o.receipt(o.b1) }] };
+  const p = await operatorPlan(o.w, o.req, { extraVersions });
+  assert.equal(p.complete, true); assert.deepEqual(p.pending, []);
+  assert.deepEqual(p.skipped.map((x) => `${x.versionId}:${x.reason}`).sort(), ['v-b:other-request', 'v-other:other-requester']);
+  assert.deepEqual(vids(p.deleteVersions), vids([{ requestId: o.a1, versionId: 'current' }, { requestId: o.a2, versionId: 'current' }]));
+  assert.deepEqual(vids(p.disclose), vids(p.deleteVersions));
+  const held = await operatorPlan(o.w, o.req, { extraVersions, hold: new Set([o.a1, o.b1]) });
+  assert.deepEqual(vids(held.kept), vids([{ requestId: o.a1, versionId: 'current' }]));
+  assert.deepEqual(vids(held.deleteVersions), vids([{ requestId: o.a2, versionId: 'current' }]));
+  assert.ok(!held.deleteIndex.some((e) => e.endsWith(o.a1)));
 });
 
 test('pepper rotation (Dev 6224993701 item 2): a deny survives it, and neither a mid-day rotation nor old and new deploys side by side reset the quota', async () => {
@@ -642,4 +670,54 @@ test('bounded expiry (Dev 6224993701 item 3): the nonce sweep reads only what it
   await fire(day0 + ERASURE_STATUS_DAYS * DAY + 29);
   assert.equal([...st.m.keys()].filter((k) => k.startsWith('e:') || k.startsWith('x:')).length, 0);
   assert.equal(led.ctx.alarm, null);
+});
+
+test('a stop (Dev 6225424649 item 2): writes and intake close, but an accepted request stays answerable and the operator can still complete it', async () => {
+  for (const stop of [{ AGENT_IDENTITY_EVAL: undefined }, { AGENT_ID_PEPPER: undefined }, { AGENT_ID_ERASURE_READY: 'off' }, { AGENT_NONCE_GLOBAL_PER_DAY: '0' }]) {
+    const w = world(); const a = wallet();
+    assert.equal((await w.put(a)).r.status, 201);
+    const n = await w.nonce();
+    const ej = await (await w.ask(a, 'erase')).json();
+    assert.equal(ej.state, 'accepted');
+    const stopped = { ...w.env, ...stop };
+    const call = (path, init = {}) => handle(new Request(`https://yataverse.com${path}`, init), stopped, w.deps);
+    // Writes are stopped: the flag or pepper removal makes AgentSIWE unknown; a nonce cap of 0 refuses nonces.
+    const { b, cid } = block();
+    const wr = await call(`/ipfs/${cid}`, { method: 'PUT', body: b, headers: { 'content-type': RAW, authorization: authFor(a, blockResource(cid), n) } });
+    // (Stopping nonce issuance leaves a nonce issued before the stop usable until it expires.)
+    if (!('AGENT_NONCE_GLOBAL_PER_DAY' in stop)) assert.equal(wr.status, 401, `${JSON.stringify(stop)} write ${wr.status}`);
+    assert.notEqual((await call('/agent-id/nonce')).status, 200);
+    // The same request ID: status, then the operator's pending list and completion, same authorization.
+    assert.equal((await (await call(`/agent-id/requests/${ej.requestId}`)).json()).state, 'accepted');
+    const op = { authorization: `Bearer ${OPERATOR_TOKEN}` };
+    assert.equal((await call('/agent-id/erasures')).status, 401);
+    const pending = (await (await call('/agent-id/erasures', { headers: op })).json()).pending;
+    assert.deepEqual(pending.map((x) => x.requestId), [ej.requestId]);
+    assert.equal((await call(`/agent-id/erasures/${ej.requestId}/complete`, { method: 'POST', headers: op })).status, 200);
+    const st = await (await call(`/agent-id/requests/${ej.requestId}`)).json();
+    assert.equal(st.message, `Deleted on ${st.completedAt}.`, JSON.stringify(stop));
+  }
+  // Production default (no ledger binding, no operator digest): nothing under /agent-id/ is served.
+  assert.equal(erasureServiceOpen(ENV), false);
+});
+
+test('opening condition (Dev 6225424649 item 3): intake opens only when the operator digest passes the operator routes\' own check', async () => {
+  const good = AGENT_ENV(doLedger()).AGENT_ID_OPERATOR_TOKEN_SHA256;
+  assert.equal(tokenDigests(good).length, 1);
+  assert.equal(tokenDigests(`${good.toUpperCase()}, ${'ab'.repeat(32)}`).length, 2);
+  for (const bad of ['-', 'x'.repeat(64), good.slice(1), `${good},`, `${good},zz`, ' ', '', undefined, `${good}0`]) {
+    assert.equal(tokenDigests(bad), null, String(bad));
+    const w = world({ AGENT_ID_OPERATOR_TOKEN_SHA256: bad });
+    assert.equal(w.cfg, null, String(bad));
+    assert.equal(erasureServiceOpen(w.env), false);
+    // Writes: AgentSIWE is an unknown scheme. Intake and nonces: not routed.
+    const { b, cid } = block();
+    const r = await handle(new Request(`https://yataverse.com/ipfs/${cid}`, { method: 'PUT', body: b,
+      headers: { 'content-type': RAW, authorization: authFor(wallet(), blockResource(cid), 'x'.repeat(24)) } }), w.env, w.deps);
+    assert.equal(r.status, 401); assert.equal((await r.json()).error, 'unauthorized');
+    const baseline = (await handle(new Request('https://yataverse.com/no-such-path'), w.env, w.deps)).status;
+    assert.equal((await handle(new Request('https://yataverse.com/agent-id/requests?action=erase', { method: 'POST' }), w.env, w.deps)).status, baseline);
+    assert.equal((await handle(new Request('https://yataverse.com/agent-id/nonce'), w.env, w.deps)).status, baseline);
+    assert.deepEqual(dataKeys(w.s), []);
+  }
 });
