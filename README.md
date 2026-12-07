@@ -377,6 +377,7 @@ KV, D1 or Durable Objects.
 | Paid writes (`PUT /ipfs/<cid>` and `POST /ipfs/`, no `Authorization`) | **x402 v2 `exact`, USDC on Base** (AWAI-4279, `worker/src/x402-pay.mts`; off until every `X402_*` setting is present). See "Paid writes (x402)" below. |
 | `GET /auth/nonce` | `{nonce, expiresAt}` for a CACAO write. `503 cacao-not-configured` while the scheme is off. |
 | `GET /health` | Liveness only. |
+| `GET /llms.txt`, `GET /llms-full.txt` | Guidance for AI agents (llmstxt.org), `text/plain`. Edit `docs/agents/` and run `pnpm agent-docs`; the tests check that every route, header, setting and error code they name exists. |
 | Read deny list | `READ_DENY_CIDS` (AWAI-3629, `worker/src/read-deny.mts`): CIDs that are not served publicly. `451 unavailable-for-legal-reasons` with `Cache-Control: no-store` on `GET`/`HEAD /ipfs/<cid>`, CAR exports and name-host files. See "Read deny list" below. |
 | `GET` / `HEAD https://{name}{suffix}/{path}` | **Name plane** (JUN-1414, `worker/src/names.mts`; on for `.itonami.app` since 2026-11-21). See "Name plane" below. |
 

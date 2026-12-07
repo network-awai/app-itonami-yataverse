@@ -1066,6 +1066,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Yataverse — Verified Bytes Plane &amp; IPLD Ontology Viewer</title>
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="Guidance for AI agents">
   <style>
     :root { --yv-bg: #f8fafc; --yv-surface: #ffffff; --yv-border: #cbd5e1; --yv-ink: #0f172a; --yv-muted: #475569; --yv-accent: #1d4ed8; }
     * { box-sizing: border-box; }
