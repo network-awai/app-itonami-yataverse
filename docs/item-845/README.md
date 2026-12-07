@@ -21,6 +21,7 @@ Their replacement is `https://yataverse.com/ipfs/<cid>`.
 | B | [Per-CID execution origins on a dedicated domain](b-cid-origins.md) | **Decided** (owner, #844 / e13505). Revision 2: cookie boundary per RFC 6265 §5.3, domain layouts, go-live acceptance tests, and the local test labelled as local evidence |
 | C | [Shared service: planes, identity, CACAO audience and Biscuit scopes](c-shared-service-identity.md) | Design. C-Q2/3/6/11 decided, C-Q8 conditional, C-Q1/4/5/7/9/10 have recommended answers (not rulings) |
 | D | [Archive readiness for the 12 retired-service repos](d-archive-readiness.md) | Assessment; no repo archived |
+| E | [Receipt retention: 180 days from `acceptedAt`](e-receipt-retention.md): delay model with the measured upload gap, replay cases per credential, reader filter, hold release branches; synthetic regression in `test/receipt-retention-model.test.mts` | Design; no key, lifecycle, bucket or Worker change |
 
 ## Evidence
 
