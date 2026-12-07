@@ -21,6 +21,7 @@ Their replacement is `https://yataverse.com/ipfs/<cid>`.
 | B | [Per-CID execution origins on a dedicated domain](b-cid-origins.md) | **Decided** (owner, #844 / e13505). Revision 2: cookie boundary per RFC 6265 §5.3, domain layouts, go-live acceptance tests, and the local test labelled as local evidence |
 | C | [Shared service: planes, identity, CACAO audience and Biscuit scopes](c-shared-service-identity.md) | Design. C-Q2/3/6/11 decided, C-Q8 conditional, C-Q1/4/5/7/9/10 have recommended answers (not rulings) |
 | D | [Archive readiness for the 12 retired-service repos](d-archive-readiness.md) | Assessment; no repo archived |
+| F | [Opaque-origin execution on yataverse.com (option 1)](f-opaque-sandbox.md): `/run/<cid>/`, host broker, local checks in Chromium, Firefox and WebKit | Draft; not deployed; `/run` stays off. Condition (a) fails while the host holds cookies. Includes a read-only cookie audit of yataverse.com and the separate-execution-domain alternative (F7) |
 
 ## Evidence
 
@@ -32,6 +33,8 @@ Their replacement is `https://yataverse.com/ipfs/<cid>`.
     the repository's .gitignore; `results.json` holds the same checks.
 - `evidence/b-domains/`: read-only DNS, RDAP and crt.sh checks, and the
   itonami.app probe.
+- `evidence/f-sandbox/`: the /run harness (`server.mts`, `run.mts`), `results.json`, three
+  screenshots, and the read-only cookie audit (`cookie-audit.mts`, `cookie-audit-2026-12-07.json`). It needs `playwright-core@1.49.1` with its Chromium, Firefox and WebKit builds.
 - `evidence/c-analysis.txt`: group C counts by kind and by repo.
 - `evidence/d-repo-meta.tsv` and `evidence/d-wrangler-routes.tsv`: repo state
   and the worker routes in each config.

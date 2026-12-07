@@ -41,7 +41,7 @@ const TYPES = {
   mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', mp4: 'video/mp4', webm: 'video/webm',
   edn: 'application/edn; charset=utf-8', kotoba: 'text/plain; charset=utf-8', md: 'text/markdown; charset=utf-8',
 };
-const typeOf = (name) => TYPES[(/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? '').toLowerCase()] ?? 'application/octet-stream';
+export const typeOf = (name) => TYPES[(/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? '').toLowerCase()] ?? 'application/octet-stream';
 
 const json = (status, body, extra = {}) => new Response(JSON.stringify(body), { status, headers: {
   'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra } });
@@ -122,7 +122,7 @@ export function parseDnslink(target) {
 }
 
 /** URL path -> decoded segments, or null when a part is empty, ".", "..", or holds "/", "\" or NUL. */
-function segmentsOf(pathname) {
+export function segmentsOf(pathname) {
   const out = [];
   for (const raw of pathname.split('/').filter((s, i, a) => !(s === '' && (i === 0 || i === a.length - 1)))) {
     let s;
@@ -134,7 +134,7 @@ function segmentsOf(pathname) {
 }
 
 /** Walk a file's chunk tree; raw leaves are checked by CID only, intermediate nodes are loaded. */
-async function checkChunks(node, load, denied) {
+export async function checkChunks(node, load, denied) {
   for (const c of node.chunks ?? []) {
     const d = denied(c.cid);
     if (d) throw new LoadError(...d);
@@ -144,7 +144,7 @@ async function checkChunks(node, load, denied) {
   }
 }
 
-class LoadError extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
+export class LoadError extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
 
 /**
  * Answer a request on a name host. `readBlock(cid)` is the bytes plane's verified read:
