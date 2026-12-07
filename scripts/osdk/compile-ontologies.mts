@@ -114,6 +114,14 @@ const LOCAL_SOURCES = [
     out: path.join(root, 'examples/android-os/fleet-ota.model.json'),
   },
   {
+    id: 'awai-secure-boot',
+    label: 'examples/android-os/secure-boot-ontology',
+    path: path.join(root, 'examples/android-os/secure-boot-ontology.mts'),
+    displayName: 'Awai 7735HS Secure Boot trust architecture',
+    description: 'Keys, firmware variables, signed boot artifacts, unit trust states, premises, threats, controls, checks, signings and owner decisions',
+    out: path.join(root, 'examples/android-os/secure-boot.model.json'),
+  },
+  {
     id: 'source-android-ja',
     label: 'examples/source-android-ja',
     path: path.join(root, 'examples/source-android-ja/ontology.mts'),

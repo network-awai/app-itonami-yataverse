@@ -40,9 +40,15 @@ export const signingKeys: SigningKey[] = [
   { keyId: 'avb-release-v2', label: 'AVB の署名鍵（7735HS 製品）', storeId: 'op-delegated-vault', algorithm: 'rsa-4096',
     approval: 'delegated', status: 'active', publicFingerprint: 'avb-sha1:401ba8350c86b6f735921af6ce7ca4146cec1a63',
     issuedOn: '', tracker: 'AWAI-4298', note: '原本はオーナーの保管庫。発行日はこの記録では未確認。' },
-  { keyId: 'uefi-pk-v1', label: 'UEFI Secure Boot の PK', storeId: 'op-owner-vault', algorithm: 'unknown',
-    approval: 'owner-each-time', status: 'active', publicFingerprint: '', issuedOn: '', tracker: 'AWAI-3612',
-    note: '使用は未承認。実機には未登録。アルゴリズムと指紋はこの記録では未確認。' },
+  { keyId: 'uefi-pk-v1', label: 'UEFI Secure Boot の PK', storeId: 'op-owner-vault', algorithm: 'rsa-2048',
+    approval: 'owner-each-time', status: 'active', publicFingerprint: 'x509-sha256:0ef3e8bfc865b3b1032ba481b824288a52fec187acfcfbed103a12ab3285221c', issuedOn: '', tracker: 'AWAI-4316',
+    note: '2026-12-07 に owner の承認で PK と KEK の登録データを署名し、7735HS #2 に登録した。発行日はこの記録では未確認。' },
+  { keyId: 'uefi-kek-v1', label: 'UEFI Secure Boot の KEK', storeId: 'op-owner-vault', algorithm: 'rsa-2048',
+    approval: 'owner-each-time', status: 'active', publicFingerprint: 'x509-sha256:2af00756556a29a0cc9fc73cfbcfdcf5900b6161a19f8a8c51c7d6dcd505c195', issuedOn: '', tracker: 'AWAI-4316',
+    note: 'db と dbx の更新を署名する。2026-12-07 に db の登録データを署名した。' },
+  { keyId: 'uefi-db-v1', label: 'UEFI Secure Boot の db（EFI の署名）', storeId: 'op-owner-vault', algorithm: 'rsa-2048',
+    approval: 'owner-each-time', status: 'active', publicFingerprint: 'x509-sha256:f3cf86caba4898bd24346ab02a3646872da53b0c21f8d969b72214dc752284ab', issuedOn: '', tracker: 'AWAI-4316',
+    note: 'この鍵の署名がある EFI は 29 種（secure-boot.mts の棚卸し）。台帳は無い。' },
 ];
 
 export type SigningUse = { useId: string; keyId: string; label: string; artifactKind: string; tool: string; verifiedBy: string; onDevice: string };
@@ -57,8 +63,13 @@ export const signingUses: SigningUse[] = [
     tool: 'delegated-sign.py（台帳つき）', verifiedBy: 'AOSP の check_ota_package_signature', onDevice: 'Updater が取り込み時に検証' },
   { useId: 'vbmeta', keyId: 'avb-release-v2', label: '最上位の vbmeta', artifactKind: 'vbmeta',
     tool: 'avbtool の signing helper から delegated-sign.py', verifiedBy: 'avbtool verify_image', onDevice: '起動時に AVB が検証（verified boot green）' },
-  { useId: 'secure-boot', keyId: 'uefi-pk-v1', label: 'UEFI の鍵の登録', artifactKind: 'uefi-auth',
-    tool: '未定', verifiedBy: '未定', onDevice: '未登録（Secure Boot disabled、Setup Mode）' },
+  { useId: 'secure-boot', keyId: 'uefi-pk-v1', label: 'UEFI の PK・KEK の登録データ', artifactKind: 'uefi-auth',
+    tool: 'uefi-keys/sign-request.py（awai-os#710、op document get を標準入力で openssl cms へ）', verifiedBy: 'uefi-auth.py check（openssl cms -verify）',
+    onDevice: 'ファームウェアが時刻つき認証で検証して書く。7735HS #2 に登録済み（2026-12-07）' },
+  { useId: 'secure-boot-db', keyId: 'uefi-kek-v1', label: 'UEFI の db・dbx の更新', artifactKind: 'uefi-auth',
+    tool: 'uefi-keys/sign-request.py（awai-os#710）', verifiedBy: 'uefi-auth.py check', onDevice: 'ファームウェアが KEK で検証して書く。db は 7735HS #2 に登録済み、dbx は空' },
+  { useId: 'efi-image', keyId: 'uefi-db-v1', label: 'EFI 実行ファイル（GBL、Recovery、診断）', artifactKind: 'efi-authenticode',
+    tool: 'db-sign.py', verifiedBy: 'sbverify / osslsigncode verify', onDevice: 'Secure Boot 有効のファームウェアが db で検証して起動する' },
 ];
 
 export type SigningRecord = {
