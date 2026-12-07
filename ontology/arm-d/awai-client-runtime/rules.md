@@ -1,6 +1,7 @@
-# 規則台帳案: Arm D（Awai client runtime）
+# 規則台帳 v1（final）: Arm D（Awai client runtime）
 
-**台帳固定前の下書き。** AwaiSpec の規則台帳固定と意味論承認より前に作った参照用の案です。
+**規則台帳 v1（final）。** AwaiSpec msg_e3b24532fd62 で固定しました。意味論の承認は head d9b2610c の宣言契約（D 入力）と観測範囲に限られ、全入力での等価性は主張しません。
+葉ごとの一覧は生成物 `ledger.md`（同じ版）、正本との差の裁定は `addendum.v1.md` にあります。
 規則 ID は AwaiSpec の R01–R09 レビュー索引 v0.1 に合わせています。
 
 反映済みの入力:
@@ -9,6 +10,7 @@
 - draft PR #259 へのレビュー（msg_1d402d2ce85d）
 - 一覧の扱いの指示（msg_f1bca2945460）：契約の定数一覧は手で書き写さず、固定 SHA のソースから生成する
 - 共通入口と例外の採用（msg_7f4b55e4ce29、2026-12-07）：diff.md §5.1–5.2 を全 arm 共通の入口に、§5.3 を実験上の fail-closed な exception にする
+- 裁定と台帳の固定（msg_e3b24532fd62、2026-12-07）：§4 の固定 JS 互換規則を全 arm 共通の実験仕様として採用（addendum v1）。製品裁定は D 入力と採点から外す
 
 ## 正本と参照の書き方
 

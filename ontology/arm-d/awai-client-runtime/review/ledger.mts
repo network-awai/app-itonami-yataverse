@@ -128,7 +128,7 @@ const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 const constText = (name: string) => `js:${lists.constants[name].lines.slice(3)} の定数 ${name} と同一（生成物 derived/lists.json、sha256 ${listsSha}）`;
 const out: string[] = [];
 out.push('# 葉と D 入力の対応表（生成物）', '',
-  '**台帳固定前の下書き。** このファイルは `review/ledger.mts` が D 入力（`osdk-ir.json`、`eval-ir.v1.json`、`derived/lists.json`）だけから生成します。手で編集しません。', '',
+  '**規則台帳 v1（final、AwaiSpec msg_e3b24532fd62）の生成物。** このファイルは `review/ledger.mts` が D 入力（`osdk-ir.json`、`eval-ir.v1.json`、`derived/lists.json`）だけから生成します。手で編集しません。', '',
   `- 葉（評価 IR の手順）: ${leaves.length}。subject: ${Object.keys(ir.subjects).length}。述語: ${usedPredicates.size}。束縛: ${bindingReaders.size}。派生定数: ${constantReaders.size}/${Object.keys(lists.constants).length}`,
   `- 未写像（unrepresented）の手順: ${leaves.filter((l) => l.kind === 'unrepresented').length}`,
   `- 生成時の検査: 束縛のない引数、どの葉も読まない束縛、どの述語も使わない派生定数を拒否する（${problems.length ? `**${problems.length} 件の問題**` : '問題 0 件'}）`,

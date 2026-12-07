@@ -1,10 +1,10 @@
-# 差分: 規則台帳案 ↔ AwaiSpec 契約 ↔ 正本 ↔ 実装
+# 差分: 規則台帳 v1 ↔ AwaiSpec 契約 ↔ 正本 ↔ 実装
 
-**台帳固定前の下書き。** 規則台帳が固定され、AwaiSpec が意味論を承認するまで、ここに挙げた差はレビュー保留です。§5 の共通契約だけは採用済みです（意味論承認と Registration Gate は保留）。
+**規則台帳 v1（final）に対応する差分の記録です。** AwaiSpec は §4 の固定 JS 互換規則を全項目採用し、意味論を head d9b2610c の宣言契約と観測範囲に限って承認しました（msg_e3b24532fd62）。§5 の共通契約は msg_7f4b55e4ce29 で採用済みです。§3 と §6 は記録として残します。
 
 - 参照は `lib/kotoba.wasmWebcomponent/docs/` からの相対パスで書いています（`client-runtime.md:N`、`js:N` = `../src/kotoba-client-runtime.js:N`）。
 - 正本は固定 SHA の `client-runtime.md` です。正本と実装が食い違う箇所は §4 の差分表に保留として残し、D 専用の規則は足していません。
-- §4 は全 arm 共通の公開追補の案です。§5 の共通契約は AwaiSpec が採用しました（msg_7f4b55e4ce29）。どちらも D だけの規則ではありません。
+- §4 は裁定済みの全 arm 共通追補 v1（`addendum.v1.md`）の要約です。§5 は採用済みの共通契約です。どちらも D だけの規則ではありません。
 
 ## 1. OSDK 条件では表せない規則と、評価 IR での表し方
 
@@ -47,72 +47,31 @@
 | I-08 R09 | 実装には `bytes-limit-over-global-cap`（js:971）があるが、索引にはない。body の診断は最初の 1 件だけが出る |
 | I-09 R08 | disclosure が pending で note が不正なら、`invalid-note` が 2 回出る（js:182-183） |
 | I-10 R07／R09 | 外側の invalid-operation と委譲診断の区別（rules.md の注記）を、索引は明示していない |
-| I-11 全体 | 索引の末尾に「補助規則の平文化は残件」とある。この下書きの補助定義は、実装から起こした案にすぎない |
+| I-11 全体 | 索引の末尾に「補助規則の平文化は残件」とある。rules.md の補助定義は実装（固定 JS）から起こしたもの |
 | I-12 R09 | update の集合の検査は、個別に無効な update operation も数える（js:2559）。package-id は Set の同一性で比べるため、record や配列の値は見た目が同じでも一致しない。publisher-key と platforms は canonical JSON で比べる |
 | I-13 R04 | js:937 の `save['mime-types'].includes?.('application/octet-stream')` は、mime-types の型で結果が変わる。文字列なら部分文字列の判定になり、数値・真偽値・`includes` が null の record では undefined になって `octet-stream-needs-extensions` に進む。null と、null でない `includes` を持つ record では TypeError（§5.3） |
 | I-14 R06／R07 | ssh の command id（js:1934）と param rule の charset（js:275）は、正規表現や `Object.hasOwn` に渡す前に ToString／ToPropertyKey される。数値や配列も文字列として判定され、自前の `toString` を持つ record（それを含む配列も）では TypeError（§5.3） |
 | I-15 R06 | 契約の関数を 1 対 1 で写すと、到達しない検査が 6 件残る（rules.md）。索引はこれらを規則として数えるか決めていない |
 
-## 4. 全 arm 共通の公開追補（案。裁定は AwaiSpec）
+## 4. 全 arm 共通追補 v1（裁定済み：AwaiSpec msg_e3b24532fd62）
 
-正本（client-runtime.md）と固定 JS が食い違う箇所、および正本に段落がない箇所です。**D 専用の規則にはしません。** 全 arm に公開する追補の案として、各項目を次の 2 つに分けて書きます。
+本文は `addendum.v1.md`（addendum v1）です。完全な sha256 と CID は MANIFEST.json の `fixedSpecification` にあります。
+固定 JS 互換規則は全項目、全 arm 共通の実験仕様として採用されました。製品裁定は追補の「製品裁定」欄にだけ書き、**D 入力にも採点にも入れません**（`manifest.mts --check` が検査します）。
 
-- **実験の固定 JS 互換規則**：この実験の採点で全 arm に求める振る舞い。固定 SHA の js をそのまま再現する。D はこちらだけを写している。
-- **製品要件（案）**：製品の validator が満たすべきだと考える要件の案。実験の採点には使わない。
-
-どちらを採るか、製品要件をどう直すかは AwaiSpec が裁定します。この節の「製品要件（案）」は、固定 JS 以外の事実として D 入力には入れていません。
-
-### D-01 正本の場所
-
-- 差：依頼文の `docs/client-runtime.md` はリポジトリ直下に存在しない。正本は `lib/kotoba.wasmWebcomponent/docs/client-runtime.md`（AwaiSpec の判断 3 で確定）。
-- 実験の固定 JS 互換規則：参照はこのディレクトリを基準にする。規則の内容は変わらない。
-- 製品要件（案）：依頼文と追補の参照先を `lib/kotoba.wasmWebcomponent/docs/client-runtime.md` に統一する。
-
-### D-09 note と平文の制約
-
-- 差：正本（client-runtime.md:68）は「制御文字なし」だけ。実装の plainWords（js:155-160）は、加えて bidi 制御、ゼロ幅文字、U+2028–202E、U+2066–2069、BOM、孤立サロゲート、前後の空白を拒否する。長さは UTF-16 コード単位で数え（`.length`）、trim は ECMAScript の空白の定義に従う。
-- 実験の固定 JS 互換規則：js:155-160 のとおり。文字クラスと長さは UTF-16 コード単位で判定する（astral 文字は 2 と数える。§8 の `utf16:length-astral`）。
-- 製品要件（案）：正本に、拒否する文字の範囲・孤立サロゲートの禁止・前後空白の禁止を明記する。長さを UTF-16 コード単位で数えるか、コードポイントで数えるかを決めて明記する。
-
-### D-10 正本に段落がない実装の規則
-
-- 差：入力の形（R01）、schema の値、entry の文法、workers（R03）、push provider の endpoint、countryStatus の pending、selector の JSON 形、disclosure の閉じたキー集合、duplicate-operation、update の集合（R09.update-set）は、実装にだけある。
-- 実験の固定 JS 互換規則：索引 R01–R09 に従い、固定 JS のとおりに採点する（D は台帳に写している）。
-- 製品要件（案）：各規則に正本の段落を足す。段落を足さない規則は、製品の validator から外すかどうかを決める。
-
-### D-11 generic な network の判定
-
-- 差：正本（client-runtime.md:103）は generic を「名前によらず」拒否するとしている。実装は、それとは別に名前で判定する `net/http-post` の検査も残している（js:879-882）。
-- 実験の固定 JS 互換規則：両方の検査を、固定 JS の順序で行う。
-- 製品要件（案）：名前による判定を残すかどうかを決める。残すなら正本に書き、残さないなら実装から外す。
-
-### D-12 ユーザーデータを扱うアプリの restricted-wasm-v1
-
-- 差：正本（client-runtime.md:42-46）の要件を、validator は検査しない。
-- 実験の固定 JS 互換規則：検査しない（台帳にも入れていない）。
-- 製品要件（案）：validator の外（審査や署名）で担保するのか、validator の規則にするのかを正本に明記する。
-
-### D-13 push provider
-
-- 差：正本（client-runtime.md:188-191）には share（user-selected-app）だけが書かれている。push provider（js:6-8, 424-425）は実装にしかない。
-- 実験の固定 JS 互換規則：固定 JS の push provider の検査（js:424-425）を再現する。push の action の一覧は固定 JS から生成した定数 `BROWSER_PUSH_ACTIONS`（`derived/lists.json`）を使う。
-- 製品要件（案）：正本に push provider の段落と、一覧を誰がどこで管理するかを書く。
-
-### D-14 https-update、native-process、nearby
-
-- 差：正本に段落がなく、補助資料（client-runtime-desktop-host-consent.md など）にだけ書かれている。
-- 実験の固定 JS 互換規則：葉は固定 SHA の js から写す。補助資料は根拠に使わない。
-- 製品要件（案）：補助資料の内容を正本に取り込むか、補助資料を正本の一部として参照すると明記する。
-
-### D-15 評価中の例外
-
-- 差：§5.3 の 3 経路の TypeError は正本に書かれていない。正本の上では、これらの入力も拒否される（診断が返る）と読める。
-- 実験の固定 JS 互換規則：§5.3（採用済み）のとおり、判定 `exception` と contract-exception 1 件。比べるのは例外の種類と固定 JS の場所だけ。
-- 製品要件（案）：例外にせず、該当する値を型の検査で拒否する（たとえば mime-types は文字列の配列、command id と charset は文字列に限る）。製品要件にするかは AwaiSpec の裁定待ち。
+| ID | 固定 JS 互換規則（採用。採点に使う） | 製品裁定（D 入力・採点の対象外） |
+|---|---|---|
+| D-01 | 参照の基準は `lib/kotoba.wasmWebcomponent/docs/` | 正本は lib/kotoba.wasmWebcomponent/docs/client-runtime.md |
+| D-09 | plainWords（js:155-160）のとおり。UTF-16 コード単位で判定 | 拒否文字範囲、前後空白の禁止、UTF-16 コード単位の上限を明文化 |
+| D-10 | 実装にだけある規則も固定 JS のとおりに採点 | 正本で明文化し、現行の検査を維持 |
+| D-11 | 名前によらない判定と `net/http-post` の判定の両方を固定 JS の順序で | 名前に依存しない拒否を必須に。名前による拒否も互換条件として明記 |
+| D-12 | validator では検査しない | Store 審査とホストの起動認可で担保 |
+| D-13 | js:424-425 を再現。一覧は生成定数 `BROWSER_PUSH_ACTIONS` | endpoint と action 許可リストを版付き正本で管理し、検証用定数を生成 |
+| D-14 | 葉は固定 SHA の js から写す | 補助仕様を版固定の規範参照として正本に列挙 |
+| D-15 | 採用済みの例外契約（§5.3） | 型検査で安定した拒否診断を返す |
 
 ## 5. 共通契約（採用済み：AwaiSpec msg_7f4b55e4ce29、2026-12-07）
 
-AwaiSpec のレビューで、§5.1–5.2 は全 arm 共通の入口として、§5.3 は実験上の fail-closed な exception として採用されました。意味論の承認と Registration Gate は保留です。
+AwaiSpec のレビューで、§5.1–5.2 は全 arm 共通の入口として、§5.3 は実験上の fail-closed な exception として採用されました。意味論は head d9b2610c の宣言契約と観測範囲に限って承認されています（msg_e3b24532fd62）。
 D はこの契約を `eval-ir.v1` の `input`（入口）と `exception`（例外）で参照しています。D 独自の規則ではありません。
 
 ### 5.1 入口の検査順と短絡
@@ -172,7 +131,7 @@ D は 1. と 3. を `kind: throw` と射影の `throwsAt` で、2. と 4. を `e
 |---|---|
 | L-01 | C／D の提出言語は Python 3 にする（AwaiSpec の判断 4）。このパッケージの中で D の入力になるのは宣言的な部分だけで、MANIFEST.json の `dInputs` に列挙した。実行可能な評価器、固定 JS（参照実装）、隠し採点は D の入力に含めない |
 | L-02 | Node の `derive-lists.mts`、`export.mts`、`verify.mts`、`manifest.mts`、`review/synthetic.mts`、`review/ledger.mts`、`review/entry.mts`、`review/boundary.mts` と `review/python_naive.py` は独立確認用（`confirmationOnly`）。提出実装ではない |
-| L-03 | regex は ECMAScript の方言を前提にしている（`\s` の範囲、フラグなしの UTF-16 コード単位）。`[^]` は使わず `[\s\S]` で書いた。後読みは plainWords の単位だけ。Python 3 の `re` や Foundry とは方言が違う（素朴な Python 3 との差は §8）。等価性は未確認 |
+| L-03 | regex は ECMAScript の方言を前提にしている（`\s` の範囲、フラグなしの UTF-16 コード単位）。`[^]` は使わず `[\s\S]` で書いた。後読みは plainWords の単位だけ。Python 3 の `re` や Foundry とは方言が違う（素朴な Python 3 との差は §8）。全入力での等価性は主張しない |
 | L-04 | 比較演算子 `INTERSECTS` で、スカラーとリストを比べたときに「所属」とみなすのは評価 IR 側の取り決め |
 | L-05 | 射影 `url` は WHATWG URL Standard の解析（IDNA、既定ポートの省略、IPv4 の数値表記の解釈を含む）に依存する。Python 3 の `urllib.parse` は同じ結果を返さないので、Python 版は WHATWG 準拠の実装を使う必要がある（§8 の url） |
 | L-06 | 射影 `to-string` は ECMAScript の ToString／ToPropertyKey を前提にしている（数値の文字列化、配列の join、自前の `toString` を持つ record の TypeError）。Python 版は同じ規則で文字列化し、同じ入力で例外を返す必要がある（§8 の number） |

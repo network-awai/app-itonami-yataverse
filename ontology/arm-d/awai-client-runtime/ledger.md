@@ -1,6 +1,6 @@
 # 葉と D 入力の対応表（生成物）
 
-**台帳固定前の下書き。** このファイルは `review/ledger.mts` が D 入力（`osdk-ir.json`、`eval-ir.v1.json`、`derived/lists.json`）だけから生成します。手で編集しません。
+**規則台帳 v1（final、AwaiSpec msg_e3b24532fd62）の生成物。** このファイルは `review/ledger.mts` が D 入力（`osdk-ir.json`、`eval-ir.v1.json`、`derived/lists.json`）だけから生成します。手で編集しません。
 
 - 葉（評価 IR の手順）: 196。subject: 31。述語: 192。束縛: 308。派生定数: 23/23
 - 未写像（unrepresented）の手順: 0
