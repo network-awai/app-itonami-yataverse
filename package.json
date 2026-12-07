@@ -18,6 +18,8 @@
   ],
   "scripts": {
     "test": "node --test test/*.test.mts test/osdk/*.test.mts",
+    "agent-docs": "node scripts/gen-agent-docs.mts",
+    "agent-docs:check": "node scripts/gen-agent-docs.mts --check",
     "test:osdk": "node --import ./scripts/osdk/deps-fallback.mts --test test/osdk/*.test.mts",
     "osdk:compile": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts",
     "osdk:compile:check": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts --check",
