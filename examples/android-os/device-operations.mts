@@ -46,6 +46,10 @@ export const sources: Source[] = [
     'gad: workspaces/claude/awai-4316-uefi-enroll/inv-v3/、src/build-inv.sh、src/vm-inv-v3.sh、vm-inv-v3.OPP6Rs/'),
   src('vm-v4p-rc-20261207', 'gad の VM：V4 の TPM の profile（product-v4-profile.c、aa5a26bf）と v2 の AVB 鍵（09689088）で build した GBL（未署名 adf5094b…）を、Recovery v12 と同じ書き方で RC 1796450117 を入れた新しい disk と新しい TPM で起動', 'file',
     'gad: workspaces/claude/awai-4316-uefi-enroll/gbl-v4p-v2key/（build.sh、build.log、v4p-unsigned.efi）、src/vm-v4p-rc.sh、src/vm-v4p-long.sh、vm-v4p-rc.vob7yO/'),
+  src('vm-v4mig-20261207', 'gad の VM：V4 が commission した TPM（vm-inv-v3.OPP6Rs の写し、inventory v3 で NV24・25 の policy は da2e7aa5…）で、24/25 から 28/29 へ移す GBL（v2 の AVB 鍵、失効の対象は V4 の 234f9573 だけ、未署名 496001a8…）を、RC 1796450117 の disk で起動。dbx なし → dbx あり → 2 回目の順', 'file',
+    'gad: workspaces/claude/awai-4316-uefi-enroll/gbl-v4p-v2key/v4mig-vm-profile.c（2127b117）、build-v4mig-vm.log、v4mig-vm-unsigned.efi、src/vm-v4mig.sh（b726a006）、src/authenticode.py、vm-v4mig.TXeuIV/'),
+  src('gbl-tpm-policy-source', 'GBL の TPM の policy の source：tpm-nv-rollback.c:156–191（derive_boot_policy は PCR4 と PCR7 の PolicyPCR に NV_Write・NV_WriteLock の PolicyCommandCode を付け、PolicyOR でまとめる）、mainline-generic/efi/README.md の「Measured EFI replacement」（EFI を替えると PCR4/7 の policy が変わり、直接の置き換えは拒否。移行の profile は前の index の組と policy digest と前の EFI の Authenticode SHA-256 を持ち、それらが dbx に入ってから移す）', 'file',
+    'gad: workspaces/claude/awai-4316-uefi-enroll/gbl-v4p-v2key/android/desktop/mainline-generic/efi/'),
   src('linear-awai-3612', 'AWAI-3612 の Codex の記録：RC 1796450117 は #2 で Welcome まで届いた（2026-12-05、再起動後も）。1796450117 → 1796450118 の A→B OTA も機体で通った', 'issue',
     'https://linear.app/kotobalabs/issue/AWAI-3612', '2026-12-05'),
 ];
@@ -177,6 +181,10 @@ export const procedures: Procedure[] = [
     purpose: 'fleet の V4 の工場イメージでは Android が起動しないので、AWAI-3612 で Welcome と A→B OTA が通った版で #2 の OTA の検証を続ける',
     preconditions: 'ESP の GBL を v2（Awai-7735HS-Product-V2.efi、18c55973、db 署名済み。署名を外すと未署名の ec5484f7 と PE の CheckSum 以外は同じ）にする。今の V4 の GBL（3050d8cf）は v1 の AVB 鍵だけを持ち、RC の vbmeta（v2 の鍵）を検証できない（v4-gbl-lacks-v2-avb-key）。v2 の GBL の TPM の設定は source 0x01500026/27・enrolled 0x01500028/29、V4 は source 0x01500024/25・enrolled 0x01500026/27。v2 の GBL は前の EFI 3 つ（234f9573… = 今の V4 の GBL の Authenticode digest、2010dafe…、546b88a7…）が dbx に無いと毎回 PRODUCT_PROVIDER_POLICY で拒否する（v2-gbl-needs-dbx-predecessors）。#2 の dbx は空（2026-12-07 の登録の前後）なので、KEK で署名した dbx の追加（firmware の変更、owner の承認）が先に要る。追加すると #2 では V4 の GBL（fleet の工場イメージ）が起動しなくなる。dbx の追加の auth は 2 つとも既にあり、KEK v1 の証明書を含む（gad：awai-3612-esp-recovery.LpbXqiAs/production-dbx.auth、awai-3612-v2-transition/dbx/Awai-7735HS-Dbx-V2/append.auth）。2026-12-07 の fleet の入れ直しの後の #2 の TPM を v2 の GBL が受け付けるかも未確認。Recovery v12（96f4a3f3、db 署名済み = 未署名の 590925ed）は #2 専用（SMBIOS E17C4588…609D20、NVMe の EUI、disk GUID DE8E770F）で、ESP と TPM は書かない。ディスクの書き換えの承認',
     state: 'planned', needsOwner: 'dbx の追加（V4 の GBL の失効）とディスクの書き換えの承認', changesFirmware: 'yes', writesDisk: 'yes', tracker: 'AWAI-4316', sourceId: 'recovery-v12-1796450117' },
+  { procedureId: 'recover-unit2-v4-migration', label: '#2 の TPM を clear せずに、V4 の index を移す GBL で RC 1796450117 に戻す',
+    purpose: 'V4 の工場イメージで止まっている #2 を、TPM の clear（BIOS の変更）なしで、Welcome と A→B OTA が通った RC に戻す',
+    preconditions: '#2 の NV24・25 の policy digest（inventory v3 で読む）。移す先は inventory で NV_ABSENT の index の組。その digest と移す先で作った移行の GBL（profile は v4mig-vm-profile.c と digest・index だけが違う）に db 鍵で署名。dbx に 234f9573（V4 の GBL）を KEK で署名して追加（Product-Dbx の auth が含む。#2 では V4 の GBL が起動しなくなる）。ESP の GBL の置き換えの方法は未定（Recovery v12 は ESP を書かない）。Recovery v12 での RC の書き込み',
+    state: 'planned', needsOwner: 'inventory v3 と移行の GBL の db 鍵の署名、dbx の追加、ディスクの書き換えの承認', changesFirmware: 'yes', writesDisk: 'yes', tracker: 'AWAI-4316', sourceId: 'vm-v4mig-20261207' },
 ];
 
 export type Step = { stepId: string; procedureId: string; seq: number; actor: 'comet-hid' | 'comet-video' | 'gad' | 'firmware' | 'unit' | 'operator';
@@ -270,6 +278,15 @@ export const steps: Step[] = [
     ['unit', '', '', 'recovery が super、vendor_boot a/b、vbmeta a/b、misc、awai_ab_metadata、userdata、awai_boot_state を書いて読み戻す', '', 'NVME_RELEASE_1796450117_READBACK_VERIFIED', '書く前の hash の不一致は書かずに止まる', 'unverified'],
     ['comet-video', 'gbl-console', 'gbl-avb', 'GBL の表示と Android の画面を読む', '', 'AVB verification passed、Android の Welcome', '', 'unverified'],
   ]),
+  ...steps_('recover-unit2-v4-migration', 'vm-v4mig-20261207', [
+    ['operator', '', '', 'inventory v3（未署名 571ac334）に db 鍵で署名する（owner の承認）', '', '', '', 'unverified'],
+    ['gad', '', '', 'pxe-boot-one で inventory v3 を #2 に渡し、Comet の映像で NV24・25 の POLICY と NV26〜2B の状態を読む', '', 'CHECK_* がすべて一致、NV24 POLICY の 64 桁', 'REFUSED なら読まずに止まる（hlt）。戻すには人の電源の入れ直し', 'unverified'],
+    ['gad', '', '', '読んだ digest と NV_ABSENT の index の組で移行の GBL を build する（build.sh、v2 の AVB 鍵）', '', '', '', 'unverified'],
+    ['operator', '', '', '移行の GBL に db 鍵で署名する（owner の承認）', '', '', '', 'unverified'],
+    ['operator', '', '', 'Product-Dbx（234f9573・2010dafe）を KEK で署名した auth で dbx に追加する（owner の承認）', 'Awai-7735HS-Product-Dbx.efi（5b829772）', 'dbx に 234f9573', '', 'unverified'],
+    ['gad', '', '', 'ESP の 2 つの boot file を移行の GBL にし、Recovery v12 で RC 1796450117 を書く', '', 'NVME_RELEASE_1796450117_READBACK_VERIFIED', '', 'unverified'],
+    ['comet-video', 'gbl-console', 'gbl-avb', 'GBL の表示を読む', '', 'AWAI_EFI_TPM_NV_MIGRATED、AVB green、Booting kernel、Android の Welcome', 'PRODUCT_PROVIDER_POLICY なら dbx か digest の誤り', 'unverified'],
+  ]),
   ...steps_('rekey-db-v2', 'owner-chat-20261207', [
     ['operator', '', '', '1Password で db v2 の鍵を作る（owner の承認）', '', '', '', 'unverified'],
     ['operator', '', '', '出荷・工場・サービス用の EFI だけに db v2 で署名し、台帳に残す', '', '', '', 'unverified'],
@@ -331,7 +348,7 @@ export const hypotheses: Hypothesis[] = [
   { hypothesisId: 'tpm-bound-to-first-gbl', statement: 'TPM の rollback index（0x01500024、25）は、最初にそれを作った GBL の binary に結びつく。別の GBL は TPM に attach できず、工場の状態の disk の時だけ作り直しに進むが、index が既にあるので拒否される',
     status: 'supported',
     evidenceFor: 'VM：V4 の後の #655 は SLOT_STORAGE、#655 の後の V4 も SLOT_STORAGE（対称）。V4 で作った TPM のまま disk を工場の状態に戻して #655 を起動すると PRODUCT_PROVIDER_POLICY（COMMISSION_LAST_CC=0x169、PCR_SOURCE=LINKED_EFI）。source：linked-backend.c は TPM の attach の後に bind_partition、作り直しの時は工場の状態の snapshot と比べる（L170–185）',
-    evidenceAgainst: 'どの PCR の差で attach できないかは読んでいない', testProcedureId: 'kernel-console-gbl', sourceId: 'vm-pr655-order-20261207' },
+    evidenceAgainst: 'どの PCR の値が違うかは機体で読んでいない。source では policy は PCR4（読み込んだ EFI を含む）と PCR7 の PolicyPCR（gbl-tpm-policy-source）で、GBL の binary が変われば PCR4 が変わる。移行の profile を持つ GBL なら clear なしで移せる（v4-migration-gbl-recovers-unit）', testProcedureId: 'kernel-console-gbl', sourceId: 'vm-pr655-order-20261207' },
   { hypothesisId: 'system-server-loop-surfaceflinger', statement: 'V4 の Android は SurfaceFlinger が登録されないため system_server が再起動を繰り返し、boot completed（成功の記録）にも LAN の起動にも届かない',
     status: 'untested',
     evidenceFor: 'VM：53 秒から 8 分まで、servicemanager の「SurfaceFlingerAIDL could not be found」と system_server の SIGKILL が続く。init は surfaceflinger を起動し（109 秒、pid 3227）、allocator も見つかるが、登録まで進まない。0.15 秒ごとの取り込みでは、surfaceflinger は起動のたびに登録せずに終わる（例：pid 1933 が exited with status 0。128.87 秒に pid 2156 で再起動）。traced は boot completed の前に 4 回落ち UPDATABLE_CRASHING。Android の送信は無い（pcap は QEMU の RA だけ）',
@@ -359,6 +376,11 @@ export const hypotheses: Hypothesis[] = [
     evidenceFor: 'VM（試験用の鍵、#2 の SMBIOS と EUI）：1 回目は AWAI_EFI_TPM2_NV=COMMISSIONED、AVB green、Booting kernel、AWAI_EFI_KERNEL_CONSOLE frame buffer available。2 回目も green と kernel。V4 の GBL と違い framebuffer を kernel に渡す（#655 の変更が source にある）',
     evidenceAgainst: '機体では起動していない。db 鍵の署名が要る（owner の承認）。VM では 420 秒で slot a が成功にならない（VM の surfaceflinger の経路は機体と違う：linear-awai-3612）。V4 で commission 済みの機体（#2）では tpm-bound-to-first-gbl により TPM の clear が要る見込み',
     testProcedureId: 'restore-rc-1796450117', sourceId: 'vm-v4p-rc-20261207' },
+  { hypothesisId: 'v4-migration-gbl-recovers-unit', statement: 'V4 が commission した TPM（NV24・25）でも、その policy digest と V4 の GBL の Authenticode（234f9573）を持つ移行の GBL なら、V4 を dbx に入れた後に TPM を clear せずに新しい index へ移して RC 1796450117 を起動できる',
+    status: 'supported',
+    evidenceFor: 'VM（試験用の鍵、#2 の SMBIOS と EUI、V4 が commission した TPM の写し）：dbx に 234f9573 が無いと AWAI_EFI_REFUSED=PRODUCT_PROVIDER_POLICY で止まる。dbx に足すと AWAI_EFI_TPM_NV_MIGRATED、AVB green、Booting kernel、AWAI_EFI_KERNEL_CONSOLE frame buffer available。2 回目は移行なしで green と kernel。V4 の GBL の Authenticode は 234f9573（src/authenticode.py。署名の有無で同じ）で、Product-Dbx の auth が既に含む',
+    evidenceAgainst: '機体では起動していない。#2 の NV24・25 の policy digest は読めていない（inventory v3 の署名と実行が要る）。#2 には 2026-12-05 の移行で作った NV26〜29 が残っている可能性があり、移す先は inventory で NV_ABSENT と読めた index にする必要がある（VM では 28/29）。db 鍵の署名、dbx の追加（firmware の変更）、ディスクの書き換えは owner の承認',
+    testProcedureId: 'recover-unit2-v4-migration', sourceId: 'vm-v4mig-20261207' },
   { hypothesisId: 'v4-only-tpm-blocks-v2', statement: 'V4 の GBL だけが commission した TPM（NV24・25 だけ）では、v2 の GBL は移行元の 0x01500026/27 が無いため起動しない。その場合は product-migration（24/25 → 26/27）が先に要る',
     status: 'supported',
     evidenceFor: 'VM：V4 の GBL（3050d8cf）が TPM2_NV=COMMISSIONED で green の後、inventory は NV24・25 が policy d883f9bc…、NV26〜2B は NV_ABSENT。source：linked-backend.c:186–190 は commission が要って migration がある時、awai_tpm_nv_migrate_enrolled_policy が失敗すると PROVIDER_POLICY',
