@@ -12,8 +12,9 @@
 //   - short-circuit:  per step, 'none' | 'current-element' | 'whole-evaluation';
 //   - delegation:     the delegated subject's details and how they become diagnostics or details;
 //   - accumulation:   membership check against the set, then the update ('after-check');
+//   - entry:          the common entry (`input`) runs first; its first failing check is the whole result;
 //   - exceptions:     a `throw` step, or a projection with `throwsAt`, ends the whole evaluation with an
-//                     exception outcome (the contract throws there); no diagnostics are returned;
+//                     exception outcome (the contract throws there); partial diagnostics are not returned;
 //   - selector:       computed as a JSON array of declared fields.
 // The IR is data: no evaluator ships with Arm D. The Node verifier in this directory is an independent
 // confirmation tool. Results computed with this IR are not executions of Foundry-native conditions.
@@ -50,19 +51,29 @@ export type Step =
       projection: DelegateProjection; shortCircuit: ShortCircuit }
   | { kind: 'throw'; rule: string; predicate: string; onFalse: { exception: 'TypeError'; at: string } };
 export type Subject = { action: string; key: string; bindings: Record<string, Projection>; steps: Step[] };
+export type EntryCheck = { order: number; check: string; field: 'input' | 'config'; error: string };
 export type EvalIr = {
   schema: 'awai.arm-d.eval-ir.v1';
   status: string;
   contract: { repository: string; commit: string; canonical: string; referenceBase: string };
   ontology: { file: string; namespace: string; predicateTypeClass: string; applied: false; derivedLists: string };
   input: {
-    bytes: { encoding: 'UTF-8'; bom: 'reject'; duplicateKeys: 'reject'; numbers: 'ECMAScript JSON.parse double'; diagnostic: null; status: string };
-    config: { required: ['requested', 'origins']; requested: 'array'; origins: 'array'; nonArray: 'reject-at-common-entry'; diagnostic: null; status: string };
+    source: string;
+    checks: EntryCheck[];
+    stop: 'first-failure';
+    result: { verdict: 'reject-input'; diagnostics: 'exactly the one failing check'; validator: 'not-invoked' };
+    duplicateKeys: { depth: 'every object at every depth'; compare: string };
+    numbers: 'ECMAScript JSON.parse double';
+    configElements: string;
+  };
+  exception: {
+    source: string; verdict: 'exception'; compare: ['class', 'pinned-js-site']; notCompared: string[]; diagnostics: string;
+    record: { field: 'client-runtime'; error: 'contract-exception' }; knownSites: { at: string; expression: string }[]; unknownSite: string;
   };
   projections: Record<string, string>;
   selector: { encoding: 'json-array'; fields: string[][] };
   accumulators: Record<string, { scope: 'evaluation'; initial: []; element: 'string' }>;
-  verdict: { allow: string; refuse: string; exception: string };
+  verdict: { 'reject-input': string; allow: string; refuse: string; exception: string };
   sideEffects: { observedBy: 'external-evaluator'; osdkWriteActions: 'never-applied' };
   evidence: string;
   entry: string;
@@ -127,10 +138,35 @@ export const evalIr: EvalIr = {
   },
   ontology: { file: 'ontology.mts', namespace: 'com.awai.armd.', predicateTypeClass: 'armd.predicate', applied: false, derivedLists: 'derived/lists.json' },
   input: {
-    bytes: { encoding: 'UTF-8', bom: 'reject', duplicateKeys: 'reject', numbers: 'ECMAScript JSON.parse double', diagnostic: null,
-      status: 'common entry; the rejection diagnostic is proposed in diff.md §5 (common-contract proposal) and pending the all-arm specification' },
-    config: { required: ['requested', 'origins'], requested: 'array', origins: 'array', nonArray: 'reject-at-common-entry', diagnostic: null,
-      status: 'AwaiSpec proposal: both keys explicit, origins an array, a string is rejected (not coerced); the rejection diagnostic is proposed in diff.md §5 and pending' },
+    source: 'AwaiSpec msg_7f4b55e4ce29: diff.md §5.1-5.2 adopted as the common entry of every arm (shared contract, not a D-only rule)',
+    checks: [
+      { order: 1, check: 'the bytes decode as UTF-8 (fatal; no replacement)', field: 'input', error: 'invalid-utf8' },
+      { order: 2, check: 'the bytes do not begin with a byte order mark (EF BB BF)', field: 'input', error: 'byte-order-mark' },
+      { order: 3, check: 'the text is one JSON value (the ECMAScript JSON.parse grammar)', field: 'input', error: 'invalid-json' },
+      { order: 4, check: 'no object at any depth has two members with the same decoded key', field: 'input', error: 'duplicate-key' },
+      { order: 5, check: 'config is an object with own keys requested and origins', field: 'config', error: 'missing-config-key' },
+      { order: 6, check: 'config.requested is an array', field: 'config', error: 'invalid-requested' },
+      { order: 7, check: 'config.origins is an array (a string is not read as one origin)', field: 'config', error: 'invalid-origins' },
+    ],
+    stop: 'first-failure',
+    result: { verdict: 'reject-input', diagnostics: 'exactly the one failing check', validator: 'not-invoked' },
+    duplicateKeys: { depth: 'every object at every depth', compare: 'the key string after JSON escape decoding, compared by UTF-16 code units (so "a" and "\\u0061" are the same key; no Unicode normalization)' },
+    numbers: 'ECMAScript JSON.parse double',
+    configElements: 'not coerced and not rejected at the entry: requested is used as Set members and origins keeps its non-empty strings (js:728-729, 782)',
+  },
+  exception: {
+    source: 'AwaiSpec msg_7f4b55e4ce29: diff.md §5.3 adopted as an experimental fail-closed exception',
+    verdict: 'exception',
+    compare: ['class', 'pinned-js-site'],
+    notCompared: ['line numbers of the arm implementation', 'exception message text'],
+    diagnostics: 'none of the diagnostics collected before the exception is returned',
+    record: { field: 'client-runtime', error: 'contract-exception' },
+    knownSites: [
+      { at: 'js:937', expression: "save['mime-types'].includes?.('application/octet-stream')" },
+      { at: 'js:1934', expression: 'SSH_COMMAND_ID.test(command.id) (ToString)' },
+      { at: 'js:275', expression: 'Object.hasOwn(PATH_PARAM_CHARSETS, rule.charset) (ToPropertyKey)' },
+    ],
+    unknownSite: 'an exception at any other site is also an exception verdict (rejected) and is reported separately as an implementation mismatch',
   },
   projections: {
     path: 'own data properties of records; a digit segment also indexes an array; {binding} is the string value of that binding of the current subject; anything else is absent',
@@ -156,9 +192,10 @@ export const evalIr: EvalIr = {
     selectors: { scope: 'evaluation', initial: [], element: 'string' },
   },
   verdict: {
+    'reject-input': 'a common-entry check failed: one diagnostic {field, error} of input.checks; the validator is not invoked',
     allow: 'no exception and the diagnostic array is empty',
     refuse: 'no exception and the diagnostic array is not empty',
-    exception: 'a throw step or a throwing projection was reached; the result is the exception (no diagnostics). Its common-entry handling is proposed in diff.md §5',
+    exception: 'a throw step or a throwing projection was reached: the result is the exception class and pinned site, with the one record diagnostic of `exception.record` (see `exception`)',
   },
   sideEffects: { observedBy: 'external-evaluator', osdkWriteActions: 'never-applied' },
   evidence: 'Results computed with this IR are not executions of Foundry-native conditions and must not be cited as such.',

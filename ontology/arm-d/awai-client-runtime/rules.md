@@ -8,6 +8,7 @@
 - AwaiSpec の判断 4 点（msg_31b7b6fa6ce9、msg_a449d3c66e4d）
 - draft PR #259 へのレビュー（msg_1d402d2ce85d）
 - 一覧の扱いの指示（msg_f1bca2945460）：契約の定数一覧は手で書き写さず、固定 SHA のソースから生成する
+- 共通入口と例外の採用（msg_7f4b55e4ce29、2026-12-07）：diff.md §5.1–5.2 を全 arm 共通の入口に、§5.3 を実験上の fail-closed な exception にする
 
 ## 正本と参照の書き方
 
@@ -61,10 +62,10 @@ OSDK の書込み Action（addObjectRule）は一度も適用しません。
 | 反復 | `kind: each` | `predicate` が成り立つときだけ、`path` の配列を `subject` で入力順に評価する。出た診断は親の診断列のその位置に入る |
 | 委譲 | `kind: delegate` | `when` が成り立つときだけ、`path` の値（`over: elements` なら各要素）を `subject` で評価する。得た detail の使い方は `projection` で決める<br>`details`：1 件の診断の details にする（R08.disclosure）<br>`error`：最初の detail を error にした診断にする。selector は条件付き（R06.transport.*、R09.body）<br>`errors`：detail ごとに 1 件の診断にする（R04.host-local）<br>`own-details`：最初の detail を自分の detail にする。要素では最初に detail を出した要素で止まる |
 | 入れ子の評価 | 射影 `from: evaluate` | `subject` を値（`value`）、配列の各要素（`elements`）、record の各項目 `{key, value}`（`entries`）に当てる。どこも detail を出さなければ真。最初に detail を出したところで止まる。配列・record でなければ null。要素の親は、その配列を持つ record |
-| 例外 | `kind: throw`、射影の `throwsAt` | 契約がそこで TypeError を投げる。評価全体が終わり、判定は `exception`（診断は返さない）。投げる場所は js 行で宣言する |
+| 例外 | `kind: throw`、射影の `throwsAt`、`exception` | 契約がそこで TypeError を投げる。評価全体が終わり、判定は `exception`。途中までの診断は返さず、共通評価器の記録に `{field: 'client-runtime', error: 'contract-exception'}` を 1 件付ける。比べるのは例外の種類と固定 JS の場所（js 行）だけで、Python の行番号や例外の文字列は比べない。既知の場所は `exception.knownSites`（js:937、js:1934、js:275）。それ以外の場所の例外も拒否するが、一致とは数えず実装不一致として別に記録する（`exception.unknownSite`） |
 | 蓄積 | `check.accumulator` | 述語を評価（集合と照合）した**後**に、`value` を集合 `name` に追加する（`update: after-check`）。集合の有効範囲は 1 回の評価 |
 | selector | `selector` | `JSON.stringify([capability, service, operation])`（js:691-693）。`of: parent` は親の subject の selector |
-| 入口 | `input.bytes`、`input.config` | 入力 bytes は UTF-8、BOM なし、重複キーなし。config は requested と origins の両キーを明示し、どちらも配列。違反は共通入口で拒否し、空配列には読み替えない。拒否の診断は diff.md §5 の共通契約の提案 |
+| 入口 | `input.checks`、`input.stop`、`input.result` | 採用済みの共通入口（diff.md §5.1）。`checks` の `order` の順に、UTF-8 → BOM → JSON 構文 → 全階層の重複キー → config の必須キー → requested が配列 → origins が配列、を検査する。最初に失敗した 1 件だけを `reject-input` の診断 `{field, error}` として返し、検証器は起動しない。重複キーはエスケープを復号したキーで比べる（`input.duplicateKeys`）。config の要素は入口で強制変換も追加の拒否もしない（`input.configElements`） |
 | 副作用 | `sideEffects` | 外部評価器が観測する。OSDK の書込み Action は適用しない |
 
 `unrepresented` の手順はありません。すべての葉が述語と手順に写っています。
@@ -75,9 +76,9 @@ OSDK の書込み Action（addObjectRule）は一度も適用しません。
 |---|---|---|---|
 | X01 順序 | 診断の出る順序は次のとおり：ルートの手順順 → workers の入力順 → host-local → ルートの残り → operations の入力順 → update の集合。operation の中は手順順、details は disclosure の手順順 | js:726-888、索引 R02, R03, R06 | `steps` の配列順と `each`（input-order） |
 | X02 短絡 | R01 は評価全体を止める。worker と operation は、`current-element` の手順で現在の要素を止める。transport 別の検査、body、ssh／agent／update の endpoint は、契約の関数が最初の問題を返して戻るところで止まる | js:730, 752-756, 785-833, 962-978, 1999-2011, 2544-2556, 2804-2817 | `onFalse.shortCircuit`、委譲の `pick: first` |
-| X03 既定拒否 | 例外がなく診断が空なら allow、空でなければ refuse。例外に達したら exception（allow にしない） | 共通境界（コメント c1c9afbf） | `verdict` |
+| X03 既定拒否 | 入口で拒否したら reject-input。例外がなく診断が空なら allow、空でなければ refuse。例外に達したら exception（allow にしない。fail-closed）。既知の 3 経路以外の例外も allow にしない | 共通境界（コメント c1c9afbf）、AwaiSpec msg_7f4b55e4ce29 | `verdict`、`exception` |
 | X04 副作用なし | 入力も config も変更しない。ネットワーク、ストレージ、Worker にアクセスしない | js:726-888 は純粋。AwaiSpec の監視ではアクセス 0 件 | `sideEffects`。確認用の verify.mts は、凍結した入力が評価の前後で変わらないことを見る |
-| X05 入口 | bytes と config は共通入口で検査する | 共通境界、AwaiSpec 追補 | `input`。診断は diff.md §5 の提案 |
+| X05 入口 | bytes と config は共通入口で、決まった順に検査し、最初の 1 件だけで止める。検証器は起動しない | 共通境界、AwaiSpec msg_7f4b55e4ce29（diff.md §5.1–5.2 を採用） | `input.checks`（`order`）、`input.stop: first-failure`、`input.result` |
 
 ## 規則と葉
 

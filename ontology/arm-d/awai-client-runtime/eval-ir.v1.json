@@ -15,25 +15,95 @@
     "derivedLists": "derived/lists.json"
   },
   "input": {
-    "bytes": {
-      "encoding": "UTF-8",
-      "bom": "reject",
-      "duplicateKeys": "reject",
-      "numbers": "ECMAScript JSON.parse double",
-      "diagnostic": null,
-      "status": "common entry; the rejection diagnostic is proposed in diff.md §5 (common-contract proposal) and pending the all-arm specification"
+    "source": "AwaiSpec msg_7f4b55e4ce29: diff.md §5.1-5.2 adopted as the common entry of every arm (shared contract, not a D-only rule)",
+    "checks": [
+      {
+        "order": 1,
+        "check": "the bytes decode as UTF-8 (fatal; no replacement)",
+        "field": "input",
+        "error": "invalid-utf8"
+      },
+      {
+        "order": 2,
+        "check": "the bytes do not begin with a byte order mark (EF BB BF)",
+        "field": "input",
+        "error": "byte-order-mark"
+      },
+      {
+        "order": 3,
+        "check": "the text is one JSON value (the ECMAScript JSON.parse grammar)",
+        "field": "input",
+        "error": "invalid-json"
+      },
+      {
+        "order": 4,
+        "check": "no object at any depth has two members with the same decoded key",
+        "field": "input",
+        "error": "duplicate-key"
+      },
+      {
+        "order": 5,
+        "check": "config is an object with own keys requested and origins",
+        "field": "config",
+        "error": "missing-config-key"
+      },
+      {
+        "order": 6,
+        "check": "config.requested is an array",
+        "field": "config",
+        "error": "invalid-requested"
+      },
+      {
+        "order": 7,
+        "check": "config.origins is an array (a string is not read as one origin)",
+        "field": "config",
+        "error": "invalid-origins"
+      }
+    ],
+    "stop": "first-failure",
+    "result": {
+      "verdict": "reject-input",
+      "diagnostics": "exactly the one failing check",
+      "validator": "not-invoked"
     },
-    "config": {
-      "required": [
-        "requested",
-        "origins"
-      ],
-      "requested": "array",
-      "origins": "array",
-      "nonArray": "reject-at-common-entry",
-      "diagnostic": null,
-      "status": "AwaiSpec proposal: both keys explicit, origins an array, a string is rejected (not coerced); the rejection diagnostic is proposed in diff.md §5 and pending"
-    }
+    "duplicateKeys": {
+      "depth": "every object at every depth",
+      "compare": "the key string after JSON escape decoding, compared by UTF-16 code units (so \"a\" and \"\\u0061\" are the same key; no Unicode normalization)"
+    },
+    "numbers": "ECMAScript JSON.parse double",
+    "configElements": "not coerced and not rejected at the entry: requested is used as Set members and origins keeps its non-empty strings (js:728-729, 782)"
+  },
+  "exception": {
+    "source": "AwaiSpec msg_7f4b55e4ce29: diff.md §5.3 adopted as an experimental fail-closed exception",
+    "verdict": "exception",
+    "compare": [
+      "class",
+      "pinned-js-site"
+    ],
+    "notCompared": [
+      "line numbers of the arm implementation",
+      "exception message text"
+    ],
+    "diagnostics": "none of the diagnostics collected before the exception is returned",
+    "record": {
+      "field": "client-runtime",
+      "error": "contract-exception"
+    },
+    "knownSites": [
+      {
+        "at": "js:937",
+        "expression": "save['mime-types'].includes?.('application/octet-stream')"
+      },
+      {
+        "at": "js:1934",
+        "expression": "SSH_COMMAND_ID.test(command.id) (ToString)"
+      },
+      {
+        "at": "js:275",
+        "expression": "Object.hasOwn(PATH_PARAM_CHARSETS, rule.charset) (ToPropertyKey)"
+      }
+    ],
+    "unknownSite": "an exception at any other site is also an exception verdict (rejected) and is reported separately as an implementation mismatch"
   },
   "projections": {
     "path": "own data properties of records; a digit segment also indexes an array; {binding} is the string value of that binding of the current subject; anything else is absent",
@@ -87,9 +157,10 @@
     }
   },
   "verdict": {
+    "reject-input": "a common-entry check failed: one diagnostic {field, error} of input.checks; the validator is not invoked",
     "allow": "no exception and the diagnostic array is empty",
     "refuse": "no exception and the diagnostic array is not empty",
-    "exception": "a throw step or a throwing projection was reached; the result is the exception (no diagnostics). Its common-entry handling is proposed in diff.md §5"
+    "exception": "a throw step or a throwing projection was reached: the result is the exception class and pinned site, with the one record diagnostic of `exception.record` (see `exception`)"
   },
   "sideEffects": {
     "observedBy": "external-evaluator",

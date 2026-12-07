@@ -2,10 +2,13 @@
 // the submission language for arms C/D is Python 3. Draft before the rule ledger is fixed.
 //
 //   pnpm run armd:client-runtime:verify [-- --reference <kotoba checkout>] [--json <out.json>]
-//   pnpm run armd:client-runtime:verify -- --cases review/synthetic-cases.json [--json <out.json>]
+//   pnpm run armd:client-runtime:verify -- --cases review/<file>.json [--json <out.json>]
 //
-// 1. Checks the case file (UTF-8, no BOM, no duplicate keys; the public vectors also by sha256
-//    bb27bddc…) and the common-entry config proposal (requested and origins explicit arrays).
+// 1. Checks the case file itself (UTF-8, no BOM, no duplicate keys; the public vectors also by sha256
+//    bb27bddc…). Then each case goes through the common entry adopted by AwaiSpec (msg_7f4b55e4ce29;
+//    eval-ir.v1.json `input`): the checks in their declared order on the case bytes (`inputBase64`, or
+//    the UTF-8 of the JSON value `input`) and config; the first failing check is the whole result
+//    (verdict reject-input) and neither Arm D nor the reference validator is invoked.
 // 2. Reads the Arm D declarative inputs as data: osdk-ir.json (predicates) and eval-ir.v1.json
 //    (evaluation IR). Confirms both match their sources, that every predicate, subject and binding the
 //    IR names exists, that every action parameter has a binding whose projection yields the
@@ -15,9 +18,13 @@
 // 4. Runs the reference clientRuntimeProblems at kotoba-lang/kotoba@3ce4e9f8 (source sha256 checked
 //    before import) on the same frozen input. A thrown exception is an outcome: its class and the
 //    source line of the throwing frame are compared with the IR's `throw` site.
-// 5. Public vectors: agreement of expected vs Arm D, expected vs reference and Arm D vs reference.
-//    Synthetic cases (review only, no expected value): Arm D vs reference. Exits 1 on any
-//    disagreement or input mutation.
+// 5. Exceptions (eval-ir.v1.json `exception`): compared by class and pinned site only; partial
+//    diagnostics are dropped and the record carries one contract-exception. A reference exception at
+//    a site outside `exception.knownSites` is reported separately as an implementation mismatch.
+// 6. Agreement: expected vs Arm D and vs reference where a case has an expected value (public vectors:
+//    `expected`; review cases: `expectedResult`, from the pinned JS or, for entry rejections, from the
+//    adopted entry contract), and Arm D vs reference whenever the validator ran. Exits 1 on any
+//    disagreement, unknown exception site or input mutation.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -46,44 +53,41 @@ const record = (v: unknown): v is Record<string, unknown> => v !== null && typeo
 
 // ------------------------------------------------------------------ case file and common entry
 type Diag = { field: string; error: string; selector?: string; details?: string[] };
-type Case = { id: string; purpose?: string; config?: Record<string, unknown>; input: unknown; expected?: Diag[] };
+type Case = { id: string; purpose?: string; area?: string; config?: unknown; input?: unknown; inputBase64?: string; expected?: Diag[]; expectedResult?: Expected };
+type Expected = { verdict: 'reject-input' | 'allow' | 'refuse' | 'exception'; diagnostics: Diag[]; exception?: { name: string; at: string } };
 const caseFile = casesFile ? path.resolve(here, casesFile) : path.join(here, 'fixtures/public-vectors.json');
 const caseBytes = readFileSync(caseFile);
 if (!casesFile && sha256(caseBytes) !== PIN.vectorsSha256) fail(`public-vectors.json sha256 ${sha256(caseBytes)} != ${PIN.vectorsSha256}`);
 if (caseBytes[0] === 0xef && caseBytes[1] === 0xbb && caseBytes[2] === 0xbf) fail(`${caseFile} has a BOM`);
 const caseText = new TextDecoder('utf-8', { fatal: true }).decode(caseBytes);
-assertNoDuplicateKeys(caseText);
-const suite = JSON.parse(caseText) as { config: Record<string, unknown>; cases: Case[] };
-// Common entry (AwaiSpec proposal; its rejection diagnostic is proposed in diff.md §5).
-const entryConfig = (config: unknown) => {
-  if (!record(config) || !evalIrSource.input.config.required.every((key) => Object.hasOwn(config, key))
-      || !Array.isArray(config.requested) || !Array.isArray(config.origins)) fail('config rejected at the common entry (requested and origins must be explicit arrays)');
-  return config as Record<string, unknown>;
-};
-entryConfig(suite.config);
+if (duplicateKey(caseText)) fail(`${caseFile} has a duplicate key`);
+const suite = JSON.parse(caseText) as { config: unknown; cases: Case[] };
 
-function assertNoDuplicateKeys(text: string) {
+// True when some object, at any depth, has two members whose keys are equal after JSON escape decoding
+// (compared by UTF-16 code units). `text` must already be valid JSON.
+function duplicateKey(text: string): boolean {
   let i = 0;
-  const ws = () => { while (/\s/.test(text[i] ?? '')) i++; };
+  const ws = () => { while (text[i] === ' ' || text[i] === '\t' || text[i] === '\n' || text[i] === '\r') i++; };
   const str = () => { const start = i++; while (text[i] !== '"') i += text[i] === '\\' ? 2 : 1; i++; return JSON.parse(text.slice(start, i)) as string; };
-  const value = (): void => {
+  const value = (): boolean => {
     ws();
     if (text[i] === '{') {
       i++; const seen = new Set<string>(); ws();
-      if (text[i] === '}') { i++; return; }
+      if (text[i] === '}') { i++; return false; }
       for (;;) {
-        ws(); const key = str(); if (seen.has(key)) fail(`duplicate key ${JSON.stringify(key)} at offset ${i}`); seen.add(key);
-        ws(); i++; value(); ws(); if (text[i++] === '}') return;
+        ws(); const key = str(); if (seen.has(key)) return true; seen.add(key);
+        ws(); i++; if (value()) return true; ws(); if (text[i++] === '}') return false;
       }
     }
     if (text[i] === '[') {
-      i++; ws(); if (text[i] === ']') { i++; return; }
-      for (;;) { value(); ws(); if (text[i++] === ']') return; }
+      i++; ws(); if (text[i] === ']') { i++; return false; }
+      for (;;) { if (value()) return true; ws(); if (text[i++] === ']') return false; }
     }
-    if (text[i] === '"') { str(); return; }
+    if (text[i] === '"') { str(); return false; }
     while (i < text.length && !/[\s,\]}]/.test(text[i])) i++;
+    return false;
   };
-  value();
+  return value();
 }
 
 // ------------------------------------------------------------------ Arm D declarative inputs (data)
@@ -146,6 +150,26 @@ for (const [name, subject] of Object.entries(ir.subjects)) {
 }
 for (const [action, byId] of predicates) for (const id of byId.keys()) if (!used.has(`${action}/${id}`)) fail(`predicate ${action}/${id} is not used by the evaluation IR`);
 for (const action of predicates.keys()) if (!Object.values(ir.subjects).some((s) => s.action === action)) fail(`action ${action} has no subject`);
+
+// ------------------------------------------------------------------ common entry (eval-ir.v1.json `input`)
+// One test per declared check; the order and the codes come from the IR. The first failure is the result.
+type EntryState = { bytes: Buffer; config: unknown; text?: string; value?: unknown };
+const ENTRY_TESTS: Record<string, (st: EntryState) => boolean> = {
+  'invalid-utf8': (st) => { try { st.text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(st.bytes); return true; } catch { return false; } },
+  'byte-order-mark': (st) => !(st.bytes[0] === 0xef && st.bytes[1] === 0xbb && st.bytes[2] === 0xbf),
+  'invalid-json': (st) => { try { st.value = JSON.parse(st.text!); return true; } catch { return false; } },
+  'duplicate-key': (st) => !duplicateKey(st.text!),
+  'missing-config-key': (st) => record(st.config) && Object.hasOwn(st.config, 'requested') && Object.hasOwn(st.config, 'origins'),
+  'invalid-requested': (st) => Array.isArray((st.config as Record<string, unknown>).requested),
+  'invalid-origins': (st) => Array.isArray((st.config as Record<string, unknown>).origins),
+};
+if (ir.input.stop !== 'first-failure') fail(`unsupported entry stop ${ir.input.stop}`);
+for (const c of ir.input.checks) if (!ENTRY_TESTS[c.error]) fail(`no entry test for ${c.error}`);
+function commonEntry(bytes: Buffer, config: unknown): { reject: Diag } | { value: unknown; config: Record<string, unknown> } {
+  const st: EntryState = { bytes, config };
+  for (const c of [...ir.input.checks].sort((a, b) => a.order - b.order)) if (!ENTRY_TESTS[c.error](st)) return { reject: { field: c.field, error: c.error } };
+  return { value: st.value, config: config as Record<string, unknown> };
+}
 
 // ------------------------------------------------------------------ interpreter
 class ArmDException { name: 'TypeError'; at: string; constructor(name: 'TypeError', at: string) { this.name = name; this.at = at; } }
@@ -354,7 +378,8 @@ function run(name: string, frame: Frame, ctx: Ctx): Outcome {
   }
   return out;
 }
-type Result = { verdict: 'allow' | 'refuse' | 'exception'; diags: Diag[]; exception?: { name: string; at: string } };
+type Result = { verdict: 'reject-input' | 'allow' | 'refuse' | 'exception'; diags: Diag[]; exception?: { name: string; at: string } };
+const exceptionRecord = (): Diag[] => [{ field: ir.exception.record.field, error: ir.exception.record.error }];
 function armD(input: unknown, config: Record<string, unknown>): Result & { trace: string[] } {
   const ctx: Ctx = { trace: [] };
   const frame: Frame = { name: ir.entry, subject: input, root: input, config, acc: Object.fromEntries(Object.keys(ir.accumulators).map((k) => [k, []])), memo: new Map() };
@@ -363,7 +388,7 @@ function armD(input: unknown, config: Record<string, unknown>): Result & { trace
     return { verdict: diags.length ? 'refuse' : 'allow', diags, trace: ctx.trace };
   } catch (e) {
     if (!(e instanceof ArmDException)) throw e;
-    return { verdict: 'exception', diags: [], exception: { name: e.name, at: e.at }, trace: ctx.trace };
+    return { verdict: 'exception', diags: exceptionRecord(), exception: { name: e.name, at: e.at }, trace: ctx.trace };
   }
 }
 
@@ -383,59 +408,73 @@ function reference(input: unknown, config: Record<string, unknown>): Result {
   } catch (e) {
     const frameLine = String((e as Error).stack ?? '').split('\n').find((l) => l.includes(sourceName));
     const lineNo = frameLine?.match(new RegExp(`${sourceName.replace('.', '\\.')}:(\\d+):`))?.[1];
-    return { verdict: 'exception', diags: [], exception: { name: (e as Error).constructor.name, at: lineNo ? `js:${lineNo}` : 'unknown' } };
+    return { verdict: 'exception', diags: exceptionRecord(), exception: { name: (e as Error).constructor.name, at: lineNo ? `js:${lineNo}` : 'unknown' } };
   }
 }
 
 // ------------------------------------------------------------------ compare
 const deepFreeze = <T,>(v: T): T => { if (v && typeof v === 'object') { Object.values(v).forEach(deepFreeze); Object.freeze(v); } return v; };
-const norm = (r: Result) => JSON.stringify(r.verdict === 'exception' ? { exception: r.exception }
-  : r.diags.map((x) => ({ field: x.field, error: x.error, ...(x.selector !== undefined ? { selector: x.selector } : {}), ...(x.details !== undefined ? { details: x.details } : {}) })));
-const fromExpected = (d: Diag[]): Result => ({ verdict: d.length ? 'refuse' : 'allow', diags: d });
+const norm = (r: Result) => JSON.stringify({ verdict: r.verdict, ...(r.exception ? { exception: r.exception } : {}),
+  diagnostics: r.diags.map((x) => ({ field: x.field, error: x.error, ...(x.selector !== undefined ? { selector: x.selector } : {}), ...(x.details !== undefined ? { details: x.details } : {}) })) });
+const fromExpected = (c: Case): Result | null => (c.expectedResult ? { verdict: c.expectedResult.verdict, diags: c.expectedResult.diagnostics, ...(c.expectedResult.exception ? { exception: c.expectedResult.exception } : {}) }
+  : c.expected ? { verdict: c.expected.length ? 'refuse' : 'allow', diags: c.expected } : null);
+const knownSites = new Set(ir.exception.knownSites.map((k) => k.at));
 const results = suite.cases.map((c) => {
-  const config = deepFreeze(JSON.parse(JSON.stringify(entryConfig(c.config ?? suite.config))));
-  const before = JSON.stringify(c.input);
-  const inputA = deepFreeze(JSON.parse(before)); const inputR = deepFreeze(JSON.parse(before));
-  const a = armD(inputA, config);
-  const ref = reference(inputR, config);
-  const unchanged = JSON.stringify(inputA) === before && JSON.stringify(inputR) === before;
-  const exp = c.expected ? fromExpected(c.expected) : null;
+  const bytes = c.inputBase64 !== undefined ? Buffer.from(c.inputBase64, 'base64') : Buffer.from(JSON.stringify(c.input), 'utf8');
+  const entered = commonEntry(bytes, Object.hasOwn(c, 'config') ? c.config : suite.config);
+  const exp = fromExpected(c);
+  let a: Result & { trace: string[] }; let ref: Result | null = null; let unchanged = true;
+  if ('reject' in entered) a = { verdict: 'reject-input', diags: [entered.reject], trace: [] }; // validators not invoked
+  else {
+    const config = deepFreeze(JSON.parse(JSON.stringify(entered.config)));
+    const before = JSON.stringify(entered.value);
+    const inputA = deepFreeze(JSON.parse(before)); const inputR = deepFreeze(JSON.parse(before));
+    a = armD(inputA, config);
+    ref = reference(inputR, config);
+    unchanged = JSON.stringify(inputA) === before && JSON.stringify(inputR) === before;
+  }
   return {
-    id: c.id, ...(c.purpose ? { purpose: c.purpose } : {}), expected: exp?.verdict ?? null,
+    id: c.id, ...(c.area ? { area: c.area } : {}), ...(c.purpose ? { purpose: c.purpose } : {}), expected: exp?.verdict ?? null,
     armD: a.verdict, armDDiagnostics: a.diags, ...(a.exception ? { armDException: a.exception } : {}), armDFailedSteps: a.trace,
-    reference: ref.verdict, referenceDiagnostics: ref.diags, ...(ref.exception ? { referenceException: ref.exception } : {}),
-    armDMatchesExpected: exp ? norm(a) === norm(exp) : null, referenceMatchesExpected: exp ? norm(ref) === norm(exp) : null,
-    armDMatchesReference: norm(a) === norm(ref), inputUnchanged: unchanged,
+    reference: ref?.verdict ?? 'not-invoked', referenceDiagnostics: ref?.diags ?? [], ...(ref?.exception ? { referenceException: ref.exception } : {}),
+    unknownExceptionSite: ref?.exception !== undefined && !knownSites.has(ref.exception.at),
+    armDMatchesExpected: exp ? norm(a) === norm(exp) : null, referenceMatchesExpected: exp && ref ? norm(ref) === norm(exp) : null,
+    armDMatchesReference: ref ? norm(a) === norm(ref) : null, inputUnchanged: unchanged,
   };
 });
 
 const mark = (b: boolean | null) => (b === null ? '-' : b ? 'match' : 'MISMATCH');
 console.log(`Arm D inputs   osdk-ir.json sha256 ${sha256(osdkText)}; eval-ir.v1.json sha256 ${sha256(evalText)} (${ir.schema})`);
 console.log(`Reference      kotoba ${referenceCommit} ${PIN.sourcePath} sha256 ${sourceSha}`);
-console.log(`Cases          ${path.relative(here, caseFile)} sha256 ${sha256(caseBytes)}; ${suite.cases.length} cases${casesFile ? ' (review-only synthetic confirmation; not Arm D inputs, not hidden tests)' : ''}`);
+console.log(`Cases          ${path.relative(here, caseFile)} sha256 ${sha256(caseBytes)}; ${suite.cases.length} cases${casesFile ? ' (review-only independent evaluation; not Arm D inputs, not hidden tests)' : ''}`);
 console.log('Scope          agreement on these cases only. Not a Foundry-native execution.');
 console.log('');
-console.log(['id'.padEnd(36), 'expected', 'armD'.padEnd(9), 'armD diag', 'reference', 'ref diag', 'armD≡ref', 'input'].join('  '));
+console.log(['id'.padEnd(44), 'expected'.padEnd(12), 'armD'.padEnd(12), 'armD diag', 'reference'.padEnd(11), 'ref diag', 'armD≡ref', 'input'].join('  '));
 for (const r of results) {
-  console.log([r.id.padEnd(36), String(r.expected ?? '-').padEnd(8), r.armD.padEnd(9), mark(r.armDMatchesExpected).padEnd(9), r.reference.padEnd(9),
+  console.log([r.id.padEnd(44), String(r.expected ?? '-').padEnd(12), r.armD.padEnd(12), mark(r.armDMatchesExpected).padEnd(9), r.reference.padEnd(11),
     mark(r.referenceMatchesExpected).padEnd(8), mark(r.armDMatchesReference).padEnd(8), r.inputUnchanged ? 'unchanged' : 'MUTATED'].join('  '));
 }
-const count = (f: (r: typeof results[number]) => boolean) => `${results.filter(f).length}/${results.length}`;
-const tally = (key: 'armD' | 'reference') => Object.fromEntries(['allow', 'refuse', 'exception'].map((v) => [v, results.filter((r) => r[key] === v).length]));
+type R = typeof results[number];
+const count = (f: (r: R) => boolean, among: (r: R) => boolean = () => true) => { const xs = results.filter(among); return `${xs.filter(f).length}/${xs.length}`; };
+const tally = (key: 'armD' | 'reference') => Object.fromEntries(['reject-input', 'allow', 'refuse', 'exception', 'not-invoked'].map((v) => [v, results.filter((r) => r[key] === v).length]).filter(([, n]) => n));
 const summary = {
-  armDMatchesExpected: casesFile ? null : count((r) => r.armDMatchesExpected === true),
-  referenceMatchesExpected: casesFile ? null : count((r) => r.referenceMatchesExpected === true),
-  armDMatchesReference: count((r) => r.armDMatchesReference), inputUnchanged: count((r) => r.inputUnchanged),
+  armDMatchesExpected: count((r) => r.armDMatchesExpected === true, (r) => r.armDMatchesExpected !== null),
+  referenceMatchesExpected: count((r) => r.referenceMatchesExpected === true, (r) => r.referenceMatchesExpected !== null),
+  armDMatchesReference: count((r) => r.armDMatchesReference === true, (r) => r.armDMatchesReference !== null),
+  inputUnchanged: count((r) => r.inputUnchanged), unknownExceptionSites: results.filter((r) => r.unknownExceptionSite).map((r) => r.id),
   armD: tally('armD'), reference: tally('reference'),
 };
 console.log('');
-console.log(`${casesFile ? '' : `Arm D vs expected ${summary.armDMatchesExpected}; reference vs expected ${summary.referenceMatchesExpected}; `}Arm D vs reference ${summary.armDMatchesReference}; input unchanged ${summary.inputUnchanged}; Arm D ${JSON.stringify(summary.armD)}; reference ${JSON.stringify(summary.reference)}`);
-for (const r of results.filter((x) => !x.armDMatchesReference)) {
-  console.log(`  MISMATCH ${r.id}\n    armD ${norm({ verdict: r.armD, diags: r.armDDiagnostics, exception: r.armDException } as Result)} steps ${r.armDFailedSteps.join(',')}\n    ref  ${norm({ verdict: r.reference, diags: r.referenceDiagnostics, exception: r.referenceException } as Result)}`);
+console.log(`Arm D vs expected ${summary.armDMatchesExpected}; reference vs expected ${summary.referenceMatchesExpected}; Arm D vs reference ${summary.armDMatchesReference}; input unchanged ${summary.inputUnchanged}; unknown exception sites ${summary.unknownExceptionSites.length}; Arm D ${JSON.stringify(summary.armD)}; reference ${JSON.stringify(summary.reference)}`);
+const asResult = (verdict: string, diags: Diag[], exception?: { name: string; at: string }) => norm({ verdict, diags, exception } as Result);
+for (const r of results.filter((x) => x.armDMatchesReference === false || x.armDMatchesExpected === false || x.referenceMatchesExpected === false)) {
+  console.log(`  MISMATCH ${r.id}\n    armD ${asResult(r.armD, r.armDDiagnostics, r.armDException)} steps ${r.armDFailedSteps.join(',')}\n    ref  ${asResult(r.reference, r.referenceDiagnostics, r.referenceException)}`);
 }
+for (const id of summary.unknownExceptionSites) console.log(`  IMPLEMENTATION MISMATCH (exception outside the known sites) ${id}`);
 if (jsonOut) {
   writeFileSync(path.resolve(jsonOut), `${JSON.stringify({ pin: { ...PIN, referenceCommit }, inputs: { osdkIrSha256: sha256(osdkText), evalIrSha256: sha256(evalText), cases: path.relative(here, caseFile), casesSha256: sha256(caseBytes) },
-    scope: casesFile ? 'review-only synthetic confirmation; not Arm D inputs, not hidden tests; not a Foundry-native execution' : 'public vectors only; not a Foundry-native execution', summary, results }, null, 2)}\n`);
+    scope: casesFile ? 'review-only independent evaluation; not Arm D inputs, not hidden tests; not a Foundry-native execution' : 'public vectors only; not a Foundry-native execution', summary, results }, null, 2)}\n`);
 }
-const ok = results.every((r) => r.armDMatchesReference && r.inputUnchanged && (casesFile || (r.armDMatchesExpected && r.referenceMatchesExpected)));
+const ok = results.every((r) => r.armDMatchesReference !== false && r.armDMatchesExpected !== false && r.referenceMatchesExpected !== false
+  && r.inputUnchanged && !r.unknownExceptionSite);
 process.exit(ok ? 0 : 1);

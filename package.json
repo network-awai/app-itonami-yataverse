@@ -43,6 +43,8 @@
     "armd:client-runtime:verify": "node ontology/arm-d/awai-client-runtime/verify.mts",
     "armd:client-runtime:synthetic": "node ontology/arm-d/awai-client-runtime/verify.mts --cases review/synthetic-cases.json",
     "armd:client-runtime:ledger": "node ontology/arm-d/awai-client-runtime/review/ledger.mts",
+    "armd:client-runtime:entry": "node ontology/arm-d/awai-client-runtime/verify.mts --cases review/entry-cases.json",
+    "armd:client-runtime:boundary": "node ontology/arm-d/awai-client-runtime/verify.mts --cases review/boundary-cases.json",
     "armd:client-runtime:manifest": "node ontology/arm-d/awai-client-runtime/manifest.mts"
   },
   "repository": {

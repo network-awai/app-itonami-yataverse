@@ -49,6 +49,7 @@
       "msg_a449d3c66e4d"
     ],
     "awaiSpecReview": "msg_1d402d2ce85d",
+    "awaiSpecCommonContract": "msg_7f4b55e4ce29",
     "coordinatorInstruction": "msg_f1bca2945460",
     "derivedLists": {
       "file": "derived/lists.json",
@@ -61,7 +62,31 @@
       "file": "review/synthetic-cases.json",
       "generator": "review/synthetic.mts",
       "role": "review-only confirmation (Arm D vs pinned reference); not Arm D inputs, not hidden tests"
+    },
+    "entryCases": {
+      "file": "review/entry-cases.json",
+      "generator": "review/entry.mts",
+      "role": "independent evaluation of the adopted common entry; expected values from the adopted order and the pinned JS"
+    },
+    "boundaryCases": {
+      "file": "review/boundary-cases.json",
+      "generator": "review/boundary.mts",
+      "role": "independent evaluation of Python 3 boundaries; the pinned JS is the expected value"
+    },
+    "pythonNaive": {
+      "file": "review/python-naive.json",
+      "generator": "review/python_naive.py",
+      "role": "where naive Python 3 differs from the pinned JS on the boundary primitives"
     }
+  },
+  "commonContract": {
+    "adopted": "AwaiSpec msg_7f4b55e4ce29 (2026-12-07): diff.md §5.1-5.2 as the all-arm common entry, §5.3 as an experimental fail-closed exception",
+    "pending": [
+      "semantic approval",
+      "Registration Gate"
+    ],
+    "digestOf": "canonical JSON (sorted keys, no whitespace) of {input, exception} from eval-ir.v1.json",
+    "sha256": "4b6e21680b20bbb0c1b9e5002767938029385156d897c9446aeb890debdd680e"
   },
   "cid": {
     "version": 1,
@@ -90,15 +115,15 @@
     },
     {
       "path": "eval-ir.v1.mts",
-      "bytes": 46487,
-      "sha256": "2237c758e917b46c6b502f2202b56f9c358c5f1f3e6140ab9ce40a8f5f4d6c9f",
-      "cid": "bafkreibcg7dvr2ixwrwgwubpeiblk344gwgf6hz6mfakxhhebkhv6tlmt4"
+      "bytes": 49088,
+      "sha256": "d9e295efa91a9a13186b557bb8964eefaf5ff7db25ea9b13f982678848a2012d",
+      "cid": "bafkreigz4kk67ki2tijrq22vpo4jmtxpv5p7pwzf5knrh6mcm6eeriqbfu"
     },
     {
       "path": "eval-ir.v1.json",
-      "bytes": 126731,
-      "sha256": "debe35a2b1b4288c891f3b319a6f44524335e2295b8c04454fc6bff201907244",
-      "cid": "bafkreig6xy22fmnufcgishz3ggng6rcsim26ekk3rqcekt6gx7zadedsiq"
+      "bytes": 129195,
+      "sha256": "48d481a8630ff63fcb203f124cb6fa4d39f29d632b8996ba7184abe1b8a2797f",
+      "cid": "bafkreici2sa2qyyp6y74wib7cjgln6snhhzj2yzlrgllu4mevpq3ritzp4"
     },
     {
       "path": "fixtures/public-vectors.json",
@@ -116,15 +141,15 @@
   "reviewDocuments": [
     {
       "path": "README.md",
-      "bytes": 5682,
-      "sha256": "1e6553518a80f3c04e92e8957b7b8e92a7b9b840c9789913398404c205ca560b",
-      "cid": "bafkreia6mvjvdcua6pae5exisv5xxdusu643qqgjpcmrgomeatbalsswbm"
+      "bytes": 7479,
+      "sha256": "714bb3996d35eea036e79645e61f25d3963300a42efb1b8443ad5608fd5325c9",
+      "cid": "bafkreidrjozzs3jv52qdnz4wixtb6jotsyzqbjbo7mnyiq5nkyep2uzfze"
     },
     {
       "path": "rules.md",
-      "bytes": 20677,
-      "sha256": "62da80a98eb5afbd119f1e504b243c64793330fb40c51c4b8309f9d752ed88d8",
-      "cid": "bafkreidc3kaktdvvv66rdhy6kbfsipdepeztb62ayuoexayj7hlvf3mi3a"
+      "bytes": 21915,
+      "sha256": "7b31e10387c2b945acbb09e1b0c6222d675df015e62ddfedbcdbd36b17a669be",
+      "cid": "bafkreid3ghqqhb6cxfc2zoyj4gymmirnm5o7afpgfxp63pg32nvrpjtjxy"
     },
     {
       "path": "ledger.md",
@@ -134,9 +159,9 @@
     },
     {
       "path": "diff.md",
-      "bytes": 16612,
-      "sha256": "7c04471aee2b7fadcd20b5249eaa436fca8f059e76beee145be43b1d32476bea",
-      "cid": "bafkreid4ardrv3rlp6w42ifvespkuq3pzkhqlhtwx3xbiw7ehmoter3l5i"
+      "bytes": 23670,
+      "sha256": "25ef0f7d841d00c5319558b878dc335773c3287d74e08bc669e45be550cfa937",
+      "cid": "bafkreibf54hx3ba5adctdfkyxb4nym2xopbsq7lu4cf4m2pelpsvbt5jg4"
     },
     {
       "path": "fixtures/awaispec-r-index-v0.1.txt",
@@ -151,6 +176,26 @@
       "bytes": 433976,
       "sha256": "e6c853ce352d7a2852dee1998195781471b1da8fa578aab0788d0d78a7d43dcf",
       "cid": "bafkreihgzbj44njnpiuffxxbtgazk6auogy5vd5fpcvla6enbv4kpvb5z4"
+    }
+  ],
+  "independentEvaluation": [
+    {
+      "path": "review/entry-cases.json",
+      "bytes": 40768,
+      "sha256": "c0513684f1d67ebd39d81e219bc6f55daf479aaf91b5392ced179d9b62334518",
+      "cid": "bafkreigake3ij4owp26ttwa6egn4n5k5v5dzvl4rwu4sz3ixtwnwem2fda"
+    },
+    {
+      "path": "review/boundary-cases.json",
+      "bytes": 51075,
+      "sha256": "5016452aeb99958b82a0409f71423f9068196833feef369f6c5675d11f51662d",
+      "cid": "bafkreicqczcsv24zswfyficat5yuep4qnamwqm76543j63cwoxir6ulgfu"
+    },
+    {
+      "path": "review/python-naive.json",
+      "bytes": 11428,
+      "sha256": "d395b608cc393190116c79332711ad134c22511072c277e6920b217f5e15d124",
+      "cid": "bafkreigtsw3artbzggibc3dzgmtrdlitjqrfcedsyj36neqlef7v4foreq"
     }
   ],
   "confirmationOnly": [
@@ -168,15 +213,15 @@
     },
     {
       "path": "verify.mts",
-      "bytes": 29173,
-      "sha256": "a512d7a917fc4f33bb0d9dd0b8f242bf0442924a549c18b285be9a9997859e66",
-      "cid": "bafkreiffcll2sf74j4z3wdm52c4peqv7arbjessutqmlfbn6tkmzpbm6my"
+      "bytes": 33388,
+      "sha256": "de315516656289b67e9dc25d3cabe63c7f06e22e83c4002390784d59f20c8d4e",
+      "cid": "bafkreig6gfkrmzlcrg3h5hoclu6kxzr4p4doeludyqachedyjvm7edenjy"
     },
     {
       "path": "manifest.mts",
-      "bytes": 6508,
-      "sha256": "35abdb84dca78866c5486f748d83fecb08268131da5a12aedcbabfe4d1b2e8b4",
-      "cid": "bafkreibvvpnyjxfhrbtmksdposgyh7wlbaticmo2lijk5xf2x7sndmxiwq"
+      "bytes": 8703,
+      "sha256": "a55e7e88ebc133353585e0c932e9feb69a9ad202e02a0cd92efb5a63e1b0a7a9",
+      "cid": "bafkreifflz7ir26bgm2tlbpazezot7vwtknneaxafignslx3ljr6dmfhve"
     },
     {
       "path": "review/synthetic.mts",
@@ -189,6 +234,24 @@
       "bytes": 14070,
       "sha256": "93bc9058741fe53fd96196fd35c3913419d1f4ef070dcc863fd33b74eadfdeb2",
       "cid": "bafkreietxsifq5a74u75symw7u24hejudhi7j3yhbxgimp6thn2ovx66wi"
+    },
+    {
+      "path": "review/entry.mts",
+      "bytes": 12304,
+      "sha256": "108bd966c87ab04eabd3c9b959df229fab82e6ed02ef25b8c57680d2faf1b682",
+      "cid": "bafkreiaqrpmwnsd2wbhkxu6jxfm56iu7vobon3ic54s3rrlwqdjpv4nwqi"
+    },
+    {
+      "path": "review/boundary.mts",
+      "bytes": 15505,
+      "sha256": "d996eb0973f3b613ecb9a697622e76d57e697ae3a7f273e43ed9f1669648de07",
+      "cid": "bafkreigzs3vqs47twyj6zongs5rc45wvpzuxvy5h6jz6ipwz6ftjmsg6a4"
+    },
+    {
+      "path": "review/python_naive.py",
+      "bytes": 4895,
+      "sha256": "a11cbb14a03b188d1961b42e12a55ae3bba17c442eae6f224fabe154aaa38553",
+      "cid": "bafkreifbds5rjib3dcgrsynufyjkkwxdxoqxyrbovzxset5l4fkkvi4fkm"
     }
   ]
 }

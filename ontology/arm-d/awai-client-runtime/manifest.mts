@@ -1,6 +1,6 @@
 // Arm D draft manifest (AWAI-4320, item 839). Confirmation tooling, not an Arm D input.
 // Lists every package file with sha256 and CIDv1 (raw codec 0x55, sha2-256, base32), grouped into
-// Arm D inputs, review documents and confirmation-only tools. MANIFEST.json does not list itself.
+// Arm D inputs, review documents, review-only comparison, independent evaluation and confirmation-only tools. MANIFEST.json does not list itself.
 //
 //   pnpm run armd:client-runtime:manifest            # write MANIFEST.json
 //   pnpm run armd:client-runtime:manifest -- --check # exit 1 when MANIFEST.json is stale
@@ -18,7 +18,10 @@ const GROUPS: Record<string, string[]> = {
   reviewDocuments: ['README.md', 'rules.md', 'ledger.md', 'diff.md', 'fixtures/awaispec-r-index-v0.1.txt'],
   // Review-only synthetic confirmation inputs: not Arm D inputs, not hidden tests, no expected values.
   reviewOnlyComparison: ['review/synthetic-cases.json'],
-  confirmationOnly: ['derive-lists.mts', 'export.mts', 'verify.mts', 'manifest.mts', 'review/synthetic.mts', 'review/ledger.mts'],
+  // Independent evaluation (AwaiSpec msg_7f4b55e4ce29 item 3): common-entry vectors and Python 3 boundary vectors.
+  // Expected values come from the adopted entry order and the pinned JS. Not Arm D inputs, not hidden tests.
+  independentEvaluation: ['review/entry-cases.json', 'review/boundary-cases.json', 'review/python-naive.json'],
+  confirmationOnly: ['derive-lists.mts', 'export.mts', 'verify.mts', 'manifest.mts', 'review/synthetic.mts', 'review/ledger.mts', 'review/entry.mts', 'review/boundary.mts', 'review/python_naive.py'],
 };
 
 function base32(bytes: Uint8Array) {
@@ -53,6 +56,20 @@ const entry = (rel: string) => {
   return { path: rel, bytes: bytes.length, sha256: digest.toString('hex'), cid: cidRaw(digest) };
 };
 
+// Common-contract digest: sha256 of the canonical JSON (keys sorted, no whitespace) of eval-ir.v1.json `input`
+// (diff.md §5.1-5.2) and `exception` (§5.3), the parts every arm shares.
+const canonical = (v: unknown): string => Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
+  : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`).join(',')}}`
+  : JSON.stringify(v);
+const evalIr = JSON.parse(readFileSync(path.join(here, 'eval-ir.v1.json'), 'utf8'));
+const commonContractText = canonical({ input: evalIr.input, exception: evalIr.exception });
+const commonContract = {
+  adopted: 'AwaiSpec msg_7f4b55e4ce29 (2026-12-07): diff.md §5.1-5.2 as the all-arm common entry, §5.3 as an experimental fail-closed exception',
+  pending: ['semantic approval', 'Registration Gate'],
+  digestOf: 'canonical JSON (sorted keys, no whitespace) of {input, exception} from eval-ir.v1.json',
+  sha256: createHash('sha256').update(commonContractText).digest('hex'),
+};
+
 const manifest = {
   schema: 'awai.arm-d.package-manifest.v1-draft',
   status: 'draft before rule-ledger fixing (AwaiSpec semantic approval pending)',
@@ -77,14 +94,20 @@ const manifest = {
     ruleIndex: { comment: 'AWAI-4320#comment-0352761f-ffd6-474a-bc17-3aca36f13916', file: 'fixtures/awaispec-r-index-v0.1.txt', sha256: 'eb1ab24a6e729b00666ed07437d85c52f780566dbc53afd9fa6a4c2f83afd91b', final: false },
     awaiSpecDecisions: ['msg_31b7b6fa6ce9', 'msg_a449d3c66e4d'],
     awaiSpecReview: 'msg_1d402d2ce85d',
+    awaiSpecCommonContract: 'msg_7f4b55e4ce29',
     coordinatorInstruction: 'msg_f1bca2945460',
     derivedLists: { file: 'derived/lists.json', generator: 'derive-lists.mts', source: 'lib/kotoba.wasmWebcomponent/src/kotoba-client-runtime.js', sourceSha256: '8401a32a1d44de79e4751a9ee292e55446067b518d45d071888112ed81872755', rule: 'each list is identical to the named constant at the pinned source line; none is written by hand' },
     syntheticCases: { file: 'review/synthetic-cases.json', generator: 'review/synthetic.mts', role: 'review-only confirmation (Arm D vs pinned reference); not Arm D inputs, not hidden tests' },
+    entryCases: { file: 'review/entry-cases.json', generator: 'review/entry.mts', role: 'independent evaluation of the adopted common entry; expected values from the adopted order and the pinned JS' },
+    boundaryCases: { file: 'review/boundary-cases.json', generator: 'review/boundary.mts', role: 'independent evaluation of Python 3 boundaries; the pinned JS is the expected value' },
+    pythonNaive: { file: 'review/python-naive.json', generator: 'review/python_naive.py', role: 'where naive Python 3 differs from the pinned JS on the boundary primitives' },
   },
+  commonContract,
   cid: { version: 1, codec: 'raw', multihash: 'sha2-256', multibase: 'base32' },
   dInputs: GROUPS.dInputs.map(entry),
   reviewDocuments: GROUPS.reviewDocuments.map(entry),
   reviewOnlyComparison: GROUPS.reviewOnlyComparison.map(entry),
+  independentEvaluation: GROUPS.independentEvaluation.map(entry),
   confirmationOnly: GROUPS.confirmationOnly.map(entry),
 };
 const text = `${JSON.stringify(manifest, null, 2)}\n`;
