@@ -163,6 +163,10 @@ export const procedures: Procedure[] = [
   { procedureId: 'rekey-db-v2', label: 'db 鍵を作り直し、出荷用の EFI だけに署名して登録し直す', purpose: '出荷機で起動させない製品署名の EFI（29 種）を信頼しない',
     preconditions: '鍵の作り直しは owner が許可（2026-12-07）。BIOS で鍵を消して Setup Mode に戻す手順は画面を見ていない', state: 'planned',
     needsOwner: '新しい鍵の 1Password での生成と署名の承認', changesFirmware: 'yes', writesDisk: 'no', tracker: 'AWAI-4316', sourceId: 'owner-chat-20261207' },
+  { procedureId: 'tpm-nv-inventory', label: 'TPM の NV index（0x01500024〜2B）の公開情報を読む',
+    purpose: 'v2 の GBL が #2 の TPM を受け付けるか（0x01500026〜29 の有無）を、書かずに確かめる',
+    preconditions: 'Awai-7735HS-TPM-Inventory-v2.efi（e8d01009、db v1 の署名を確認。署名を外すと inventory.c から作った未署名の c221efee と PE の CheckSum 以外は同じ）。TPM2_NV_ReadPublic だけを送り、終わると hlt で止まる（戻すには人の電源の入れ直し）。拒否すると戻り、firmware は次の起動先（NVMe）に進んで GBL の試行を使う。gad の dnsmasq に dhcp-boot=tag:tpminv,tpm-inventory-v2.efi',
+    state: 'partial', needsOwner: 'no', changesFirmware: 'no', writesDisk: 'no', tracker: 'AWAI-4316', sourceId: 'gad-dnsmasq-20261207' },
   { procedureId: 'restore-rc-1796450117', label: '#2 を RC 1796450117（機体で Welcome まで届いた版）に戻す',
     purpose: 'fleet の V4 の工場イメージでは Android が起動しないので、AWAI-3612 で Welcome と A→B OTA が通った版で #2 の OTA の検証を続ける',
     preconditions: 'ESP の GBL を v2（Awai-7735HS-Product-V2.efi、18c55973、db 署名済み。署名を外すと未署名の ec5484f7 と PE の CheckSum 以外は同じ）にする。今の V4 の GBL（3050d8cf）は v1 の AVB 鍵だけを持ち、RC の vbmeta（v2 の鍵）を検証できない（v4-gbl-lacks-v2-avb-key）。v2 の GBL の TPM の設定は source 0x01500026/27・enrolled 0x01500028/29、V4 は source 0x01500024/25・enrolled 0x01500026/27。v2 の GBL は前の EFI 3 つ（234f9573… = 今の V4 の GBL の Authenticode digest、2010dafe…、546b88a7…）が dbx に無いと毎回 PRODUCT_PROVIDER_POLICY で拒否する（v2-gbl-needs-dbx-predecessors）。#2 の dbx は空（2026-12-07 の登録の前後）なので、KEK で署名した dbx の追加（firmware の変更、owner の承認）が先に要る。追加すると #2 では V4 の GBL（fleet の工場イメージ）が起動しなくなる。dbx の追加の auth は 2 つとも既にあり、KEK v1 の証明書を含む（gad：awai-3612-esp-recovery.LpbXqiAs/production-dbx.auth、awai-3612-v2-transition/dbx/Awai-7735HS-Dbx-V2/append.auth）。2026-12-07 の fleet の入れ直しの後の #2 の TPM を v2 の GBL が受け付けるかも未確認。Recovery v12（96f4a3f3、db 署名済み = 未署名の 590925ed）は #2 専用（SMBIOS E17C4588…609D20、NVMe の EUI、disk GUID DE8E770F）で、ESP と TPM は書かない。ディスクの書き換えの承認',
@@ -241,6 +245,14 @@ export const steps: Step[] = [
     ['gad', '', '', 'fleet-server が done で pxe.hosts を <mac>,ignore に戻す', '', 'pxe.hosts が ignore', '戻らなければ手で ignore にして kill -HUP'],
     ['comet-video', 'gbl-console', 'gbl-avb', 'GBL の表示を読む', '', 'AVB verification passed、Booting kernel', '入れ直しの後も、Android が成功を記録しない限り slot a は 3 回で止まる'],
   ]),
+  ...steps_('tpm-nv-inventory', 'gad-dnsmasq-20261207', [
+    ['comet-video', '', '', 'Comet のページで video を 0.2 秒ごとに canvas に取り込み、変わった frame だけ残し始める（再起動の前に）', '', '取り込みが動いている',
+      '2026-12-07 05:35 は取り込みを始める前に inventory の画面が流れ、拒否の理由を読めなかった', 'unverified'],
+    ['gad', '', '', 'pxe-boot-one で tag tpminv を使い、remote-reboot する', 'tag tpminv', 'sent /srv/awai-fleet-pxe/tpm-inventory-v2.efi', ''],
+    ['comet-video', '', '', '画面を読む', '', 'AWAI_TPM_MIGRATION_PREFLIGHT_SECURE_BOOT_ON、NV24〜NV2B の policy digest か NV_ABSENT、AWAI_TPM_MIGRATION_PREFLIGHT_DONE',
+      'AWAI_TPM_PREFLIGHT_REFUSED なら firmware が NVMe に進み、GBL の試行を 1 回以上使う', 'unverified'],
+    ['operator', '', '', '人が電源を入れ直して NVMe に戻す', '電源ボタン', '', '', 'unverified'],
+  ]),
   ...steps_('restore-rc-1796450117', 'recovery-v12-1796450117', [
     ['operator', '', '', 'dbx に 234f9573…、2010dafe…、546b88a7… を KEK で署名して追加する（owner の承認。#2 で V4 の GBL が失効する）', 'Awai-7735HS-Product-Dbx.efi（5b829772、auth は 234f9573・2010dafe）と Awai-7735HS-Dbx-V2.efi（8b8ae5db、auth は 546b88a7）を pxe-boot-one で順に渡す。2 つの auth とも KEK v1 の証明書を含む（新しい署名は要らない）。updater は対象の機体と TPM の policy が違うと AWAI_DBX_TARGET_OR_TPM_REFUSED で何も書かない（VM で確認）', 'dbx に 3 つの hash', '1 つでも無いと v2 の GBL は PRODUCT_PROVIDER_POLICY', 'unverified'],
     ['gad', '', '', 'ESP の 2 つの boot file を v2 の GBL（18c55973）にする方法を決める（esp-v2 の中身は未読）', '', '', '', 'unverified'],
@@ -279,6 +291,9 @@ export const runs: Run[] = [
     finding: '人の電源の入れ直しで NVMe に戻ったが、GBL が UnificationError(InvalidInput) で panic してリセットを繰り返す（slot-a-attempts-exhausted）', sourceId: 'comet-boot-loop-20261207' },
   { runId: 'reinstall-u2-1', procedureId: 'reinstall-signed-installer', unitId: unit2, startedAt: '2026-12-07T04:18:12Z', result: 'pass',
     finding: 'db 署名の installer（70a468f7）が Secure Boot 有効で起動（lockdown）。04:22:52 readback-verified、done。再起動後の GBL は AVB passed で kernel へ（新しい install の 1 回目）', sourceId: 'gad-fleet-server-20261207' },
+  { runId: 'tpminv-u2-1', procedureId: 'tpm-nv-inventory', unitId: unit2, startedAt: '2026-12-07T05:34:45Z', result: 'fail',
+    finding: 'Ctrl+Alt+Del（keyboard.online は false だったが効いた）で 05:35:15 に DHCPDISCOVER、05:35:23 に inventory を送った。inventory は止まらずに戻り（拒否と見られるが画面は読めていない）、GBL が 23.3 秒に始まって kernel に届かずに終わり、PXE の再試行（ignore）の後、2 回目の GBL が 67 秒に Booting kernel。入れ直し（04:22）の後の GBL の試行は 2 回か 3 回で、残りは 0 か 1（awai_boot_state は読んでいない）',
+    sourceId: 'gad-dnsmasq-20261207' },
   { runId: 'diag-u2-1', procedureId: 'readonly-diagnostic', unitId: unit2, startedAt: '2026-12-07T03:21Z', result: 'pass',
     finding: 'db 署名の診断が起動。区画を表示、PSTORE_EMPTY', sourceId: 'comet-boot-20261207' },
 ];
@@ -326,7 +341,7 @@ export const hypotheses: Hypothesis[] = [
     evidenceAgainst: 'この組み合わせを機体でも VM でも起動していない（バイト列の確認だけ）', testProcedureId: 'restore-rc-1796450117', sourceId: 'avb-key-scan-20261207' },
   { hypothesisId: 'cad-needs-usb-keyboard', statement: 'Ctrl+Alt+Del が効くのは、機体の OS が USB キーボードを使える時だけ（Comet の keyboard.online が true）',
     status: 'untested', evidenceFor: 'Android から再起動できた 03:12 は online:true。診断（nvme の module だけ）では online:false で効かない。Android では kernel 開始から約 5 分以降だけ効いた',
-    evidenceAgainst: '', testProcedureId: 'remote-reboot', sourceId: 'gad-dnsmasq-20261207' },
+    evidenceAgainst: '2026-12-07 05:34:45Z、V4 の Android（kernel 開始から約 70 分）で keyboard.online が false でも効いた（tpminv-u2-1）', testProcedureId: 'remote-reboot', sourceId: 'gad-dnsmasq-20261207' },
 ];
 
 // ---------- Functions ----------
