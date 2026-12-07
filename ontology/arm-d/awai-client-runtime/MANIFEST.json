@@ -1,0 +1,97 @@
+{
+  "schema": "awai.arm-d.package-manifest.v0-draft",
+  "status": "draft before rule-ledger fixing (AwaiSpec semantic approval pending)",
+  "item": "item 839 / AWAI-4320",
+  "target": {
+    "repository": "kotoba-lang/kotoba",
+    "commit": "3ce4e9f80c232ff0b6e97d4a60916eb8d8ef5d16",
+    "source": {
+      "path": "lib/kotoba.wasmWebcomponent/src/kotoba-client-runtime.js",
+      "export": "clientRuntimeProblems",
+      "sha256": "8401a32a1d44de79e4751a9ee292e55446067b518d45d071888112ed81872755"
+    },
+    "spec": {
+      "path": "lib/kotoba.wasmWebcomponent/docs/client-runtime.md",
+      "sha256": "028d3d12221a06dd011d0d1ec01dad9fbbb964118050b7db054cc5cb17b0774e"
+    },
+    "schema": "kotoba.app.client-runtime.v1"
+  },
+  "inputs": {
+    "publicVectors": {
+      "comment": "AWAI-4320#comment-c1c9afbf-59c4-4c2f-a5be-fdb1a5a20d25",
+      "file": "fixtures/public-vectors.json",
+      "sha256": "bb27bddc5790abe2d1daff2448cbff1379387317052452e4ef2375d263e44a8c",
+      "cases": 13,
+      "allow": 3,
+      "refuse": 10
+    },
+    "ruleIndex": {
+      "comment": "AWAI-4320#comment-0352761f-ffd6-474a-bc17-3aca36f13916",
+      "file": "fixtures/awaispec-r-index-v0.1.txt",
+      "sha256": "eb1ab24a6e729b00666ed07437d85c52f780566dbc53afd9fa6a4c2f83afd91b",
+      "final": false
+    }
+  },
+  "cid": {
+    "version": 1,
+    "codec": "raw",
+    "multihash": "sha2-256",
+    "multibase": "base32"
+  },
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 2415,
+      "sha256": "a56a8d2253a2ffb11cd63ad7bdc0cb54f777e126bf88a3b35b462a3989db1dd6",
+      "cid": "bafkreiffnkgseu5c76yrzvr22664bs2u6536cjv7rcr3gw2gfi4ytwy52y"
+    },
+    {
+      "path": "diff.md",
+      "bytes": 12353,
+      "sha256": "7d67f5b45de5b8c3e6d3ee70733b6e0796a04a6ad7192282aa9d2860b78401c3",
+      "cid": "bafkreid5m723ixpfxdb6nu7oobztw3qhs2qeu2wxderifku5fbqlpbabym"
+    },
+    {
+      "path": "fixtures/awaispec-r-index-v0.1.txt",
+      "bytes": 2361,
+      "sha256": "eb1ab24a6e729b00666ed07437d85c52f780566dbc53afd9fa6a4c2f83afd91b",
+      "cid": "bafkreihldkzeu3tstmagm3wqoq35qxcs66afm3n4kox5t6tkjqxyhl6zdm"
+    },
+    {
+      "path": "fixtures/index.json",
+      "bytes": 807,
+      "sha256": "58497890d49100b2702fa4c9c3a51c78f91c0dbb9c20a67f1a30cf990457cdbb",
+      "cid": "bafkreicyjf4jbveraczhal5ezhb2khdy7eoa3o44ecth6grqz6mqiv6nxm"
+    },
+    {
+      "path": "fixtures/public-vectors.json",
+      "bytes": 6443,
+      "sha256": "bb27bddc5790abe2d1daff2448cbff1379387317052452e4ef2375d263e44a8c",
+      "cid": "bafkreif3e665yv4qvprndwx7eremx7ytpe4hgfyferjoj3zdoxjghzckrq"
+    },
+    {
+      "path": "manifest.mts",
+      "bytes": 3594,
+      "sha256": "0f4fa2846634889de492bb98cee0a366134a245cf90bfecc41e3bfc3164ea4e8",
+      "cid": "bafkreiapj6riizrurco6jev3tdhobi3gcnfcixhzbp7myqpdx7brmtve5a"
+    },
+    {
+      "path": "ontology.mts",
+      "bytes": 28264,
+      "sha256": "db5ce7484dcc82da56489886d74fc435554289dfe84ca4048fda35531d500351",
+      "cid": "bafkreig3lttuqtomqlnfmseyq3lu7rbvkvbitx7ijssajd62gvjr2uadke"
+    },
+    {
+      "path": "rules.md",
+      "bytes": 21945,
+      "sha256": "b285d0c0e9cfe237891988bef4c8e8a2b6240f4bf1ad6f4af1abcde93b003592",
+      "cid": "bafkreifsqximb2op4i3ysgmix32mr2fcwysa6s7rvvxuv4nlzxutwabvsi"
+    },
+    {
+      "path": "verify.mts",
+      "bytes": 16180,
+      "sha256": "cc5b5077798c32240a0127e7d97f88f9319af8392f84e766bcbc4335f551ccf8",
+      "cid": "bafkreigmlniho6mmgisauajh47mx7chzggnpqojpqttwnpf4im27kuom7a"
+    }
+  ]
+}
