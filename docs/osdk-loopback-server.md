@@ -29,7 +29,7 @@ pnpm osdk:status       # pid, /healthz, authenticated probe, volume and file-sys
 pnpm osdk:logs -- --lines 200 [--follow]
 pnpm osdk:stop         # SIGTERM to the recorded pid if, and only if, it runs serve.mts for this port
 pnpm osdk:plist        # print a launchd template; it is never loaded by these scripts
-pnpm osdk:import -- --ontology <id> --file <rows.json|jsonl>   # add-only row import into a stopped store
+pnpm osdk:import -- --ontology <id> --file <rows.json|jsonl>   # add-only row import into a stopped store; lines are {objectType, row} or {objectType, properties}
 pnpm osdk:import-history   # replace a store with rows matched from each source's history/ (server stopped; --replace if it holds rows)
 pnpm osdk:backup [-- --out <dir>]           # consistent copy while the server runs, with a sha256 manifest
 pnpm osdk:verify-backup -- --from <dir>     # check a backup against its manifest
