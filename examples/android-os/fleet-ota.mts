@@ -45,6 +45,9 @@ export const sources: Source[] = [
   src('unit2-probe', '7735HS #2 の probe（awai.pc.probe.v1）', 'file', 'gad: awai-4316-fleet/live/state/units/7735hs-609d34/probe.json'),
   src('gad-fleet-events', 'fleet-server の events.jsonl', 'file', 'gad: awai-4316-fleet/live/state/events.jsonl'),
   src('gad-pxe-log', 'gad の一時 dnsmasq（PXE）のログ', 'file', 'gad: awai-4316-fleet/live/pxe/dnsmasq.log'),
+  src('unit2-gbl-refused', '7735HS #2 の NVMe 起動時の GBL の表示（Comet の映像をページ内で保存して読んだ）', 'screen', 'Chrome の Comet 画面、2026-12-07 11:03 JST'),
+  src('awai-os-efi-refusal-code', 'GBL の拒否コード（AWAI-3612 のブランチ、main 未マージ）', 'file', `${awaiOs}/blob/af00e381f9cb4475c5b91951f9d605069edfea74/android/desktop/mainline-generic/efi/linked-backend.c`, 'af00e381'),
+  src('awai-os-709', 'インストーラーの自己再起動と PXE の一覧', 'pull-request', `${awaiOs}/pull/709`, '87f42d82'),
   src('awai-os-708', 'owner が承認した 1 台のディスクだけ上書きする', 'pull-request', `${awaiOs}/pull/708`, 'a8e39a7e'),
   src('comet-info-20261207', 'comet info の出力', 'command', 'comet info（Mac から、2026-12-07）'),
   src('comet-config', 'comet CLI の設定（URL と証明書の pin だけ）', 'file', '~/.config/itonami-comet/config.json'),
@@ -133,7 +136,7 @@ export const units: Unit[] = [
     state: 'shipped', basis: 'read-from-code', sourceId: 'shipment-device-json',
     note: 'device JSON の status は "Shipped unit"。comet-kvm.mts の「1 台目」と同じ機体かはこの記録では未確認。' },
   { unitId: '7735hs-609d34', label: '7735HS #2（Comet Q と gad の LAN につないだ機体）', modelId: '7735hs', fleetId: '7735hs-fleet-1', lanMac: '0c:47:a9:60:9d:34',
-    smbiosUuid: 'C918AE26-AFDD-61FE-9693-0C47A9609D34', diskBytes: '256060514304', currentOs: 'factory V4（1796368467）を書いた。NVMe からの起動は未確認',
+    smbiosUuid: 'C918AE26-AFDD-61FE-9693-0C47A9609D34', diskBytes: '256060514304', currentOs: 'factory V4（1796368467）。GBL が SECURE_BOOT_SETUP_MODE で拒否し、起動しない',
     network: 'PXE で gad の一時 dnsmasq から 10.10.10.99、インストーラーは 10.10.10.31',
     state: 'written', basis: 'observed-device', sourceId: 'unit2-probe',
     note: 'id は fleet-server が MAC の末尾から付けた。前の記録では MAC を 99:4a と取り違えていた（BIOS の画面と probe で 9d:34 と確認）。' },
@@ -232,6 +235,9 @@ export const decisions: Decision[] = [
   { decisionId: 'bios-boot-order', question: '電源投入の直後に F7 のメニューへ入れない場合、BIOS で Fast Boot を切るか USB を先頭にするか',
     options: ['Fast Boot を切る', 'USB を起動順の先頭にする', 'BIOS は変えない'],
     state: 'not-yet-needed', choice: '', decidedOn: '', tracker: 'AWAI-4315', sourceId: 'linear-awai-4315' },
+  { decisionId: 'first-boot-secure-boot', question: '工場イメージ V4 の EFI が Secure Boot の無効・Setup Mode を拒否する。鍵を登録して有効にするか、無効でも起動する工場用 EFI でイメージを作り直すか',
+    options: ['製品の UEFI 鍵を登録し Secure Boot を有効にする（製品鍵の署名・登録の承認が要る）', 'Secure Boot が無効でも起動する工場用 EFI でイメージを作り直す', '他の方法'],
+    state: 'pending', choice: '', decidedOn: '', tracker: 'AWAI-4316', sourceId: 'unit2-gbl-refused' },
   { decisionId: 'secure-boot', question: 'Secure Boot を有効にして鍵を登録するか', options: ['無効のまま', '製品鍵を登録して有効にする'],
     state: 'decided', choice: '無効のまま', decidedOn: '2026-12-06', tracker: 'AWAI-4316', sourceId: 'comet-kvm-record' },
 ];
@@ -239,6 +245,7 @@ export const decisions: Decision[] = [
 export type Blocker = { blockerId: string; label: string; decisionId: string; unitId: string; tracker: string[]; state: 'open' | 'resolved'; resolution: string; sourceId: string; note: string };
 const decisionOfBlocker: Record<string, string> = {
   'cold-boot-menu-unverified': 'bios-boot-order', 'snapshot-on-comet-q': 'comet-video-format', 'fleet-image': 'fleet-image-release',
+  'efi-requires-secure-boot': 'first-boot-secure-boot',
 };
 export const blockers: Blocker[] = [
   ...fleetBlockers.map(b => ({
@@ -280,6 +287,10 @@ export const observations: Observation[] = [
   seen('unit2-disk', 'unit', '7735hs-609d34', 'NVMe YXF800E3-256GT、eui.541d61c0310e2930、256060514304 バイト、GUID C6138627-326F-473F-988A-11488443072D', 'probe-unit.sh', '2026-12-07T01:33:37Z', 'observed-device', 'unit2-probe'),
   seen('unit2-pxe', 'unit', '7735hs-609d34', 'PXE で 10.10.10.99 を受け、installer.efi を TFTP で取得した', 'dnsmasq のログ', '2026-12-07T01:33:27Z', 'observed-host', 'gad-pxe-log'),
   seen('unit2-pxe-cold', 'unit', '7735hs-609d34', '人が電源を入れ直すと、F7 なしで PXE からインストーラーが起動した', 'dnsmasq のログと Comet の画面', '2026-12-07T01:45:48Z', 'observed-device', 'gad-pxe-log'),
+  seen('unit2-pxe-ignored-after-done', 'unit', '7735hs-609d34', '書き終えたあとの起動で、PXE の要求を dnsmasq が無視した（pxe.hosts の ignore）', 'dnsmasq のログ', '2026-12-07T01:58:42Z', 'observed-host', 'gad-pxe-log'),
+  seen('unit2-gbl-refused', 'unit', '7735hs-609d34', 'GBL（prod/mainline-18/eng.gad.2026-12-04、gbl-mainline:f0b55183f5bf-dirty）が AWAI_EFI_REFUSED=SECURE_BOOT_SETUP_MODE で panic した', 'Comet の映像', '2026-12-07T02:03:03Z', 'observed-device', 'unit2-gbl-refused'),
+  seen('unit2-boot-loop', 'unit', '7735hs-609d34', 'PXE（無視）→ GBL の拒否 → リセットを約 67 秒ごとに繰り返す', 'dnsmasq のログの間隔と Comet の映像', '2026-12-07T02:04:17Z', 'observed-device', 'gad-pxe-log'),
+  seen('unit2-secure-boot-setup-mode', 'unit', '7735hs-609d34', 'ファームウェアの Secure Boot は Setup Mode（GBL の判定による）', 'GBL の表示と拒否コード', '2026-12-07T02:03:03Z', 'observed-device', 'awai-os-efi-refusal-code'),
   seen('unit2-installer-stopped-no-cad', 'unit', '7735hs-609d34', '止まったインストーラーは Ctrl+Alt+Del で再起動しない（init が無限に待つ）', 'Comet の画面', '2026-12-07', 'observed-device', 'unit2-bios-screen'),
   seen('gad-status-empty', 'host', 'gad', 'fleet-server の /status に登録済みの機体なし', 'GET /status', '2026-12-07T01:14:24Z', 'observed-host', 'gad-status-read'),
   seen('comet-snapshot-h264', 'host', 'comet-q-1', 'snapshot が image/jpeg を名乗る H.264 の差分フレーム（約 207 バイト）。40 回でキーフレームなし', 'GET /api/streamer/snapshot', '2026-12-07', 'observed-device', 'comet-kvm-record'),
@@ -325,7 +336,10 @@ export function fleetStageReadiness() {
 export function fleetUnitNextAction(unitId: string) {
   const unit = units.find(u => u.unitId === unitId);
   if (!unit) return { unitId, action: 'unknown-unit', blockedBy: [] as string[], ownerDecisions: [] as string[] };
-  const open = blockers.filter(b => b.unitId === unitId && b.state === 'open');
+  // A written unit's next stage is its first boot, so that stage's open blockers apply to it too.
+  const nextStage: Record<string, string> = { written: 'first-boot' };
+  const stageBlockers = stageBlocks.filter(b => b.stageId === nextStage[unit.state]).map(b => b.blockerId);
+  const open = blockers.filter(b => (b.unitId === unitId || stageBlockers.includes(b.blockerId)) && b.state === 'open');
   const pending = [...new Set(open.map(b => b.decisionId).filter(id => decisions.find(d => d.decisionId === id)?.state === 'pending'))];
   const next: Record<string, string> = { shipped: 'none', written: 'verify-first-boot', accepted: 'none' };
   const action = pending.length ? 'wait-for-owner' : open.length ? 'resolve-blockers' : next[unit.state] ?? 'run-installer';
