@@ -1,5 +1,6 @@
 // One log line per accepted write, naming the authorization scheme (JUN-1429). The line must not
-// carry a token, a DID or a CID, and a refused write must not produce one.
+// carry a token, a DID, a CID or the requester digest (item 864), and a refused write must not
+// produce one.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -27,14 +28,14 @@ async function cacao(deps, resources) {
   return `CACAO ${mintDirect(WRITER, { aud: 'https://yataverse.com', domain: 'yataverse.com', nonce, resources, now: NOW().getTime(), ttlSec: 120 }).cacaoB64}`;
 }
 
-test('a token write and a CACAO write each log one line with their scheme and requester prefix', async () => {
+test('a token write and a CACAO write each log one line with their scheme, kind and size only', async () => {
   const { lines, deps } = setup();
   const a = Buffer.from('by token'); const b = Buffer.from('by cacao');
   assert.equal((await handle(put(rawCid(a), a, `Bearer ${TOKEN}`), CENV, deps)).status, 201);
   assert.equal((await handle(put(rawCid(b), b, await cacao(deps, [blockResource(rawCid(b))])), CENV, deps)).status, 201);
   assert.deepEqual(lines.map((l) => JSON.parse(l)), [
-    { event: 'yataverse-write', scheme: 'token', kind: 'block', requester: sha12(TOKEN), bytes: a.length },
-    { event: 'yataverse-write', scheme: 'cacao', kind: 'block', requester: sha12(WRITER.did), bytes: b.length },
+    { event: 'yataverse-write', scheme: 'token', kind: 'block', bytes: a.length },
+    { event: 'yataverse-write', scheme: 'cacao', kind: 'block', bytes: b.length },
   ]);
 });
 
@@ -58,8 +59,8 @@ test('the line carries no token, DID or CID, and a refused write logs nothing', 
   assert.equal((await handle(put(cid2, c, await cacao(deps, [blockResource(cid2)])), CENV, deps)).status, 201);
   assert.equal(lines.length, 2);
   const all = lines.join('\n');
-  for (const secret of [TOKEN, WRITER.did, cid, cid2, 'Bearer', 'CACAO ']) assert.ok(!all.includes(secret), secret);
-  assert.deepEqual(Object.keys(JSON.parse(lines[0])).sort(), ['bytes', 'event', 'kind', 'requester', 'scheme']);
+  for (const secret of [TOKEN, WRITER.did, cid, cid2, 'Bearer', 'CACAO ', sha12(TOKEN), sha12(WRITER.did)]) assert.ok(!all.includes(secret), secret);
+  assert.deepEqual(Object.keys(JSON.parse(lines[0])).sort(), ['bytes', 'event', 'kind', 'scheme']);
   const before = lines.length;
   const refused = await handle(put(cid, a, 'Bearer wrong-token-0000000'), CENV, deps);
   assert.equal(refused.status, 401);

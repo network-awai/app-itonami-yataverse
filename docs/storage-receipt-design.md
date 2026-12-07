@@ -175,3 +175,11 @@ YataverseStorageReceipt(
   - client は書込みごとに乱数の `Yataverse-Request-Id` を送り、応答の受領証を §6 の手順で検証する。手元の値として、`subject`・`contentDigest`・`size`・`requestId` に加えて `requester`（送った bearer token の SHA-256）も照合する。別の request や別の requester の受領証を返す応答は拒否する。
   - 鍵は書込み先の `/.well-known/yataverse-receipt-keys.json` から取る（redirect は追わない）。`--keys <file>` で固定もできる。HTTPS の書込み先から鍵を取る場合、信頼の根は `did:web` と同じく、その host の TLS になる。
   - 受領証が無い応答: `https://yataverse.com` への書込みでは error にする。他の host では許すが、受領証があれば必ず検証する。
+
+## 12. 保持期間と消去（item 864、2026-12-07）
+
+- **保持期間:** 受領証の記録（`ipld/receipts/by-request/<requestId>`）は、**サーバーの発行時刻（`acceptedAt`、UTC）から 180 日**で消す。Kanji が確定した（#844/e13817、設計承認済み・**未適用**）。適用は B2 の lifecycle rule（prefix `ipld/receipts/by-request/`、180 日で非表示、翌日に削除）を推奨する。設定は owner が行う。
+- **§7 と §10 の決定 4 への影響:** 同じ `requestId` の再送に同じ受領証を返すのは、記録が残る 180 日の間だけである。それより後の再送は新しい受領証を受け取る。
+- **例外:** (a) 請求・紛争・保全要請・不正調査に紐づく受領証は `ipld/receipts-hold/<caseId>/` にコピーし、案件の終了から 30 日後まで残す（B2 の lifecycle は個別のファイルを除外できないため）。(b) 正当な請求（APPI 35 条）があれば、1 人の requester の受領証を人手で消す。(c) 支払いつき書込みは、時刻・金額・tx hash・`requestId` を別の会計記録に書く（requester は入れない）。
+- **Object Lock:** 受領証と個人データは `operator-archive` の compliance Object Lock の対象にしない。lock は発行者本人が lease を要求した block だけにかける（[保持の設計](retention-design.md) §17）。
+- 手順、鍵の要件、記録の残し方、owner の確認事項は [受領証の保持期間と消去の手順](receipt-retention-erasure.md) にある。
