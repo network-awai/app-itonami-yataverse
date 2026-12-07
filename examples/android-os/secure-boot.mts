@@ -45,6 +45,7 @@ export const sources: Source[] = [
   src('nist-fips-204-205-208', 'FIPS 204（ML-DSA）、FIPS 205（SLH-DSA）、SP 800-208（LMS、XMSS）', 'spec', 'https://csrc.nist.gov/projects/post-quantum-cryptography'),
   src('uefi-pqc-whitepaper', 'UEFI Forum の PQC 更新の白書（Secure Boot の署名は量子計算機に弱い。ML-DSA、SLH-DSA を UEFI 2.12 へ）', 'spec', 'https://uefi.org/sites/default/files/resources/UEFI_PQC_Update_Whitepaper_Final.pdf'),
   src('libavb-algorithms', 'libavb の署名アルゴリズム（AvbAlgorithmType は SHA256/SHA512 と RSA2048/4096/8192 だけ）', 'file', 'https://android.googlesource.com/platform/external/avb/+/refs/heads/main/libavb/avb_crypto.h'),
+  src('awai-os-712', 'db 鍵での EFI の署名（uefi-keys/sign-efi.py）と fleet installer の署名の記録', 'pull-request', 'https://github.com/network-awai/awai-os/pull/712'),
   src('uefi-spec-2-11', 'UEFI 2.11 Secure Boot と署名データベース', 'spec', 'https://uefi.org/specs/UEFI/2.11/32_Secure_Boot_and_Driver_Signing.html'),
 ];
 
@@ -111,6 +112,8 @@ export const artifacts: Artifact[] = [
   efi('esp-recovery-visible', 'Awai-7735HS-ESP-Recovery-Visible.efi', '4bb27ff0120d0b9d', 'recovery', 'ESP Recovery（表示付き）', 'superseded', 'esp', both),
   efi('esp-v2', 'Awai-7735HS-ESP-V2.efi', '9404497adf39ffc7', 'recovery', 'ESP Recovery v2', 'unknown', 'esp', both),
   efi('esp-low4k', 'Awai-7735HS-ESP-Low4K.efi', '907e95d6b5c4a892', 'diagnostic', 'ESP 書き込みの診断', 'lab-only', 'esp', mac),
+  { ...efi('fleet-installer-db-v1', 'installer-db-v1.efi（fleet installer の UKI、gad の /srv/awai-fleet-pxe）', '70a468f70fd31835', 'installer',
+    'Secure Boot 有効の機体を V4 の工場の状態に入れ直す（2026-12-07、7735HS #2）', 'factory', 'nvme', gad), sourceId: 'awai-os-712' },
   efi('product-dbx', 'Awai-7735HS-Product-Dbx.efi', '5b82977260ba1b65', 'firmware-tool', '前の EFI を dbx で失効させる', 'superseded', 'firmware', both),
   efi('dbx-v2', 'Awai-7735HS-Dbx-V2.efi', '8b8ae5db46269773', 'firmware-tool', 'dbx の追加 v2', 'unknown', 'firmware', both),
   efi('tpm-provision', 'Awai-7735HS-TPM-Provision-X64.efi', '7ec5ea84e6077871', 'firmware-tool', 'TPM NV の初期設定', 'unknown', 'tpm', mac),
@@ -313,6 +316,8 @@ export const signings: Signing[] = [
     approval: 'owner-1password-prompt', signedOn: '2026-12-07', sourceId: 'awai-os-710' },
   { signingId: 'db-auth-v1', keyId: 'uefi-kek-v1', subject: 'db.tosign（db の登録データ）', subjectSha256: '93d5e55fb0201e0f25e519098ad265c93533af486a28a2e1b6ef7cba6453d0f2',
     approval: 'owner-1password-prompt', signedOn: '2026-12-07', sourceId: 'awai-os-710' },
+  { signingId: 'fleet-installer-db-v1', keyId: 'uefi-db-v1', subject: 'fleet installer の UKI（installer-fleet.efi、署名後 70a468f7…62ee）',
+    subjectSha256: 'fc68acccef564253f17e9c121957ff27600b2dc42cb7dbc6ff2ff4dec5584250', approval: 'owner-1password-prompt', signedOn: '2026-12-07', sourceId: 'awai-os-712' },
 ];
 
 export type Decision = { decisionId: string; question: string; options: string[]; state: 'pending' | 'decided'; choice: string; decidedOn: string; supersedes: string; tracker: string; sourceId: string };
