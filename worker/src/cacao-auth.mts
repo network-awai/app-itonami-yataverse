@@ -112,17 +112,42 @@ function decode(buf) {
   return v;
 }
 
+function base58btcEncode(bytes) {
+  let n = 0n; for (const b of bytes) n = (n << 8n) | BigInt(b);
+  let s = ''; while (n > 0n) { s = B58[Number(n % 58n)] + s; n /= 58n; }
+  for (const b of bytes) { if (b !== 0) break; s = `1${s}`; }
+  return s;
+}
+/**
+ * The ed25519 public key behind a did:key, or null. Only the canonical spelling is accepted (the
+ * base58btc text re-encodes to itself, so one key has one DID and one requester), and the key must
+ * be a canonically encoded point of prime order: small-order and other degenerate keys, for which
+ * a signature can verify without a private key, are refused.
+ */
 function ed25519FromDidKey(did) {
   const m = /^did:key:z([1-9A-HJ-NP-Za-km-z]{40,60})$/.exec(String(did ?? ''));
   if (!m) return null;
   let n = 0n;
   for (const ch of m[1]) n = n * 58n + BigInt(B58.indexOf(ch));
   let hex = n.toString(16); if (hex.length % 2) hex = `0${hex}`;
-  const bytes = Buffer.from(hex, 'hex');
+  const lead = /^1*/.exec(m[1])[0].length;
+  const bytes = Buffer.concat([Buffer.alloc(lead), Buffer.from(hex, 'hex')]);
   if (bytes.length !== 34 || bytes[0] !== 0xed || bytes[1] !== 0x01) return null;
-  return bytes.subarray(2);
+  if (base58btcEncode(bytes) !== m[1]) return null;
+  const pub = bytes.subarray(2);
+  return strictEd25519Point(pub) ? pub : null;
 }
-/** The ed25519 public key behind a did:key, or null (used to verify registration signatures). */
+/** true when `pub` is a canonical encoding of a point of prime order (RFC 8032 strict decoding). */
+export function strictEd25519Point(pub) {
+  try {
+    const P = ed25519.ExtendedPoint.fromHex(pub, false);
+    return !P.isSmallOrder() && P.isTorsionFree() && Buffer.from(P.toRawBytes()).equals(Buffer.from(pub));
+  } catch { return false; }
+}
+/** Strict Ed25519 verification (RFC 8032, not ZIP-215), for keys from ed25519PubFromDidKey. */
+export function verifyEd25519Strict(sig, msg, pub) {
+  try { return sig.length === 64 && strictEd25519Point(pub) && ed25519.verify(sig, msg, pub, { zip215: false }); } catch { return false; }
+}
 export function ed25519PubFromDidKey(did) { return ed25519FromDidKey(did); }
 
 const time = (s) => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s) ? Date.parse(s) : NaN);
@@ -162,7 +187,7 @@ function verifyCacaoImpl(authorization, resource, env, deps, checkWriter) {
   const sig = Buffer.from(s.s, 'base64url');
   if (sig.length !== 64 || b64url(sig) !== s.s) return deny('cacao-signature-form-not-accepted');
   let ok = false;
-  try { ok = ed25519.verify(sig, Buffer.from(siweMessage(p), 'utf8'), pub); } catch { ok = false; }
+  ok = verifyEd25519Strict(sig, Buffer.from(siweMessage(p), 'utf8'), pub);
   if (!ok) return deny('cacao-bad-signature');
   if (p.aud !== String(env.CACAO_AUD) || p.domain !== String(env.CACAO_DOMAIN) || p.version !== '1') return deny('cacao-wrong-audience');
   const now = deps.now().getTime(); const iat = time(p.iat); const exp = time(p.exp);

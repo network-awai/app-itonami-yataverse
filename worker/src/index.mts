@@ -84,7 +84,7 @@ import {
   x402Config, decodePayment, requirementsFor, paymentMismatch, paymentRequired, verifyPayment, settlePayment, payerDid,
   PAYMENT_RESPONSE_HEADER, PAYMENT_SIGNATURE_HEADER, PAYMENT_REQUIRED_HEADER,
 } from './x402-pay.mts';
-import { agentIdentityConfig, isAgentSiwe, verifyAgentSiwe, ledgerFor, networkKey, ERASE_RESOURCE, DISCLOSE_RESOURCE } from './agent-identity.mts';
+import { agentIdentityConfig, isAgentSiwe, verifyAgentSiwe, ledgerFor, networkKey, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, ERASURE_NOTICE } from './agent-identity.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
 import { FOUNDRY_ONTOLOGIES, handleFoundryOntologies } from './foundry-v2.mts';
@@ -220,6 +220,10 @@ function b2(env, deps) {
     getReceipt: (rid) => call('GET', `receipts/by-request/${rid}`),
     putReceipt: (rid, bytes) => call('PUT', `receipts/by-request/${rid}`, { body: bytes, payloadHash: hex(sha256(bytes)),
       headers: { 'content-type': 'application/vnd.ipld.dag-cbor' } }),
+    // Requester index for erasure (item 876, agent path only): an empty object at
+    // <B2_PREFIX>receipts/by-requester/<pepper version>/<requester HMAC>/<requestId hex>.
+    putRequesterMarker: (pepperVersion, requesterHex, rid) => call('PUT', `receipts/by-requester/${pepperVersion}/${requesterHex}/${rid}`,
+      { body: new Uint8Array(0), headers: { 'content-type': 'application/octet-stream' } }),
     putPack: (id, bytes) => call('PUT', `drive-packs/${id}`, { body: bytes, payloadHash: id,
       headers: { 'content-type': 'application/octet-stream' } }),
   };
@@ -523,9 +527,13 @@ async function writeAgentBlock(request, cid, parsed, agent, env, deps, store) {
   const claim = { kind: KIND.block, subject: cidToBytes(cid), size: bytes.length, contentDigest,
                   requestId: rid.requestId, requester: v.requester };
   const ops = receiptOps(env, deps, store);
-  const done = async (res) => { await ledger.refund(charge); return res; };
+  const done = async (res) => { await ledger.refund({ ...charge, day: c.day }); return res; };
   const begun = await ops.begin(claim);
   if (begun.error) return done(fail(...begun.error));
+  // The requester index entry goes first, so a stored receipt always has one (an entry whose write
+  // then fails points at no receipt and is removed with the others on erasure).
+  const marker = await store.putRequesterMarker(agent.pepperVersion, hex(v.requester), hex(rid.requestId));
+  if (marker.status !== 200) return done(fail(502, `store-write-failed-${marker.status}`));
   const err = await storeBlock(cid, bytes, env, store);
   if (err) return done(fail(...err));
   const receipt = await ops.finish(begun, claim);
@@ -562,11 +570,12 @@ async function agentIdRoute(request, url, agent, env, deps) {
     const v = verifyAgentSiwe(request.headers.get('authorization'), resource, agent, nowMs);
     if (v.error) return fail(...v.error);
     if (!(await ledger.consumeNonce(v.nonce, nowMs))) return fail(401, 'agent-siwe-nonce-not-valid');
-    const requester = hex(v.requester);
-    const countersRemoved = action === 'erase' ? await ledger.forget(requester) : 0;
-    // The receipt records are removed or returned by the operator (the gateway key cannot list or
-    // delete); this answer is the identity check that request needs.
-    return json(202, { action, requester, countersRemoved }, { 'cache-control': 'no-store' });
+    // The identity check for the request. The operator then lists
+    // receipts/by-requester/<pepperVersion>/<requester>/ for each entry and deletes (or returns) those
+    // receipts and the entries (docs/agent-identity-runbook.md §5). The free-quota counter is kept
+    // (Legal msg_7f3fddbbb537): erasure must not reset the day's allowance.
+    const requesters = requesterHmacs(agent, v.did).map(({ pepperVersion, requester }) => ({ pepperVersion, requester: hex(requester) }));
+    return json(202, { action, requesters, ...(action === 'erase' ? { notice: ERASURE_NOTICE } : {}) }, { 'cache-control': 'no-store' });
   }
   return fail(404, 'not-found');
 }

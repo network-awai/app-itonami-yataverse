@@ -150,7 +150,10 @@
   ],
   // Agent identity free-quota ledger (item 876, worker/src/agent-identity.mts). Decision
   // msg_516a5d4a4181 (2026-12-08): the free quota is counted only in a Durable Object (KV cannot
-  // hold a cap), an exception to ADR 0031 D1 ("no Durable Objects") for this one class. The binding
+  // hold a cap). Exception to ADR 0031 D1 ("no Durable Objects") for this one class only (item 876
+  // e14355; docs/agent-identity-design.md). The first deploy with this migration needs its own owner
+  // approval (e14370), and after it the class, binding and migration stay: Cloudflare refuses a
+  // version rollback across a Durable Object class change, so recovery goes forward. The binding
   // is inert: the agent path stays OFF until AGENT_IDENTITY_EVAL is "on" and the AGENT_ID_* values
   // and the AGENT_ID_PEPPER secret are set, none of which is set here. The migration creates the
   // (empty) SQLite-backed class at the next deploy.

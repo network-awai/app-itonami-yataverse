@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { keccak_256 } from '@noble/hashes/sha3';
 import { keyFromSeed } from '../src/cacao.mts';
-import { agentSiweMessage, AGENT_ID_STATEMENT, ledgerCore, kvStorage } from '../worker/src/agent-identity.mts';
+import { agentSiweMessage, AGENT_ID_STATEMENT, AgentIdLedgerCore } from '../worker/src/agent-identity.mts';
 import { ENV, NOW } from './worker-fixtures.mts';
 
 export const TERMS = 'https://yataverse.com/terms';
@@ -59,21 +59,45 @@ export function authFor(key, resource, nonce, over = {}) {
   return `AgentSIWE ${Buffer.from(JSON.stringify({ p, s })).toString('base64url')}`;
 }
 
-/** Strongly consistent map storage with expiry (what one Durable Object's storage behaves like). */
-export function memStorage() {
-  const m = new Map();
-  return { m, get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); },
-           list: async (prefix) => [...m.keys()].filter((k) => k.startsWith(prefix)) };
-}
 /**
- * A Durable Object stand-in: one instance, and calls run one at a time (the input gate), so the
- * check-then-write in charge() is atomic.
+ * Strongly consistent map storage with expiry and transactions (what one Durable Object's SQLite
+ * storage behaves like). `failOn(key)` makes the next put of that key throw, to test rollback.
  */
-export function doLedger() {
-  const storage = memStorage(); const core = ledgerCore(storage); let tail = Promise.resolve();
-  const serial = (f) => (...a) => { const r = tail.then(() => f(...a)); tail = r.catch(() => {}); return r; };
-  const stub = Object.fromEntries(['issueNonce', 'consumeNonce', 'charge', 'refund', 'forget', 'sweep', 'daySummary', 'closeDay', 'metrics'].map((k) => [k, serial(core[k])]));
-  return { ...stub, storage };
+export function memStorage() {
+  const m = new Map(); let fail = null;
+  const store = {
+    m, writes: 0,
+    get: (k) => m.get(k) ?? null,
+    put: (k, v, exp) => { if (fail && k.startsWith(fail)) { fail = null; throw new Error('injected'); } store.writes++; m.set(k, { v: structuredClone(v), exp }); },
+    delete: (k) => { if (m.delete(k)) store.writes++; },
+    list: (prefix, upTo) => [...m.keys()].filter((k) => k.startsWith(prefix) && (!upTo || k < upTo)).sort(),
+    tx: (fn) => { const snap = new Map([...m].map(([k, v]) => [k, structuredClone(v)])); try { return fn(); } catch (e) { m.clear(); for (const [k, v] of snap) m.set(k, v); throw e; } },
+    failOn: (prefix) => { fail = prefix; },
+  };
+  return store;
+}
+/** A fake Durable Object context: the alarm is recorded, not run. */
+export function fakeCtx() {
+  const ctx = { alarm: null, storage: { getAlarm: async () => ctx.alarm, setAlarm: async (t) => { ctx.alarm = t; }, deleteAlarm: async () => { ctx.alarm = null; } } };
+  return ctx;
+}
+/** The ledger Durable Object's logic (AgentIdLedgerCore) over in-memory storage. */
+export function doLedger(env = {}) {
+  const storage = memStorage(); const ctx = fakeCtx();
+  const led = new AgentIdLedgerCore(ctx, env, storage);
+  return Object.assign(led, { storage, ctx });
+}
+
+/**
+ * KV has no transactions and no compare-and-set: the same check-then-write as the ledger's
+ * charge(), over KV's async get and put. Used only to show that KV cannot hold a cap.
+ */
+async function kvCharge(kv, { requesterHex, bytes, nowMs, limits }) {
+  const key = `q:id:${requesterHex}:${new Date(nowMs).toISOString().slice(0, 10)}`;
+  const cur = (await kv.get(key, 'json')) ?? { writes: 0, bytes: 0 };
+  if (cur.writes + 1 > limits.idWrites || cur.bytes + bytes > limits.idBytes) return { ok: false };
+  await kv.put(key, JSON.stringify({ writes: cur.writes + 1, bytes: cur.bytes + bytes }));
+  return { ok: true };
 }
 
 /**
@@ -101,6 +125,6 @@ export function kvSim({ locations = 4, writeLagMs = 20, cacheMs = 60_000, seed =
     async delete(k) { await sleep(rnd() * writeLagMs); truth.delete(k); caches[loc].set(k, { v: null, at: clock }); },
     async list({ prefix }) { return { keys: [...truth.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })) }; },
   });
-  const cores = caches.map((_, i) => ledgerCore(kvStorage(kvAt(i))));
+  const cores = caches.map((_, i) => ({ charge: (req) => kvCharge(kvAt(i), req) }));
   return { truth, cores, at: (i) => cores[i % locations], advance: (ms) => { clock += ms; } };
 }

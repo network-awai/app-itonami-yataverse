@@ -7,7 +7,8 @@
 - 数字の出どころ:
   - workerd の実測: `node scripts/agent-id-bench/run.mts .agent-output/876/workerd.json`（miniflare 4.20260730.0、ローカルのみ。Cloudflare のアカウントには触れていない）。この workerd が受け付ける互換日付は 2026-08-06 までなので、計測だけその日付で動かした（本番の設定は 2026-11-01）。
   - Node の模擬: `node scripts/agent-identity-eval.mts .agent-output/876/results.json`（in-memory B2、KV の模擬）。
-  - テスト: `test/agent-identity.test.mts`（16 件）。`pnpm test` 全体は §10。
+  - テスト: `test/agent-identity.test.mts`（21 件）、workerd の回帰テスト `scripts/agent-id-bench/workerd.test.mts`（4 件、CI の `workerd-ledger` ジョブ）。件数は §10。
+- **Dev のレビュー（review 6224430678、msg_5995efcd5e7c）への対応は §11。** Legal の確認（msg_f13b41b5f928 の索引、msg_7f3fddbbb537 の erasure と枠）も反映した。
 
 ## 実装したもの
 
@@ -17,7 +18,10 @@
 | `worker/src/agent-id-ledger-do.mts`、`worker/src/entry.mts` | workerd 用の `AgentIdLedger extends DurableObject`。`entry.mts` から export（`cloudflare:workers` は workerd にしかないので、Node のテストは `AgentIdLedgerCore` を使う） |
 | `worker/src/index.mts` | flag がオンで `AgentSIWE` のときだけ `writeAgentBlock` に分岐。`GET /agent-id/nonce`、`POST /agent-id/requests?action=erase|disclose`、`GET /agent-id/metrics`（運営の token、`AGENT_ID_METRICS_TOKEN_SHA256` がなければ 404）。オフでは従来どおり |
 | `worker/wrangler.jsonc` | `durable_objects.bindings` と `migrations` だけ |
-| `docs/agent-identity-runbook.md` | 上限、計測、濫用の基準、止め方、受領証を一覧・削除する管理鍵の要件と手順 |
+| `docs/agent-identity-runbook.md` | 上限、計測、濫用の基準、止め方、索引と削除・開示の手順、pepper の版とローテーション |
+| `docs/agent-identity-design.md` | 設計の記録: ADR 0031 D1 の例外の範囲、migration の承認、前に進める復旧、alarm、原子性、日付の境目 |
+| `worker/src/cacao-auth.mts` | Ed25519 の did:key を正規の綴りと素数位数の点に限り、検証を RFC 8032 の厳格な形にした（CACAO の書き込みにも効く） |
+| `.github/workflows/ci-node22-24.yml` | workerd の回帰テストのジョブ `workerd-ledger` |
 | `scripts/agent-id-bench/` | workerd での実測（miniflare は本体の依存に入れず、この中で別に入れる） |
 | `test/agent-identity.test.mts`、`test/agent-identity-fixtures.mts`、`scripts/agent-identity-eval.mts` | テストと模擬 |
 
@@ -79,7 +83,16 @@
 | 枠を超えて断った書き込み（nonce の発行を含む） | **3** | 上の 2 + nonce の削除 1（429 または 402） |
 | 行の読み込み（受け付けた 1 回あたり） | 5.5 | |
 
-B2 への要求は 1 回あたり PUT 2（ブロック、受領証）、GET 2、HEAD 1。受領証は 628 バイト。
+B2 への要求は 1 回あたり PUT 3（ブロック、受領証、索引の空オブジェクト）、GET 2、HEAD 1。受領証は 628 バイト、索引は 0 バイト。
+
+### workerd の回帰テスト（`scripts/agent-id-bench/workerd.test.mts`、CI でも動く）
+
+| テスト | 結果 |
+|---|---|
+| nonce を 300 件同時に発行（上限 120） | 120 件だけ発行、すべて別の値、残りは `nonce-quota-exhausted`、行の書き込みは 240（断ったものは 0） |
+| 同じ nonce を 200 件同時に消費 | 1 件だけ成功 |
+| 1 つのネットワークから 400 の ID が同時に（上限 40） | 40 件だけ通る、残りは `free-quota-exhausted-net` |
+| 600 のネットワークと ID から同時に（全体の上限 75 回、または 75 回分のバイト） | どちらも 75 件だけ通り、上限に達した日として数える |
 
 ### KV との比較（Node の模擬。前回と同じ）
 
@@ -106,12 +119,15 @@ KV は上限を守れないので使わない（裁定どおり）。
 | resources に規約と方針の URL がない | 403 `agent-siwe-resources-do-not-match` |
 | 別のブロックの CID に署名したもの | 403 `agent-siwe-resources-do-not-match` |
 | 別の wallet の DID を名乗った署名 | 401 `agent-siwe-bad-signature` |
+| 同じ鍵の別の綴りの did:key（base58btc の先頭に 0 のバイト） | 401 `agent-siwe-issuer-not-accepted` |
+| 位数の小さい鍵（単位元など。ZIP-215 ではどの文にも署名が通る） | 401 `agent-siwe-issuer-not-accepted` |
+| 正規でない点の表し方（y ≥ p） | 401 `agent-siwe-issuer-not-accepted` |
 | 拒否リストにある ID | 403 `agent-id-denied` |
 | 無料枠を使い切った（x402 あり / なし） | 402 と x402 の支払い条件 / 429 |
 | nonce の発行が全体上限（50,000 件/日）に達した | 429 `nonce-quota-exhausted` |
 | フラグがオフ | 401 `unauthorized`（従来どおり） |
 
-nonce は使った時点で消す。検証の順序は、署名と文の確認 → nonce の消費 → 本文の読み込み → 枠の消費 → 保存。保存に失敗したら枠を返す。
+nonce は使った時点で消し、使われなければ期限の時刻に alarm が消す。検証の順序は、署名と文の確認 → nonce の消費 → 本文の読み込み → 枠の消費 → 保存。保存に失敗したら枠を返す。
 
 ## 6. 保存するデータ（Legal 向け）
 
@@ -119,12 +135,13 @@ nonce は使った時点で消す。検証の順序は、署名と文の確認 �
 |---|---|---|---|---|
 | wallet address、DID | しない | — | — | — |
 | 署名した SIWE の文、CACAO の全文 | しない | — | — | — |
-| requester | する | HMAC-SHA-256(pepper, 正規化した DID)。pepper は Workers secret `AGENT_ID_PEPPER`（テストでは毎回使い捨て） | 受領証（B2 `ipld/receipts/by-request/<requestId>`） | 180 日（既存の受領証の保持期間） |
+| requester | する | HMAC-SHA-256(pepper, 正規化した DID)。pepper は Workers secret `AGENT_ID_PEPPER`、版は `AGENT_ID_PEPPER_VERSION`（テストでは毎回使い捨て） | 受領証（B2 `ipld/receipts/by-request/<requestId>`） | 180 日（既存の受領証の保持期間） |
+| 索引 | する | 空のオブジェクト。名前が `ipld/receipts/by-requester/<pepper 版>/<HMAC>/<requestId>` | B2（private） | 受領証と同じ 180 日（lifecycle の規則はオーナー確認、未設定）。削除の請求で受領証と一緒に消す |
 | 書いた内容 | する | ブロック（CID） | B2 | 取り消しは難しい（statement で本人に示す） |
 | 受領証のほかの項目 | する | 種類、CID、サイズ、digest、requestId、受付時刻、結果 | 受領証 | 180 日 |
-| nonce | 一時的 | ランダム値 | Durable Object | 使った時点、または 180 秒で削除 |
-| ID ごとの枠カウンタ | 一時的 | キーは requester の HMAC と日付 | Durable Object | その日の終わり（UTC）で失効 |
-| ネットワークごとの枠カウンタ | 一時的 | キーは HMAC(pepper, IPv4 /24 または IPv6 /48) | Durable Object | その日の終わりで失効 |
+| nonce | 一時的 | 期限とランダム値 | Durable Object | 使った時点、または 180 秒後の期限に alarm が削除 |
+| ID ごとの枠カウンタ | 一時的 | 値は回数とバイトだけ。キーは requester の HMAC と日付 | Durable Object | その日の終わり（UTC）ちょうどで失効し、日を閉じる alarm が消す。**erasure でも消さない**（Legal msg_7f3fddbbb537 が確認済み。枠が戻らないようにするため） |
+| ネットワークごとの枠カウンタ | 一時的 | 値は回数とバイト。キーは HMAC(pepper, IPv4 /24 または IPv6 /48) と日付 | Durable Object | 終わった日を閉じるとき（通常は日の終わりの 5 秒後）に消す。alarm が遅れても 7 日が上限 |
 | 上限に達した日の印 | する | 日付だけ（`m:cap:<日付>`） | Durable Object | 31 日 |
 | 日ごとの集計 | する | 回数、バイト、ネットワーク数、上位 10 の合計（HMAC は含まない） | Durable Object | 31 日。累計の回数とバイトは残す |
 | IP アドレスの平文 | しない | — | — | — |
@@ -140,7 +157,7 @@ Legal の開放条件の対応:
 | 2. 受領証に CACAO 全文と address の平文を残さない。nonce は 1 回で消し TTL は数分。枠のカウンタは HMAC をキーにし、TTL は枠の期間。IP の平文は使わない | 満たす（表 5） |
 | 3. SIWE の statement と resources に規約・方針の URL と 2 つの文 | 満たす。statement は `AGENT_ID_STATEMENT` と完全一致、resources は [規約 URL、方針 URL、書き込む対象] の順で完全一致。規約と方針の URL は仮（`AGENT_ID_TERMS_URL`、`AGENT_ID_POLICY_URL`） |
 | 4. 方針の公開 | **未充足**（この PR の範囲外） |
-| 5. 削除・開示請求の本人確認は wallet での 1 回の署名、確認後にその HMAC の受領証を削除・開示 | 流れをテストで示した。`POST /agent-id/requests?action=erase|disclose` に署名を付けると、その wallet の HMAC を返し、erase では枠カウンタも消す。受領証の削除と開示はオペレータが HMAC で照合して行う。そのための管理鍵の要件と手順は `docs/agent-identity-runbook.md` §5（鍵はまだなく、作成はオーナー確認事項）。同じ署名の再送と、他人の DID を名乗る署名は拒否 |
+| 5. 削除・開示請求の本人確認は wallet での 1 回の署名、確認後にその HMAC の受領証を削除・開示 | 流れをテストで示した。`POST /agent-id/requests?action=erase|disclose` に署名を付けると、pepper の版ごとの HMAC を返す。erase の答えには Legal が決めた文（その日の枠カウンタは日の終わりまで残る旨）が入る。枠カウンタは消さない（Legal msg_7f3fddbbb537 で確認済み、上限に達したあとの erasure でも枠が戻らないことをテストした）。オペレータは索引 `by-requester/` を列挙して、受領証と索引を消す（テストで、他人の受領証が残ることも確かめた）。受領証の削除と開示はオペレータが HMAC で照合して行う。そのための管理鍵の要件と手順は `docs/agent-identity-runbook.md` §5（鍵はまだなく、作成はオーナー確認事項）。同じ署名の再送と、他人の DID を名乗る署名は拒否 |
 | 6. 本番の削除経路と 451 | **未充足**（この PR の範囲外） |
 
 ## 7. 濫用の基準と計測
@@ -156,16 +173,16 @@ Legal の開放条件の対応:
 
 | 計測 | どう数えるか |
 |---|---|
-| 全体上限に達した日数 | 全体上限で断ったとき、その日の印（日付だけ）を 31 日残す。`capDays` と、今日までの連続日数 `capStreak` |
+| 全体上限に達した日数 | 全体上限で断ったとき、または**ちょうど使い切ったとき**、その日の印（日付だけ）を 31 日残す。`capDays` と、今日までの連続日数 `capStreak` |
 | 上位 /24 の偏り | 日ごとに、ネットワークごとのカウンタから上位 10 の回数とバイトを合計し、全体上限に対する割合（`topShareOfCap`）と、その日使われた分に対する割合（`topShareOfUsed`）を出す |
-| 保存量 | 日ごとの回数とバイトを毎日 23:59 UTC（Durable Object の alarm）に残し、累計（`storedFreeBytes`、`storedFreeWrites`）に足す |
+| 保存量 | 終わった UTC の日を alarm が閉じるとき（日の終わりの 5 秒後。遅れても、その日のカウンタで閉じる）に日ごとの回数とバイトを残し、累計（`storedFreeBytes`、`storedFreeWrites`）に足す。まだ閉じていない終わった日はカウンタから数える |
 | 判定 | `abuse.capStreak`、`abuse.topNetworks`、当たれば `abuse.action` に手順 |
 
 テストで確かめたこと: 3 日続けて上限に達すると `capStreak` 3 と `action`、1 日空くと 0 に戻る。40 ネットワークに散らばると上位 10 は 33% で当たらない。5 ネットワークに偏ると 60% で当たる。token がなければ 404、違えば 401。workerd でも `metrics` が今日の集計を返した（25 ネットワーク、上位 10 が使った分の 40%）。
 
-**止め方（runbook §4）:** ネットワーク上限を半分、1 つの ID を `AGENT_ID_DENY` で止める、全体を 0 にして x402 だけ、nonce の上限を下げる、`AGENT_ID_PEPPER` を消して経路ごと止める（deploy なし）。
+**止め方（runbook §4）:** ネットワーク上限を半分、1 つの ID を `AGENT_ID_DENY` で止める、全体を 0 にして x402 だけ、nonce の上限を下げる、`AGENT_IDENTITY_EVAL` を外して経路ごと止める（`wrangler secret delete AGENT_ID_PEPPER` でも止まるが、これはその場で新しい version を deploy する）。pepper のローテーションは停止とは別の手順（runbook §6）。
 
-**受領証の一覧・削除（runbook §5）:** gateway の B2 鍵は一覧も削除もできないので、別の管理鍵が要る。要件は、バケット `yataverse-blocks`、prefix `ipld/receipts/by-request/`、権限 `listBuckets`・`listFiles`・`readFiles`・`deleteFiles`（`writeFiles` と retention の権限は入れない）、期限付き、作業機に mode 0600 で置き Worker には置かない。**鍵の作成と ACL の変更はしていない。オーナーの確認事項:** この鍵を作ってよいか、請求ごとに作って消すか、作業者と記録の置き場所。全件を読んで照合すると最大約 180 万件になるので、受領証と一緒に `by-requester/<HMAC>/` の目印を置く案も書いた（保存するものが増えるので Legal の確認が要る、未実装）。
+**受領証の一覧・削除（runbook §5）:** 索引 `ipld/receipts/by-requester/<pepper 版>/<HMAC>/<requestId>` を受領証と一緒に書くので、全件を読まずに prefix の一覧で探せる。鍵は新しく作らず、[受領証の保持と消去](../../docs/receipt-retention-erasure.md) §4 の `yataverse-usage-ro`（特定）と `yataverse-receipts-erase`（削除、prefix `ipld/receipts` が索引にも届く）を使う。**削除の鍵の作成と、by-requester の lifecycle の規則はオーナー確認事項で、どちらもしていない。** Hold の台帳には HMAC と pepper 版も書く。
 
 ## 8. 費用（Decision 向け）
 
@@ -193,6 +210,7 @@ Legal の開放条件の対応:
 | Durable Object リクエスト | nonce 150 万件 × 3（発行、消費、枠消費） | $0.68 |
 | Workers リクエスト | nonce 150 万件 + PUT 150 万件 | $0.90 |
 | Workers CPU | PUT 5 ms、nonce 1 ms の見積り | $0.18 |
+| B2 の索引 | 1 回あたり PUT 1 件、0 バイト（Class A は無料） | $0 |
 | B2 保存（新しい分） | 256 MiB/日 × 30 日 = 8 GB | 1 か月目 $0.06、12 か月目 $0.67（たまり続ける） |
 | 受領証 | 10,000 件/日 × 628 B、180 日で削除 | $0.01 |
 | **合計** | | **1 か月目 約 $11.3、12 か月目 約 $11.9** |
@@ -216,4 +234,18 @@ Legal の開放条件の対応:
 - 規約と方針の本番 URL、CAR の無料枠、`by-requester` の目印（Legal の確認が要る）。
 - workerd の実測はローカルの miniflare。互換日付は 2026-08-06（この workerd の上限）。本番の Cloudflare では測っていない。
 - passkey は裁定どおり評価していない。
-- `pnpm test`: 940 件、875 pass、0 fail、65 skip（skip は既存）。新しいテストは `test/agent-identity.test.mts` の 16 件。
+- 索引の lifecycle（180 日）と削除の鍵の作成はオーナー確認事項。本番の B2 は変えていない。
+- erase の答えは本人確認の時点で返り、受領証と索引を消すのはその後のオペレータの作業（runbook §5 で同じ日のうちに終える手順にした）。Legal の文は「消した」と言うので、自動の削除経路（Legal 条件 6）ができるまでは、この順序を Legal に確認してほしい。
+- `worker/src/e2ee-packs.mts` の署名の検証は、まだ noble の既定（ZIP-215）のまま（この PR の範囲外。鍵は同じ `ed25519PubFromDidKey` を通るので、退化鍵と別の綴りは拒否される）。
+- `pnpm test`: 945 件、880 pass、0 fail、65 skip（skip は既存）。新しいテストは `test/agent-identity.test.mts` の 21 件。workerd の回帰テスト: 4 件、4 pass、0 fail、0 skip。
+
+## 11. Dev のレビュー（6224430678）への対応
+
+| 指摘 | 対応 | テスト |
+|---|---|---|
+| 1. Ed25519 の ID を正規化・厳格検証してから requester を作る | did:key は base58btc の正規の綴りだけ（再エンコードして一致）。鍵は正規の点の表し方で、位数が小さくなく、ねじれのない点に限る。署名は `zip215: false`（RFC 8032）。CACAO の書き込み（`cacao-auth.mts`）にも同じ関数を使う | 別の綴りと退化鍵（ZIP-215 では通る署名）の拒否、y ≥ p の拒否、同じ鍵の 2 回の書き込みで受領証と索引の requester が同じ |
+| 2. erasure で当日の ID の枠を戻さない | erasure は枠カウンタに触れない。受領証と索引の削除はオペレータ。Legal が確認済み（msg_7f3fddbbb537）で、答えに Legal の文を入れた | 上限に達したあとに erasure しても 402 のまま、カウンタの行は回数とバイトだけ |
+| 3. nonce の保持と日ごとの集計 | nonce は期限を名前に持ち、alarm が期限の時刻に消す。alarm は終わった UTC の日を古い順に全部閉じる（遅れても、その日のカウンタで、2 度は閉じない）。閉じた日に届いた課金は開いている日に数え（`lateCharges`）、閉じた日の返却は集計と累計を直す（`lateRefunds`）。ちょうど使い切った日も上限の日に数える。各操作は `transactionSync` 1 回 | 日の境目（23:59:59.999 と 00:00:00.000）、3 日遅れの alarm、2 回目の close、遅れた課金と返却、ちょうど使い切る日、3 つ目の行の失敗で全部戻る（メモリと SQLite の両方） |
+| 4. migration の復旧と ADR の例外の範囲 | `docs/agent-identity-design.md`。例外はこの台帳だけ（e14355）、最初の migration の deploy は別承認（e14370）、クラスと namespace を残して flag を外す前進の復旧、alarm の挙動。runbook の停止の行に「secret delete はその場で新しい version を deploy する」と書き、pepper のローテーションを §6 に分けた（版付きの requester、古い版は受領証の保持期間が終わるまで残す） | wrangler.jsonc の binding と migration のテスト |
+| 5. workerd の回帰テスト | `scripts/agent-id-bench/workerd.test.mts` と CI のジョブ | 同じ nonce の並行発行と並行消費、ネットワークの上限、全体の上限（回数とバイト） |
+

@@ -124,18 +124,18 @@
     "writes": 500,
     "accepted": 500,
     "blockBytes": 4096,
-    "puts": 1001,
+    "puts": 1501,
     "gets": 1000,
     "heads": 500,
-    "objects": 1001,
+    "objects": 1501,
     "dataBytes": 2048293,
     "receiptBytes": 314000,
     "receiptBytesPerWrite": 628,
     "ledgerRowsAfter": 252,
-    "localMsPerWrite": 3.34
+    "localMsPerWrite": 5.35
   },
   "verifyMs": {
-    "did:pkh EIP-191 (secp256k1 recover)": 1.46,
-    "did:key Ed25519": 1.44
+    "did:pkh EIP-191 (secp256k1 recover)": 1.467,
+    "did:key Ed25519": 3.555
   }
 }

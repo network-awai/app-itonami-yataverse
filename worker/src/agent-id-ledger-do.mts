@@ -9,7 +9,6 @@ export class AgentIdLedger extends DurableObject {
   consumeNonce(nonce, nowMs) { return this.impl.consumeNonce(nonce, nowMs); }
   charge(a) { return this.impl.charge(a); }
   refund(a) { return this.impl.refund(a); }
-  forget(h) { return this.impl.forget(h); }
   metrics(nowMs, limits) { return this.impl.metrics(nowMs, limits); }
   usage() { return this.impl.usage(); }
   alarm() { return this.impl.alarm(); }

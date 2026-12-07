@@ -8,12 +8,14 @@ const stub = (env) => env.AGENT_ID_LEDGER.get(env.AGENT_ID_LEDGER.idFromName('ag
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname === '/bench/charge') {
-      const body = await request.json();
-      return Response.json(await stub(env).charge(body));
+    const body = request.method === 'POST' ? await request.json() : {};
+    switch (url.pathname) {
+      case '/bench/charge': return Response.json(await stub(env).charge(body));
+      case '/bench/issue': return Response.json(await stub(env).issueNonce(body.nowMs, body.limits));
+      case '/bench/consume': return Response.json(await stub(env).consumeNonce(body.nonce, body.nowMs));
+      case '/bench/usage': return Response.json(await stub(env).usage());
+      case '/bench/metrics': return Response.json(await stub(env).metrics(Date.now()));
+      default: return entry.fetch(request, env, ctx);
     }
-    if (url.pathname === '/bench/usage') return Response.json(await stub(env).usage());
-    if (url.pathname === '/bench/metrics') return Response.json(await stub(env).metrics(Date.now()));
-    return entry.fetch(request, env, ctx);
   },
 };

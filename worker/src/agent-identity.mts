@@ -9,23 +9,26 @@
 // unknown scheme, 401), and the /agent-id/* paths are not routed.
 //
 // What is kept (Legal conditions 1 and 2, item 876):
-// - The requester is HMAC-SHA-256(AGENT_ID_PEPPER, normalized DID). The wallet address, the DID
-//   and the signed message are never stored or logged. The receipt holds that HMAC, the kind,
-//   the CID, size, digest, request id and time.
-// - A nonce is server-issued, single-use (deleted when used) and lives NONCE_TTL_S.
-// - Free-quota counters are keyed by the requester HMAC, by an HMAC of the client network prefix
-//   (IPv4 /24, IPv6 /48; the address itself is not kept) and by the day, and expire with the day.
+// - The requester is HMAC-SHA-256(AGENT_ID_PEPPER, normalized DID), under a pepper version. The
+//   wallet address, the DID and the signed message are never stored or logged. The receipt holds
+//   that HMAC, the kind, the CID, size, digest, request id and time. An empty index entry
+//   receipts/by-requester/<pepper version>/<HMAC>/<requestId> is written with each receipt.
+// - A nonce is server-issued, single-use (deleted when used) and deleted at its expiry
+//   (NONCE_TTL_S) by the ledger's alarm.
+// - The per-ID counter is {writes, bytes} keyed by the requester HMAC and the day, and expires
+//   exactly at the end of the UTC day; erasure keeps it (Legal msg_7f3fddbbb537). Network counters
+//   are keyed by an HMAC of the IPv4 /24 or IPv6 /48 (the address is not kept) and are deleted
+//   when the completed day is closed.
 //
 // Legal condition 3: the SIWE statement must be exactly AGENT_ID_STATEMENT and `resources` must be
 // exactly [terms URL, policy URL, the one write resource], in that order.
 // Legal condition 5: POST /agent-id/requests with a signature over `yataverse:agent-id:erase` or
-// `yataverse:agent-id:disclose` identifies the requester HMAC; the operator then removes or
-// returns that HMAC's receipt records (receiptRequesterHex helps match them).
+// `yataverse:agent-id:disclose` identifies the requester HMAC under every pepper version; the
+// operator then removes or returns those receipts and index entries (runbook §5).
 import crypto from 'node:crypto';
-import { ed25519 } from '@noble/curves/ed25519';
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { keccak_256 } from '@noble/hashes/sha3';
-import { ed25519PubFromDidKey } from './cacao-auth.mts';
+import { ed25519PubFromDidKey, verifyEd25519Strict } from './cacao-auth.mts';
 import { decodeDagCbor } from '../../src/dag-cbor.mts';
 
 export const SCHEME = 'AgentSIWE';
@@ -35,6 +38,10 @@ export const CLOCK_SKEW_S = 30;
 export const MAX_HEADER_CHARS = 6144;
 export const ERASE_RESOURCE = 'yataverse:agent-id:erase';
 export const DISCLOSE_RESOURCE = 'yataverse:agent-id:disclose';
+/** Legal msg_7f3fddbbb537: the text every erasure answer carries. */
+export const ERASURE_NOTICE = 'We have deleted your publishing records and their index entries. ' +
+  "Today's free-quota counter (write count and bytes only) remains until the end of the current UTC day " +
+  'so that the free allowance is not reset, and is then deleted automatically.';
 export const AGENT_ID_STATEMENT =
   'Anything written to yataverse.com is public: anyone can read it by its CID and it is hard to withdraw. ' +
   'The holder of this wallet is responsible for what it writes.';
@@ -57,7 +64,7 @@ const LIMIT_VARS = { idWrites: 'AGENT_FREE_ID_WRITES_PER_DAY', idBytes: 'AGENT_F
 /**
  * Abuse criteria (Decision msg_516a5d4a4181): the global cap reached on 3 days in a row, or the
  * top 10 networks using at least half of the global free quota on one day. Either one means:
- * halve the network caps (runbook §7) and report to Decision.
+ * halve the network caps (runbook §4) and report to Decision.
  */
 export const ABUSE = Object.freeze({ capStreakDays: 3, top: 10, topShareOfCap: 0.5 });
 const HISTORY_DAYS = 31;
@@ -76,7 +83,15 @@ export function agentIdentityConfig(env) {
   }
   // Stop one ID: AGENT_ID_DENY lists requester HMACs (hex, comma-separated), as found in receipts.
   const denied = new Set(String(env.AGENT_ID_DENY ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
-  return { pepper, domain: String(env.AGENT_ID_DOMAIN), uri: String(env.AGENT_ID_URI),
+  // Pepper versions: the current one names new requesters; retired ones (secret
+  // AGENT_ID_RETIRED_PEPPERS, JSON {"<version>": "<pepper>"}) are kept for the receipt retention
+  // period so an erasure or disclosure request still finds older receipts.
+  const pepperVersion = String(env.AGENT_ID_PEPPER_VERSION ?? '1');
+  if (!/^[a-z0-9]{1,8}$/.test(pepperVersion)) return null;
+  let retired = {};
+  try { retired = env.AGENT_ID_RETIRED_PEPPERS ? JSON.parse(String(env.AGENT_ID_RETIRED_PEPPERS)) : {}; } catch { return null; }
+  const retiredPeppers = Object.entries(retired ?? {}).filter(([v, p]) => /^[a-z0-9]{1,8}$/.test(v) && v !== pepperVersion && typeof p === 'string' && p.length >= 32);
+  return { pepper, pepperVersion, retiredPeppers, domain: String(env.AGENT_ID_DOMAIN), uri: String(env.AGENT_ID_URI),
            terms: String(env.AGENT_ID_TERMS_URL), policy: String(env.AGENT_ID_POLICY_URL), limits, denied };
 }
 
@@ -85,6 +100,9 @@ const hexOf = (b) => Buffer.from(b).toString('hex');
 
 /** The requester recorded in receipts and used as the quota key: HMAC of the normalized DID. */
 export const requesterHmac = (cfg, did) => hmac(cfg.pepper, `requester:${did}`);
+/** The requester under the current and every retired pepper version (erasure and disclosure). */
+export const requesterHmacs = (cfg, did) => [[cfg.pepperVersion, cfg.pepper], ...cfg.retiredPeppers]
+  .map(([pepperVersion, pepper]) => ({ pepperVersion, requester: hmac(pepper, `requester:${did}`) }));
 
 /** HMAC of the client's network prefix (IPv4 /24, IPv6 /48). The address itself is not kept. */
 export function networkKey(cfg, ip) {
@@ -162,9 +180,7 @@ export function verifyAgentSiwe(authorization, resource, cfg, nowMs) {
     if (!pub) return deny('agent-siwe-issuer-not-accepted');
     if (typeof s.s !== 'string' || !/^[A-Za-z0-9_-]{86}$/.test(s.s)) return deny('agent-siwe-bad-signature');
     const sig = Buffer.from(s.s, 'base64url');
-    let ok = false;
-    try { ok = sig.length === 64 && ed25519.verify(sig, Buffer.from(text, 'utf8'), pub); } catch { ok = false; }
-    if (!ok) return deny('agent-siwe-bad-signature');
+    if (!verifyEd25519Strict(sig, Buffer.from(text, 'utf8'), pub)) return deny('agent-siwe-bad-signature');
     did = p.iss;
   } else return deny('agent-siwe-issuer-not-accepted');
   // SIWE domain and URI binding: a message signed for another site is refused.
@@ -181,190 +197,265 @@ export function verifyAgentSiwe(authorization, resource, cfg, nowMs) {
 }
 
 // --- The free-quota ledger ---------------------------------------------------------------
-// One store interface ({get, put(key, value, expiresAtMs), delete, list(prefix)}) and one set of
-// rules, so the Durable Object and the KV variant differ only in consistency.
+// One synchronous store ({get, put, delete, list, tx}) and one set of rules. In the Durable Object
+// the store is its SQLite storage and `tx` is transactionSync, so every method's reads and writes
+// commit together or not at all, and calls never interleave.
+//
+// Rows (key -> value, with a separate expiry column):
+//   n:<expiry ms, 13 digits>:<nonce>   {}                 deleted when used, or at its expiry
+//   q:id:<requester HMAC>:<day>        {writes, bytes}    expires exactly at the end of <day>
+//   q:net:<network HMAC>:<day>         {writes, bytes}    deleted when <day> is closed
+//   q:all:<day>                        {writes, bytes, late}
+//   q:nonce:<day>                      {writes}           nonces issued that day
+//   m:cap:<day>                        {}                 the global cap was used up that day
+//   m:day:<day>                        aggregates only    kept HISTORY_DAYS
+//   m:closed                           {day}              the last closed day
+//   m:total                            {writes, bytes}    free writes so far
 
 const DAY_MS = 86_400_000;
-const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
-const endOfDay = (ms) => (Math.floor(ms / DAY_MS) + 1) * DAY_MS;
+const FOREVER = Number.MAX_SAFE_INTEGER;
+/** How long a day's network and service counters may wait for the day to be closed. */
+export const CLOSE_GRACE_MS = 7 * DAY_MS;
+/** The alarm closes a day this long after it ends. */
+export const CLOSE_DELAY_MS = 5_000;
+export const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+const dayStart = (day) => Date.parse(`${day}T00:00:00Z`);
+export const endOfDay = (ms) => (Math.floor(ms / DAY_MS) + 1) * DAY_MS;
+const nextDay = (day) => dayOf(dayStart(day) + DAY_MS);
+const pad13 = (ms) => String(ms).padStart(13, '0');
+
+/** A nonce carries its own expiry: base64url(6-byte expiry ms || 12 random bytes), 24 characters. */
+export function makeNonce(expMs) {
+  const b = Buffer.alloc(18); b.writeUIntBE(expMs, 0, 6); crypto.randomBytes(12).copy(b, 6);
+  return b.toString('base64url');
+}
+const nonceExpiry = (nonce) => (typeof nonce === 'string' && /^[A-Za-z0-9_-]{24}$/.test(nonce)
+  ? Buffer.from(nonce, 'base64url').readUIntBE(0, 6) : null);
 
 export function ledgerCore(store) {
-  const live = async (key, nowMs) => {
-    const v = await store.get(key);
-    if (!v) return null;
-    if (v.exp <= nowMs) { await store.delete(key); return null; }
-    return v;
+  const live = (key, nowMs) => { const r = store.get(key); return r && r.exp > nowMs ? r.v : null; };
+  const closedDay = () => store.get('m:closed')?.v.day ?? null;
+  /** The day a charge at nowMs counts in: its own day, or the first open day if that one is closed. */
+  const openDay = (nowMs) => {
+    const d = dayOf(nowMs); const c = closedDay();
+    return c && d <= c ? { day: nextDay(c), late: true } : { day: d, late: false };
   };
+  const markCap = (day) => { if (!store.get(`m:cap:${day}`)) store.put(`m:cap:${day}`, {}, dayStart(day) + DAY_MS + HISTORY_DAYS * DAY_MS); };
+  const counterExp = (day) => dayStart(day) + DAY_MS + CLOSE_GRACE_MS;
+
+  function summary(day, nowMs, limits) {
+    const all = live(`q:all:${day}`, nowMs) ?? { writes: 0, bytes: 0, late: 0 };
+    const nets = store.list('q:net:').filter((k) => k.endsWith(`:${day}`)).map((k) => live(k, nowMs)).filter(Boolean);
+    const top = (f) => nets.map(f).sort((a, b) => b - a).slice(0, ABUSE.top).reduce((a, b) => a + b, 0);
+    const topBytes = top((v) => v.bytes); const topWrites = top((v) => v.writes);
+    const r4 = (x) => Math.round(x * 10_000) / 10_000;
+    return { day, writes: all.writes, bytes: all.bytes, lateCharges: all.late ?? 0, lateRefunds: 0, networks: nets.length,
+      capReached: Boolean(store.get(`m:cap:${day}`)), nonces: (live(`q:nonce:${day}`, nowMs) ?? { writes: 0 }).writes,
+      topBytes, topWrites,
+      topShareOfCap: r4(Math.max(limits.allBytes ? topBytes / limits.allBytes : 0, limits.allWrites ? topWrites / limits.allWrites : 0)),
+      topShareOfUsed: r4(all.bytes ? topBytes / all.bytes : 0) };
+  }
+
   const api = {
-    /** -> { nonce, expiresAt } or { error } when the service-wide nonce cap for the day is used. */
-    async issueNonce(nowMs, limits = DEFAULT_LIMITS) {
-      const key = `q:nonce:${dayOf(nowMs)}`; const exp = endOfDay(nowMs);
-      const cur = (await live(key, nowMs)) ?? { writes: 0, bytes: 0, exp };
-      if (cur.writes + 1 > limits.nonceAll) return { error: 'nonce-quota-exhausted' };
-      await store.put(key, { ...cur, writes: cur.writes + 1 }, exp);
-      const nonce = crypto.randomBytes(18).toString('base64url');
-      await store.put(`n:${nonce}`, { exp: nowMs + NONCE_TTL_S * 1000 }, nowMs + NONCE_TTL_S * 1000);
-      return { nonce, expiresAt: new Date(nowMs + NONCE_TTL_S * 1000).toISOString() };
+    /** -> { nonce, expiresAt, expMs } or { error } when the service-wide nonce cap for the day is used. */
+    issueNonce(nowMs, limits = DEFAULT_LIMITS) {
+      return store.tx(() => {
+        const { day } = openDay(nowMs);
+        const key = `q:nonce:${day}`;
+        const cur = live(key, nowMs) ?? { writes: 0 };
+        if (cur.writes + 1 > limits.nonceAll) return { error: 'nonce-quota-exhausted' };
+        store.put(key, { writes: cur.writes + 1 }, counterExp(day));
+        const expMs = nowMs + NONCE_TTL_S * 1000;
+        const nonce = makeNonce(expMs);
+        store.put(`n:${pad13(expMs)}:${nonce}`, {}, expMs);
+        return { nonce, expiresAt: new Date(expMs).toISOString(), expMs };
+      });
     },
     /** true once per issued, unexpired nonce; the nonce is deleted when used. */
-    async consumeNonce(nonce, nowMs) {
-      if (typeof nonce !== 'string' || !/^[A-Za-z0-9_-]{24}$/.test(nonce)) return false;
-      const v = await live(`n:${nonce}`, nowMs);
-      if (!v) return false;
-      await store.delete(`n:${nonce}`);
-      return true;
+    consumeNonce(nonce, nowMs) {
+      const exp = nonceExpiry(nonce);
+      if (exp === null) return false;
+      return store.tx(() => {
+        const key = `n:${pad13(exp)}:${nonce}`;
+        const r = store.get(key);
+        if (!r) return false;
+        store.delete(key);
+        return r.exp > nowMs;
+      });
     },
-    /** Charge one write of `bytes` to the requester, its network and the whole service, or refuse. */
-    async charge({ requesterHex, netHex, bytes, nowMs, limits }) {
-      const day = dayOf(nowMs); const exp = endOfDay(nowMs);
-      const keys = { id: `q:id:${requesterHex}:${day}`, net: `q:net:${netHex}:${day}`, all: `q:all:${day}` };
-      const cur = {};
-      for (const [k, key] of Object.entries(keys)) cur[k] = (await live(key, nowMs)) ?? { writes: 0, bytes: 0, exp };
-      const over = [['all', 'allWrites', 'allBytes'], ['net', 'netWrites', 'netBytes'], ['id', 'idWrites', 'idBytes']]
-        .find(([k, w, b]) => cur[k].writes + 1 > limits[w] || cur[k].bytes + bytes > limits[b]);
-      if (over) {
-        // The day the global cap was reached is kept (no identifier in it) for the abuse criteria.
-        if (over[0] === 'all' && !(await live(`m:cap:${day}`, nowMs)))
-          await store.put(`m:cap:${day}`, { exp: exp + HISTORY_DAYS * DAY_MS }, exp + HISTORY_DAYS * DAY_MS);
-        return { ok: false, reason: `free-quota-exhausted-${over[0]}` };
-      }
-      for (const [k, key] of Object.entries(keys))
-        await store.put(key, { writes: cur[k].writes + 1, bytes: cur[k].bytes + bytes, exp }, exp);
-      return { ok: true };
+    /** Charge one write to the requester, its network and the whole service, or refuse. */
+    charge({ requesterHex, netHex, bytes, nowMs, limits }) {
+      return store.tx(() => {
+        const { day, late } = openDay(nowMs);
+        const keys = { id: `q:id:${requesterHex}:${day}`, net: `q:net:${netHex}:${day}`, all: `q:all:${day}` };
+        const cur = {};
+        for (const [k, key] of Object.entries(keys)) cur[k] = live(key, nowMs) ?? { writes: 0, bytes: 0 };
+        const over = [['all', 'allWrites', 'allBytes'], ['net', 'netWrites', 'netBytes'], ['id', 'idWrites', 'idBytes']]
+          .find(([k, w, b]) => cur[k].writes + 1 > limits[w] || cur[k].bytes + bytes > limits[b]);
+        if (over) {
+          if (over[0] === 'all') markCap(day);
+          return { ok: false, reason: `free-quota-exhausted-${over[0]}`, day };
+        }
+        // The ID row holds the count and bytes only and expires exactly at the end of the day.
+        store.put(keys.id, { writes: cur.id.writes + 1, bytes: cur.id.bytes + bytes }, dayStart(day) + DAY_MS);
+        store.put(keys.net, { writes: cur.net.writes + 1, bytes: cur.net.bytes + bytes }, counterExp(day));
+        const all = { writes: cur.all.writes + 1, bytes: cur.all.bytes + bytes, late: (cur.all.late ?? 0) + (late ? 1 : 0) };
+        store.put(keys.all, all, counterExp(day));
+        // Used up exactly: the day counts as a cap day even if no request is refused afterwards.
+        if (all.writes >= limits.allWrites || all.bytes >= limits.allBytes) markCap(day);
+        return { ok: true, day, late };
+      });
     },
-    /** Give back a charge whose write failed. */
-    async refund({ requesterHex, netHex, bytes, nowMs }) {
-      const day = dayOf(nowMs);
-      for (const key of [`q:id:${requesterHex}:${day}`, `q:net:${netHex}:${day}`, `q:all:${day}`]) {
-        const v = await live(key, nowMs);
-        if (v) await store.put(key, { ...v, writes: Math.max(0, v.writes - 1), bytes: Math.max(0, v.bytes - bytes) }, v.exp);
-      }
+    /** Give back a charge whose write failed. A day already closed is corrected in its summary. */
+    refund({ requesterHex, netHex, bytes, day, nowMs }) {
+      return store.tx(() => {
+        const c = closedDay();
+        if (c && day <= c) {
+          const s = store.get(`m:day:${day}`);
+          if (s) store.put(`m:day:${day}`, { ...s.v, writes: Math.max(0, s.v.writes - 1), bytes: Math.max(0, s.v.bytes - bytes),
+                                              lateRefunds: (s.v.lateRefunds ?? 0) + 1 }, s.exp);
+          const t = store.get('m:total');
+          if (t) store.put('m:total', { writes: Math.max(0, t.v.writes - 1), bytes: Math.max(0, t.v.bytes - bytes) }, FOREVER);
+          return { corrected: 'closed-day' };
+        }
+        for (const key of [`q:id:${requesterHex}:${day}`, `q:net:${netHex}:${day}`, `q:all:${day}`]) {
+          const r = store.get(key);
+          if (r && r.exp > nowMs) store.put(key, { ...r.v, writes: Math.max(0, r.v.writes - 1), bytes: Math.max(0, r.v.bytes - bytes) }, r.exp);
+        }
+        return { corrected: 'open-day' };
+      });
     },
-    /** Erasure: drop every counter keyed by this requester. -> number removed. */
-    async forget(requesterHex) {
-      const keys = await store.list(`q:id:${requesterHex}:`);
-      for (const k of keys) await store.delete(k);
-      return keys.length;
+    /** Aggregates of one day (open or not yet closed). No identifier leaves here. */
+    daySummary(nowMs, limits = DEFAULT_LIMITS) { return summary(openDay(nowMs).day, nowMs, limits); },
+    /**
+     * Close every completed UTC day not closed yet, oldest first: keep its aggregates, add them to
+     * the total and delete its counters. Safe to run late or twice. -> the days closed.
+     */
+    closeCompletedDays(nowMs, limits = DEFAULT_LIMITS) {
+      return store.tx(() => {
+        const today = dayOf(nowMs); let c = closedDay();
+        if (!c) {
+          const days = store.list('q:').map((k) => k.slice(k.lastIndexOf(':') + 1)).filter((d) => d < today).sort();
+          c = days.length ? dayOf(dayStart(days[0]) - DAY_MS) : dayOf(nowMs - DAY_MS);
+        }
+        const closed = [];
+        for (let d = nextDay(c); d < today; d = nextDay(d)) {
+          // Counters are read as of the day's end, whatever time the alarm runs.
+          const s = summary(d, dayStart(d) + DAY_MS - 1, limits);
+          store.put(`m:day:${d}`, s, dayStart(d) + DAY_MS + HISTORY_DAYS * DAY_MS);
+          const t = store.get('m:total')?.v ?? { writes: 0, bytes: 0 };
+          store.put('m:total', { writes: t.writes + s.writes, bytes: t.bytes + s.bytes }, FOREVER);
+          for (const k of store.list('q:')) if (k.endsWith(`:${d}`)) store.delete(k);
+          store.put('m:closed', { day: d }, FOREVER);
+          closed.push(d);
+        }
+        return closed;
+      });
     },
-    /** Aggregates of one day: totals, networks, the top networks' share. No identifier leaves here. */
-    async daySummary(nowMs, limits = DEFAULT_LIMITS) {
-      const day = dayOf(nowMs);
-      const all = (await live(`q:all:${day}`, nowMs)) ?? { writes: 0, bytes: 0 };
-      const nets = [];
-      for (const k of await store.list('q:net:')) {
-        if (!k.endsWith(`:${day}`)) continue;
-        const v = await live(k, nowMs); if (v) nets.push(v);
-      }
-      const top = (f) => nets.map(f).sort((a, b) => b - a).slice(0, ABUSE.top).reduce((a, b) => a + b, 0);
-      const topBytes = top((v) => v.bytes); const topWrites = top((v) => v.writes);
-      const r4 = (x) => Math.round(x * 10_000) / 10_000;
-      return { day, writes: all.writes, bytes: all.bytes, networks: nets.length,
-        capReached: Boolean(await live(`m:cap:${day}`, nowMs)), nonces: ((await live(`q:nonce:${day}`, nowMs)) ?? { writes: 0 }).writes,
-        topBytes, topWrites,
-        topShareOfCap: r4(Math.max(limits.allBytes ? topBytes / limits.allBytes : 0, limits.allWrites ? topWrites / limits.allWrites : 0)),
-        topShareOfUsed: r4(all.bytes ? topBytes / all.bytes : 0) };
+    /** Delete expired nonces (a range: their keys sort by expiry) and any other expired row. */
+    purge(nowMs) {
+      return store.tx(() => {
+        let n = 0;
+        for (const k of store.list('n:', `n:${pad13(nowMs + 1)}`)) { store.delete(k); n++; }
+        for (const p of ['q:', 'm:']) for (const k of store.list(p)) { const r = store.get(k); if (r && r.exp <= nowMs) { store.delete(k); n++; } }
+        return n;
+      });
     },
-    /** Keep today's aggregates for HISTORY_DAYS (run just before the day ends). */
-    async closeDay(nowMs, limits = DEFAULT_LIMITS) {
-      const sum = await api.daySummary(nowMs, limits);
-      const old = await live(`m:day:${sum.day}`, nowMs);
-      const exp = endOfDay(nowMs) + HISTORY_DAYS * DAY_MS;
-      await store.put(`m:day:${sum.day}`, { ...sum, exp }, exp);
-      const total = (await store.get('m:total')) ?? { writes: 0, bytes: 0, exp: Number.MAX_SAFE_INTEGER };
-      await store.put('m:total', { ...total, writes: total.writes + sum.writes - (old?.writes ?? 0),
-                                   bytes: total.bytes + sum.bytes - (old?.bytes ?? 0) }, Number.MAX_SAFE_INTEGER);
-      return sum;
+    /** When the alarm should run next: the first nonce expiry or the next day close; null when idle. */
+    nextAlarm(nowMs) {
+      const first = store.list('n:')[0];
+      const nonceAt = first ? Number(first.slice(2, 15)) : null;
+      const open = store.list('q:').length > 0;
+      const closeAt = open ? endOfDay(nowMs) + CLOSE_DELAY_MS : null;
+      const c = [nonceAt, closeAt].filter((x) => x !== null);
+      return c.length ? Math.max(nowMs + 1, Math.min(...c)) : null;
     },
     /**
      * What the abuse criteria need: today's live aggregates, the kept days, the run of days in a
      * row that reached the global cap, and the free bytes stored so far.
      */
-    async metrics(nowMs, limits = DEFAULT_LIMITS) {
-      const today = await api.daySummary(nowMs, limits);
-      const days = [];
-      for (const k of (await store.list('m:day:')).sort()) { const v = await live(k, nowMs); if (v && v.day !== today.day) days.push(v); }
-      const capDays = new Set();
-      for (const k of await store.list('m:cap:')) if (await live(k, nowMs)) capDays.add(k.slice('m:cap:'.length));
+    metrics(nowMs, limits = DEFAULT_LIMITS) {
+      const today = api.daySummary(nowMs, limits);
+      const days = store.list('m:day:').map((k) => live(k, nowMs)).filter(Boolean);
+      const capDays = new Set(store.list('m:cap:').filter((k) => live(k, nowMs)).map((k) => k.slice('m:cap:'.length)));
       let streak = 0;
-      for (let t = Date.parse(`${today.day}T00:00:00Z`); capDays.has(dayOf(t)); t -= DAY_MS) streak++;
-      if (streak === 0) for (let t = Date.parse(`${today.day}T00:00:00Z`) - DAY_MS; capDays.has(dayOf(t)); t -= DAY_MS) streak++;
-      const total = (await store.get('m:total')) ?? { writes: 0, bytes: 0 };
-      const worstShare = Math.max(today.topShareOfCap, ...days.map((d) => d.topShareOfCap ?? 0));
-      return { today, days, capDays: [...capDays].sort(), capStreak: streak,
-        storedFreeBytes: total.bytes + today.bytes, storedFreeWrites: total.writes + today.writes,
+      const start = capDays.has(today.day) ? dayStart(today.day) : dayStart(today.day) - DAY_MS;
+      for (let t = start; capDays.has(dayOf(t)); t -= DAY_MS) streak++;
+      // Completed days not closed yet (a late alarm) still count with their live counters.
+      const unclosed = [];
+      const c = closedDay();
+      for (const k of store.list('q:all:')) {
+        const d = k.slice('q:all:'.length);
+        if (d < today.day && (!c || d > c)) unclosed.push(summary(d, dayStart(d) + DAY_MS - 1, limits));
+      }
+      const total = store.get('m:total')?.v ?? { writes: 0, bytes: 0 };
+      const extra = [today, ...unclosed];
+      const worstShare = Math.max(...extra.map((d) => d.topShareOfCap), ...days.map((d) => d.topShareOfCap ?? 0));
+      return { today, days: [...days, ...unclosed], capDays: [...capDays].sort(), capStreak: streak, closedThrough: c,
+        storedFreeBytes: total.bytes + extra.reduce((a, d) => a + d.bytes, 0),
+        storedFreeWrites: total.writes + extra.reduce((a, d) => a + d.writes, 0),
         abuse: { capStreak: streak >= ABUSE.capStreakDays, topNetworks: worstShare >= ABUSE.topShareOfCap,
                  action: streak >= ABUSE.capStreakDays || worstShare >= ABUSE.topShareOfCap
-                   ? 'halve AGENT_FREE_NET_* (runbook §7) and report to Decision' : null } };
-    },
-    /** Delete expired nonces and counters (the Durable Object runs this from its alarm). */
-    async sweep(nowMs) {
-      let n = 0;
-      for (const prefix of ['n:', 'q:', 'm:']) for (const k of await store.list(prefix)) { if (!(await live(k, nowMs))) n++; }
-      return n;
+                   ? 'halve AGENT_FREE_NET_* (runbook §4) and report to Decision' : null } };
     },
   };
   return api;
 }
 
-/** Adapter for Durable Object storage (strongly consistent, one writer). */
-export const doStorage = (storage) => ({
-  get: (k) => storage.get(k), put: (k, v) => storage.put(k, v), delete: (k) => storage.delete(k),
-  list: async (prefix) => [...(await storage.list({ prefix })).keys()],
-});
-/** Adapter for Workers KV (eventually consistent, no compare-and-set). Used only by the evaluation. */
-export const kvStorage = (kv) => ({
-  get: (k) => kv.get(k, 'json'),
-  put: (k, v, expMs) => kv.put(k, JSON.stringify(v), { expiration: Math.ceil(expMs / 1000) }),
-  delete: (k) => kv.delete(k),
-  list: async (prefix) => (await kv.list({ prefix })).keys.map((x) => x.name),
-});
-
 /**
- * Durable Object SQLite storage as the ledger store. Every statement reports the rows it read and
- * wrote (the billed units), summed in `usage`.
+ * Durable Object SQLite storage as the ledger store. `tx` is transactionSync. Every statement
+ * reports the rows it read and wrote (the billed units), summed in `usage`.
  */
-export function sqlStorage(sql) {
+export function sqlStorage(storage) {
+  const sql = storage.sql;
   const usage = { rowsRead: 0, rowsWritten: 0 };
   const run = (q, ...a) => { const c = sql.exec(q, ...a); const rows = c.toArray(); usage.rowsRead += c.rowsRead; usage.rowsWritten += c.rowsWritten; return rows; };
-  run('CREATE TABLE IF NOT EXISTS ledger (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID');
+  run('CREATE TABLE IF NOT EXISTS ledger (k TEXT PRIMARY KEY, v TEXT NOT NULL, exp INTEGER NOT NULL) WITHOUT ROWID');
   return {
     usage,
-    get: async (k) => { const r = run('SELECT v FROM ledger WHERE k = ?', k); return r.length ? JSON.parse(r[0].v) : null; },
-    put: async (k, v) => { run('INSERT INTO ledger (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, JSON.stringify(v)); },
-    delete: async (k) => { run('DELETE FROM ledger WHERE k = ?', k); },
-    list: async (prefix) => run('SELECT k FROM ledger WHERE k >= ? AND k < ?', prefix, `${prefix}\uffff`).map((r) => r.k),
+    get: (k) => { const r = run('SELECT v, exp FROM ledger WHERE k = ?', k); return r.length ? { v: JSON.parse(r[0].v), exp: Number(r[0].exp) } : null; },
+    put: (k, v, exp) => { run('INSERT INTO ledger (k, v, exp) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, exp = excluded.exp', k, JSON.stringify(v), exp); },
+    delete: (k) => { run('DELETE FROM ledger WHERE k = ?', k); },
+    list: (prefix, upTo) => run('SELECT k FROM ledger WHERE k >= ? AND k < ? ORDER BY k', prefix,
+      upTo && upTo < `${prefix}￿` ? upTo : `${prefix}￿`).map((r) => r.k),
+    tx: (fn) => storage.transactionSync(fn),
   };
 }
 
-const alarmAt = (nowMs) => endOfDay(nowMs) - 60_000;
-
 /**
- * The ledger as one Durable Object (`idFromName("agent-id-ledger-v0")`), SQLite-backed. Its methods
- * only touch its own synchronous SQL storage, so calls run one at a time and the check-then-write
- * in charge() cannot interleave. The alarm, one minute before each UTC day ends, keeps the day's
- * aggregates and deletes what has expired. The Workers runtime class (extends DurableObject) is in
+ * The ledger as one Durable Object (`idFromName("agent-id-ledger-v0")`), SQLite-backed. Each
+ * method is one transaction. The alarm runs at the first nonce expiry or just after each UTC day
+ * ends: it deletes expired nonces, closes every completed day (also after a delay) and re-arms;
+ * with nothing left it stays unset. The Workers runtime class (extends DurableObject) is in
  * agent-id-ledger-do.mts, which only entry.mts imports.
  */
 export class AgentIdLedgerCore {
-  constructor(ctx, env = {}) {
-    this.ctx = ctx; this.store = sqlStorage(ctx.storage.sql); this.core = ledgerCore(this.store);
+  constructor(ctx, env = {}, store = null) {
+    this.ctx = ctx; this.store = store ?? sqlStorage(ctx.storage); this.core = ledgerCore(this.store);
     this.limits = (agentIdentityConfig({ ...env, AGENT_IDENTITY_EVAL: 'on', AGENT_ID_PEPPER: 'x'.repeat(32),
       AGENT_ID_DOMAIN: '-', AGENT_ID_URI: '-', AGENT_ID_TERMS_URL: '-', AGENT_ID_POLICY_URL: '-', AGENT_ID_LEDGER: {} }) ?? { limits: DEFAULT_LIMITS }).limits;
   }
-  async issueNonce(nowMs, limits) { await this.arm(nowMs); return this.core.issueNonce(nowMs, limits ?? this.limits); }
+  async issueNonce(nowMs, limits) {
+    const r = this.core.issueNonce(nowMs, limits ?? this.limits);
+    if (!r.error) await this.arm(r.expMs);
+    return r;
+  }
   consumeNonce(nonce, nowMs) { return this.core.consumeNonce(nonce, nowMs); }
-  charge(a) { return this.core.charge(a); }
+  async charge(a) { const r = this.core.charge(a); await this.arm(endOfDay(a.nowMs) + CLOSE_DELAY_MS); return r; }
   refund(a) { return this.core.refund(a); }
-  forget(h) { return this.core.forget(h); }
   metrics(nowMs, limits) { return this.core.metrics(nowMs, limits ?? this.limits); }
   usage() { return { ...this.store.usage }; }
-  async alarm() {
-    const now = Date.now();
-    await this.core.closeDay(now, this.limits);
-    await this.core.sweep(now);
-    await this.ctx.storage.setAlarm(alarmAt(now + 120_000));
+  async alarm(nowMs = Date.now()) {
+    this.core.purge(nowMs);
+    this.core.closeCompletedDays(nowMs, this.limits);
+    const next = this.core.nextAlarm(nowMs);
+    if (next !== null) await this.ctx.storage.setAlarm(next);
   }
-  async arm(nowMs) { if ((await this.ctx.storage.getAlarm()) == null) await this.ctx.storage.setAlarm(alarmAt(nowMs)); }
+  /** Make sure the alarm runs no later than `at`. */
+  async arm(at) {
+    const cur = await this.ctx.storage.getAlarm();
+    if (cur == null || cur > at) await this.ctx.storage.setAlarm(at);
+  }
 }
 
 /** The ledger stub for this request. */

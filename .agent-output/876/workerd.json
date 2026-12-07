@@ -1,5 +1,5 @@
 {
-  "runtime": "workerd via miniflare 4.20260730.0 (local)",
+  "runtime": "workerd via miniflare 4.20260730.0 (local), compatibility date 2026-08-06",
   "concurrency": [
     {
       "concurrent": 50,
@@ -7,7 +7,7 @@
       "admitted": 50,
       "rowsWritten": 150,
       "rowsRead": 147,
-      "wallMs": 54
+      "wallMs": 39
     },
     {
       "concurrent": 200,
@@ -15,7 +15,7 @@
       "admitted": 50,
       "rowsWritten": 150,
       "rowsRead": 597,
-      "wallMs": 129
+      "wallMs": 100
     },
     {
       "concurrent": 1000,
@@ -23,7 +23,7 @@
       "admitted": 50,
       "rowsWritten": 150,
       "rowsRead": 2997,
-      "wallMs": 410
+      "wallMs": 462
     }
   ],
   "fullPath": {
@@ -41,15 +41,18 @@
     ],
     "rowsPerRefusedWrite": 3,
     "b2": {
-      "put": 201,
+      "put": 301,
       "get": 200,
       "head": 100
     },
-    "b2ObjectsStored": 201,
+    "b2Objects": 301,
+    "requesterIndexEntries": 100,
     "metricsToday": {
       "day": "2026-12-07",
       "writes": 100,
       "bytes": 409600,
+      "lateCharges": 0,
+      "lateRefunds": 0,
       "networks": 25,
       "capReached": false,
       "nonces": 121,
@@ -57,7 +60,6 @@
       "topWrites": 40,
       "topShareOfCap": 0.004,
       "topShareOfUsed": 0.4
-    },
-    "unusedNonce": true
+    }
   }
 }
