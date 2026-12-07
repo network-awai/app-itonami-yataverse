@@ -256,15 +256,15 @@ test('wrangler.jsonc binds the ledger Durable Object and its migration, and leav
 const day0 = NOW().getTime();  // 2026-11-18T00:00:00Z
 const D = (iso) => Date.parse(iso);
 /** What the operator lists and downloads for one request (one stored version per name here). */
-async function operatorPlan(w, requesters, { extraVersions = {}, hold, keys = publishedKeys(w.env) } = {}) {
+async function operatorPlan(w, requesters, { extraVersions = {}, hold, keys = publishedKeys(w.env), edit = (r) => r } = {}) {
   const index = requesters.flatMap(({ pepperVersion, requester }) => markersOf(w.s, pepperVersion, requester)
     .map((m) => ({ pepperVersion, requester, requestId: m.split('/').pop() })));
   const receipts = {};
   for (const { requestId } of index) {
     const cur = w.s.objects.get(`ipld/receipts/by-request/${requestId}`);
-    receipts[requestId] = [...(cur ? [{ versionId: 'current', bytes: new Uint8Array(cur) }] : []), ...(extraVersions[requestId] ?? [])];
+    receipts[requestId] = { listing: 'complete', versions: [...(cur ? [{ versionId: 'current', bytes: new Uint8Array(cur) }] : []), ...(extraVersions[requestId] ?? [])] };
   }
-  return erasurePlan({ index, receipts, requesters, keys, hold });
+  return erasurePlan({ index, receipts: edit(receipts), requesters, keys, hold });
 }
 const markersOf = (st, pv, h) => [...st.objects.keys()].filter((k) => k.startsWith(`ipld/receipts/by-requester/${pv}/${h}/`));
 const receiptsOf = (st, h) => [...st.objects.entries()].filter(([k, v]) => k.startsWith('ipld/receipts/by-request/') && receiptRequesterHex(v) === h).map(([k]) => k);
@@ -720,4 +720,37 @@ test('opening condition (Dev 6225424649 item 3): intake opens only when the oper
     assert.equal((await handle(new Request('https://yataverse.com/agent-id/nonce'), w.env, w.deps)).status, baseline);
     assert.deepEqual(dataKeys(w.s), []);
   }
+});
+
+test('erasure plan input (Dev 6225673529): a requestId whose version listing is missing is pending, its entry and the request stay', async () => {
+  const o = await ownershipWorld();
+  for (const edit of [(r) => { delete r[o.a1]; return r; }, (r) => ({ ...r, [o.a1]: [] }), (r) => ({ ...r, [o.a1]: { versions: [] } }),
+                      (r) => ({ ...r, [o.a1]: { listing: 'complete' } }), (r) => ({ ...r, [o.a1]: null })]) {
+    const p = await operatorPlan(o.w, o.req, { edit });
+    assert.equal(p.complete, false);
+    assert.deepEqual(p.pending, [{ requestId: o.a1, reason: 'not-listed' }]);
+    assert.ok(!p.deleteIndex.some((e) => e.endsWith(o.a1))); assert.ok(!p.skipped.some((x) => x.requestId === o.a1));
+    assert.deepEqual(p.deleteIndex, [`1/${o.ha}/${o.a2}`]);   // the other request ID, fully listed, goes ahead
+  }
+});
+
+test('erasure plan input: a listing that stopped part way is pending; the versions it did list are still judged', async () => {
+  const o = await ownershipWorld();
+  // Listed only an empty first page, or one version before the listing failed.
+  for (const versions of [[], [{ versionId: 'current', bytes: o.receipt(o.a1) }]]) {
+    const p = await operatorPlan(o.w, o.req, { edit: (r) => ({ ...r, [o.a1]: { listing: 'partial', versions } }) });
+    assert.equal(p.complete, false);
+    assert.deepEqual(p.pending, [{ requestId: o.a1, reason: 'listing-incomplete' }]);
+    assert.ok(!p.deleteIndex.some((e) => e.endsWith(o.a1))); assert.ok(!p.skipped.some((x) => x.reason === 'no-receipt'));
+    assert.equal(p.deleteVersions.filter((x) => x.requestId === o.a1).length, versions.length);
+  }
+});
+
+test('erasure plan input: a complete listing with zero versions is stale (no receipt), so its entry is deleted', async () => {
+  const o = await ownershipWorld();
+  const p = await operatorPlan(o.w, o.req, { edit: (r) => ({ ...r, [o.a1]: { listing: 'complete', versions: [] } }) });
+  assert.equal(p.complete, true); assert.deepEqual(p.pending, []);
+  assert.deepEqual(p.skipped, [{ requestId: o.a1, reason: 'no-receipt' }]);
+  assert.ok(p.deleteIndex.includes(`1/${o.ha}/${o.a1}`));
+  assert.equal(p.deleteVersions.length, 1);   // a2 only
 });

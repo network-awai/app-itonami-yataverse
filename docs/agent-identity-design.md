@@ -25,7 +25,7 @@
 
 ## 受領証の持ち主の確認（Dev 6224993701 の 1）
 
-索引 `by-requester/<版>/<HMAC>/<requestId>` は探すための手がかりにすぎない（受領証の書き込みが失敗した残りや、名前だけの置き場所は中身を保証しない）。開示・削除・Hold の前に、`by-request/<requestId>` の**各 version** を公開鍵で検証し、署名された requester が請求の HMAC のどれかで、署名された requestId が名前と同じものだけを対象にする（`src/agent-id-erasure.mts`、`scripts/agent-id-erasure-plan.mts`）。version は 3 つに分ける: 請求者のもの、他者のもの（署名が検証でき、別の requester か requestId）、照合できていない（鍵が手元にない、ダウンロードしていない、署名が検証できない）。他者のものと確定した version と、指す version が全部他者のものか何も指さない索引（stale）だけを対象外にする。照合できていない version がある索引は消さず、その請求は完了にしないで、あとでもう一度照合する（Dev 6225424649 の 1）。Hold は持ち主を確かめた version だけに掛ける。
+索引 `by-requester/<版>/<HMAC>/<requestId>` は探すための手がかりにすぎない（受領証の書き込みが失敗した残りや、名前だけの置き場所は中身を保証しない）。開示・削除・Hold の前に、`by-request/<requestId>` の**各 version** を公開鍵で検証し、署名された requester が請求の HMAC のどれかで、署名された requestId が名前と同じものだけを対象にする（`src/agent-id-erasure.mts`、`scripts/agent-id-erasure-plan.mts`）。version は 3 つに分ける: 請求者のもの、他者のもの（署名が検証でき、別の requester か requestId）、照合できていない（鍵が手元にない、ダウンロードしていない、署名が検証できない）。他者のものと確定した version と、指す version が全部他者のものか何も指さない索引（stale）だけを対象外にする。照合できていない version がある索引は消さず、その請求は完了にしないで、あとでもう一度照合する（Dev 6225424649 の 1）。stale と決めるのは、その requestId の version の列挙が最後まで終わったと入力が明示したとき（`listing: "complete"`）だけ。列挙していない、途中で失敗した requestId は、0 件と同じ空の配列にせず `pending` にする（Dev 6225673529）。Hold は持ち主を確かめた version だけに掛ける。
 
 ## pepper の版（Dev 6224993701 の 2）
 

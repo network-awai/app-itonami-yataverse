@@ -7,9 +7,9 @@
 - 数字の出どころ:
   - workerd の実測: `node scripts/agent-id-bench/run.mts .agent-output/876/workerd.json`（miniflare 4.20260730.0、ローカルのみ。Cloudflare のアカウントには触れていない）。この workerd が受け付ける互換日付は 2026-08-06 までなので、計測だけその日付で動かした（本番の設定は 2026-11-01）。
   - Node の模擬: `node scripts/agent-identity-eval.mts .agent-output/876/results.json`（in-memory B2、KV の模擬）。
-  - テスト: `test/agent-identity.test.mts`（30 件）、workerd の回帰テスト `scripts/agent-id-bench/workerd.test.mts`（5 件、CI の `workerd-ledger` ジョブ）。件数は §10。
+  - テスト: `test/agent-identity.test.mts`（33 件）、workerd の回帰テスト `scripts/agent-id-bench/workerd.test.mts`（5 件、CI の `workerd-ledger` ジョブ）。件数は §10。
 - **Dev のレビュー（review 6224430678、msg_5995efcd5e7c）への対応は §11。** Legal の確認（msg_f13b41b5f928 の索引、msg_7f3fddbbb537 の erasure と枠）も反映した。
-- **削除の 2 段階（Legal msg_2203c6ce72a5）と Dev の再レビュー（review 6224993701）への対応は §12。Dev の 3 回目のレビュー（review 6225424649）への対応は §13。**
+- **削除の 2 段階（Legal msg_2203c6ce72a5）と Dev の再レビュー（review 6224993701）への対応は §12。Dev の 3 回目のレビュー（review 6225424649）への対応は §13、4 回目（review 6225673529）は §14。**
 
 ## 実装したもの
 
@@ -256,7 +256,7 @@ Legal の開放条件の対応:
 - 削除は 2 段階にした（Legal msg_2203c6ce72a5）。受け付けの文の「normally within the same UTC day」は、管理鍵の承認と手順の稼働を開く条件（`AGENT_ID_ERASURE_READY`）にして守る。
 - **展開の注意: CACAO の厳格な Ed25519 検証は、`AgentSIWE` がオフでも CACAO の書き込み全部に効く**（非正規の did:key と、ZIP-215 でだけ通る署名は 401 になる）。deploy の前後で CACAO の 401 の増え方を比べる（`docs/agent-identity-design.md` の最後）。
 - **別の項目:** `worker/src/e2ee-packs.mts` の E2EE の文の署名の検証は、まだ noble の既定（ZIP-215）のまま（この PR の範囲外。鍵は同じ `ed25519PubFromDidKey` を通るので、退化鍵と別の綴りは拒否される）。
-- `pnpm test`: 954 件、889 pass、0 fail、65 skip（skip は既存）。`test/agent-identity.test.mts` は 30 件。workerd の回帰テスト: 5 件、5 pass、0 fail、0 skip。
+- `pnpm test`: 957 件、892 pass、0 fail、65 skip（skip は既存）。`test/agent-identity.test.mts` は 33 件。workerd の回帰テスト: 5 件、5 pass、0 fail、0 skip。
 
 ## 11. Dev のレビュー（6224430678）への対応
 
@@ -291,3 +291,11 @@ Legal の開放条件の対応:
 | 3. operator digest は認証と同じ検証で有効なときだけ開く | `tokenDigests`（カンマ区切りの 64 桁 hex、1 つでも形が違えば null）を、開く条件と運用者の入口の認証（`operatorAllowed`）の両方で使う | 形の違う 9 通り（`-`、hex でない、63 桁、末尾のカンマ、1 つだけ不正、空白、空、未設定、65 桁）で、設定が null、書き込みは 401、受付と nonce は経路なし、何も保存しない |
 
 `pnpm test`: 954 件、889 pass、0 fail、65 skip（既存）。workerd の回帰テスト: 5 件、5 pass。
+
+## 14. Dev の 4 回目のレビュー（6225673529、head 0741d9e）への対応
+
+| 指摘 | 対応 | テスト |
+|---|---|---|
+| 削除計画の入力で「version の一覧を取れていない」と「全件を列挙して 0 件」が同じ空配列になり、索引の削除と `complete: true` を出し得る | 入力を requestId ごとに `{ listing: "complete" \| "partial", versions }` にした。stale（`no-receipt`、`stale-index-entry`）にするのは `complete` のときだけ。requestId がない、形が違う（古い配列の形、`listing` なし、`versions` なし、null）は `pending`（`not-listed`）、`partial` は `pending`（`listing-incomplete`）。どちらも索引を残し、請求は未完了。`partial` でも取れた version は判定する。CLI の入力の説明と runbook §5 の手順 4（`b2_list_file_versions` を `nextFileName` がなくなるまで、結果の書き方）に境界を書いた | 3 つに分けた: 入力の欠落（5 通り）→ pending、索引は残り、ほかの requestId は進む。途中までの列挙（空の 1 ページ、1 件取れて失敗）→ pending、取れた分は判定。正しく 0 件 → `no-receipt` で索引を消し、完了 |
+
+`pnpm test`: 957 件、892 pass、0 fail、65 skip（既存）。workerd の回帰テスト: 5 件、5 pass。

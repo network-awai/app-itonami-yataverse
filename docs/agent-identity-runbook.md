@@ -73,12 +73,16 @@ wallet 署名の書き込みは、受領証（`ipld/receipts/by-request/<request
 1. 受け付け（自動）: 請求者がその wallet で `POST /agent-id/requests?action=erase` に署名する。台帳が請求を残し、答えは request ID、状態の URL、Legal の受け付けの文（"We have received your erasure request (request ID …). Your publishing records and their index entries will be deleted, normally within the same UTC day. …"）。この時点では「消した」とは言わない。開示（`disclose`）は答えの `requesters`（pepper 版ごとの HMAC）を使う。
 2. 一覧（毎日、例: 00:30 UTC の確認と一緒に）: `GET /agent-id/erasures`（`Authorization: Bearer <運営の token>`）が受け付け済みの請求と、その `requesters` を返す。
 3. 索引の列挙: 各 pepper 版について `ipld/receipts/by-requester/<版>/<HMAC>/` を列挙する（`yataverse-usage-ro`）。名前の最後が `requestId`。**索引は探す手がかりにすぎない。**
-4. 受領証の取得: 各 `requestId` について `ipld/receipts/by-request/<requestId>` の**全 version**（`b2_list_file_versions`）を読む。
+4. 受領証の取得: 各 `requestId` について `ipld/receipts/by-request/<requestId>` の**全 version**（`b2_list_file_versions`、`prefix` をその名前にして、`nextFileName` が返らなくなるまで）を列挙して読む。入力には requestId ごとに列挙の結果を書く（Dev 6225673529）:
+   - `{"listing": "complete", "versions": [...]}`: 列挙が最後まで、エラーなしで終わったときだけ。0 件なら `"versions": []`。
+   - `{"listing": "partial", "versions": [...]}`: 途中でエラーになった、打ち切った、続きのページを取っていない。取れた分だけ書く。
+   - 書かない: まだ列挙していない。
+   **「列挙していない」と「列挙して 0 件」は別のもの**として書く。`partial` と書かないものは `pending`（`listing-incomplete`、`not-listed`）になり、その索引は消さず、請求は完了にしない。0 件を stale（`no-receipt`）として索引を消すのは `complete` のときだけ。
 5. 持ち主の確認（Dev 6224993701 の 1、6225424649 の 1）: `node scripts/agent-id-erasure-plan.mts <input.json>` に、公開鍵（`/.well-known/yataverse-receipt-keys.json`）、`requesters`、索引、列挙した version（ダウンロードしたものは `file`）、Hold の台帳でその HMAC に当たる `requestId` を渡す。各 version は次の 3 つのどれかになる。
    - `owned`（請求者のもの）: 署名が検証でき、署名された requester が請求の HMAC のどれかで、requestId が名前と同じ。
    - 他者のもの（`skipped`、理由 `other-requester` か `other-request`）: 署名が検証でき、別の requester か別の requestId に署名されている。触らない。
    - **照合できていない（`pending`）**: 署名の鍵がまだ手元の鍵の一覧にない（`keys-not-available`、`key-not-available:*`）、まだダウンロードしていない（`not-downloaded`）、署名が検証できない（`not-verified:*`、壊れた写しは持ち主について何も言わない）。他者のものとは扱わない。
-   索引は、指す version が全部「他者のもの」か、何も指さない（`stale-index-entry`、`no-receipt`）ときだけ stale として消す。
+   索引は、列挙が `complete` で、指す version が全部「他者のもの」か、0 件（`stale-index-entry`、`no-receipt`）のときだけ stale として消す。
 6. 開示ならここで、`disclose` の version だけを渡す。`pending` があれば、その分はあとで渡すと伝える。
 7. 削除: `deleteVersions` の各 version を version id を指定して消す（[受領証の保持と消去](receipt-retention-erasure.md) §3(b) 手順 4、名前だけの DELETE は hide marker を付けるだけ）。`deleteIndex` の索引（請求者自身の HMAC の名前）も全 version を消す。**`pending` の version がある索引は `deleteIndex` に入らない。消さずに残す。**
 8. Hold: Hold の台帳にある案件の受領証は、**持ち主を確かめた version だけ**を残す（出力の `kept`）。持ち主の確認できない version に Hold を掛けない。残した受領証の索引も残す。

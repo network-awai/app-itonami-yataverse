@@ -15,7 +15,11 @@
 //             signature did not verify (a damaged copy proves nothing about its owner). Checked
 //             again later; while any version of an entry is pending, the entry stays and the
 //             request is not completed.
-// Only index entries whose versions are all `other`, or that point at no receipt, are stale.
+// Only index entries whose versions are all `other`, or that point at no receipt, are stale, and
+// only when the listing of by-request/<requestId> versions is known to be complete: the input says
+// so per requestId ({ listing: 'complete', versions }). A requestId with no listing, or a listing
+// that stopped part way ({ listing: 'partial' }, a failed or truncated b2_list_file_versions), is
+// pending as a whole: "not listed" and "listed, zero versions" are never the same empty array.
 import { envelopeFromDagCbor, verifyReceipt } from './receipt.mts';
 
 const hex = (b) => Buffer.from(b).toString('hex');
@@ -51,8 +55,9 @@ export async function classifyVersion(requestIdHex, bytes, requesters, keys) {
 /**
  * The plan for one request.
  * index: [{ pepperVersion, requester, requestId }] listed under the request's own HMACs;
- * receipts: { [requestId]: [{ versionId, bytes? }] } every stored version of by-request/<requestId>
- *   (bytes missing = listed but not downloaded yet);
+ * receipts: { [requestId]: { listing: 'complete' | 'partial', versions: [{ versionId, bytes? }] } }
+ *   the versions of by-request/<requestId> as listed (bytes missing = listed, not downloaded yet);
+ *   'complete' only when the version listing finished without error and was not truncated;
  * requesters: [{ pepperVersion, requester }] from the signed request; hold: Set of requestIds whose
  * receipts are under a hold (from the Hold ledger, which names the HMAC and pepper version).
  * -> { complete, disclose, deleteVersions, deleteIndex, kept, pending, skipped }.
@@ -65,8 +70,12 @@ export async function erasurePlan({ index, receipts, requesters, keys, hold = ne
   const plan = { complete: true, disclose: [], deleteVersions: [], deleteIndex: [], kept: [], pending: [], skipped: [] };
   for (const e of index) {
     if (!mine.has(e.requester)) { plan.skipped.push({ requestId: e.requestId, reason: 'index-entry-of-another-requester' }); continue; }
-    const versions = receipts[e.requestId] ?? [];
+    const listed = receipts[e.requestId];
+    const listing = listed && typeof listed === 'object' && !Array.isArray(listed) && Array.isArray(listed.versions)
+      && (listed.listing === 'complete' || listed.listing === 'partial') ? listed.listing : null;
+    const versions = listing ? listed.versions : [];
     const owned = []; let pending = 0;
+    if (listing !== 'complete') { pending++; plan.pending.push({ requestId: e.requestId, reason: listing === 'partial' ? 'listing-incomplete' : 'not-listed' }); }
     for (const v of versions) {
       const c = await classifyVersion(e.requestId, v.bytes, mine, keys);
       if (c.class === 'owned') owned.push(v.versionId);
