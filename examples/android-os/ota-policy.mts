@@ -36,7 +36,7 @@ export const deviceReadings: Reading[] = [
   { key: 'ro.ota.allow_downgrade', value: '(unset)', basis: 'observed-device', evidence: 'adb shell getprop' },
   { key: 'lineage.updater.uri', value: '(unset)', basis: 'observed-device', evidence: 'adb shell getprop。APK に埋めた配信先が使われる' },
   { key: 'otacerts', value: '/system/etc/security/otacerts.zip がある', basis: 'observed-device', evidence: 'adb shell ls' },
-  { key: 'updater-feed-url', value: 'https://ota.awai.network/v1/pc/pilot/{device}/{incr}/builds.json', basis: 'observed-device',
+  { key: 'updater-feed-url', value: '自前の OTA 配信元（URL は載せない）', basis: 'observed-device',
     evidence: '実機の Updater.apk（sha256 e5dbaf03af3e0aa9…）の文字列。download.lineageos.org は画面用のリンクとして残る' },
   { key: 'updater-awai-classes', value: 'PcMaintenance、PcPackagePolicy、automatic_pc_maintenance がある', basis: 'observed-device',
     evidence: '実機の Updater.apk の classes.dex' },
@@ -134,7 +134,7 @@ export const securityChecks: Check[] = [
   { checkId: 'manifest-on-device', label: 'Ed25519 のリリース manifest を端末で検証する', state: 'missing', basis: 'read-from-code',
     result: '検証は公開時のホスト側だけ。', evidence: 'awai-os deploy/ota-feed/scripts/publish-index.py:58-67', tracker: 'AWAI-4294' },
   { checkId: 'package-url-digest', label: '自前の配信元のパッケージ URL にも SHA-256 の一致を求める', state: 'missing', basis: 'read-from-code',
-    result: 'GitHub の URL はファイル名が SHA-256。ota.awai.network の URL には求めていない。',
+    result: 'GitHub の URL はファイル名が SHA-256。自前の配信元の URL には求めていない。',
     evidence: 'updater-pc-maintenance.patch:373-402', tracker: 'AWAI-4294' },
   { checkId: 'build-path-pins', label: 'Generic のビルド手順に OTA の patch と検査が固定されている', state: 'missing', basis: 'read-from-code',
     result: 'updater-generic-auto-maintenance.patch が未固定。古い版を止める vendor の patch と verify-target-files は Generic の手順に無い。',
@@ -194,23 +194,22 @@ export type DelegationState = 'delegated-tooling-ready' | 'owner-approval-each-t
 
 export const signingDelegation = {
   tracker: 'AWAI-4298',
-  // The owner approved each step in 1Password on 2026-12-06: the three items were copied into the
-  // delegated vault, the read-only service account was created and its token went to the Keychain.
+  // The owner completed the one-time setup on 2026-12-06. How the keys are held is not recorded here.
   ownerSetupDone: true,
   firstUse: '試験用 digest 2 個（台帳 1〜2 行目）の後、1796450120 の vbmeta、payload 2 個、全体署名（台帳 3〜6 行目）に承認の画面なしで署名した。実機はこの OTA を受け入れ、検証起動 green で起動した。',
-  mechanism: '1Password の service account（署名用の保管庫だけを読める）。トークンは owner が Keychain に入れる。',
+  mechanism: '委譲用の鍵だけを読める読み取り専用の資格情報。保管の詳細はここに載せない。',
   keys: [
     { keyId: 'ota-release', uses: ['ota-payload', 'ota-whole-file'], state: 'delegated-tooling-ready' as DelegationState,
       note: 'OTA の payload と全体署名。' },
     { keyId: 'avb-release', uses: ['vbmeta'], state: 'delegated-tooling-ready' as DelegationState,
-      note: '最上位の vbmeta。owner が委譲用の保管庫に鍵の文書を写したときだけ使える。' },
+      note: '最上位の vbmeta。owner が委譲用に鍵を写したときだけ使える。' },
     { keyId: 'release-manifest', uses: ['feed-manifest'], state: 'owner-approval-each-time' as DelegationState,
-      note: 'Ed25519。配信情報の公開に使うことは 2026-12-06 に承認。初代の鍵（Keychain）は見つからず、1Password に release-2026-12 を発行して最初の manifest に署名した（signing-custody.mts、AWAI-4304）。' },
+      note: 'Ed25519。配信情報の公開に使うことは 2026-12-06 に承認。初代の鍵は見つからず、release-2026-12 を発行して最初の manifest に署名した（AWAI-4304）。' },
     { keyId: 'uefi-pk', uses: ['secure-boot'], state: 'owner-approval-each-time' as DelegationState,
       note: '委譲しない。' },
   ],
   rules: [
-    '許可した鍵と用途だけ。使えるのは owner が委譲用の保管庫に写した鍵だけ',
+    '許可した鍵と用途だけ。使えるのは owner が委譲用に写した鍵だけ',
     '鍵ごとに、署名済みのビルド番号より古いものは拒否',
     'Linear の issue を指定',
     '24 時間で 12 回まで',
@@ -221,7 +220,7 @@ export const signingDelegation = {
   notCovered: ['顧客向けの配信の公開', '実機への適用の判断'],
   limits: [
     '規則は呼び出す側のプロセスで動くので、トークンを持つプロセスを止める境界ではない',
-    '境界は service account の範囲、1Password の利用記録、取り消し',
+    '境界は資格情報の範囲、利用記録、取り消し',
   ],
 };
 
@@ -257,7 +256,7 @@ export const signedReleases = [{
   bytes: 1252649234,
   sha256: '456b9d25a24d6ec72ada8f4b3c7e2cbd02ba9eeea17804ac9d70660064b86461',
   vbmetaSha256: '8a66e9d16f25ab4ce41e062df600d39857c7b435f5229bde6027a7d380583c21',
-  signing: '委譲署名。台帳 7〜10 行目。manifest は release-2026-12（1Password）で署名',
+  signing: '委譲署名。台帳 7〜10 行目。manifest は release-2026-12 で署名',
   appliedOnDevice: true,
   // Offered on the pilot feed to build 1796450121 only, as a public pre-release asset. Not a customer release.
   publishedToCustomers: false,
