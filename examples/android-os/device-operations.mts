@@ -38,6 +38,8 @@ export const sources: Source[] = [
     'gad: workspaces/claude/awai-3612-v2-transition.1F6zGgHW/recovery/（recovery-manifest-v12、ram-v12/root-install-nvme.sh）'),
   src('avb-key-scan-20261207', 'GBL と vbmeta に入っている AVB 公開鍵（release-avb-key.h の v1 = f514fffb…、v2 = 09689088… の 1032 byte）をバイト列で探した', 'file',
     'gad: factory-v4-BOOTX64.EFI（3050d8cf）、efi/product-v2-unsigned.efi（ec5484f7）、product-vbmeta-1796450117.img（8260438d）'),
+  src('gbl-v2-source', 'v2 の GBL の source（gbl-product-v2）と VM の移行の予行', 'code',
+    'gad: workspaces/claude/awai-3612-v2-transition.1F6zGgHW/efi/gbl-product-v2/gbl/efi/awai/linked-backend.c:162–173、product-v2-profile.c（old_images）、vm/rehearse.log'),
   src('linear-awai-3612', 'AWAI-3612 の Codex の記録：RC 1796450117 は #2 で Welcome まで届いた（2026-12-05、再起動後も）。1796450117 → 1796450118 の A→B OTA も機体で通った', 'issue',
     'https://linear.app/kotobalabs/issue/AWAI-3612', '2026-12-05'),
 ];
@@ -163,8 +165,8 @@ export const procedures: Procedure[] = [
     needsOwner: '新しい鍵の 1Password での生成と署名の承認', changesFirmware: 'yes', writesDisk: 'no', tracker: 'AWAI-4316', sourceId: 'owner-chat-20261207' },
   { procedureId: 'restore-rc-1796450117', label: '#2 を RC 1796450117（機体で Welcome まで届いた版）に戻す',
     purpose: 'fleet の V4 の工場イメージでは Android が起動しないので、AWAI-3612 で Welcome と A→B OTA が通った版で #2 の OTA の検証を続ける',
-    preconditions: 'ESP の GBL を v2（Awai-7735HS-Product-V2.efi、18c55973、db 署名済み。署名を外すと未署名の ec5484f7 と PE の CheckSum 以外は同じ）にする。今の V4 の GBL（3050d8cf）は v1 の AVB 鍵だけを持ち、RC の vbmeta（v2 の鍵）を検証できない（v4-gbl-lacks-v2-avb-key）。v2 の GBL の TPM の設定は source 0x01500026/27・enrolled 0x01500028/29、V4 は source 0x01500024/25・enrolled 0x01500026/27。2026-12-07 の fleet の入れ直しの後の #2 の TPM を v2 の GBL が受け付けるかは未確認。Recovery v12（96f4a3f3、db 署名済み = 未署名の 590925ed）は #2 専用（SMBIOS E17C4588…609D20、NVMe の EUI、disk GUID DE8E770F）で、ESP と TPM は書かない。ディスクの書き換えの承認',
-    state: 'planned', needsOwner: 'ディスクの書き換えの承認（新しい署名は要らない）', changesFirmware: 'no', writesDisk: 'yes', tracker: 'AWAI-4316', sourceId: 'recovery-v12-1796450117' },
+    preconditions: 'ESP の GBL を v2（Awai-7735HS-Product-V2.efi、18c55973、db 署名済み。署名を外すと未署名の ec5484f7 と PE の CheckSum 以外は同じ）にする。今の V4 の GBL（3050d8cf）は v1 の AVB 鍵だけを持ち、RC の vbmeta（v2 の鍵）を検証できない（v4-gbl-lacks-v2-avb-key）。v2 の GBL の TPM の設定は source 0x01500026/27・enrolled 0x01500028/29、V4 は source 0x01500024/25・enrolled 0x01500026/27。v2 の GBL は前の EFI 3 つ（234f9573… = 今の V4 の GBL の Authenticode digest、2010dafe…、546b88a7…）が dbx に無いと毎回 PRODUCT_PROVIDER_POLICY で拒否する（v2-gbl-needs-dbx-predecessors）。#2 の dbx は空（2026-12-07 の登録の前後）なので、KEK で署名した dbx の追加（firmware の変更、owner の承認）が先に要る。追加すると #2 では V4 の GBL（fleet の工場イメージ）が起動しなくなる。dbx の追加の auth が今の KEK v1 で署名されているかは未確認。2026-12-07 の fleet の入れ直しの後の #2 の TPM を v2 の GBL が受け付けるかも未確認。Recovery v12（96f4a3f3、db 署名済み = 未署名の 590925ed）は #2 専用（SMBIOS E17C4588…609D20、NVMe の EUI、disk GUID DE8E770F）で、ESP と TPM は書かない。ディスクの書き換えの承認',
+    state: 'planned', needsOwner: 'dbx の追加（V4 の GBL の失効）とディスクの書き換えの承認', changesFirmware: 'yes', writesDisk: 'yes', tracker: 'AWAI-4316', sourceId: 'recovery-v12-1796450117' },
 ];
 
 export type Step = { stepId: string; procedureId: string; seq: number; actor: 'comet-hid' | 'comet-video' | 'gad' | 'firmware' | 'unit' | 'operator';
@@ -240,6 +242,7 @@ export const steps: Step[] = [
     ['comet-video', 'gbl-console', 'gbl-avb', 'GBL の表示を読む', '', 'AVB verification passed、Booting kernel', '入れ直しの後も、Android が成功を記録しない限り slot a は 3 回で止まる'],
   ]),
   ...steps_('restore-rc-1796450117', 'recovery-v12-1796450117', [
+    ['operator', '', '', 'dbx に 234f9573…、2010dafe…、546b88a7… を KEK で署名して追加する（owner の承認。#2 で V4 の GBL が失効する）', 'product-dbx か dbx-v2（今の KEK v1 で署名されているかは未確認）', 'dbx に 3 つの hash', '1 つでも無いと v2 の GBL は PRODUCT_PROVIDER_POLICY', 'unverified'],
     ['gad', '', '', 'ESP の 2 つの boot file を v2 の GBL（18c55973）にする方法を決める（esp-v2 の中身は未読）', '', '', '', 'unverified'],
     ['gad', '', '', 'V4 の GBL が作った TPM の後に v2 の GBL を起動する組み合わせを VM（vm-v2 の profile）で試すか、tpm-inventory-v2 で #2 の NV index を読む', '', '0x01500026/27 があり、v2 の GBL が拒否しない', '拒否なら TPM の移行（product-migration）か clear が要る', 'unverified'],
     ['gad', '', '', '10.10.10.22:8772 の serve-recovery.py が assets-1796450117 を配っていることを確かめる（GET /ready）', '', '200', '', 'unverified'],
@@ -313,6 +316,10 @@ export const hypotheses: Hypothesis[] = [
     evidenceFor: 'V4 の plat_mac_permissions.xml と vendor_mac_permissions.xml の platform の signer は AOSP の test 証明書（O=Android、Mountain View、308204a8…b3998086）。V4 の framework-res.apk の署名は Awai OS の platform 証明書（3082042b…5b2670ef）。RC 1796450117 の 2 つの mac_permissions は Awai OS の platform 証明書。V4 の mediaswcodec.policy には sched_setaffinity が無く、RC にはある。RC 1796450117 は #2 で Welcome まで届いた（linear-awai-3612）',
     evidenceAgainst: '#2 で V4 のこの 2 点だけを直して起動したことは無い。V4 の機体の logcat は読めていない',
     testProcedureId: 'restore-rc-1796450117', sourceId: 'fleet-image-selinux-20261207' },
+  { hypothesisId: 'v2-gbl-needs-dbx-predecessors', statement: 'v2 の GBL（移行の profile）は、前の EFI 3 つが dbx に無い機体では TPM の状態によらず毎回 PRODUCT_PROVIDER_POLICY で拒否する。#2 の dbx は空なので、今の #2 では起動しない',
+    status: 'supported',
+    evidenceFor: 'source：linked-backend.c:162–173 は migration があると awai_efi_predecessors_revoked が false なら AWAI_EFI_PROVIDER_POLICY を返す。product-v2-profile.c の old_images の 1 つ目 234f9573… は、#2 の ESP の V4 の GBL（3050d8cf）の Authenticode digest と同じ（osslsigncode で計算）。VM の予行（2026-12-05）：dbx に追加しない場合は AWAI_EFI_REFUSED=PRODUCT_PROVIDER_POLICY、追加した場合は TPM_NV_MIGRATED と green。#2 の dbx は 0 byte（secure-boot.mts の dbx-empty）',
+    evidenceAgainst: '#2 で v2 の GBL を起動していない', testProcedureId: 'restore-rc-1796450117', sourceId: 'gbl-v2-source' },
   { hypothesisId: 'v4-gbl-lacks-v2-avb-key', statement: '今の #2 の ESP の V4 の GBL（3050d8cf）は v1 の AVB 鍵だけを持ち、v2 の鍵で署名した RC 1796450117 の vbmeta を検証できない',
     status: 'supported',
     evidenceFor: 'factory-v4-BOOTX64.EFI には v1 の鍵（1032 byte）があり v2 の鍵は無い。v2 の GBL（ec5484f7）には v2 だけ。RC の vbmeta（8260438d、recovery v12 の中と同じ）には v2 だけ',
