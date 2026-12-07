@@ -244,7 +244,7 @@ export const decisions: Decision[] = [
     options: [
       '今の factory V4（1796368467）のまま（mac_permissions と mediaswcodec の seccomp の不備が残り、#2 では Android が起動しない）',
       'RC 1796450117 を入れた工場イメージにする（GBL も v2 にする。v2 の GBL は dbx に前の EFI 3 つが要り、V4 の GBL を失効させる）',
-      'V4 の GBL の設定のまま v2 の AVB 鍵を入れた GBL（未署名 adf5094b…、build 済み）で RC の版を入れる（VM の新しい TPM で COMMISSIONED、AVB green、kernel console まで確認。db 鍵の署名が要る。V4 で commission 済みの #2 は TPM の clear が要る見込み）',
+      'V4 の GBL の設定のまま v2 の AVB 鍵を入れた GBL（未署名 adf5094b…、build 済み）で RC の版を入れる（VM の新しい TPM で COMMISSIONED、AVB green、kernel console まで確認。db 鍵の署名が要る。V4 で commission 済みの #2 は、TPM の clear か、V4 の index を移す GBL（device-operations.mts の v4-migration-gbl-recovers-unit、VM で確認）が要る）',
       'V4 の mac_permissions と seccomp だけを直した版を作る（v1 の AVB 鍵での署名が要る。その鍵の所在は未確認）',
     ],
     state: 'pending', choice: '', decidedOn: '', tracker: 'AWAI-4316', sourceId: 'fleet-image-selinux-20261207' },
@@ -301,7 +301,7 @@ export const blockers: Blocker[] = [
     note: '#2 の鍵は 2026-12-07 に登録し直した。証明書が含まれることは確かめたが、ファームウェアが受け付けるか（時刻つき認証の検証）は機体でも VM でも試していない。' },
   { blockerId: 'unit2-v2-gbl-tpm-unknown', label: 'fleet の入れ直しの後の #2 の TPM を v2 の GBL が受け付けるか未確認',
     decisionId: '', unitId: '7735hs-609d34', tracker: ['AWAI-4316'], state: 'open', resolution: '', sourceId: 'gbl-v2-source',
-    note: 'v2 の GBL は source 0x01500026/27 を読んで 0x01500028/29 に移す。V4 の GBL は 0x01500024/25。#2 の NV index は読めていない。2026-12-07 05:35Z の TPM の棚卸し（tpminv-u2-1）は何も読まずに戻った（理由は画面を読めず未確認）。VM での再現（V4 → 移行 → v2 → V4 の入れ直し → v2）は未実施。' },
+    note: 'v2 の GBL は source 0x01500026/27 を読んで 0x01500028/29 に移す。V4 の GBL は 0x01500024/25。#2 の NV index は読めていない。2026-12-07 05:35Z の TPM の棚卸し（tpminv-u2-1）は何も読まずに戻った（理由は画面を読めず未確認）。VM での再現（V4 → 移行 → v2 → V4 の入れ直し → v2）は未実施。NV の policy は PCR4 と PCR7 の PolicyPCR（tpm-nv-rollback.c:156–191）なので、GBL を替えるには移行か clear が要る。V4 の index（24/25）を移す GBL なら、V4 が commission した TPM の写しを VM で clear せずに移せた（v4-migration-gbl-recovers-unit、yataverse #249）。#2 の NV24/25 の policy digest と空いている index は未読（recover-unit2-v4-migration の inventory v3）。' },
   { blockerId: 'unit2-gbl-attempts-low', label: '7735HS #2 の入れ直し（04:22Z）の後の GBL の試行の残りは 0 か 1',
     decisionId: '', unitId: '7735hs-609d34', tracker: ['AWAI-4316'], state: 'open', resolution: '', sourceId: 'device-operations-record',
     note: 'device-operations.mts の tpminv-u2-1 の記録から。awai_boot_state は読んでいない。残りが 0 なら、次の NVMe からの起動は GBL の panic（slot-a-attempts-exhausted）になり、戻すにはディスクの書き換え（reinstall-signed-installer か restore-rc-1796450117）が要る。' },
