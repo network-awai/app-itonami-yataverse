@@ -97,3 +97,76 @@ defineModifyObjectAction({
   objectType: hypothesis, apiName: 'set-hypothesis-status', excludedProperties: ['statement'],
   parameterConfiguration: { status: { required: true, allowedValues: oneOf('untested', 'supported', 'refuted') } },
 });
+
+// ---------- Process flow (AWAI-4316, 2026-12-07) ----------
+// Owner instruction 2026-12-07: "工程を詳細にプロセスごとに整理して、object, link, action, function で基本 agent が進むように".
+// A process is one unit of work in a procedure's value stream, done by one actor on one resource. It may wait on one
+// earlier process (afterProcessId) and on one gate. Artifacts are what processes consume and produce, joined by
+// process-artifact rows. A gate is a decision or act only its holder can give (owner approval, a person at the unit).
+// Measurements are observed durations (seconds as digits, or 'unknown'), used to find the constraint.
+export const process = object('AwaiOpProcess', 'Process', 'Processes', 'processId', 'label', {
+  processId: string(), procedureId: string(), seq: integer(), label: string(), actor: string(), resource: string(), kind: string(),
+  afterProcessId: string(), gateId: string(), state: string(), runbook: string(), expect: string(), onFailure: string(),
+  sessionRef: string(), sourceId: string(),
+});
+export const artifact = object('AwaiOpArtifact', 'Artifact', 'Artifacts', 'artifactId', 'label', {
+  artifactId: string(), label: string(), kind: string(), unsignedSha256: string(), signedSha256: string(), signer: string(),
+  location: string(), producedByProcessId: string(), state: string(), sourceId: string(),
+});
+export const processArtifact = object('AwaiOpProcessArtifact', 'Process artifact', 'Process artifacts', 'ioId', 'ioId', {
+  ioId: string(), processId: string(), artifactId: string(), role: string(),
+});
+export const gate = object('AwaiOpGate', 'Gate', 'Gates', 'gateId', 'label', {
+  gateId: string(), label: string(), kind: string(), holder: string(), state: string(), decision: string(), decidedAt: string(), sourceId: string(),
+});
+export const measure = object('AwaiOpMeasure', 'Measurement', 'Measurements', 'measureId', 'measureId', {
+  measureId: string(), processId: string(), resource: string(), metric: string(), seconds: string(), startedAt: string(), endedAt: string(),
+  basis: string(), sourceId: string(),
+});
+
+link('op-procedure-processes', procedure, 'processes', process, 'procedure', 'procedureId');
+link('op-process-after', process, 'nextProcesses', process, 'afterProcess', 'afterProcessId');
+link('op-gate-processes', gate, 'processes', process, 'gate', 'gateId');
+link('op-process-io', process, 'artifactUses', processArtifact, 'process', 'processId');
+link('op-artifact-io', artifact, 'processUses', processArtifact, 'artifact', 'artifactId');
+link('op-process-produces', process, 'produced', artifact, 'producedBy', 'producedByProcessId');
+link('op-process-measures', process, 'measures', measure, 'process', 'processId');
+for (const [name, target] of [['processes', process], ['artifacts', artifact], ['gates', gate], ['measures', measure]] as const)
+  link(`op-source-${name}`, source, name, target, 'source', 'sourceId');
+
+defineCreateObjectAction({
+  objectType: process, apiName: 'record-process',
+  parameterConfiguration: { state: { required: true, allowedValues: oneOf('pending', 'ready', 'in-progress', 'done', 'failed') } },
+});
+defineModifyObjectAction({
+  objectType: process, apiName: 'set-process-state', excludedProperties: ['label', 'procedureId', 'seq', 'actor', 'resource', 'kind'],
+  parameterConfiguration: { state: { required: true, allowedValues: oneOf('pending', 'ready', 'in-progress', 'done', 'failed') } },
+});
+defineCreateObjectAction({
+  objectType: artifact, apiName: 'record-artifact',
+  parameterConfiguration: { state: { required: true, allowedValues: oneOf('built', 'signed', 'staged', 'applied', 'superseded') } },
+});
+defineModifyObjectAction({
+  objectType: artifact, apiName: 'set-artifact-state', excludedProperties: ['label', 'unsignedSha256', 'producedByProcessId'],
+  parameterConfiguration: { state: { required: true, allowedValues: oneOf('built', 'signed', 'staged', 'applied', 'superseded') } },
+});
+defineCreateObjectAction({
+  objectType: processArtifact, apiName: 'link-process-artifact',
+  parameterConfiguration: { role: { required: true, allowedValues: oneOf('input', 'output') } },
+});
+defineCreateObjectAction({
+  objectType: gate, apiName: 'record-gate',
+  parameterConfiguration: { kind: { required: true, allowedValues: oneOf('owner-approval', 'person-at-unit') } },
+});
+// Only the holder decides a gate. decision quotes the holder's words; an agent never passes a gate on its own.
+defineModifyObjectAction({
+  objectType: gate, apiName: 'decide-gate', excludedProperties: ['label', 'kind', 'holder'],
+  parameterConfiguration: { state: { required: true, allowedValues: oneOf('open', 'passed', 'refused') }, decision: { required: true } },
+});
+defineCreateObjectAction({
+  objectType: measure, apiName: 'record-measure',
+  parameterConfiguration: {
+    metric: { required: true, allowedValues: oneOf('wait-for-holder', 'work', 'wall') },
+    basis: { required: true, allowedValues: oneOf('session-transcript', 'file-times', 'tool-output') },
+  },
+});

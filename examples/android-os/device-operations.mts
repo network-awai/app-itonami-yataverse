@@ -50,6 +50,10 @@ export const sources: Source[] = [
     'gad: workspaces/claude/awai-4316-uefi-enroll/gbl-v4p-v2key/v4mig-vm-profile.c（2127b117）、build-v4mig-vm.log、v4mig-vm-unsigned.efi、src/vm-v4mig.sh（b726a006）、src/authenticode.py、vm-v4mig.TXeuIV/'),
   src('gbl-tpm-policy-source', 'GBL の TPM の policy の source：tpm-nv-rollback.c:156–191（derive_boot_policy は PCR4 と PCR7 の PolicyPCR に NV_Write・NV_WriteLock の PolicyCommandCode を付け、PolicyOR でまとめる）、mainline-generic/efi/README.md の「Measured EFI replacement」（EFI を替えると PCR4/7 の policy が変わり、直接の置き換えは拒否。移行の profile は前の index の組と policy digest と前の EFI の Authenticode SHA-256 を持ち、それらが dbx に入ってから移す）', 'file',
     'gad: workspaces/claude/awai-4316-uefi-enroll/gbl-v4p-v2key/android/desktop/mainline-generic/efi/'),
+  src('vm-chain-609d34-20261207', 'gad の VM：#2 の回復の全工程（V4 の commission → inventory → dbx の追加 → ESP の回復 → Recovery v13 → 移行の起動 → 2 回目）を 1 つの VM と swtpm で通した。1 回目（vm-chain-609d34.frzYE1）は VM の disk が 32 GiB で Recovery v13 の大きさの確認で止まり、2 回目（vm-chain-609d34.Ihbmkp）で全段が通った', 'file',
+    'gad: workspaces/claude/awai-4316-uefi-enroll/src/vm-chain-609d34.sh、vm-chain-609d34.Ihbmkp/、rec-609d34/、dev-609d34/SHA256SUMS'),
+  src('awai-os-713', 'db v2 の鍵、KEK 署名の db・dbx の追加、#2 の回復の工程と VM の予行、署名の台帳', 'pull-request', `${awaiOs}/pull/713`),
+  src('session-transcript-20261207', 'Claude Code session b1e335ef の発言の時刻（agent の質問から owner の返事までの秒数を数えた）', 'owner-statement', 'Claude Code session b1e335ef'),
   src('linear-awai-3612', 'AWAI-3612 の Codex の記録：RC 1796450117 は #2 で Welcome まで届いた（2026-12-05、再起動後も）。1796450117 → 1796450118 の A→B OTA も機体で通った', 'issue',
     'https://linear.app/kotobalabs/issue/AWAI-3612', '2026-12-05'),
 ];
@@ -183,8 +187,8 @@ export const procedures: Procedure[] = [
     state: 'planned', needsOwner: 'dbx の追加（V4 の GBL の失効）とディスクの書き換えの承認', changesFirmware: 'yes', writesDisk: 'yes', tracker: 'AWAI-4316', sourceId: 'recovery-v12-1796450117' },
   { procedureId: 'recover-unit2-v4-migration', label: '#2 の TPM を clear せずに、V4 の index を移す GBL で RC 1796450117 に戻す',
     purpose: 'V4 の工場イメージで止まっている #2 を、TPM の clear（BIOS の変更）なしで、Welcome と A→B OTA が通った RC に戻す',
-    preconditions: '#2 の NV24・25 の policy digest（inventory v3 で読む）。移す先は inventory で NV_ABSENT の index の組。その digest と移す先で作った移行の GBL（profile は v4mig-vm-profile.c と digest・index だけが違う）に db 鍵で署名。dbx に 234f9573（V4 の GBL）を KEK で署名して追加（Product-Dbx の auth が含む。#2 では V4 の GBL が起動しなくなる）。ESP の GBL の置き換えの方法は未定（Recovery v12 は ESP を書かない）。Recovery v12 での RC の書き込み',
-    state: 'planned', needsOwner: 'inventory v3 と移行の GBL の db 鍵の署名、dbx の追加、ディスクの書き換えの承認', changesFirmware: 'yes', writesDisk: 'yes', tracker: 'AWAI-4316', sourceId: 'vm-v4mig-20261207' },
+    preconditions: '工程は AwaiOpProcess（opNextActions で次にやることを引く）。4 つの EFI は db v2 で署名済み（dev-609d34/SHA256SUMS）。VM の予行は全段が通った（vm-chain-609d34-20261207）。機体での実行は owner が承認（2026-12-07 08:28Z）。dbx の追加の後、#2 は V4 の GBL では起動しない',
+    state: 'planned', needsOwner: '署名と機体での実行の承認（AwaiOpGate、2026-12-07 にすべて済み）。db v1 の失効は未承認', changesFirmware: 'yes', writesDisk: 'yes', tracker: 'AWAI-4316', sourceId: 'vm-chain-609d34-20261207' },
 ];
 
 export type Step = { stepId: string; procedureId: string; seq: number; actor: 'comet-hid' | 'comet-video' | 'gad' | 'firmware' | 'unit' | 'operator';
@@ -278,14 +282,14 @@ export const steps: Step[] = [
     ['unit', '', '', 'recovery が super、vendor_boot a/b、vbmeta a/b、misc、awai_ab_metadata、userdata、awai_boot_state を書いて読み戻す', '', 'NVME_RELEASE_1796450117_READBACK_VERIFIED', '書く前の hash の不一致は書かずに止まる', 'unverified'],
     ['comet-video', 'gbl-console', 'gbl-avb', 'GBL の表示と Android の画面を読む', '', 'AVB verification passed、Android の Welcome', '', 'unverified'],
   ]),
-  ...steps_('recover-unit2-v4-migration', 'vm-v4mig-20261207', [
-    ['operator', '', '', 'inventory v3（未署名 571ac334）に db 鍵で署名する（owner の承認）', '', '', '', 'unverified'],
-    ['gad', '', '', 'pxe-boot-one で inventory v3 を #2 に渡し、Comet の映像で NV24・25 の POLICY と NV26〜2B の状態を読む', '', 'CHECK_* がすべて一致、NV24 POLICY の 64 桁', 'REFUSED なら読まずに止まる（hlt）。戻すには人の電源の入れ直し', 'unverified'],
-    ['gad', '', '', '読んだ digest と NV_ABSENT の index の組で移行の GBL を build する（build.sh、v2 の AVB 鍵）', '', '', '', 'unverified'],
-    ['operator', '', '', '移行の GBL に db 鍵で署名する（owner の承認）', '', '', '', 'unverified'],
-    ['operator', '', '', 'Product-Dbx（234f9573・2010dafe）を KEK で署名した auth で dbx に追加する（owner の承認）', 'Awai-7735HS-Product-Dbx.efi（5b829772）', 'dbx に 234f9573', '', 'unverified'],
-    ['gad', '', '', 'ESP の 2 つの boot file を移行の GBL にし、Recovery v12 で RC 1796450117 を書く', '', 'NVME_RELEASE_1796450117_READBACK_VERIFIED', '', 'unverified'],
-    ['comet-video', 'gbl-console', 'gbl-avb', 'GBL の表示を読む', '', 'AWAI_EFI_TPM_NV_MIGRATED、AVB green、Booting kernel、Android の Welcome', 'PRODUCT_PROVIDER_POLICY なら dbx か digest の誤り', 'unverified'],
+  ...steps_('recover-unit2-v4-migration', 'vm-chain-609d34-20261207', [
+    ['gad', '', '', 'pxe-boot-one で Awai-7735HS-609d34-Dbx-V4.efi（527acfc9）を渡す。UKI は dbx に追記し、読み戻して、自分で再起動する', 'dnsmasq の tag dbxv4', 'AWAI_UEFI appended-dbx、AWAI_UEFI done', 'refused-* か write-failed-dbx なら書かずに止まる。dbx は変わらない', 'unverified'],
+    ['comet-video', 'gbl-console', '', 'NVMe の起動が firmware に拒否され、PXE に戻ることを見る', '', 'V4 の GBL が起動しない（VM では Access Denied）', 'V4 が起動したら dbx の追加が効いていない', 'unverified'],
+    ['gad', '', '', 'pxe-boot-one で Awai-7735HS-609d34-ESP-Recovery.efi（4e1d58c9）を渡す', 'dnsmasq の tag esprec', 'AWAI_ESP_RECOVERY_READY', 'PREFLIGHT_NO_WRITE なら dbx に 234f9573 が無い。REFUSED_TARGET なら EUI か ESP の GUID が違う', 'unverified'],
+    ['comet-hid', '', '', 'R を押して ESP の 2 つの boot file を移行の GBL に書き換え、VERIFIED の後に Enter で再起動', key('KeyR'), 'AWAI_ESP_RECOVERY_VERIFIED', 'WRITE_FAILED なら Enter で戻り、ESP は書きかけ。もう一度同じ EFI で書く', 'unverified'],
+    ['gad', '', '', 'gad で serve-recovery.py を 10.10.10.22:8779（client 10.10.10.250、assets-1796450117）で動かし、pxe-boot-one で Awai-7735HS-609d34-Recovery-v13.efi（71558e5a）を渡す', 'dnsmasq の tag recv13', 'NVME_RELEASE_1796450117_READBACK_VERIFIED、30 秒後に再起動', 'MISMATCH なら書かずに止まる。書き込み中の失敗は同じ recovery でやり直す', 'unverified'],
+    ['comet-video', 'gbl-console', 'gbl-avb', 'NVMe から起動した GBL の表示を読む', '', 'AWAI_EFI_TPM_NV_MIGRATED、AVB green、Booting kernel', 'PRODUCT_PROVIDER_POLICY なら dbx か digest の誤り', 'unverified'],
+    ['comet-video', '', '', 'Android の Welcome まで見る。もう一度起動して green を見る', '', 'Welcome', '', 'unverified'],
   ]),
   ...steps_('rekey-db-v2', 'owner-chat-20261207', [
     ['operator', '', '', '1Password で db v2 の鍵を作る（owner の承認）', '', '', '', 'unverified'],
@@ -394,6 +398,153 @@ export const hypotheses: Hypothesis[] = [
     evidenceAgainst: '2026-12-07 05:34:45Z、V4 の Android（kernel 開始から約 70 分）で keyboard.online が false でも効いた（tpminv-u2-1）', testProcedureId: 'remote-reboot', sourceId: 'gad-dnsmasq-20261207' },
 ];
 
+// ---------- Process flow of recover-unit2-v4-migration ----------
+// State as of 2026-12-07T08:29Z. The device part is driven by Claude Code session b1e335ef; it moves these rows
+// with set-process-state, set-artifact-state and record-measure. An agent picks its next process with opNextActions.
+
+export const processFlowObservedAt = '2026-12-07T08:29Z';
+const procU2 = 'recover-unit2-v4-migration';
+const sessionU2 = 'claude-code:b1e335ef';
+const dev = 'gad: workspaces/claude/awai-4316-uefi-enroll/dev-609d34/';
+const signCmd = 'awai-os uefi-keys/sign-efi.py --key v2 <osslsigncode> UNSIGNED.efi SHA256 OUT.efi（1Password の承認。op document get を手で呼ばない）';
+
+export type ProcessState = 'pending' | 'ready' | 'in-progress' | 'done' | 'failed';
+export type Process = { processId: string; procedureId: string; seq: number; label: string;
+  actor: 'agent' | 'gad' | 'owner' | 'unit' | 'comet-hid' | 'comet-video'; resource: 'agent' | 'gad-cpu' | 'owner' | 'unit-2' | 'comet';
+  kind: 'read' | 'build' | 'vm-test' | 'sign' | 'stage' | 'device-run' | 'observe'; afterProcessId: string; gateId: string;
+  state: ProcessState; runbook: string; expect: string; onFailure: string; sessionRef: string; sourceId: string };
+const pr = (seq: number, processId: string, label: string, actor: Process['actor'], resource: Process['resource'], kind: Process['kind'],
+  afterProcessId: string, gateId: string, state: ProcessState, runbook: string, expect: string, onFailure: string, sourceId: string): Process =>
+  ({ processId, procedureId: procU2, seq, label, actor, resource, kind, afterProcessId, gateId, state, runbook, expect, onFailure,
+    sessionRef: sessionU2, sourceId });
+export const processes: Process[] = [
+  pr(1, 'u2-identify', '#2 の識別子を fleet の probe で確かめる', 'agent', 'agent', 'read', '', '', 'done',
+    'gad: awai-4316-fleet/live/state/units/7735hs-609d34/device.json の SMBIOS・NVMe の wwid・disk GUID を正にする（devices/7735hs-shipment-1.json は別の機体）',
+    'C918AE26-AFDD-61FE-9693-0C47A9609D34、eui.541d61c0310e2930、DE8E770F-…', '一致しなければ以降の EFI は作らない', 'vm-chain-609d34-20261207'),
+  pr(2, 'u2-build-inventory', '#2 専用の TPM inventory v3 を build する', 'gad', 'gad-cpu', 'build', 'u2-identify', '', 'done',
+    'gad: src/inventory-v3-609d34.c を src/build-inv.sh で build し、src/vm-inv-609d34.sh で 4 通り確かめる', 'CHECK_* が一致、別の識別子では REFUSED で hlt', '', 'inventory-v3-20261207'),
+  pr(3, 'u2-sign-inventory', 'inventory に db v2 で署名する', 'owner', 'owner', 'sign', 'u2-build-inventory', 'g-sign-inventory', 'done',
+    signCmd, '69d40ad1…', '1Password が返さなければ owner に再送を尋ねる', 'session-transcript-20261207'),
+  pr(4, 'u2-run-inventory', '#2 で inventory を走らせ、NV24・25 の policy を読む', 'gad', 'unit-2', 'device-run', 'u2-sign-inventory', 'g-power-inventory', 'done',
+    'gad: src/pxe-one-inv.sh（tag tpminv3 を 1 回だけ。2 時間で ignore に戻す）。Comet の映像を 0.1 秒ごとに取り込む（出力は約 30 秒で消える）',
+    'NV24/25 POLICY f5fdb150…61bc、NV26〜2B は NV_ABSENT', 'inventory は hlt で止まる。戻すには人の電源の入れ直し', 'session-transcript-20261207'),
+  pr(5, 'u2-build-gbl', '読んだ policy で移行の GBL を build する', 'gad', 'gad-cpu', 'build', 'u2-run-inventory', '', 'done',
+    'gad: gbl-v4p-v2key/build.sh v4mig-609d34 v4mig-609d34-profile.c（source 24/25 + f5fdb150、失効 234f9573、enrolled 28/29、v2 の AVB 鍵）',
+    '0f5fbe8b…（Authenticode 518b4172…）', '', 'vm-chain-609d34-20261207'),
+  pr(6, 'u2-build-recovery', 'Recovery v13（#2 の識別子、asset server 8779）を build する', 'gad', 'gad-cpu', 'build', 'u2-identify', 'g-build-chain', 'done',
+    'gad: rec-609d34/（ram-v12 の写しの root-install-nvme.sh と autorun.sh だけを変え、rebuild-uki.py で .initrd を差し替え）。test-vm.sh で正と負 2 通り',
+    '12ad5f29…、VM で READBACK_VERIFIED、別の SMBIOS・wwid では書かずに止まる', '', 'vm-chain-609d34-20261207'),
+  pr(7, 'u2-build-dbx', 'V4 を失効させる dbx の追加の UKI を build する', 'gad', 'gad-cpu', 'build', 'u2-identify', 'g-build-chain', 'done',
+    'gad: dbv2/keys/build-append-uki.sh OUT.efi dbx=v4-hash.bin:production-dbx.auth', '289a5e44…', '', 'vm-chain-609d34-20261207'),
+  pr(8, 'u2-vm-chain', '全工程を VM で通す', 'gad', 'gad-cpu', 'vm-test', 'u2-build-gbl', 'g-build-chain', 'done',
+    'gad: src/vm-chain-609d34.sh（9 段。製品の PK・KEK・db v1 と db v2 の代わりの VM 鍵、#2 の SMBIOS と EUI、256060514304 byte の disk）',
+    'CHAIN_DONE、8-migrate で AWAI_EFI_TPM_NV_MIGRATED と AVB green', '止まった段の rig か EFI を直して最初から', 'vm-chain-609d34-20261207'),
+  pr(9, 'u2-sign-batch', '移行の GBL、Recovery v13、dbx の UKI に db v2 で署名する', 'owner', 'owner', 'sign', 'u2-vm-chain', 'g-sign-batch', 'done',
+    signCmd, '224dec9b…、71558e5a…、527acfc9…、sbverify OK', '', 'session-transcript-20261207'),
+  pr(10, 'u2-build-esp', '署名済みの GBL を埋め込んだ ESP の回復を build する', 'gad', 'gad-cpu', 'build', 'u2-sign-batch', '', 'done',
+    'gad: build-esp-recovery.py --product-efi GBL-V4mig.efi --cert 7735hs-db-v2.pem --eui 541d61c0310e2930 --esp-guid 622834EC-… --predecessor 234f9573…',
+    '2dade734…', '', 'vm-chain-609d34-20261207'),
+  pr(11, 'u2-sign-esp', 'ESP の回復に db v2 で署名する', 'owner', 'owner', 'sign', 'u2-build-esp', 'g-sign-esp', 'done',
+    signCmd, '4e1d58c9…', '', 'session-transcript-20261207'),
+  pr(12, 'u2-stage', '署名済みの 4 つを PXE と asset server に置く', 'gad', 'gad-cpu', 'stage', 'u2-sign-esp', 'g-run-unit', 'in-progress',
+    'gad: /srv/awai-fleet-pxe に置き、自分の dnsmasq（live/pxe/dnsmasq.conf）に tag を足して起動し直す。serve-recovery.py を 8779 で。他の session の 8772・8777 は触らない',
+    '#2 の次の PXE の要求に tag が当たる', '', 'session-transcript-20261207'),
+  pr(13, 'u2-run-dbx', '#2 で dbx に V4 の hash を追加する', 'gad', 'unit-2', 'device-run', 'u2-stage', 'g-run-unit', 'ready',
+    'device-operations の手順 recover-unit2-v4-migration の 1 段目', 'AWAI_UEFI appended-dbx', '書かずに止まった時は報告を読む。dbx は変わらない', 'vm-chain-609d34-20261207'),
+  pr(14, 'u2-check-v4-refused', 'V4 が拒否され PXE に戻ることを見る', 'comet-video', 'comet', 'observe', 'u2-run-dbx', '', 'pending',
+    '2 段目', 'V4 の GBL が起動しない', '', 'vm-chain-609d34-20261207'),
+  pr(15, 'u2-run-esp', '#2 の ESP を移行の GBL に書き換える', 'comet-hid', 'unit-2', 'device-run', 'u2-check-v4-refused', 'g-run-unit', 'pending',
+    '3・4 段目（R は Comet の HID）', 'AWAI_ESP_RECOVERY_VERIFIED', '', 'vm-chain-609d34-20261207'),
+  pr(16, 'u2-run-recovery', '#2 に RC 1796450117 を書く', 'gad', 'unit-2', 'device-run', 'u2-run-esp', 'g-run-unit', 'pending',
+    '5 段目', 'NVME_RELEASE_1796450117_READBACK_VERIFIED', '', 'vm-chain-609d34-20261207'),
+  pr(17, 'u2-boot-migrated', '移行の GBL で起動し、TPM の index が移ったことを見る', 'comet-video', 'comet', 'observe', 'u2-run-recovery', '', 'pending',
+    '6 段目', 'AWAI_EFI_TPM_NV_MIGRATED、AVB green', '', 'vm-chain-609d34-20261207'),
+  pr(18, 'u2-check-welcome', 'Android の Welcome と 2 回目の起動を見る', 'comet-video', 'comet', 'observe', 'u2-boot-migrated', '', 'pending',
+    '7 段目', 'Welcome', '', 'vm-chain-609d34-20261207'),
+  pr(19, 'u2-revoke-db-v1', 'db v1 を dbx で失効させる', 'gad', 'unit-2', 'device-run', 'u2-check-welcome', 'g-revoke-db-v1', 'pending',
+    'awai-os uefi-keys/product-v2/dbx-append-db-v1.auth を入れた append の UKI（db v2 署名）。#2 が起動する EFI がすべて db v2 署名になってから',
+    'v1 署名の EFI が Access Denied、v2 署名は起動', '', 'awai-os-713'),
+];
+
+export type Artifact = { artifactId: string; label: string; kind: 'efi' | 'auth' | 'reading'; unsignedSha256: string; signedSha256: string;
+  signer: 'db-v2' | 'kek-v1' | 'none'; location: string; producedByProcessId: string; state: 'built' | 'signed' | 'staged' | 'applied' | 'superseded'; sourceId: string };
+const af = (artifactId: string, label: string, kind: Artifact['kind'], unsignedSha256: string, signedSha256: string, signer: Artifact['signer'],
+  location: string, producedByProcessId: string, state: Artifact['state'], sourceId = 'vm-chain-609d34-20261207'): Artifact =>
+  ({ artifactId, label, kind, unsignedSha256, signedSha256, signer, location, producedByProcessId, state, sourceId });
+export const artifacts: Artifact[] = [
+  af('inv-609d34-unsigned', 'TPM inventory v3 for 609d34（未署名）', 'efi', '3a4bab022ccfab21947c227351cacdb520200467ac0b19be09ef538eea0b7528', '', 'none',
+    'gad: workspaces/claude/awai-4316-uefi-enroll/inv-609d34/', 'u2-build-inventory', 'superseded', 'inventory-v3-20261207'),
+  af('inv-609d34', 'TPM inventory v3 for 609d34', 'efi', '3a4bab022ccfab21947c227351cacdb520200467ac0b19be09ef538eea0b7528',
+    '69d40ad1f858b8037f6f9f5e103a6631d76966f7c5efc9d5d47e9f9ffe56d1d2', 'db-v2', 'Mac: wt/claude/awai-4316-sign-installer/.agent-output/inv-v3-signed/', 'u2-sign-inventory', 'applied', 'inventory-v3-20261207'),
+  af('u2-nv-policy', '#2 の NV24・25 の policy digest（f5fdb1502406e486d118f751781965fd0e8cc737984113f83a08db7df40d61bc）', 'reading', '', '', 'none',
+    'Comet の映像（2026-12-07 07:3x）', 'u2-run-inventory', 'applied', 'session-transcript-20261207'),
+  af('production-dbx-auth', 'production-dbx.auth（KEK v1 署名、APPEND_WRITE、234f9573 と 2010dafe を失効）', 'auth',
+    'a7b1bc4f62bf121d4b9b82060a0e5cc626312259d1ec879743600774584b878b', '', 'kek-v1',
+    'gad: codex/awai-3064-mainline-real-build/.agent-output/awai-3612-esp-recovery.LpbXqiAs/', '', 'built'),
+  af('gbl-v4mig-609d34', '移行の GBL（Awai-7735HS-609d34-GBL-V4mig）', 'efi', '0f5fbe8b83ca9c2842908132a71a7bda0cda055cbd771f2968899669b8632d6a',
+    '224dec9bb5040191cdf4c110ef1c9688da135d32e26cbcf80774d0c9e3065b34', 'db-v2', dev, 'u2-build-gbl', 'signed'),
+  af('recovery-v13-609d34', 'Recovery v13（Awai-7735HS-609d34-Recovery-v13）', 'efi', '12ad5f294ea573c3e27c8b2339c5efdecf13ff5340e8a5382b5dbb7a5c14bc2f',
+    '71558e5aca559a948595304ec9c1f5d9ac56bebf19aee78d811a07b0b372cf7c', 'db-v2', dev, 'u2-build-recovery', 'signed'),
+  af('dbx-v4-609d34', 'dbx の追加の UKI（Awai-7735HS-609d34-Dbx-V4）', 'efi', '289a5e448c944185136c972d16335092f83fbf4392cf2e227c824e2ea7ee4d0b',
+    '527acfc9ff0740a8dd16bc4bee1b9a39b8dee8ae4136d125f801e1fe74155398', 'db-v2', dev, 'u2-build-dbx', 'signed'),
+  af('esp-recovery-609d34', 'ESP の回復（Awai-7735HS-609d34-ESP-Recovery、移行の GBL 224dec9b を埋め込む）', 'efi',
+    '2dade734c07840f04c4577f4c4b7cd3d4c121e39e0c0c55b3b214e6974ffe952', '4e1d58c91dcb2f9817958d046aeb1f8d089d8a75605686ae537cbf511d554f6b', 'db-v2', dev, 'u2-build-esp', 'signed'),
+  af('dbx-db-v1-auth', 'dbx-append-db-v1.auth（KEK v1 署名、db v1 を失効）', 'auth', '483a0cf5', '', 'kek-v1', 'awai-os: uefi-keys/product-v2/', '', 'built', 'awai-os-713'),
+];
+
+export type ProcessArtifact = { ioId: string; processId: string; artifactId: string; role: 'input' | 'output' };
+const io = (processId: string, artifactId: string, role: ProcessArtifact['role']): ProcessArtifact => ({ ioId: `${processId}:${role}:${artifactId}`, processId, artifactId, role });
+export const processArtifacts: ProcessArtifact[] = [
+  io('u2-build-inventory', 'inv-609d34-unsigned', 'output'),
+  io('u2-sign-inventory', 'inv-609d34-unsigned', 'input'), io('u2-sign-inventory', 'inv-609d34', 'output'),
+  io('u2-run-inventory', 'inv-609d34', 'input'), io('u2-run-inventory', 'u2-nv-policy', 'output'),
+  io('u2-build-gbl', 'u2-nv-policy', 'input'), io('u2-build-gbl', 'gbl-v4mig-609d34', 'output'),
+  io('u2-build-recovery', 'recovery-v13-609d34', 'output'),
+  io('u2-build-dbx', 'production-dbx-auth', 'input'), io('u2-build-dbx', 'dbx-v4-609d34', 'output'),
+  io('u2-vm-chain', 'production-dbx-auth', 'input'), io('u2-vm-chain', 'recovery-v13-609d34', 'input'),
+  io('u2-sign-batch', 'gbl-v4mig-609d34', 'input'), io('u2-sign-batch', 'recovery-v13-609d34', 'input'), io('u2-sign-batch', 'dbx-v4-609d34', 'input'),
+  io('u2-build-esp', 'gbl-v4mig-609d34', 'input'), io('u2-build-esp', 'esp-recovery-609d34', 'output'),
+  io('u2-sign-esp', 'esp-recovery-609d34', 'input'),
+  io('u2-stage', 'dbx-v4-609d34', 'input'), io('u2-stage', 'esp-recovery-609d34', 'input'), io('u2-stage', 'recovery-v13-609d34', 'input'),
+  io('u2-run-dbx', 'dbx-v4-609d34', 'input'), io('u2-run-esp', 'esp-recovery-609d34', 'input'), io('u2-run-recovery', 'recovery-v13-609d34', 'input'),
+  io('u2-revoke-db-v1', 'dbx-db-v1-auth', 'input'),
+];
+
+export type Gate = { gateId: string; label: string; kind: 'owner-approval' | 'person-at-unit'; holder: 'owner'; state: 'open' | 'passed' | 'refused';
+  decision: string; decidedAt: string; sourceId: string };
+const gt = (gateId: string, label: string, kind: Gate['kind'], state: Gate['state'], decision: string, decidedAt: string): Gate =>
+  ({ gateId, label, kind, holder: 'owner', state, decision, decidedAt, sourceId: 'session-transcript-20261207' });
+export const gates: Gate[] = [
+  gt('g-sign-inventory', 'inventory の db 鍵の署名', 'owner-approval', 'passed', '1Password での承認（日時は記録していない）', 'unknown'),
+  gt('g-power-inventory', 'inventory が hlt で止まった #2 の電源の入れ直し', 'person-at-unit', 'passed', 'Done, power-cycled', '2026-12-07T07:35:44Z'),
+  gt('g-build-chain', '#2 の回復を build して VM で全工程を試す', 'owner-approval', 'passed', 'Yes, build it', '2026-12-07T07:41:17Z'),
+  gt('g-sign-batch', '移行の GBL、Recovery v13、dbx の UKI の署名', 'owner-approval', 'passed', 'Yes, sign them', '2026-12-07T08:09:35Z'),
+  gt('g-sign-esp', 'ESP の回復の署名', 'owner-approval', 'passed', 'Yes, sign it（1 回目は 1Password が返さず、Yes, resend で 2 回目）', '2026-12-07T08:27:27Z'),
+  gt('g-run-unit', '#2 での dbx の追加と disk の書き換え', 'owner-approval', 'passed', 'Yes, run it', '2026-12-07T08:28:20Z'),
+  gt('g-revoke-db-v1', '#2 の dbx に db v1 を追加する（db v1 の失効）', 'owner-approval', 'open', '', ''),
+];
+
+// seconds: digits, or 'unknown'. wait-for-holder runs from the agent's question to the holder's answer.
+export type Measure = { measureId: string; processId: string; resource: Process['resource']; metric: 'wait-for-holder' | 'work' | 'wall';
+  seconds: string; startedAt: string; endedAt: string; basis: 'session-transcript' | 'file-times' | 'tool-output'; sourceId: string };
+const ms = (measureId: string, processId: string, resource: Measure['resource'], metric: Measure['metric'], seconds: string,
+  startedAt: string, endedAt: string, basis: Measure['basis'], sourceId: string): Measure =>
+  ({ measureId, processId, resource, metric, seconds, startedAt, endedAt, basis, sourceId });
+const tx = 'session-transcript-20261207', vmc = 'vm-chain-609d34-20261207';
+export const measures: Measure[] = [
+  ms('m-sign-inventory', 'u2-sign-inventory', 'owner', 'wait-for-holder', 'unknown', '', '', 'session-transcript', tx),
+  ms('m-comet-reconnect', 'u2-run-inventory', 'comet', 'wait-for-holder', '941', '2026-12-07T07:12:49Z', '2026-12-07T07:28:30Z', 'session-transcript', tx),
+  ms('m-power-inventory', 'u2-run-inventory', 'owner', 'wait-for-holder', '61', '2026-12-07T07:34:43Z', '2026-12-07T07:35:44Z', 'session-transcript', tx),
+  ms('m-build-gbl', 'u2-build-gbl', 'gad-cpu', 'work', '13', '', '', 'tool-output', vmc),
+  ms('m-approve-build', 'u2-build-recovery', 'owner', 'wait-for-holder', '179', '2026-12-07T07:38:18Z', '2026-12-07T07:41:17Z', 'session-transcript', tx),
+  ms('m-recovery-vm', 'u2-build-recovery', 'gad-cpu', 'work', '52', '2026-12-07T07:45:43Z', '2026-12-07T07:46:35Z', 'tool-output', vmc),
+  ms('m-vm-chain-rework', 'u2-vm-chain', 'gad-cpu', 'wall', '702', '2026-12-07T07:48:19Z', '2026-12-07T08:00:01Z', 'file-times', vmc),
+  ms('m-vm-chain', 'u2-vm-chain', 'gad-cpu', 'wall', '434', '2026-12-07T08:00:15Z', '2026-12-07T08:07:29Z', 'file-times', vmc),
+  ms('m-approve-sign-batch', 'u2-sign-batch', 'owner', 'wait-for-holder', '26', '2026-12-07T08:09:09Z', '2026-12-07T08:09:35Z', 'session-transcript', tx),
+  ms('m-approve-sign-esp', 'u2-sign-esp', 'owner', 'wait-for-holder', '1041', '2026-12-07T08:10:21Z', '2026-12-07T08:27:42Z', 'session-transcript', tx),
+  ms('m-approve-run', 'u2-stage', 'owner', 'wait-for-holder', '17', '2026-12-07T08:28:03Z', '2026-12-07T08:28:20Z', 'session-transcript', tx),
+];
+
 // ---------- Functions ----------
 
 type QueryDefinition = { apiName: string; displayName: string; description: string; rid: string; version: string;
@@ -408,6 +559,10 @@ export const deviceOperationsFunctions: QueryDefinition[] = [
   query('opScreenPath', '5d2f9b3a-8c4e-4fab-9a7d-2e3c4b5d6f02', 'Screen path', '画面までのたどり方（親の画面と入り方）', ['screenId']),
   query('opUnitLatest', '6e3a0c4b-9d5f-4a0c-ab8e-3f4d5c6e7a03', 'Unit latest readings', '機体の項目ごとの最新の値', ['unitId']),
   query('opRunnableUnattended', '7f4b1d5c-ae6a-4b1d-bc9f-4a5e6d7f8b04', 'Runnable unattended', '人も owner の承認も要らず、全段が確かめ済みの手順'),
+  query('opNextActions', '8a5c2e6d-bf7b-4c2e-8daf-5b6f7e8a9c05', 'Next actions', '手順で次にやること：agent が進める工程（run・continue）と、持ち主の判断を待つ工程（ask）', ['procedureId']),
+  query('opProcessFlow', '9b6d3f7e-c08c-4d3f-9eb0-6c7a8f9bad06', 'Process flow', '工程を順に、状態、担い手、関門、入出力の成果物', ['procedureId']),
+  query('opConstraint', 'ac7e4a8f-d19d-4e4a-afc1-7d8b9a0cbe07', 'Constraint', '資源ごとの計測済みの秒数、unknown の数、開いた関門の数。秒数の多い順（先頭が制約の候補）', ['procedureId']),
+  query('opArtifactLineage', 'bd8f5b9a-e2ae-4f5b-b0d2-8e9cab1dcf08', 'Artifact lineage', '成果物を作った工程とその入力を、元までたどる', ['artifactId']),
 ];
 
 export function opProcedurePlan(procedureId: string) {
@@ -433,6 +588,66 @@ export function opRunnableUnattended() {
     .map(p => p.procedureId);
 }
 
+// What the agent does next. A process is actionable when its predecessor is done. If its gate is not passed, the
+// agent asks the holder instead of acting. Owner-only work (sign) is 'ask' even after approval: the owner approves
+// each 1Password prompt. A failed process returns 'retry' with its onFailure.
+export function opNextActions(procedureId: string) {
+  const byId = new Map(processes.map(p => [p.processId, p]));
+  const gateOf = (id: string) => gates.find(g => g.gateId === id);
+  const out: { processId: string; action: 'run' | 'continue' | 'ask' | 'retry'; actor: string; holder: string; runbook: string; expect: string }[] = [];
+  for (const p of processes.filter(x => x.procedureId === procedureId).sort((a, b) => a.seq - b.seq)) {
+    if (p.state === 'done') continue;
+    if (p.afterProcessId && byId.get(p.afterProcessId)?.state !== 'done') continue;
+    const gate = p.gateId ? gateOf(p.gateId) : undefined;
+    const row = { processId: p.processId, actor: p.actor, runbook: p.runbook, expect: p.expect };
+    if (gate && gate.state !== 'passed') out.push({ ...row, action: 'ask', holder: gate.holder });
+    else if (p.state === 'failed') out.push({ ...row, action: 'retry', holder: '', runbook: p.onFailure || p.runbook });
+    else if (p.state === 'in-progress') out.push({ ...row, action: 'continue', holder: '' });
+    else if (p.actor === 'owner') out.push({ ...row, action: 'ask', holder: 'owner' });
+    else out.push({ ...row, action: 'run', holder: '' });
+  }
+  return out;
+}
+
+export function opProcessFlow(procedureId: string) {
+  return processes.filter(p => p.procedureId === procedureId).sort((a, b) => a.seq - b.seq).map(p => ({
+    seq: p.seq, processId: p.processId, state: p.state, actor: p.actor, resource: p.resource, gate: p.gateId
+      ? `${p.gateId}:${gates.find(g => g.gateId === p.gateId)?.state ?? 'missing'}` : '',
+    inputs: processArtifacts.filter(x => x.processId === p.processId && x.role === 'input').map(x => x.artifactId),
+    outputs: processArtifacts.filter(x => x.processId === p.processId && x.role === 'output').map(x => x.artifactId),
+  }));
+}
+
+// Theory of constraints, step 1: where the time went. Only measured seconds are summed; 'unknown' is counted, never 0.
+export function opConstraint(procedureId: string) {
+  const ids = new Set(processes.filter(p => p.procedureId === procedureId).map(p => p.processId));
+  const rows = new Map<string, { resource: string; seconds: number; waitSeconds: number; unknown: number; openGates: number }>();
+  const at = (r: string) => rows.get(r) ?? rows.set(r, { resource: r, seconds: 0, waitSeconds: 0, unknown: 0, openGates: 0 }).get(r)!;
+  for (const m of measures.filter(x => ids.has(x.processId))) {
+    const row = at(m.resource);
+    if (!/^\d+$/.test(m.seconds)) { row.unknown++; continue; }
+    row.seconds += Number(m.seconds);
+    if (m.metric === 'wait-for-holder') row.waitSeconds += Number(m.seconds);
+  }
+  for (const p of processes.filter(x => ids.has(x.processId) && x.state !== 'done' && x.gateId))
+    if (gates.find(g => g.gateId === p.gateId)?.state === 'open') at('owner').openGates++;
+  return [...rows.values()].sort((a, b) => b.seconds - a.seconds);
+}
+
+export function opArtifactLineage(artifactId: string): { artifactId: string; processId: string }[] {
+  const seen = new Set<string>();
+  const walk = (id: string): { artifactId: string; processId: string }[] => {
+    if (seen.has(id)) return [];
+    seen.add(id);
+    const a = artifacts.find(x => x.artifactId === id);
+    if (!a) return [];
+    const by = a.producedByProcessId;
+    const inputs = processArtifacts.filter(x => x.processId === by && x.role === 'input').map(x => x.artifactId);
+    return [{ artifactId: id, processId: by }, ...inputs.flatMap(walk)];
+  };
+  return walk(artifactId);
+}
+
 export const deviceOperationsFunctionImplementations: Record<string, (...args: string[]) => unknown> = {
-  opProcedurePlan, opScreenPath, opUnitLatest, opRunnableUnattended,
+  opProcedurePlan, opScreenPath, opUnitLatest, opRunnableUnattended, opNextActions, opProcessFlow, opConstraint, opArtifactLineage,
 };
