@@ -52,6 +52,8 @@ export const sources: Source[] = [
     'gad: workspaces/claude/awai-4316-uefi-enroll/gbl-v4p-v2key/android/desktop/mainline-generic/efi/'),
   src('vm-chain-609d34-20261207', 'gad の VM：#2 の回復の全工程（V4 の commission → inventory → dbx の追加 → ESP の回復 → Recovery v13 → 移行の起動 → 2 回目）を 1 つの VM と swtpm で通した。1 回目（vm-chain-609d34.frzYE1）は VM の disk が 32 GiB で Recovery v13 の大きさの確認で止まり、2 回目（vm-chain-609d34.Ihbmkp）で全段が通った', 'file',
     'gad: workspaces/claude/awai-4316-uefi-enroll/src/vm-chain-609d34.sh、vm-chain-609d34.Ihbmkp/、rec-609d34/、dev-609d34/SHA256SUMS'),
+  src('unit2-chain-device-20261207', '#2 での回復の実行（2026-12-07 08:29–08:45Z、gad の PXE と Comet）：dbx の追加 → V4 の拒否 → ESP の回復 → Recovery v13 → 移行の起動 → 2 回目の起動', 'file',
+    'gad: workspaces/claude/awai-4316-uefi-enroll/dev-609d34/（device-recovery-v13-result.log、device-recovery-v13-serve.log、pxe-*.log、SHA256SUMS）、awai-4316-fleet/live/pxe/dnsmasq.log'),
   src('awai-os-713', 'db v2 の鍵、KEK 署名の db・dbx の追加、#2 の回復の工程と VM の予行、署名の台帳', 'pull-request', `${awaiOs}/pull/713`),
   src('session-transcript-20261207', 'Claude Code session b1e335ef の発言の時刻（agent の質問から owner の返事までの秒数を数えた）', 'owner-statement', 'Claude Code session b1e335ef'),
   src('linear-awai-3612', 'AWAI-3612 の Codex の記録：RC 1796450117 は #2 で Welcome まで届いた（2026-12-05、再起動後も）。1796450117 → 1796450118 の A→B OTA も機体で通った', 'issue',
@@ -188,7 +190,7 @@ export const procedures: Procedure[] = [
   { procedureId: 'recover-unit2-v4-migration', label: '#2 の TPM を clear せずに、V4 の index を移す GBL で RC 1796450117 に戻す',
     purpose: 'V4 の工場イメージで止まっている #2 を、TPM の clear（BIOS の変更）なしで、Welcome と A→B OTA が通った RC に戻す',
     preconditions: '工程は AwaiOpProcess（opNextActions で次にやることを引く）。4 つの EFI は db v2 で署名済み（dev-609d34/SHA256SUMS）。VM の予行は全段が通った（vm-chain-609d34-20261207）。機体での実行は owner が承認（2026-12-07 08:28Z）。dbx の追加の後、#2 は V4 の GBL では起動しない',
-    state: 'planned', needsOwner: '署名と機体での実行の承認（AwaiOpGate、2026-12-07 にすべて済み）。db v1 の失効は未承認', changesFirmware: 'yes', writesDisk: 'yes', tracker: 'AWAI-4316', sourceId: 'vm-chain-609d34-20261207' },
+    state: 'verified', needsOwner: '署名と機体での実行の承認（AwaiOpGate、2026-12-07 にすべて済み）。db v1 の失効は未承認', changesFirmware: 'yes', writesDisk: 'yes', tracker: 'AWAI-4316', sourceId: 'unit2-chain-device-20261207' },
 ];
 
 export type Step = { stepId: string; procedureId: string; seq: number; actor: 'comet-hid' | 'comet-video' | 'gad' | 'firmware' | 'unit' | 'operator';
@@ -282,14 +284,14 @@ export const steps: Step[] = [
     ['unit', '', '', 'recovery が super、vendor_boot a/b、vbmeta a/b、misc、awai_ab_metadata、userdata、awai_boot_state を書いて読み戻す', '', 'NVME_RELEASE_1796450117_READBACK_VERIFIED', '書く前の hash の不一致は書かずに止まる', 'unverified'],
     ['comet-video', 'gbl-console', 'gbl-avb', 'GBL の表示と Android の画面を読む', '', 'AVB verification passed、Android の Welcome', '', 'unverified'],
   ]),
-  ...steps_('recover-unit2-v4-migration', 'vm-chain-609d34-20261207', [
-    ['gad', '', '', 'pxe-boot-one で Awai-7735HS-609d34-Dbx-V4.efi（527acfc9）を渡す。UKI は dbx に追記し、読み戻して、自分で再起動する', 'dnsmasq の tag dbxv4', 'AWAI_UEFI appended-dbx、AWAI_UEFI done', 'refused-* か write-failed-dbx なら書かずに止まる。dbx は変わらない', 'unverified'],
-    ['comet-video', 'gbl-console', '', 'NVMe の起動が firmware に拒否され、PXE に戻ることを見る', '', 'V4 の GBL が起動しない（VM では Access Denied）', 'V4 が起動したら dbx の追加が効いていない', 'unverified'],
-    ['gad', '', '', 'pxe-boot-one で Awai-7735HS-609d34-ESP-Recovery.efi（4e1d58c9）を渡す', 'dnsmasq の tag esprec', 'AWAI_ESP_RECOVERY_READY', 'PREFLIGHT_NO_WRITE なら dbx に 234f9573 が無い。REFUSED_TARGET なら EUI か ESP の GUID が違う', 'unverified'],
-    ['comet-hid', '', '', 'R を押して ESP の 2 つの boot file を移行の GBL に書き換え、VERIFIED の後に Enter で再起動', key('KeyR'), 'AWAI_ESP_RECOVERY_VERIFIED', 'WRITE_FAILED なら Enter で戻り、ESP は書きかけ。もう一度同じ EFI で書く', 'unverified'],
-    ['gad', '', '', 'gad で serve-recovery.py を 10.10.10.22:8779（client 10.10.10.250、assets-1796450117）で動かし、pxe-boot-one で Awai-7735HS-609d34-Recovery-v13.efi（71558e5a）を渡す', 'dnsmasq の tag recv13', 'NVME_RELEASE_1796450117_READBACK_VERIFIED、30 秒後に再起動', 'MISMATCH なら書かずに止まる。書き込み中の失敗は同じ recovery でやり直す', 'unverified'],
-    ['comet-video', 'gbl-console', 'gbl-avb', 'NVMe から起動した GBL の表示を読む', '', 'AWAI_EFI_TPM_NV_MIGRATED、AVB green、Booting kernel', 'PRODUCT_PROVIDER_POLICY なら dbx か digest の誤り', 'unverified'],
-    ['comet-video', '', '', 'Android の Welcome まで見る。もう一度起動して green を見る', '', 'Welcome', '', 'unverified'],
+  ...steps_('recover-unit2-v4-migration', 'unit2-chain-device-20261207', [
+    ['gad', '', '', 'pxe-boot-one で Awai-7735HS-609d34-Dbx-V4.efi（527acfc9）を渡す。UKI は dbx に追記し、読み戻して、自分で再起動する', 'dnsmasq の tag dbxv4', 'AWAI_UEFI appended-dbx、AWAI_UEFI done（#2：dbx 0 → 152 byte）', 'refused-* か write-failed-dbx なら書かずに止まる。dbx は変わらない', 'verified'],
+    ['comet-video', 'gbl-console', '', 'NVMe の起動が firmware に拒否されることを見る。#2 では「Secure Boot Violation」を 2 回（Enter で OK）出して Setup に入った。次の起動は Setup › Save & Exit › Boot Override › UEFI: PXE IPv4（1 回限り、設定は保存しない）', 'Enter', 'Secure Boot Violation、その後 Aptio Setup', 'V4 が起動したら dbx の追加が効いていない', 'verified'],
+    ['gad', '', '', 'pxe-boot-one で Awai-7735HS-609d34-ESP-Recovery.efi（4e1d58c9）を渡す', 'dnsmasq の tag esprec', 'AWAI_ESP_RECOVERY_SECURE_BOOT_ON、AWAI_ESP_RECOVERY_READY', 'PREFLIGHT_NO_WRITE なら dbx に 234f9573 が無い。REFUSED_TARGET なら EUI か ESP の GUID が違う', 'verified'],
+    ['comet-hid', '', '', 'R を押して ESP の 2 つの boot file を移行の GBL に書き換え、VERIFIED の後は Esc で firmware に戻る（Enter だと Recovery v13 の前に新しい GBL が起動する）', key('KeyR'), 'AWAI_ESP_RECOVERY_VERIFIED', 'WRITE_FAILED なら Enter で戻り、ESP は書きかけ。もう一度同じ EFI で書く', 'verified'],
+    ['gad', '', '', 'gad で serve-recovery.py を 10.10.10.22:8779（client 10.10.10.250、assets-1796450117）で動かし、pxe-boot-one で Awai-7735HS-609d34-Recovery-v13.efi（71558e5a）を渡す', 'dnsmasq の tag rec13。同じ firmware の session で 2 回目の Boot Override の PXE は DHCP をやり直さず、前の file 名と大きさを使う（tag が効かない）。Setup の Discard Changes and Reset で起動し直すと PXE（disk より前）が新しく DHCP する', 'NVME_RELEASE_1796450117_READBACK_VERIFIED、30 秒後に再起動', 'MISMATCH なら書かずに止まる。書き込み中の失敗は同じ recovery でやり直す', 'verified'],
+    ['comet-video', 'gbl-console', 'gbl-avb', 'NVMe から起動した GBL の表示を読む', '', 'AWAI_EFI_TPM_NV_MIGRATED、AVB green、Booting kernel', 'PRODUCT_PROVIDER_POLICY なら dbx か digest の誤り', 'verified'],
+    ['comet-video', '', '', 'Android の Welcome まで見る。もう一度起動して（Comet の Ctrl+Alt+Del）green を見る', '', 'Welcome to Awai OS（2 回とも）', '', 'verified'],
   ]),
   ...steps_('rekey-db-v2', 'owner-chat-20261207', [
     ['operator', '', '', '1Password で db v2 の鍵を作る（owner の承認）', '', '', '', 'unverified'],
@@ -383,8 +385,8 @@ export const hypotheses: Hypothesis[] = [
   { hypothesisId: 'v4-migration-gbl-recovers-unit', statement: 'V4 が commission した TPM（NV24・25）でも、その policy digest と V4 の GBL の Authenticode（234f9573）を持つ移行の GBL なら、V4 を dbx に入れた後に TPM を clear せずに新しい index へ移して RC 1796450117 を起動できる',
     status: 'supported',
     evidenceFor: 'VM（試験用の鍵、#2 の SMBIOS と EUI、V4 が commission した TPM の写し）：dbx に 234f9573 が無いと AWAI_EFI_REFUSED=PRODUCT_PROVIDER_POLICY で止まる。dbx に足すと AWAI_EFI_TPM_NV_MIGRATED、AVB green、Booting kernel、AWAI_EFI_KERNEL_CONSOLE frame buffer available。2 回目は移行なしで green と kernel。V4 の GBL の Authenticode は 234f9573（src/authenticode.py。署名の有無で同じ）で、Product-Dbx の auth が既に含む',
-    evidenceAgainst: '機体では起動していない。#2 の NV24・25 の policy digest は読めていない（inventory v3 の署名と実行が要る）。#2 には 2026-12-05 の移行で作った NV26〜29 が残っている可能性があり、移す先は inventory で NV_ABSENT と読めた index にする必要がある（VM では 28/29）。db 鍵の署名、dbx の追加（firmware の変更）、ディスクの書き換えは owner の承認',
-    testProcedureId: 'recover-unit2-v4-migration', sourceId: 'vm-v4mig-20261207' },
+    evidenceAgainst: '機体（#2、2026-12-07 08:42Z）でも通った：dbx に 234f9573 を足し、ESP を移行の GBL（224dec9b）に、disk を RC 1796450117 にした後、AWAI_EFI_TPM_NV_MIGRATED、AVB green、Booting kernel、Android の Welcome。2 回目も green と Welcome。TPM の clear はしていない。残り：NV28・29 を inventory で読み戻していない（GBL の表示だけ）。1 台だけ',
+    testProcedureId: 'recover-unit2-v4-migration', sourceId: 'unit2-chain-device-20261207' },
   { hypothesisId: 'v4-only-tpm-blocks-v2', statement: 'V4 の GBL だけが commission した TPM（NV24・25 だけ）では、v2 の GBL は移行元の 0x01500026/27 が無いため起動しない。その場合は product-migration（24/25 → 26/27）が先に要る',
     status: 'supported',
     evidenceFor: 'VM：V4 の GBL（3050d8cf）が TPM2_NV=COMMISSIONED で green の後、inventory は NV24・25 が policy d883f9bc…、NV26〜2B は NV_ABSENT。source：linked-backend.c:186–190 は commission が要って migration がある時、awai_tpm_nv_migrate_enrolled_policy が失敗すると PROVIDER_POLICY',
@@ -399,10 +401,10 @@ export const hypotheses: Hypothesis[] = [
 ];
 
 // ---------- Process flow of recover-unit2-v4-migration ----------
-// State as of 2026-12-07T08:29Z. The device part is driven by Claude Code session b1e335ef; it moves these rows
+// State as of 2026-12-07T08:49Z. The device part is driven by Claude Code session b1e335ef; it moves these rows
 // with set-process-state, set-artifact-state and record-measure. An agent picks its next process with opNextActions.
 
-export const processFlowObservedAt = '2026-12-07T08:29Z';
+export const processFlowObservedAt = '2026-12-07T08:49Z';
 const procU2 = 'recover-unit2-v4-migration';
 const sessionU2 = 'claude-code:b1e335ef';
 const dev = 'gad: workspaces/claude/awai-4316-uefi-enroll/dev-609d34/';
@@ -446,20 +448,20 @@ export const processes: Process[] = [
     '2dade734…', '', 'vm-chain-609d34-20261207'),
   pr(11, 'u2-sign-esp', 'ESP の回復に db v2 で署名する', 'owner', 'owner', 'sign', 'u2-build-esp', 'g-sign-esp', 'done',
     signCmd, '4e1d58c9…', '', 'session-transcript-20261207'),
-  pr(12, 'u2-stage', '署名済みの 4 つを PXE と asset server に置く', 'gad', 'gad-cpu', 'stage', 'u2-sign-esp', 'g-run-unit', 'in-progress',
+  pr(12, 'u2-stage', '署名済みの 4 つを PXE と asset server に置く', 'gad', 'gad-cpu', 'stage', 'u2-sign-esp', 'g-run-unit', 'done',
     'gad: /srv/awai-fleet-pxe に置き、自分の dnsmasq（live/pxe/dnsmasq.conf）に tag を足して起動し直す。serve-recovery.py を 8779 で。他の session の 8772・8777 は触らない',
     '#2 の次の PXE の要求に tag が当たる', '', 'session-transcript-20261207'),
-  pr(13, 'u2-run-dbx', '#2 で dbx に V4 の hash を追加する', 'gad', 'unit-2', 'device-run', 'u2-stage', 'g-run-unit', 'ready',
+  pr(13, 'u2-run-dbx', '#2 で dbx に V4 の hash を追加する', 'gad', 'unit-2', 'device-run', 'u2-stage', 'g-run-unit', 'done',
     'device-operations の手順 recover-unit2-v4-migration の 1 段目', 'AWAI_UEFI appended-dbx', '書かずに止まった時は報告を読む。dbx は変わらない', 'vm-chain-609d34-20261207'),
-  pr(14, 'u2-check-v4-refused', 'V4 が拒否され PXE に戻ることを見る', 'comet-video', 'comet', 'observe', 'u2-run-dbx', '', 'pending',
+  pr(14, 'u2-check-v4-refused', 'V4 が拒否され PXE に戻ることを見る', 'comet-video', 'comet', 'observe', 'u2-run-dbx', '', 'done',
     '2 段目', 'V4 の GBL が起動しない', '', 'vm-chain-609d34-20261207'),
-  pr(15, 'u2-run-esp', '#2 の ESP を移行の GBL に書き換える', 'comet-hid', 'unit-2', 'device-run', 'u2-check-v4-refused', 'g-run-unit', 'pending',
+  pr(15, 'u2-run-esp', '#2 の ESP を移行の GBL に書き換える', 'comet-hid', 'unit-2', 'device-run', 'u2-check-v4-refused', 'g-run-unit', 'done',
     '3・4 段目（R は Comet の HID）', 'AWAI_ESP_RECOVERY_VERIFIED', '', 'vm-chain-609d34-20261207'),
-  pr(16, 'u2-run-recovery', '#2 に RC 1796450117 を書く', 'gad', 'unit-2', 'device-run', 'u2-run-esp', 'g-run-unit', 'pending',
+  pr(16, 'u2-run-recovery', '#2 に RC 1796450117 を書く', 'gad', 'unit-2', 'device-run', 'u2-run-esp', 'g-run-unit', 'done',
     '5 段目', 'NVME_RELEASE_1796450117_READBACK_VERIFIED', '', 'vm-chain-609d34-20261207'),
-  pr(17, 'u2-boot-migrated', '移行の GBL で起動し、TPM の index が移ったことを見る', 'comet-video', 'comet', 'observe', 'u2-run-recovery', '', 'pending',
+  pr(17, 'u2-boot-migrated', '移行の GBL で起動し、TPM の index が移ったことを見る', 'comet-video', 'comet', 'observe', 'u2-run-recovery', '', 'done',
     '6 段目', 'AWAI_EFI_TPM_NV_MIGRATED、AVB green', '', 'vm-chain-609d34-20261207'),
-  pr(18, 'u2-check-welcome', 'Android の Welcome と 2 回目の起動を見る', 'comet-video', 'comet', 'observe', 'u2-boot-migrated', '', 'pending',
+  pr(18, 'u2-check-welcome', 'Android の Welcome と 2 回目の起動を見る', 'comet-video', 'comet', 'observe', 'u2-boot-migrated', '', 'done',
     '7 段目', 'Welcome', '', 'vm-chain-609d34-20261207'),
   pr(19, 'u2-revoke-db-v1', 'db v1 を dbx で失効させる', 'gad', 'unit-2', 'device-run', 'u2-check-welcome', 'g-revoke-db-v1', 'pending',
     'awai-os uefi-keys/product-v2/dbx-append-db-v1.auth を入れた append の UKI（db v2 署名）。#2 が起動する EFI がすべて db v2 署名になってから',
@@ -480,15 +482,15 @@ export const artifacts: Artifact[] = [
     'Comet の映像（2026-12-07 07:3x）', 'u2-run-inventory', 'applied', 'session-transcript-20261207'),
   af('production-dbx-auth', 'production-dbx.auth（KEK v1 署名、APPEND_WRITE、234f9573 と 2010dafe を失効）', 'auth',
     'a7b1bc4f62bf121d4b9b82060a0e5cc626312259d1ec879743600774584b878b', '', 'kek-v1',
-    'gad: codex/awai-3064-mainline-real-build/.agent-output/awai-3612-esp-recovery.LpbXqiAs/', '', 'built'),
+    'gad: codex/awai-3064-mainline-real-build/.agent-output/awai-3612-esp-recovery.LpbXqiAs/', '', 'applied', 'unit2-chain-device-20261207'),
   af('gbl-v4mig-609d34', '移行の GBL（Awai-7735HS-609d34-GBL-V4mig）', 'efi', '0f5fbe8b83ca9c2842908132a71a7bda0cda055cbd771f2968899669b8632d6a',
-    '224dec9bb5040191cdf4c110ef1c9688da135d32e26cbcf80774d0c9e3065b34', 'db-v2', dev, 'u2-build-gbl', 'signed'),
+    '224dec9bb5040191cdf4c110ef1c9688da135d32e26cbcf80774d0c9e3065b34', 'db-v2', dev, 'u2-build-gbl', 'applied', 'unit2-chain-device-20261207'),
   af('recovery-v13-609d34', 'Recovery v13（Awai-7735HS-609d34-Recovery-v13）', 'efi', '12ad5f294ea573c3e27c8b2339c5efdecf13ff5340e8a5382b5dbb7a5c14bc2f',
-    '71558e5aca559a948595304ec9c1f5d9ac56bebf19aee78d811a07b0b372cf7c', 'db-v2', dev, 'u2-build-recovery', 'signed'),
+    '71558e5aca559a948595304ec9c1f5d9ac56bebf19aee78d811a07b0b372cf7c', 'db-v2', dev, 'u2-build-recovery', 'applied', 'unit2-chain-device-20261207'),
   af('dbx-v4-609d34', 'dbx の追加の UKI（Awai-7735HS-609d34-Dbx-V4）', 'efi', '289a5e448c944185136c972d16335092f83fbf4392cf2e227c824e2ea7ee4d0b',
-    '527acfc9ff0740a8dd16bc4bee1b9a39b8dee8ae4136d125f801e1fe74155398', 'db-v2', dev, 'u2-build-dbx', 'signed'),
+    '527acfc9ff0740a8dd16bc4bee1b9a39b8dee8ae4136d125f801e1fe74155398', 'db-v2', dev, 'u2-build-dbx', 'applied', 'unit2-chain-device-20261207'),
   af('esp-recovery-609d34', 'ESP の回復（Awai-7735HS-609d34-ESP-Recovery、移行の GBL 224dec9b を埋め込む）', 'efi',
-    '2dade734c07840f04c4577f4c4b7cd3d4c121e39e0c0c55b3b214e6974ffe952', '4e1d58c91dcb2f9817958d046aeb1f8d089d8a75605686ae537cbf511d554f6b', 'db-v2', dev, 'u2-build-esp', 'signed'),
+    '2dade734c07840f04c4577f4c4b7cd3d4c121e39e0c0c55b3b214e6974ffe952', '4e1d58c91dcb2f9817958d046aeb1f8d089d8a75605686ae537cbf511d554f6b', 'db-v2', dev, 'u2-build-esp', 'applied', 'unit2-chain-device-20261207'),
   af('dbx-db-v1-auth', 'dbx-append-db-v1.auth（KEK v1 署名、db v1 を失効）', 'auth', '483a0cf5', '', 'kek-v1', 'awai-os: uefi-keys/product-v2/', '', 'built', 'awai-os-713'),
 ];
 
@@ -543,6 +545,9 @@ export const measures: Measure[] = [
   ms('m-approve-sign-batch', 'u2-sign-batch', 'owner', 'wait-for-holder', '26', '2026-12-07T08:09:09Z', '2026-12-07T08:09:35Z', 'session-transcript', tx),
   ms('m-approve-sign-esp', 'u2-sign-esp', 'owner', 'wait-for-holder', '1041', '2026-12-07T08:10:21Z', '2026-12-07T08:27:42Z', 'session-transcript', tx),
   ms('m-approve-run', 'u2-stage', 'owner', 'wait-for-holder', '17', '2026-12-07T08:28:03Z', '2026-12-07T08:28:20Z', 'session-transcript', tx),
+  ms('m-run-dbx', 'u2-run-dbx', 'unit-2', 'wall', '43', '2026-12-07T08:29:08Z', '2026-12-07T08:29:51Z', 'tool-output', 'unit2-chain-device-20261207'),
+  ms('m-pxe-stale', 'u2-run-recovery', 'unit-2', 'wall', '146', '2026-12-07T08:37:07Z', '2026-12-07T08:39:33Z', 'tool-output', 'unit2-chain-device-20261207'),
+  ms('m-recovery-unit', 'u2-run-recovery', 'unit-2', 'work', '75', '2026-12-07T08:39:44Z', '2026-12-07T08:40:59Z', 'tool-output', 'unit2-chain-device-20261207'),
 ];
 
 // ---------- Functions ----------

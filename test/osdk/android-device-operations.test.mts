@@ -96,16 +96,11 @@ test('the recovery of unit 2 is one ordered process chain, and every gate and ar
   for (const p of data.processes.filter(x => x.kind === 'sign')) assert.equal(p.actor, 'owner', p.processId);
 });
 
-test('the agent continues staging next, and asks the owner before revoking db v1', () => {
+test('after the run on #2 the only next action is asking the owner before revoking db v1', () => {
   const next = data.opNextActions('recover-unit2-v4-migration');
-  assert.deepEqual(next.map(n => [n.processId, n.action]), [['u2-stage', 'continue']]);
-  // Walk the chain forward: once every device step is done, only the open db v1 gate is left, as a question.
-  const saved = data.processes.map(p => p.state);
-  try {
-    for (const p of data.processes) if (p.seq <= 18) p.state = 'done';
-    assert.deepEqual(data.opNextActions('recover-unit2-v4-migration').map(n => [n.processId, n.action, n.holder]),
-      [['u2-revoke-db-v1', 'ask', 'owner']]);
-  } finally { data.processes.forEach((p, i) => { p.state = saved[i]; }); }
+  assert.deepEqual(next.map(n => [n.processId, n.action, n.holder]), [['u2-revoke-db-v1', 'ask', 'owner']]);
+  for (const p of data.processes.filter(x => x.procedureId === 'recover-unit2-v4-migration' && x.seq <= 18)) assert.equal(p.state, 'done', p.processId);
+  assert.equal(data.procedures.find(p => p.procedureId === 'recover-unit2-v4-migration')?.state, 'verified');
 });
 
 test('the constraint is the owner: most measured seconds are waits for a holder, and unknown is never counted as 0', () => {
