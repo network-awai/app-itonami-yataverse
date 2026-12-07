@@ -277,8 +277,12 @@
       "entry": "ontology/ontology.mts",
       "upstream": {
         "repo": "cloud-itonami/app-itonami-syachi",
-        "commit": "52080410ff2a455cc67d0169664cf8d5f407ca33",
+        "commit": "d87cb3e76afe8ade6cc8ec601050af5c277b99fd",
         "path": "ontology/ontology.mts"
+      },
+      "resident": {
+        "objectTypes": [],
+        "actions": {}
       },
       "displayName": "Syachi",
       "description": "Syachi agent workspace: hosts, projects, worktrees, bots, work items with Needs-you decisions, sessions, messages, automations and audit records (cloud-itonami/app-itonami-syachi). Synthetic conformance only on the loopback server until the AWAI-4003 privacy boundary admits it"

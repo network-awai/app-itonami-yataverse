@@ -237,6 +237,7 @@ export const createWorktreeAction = defineCreateObjectAction({
   displayName: "Create Worktree",
   description: "Create an isolated Git worktree for parallel agent development within host policy caps.",
   primaryKeyOption: "userInput",
+  parameterConfiguration: { worktreeId: { required: true, displayName: "worktreeId" } },
 });
 
 export const modifyWorktreeAction = defineModifyObjectAction({
@@ -252,6 +253,7 @@ export const createBotAction = defineCreateObjectAction({
   displayName: "Create Bot",
   description: "Register a governed Syachi/Orca bot with SOUL summary and connector scope.",
   primaryKeyOption: "userInput",
+  parameterConfiguration: { botId: { required: true, displayName: "botId" } },
 });
 
 export const createWorkItemAction = defineCreateObjectAction({
@@ -260,6 +262,7 @@ export const createWorkItemAction = defineCreateObjectAction({
   displayName: "Create Work Item",
   description: "Create a deliverable work item owned by a bot with explicit done-means criteria.",
   primaryKeyOption: "userInput",
+  parameterConfiguration: { itemId: { required: true, displayName: "itemId" } },
 });
 
 export const modifyWorkItemAction = defineModifyObjectAction({
@@ -275,6 +278,7 @@ export const startSessionAction = defineCreateObjectAction({
   displayName: "Start Session",
   description: "Start a coordinator or child worker session attached to a worktree in Chat or Terminal mode.",
   primaryKeyOption: "userInput",
+  parameterConfiguration: { sessionId: { required: true, displayName: "sessionId" } },
 });
 
 export const modifySessionAction = defineModifyObjectAction({
@@ -290,6 +294,7 @@ export const postMessageAction = defineCreateObjectAction({
   displayName: "Post Message",
   description: "Post a chat prompt, agent reply, decision response, or line-pinned diff review note.",
   primaryKeyOption: "userInput",
+  parameterConfiguration: { messageId: { required: true, displayName: "messageId" } },
 });
 
 export const createAutomationAction = defineCreateObjectAction({
@@ -298,6 +303,7 @@ export const createAutomationAction = defineCreateObjectAction({
   displayName: "Create Automation",
   description: "Schedule a cron, event trigger, wait-by deadline, or watch-pr automation rule.",
   primaryKeyOption: "userInput",
+  parameterConfiguration: { automationId: { required: true, displayName: "automationId" } },
 });
 
 export const modifyAutomationAction = defineModifyObjectAction({
@@ -313,4 +319,5 @@ export const recordAuditAction = defineCreateObjectAction({
   displayName: "Record Audit",
   description: "Append an immutable human or AI-agent action audit record.",
   primaryKeyOption: "userInput",
+  parameterConfiguration: { auditId: { required: true, displayName: "auditId" } },
 });

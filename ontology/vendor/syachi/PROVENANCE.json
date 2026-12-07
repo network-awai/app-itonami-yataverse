@@ -2,14 +2,14 @@
   "id": "syachi",
   "upstream": {
     "repo": "cloud-itonami/app-itonami-syachi",
-    "commit": "52080410ff2a455cc67d0169664cf8d5f407ca33",
+    "commit": "d87cb3e76afe8ade6cc8ec601050af5c277b99fd",
     "path": "ontology/ontology.mts"
   },
-  "sha256": "df069b7de37f26462229321527dd6164ae5e5e35bdbb19d1f4669aaedb581901",
+  "sha256": "62520c0c3a20523b7e24dfcbfd5976720616465dc5f334037e4f6ac4251a92a4",
   "files": {
-    "ontology/ontology.json": "134b2e1de77dbd3bc9a6109f3c7b9c6ff8b90b55bfcd517fdf67fb1163c6e379",
-    "ontology/ontology.mts": "df069b7de37f26462229321527dd6164ae5e5e35bdbb19d1f4669aaedb581901"
+    "ontology/ontology.json": "f3dc8400ab02849763161094018816e9309b9e8dd9781a92ae6848431e5e049d",
+    "ontology/ontology.mts": "62520c0c3a20523b7e24dfcbfd5976720616465dc5f334037e4f6ac4251a92a4"
   },
-  "acceptedAt": "2026-12-04T00:00:00.000Z",
+  "acceptedAt": "2026-12-08T00:00:00.000Z",
   "note": "Byte-for-byte copy of the maker entry (self-contained, no relative imports) and the source's committed maker IR (ontology.json), read with git show at the pinned commit (Draft PR cloud-itonami/app-itonami-syachi#1). Do not edit here. The apiName is syachi, the RID the app pins (DEFAULT_SYACHI_ONTOLOGY_RID), not the itonami-syachi the cloud-itonami namespace rule expects, so pnpm osdk:accept stage cannot refresh it as is."
 }

@@ -33,6 +33,10 @@ function syachiFixture(): Record<string, Row[]> {
   return rows;
 }
 
+const CREATE_KEYS: Record<string, string> = {
+  'create-automation': 'automationId', 'create-bot': 'botId', 'create-work-item': 'itemId', 'create-worktree': 'worktreeId',
+  'post-message': 'messageId', 'record-audit': 'auditId', 'start-session': 'sessionId',
+};
 const ACTIONS = ['create-automation', 'create-bot', 'create-work-item', 'create-worktree', 'modify-automation', 'modify-session', 'modify-work-item', 'modify-worktree', 'post-message', 'record-audit', 'start-session'];
 
 async function withServer(fn: (ctx: { url: string; token: string; store: OntologyStore; http: (method: string, route: string, body?: Json) => Promise<[number, Json]> }) => Promise<void>) {
@@ -58,16 +62,18 @@ async function withServer(fn: (ctx: { url: string; token: string; store: Ontolog
   }
 }
 
-test('syachi is registered from app-itonami-syachi@5208041 and compiles to 9 types, 10 links, 11 actions', () => {
+test('syachi is registered from app-itonami-syachi@d87cb3e and compiles to 9 types, 10 links, 11 actions', () => {
   const entry = REGISTRY.find((item) => item.id === 'syachi');
-  assert.deepEqual(entry?.upstream, { repo: 'cloud-itonami/app-itonami-syachi', commit: '52080410ff2a455cc67d0169664cf8d5f407ca33', path: 'ontology/ontology.mts' });
+  assert.deepEqual(entry?.upstream, { repo: 'cloud-itonami/app-itonami-syachi', commit: 'd87cb3e76afe8ade6cc8ec601050af5c277b99fd', path: 'ontology/ontology.mts' });
   const [model] = loadModels(['syachi']);
   assert.equal(model.rid, RID);
-  assert.equal(model.source.sha256, 'df069b7de37f26462229321527dd6164ae5e5e35bdbb19d1f4669aaedb581901');
+  assert.equal(model.source.sha256, '62520c0c3a20523b7e24dfcbfd5976720616465dc5f334037e4f6ac4251a92a4');
   assert.equal(model.source.matchesFolderIr, true, 'maker IR equals the source ontology.json');
   assert.equal(Object.keys(model.objectTypes).length, 9);
   assert.equal(model.links.length, 20);
   assert.deepEqual(Object.keys(model.actionTypes).sort(), ACTIONS);
+  // Since d87cb3e every create action marks its primary key required.
+  for (const [action, key] of Object.entries(CREATE_KEYS)) assert.equal(model.actionTypes[action].parameters[key].required, true, `${action}.${key}`);
 });
 
 test('the synthetic Syachi fixture carries no host paths, contacts or credentials', () => {
@@ -109,11 +115,12 @@ test('OSDK v2 routes: loadObjects, aggregate, actionTypes, apply VALIDATE_ONLY /
     [status, body] = await http('GET', 'actionTypes/create-work-item');
     assert.equal(status, 200);
     assert.equal(body.rid, 'ri.actions.yataverse.action-type.syachi.create-work-item');
-    // Spec gap (upstream): the maker IR at 5208041 marks every parameter
-    // optional, the primary key too. The server still refuses a create
-    // without its key (INVALID below), but clients reading the metadata
-    // cannot tell.
-    assert.equal(body.parameters.itemId.required, false);
+    // The primary key is required in the metadata since d87cb3e (gap 11).
+    assert.equal(body.parameters.itemId.required, true);
+    for (const [action, key] of Object.entries(CREATE_KEYS)) {
+      [status, body] = await http('GET', `actionTypes/${action}`);
+      assert.equal(body.parameters[key].required, true, `${action}.${key}`);
+    }
     [status, body] = await http('GET', 'actionTypes/no-such-action');
     assert.equal(status, 404);
     assert.equal(body.errorName, 'ActionTypeNotFound');
@@ -131,9 +138,26 @@ test('OSDK v2 routes: loadObjects, aggregate, actionTypes, apply VALIDATE_ONLY /
     assert.equal(body.edits, undefined);
     assert.equal(store.version, version);
     assert.equal(store.all('SyachiWorkItem').length, 5);
-    [status, body] = await http('POST', 'actions/create-work-item/apply', { parameters: { ...parameters, itemId: undefined }, options: { mode: 'VALIDATE_ONLY' } });
-    assert.equal(body.validation.result, 'INVALID');
-    assert.equal(store.version, version);
+    // A missing or invalid itemId is INVALID in both modes and writes nothing.
+    const { itemId: _omit, ...missingItemId } = parameters;
+    void _omit;
+    const invalid: Array<[string, Json, string]> = [
+      ['missing itemId', missingItemId, 'required'],
+      ['invalid itemId', { ...parameters, itemId: 12345 }, 'parameterType'],
+    ];
+    for (const [label, bad, constraint] of invalid) {
+      for (const mode of ['VALIDATE_ONLY', 'VALIDATE_AND_EXECUTE']) {
+        [status, body] = await http('POST', 'actions/create-work-item/apply', { parameters: bad, options: { mode, returnEdits: 'ALL' } });
+        assert.equal(status, 200, `${label} ${mode}`);
+        assert.equal(body.validation.result, 'INVALID', `${label} ${mode}`);
+        assert.equal(body.validation.parameters.itemId.result, 'INVALID', `${label} ${mode}`);
+        assert.equal(body.validation.parameters.itemId.required, true, `${label} ${mode}`);
+        assert.equal(body.validation.parameters.itemId.evaluatedConstraints[0].type, constraint, `${label} ${mode}`);
+        assert.equal(body.edits, undefined, `${label} ${mode}: no edits`);
+        assert.equal(store.version, version, `${label} ${mode}: no commit`);
+        assert.equal(store.all('SyachiWorkItem').length, 5, `${label} ${mode}: object count unchanged`);
+      }
+    }
 
     // VALIDATE_AND_EXECUTE commits once and returns the edit.
     [status, body] = await http('POST', 'actions/create-work-item/apply', { parameters, options: { mode: 'VALIDATE_AND_EXECUTE', returnEdits: 'ALL' } });
@@ -245,6 +269,32 @@ test('a stopped syachi server is a connection error, not stale data', async () =
     await assert.rejects(items.fetchPage(), (error: any) => /fetch failed|ECONNREFUSED/i.test(`${error?.message} ${error?.cause?.message ?? ''} ${error?.cause?.code ?? ''}`));
   } finally {
     await server.close().catch(() => {});
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('under the resident profile syachi serves nothing: no object types, no actions (gap 12)', async () => {
+  const [model] = loadModels(['syachi']);
+  assert.deepEqual(model.resident, { objectTypes: [], actions: {} });
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), 'osdk-syachi-resident-'));
+  new OntologyStore(model, dataDir).replaceAll(syachiFixture());
+  const token = randomBytes(32).toString('hex');
+  const server = await startOsdkServer({ models: [model], token, dataDir, seed: false, port: 0, profile: 'resident' });
+  try {
+    const get = async (route: string) => (await fetch(new URL(`api/v2/ontologies/${RID}/${route}`, server.url), { headers: { authorization: `Bearer ${token}` } })).status;
+    for (const type of Object.keys(model.objectTypes)) {
+      assert.equal(await get(`objectTypes/${type}`), 404, type);
+      assert.equal(await get(`objects/${type}`), 404, type);
+    }
+    for (const action of ACTIONS) assert.equal(await get(`actionTypes/${action}`), 404, action);
+    const response = await fetch(new URL(`api/v2/ontologies/${RID}/actions/create-work-item/apply`, server.url), {
+      method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ parameters: { itemId: 'item-syn-300' }, options: { mode: 'VALIDATE_ONLY' } }),
+    });
+    assert.equal(response.status, 404);
+    assert.equal(server.stores.get('syachi')!.all('SyachiWorkItem').length, 5);
+  } finally {
+    await server.close();
     rmSync(dataDir, { recursive: true, force: true });
   }
 });

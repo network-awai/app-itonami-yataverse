@@ -4565,8 +4565,8 @@
                         }
                       },
                       "required": {
-                        "type": "notRequired",
-                        "notRequired": {}
+                        "type": "required",
+                        "required": {}
                       }
                     }
                   },
@@ -5023,7 +5023,7 @@
                   "string": {}
                 },
                 "displayMetadata": {
-                  "displayName": "HostId",
+                  "displayName": "worktreeId",
                   "description": "",
                   "typeClasses": []
                 }
@@ -6163,8 +6163,8 @@
                         }
                       },
                       "required": {
-                        "type": "notRequired",
-                        "notRequired": {}
+                        "type": "required",
+                        "required": {}
                       }
                     }
                   },
@@ -6476,7 +6476,7 @@
                   "string": {}
                 },
                 "displayMetadata": {
-                  "displayName": "HostId",
+                  "displayName": "botId",
                   "description": "",
                   "typeClasses": []
                 }
@@ -6715,8 +6715,8 @@
                         }
                       },
                       "required": {
-                        "type": "notRequired",
-                        "notRequired": {}
+                        "type": "required",
+                        "required": {}
                       }
                     }
                   },
@@ -7144,7 +7144,7 @@
                   "string": {}
                 },
                 "displayMetadata": {
-                  "displayName": "HostId",
+                  "displayName": "itemId",
                   "description": "",
                   "typeClasses": []
                 }
@@ -8232,8 +8232,8 @@
                         }
                       },
                       "required": {
-                        "type": "notRequired",
-                        "notRequired": {}
+                        "type": "required",
+                        "required": {}
                       }
                     }
                   },
@@ -8632,7 +8632,7 @@
                   "string": {}
                 },
                 "displayMetadata": {
-                  "displayName": "HostId",
+                  "displayName": "sessionId",
                   "description": "",
                   "typeClasses": []
                 }
@@ -9644,8 +9644,8 @@
                         }
                       },
                       "required": {
-                        "type": "notRequired",
-                        "notRequired": {}
+                        "type": "required",
+                        "required": {}
                       }
                     }
                   },
@@ -9957,7 +9957,7 @@
                   "string": {}
                 },
                 "displayMetadata": {
-                  "displayName": "HostId",
+                  "displayName": "messageId",
                   "description": "",
                   "typeClasses": []
                 }
@@ -10180,8 +10180,8 @@
                         }
                       },
                       "required": {
-                        "type": "notRequired",
-                        "notRequired": {}
+                        "type": "required",
+                        "required": {}
                       }
                     }
                   },
@@ -10493,7 +10493,7 @@
                   "string": {}
                 },
                 "displayMetadata": {
-                  "displayName": "HostId",
+                  "displayName": "automationId",
                   "description": "",
                   "typeClasses": []
                 }
@@ -11317,8 +11317,8 @@
                         }
                       },
                       "required": {
-                        "type": "notRequired",
-                        "notRequired": {}
+                        "type": "required",
+                        "required": {}
                       }
                     }
                   },
@@ -11659,7 +11659,7 @@
                   "string": {}
                 },
                 "displayMetadata": {
-                  "displayName": "HostId",
+                  "displayName": "auditId",
                   "description": "",
                   "typeClasses": []
                 }

@@ -7,9 +7,9 @@
   "source": {
     "label": "github.com/cloud-itonami/app-itonami-syachi/ontology",
     "path": "github.com/cloud-itonami/app-itonami-syachi/ontology/ontology.mts",
-    "sha256": "df069b7de37f26462229321527dd6164ae5e5e35bdbb19d1f4669aaedb581901",
+    "sha256": "62520c0c3a20523b7e24dfcbfd5976720616465dc5f334037e4f6ac4251a92a4",
     "makerVersion": "0.94.0",
-    "irSha256": "134b2e1de77dbd3bc9a6109f3c7b9c6ff8b90b55bfcd517fdf67fb1163c6e379",
+    "irSha256": "f3dc8400ab02849763161094018816e9309b9e8dd9781a92ae6848431e5e049d",
     "matchesFolderIr": true
   },
   "objectTypes": {
@@ -975,8 +975,8 @@
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "HostId"
+          "required": true,
+          "displayName": "automationId"
         },
         "botId": {
           "dataType": {
@@ -1113,8 +1113,8 @@
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "HostId"
+          "required": true,
+          "displayName": "botId"
         },
         "connectorsSummary": {
           "dataType": {
@@ -1269,8 +1269,8 @@
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "HostId"
+          "required": true,
+          "displayName": "itemId"
         },
         "needsYouOptionsJson": {
           "dataType": {
@@ -1540,8 +1540,8 @@
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "HostId"
+          "required": true,
+          "displayName": "worktreeId"
         }
       },
       "rules": [
@@ -2369,8 +2369,8 @@
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "HostId"
+          "required": true,
+          "displayName": "messageId"
         },
         "senderKind": {
           "dataType": {
@@ -2494,8 +2494,8 @@
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "HostId"
+          "required": true,
+          "displayName": "auditId"
         },
         "outcome": {
           "dataType": {
@@ -2674,8 +2674,8 @@
           "dataType": {
             "type": "string"
           },
-          "required": false,
-          "displayName": "HostId"
+          "required": true,
+          "displayName": "sessionId"
         },
         "status": {
           "dataType": {
