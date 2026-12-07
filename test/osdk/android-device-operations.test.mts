@@ -69,3 +69,14 @@ test('no password, key material or vault reference is recorded', () => {
   const text = readFileSync(new URL('../../examples/android-os/device-operations.mts', import.meta.url), 'utf8');
   assert.doesNotMatch(text, /op:\/\/|PRIVATE KEY/);
 });
+
+test('unit 2 reads the GBL panic last, and recovery is a disk-writing procedure that needs the owner', () => {
+  const latest = new Map(data.opUnitLatest('7735hs-609d34').map(r => [r.itemId, r.value]));
+  assert.match(latest.get('gbl-panic')!, /UnificationError\(InvalidInput\)/);
+  const reinstall = data.procedures.find(p => p.procedureId === 'reinstall-signed-installer')!;
+  assert.equal(reinstall.writesDisk, 'yes');
+  assert.notEqual(reinstall.needsOwner, 'no');
+  const h = data.hypotheses.find(x => x.hypothesisId === 'slot-a-attempts-exhausted')!;
+  assert.equal(h.status, 'supported');
+  assert.match(h.evidenceAgainst, /読んでいない/);
+});
