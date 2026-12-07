@@ -2,25 +2,29 @@
 // the submission language for arms C/D is Python 3. Draft before the rule ledger is fixed.
 //
 //   pnpm run armd:client-runtime:verify [-- --reference <kotoba checkout>] [--json <out.json>]
+//   pnpm run armd:client-runtime:verify -- --cases review/synthetic-cases.json [--json <out.json>]
 //
-// 1. Checks the public vector file (UTF-8, no BOM, no duplicate keys, sha256 bb27bddc…) and the
-//    common-entry config proposal (requested and origins explicit, origins an array).
+// 1. Checks the case file (UTF-8, no BOM, no duplicate keys; the public vectors also by sha256
+//    bb27bddc…) and the common-entry config proposal (requested and origins explicit arrays).
 // 2. Reads the Arm D declarative inputs as data: osdk-ir.json (predicates) and eval-ir.v1.json
-//    (evaluation IR). Confirms both match their sources (ontology.mts, eval-ir.v1.mts) and that every
-//    predicate the IR names exists.
-// 3. Interprets the evaluation IR on each vector, evaluating predicates as OSDK conditions in this
+//    (evaluation IR). Confirms both match their sources, that every predicate, subject and binding the
+//    IR names exists, that every action parameter has a binding whose projection yields the
+//    parameter's type, and that every predicate is used.
+// 3. Interprets the evaluation IR on each case, evaluating predicates as OSDK conditions in this
 //    process. This is not an execution of Foundry-native conditions.
 // 4. Runs the reference clientRuntimeProblems at kotoba-lang/kotoba@3ce4e9f8 (source sha256 checked
-//    before import) on the same frozen input.
-// 5. Prints agreement for expected vs Arm D, expected vs reference and Arm D vs reference, and lists
-//    unrepresented leaves reached. Exits 1 on any disagreement, unrepresented case or input mutation.
+//    before import) on the same frozen input. A thrown exception is an outcome: its class and the
+//    source line of the throwing frame are compared with the IR's `throw` site.
+// 5. Public vectors: agreement of expected vs Arm D, expected vs reference and Arm D vs reference.
+//    Synthetic cases (review only, no expected value): Arm D vs reference. Exits 1 on any
+//    disagreement or input mutation.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { compileOntology } from './export.mts';
-import { evalIr as evalIrSource, type Diagnostic, type EvalIr, type Projection, type Step } from './eval-ir.v1.mts';
+import { evalIr as evalIrSource, type Diagnostic, type EvalIr, type Projection, type Segment, type Step } from './eval-ir.v1.mts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../..');
@@ -35,22 +39,28 @@ const args = process.argv.slice(2);
 const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 const referenceDir = path.resolve(root, flag('--reference') ?? process.env.ARMD_KOTOBA_DIR ?? '.agent-output/839/kotoba');
 const jsonOut = flag('--json');
+const casesFile = flag('--cases');
 const sha256 = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
 const fail = (message: string): never => { console.error(`armd verify: ${message}`); process.exit(2); };
 const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-// ------------------------------------------------------------------ vectors and common entry
-const vectorBytes = readFileSync(path.join(here, 'fixtures/public-vectors.json'));
-if (sha256(vectorBytes) !== PIN.vectorsSha256) fail(`public-vectors.json sha256 ${sha256(vectorBytes)} != ${PIN.vectorsSha256}`);
-if (vectorBytes[0] === 0xef && vectorBytes[1] === 0xbb && vectorBytes[2] === 0xbf) fail('public-vectors.json has a BOM');
-const vectorText = new TextDecoder('utf-8', { fatal: true }).decode(vectorBytes);
-assertNoDuplicateKeys(vectorText);
+// ------------------------------------------------------------------ case file and common entry
 type Diag = { field: string; error: string; selector?: string; details?: string[] };
-const vectors = JSON.parse(vectorText) as { config: Record<string, unknown>; cases: { id: string; input: unknown; expected: Diag[] }[] };
-// Common entry (AwaiSpec proposal; its rejection diagnostic is pending the all-arm specification).
-const config = vectors.config;
-if (!record(config) || !evalIrSource.input.config.required.every((key) => Object.hasOwn(config, key))
-    || !Array.isArray(config.requested) || !Array.isArray(config.origins)) fail('config rejected at the common entry (requested and origins must be explicit arrays)');
+type Case = { id: string; purpose?: string; config?: Record<string, unknown>; input: unknown; expected?: Diag[] };
+const caseFile = casesFile ? path.resolve(here, casesFile) : path.join(here, 'fixtures/public-vectors.json');
+const caseBytes = readFileSync(caseFile);
+if (!casesFile && sha256(caseBytes) !== PIN.vectorsSha256) fail(`public-vectors.json sha256 ${sha256(caseBytes)} != ${PIN.vectorsSha256}`);
+if (caseBytes[0] === 0xef && caseBytes[1] === 0xbb && caseBytes[2] === 0xbf) fail(`${caseFile} has a BOM`);
+const caseText = new TextDecoder('utf-8', { fatal: true }).decode(caseBytes);
+assertNoDuplicateKeys(caseText);
+const suite = JSON.parse(caseText) as { config: Record<string, unknown>; cases: Case[] };
+// Common entry (AwaiSpec proposal; its rejection diagnostic is proposed in diff.md §5).
+const entryConfig = (config: unknown) => {
+  if (!record(config) || !evalIrSource.input.config.required.every((key) => Object.hasOwn(config, key))
+      || !Array.isArray(config.requested) || !Array.isArray(config.origins)) fail('config rejected at the common entry (requested and origins must be explicit arrays)');
+  return config as Record<string, unknown>;
+};
+entryConfig(suite.config);
 
 function assertNoDuplicateKeys(text: string) {
   let i = 0;
@@ -87,7 +97,9 @@ if (ir.schema !== 'awai.arm-d.eval-ir.v1') fail(`unsupported eval IR ${ir.schema
 
 type Cond = { type: string; [key: string]: any };
 const predicates = new Map<string, Map<string, Cond>>(); // action -> predicate id -> condition
+const parameterTypes = new Map<string, Map<string, string>>(); // action -> parameter id -> OSDK type
 for (const [apiName, entry] of Object.entries(osdk.actionTypes)) {
+  const action = apiName.startsWith(ir.ontology.namespace) ? apiName.slice(ir.ontology.namespace.length) : apiName;
   const rules = entry.actionType.actionTypeLogic.validation.actionTypeLevelValidation.rules as Record<string, any>;
   const byId = new Map<string, Cond>();
   for (const r of Object.values(rules)) {
@@ -95,26 +107,59 @@ for (const [apiName, entry] of Object.entries(osdk.actionTypes)) {
     if (!id || byId.has(id)) fail(`${apiName}: missing or duplicate predicate id ${id}`);
     byId.set(id, r.condition);
   }
-  predicates.set(apiName.startsWith(ir.ontology.namespace) ? apiName.slice(ir.ontology.namespace.length) : apiName, byId);
+  predicates.set(action, byId);
+  parameterTypes.set(action, new Map(Object.entries(entry.actionType.metadata.parameters as Record<string, any>).map(([id, p]) => [id, p.type.type as string])));
 }
+const projectionType = (p: Projection) => {
+  if (p.from === 'evaluate') return 'boolean';
+  if (p.from === 'selector' || p.from === 'concat') return 'string';
+  if (['number', 'integer', 'count'].includes(p.as)) return 'double';
+  if (p.as === 'boolean') return 'boolean';
+  if (p.as === 'list' || p.as === 'nonempty-string-list') return 'stringList';
+  return 'string';
+};
 const used = new Set<string>();
 for (const [name, subject] of Object.entries(ir.subjects)) {
   const byId = predicates.get(subject.action) ?? fail(`subject ${name}: no action ${subject.action}`);
+  const types = parameterTypes.get(subject.action)!;
+  const referenced = new Set<string>(['selector']);
+  const visit = (p: Projection) => {
+    if (p.from === 'concat') { p.parts.forEach(visit); return; }
+    if (p.from === 'evaluate' && !ir.subjects[p.subject]) fail(`subject ${name}: evaluate names no subject ${p.subject}`);
+    if ('path' in p) for (const seg of p.path) if (typeof seg !== 'string') { if (!subject.bindings[seg.binding]) fail(`subject ${name}: no binding ${seg.binding}`); referenced.add(seg.binding); }
+  };
+  for (const p of Object.values(subject.bindings)) visit(p);
+  for (const [id, type] of types) {
+    const binding = subject.bindings[id] ?? fail(`subject ${name}: parameter ${id} has no binding`);
+    if (projectionType(binding) !== type) fail(`subject ${name}: binding ${id} yields ${projectionType(binding)}, parameter is ${type}`);
+  }
   for (const step of subject.steps) {
     if ('predicate' in step) { if (!byId.has(step.predicate)) fail(`subject ${name}: no predicate ${step.predicate}`); used.add(`${subject.action}/${step.predicate}`); }
+    if (step.kind === 'delegate' && step.when) { if (!byId.has(step.when)) fail(`subject ${name}: no predicate ${step.when}`); used.add(`${subject.action}/${step.when}`); }
+    if (step.kind === 'delegate' && step.projection.into === 'error' && typeof step.projection.emit.selector === 'object') {
+      const w = step.projection.emit.selector.when; if (!byId.has(w)) fail(`subject ${name}: no predicate ${w}`); used.add(`${subject.action}/${w}`);
+    }
     if ((step.kind === 'each' || step.kind === 'delegate') && !ir.subjects[step.subject]) fail(`subject ${name}: no subject ${step.subject}`);
+    if (step.kind === 'check' && step.accumulator) referenced.add(step.accumulator.value);
   }
+  for (const id of Object.keys(subject.bindings)) if (!types.has(id) && !referenced.has(id)) fail(`subject ${name}: binding ${id} is neither a parameter nor referenced`);
 }
 for (const [action, byId] of predicates) for (const id of byId.keys()) if (!used.has(`${action}/${id}`)) fail(`predicate ${action}/${id} is not used by the evaluation IR`);
-const unrepresentedLeaves = Object.values(ir.subjects).flatMap((s) => s.steps.flatMap((st) => (st.kind === 'unrepresented' ? st.leaves : [])));
+for (const action of predicates.keys()) if (!Object.values(ir.subjects).some((s) => s.action === action)) fail(`action ${action} has no subject`);
 
 // ------------------------------------------------------------------ interpreter
-function at(value: unknown, keys: string[]): { present: boolean; value?: unknown } {
+class ArmDException { name: 'TypeError'; at: string; constructor(name: 'TypeError', at: string) { this.name = name; this.at = at; } }
+type Found = { present: boolean; value?: unknown };
+function at(value: unknown, keys: string[]): Found {
   let v = value;
-  for (const key of keys) { if (!record(v) || !Object.hasOwn(v, key)) return { present: false }; v = v[key]; }
+  for (const key of keys) {
+    if (Array.isArray(v) && /^(?:0|[1-9][0-9]*)$/.test(key) && Number(key) < v.length) { v = v[Number(key)]; continue; }
+    if (!record(v) || !Object.hasOwn(v, key)) return { present: false };
+    v = v[key];
+  }
   return { present: true, value: v };
 }
-function jsonType(found: { present: boolean; value?: unknown }) {
+function jsonType(found: Found) {
   if (!found.present) return 'absent';
   const v = found.value;
   if (v === null) return 'null';
@@ -122,44 +167,115 @@ function jsonType(found: { present: boolean; value?: unknown }) {
   if (typeof v === 'number') return Number.isInteger(v) ? 'integer' : 'number';
   return typeof v;
 }
-type Ctx = { config: Record<string, unknown>; acc: Record<string, unknown[]>; leaves: string[]; trace: string[] };
-function project(p: Projection, subject: unknown, ctx: Ctx): unknown {
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (record(value)) return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;
+  return JSON.stringify(value);
+}
+const parseUrl = (v: unknown) => { if (typeof v !== 'string') return null; try { return new URL(v); } catch { return null; } };
+type Frame = { name: string; subject: unknown; parent?: Frame; root: unknown; config: Record<string, unknown>; acc: Record<string, unknown[]>; memo: Map<string, unknown> };
+type Ctx = { trace: string[] };
+const regexCache = new Map<string, RegExp>();
+const regex = (source: string) => { if (!regexCache.has(source)) regexCache.set(source, new RegExp(source)); return regexCache.get(source)!; };
+const line = (x: unknown) => `${x === undefined ? 'undefined' : JSON.stringify(x)}\n`;
+
+function param(frame: Frame, id: string, ctx: Ctx): unknown {
+  if (frame.memo.has(id)) return frame.memo.get(id);
+  const spec = ir.subjects[frame.name].bindings[id] ?? fail(`${frame.name}: no binding ${id}`);
+  const v = project(spec, frame, ctx);
+  frame.memo.set(id, v);
+  return v;
+}
+const resolve = (frame: Frame, segments: Segment[], ctx: Ctx) => segments.map((s) => {
+  if (typeof s === 'string') return s;
+  const v = param(frame, s.binding, ctx);
+  return typeof v === 'string' ? v : '\u0000absent'; // a non-string name selects nothing
+});
+function project(p: Projection, frame: Frame, ctx: Ctx): unknown {
   if (p.from === 'selector') {
-    const s = record(subject) ? subject : {};
+    const target = p.of === 'parent' ? frame.parent!.subject : frame.subject;
+    const s = record(target) ? target : {};
     return JSON.stringify(ir.selector.fields.map((f) => at(s, f).value));
   }
-  const base = p.from === 'subject' ? subject : p.from === 'config' ? ctx.config : ctx.acc;
-  const found = at(base, p.path); const v = found.value;
+  if (p.from === 'concat') return p.parts.map((part) => { const v = project(part, frame, ctx); return v === null ? '' : String(v); }).join(p.separator);
+  if (p.from === 'evaluate') {
+    const base = p.base === 'parent' ? frame.parent! : frame;
+    const keys = resolve(frame, p.path, ctx);
+    const found = at(base.subject, keys);
+    const owner: Frame = keys.length ? { ...base, subject: at(base.subject, keys.slice(0, -1)).value } : base;
+    const runOn = (subject: unknown) => { const out = run(p.subject, { ...frame, name: p.subject, subject, parent: owner, memo: new Map() }, ctx); return out.diags.length === 0 && out.details.length === 0; };
+    if (p.over === 'value') return runOn(found.present ? found.value : undefined);
+    if (p.over === 'elements') {
+      if (!Array.isArray(found.value)) return null;
+      let list = found.value as unknown[];
+      if (p.append) { const extra = at(frame.subject, p.append); if (extra.present) list = [...list, extra.value]; }
+      return list.slice(p.skip ?? 0).every(runOn);
+    }
+    if (!record(found.value)) return null;
+    return Object.entries(found.value).every(([key, value]) => runOn({ key, value }));
+  }
+  const base = p.from === 'subject' ? frame.subject : p.from === 'parent' ? frame.parent?.subject : p.from === 'root' ? frame.root
+    : p.from === 'config' ? frame.config : frame.acc;
+  const found = at(base, resolve(frame, p.path, ctx));
+  let v = found.value;
+  // Array options: append, skip, where, field, filter, index.
+  let list: unknown[] | null = Array.isArray(v) ? v : null;
+  if (list) {
+    if (p.append) { const extra = at(frame.subject, p.append); if (extra.present) list = [...list, extra.value]; }
+    if (p.skip) list = list.slice(p.skip);
+    if (p.where) { const w = p.where; list = list.filter((x) => { const f = at(x, w.path); return f.present && f.value === w.equals; }); }
+    if (p.filter === 'nonempty-string') list = list.filter((x) => typeof x === 'string' && x.length > 0);
+  }
+  const fieldOf = (x: unknown) => (p.field ? at(x, p.field).value : x);
+  if (p.index !== undefined) { const f: Found = list && p.index < list.length ? { present: true, value: list[p.index] } : { present: false }; v = f.value; list = null; return scalar(p, f, v); }
+  if (list) {
+    switch (p.as) {
+      case 'items': return list.map((x) => line(fieldOf(x))).join('');
+      case 'canonical-items': return list.map((x) => { const y = fieldOf(x); return `${y === undefined ? 'undefined' : canonical(y)}\n`; }).join('');
+      case 'set-items': return list.map((x, i) => { const y = fieldOf(x); return y !== null && typeof y === 'object' ? `<identity ${i}>\n` : line(y); }).join('');
+      case 'url-items': return list.map((x) => { const u = parseUrl(x); return line(u ? p.components!.map((c) => u[c]) : null); }).join('');
+      case 'count': return p.matching ? list.filter((x) => regex(p.matching!).test(line(x).slice(0, -1))).length : list.length;
+      case 'list': return list;
+      case 'nonempty-string-list': return list.filter((x) => typeof x === 'string' && x.length > 0);
+      default: break;
+    }
+  }
+  return scalar(p, found, v);
+}
+function scalar(p: Extract<Projection, { as: string }>, found: Found, v: unknown): unknown {
   switch (p.as) {
     case 'type': return jsonType(found);
-    case 'string': return typeof v === 'string' ? v : null;
+    case 'string': if (typeof v !== 'string') return null; if (p.capture) return regex(p.capture).exec(v)?.[1] ?? null; return v;
     case 'number': return typeof v === 'number' ? v : null;
+    case 'integer': return Number.isSafeInteger(v) ? v : null;
     case 'boolean': return typeof v === 'boolean' ? v : null;
     case 'json': return found.present ? JSON.stringify(v) : null;
+    case 'canonical': return found.present ? canonical(v) : null;
+    case 'to-string': {
+      if (!found.present) return null;
+      try { return String(v); } catch { throw new ArmDException('TypeError', p.throwsAt ?? fail('to-string without throwsAt')); }
+    }
     case 'keys': return record(v) ? Object.keys(v).sort().map((k) => `${JSON.stringify(k)};`).join('') : null;
-    case 'items': return Array.isArray(v) ? v.map((x) => `${JSON.stringify(x)}\n`).join('') : null;
-    case 'list': return Array.isArray(v) ? v : fail(`list projection ${p.path.join('.')} is not an array`);
-    case 'nonempty-string-list': return Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.length > 0) : fail(`list projection ${p.path.join('.')} is not an array`);
+    case 'count': return record(v) ? Object.keys(v).length : null;
+    case 'url': { const u = parseUrl(v); return u ? u[p.component!] : null; }
+    case 'items': case 'canonical-items': case 'set-items': case 'url-items': return null;
+    case 'list': case 'nonempty-string-list': return fail(`list projection ${p.path.join('.')} is not an array`);
     default: return fail(`unknown projection ${(p as { as: string }).as}`);
   }
 }
-const regexCache = new Map<string, RegExp>();
-function evaluate(c: Cond, value: (v: any) => unknown): boolean {
+function holds(c: Cond, value: (v: any) => unknown): boolean {
   switch (c.type) {
     case 'true': return true;
-    case 'and': return c.and.conditions.every((x: Cond) => evaluate(x, value));
-    case 'or': return c.or.conditions.some((x: Cond) => evaluate(x, value));
-    case 'not': return !evaluate(c.not.condition, value);
-    case 'regex': {
-      const v = value(c.regex.value);
-      if (!regexCache.has(c.regex.regex)) regexCache.set(c.regex.regex, new RegExp(c.regex.regex));
-      return typeof v === 'string' && regexCache.get(c.regex.regex)!.test(v);
-    }
+    case 'and': return c.and.conditions.every((x: Cond) => holds(x, value)); // left to right, first deciding operand
+    case 'or': return c.or.conditions.some((x: Cond) => holds(x, value));
+    case 'not': return !holds(c.not.condition, value);
+    case 'regex': { const v = value(c.regex.value); return typeof v === 'string' && regex(c.regex.regex).test(v); }
     case 'comparison': {
       const { left, operator, right } = c.comparison; const l = value(left); const r = value(right);
       const num = typeof l === 'number' && typeof r === 'number';
       switch (operator) {
         case 'EQUALS': return l !== null && l === r;
+        case 'GREATER_THAN': return num && (l as number) > (r as number);
         case 'GREATER_THAN_EQUALS': return num && (l as number) >= (r as number);
         case 'LESS_THAN_EQUALS': return num && (l as number) <= (r as number);
         case 'INTERSECTS': {
@@ -177,51 +293,78 @@ function staticValue(s: any) {
   if (s.type === 'null') return null;
   return fail(`unsupported static value ${s.type}`);
 }
-const emit = (d: Diagnostic, selector: () => unknown, details: string[] = []): Diag => ({
-  field: d.field, error: d.error,
-  ...(d.selector === 'current-selector' ? { selector: selector() as string } : {}),
-  ...(d.details === 'delegated' ? { details } : {}),
-});
 type Outcome = { diags: Diag[]; details: string[]; stopAll: boolean };
-function run(subjectName: string, subject: unknown, ctx: Ctx): Outcome {
-  const spec = ir.subjects[subjectName];
+function run(name: string, frame: Frame, ctx: Ctx): Outcome {
+  const spec = ir.subjects[name];
   const byId = predicates.get(spec.action)!;
   const out: Outcome = { diags: [], details: [], stopAll: false };
-  const param = (id: string) => project(spec.bindings[id] ?? fail(`${subjectName}: no binding ${id}`), subject, ctx);
-  const value = (v: any) => (v.type === 'parameterId' ? param(v.parameterId) : v.type === 'staticValue' ? staticValue(v.staticValue) : fail(`unsupported value ${v.type}`));
-  const holds = (step: Step & { predicate: string }) => evaluate(byId.get(step.predicate)!, value);
-  for (const step of spec.steps) {
+  const value = (v: any) => (v.type === 'parameterId' ? param(frame, v.parameterId, ctx) : v.type === 'staticValue' ? staticValue(v.staticValue) : fail(`unsupported value ${v.type}`));
+  const test = (id: string) => holds(byId.get(id)!, value);
+  const selector = () => param(frame, 'selector', ctx) as string;
+  const emit = (d: Diagnostic, details?: string[]): Diag => ({
+    field: d.field, error: d.error, ...(d.selector === 'current-selector' ? { selector: selector() } : {}), ...(d.details === 'delegated' ? { details } : {}),
+  });
+  const child = (subjectName: string, subject: unknown): Frame => ({ ...frame, name: subjectName, subject, parent: frame, memo: new Map() });
+  for (const step of spec.steps as Step[]) {
     if (step.kind === 'each') {
-      if (!holds(step)) continue;
-      for (const item of at(subject, step.path).value as unknown[]) {
-        const sub = run(step.subject, item, ctx);
+      if (!test(step.predicate)) continue;
+      for (const item of at(frame.subject, step.path).value as unknown[]) {
+        const sub = run(step.subject, child(step.subject, item), ctx);
         out.diags.push(...sub.diags);
         if (sub.stopAll) { out.stopAll = true; return out; }
       }
       continue;
     }
     if (step.kind === 'delegate') {
-      const found = at(subject, step.path);
-      const sub = run(step.subject, found.present ? found.value : undefined, ctx);
-      if (sub.details.length) out.diags.push(emit(step.projection.emit, () => param('selector'), sub.details));
+      if (step.when && !test(step.when)) continue;
+      const found = at(frame.subject, step.path);
+      const value0 = found.present ? found.value : undefined;
+      const owner: Frame = step.path.length ? { ...frame, subject: at(frame.subject, step.path.slice(0, -1)).value } : frame;
+      const runChild = (subject: unknown) => run(step.subject, { ...child(step.subject, subject), parent: owner }, ctx);
+      let details: string[] = [];
+      if (step.over === 'value') details = runChild(value0).details;
+      else for (const item of value0 as unknown[]) { details = runChild(item).details; if (details.length) break; }
+      if (!details.length) continue;
+      const pr = step.projection;
+      if (pr.into === 'details') out.diags.push(emit(pr.emit, details));
+      else if (pr.into === 'errors') out.diags.push(...details.map((error) => ({ field: pr.emit.field, error })));
+      else if (pr.into === 'own-details') out.details.push(details[0]);
+      else {
+        const sel = pr.emit.selector;
+        const withSelector = sel === 'current-selector' || (typeof sel === 'object' && test(sel.when));
+        out.diags.push({ field: pr.emit.field, error: details[0], ...(withSelector ? { selector: selector() } : {}) });
+      }
+      ctx.trace.push(step.rule);
+      if (step.shortCircuit === 'whole-evaluation') { out.stopAll = true; return out; }
+      if (step.shortCircuit === 'current-element') break;
       continue;
     }
-    const ok = holds(step);
-    if (step.kind === 'check' && step.accumulator) (ctx.acc[step.accumulator.name] ??= []).push(param(step.accumulator.value));
+    if (step.kind === 'throw') {
+      if (!test(step.predicate)) { ctx.trace.push(step.rule); throw new ArmDException(step.onFalse.exception, step.onFalse.at); }
+      continue;
+    }
+    const ok = test(step.predicate);
+    if (step.kind === 'check' && step.accumulator) (frame.acc[step.accumulator.name] ??= []).push(param(frame, step.accumulator.value, ctx));
     if (ok) continue;
-    ctx.trace.push(step.kind === 'unrepresented' ? step.leaves.join('+') : step.rule);
-    if (step.kind === 'unrepresented') { ctx.leaves.push(...step.leaves); break; }
+    ctx.trace.push(step.rule);
     if (step.kind === 'detail') out.details.push(step.onFalse.detail);
-    else out.diags.push(emit(step.onFalse.emit, () => param('selector')));
+    else out.diags.push(emit(step.onFalse.emit));
     if (step.onFalse.shortCircuit === 'whole-evaluation') { out.stopAll = true; return out; }
     if (step.onFalse.shortCircuit === 'current-element') break;
   }
   return out;
 }
-function armD(input: unknown) {
-  const ctx: Ctx = { config, acc: Object.fromEntries(Object.keys(ir.accumulators).map((k) => [k, []])), leaves: [], trace: [] };
-  const { diags } = run(ir.entry, input, ctx);
-  return { diags, leaves: ctx.leaves, trace: ctx.trace };
+type Result = { verdict: 'allow' | 'refuse' | 'exception'; diags: Diag[]; exception?: { name: string; at: string } };
+function armD(input: unknown, config: Record<string, unknown>): Result & { trace: string[] } {
+  const ctx: Ctx = { trace: [] };
+  const frame: Frame = { name: ir.entry, subject: input, root: input, config, acc: Object.fromEntries(Object.keys(ir.accumulators).map((k) => [k, []])), memo: new Map() };
+  try {
+    const { diags } = run(ir.entry, frame, ctx);
+    return { verdict: diags.length ? 'refuse' : 'allow', diags, trace: ctx.trace };
+  } catch (e) {
+    if (!(e instanceof ArmDException)) throw e;
+    return { verdict: 'exception', diags: [], exception: { name: e.name, at: e.at }, trace: ctx.trace };
+  }
 }
 
 // ------------------------------------------------------------------ reference
@@ -232,50 +375,67 @@ if (sourceSha !== PIN.sourceSha256) fail(`reference source sha256 ${sourceSha} !
 let referenceCommit = 'unknown';
 try { referenceCommit = execFileSync('git', ['-C', referenceDir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* source digest is the binding check */ }
 const { clientRuntimeProblems } = await import(pathToFileURL(sourceFile).href);
+const sourceName = path.basename(PIN.sourcePath);
+function reference(input: unknown, config: Record<string, unknown>): Result {
+  try {
+    const diags = clientRuntimeProblems(input, config.requested, config.origins) as Diag[];
+    return { verdict: diags.length ? 'refuse' : 'allow', diags };
+  } catch (e) {
+    const frameLine = String((e as Error).stack ?? '').split('\n').find((l) => l.includes(sourceName));
+    const lineNo = frameLine?.match(new RegExp(`${sourceName.replace('.', '\\.')}:(\\d+):`))?.[1];
+    return { verdict: 'exception', diags: [], exception: { name: (e as Error).constructor.name, at: lineNo ? `js:${lineNo}` : 'unknown' } };
+  }
+}
 
 // ------------------------------------------------------------------ compare
 const deepFreeze = <T,>(v: T): T => { if (v && typeof v === 'object') { Object.values(v).forEach(deepFreeze); Object.freeze(v); } return v; };
-deepFreeze(config);
-const norm = (d: Diag[]) => JSON.stringify(d.map((x) => ({ field: x.field, error: x.error, ...(x.selector !== undefined ? { selector: x.selector } : {}), ...(x.details !== undefined ? { details: x.details } : {}) })));
-const verdict = (d: Diag[]) => (d.length === 0 ? 'allow' : 'refuse');
-const results = vectors.cases.map((c) => {
+const norm = (r: Result) => JSON.stringify(r.verdict === 'exception' ? { exception: r.exception }
+  : r.diags.map((x) => ({ field: x.field, error: x.error, ...(x.selector !== undefined ? { selector: x.selector } : {}), ...(x.details !== undefined ? { details: x.details } : {}) })));
+const fromExpected = (d: Diag[]): Result => ({ verdict: d.length ? 'refuse' : 'allow', diags: d });
+const results = suite.cases.map((c) => {
+  const config = deepFreeze(JSON.parse(JSON.stringify(entryConfig(c.config ?? suite.config))));
   const before = JSON.stringify(c.input);
   const inputA = deepFreeze(JSON.parse(before)); const inputR = deepFreeze(JSON.parse(before));
-  const a = armD(inputA);
-  const ref = clientRuntimeProblems(inputR, config.requested, config.origins) as Diag[];
+  const a = armD(inputA, config);
+  const ref = reference(inputR, config);
   const unchanged = JSON.stringify(inputA) === before && JSON.stringify(inputR) === before;
+  const exp = c.expected ? fromExpected(c.expected) : null;
   return {
-    id: c.id, expected: verdict(c.expected),
-    armD: a.leaves.length ? 'unrepresented' : verdict(a.diags), armDDiagnostics: a.diags, armDUnrepresentedLeaves: a.leaves, armDFailedSteps: a.trace,
-    armDMatchesExpected: a.leaves.length === 0 && norm(a.diags) === norm(c.expected),
-    reference: verdict(ref), referenceDiagnostics: ref, referenceMatchesExpected: norm(ref) === norm(c.expected),
-    armDMatchesReference: a.leaves.length === 0 && norm(a.diags) === norm(ref), inputUnchanged: unchanged,
+    id: c.id, ...(c.purpose ? { purpose: c.purpose } : {}), expected: exp?.verdict ?? null,
+    armD: a.verdict, armDDiagnostics: a.diags, ...(a.exception ? { armDException: a.exception } : {}), armDFailedSteps: a.trace,
+    reference: ref.verdict, referenceDiagnostics: ref.diags, ...(ref.exception ? { referenceException: ref.exception } : {}),
+    armDMatchesExpected: exp ? norm(a) === norm(exp) : null, referenceMatchesExpected: exp ? norm(ref) === norm(exp) : null,
+    armDMatchesReference: norm(a) === norm(ref), inputUnchanged: unchanged,
   };
 });
 
-const mark = (b: boolean) => (b ? 'match' : 'MISMATCH');
+const mark = (b: boolean | null) => (b === null ? '-' : b ? 'match' : 'MISMATCH');
 console.log(`Arm D inputs   osdk-ir.json sha256 ${sha256(osdkText)}; eval-ir.v1.json sha256 ${sha256(evalText)} (${ir.schema})`);
 console.log(`Reference      kotoba ${referenceCommit} ${PIN.sourcePath} sha256 ${sourceSha}`);
-console.log(`Vectors        fixtures/public-vectors.json sha256 ${PIN.vectorsSha256}; ${vectors.cases.length} cases`);
-console.log(`Unrepresented  ${unrepresentedLeaves.length} leaves declared: ${unrepresentedLeaves.join(', ')}; shadowed: ${ir.shadowedLeaves.map((l) => l.leaf).join(', ')}`);
-console.log('Scope          public-vector agreement only; equivalence over all branches is pending. Not a Foundry-native execution.');
+console.log(`Cases          ${path.relative(here, caseFile)} sha256 ${sha256(caseBytes)}; ${suite.cases.length} cases${casesFile ? ' (review-only synthetic confirmation; not Arm D inputs, not hidden tests)' : ''}`);
+console.log('Scope          agreement on these cases only. Not a Foundry-native execution.');
 console.log('');
-console.log(['id'.padEnd(20), 'expected', 'armD'.padEnd(13), 'armD diag', 'reference', 'ref diag', 'armD≡ref', 'input'].join('  '));
+console.log(['id'.padEnd(36), 'expected', 'armD'.padEnd(9), 'armD diag', 'reference', 'ref diag', 'armD≡ref', 'input'].join('  '));
 for (const r of results) {
-  console.log([r.id.padEnd(20), r.expected.padEnd(8), r.armD.padEnd(13), mark(r.armDMatchesExpected).padEnd(9), r.reference.padEnd(9),
+  console.log([r.id.padEnd(36), String(r.expected ?? '-').padEnd(8), r.armD.padEnd(9), mark(r.armDMatchesExpected).padEnd(9), r.reference.padEnd(9),
     mark(r.referenceMatchesExpected).padEnd(8), mark(r.armDMatchesReference).padEnd(8), r.inputUnchanged ? 'unchanged' : 'MUTATED'].join('  '));
 }
 const count = (f: (r: typeof results[number]) => boolean) => `${results.filter(f).length}/${results.length}`;
+const tally = (key: 'armD' | 'reference') => Object.fromEntries(['allow', 'refuse', 'exception'].map((v) => [v, results.filter((r) => r[key] === v).length]));
 const summary = {
-  armDMatchesExpected: count((r) => r.armDMatchesExpected), referenceMatchesExpected: count((r) => r.referenceMatchesExpected),
-  armDMatchesReference: count((r) => r.armDMatchesReference), unrepresented: results.filter((r) => r.armD === 'unrepresented').length,
-  inputUnchanged: count((r) => r.inputUnchanged),
+  armDMatchesExpected: casesFile ? null : count((r) => r.armDMatchesExpected === true),
+  referenceMatchesExpected: casesFile ? null : count((r) => r.referenceMatchesExpected === true),
+  armDMatchesReference: count((r) => r.armDMatchesReference), inputUnchanged: count((r) => r.inputUnchanged),
+  armD: tally('armD'), reference: tally('reference'),
 };
 console.log('');
-console.log(`Arm D vs expected ${summary.armDMatchesExpected}; reference vs expected ${summary.referenceMatchesExpected}; Arm D vs reference ${summary.armDMatchesReference}; unrepresented ${summary.unrepresented}; input unchanged ${summary.inputUnchanged}`);
-if (jsonOut) {
-  writeFileSync(path.resolve(jsonOut), `${JSON.stringify({ pin: { ...PIN, referenceCommit }, inputs: { osdkIrSha256: sha256(osdkText), evalIrSha256: sha256(evalText) },
-    scope: 'public vectors only; not a Foundry-native execution', unrepresentedLeaves, shadowedLeaves: ir.shadowedLeaves, summary, results }, null, 2)}\n`);
+console.log(`${casesFile ? '' : `Arm D vs expected ${summary.armDMatchesExpected}; reference vs expected ${summary.referenceMatchesExpected}; `}Arm D vs reference ${summary.armDMatchesReference}; input unchanged ${summary.inputUnchanged}; Arm D ${JSON.stringify(summary.armD)}; reference ${JSON.stringify(summary.reference)}`);
+for (const r of results.filter((x) => !x.armDMatchesReference)) {
+  console.log(`  MISMATCH ${r.id}\n    armD ${norm({ verdict: r.armD, diags: r.armDDiagnostics, exception: r.armDException } as Result)} steps ${r.armDFailedSteps.join(',')}\n    ref  ${norm({ verdict: r.reference, diags: r.referenceDiagnostics, exception: r.referenceException } as Result)}`);
 }
-const ok = results.every((r) => r.armDMatchesExpected && r.referenceMatchesExpected && r.armDMatchesReference && r.inputUnchanged);
+if (jsonOut) {
+  writeFileSync(path.resolve(jsonOut), `${JSON.stringify({ pin: { ...PIN, referenceCommit }, inputs: { osdkIrSha256: sha256(osdkText), evalIrSha256: sha256(evalText), cases: path.relative(here, caseFile), casesSha256: sha256(caseBytes) },
+    scope: casesFile ? 'review-only synthetic confirmation; not Arm D inputs, not hidden tests; not a Foundry-native execution' : 'public vectors only; not a Foundry-native execution', summary, results }, null, 2)}\n`);
+}
+const ok = results.every((r) => r.armDMatchesReference && r.inputUnchanged && (casesFile || (r.armDMatchesExpected && r.referenceMatchesExpected)));
 process.exit(ok ? 0 : 1);

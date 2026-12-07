@@ -14,9 +14,11 @@ const check = process.argv.includes('--check');
 const manifestPath = path.join(here, 'MANIFEST.json');
 
 const GROUPS: Record<string, string[]> = {
-  dInputs: ['ontology.mts', 'osdk-ir.json', 'eval-ir.v1.mts', 'eval-ir.v1.json', 'fixtures/public-vectors.json', 'fixtures/index.json'],
-  reviewDocuments: ['README.md', 'rules.md', 'diff.md', 'fixtures/awaispec-r-index-v0.1.txt'],
-  confirmationOnly: ['export.mts', 'verify.mts', 'manifest.mts'],
+  dInputs: ['ontology.mts', 'derived/lists.json', 'osdk-ir.json', 'eval-ir.v1.mts', 'eval-ir.v1.json', 'fixtures/public-vectors.json', 'fixtures/index.json'],
+  reviewDocuments: ['README.md', 'rules.md', 'ledger.md', 'diff.md', 'fixtures/awaispec-r-index-v0.1.txt'],
+  // Review-only synthetic confirmation inputs: not Arm D inputs, not hidden tests, no expected values.
+  reviewOnlyComparison: ['review/synthetic-cases.json'],
+  confirmationOnly: ['derive-lists.mts', 'export.mts', 'verify.mts', 'manifest.mts', 'review/synthetic.mts', 'review/ledger.mts'],
 };
 
 function base32(bytes: Uint8Array) {
@@ -55,11 +57,11 @@ const manifest = {
   schema: 'awai.arm-d.package-manifest.v1-draft',
   status: 'draft before rule-ledger fixing (AwaiSpec semantic approval pending)',
   item: 'item 839 / AWAI-4320',
-  scope: 'Agreement on the 13 public vectors only; equivalence over all branches is pending. Unmapped ledger leaves are reported as unrepresented.',
+  scope: 'Every ledger leaf is mapped (no unrepresented step). Agreement is shown on the 13 public vectors and on the review-only synthetic cases; equivalence over all inputs is not claimed.',
   evidence: 'Results computed with eval-ir.v1 are not executions of Foundry-native conditions and are not evidence of one. No OSDK write action is applied.',
   submission: {
     language: 'Python 3 (arms C and D)',
-    dInputs: 'declarative only: OSDK ontology source and its maker IR, the evaluation IR and its JSON, the shared public vectors',
+    dInputs: 'declarative only: OSDK ontology source and its maker IR, the contract lists derived from the pinned source by constant name, the evaluation IR and its JSON, the shared public vectors',
     excludedFromDInputs: ['executable evaluators (verify.mts and any other)', 'the pinned reference JavaScript', 'hidden scoring'],
   },
   contract: {
@@ -74,10 +76,15 @@ const manifest = {
     publicVectors: { comment: 'AWAI-4320#comment-c1c9afbf-59c4-4c2f-a5be-fdb1a5a20d25', file: 'fixtures/public-vectors.json', sha256: 'bb27bddc5790abe2d1daff2448cbff1379387317052452e4ef2375d263e44a8c', cases: 13, allow: 3, refuse: 10 },
     ruleIndex: { comment: 'AWAI-4320#comment-0352761f-ffd6-474a-bc17-3aca36f13916', file: 'fixtures/awaispec-r-index-v0.1.txt', sha256: 'eb1ab24a6e729b00666ed07437d85c52f780566dbc53afd9fa6a4c2f83afd91b', final: false },
     awaiSpecDecisions: ['msg_31b7b6fa6ce9', 'msg_a449d3c66e4d'],
+    awaiSpecReview: 'msg_1d402d2ce85d',
+    coordinatorInstruction: 'msg_f1bca2945460',
+    derivedLists: { file: 'derived/lists.json', generator: 'derive-lists.mts', source: 'lib/kotoba.wasmWebcomponent/src/kotoba-client-runtime.js', sourceSha256: '8401a32a1d44de79e4751a9ee292e55446067b518d45d071888112ed81872755', rule: 'each list is identical to the named constant at the pinned source line; none is written by hand' },
+    syntheticCases: { file: 'review/synthetic-cases.json', generator: 'review/synthetic.mts', role: 'review-only confirmation (Arm D vs pinned reference); not Arm D inputs, not hidden tests' },
   },
   cid: { version: 1, codec: 'raw', multihash: 'sha2-256', multibase: 'base32' },
   dInputs: GROUPS.dInputs.map(entry),
   reviewDocuments: GROUPS.reviewDocuments.map(entry),
+  reviewOnlyComparison: GROUPS.reviewOnlyComparison.map(entry),
   confirmationOnly: GROUPS.confirmationOnly.map(entry),
 };
 const text = `${JSON.stringify(manifest, null, 2)}\n`;
@@ -88,5 +95,5 @@ if (check) {
   console.log(`MANIFEST.json matches ${present.length} files`);
 } else {
   writeFileSync(manifestPath, text);
-  for (const [group, files] of Object.entries(GROUPS)) for (const f of files) { const e = entry(f); console.log(`${group.padEnd(17)} ${e.sha256}  ${e.cid}  ${f}`); }
+  for (const [group, files] of Object.entries(GROUPS)) for (const f of files) { const e = entry(f); console.log(`${group.padEnd(20)} ${e.sha256}  ${e.cid}  ${f}`); }
 }

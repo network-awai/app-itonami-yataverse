@@ -2,11 +2,11 @@
   "schema": "awai.arm-d.package-manifest.v1-draft",
   "status": "draft before rule-ledger fixing (AwaiSpec semantic approval pending)",
   "item": "item 839 / AWAI-4320",
-  "scope": "Agreement on the 13 public vectors only; equivalence over all branches is pending. Unmapped ledger leaves are reported as unrepresented.",
+  "scope": "Every ledger leaf is mapped (no unrepresented step). Agreement is shown on the 13 public vectors and on the review-only synthetic cases; equivalence over all inputs is not claimed.",
   "evidence": "Results computed with eval-ir.v1 are not executions of Foundry-native conditions and are not evidence of one. No OSDK write action is applied.",
   "submission": {
     "language": "Python 3 (arms C and D)",
-    "dInputs": "declarative only: OSDK ontology source and its maker IR, the evaluation IR and its JSON, the shared public vectors",
+    "dInputs": "declarative only: OSDK ontology source and its maker IR, the contract lists derived from the pinned source by constant name, the evaluation IR and its JSON, the shared public vectors",
     "excludedFromDInputs": [
       "executable evaluators (verify.mts and any other)",
       "the pinned reference JavaScript",
@@ -47,7 +47,21 @@
     "awaiSpecDecisions": [
       "msg_31b7b6fa6ce9",
       "msg_a449d3c66e4d"
-    ]
+    ],
+    "awaiSpecReview": "msg_1d402d2ce85d",
+    "coordinatorInstruction": "msg_f1bca2945460",
+    "derivedLists": {
+      "file": "derived/lists.json",
+      "generator": "derive-lists.mts",
+      "source": "lib/kotoba.wasmWebcomponent/src/kotoba-client-runtime.js",
+      "sourceSha256": "8401a32a1d44de79e4751a9ee292e55446067b518d45d071888112ed81872755",
+      "rule": "each list is identical to the named constant at the pinned source line; none is written by hand"
+    },
+    "syntheticCases": {
+      "file": "review/synthetic-cases.json",
+      "generator": "review/synthetic.mts",
+      "role": "review-only confirmation (Arm D vs pinned reference); not Arm D inputs, not hidden tests"
+    }
   },
   "cid": {
     "version": 1,
@@ -58,27 +72,33 @@
   "dInputs": [
     {
       "path": "ontology.mts",
-      "bytes": 21147,
-      "sha256": "6f5f86563c66be8988f72c70be721bf511646658e4c51ffaff04cddd3a8ce815",
-      "cid": "bafkreidpl6dfmpdgx2eyr5zmoc7heg7vcfsgmwheyup7v7yezxotvdhicu"
+      "bytes": 66557,
+      "sha256": "3889a0eb3852f149304835fba47fe896d7b1f20763d8ed9e211966195b4e8bdd",
+      "cid": "bafkreibyrgqowocs6fetasbv7osh72ew26y7eb3d3dwz4iizmymvwtul3u"
+    },
+    {
+      "path": "derived/lists.json",
+      "bytes": 9645,
+      "sha256": "f10221294710766012029f0abd2e94818010fb8fe2cecdfa5cdc265871abe052",
+      "cid": "bafkreihraiqssryqozqbeau7bk6s5febqaipxd7cz3g7uxg4ezmhdk7aki"
     },
     {
       "path": "osdk-ir.json",
-      "bytes": 277637,
-      "sha256": "bc376e88490e8583d239b82e8eca2e304455e382ae95a361db6ffa70bb60738f",
-      "cid": "bafkreif4g5xiqsioqwb5eonyf2hmulrqirk6havoswrwdw3p7jylwydtr4"
+      "bytes": 1389663,
+      "sha256": "5240def505026df5317273de4d2f0fe375dc7abb66e7a8bfae6529eb0d716da6",
+      "cid": "bafkreicsidppkbicnx2tc4tt3zgs6d7doxohvo3g46ul7ltffhvq24lnuy"
     },
     {
       "path": "eval-ir.v1.mts",
-      "bytes": 14983,
-      "sha256": "c220b7b81e02134284c9a25778238538a8a2cefee05a70504c5602161aedf94a",
-      "cid": "bafkreigcec33qhqccnbijsnck54chbjyvcrm57xaljyfatcwailbv3pzji"
+      "bytes": 46487,
+      "sha256": "2237c758e917b46c6b502f2202b56f9c358c5f1f3e6140ab9ce40a8f5f4d6c9f",
+      "cid": "bafkreibcg7dvr2ixwrwgwubpeiblk344gwgf6hz6mfakxhhebkhv6tlmt4"
     },
     {
       "path": "eval-ir.v1.json",
-      "bytes": 29461,
-      "sha256": "ff9dd567ea3c4cacb88f41b8a944f32b1e14d94e35e3524da0738dc4b7ae8271",
-      "cid": "bafkreih7txkwp2r4jswlrd2bxcuuj4zldyknstrv4nje3idtrxclplucoe"
+      "bytes": 126731,
+      "sha256": "debe35a2b1b4288c891f3b319a6f44524335e2295b8c04454fc6bff201907244",
+      "cid": "bafkreig6xy22fmnufcgishz3ggng6rcsim26ekk3rqcekt6gx7zadedsiq"
     },
     {
       "path": "fixtures/public-vectors.json",
@@ -96,21 +116,27 @@
   "reviewDocuments": [
     {
       "path": "README.md",
-      "bytes": 3876,
-      "sha256": "ccfd8fdd1d835445b03d24255d58e40e3bc8fa929e1dbfdecd28cad86ba4c82f",
-      "cid": "bafkreigm7wh52hmdkrc3apjeevovrzaohpepveu6dw755tjizlmgxjgif4"
+      "bytes": 5682,
+      "sha256": "1e6553518a80f3c04e92e8957b7b8e92a7b9b840c9789913398404c205ca560b",
+      "cid": "bafkreia6mvjvdcua6pae5exisv5xxdusu643qqgjpcmrgomeatbalsswbm"
     },
     {
       "path": "rules.md",
-      "bytes": 21074,
-      "sha256": "8a578569ae7a9f470ef1e0bd9ffacc80261fa8e6b342fad48485d3e437222466",
-      "cid": "bafkreiekk6cwtlt2t5dq54paxwp7vteaeyp2rzvtil5njbef2psdoiremy"
+      "bytes": 20677,
+      "sha256": "62da80a98eb5afbd119f1e504b243c64793330fb40c51c4b8309f9d752ed88d8",
+      "cid": "bafkreidc3kaktdvvv66rdhy6kbfsipdepeztb62ayuoexayj7hlvf3mi3a"
+    },
+    {
+      "path": "ledger.md",
+      "bytes": 106170,
+      "sha256": "b8491be3b9030b1e05a5992e0964cbc2b5d9b604084ff732f836404a2c3e5a46",
+      "cid": "bafkreifyjen6hoidbmpaljmzfyewjs6cwxm3mbaij73tf6bwibfcyps2iy"
     },
     {
       "path": "diff.md",
-      "bytes": 11126,
-      "sha256": "c16d96ce7bbda47b39415cf0ffd9a15b09a2e5754e5d2a2560abb470b0f63d6f",
-      "cid": "bafkreigbnwlm4655ur5tsqk46d75tik3bgrok5koluvckyflwrylb5r5n4"
+      "bytes": 16612,
+      "sha256": "7c04471aee2b7fadcd20b5249eaa436fca8f059e76beee145be43b1d32476bea",
+      "cid": "bafkreid4ardrv3rlp6w42ifvespkuq3pzkhqlhtwx3xbiw7ehmoter3l5i"
     },
     {
       "path": "fixtures/awaispec-r-index-v0.1.txt",
@@ -119,7 +145,21 @@
       "cid": "bafkreihldkzeu3tstmagm3wqoq35qxcs66afm3n4kox5t6tkjqxyhl6zdm"
     }
   ],
+  "reviewOnlyComparison": [
+    {
+      "path": "review/synthetic-cases.json",
+      "bytes": 433976,
+      "sha256": "e6c853ce352d7a2852dee1998195781471b1da8fa578aab0788d0d78a7d43dcf",
+      "cid": "bafkreihgzbj44njnpiuffxxbtgazk6auogy5vd5fpcvla6enbv4kpvb5z4"
+    }
+  ],
   "confirmationOnly": [
+    {
+      "path": "derive-lists.mts",
+      "bytes": 5559,
+      "sha256": "f23a201ec398b95f238ba1da77ea5b50f6ac38dc19a4924fe1e0b423abb4870f",
+      "cid": "bafkreihshiqb5q4yxfpshc5b3j36uw2q62wdrxazusje7ypawqr2xnehb4"
+    },
     {
       "path": "export.mts",
       "bytes": 1964,
@@ -128,15 +168,27 @@
     },
     {
       "path": "verify.mts",
-      "bytes": 17921,
-      "sha256": "253dee7eb9b4d7ef94b3f47cc536a156d92f09ff367f576d5afe86227aefa88a",
-      "cid": "bafkreibfhxxh5onu27xzjm7uptctnikw3exqt7zwp5lw2wx6qyrhv35iri"
+      "bytes": 29173,
+      "sha256": "a512d7a917fc4f33bb0d9dd0b8f242bf0442924a549c18b285be9a9997859e66",
+      "cid": "bafkreiffcll2sf74j4z3wdm52c4peqv7arbjessutqmlfbn6tkmzpbm6my"
     },
     {
       "path": "manifest.mts",
-      "bytes": 5453,
-      "sha256": "4da27c91e359d6006f50477fb0423c35cbb59f6f8715e32b3f165d8e6aa34d6f",
-      "cid": "bafkreicnuj6jdy2z2yag6uchp6yeepbvzo2z634hcxrswpywlwhgvi2nn4"
+      "bytes": 6508,
+      "sha256": "35abdb84dca78866c5486f748d83fecb08268131da5a12aedcbabfe4d1b2e8b4",
+      "cid": "bafkreibvvpnyjxfhrbtmksdposgyh7wlbaticmo2lijk5xf2x7sndmxiwq"
+    },
+    {
+      "path": "review/synthetic.mts",
+      "bytes": 23400,
+      "sha256": "0bd937cf0c0f6d7faa43c2472f5265bfc6978036a4c333f05cfe8ef444d54ea7",
+      "cid": "bafkreial3e346dapnv72uq6ci4xvezn7y2lyanveymz7axh6r32ejvkou4"
+    },
+    {
+      "path": "review/ledger.mts",
+      "bytes": 14070,
+      "sha256": "93bc9058741fe53fd96196fd35c3913419d1f4ef070dcc863fd33b74eadfdeb2",
+      "cid": "bafkreietxsifq5a74u75symw7u24hejudhi7j3yhbxgimp6thn2ovx66wi"
     }
   ]
 }
