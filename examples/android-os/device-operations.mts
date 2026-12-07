@@ -22,6 +22,10 @@ export const sources: Source[] = [
   src('awai-os-655', '製品 EFI で kernel の初期出力を残す', 'pull-request', `${awaiOs}/pull/655`),
   src('secure-boot-record', 'Secure Boot の前提と制御', 'file', 'examples/android-os/secure-boot.mts'),
   src('owner-chat-20261207', 'owner の指示（2026-12-07）', 'owner-statement', 'Claude Code session b1e335ef'),
+  src('comet-boot-loop-20261207', '7735HS #2 の電源の入れ直し後の起動の繰り返し（Comet の映像を 0.1 秒ごとに取り込み）', 'screen', 'Chrome の Comet 画面、2026-12-07 03:37–03:47Z'),
+  src('gbl-v4-source', 'V4 の GBL の source（pinned-gbl）', 'code',
+    'gad: codex/awai-3064-mainline-real-build/.agent-output/awai-3612-boot-console.fcHG9kae/pinned-gbl/gbl（efi/app/main.rs:183、efi/src/ops.rs:1086–1104、efi/awai/avb-platform.c:18–27、94–140）'),
+  src('fleet-installer', 'gad の fleet installer（installer.efi = installer-fleet.efi、fc68accc…、未署名の UKI）', 'file', 'gad: awai-4316-fleet/autorun-fleet.sh、installer-fleet.sha256'),
 ];
 
 // ---------- Screens and items ----------
@@ -76,6 +80,8 @@ export const items: Item[] = [
   it('gbl-refusal', 'gbl-console', 'AWAI_EFI_REFUSED', 'text', 0, 'comet-boot-20261207', { values: 'SECURE_BOOT_SETUP_MODE / SECURE_BOOT_DISABLED' }),
   it('gbl-avb', 'gbl-console', 'AVB verification', 'text', 0, 'comet-boot-20261207'),
   it('gbl-booting-kernel', 'gbl-console', 'Booting kernel', 'text', 0, 'comet-boot-20261207'),
+  it('gbl-panic', 'gbl-console', 'Fatal error! panicked at …', 'text', 0, 'comet-boot-loop-20261207',
+    { note: 'Hardware triggered boot mode override の行の直後。AVB の行より前' }),
   it('diag-partitions', 'diag-readonly-console', 'NVMe の区画（PARTNAME）', 'text', 0, 'comet-boot-20261207'),
   it('diag-pstore', 'diag-readonly-console', 'PSTORE', 'text', 0, 'comet-boot-20261207'),
 ];
@@ -103,6 +109,8 @@ export const readings: Reading[] = [
   read('u2-violation', 'violation-ok', 'Invalid signature detected. Check Secure Boot Policy in Setup', '2026-12-07T03:14Z', 'comet-boot-20261207'),
   read('u2-diag-partitions', 'diag-partitions', 'vbmeta_b、userdata、awai_boot_state、super、misc、persist、awai_ab_metadata、firmware、vendor_boot_a、vendor_boot_b、boot_a ほか（画面に入った分）', '2026-12-07T03:21Z', 'comet-boot-20261207'),
   read('u2-diag-pstore', 'diag-pstore', 'PSTORE_EMPTY', '2026-12-07T03:21Z', 'comet-boot-20261207'),
+  read('u2-gbl-panic', 'gbl-panic', 'external/gbl+/efi/app/main.rs:183:21: called `Result::unwrap()` on an `Err` value: UnificationError(InvalidInput)。Resetting...（GBL の開始から約 6 秒。PXE の待ちを入れて約 67 秒ごとに繰り返す）',
+    '2026-12-07T03:46:40Z', 'comet-boot-loop-20261207'),
 ];
 
 // ---------- Procedures ----------
@@ -131,8 +139,11 @@ export const procedures: Procedure[] = [
   { procedureId: 'readonly-diagnostic', label: '読み取り専用診断で NVMe と pstore を読む', purpose: 'Android が画面にも LAN にも何も出さない時に、ディスクと前回の kernel の記録を読む',
     preconditions: 'db 署名の診断 EFI。pxe-boot-one', state: 'partial', needsOwner: 'no', changesFirmware: 'no', writesDisk: 'no', tracker: 'AWAI-4316', sourceId: 'comet-boot-20261207' },
   { procedureId: 'kernel-console-gbl', label: 'framebuffer を渡す V4 互換の GBL で、Android の kernel の出力を画面で読む',
-    purpose: 'Booting kernel の後に何が起きているかを読む', preconditions: 'V4 と同じ区画・TPM の設定で、#655 の framebuffer の変更を入れた GBL。VM で V4 の disk を green で起動。db 鍵の署名（owner の承認）',
+    purpose: 'Booting kernel の後に何が起きているかを読む', preconditions: 'slot a の試行が残っている（Android が成功を記録しないと、1 回の入れ直しで 3 回まで）。V4 と同じ区画・TPM の設定で、#655 の framebuffer の変更を入れた GBL。VM で V4 の disk を green で起動。db 鍵の署名（owner の承認）',
     state: 'planned', needsOwner: 'db 鍵での署名の承認', changesFirmware: 'no', writesDisk: 'no', tracker: 'AWAI-4316', sourceId: 'vm-pr655-20261207' },
+  { procedureId: 'reinstall-signed-installer', label: 'db 署名の fleet installer で 1 台を入れ直す', purpose: 'Secure Boot 有効の機体を V4 の工場の状態（slot a の試行 0 回）に戻す',
+    preconditions: 'installer.efi（fc68accc…）に db 鍵で署名（owner の承認）。その機体のディスクの書き換えの承認。gad の fleet-server（:8777）と V4 の factory image',
+    state: 'planned', needsOwner: 'db 鍵での installer の署名と、ディスクの書き換えの承認', changesFirmware: 'no', writesDisk: 'yes', tracker: 'AWAI-4316', sourceId: 'fleet-installer' },
   { procedureId: 'rekey-db-v2', label: 'db 鍵を作り直し、出荷用の EFI だけに署名して登録し直す', purpose: '出荷機で起動させない製品署名の EFI（29 種）を信頼しない',
     preconditions: '鍵の作り直しは owner が許可（2026-12-07）。BIOS で鍵を消して Setup Mode に戻す手順は画面を見ていない', state: 'planned',
     needsOwner: '新しい鍵の 1Password での生成と署名の承認', changesFirmware: 'yes', writesDisk: 'no', tracker: 'AWAI-4316', sourceId: 'owner-chat-20261207' },
@@ -200,6 +211,13 @@ export const steps: Step[] = [
     ['operator', '', '', 'owner の承認で db 鍵で署名する', 'sign-request.py の流れ（1Password の承認画面）', '', '', 'unverified'],
     ['gad', '', '', 'pxe-boot-one で渡し、Comet で kernel の出力を読む', '', '', '', 'unverified'],
   ]),
+  ...steps_('reinstall-signed-installer', 'fleet-installer', [
+    ['operator', '', '', 'owner の承認で installer.efi に db 鍵で署名する', 'sign-request.py の流れ（1Password の承認画面）', 'sbverify で db 証明書の署名', '', 'unverified'],
+    ['gad', '', '', '署名した installer を /srv/awai-fleet-pxe に置き、fleet-server が動いていることを見る', '', 'GET :8777 が応答', '', 'unverified'],
+    ['gad', '', '', 'pxe-boot-one で installer を渡す（PXE が 1 番目なので、GBL の panic の繰り返し中は再起動を待つだけで PXE に来る）', 'tag install', 'fleet-server に registered、existing-device-guid-rewrite、fetching', '', 'unverified'],
+    ['gad', '', '', 'done の報告を見たら pxe.hosts を ignore に戻す', '', '', '', 'unverified'],
+    ['comet-video', 'gbl-console', 'gbl-avb', 'GBL の表示を読む', '', 'AVB green、Booting kernel', '入れ直しの後も、Android が成功を記録しない限り slot a は 3 回で止まる', 'unverified'],
+  ]),
   ...steps_('rekey-db-v2', 'owner-chat-20261207', [
     ['operator', '', '', '1Password で db v2 の鍵を作る（owner の承認）', '', '', '', 'unverified'],
     ['operator', '', '', '出荷・工場・サービス用の EFI だけに db v2 で署名し、台帳に残す', '', '', '', 'unverified'],
@@ -225,6 +243,8 @@ export const runs: Run[] = [
     finding: 'TFTP の前に ignore に戻したため最初の要求は無視されたが、PXE が再試行して 03:21:10 に送った', sourceId: 'gad-dnsmasq-20261207' },
   { runId: 'cad-u2-diag', procedureId: 'remote-reboot', unitId: unit2, startedAt: '2026-12-07T03:34Z', result: 'fail',
     finding: '読み取り専用診断の動作中に 4 回送ったが再起動しない。Comet の keyboard.online は false（03:12 に Android から再起動できた時は true）', sourceId: 'gad-dnsmasq-20261207' },
+  { runId: 'boot-u2-after-diag', procedureId: 'readonly-diagnostic', unitId: unit2, startedAt: '2026-12-07T03:37:50Z', result: 'fail',
+    finding: '人の電源の入れ直しで NVMe に戻ったが、GBL が UnificationError(InvalidInput) で panic してリセットを繰り返す（slot-a-attempts-exhausted）', sourceId: 'comet-boot-loop-20261207' },
   { runId: 'diag-u2-1', procedureId: 'readonly-diagnostic', unitId: unit2, startedAt: '2026-12-07T03:21Z', result: 'pass',
     finding: 'db 署名の診断が起動。区画を表示、PSTORE_EMPTY', sourceId: 'comet-boot-20261207' },
 ];
@@ -236,8 +256,12 @@ export const hypotheses: Hypothesis[] = [
     status: 'supported', evidenceFor: '#655 の差分（V4 の GBL の後の変更）。同じ機体で systemd-stub の診断 kernel は文字を出した。VM（virtio-vga）では kernel の出力が出た',
     evidenceAgainst: '', testProcedureId: 'kernel-console-gbl', sourceId: 'awai-os-655' },
   { hypothesisId: 'android-userspace-stalled', statement: 'Android の起動がどこかで止まり、GPU と LAN の driver が使われない',
-    status: 'untested', evidenceFor: '15 分以上、GPU による画面の切り替えも DHCP 要求も無い', evidenceAgainst: 'Ctrl+Alt+Del は kernel 開始から約 5 分後に効くようになる（kernel は動いている）',
+    status: 'untested', evidenceFor: '15 分以上、GPU による画面の切り替えも DHCP 要求も無い。kernel まで進んだ 3 回とも、Android が slot a の成功を記録しなかった（slot-a-attempts-exhausted）', evidenceAgainst: 'Ctrl+Alt+Del は kernel 開始から約 5 分後に効くようになる（kernel は動いている）',
     testProcedureId: 'kernel-console-gbl', sourceId: 'gad-dnsmasq-20261207' },
+  { hypothesisId: 'slot-a-attempts-exhausted', statement: 'GBL の panic（UnificationError(InvalidInput)）は、成功の記録の無い slot a の試行 3 回を使い切り、slot b も起動できないため',
+    status: 'supported',
+    evidenceFor: 'source: InvalidInput は awai_efi_prepare_android_slot が false の時（ops.rs:1099–1100）。成功していない slot は 3 回まで（avb-platform.c:21–24）、slot b に切り替えても priority 0 なら false（110–114）。工場の状態は slot_a_is_successful=false、slot_b_is_bootable=false（product-v4-profile.c）。Secure Boot 有効で kernel まで進んだのは 3 回（BIOS の変更の後、cad-u2-1 の後、unsigned-u2-1 の後）で、4 回目が拒否された',
+    evidenceAgainst: 'ディスクの abootctrl_slot_a_retry_count は読んでいない（試行の数は記録からの数え上げ）', testProcedureId: 'reinstall-signed-installer', sourceId: 'gbl-v4-source' },
   { hypothesisId: 'cad-needs-usb-keyboard', statement: 'Ctrl+Alt+Del が効くのは、機体の OS が USB キーボードを使える時だけ（Comet の keyboard.online が true）',
     status: 'untested', evidenceFor: 'Android から再起動できた 03:12 は online:true。診断（nvme の module だけ）では online:false で効かない。Android では kernel 開始から約 5 分以降だけ効いた',
     evidenceAgainst: '', testProcedureId: 'remote-reboot', sourceId: 'gad-dnsmasq-20261207' },
