@@ -7,12 +7,71 @@
   "source": {
     "label": "examples/android-os/secure-boot-ontology",
     "path": "examples/android-os/secure-boot-ontology/ontology.mts",
-    "sha256": "1b7f8cec93b79f57d7dc01fc0c63eecd3b22e6d01e67c2c940548cb533129058",
+    "sha256": "0f4a149f73cf455eee7b8c08627637a828918a902d9a8b9dacf71732f133a175",
     "makerVersion": "0.94.0",
-    "irSha256": "4db6c56e4833ed86aa092d91c3dabef77991d6b3dddad6238f776c6be1a230ad",
+    "irSha256": "c06872b8d140585dad754be1d7849a6f20f1363b2cf9b71bc590dcd4af794a83",
     "matchesFolderIr": null
   },
   "objectTypes": {
+    "AwaiSbAlgorithm": {
+      "apiName": "AwaiSbAlgorithm",
+      "displayName": "Algorithm",
+      "pluralDisplayName": "Algorithms",
+      "primaryKey": "algorithmId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "algorithmId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AlgorithmId"
+        },
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "family": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Family"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "nistStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "NistStatus"
+        },
+        "quantumResistant": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "QuantumResistant"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "standard": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Standard"
+        }
+      }
+    },
     "AwaiSbArtifact": {
       "apiName": "AwaiSbArtifact",
       "displayName": "Boot artifact",
@@ -240,6 +299,83 @@
             "type": "string"
           },
           "displayName": "PremiseId"
+        }
+      }
+    },
+    "AwaiSbCryptoUse": {
+      "apiName": "AwaiSbCryptoUse",
+      "displayName": "Signature use",
+      "pluralDisplayName": "Signature uses",
+      "primaryKey": "useId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "algorithmId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AlgorithmId"
+        },
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "keyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KeyId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "layer": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Layer"
+        },
+        "pqcBlockedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PqcBlockedBy"
+        },
+        "pqcPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PqcPath"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "useId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UseId"
+        },
+        "verifier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Verifier"
+        },
+        "verifierOwner": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VerifierOwner"
         }
       }
     },
@@ -768,6 +904,28 @@
   },
   "links": [
     {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "sb-source-algorithms",
+      "sourceType": "AwaiSbAlgorithm",
+      "targetType": "AwaiSbSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "uses",
+      "displayName": "Uses",
+      "linkTypeId": "sb-algorithm-uses",
+      "sourceType": "AwaiSbAlgorithm",
+      "targetType": "AwaiSbCryptoUse",
+      "cardinality": "MANY",
+      "sourceKey": "algorithmId",
+      "targetKey": "algorithmId",
+      "foreignKeyProperty": "algorithmId"
+    },
+    {
       "apiName": "signer",
       "displayName": "Signer",
       "linkTypeId": "sb-key-artifacts",
@@ -876,6 +1034,28 @@
       "sourceKey": "premiseId",
       "targetKey": "premiseId",
       "foreignKeyProperty": "premiseId"
+    },
+    {
+      "apiName": "algorithm",
+      "displayName": "Algorithm",
+      "linkTypeId": "sb-algorithm-uses",
+      "sourceType": "AwaiSbCryptoUse",
+      "targetType": "AwaiSbAlgorithm",
+      "cardinality": "ONE",
+      "sourceKey": "algorithmId",
+      "targetKey": "algorithmId",
+      "foreignKeyProperty": "algorithmId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "sb-source-crypto-uses",
+      "sourceType": "AwaiSbCryptoUse",
+      "targetType": "AwaiSbSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
     },
     {
       "apiName": "source",
@@ -999,6 +1179,17 @@
       "foreignKeyProperty": "sourceId"
     },
     {
+      "apiName": "algorithms",
+      "displayName": "Algorithms",
+      "linkTypeId": "sb-source-algorithms",
+      "sourceType": "AwaiSbSource",
+      "targetType": "AwaiSbAlgorithm",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
       "apiName": "artifacts",
       "displayName": "Artifacts",
       "linkTypeId": "sb-source-artifacts",
@@ -1026,6 +1217,17 @@
       "linkTypeId": "sb-source-controls",
       "sourceType": "AwaiSbSource",
       "targetType": "AwaiSbControl",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "cryptoUses",
+      "displayName": "CryptoUses",
+      "linkTypeId": "sb-source-crypto-uses",
+      "sourceType": "AwaiSbSource",
+      "targetType": "AwaiSbCryptoUse",
       "cardinality": "MANY",
       "sourceKey": "sourceId",
       "targetKey": "sourceId",
@@ -1332,6 +1534,123 @@
             "method": {
               "type": "parameterId",
               "parameterId": "method"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-crypto-use-change": {
+      "apiName": "record-crypto-use-change",
+      "displayName": "Modify Signature use",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "basis",
+        "keyId",
+        "algorithmId",
+        "verifier",
+        "pqcPath",
+        "pqcBlockedBy",
+        "sourceId"
+      ],
+      "parameters": {
+        "algorithmId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AlgorithmId"
+        },
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed-device",
+            "observed-vm",
+            "read-from-code"
+          ],
+          "displayName": "Basis"
+        },
+        "keyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KeyId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiSbCryptoUse",
+            "objectTypeApiName": "AwaiSbCryptoUse"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "pqcBlockedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PqcBlockedBy"
+        },
+        "pqcPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PqcPath"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "verifier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Verifier"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiSbCryptoUse",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "keyId": {
+              "type": "parameterId",
+              "parameterId": "keyId"
+            },
+            "algorithmId": {
+              "type": "parameterId",
+              "parameterId": "algorithmId"
+            },
+            "verifier": {
+              "type": "parameterId",
+              "parameterId": "verifier"
+            },
+            "pqcPath": {
+              "type": "parameterId",
+              "parameterId": "pqcPath"
+            },
+            "pqcBlockedBy": {
+              "type": "parameterId",
+              "parameterId": "pqcBlockedBy"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
             },
             "sourceId": {
               "type": "parameterId",
@@ -2003,6 +2322,7 @@
             "observed-vm",
             "observed-host",
             "read-from-code",
+            "read-from-document",
             "owner-statement",
             "unknown"
           ],

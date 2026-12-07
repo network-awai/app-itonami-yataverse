@@ -1,0 +1,281 @@
+// The objects of device-operations-ontology.mts with what was seen on 2026-12-07 (AWAI-4316), and the functions
+// over them. Every row names its basis and source; a position or value that was not seen stays 0 or 'unknown'.
+export const deviceOperationsObservedOn = '2026-12-07';
+const unit2 = '7735hs-609d34';
+const awaiOs = 'https://github.com/network-awai/awai-os';
+const ami = 'AMI Aptio 5.24、SELPV1_FP7RD9ZMM_4800_016（2026-08-21）';
+
+export type Basis = 'observed-device' | 'observed-vm' | 'read-from-code' | 'owner-statement' | 'unknown';
+
+export type Source = { sourceId: string; label: string; kind: string; ref: string; recordedOn: string };
+const src = (sourceId: string, label: string, kind: string, ref: string, recordedOn = deviceOperationsObservedOn): Source =>
+  ({ sourceId, label, kind, ref, recordedOn });
+export const sources: Source[] = [
+  src('comet-bios-20261207', '7735HS #2 の BIOS 設定画面（Comet の映像、キー入力はページから /api/hid/events）', 'screen', 'Chrome の Comet 画面、2026-12-07 02:46–02:49Z'),
+  src('comet-bios-boot-20261207', '7735HS #2 の BIOS の Main、Advanced、Boot 画面（見ただけ）', 'screen', 'fleet-ota.mts の unit2-bios、unit2-mac、unit2-boot-order'),
+  src('comet-boot-20261207', '7735HS #2 の起動画面（PXE、GBL、Secure Boot Violation、診断）', 'screen', 'Chrome の Comet 画面、2026-12-07 02:03–03:22Z'),
+  src('gad-dnsmasq-20261207', 'gad の PXE の dnsmasq log', 'file', 'gad: awai-4316-fleet/live/pxe/dnsmasq.log'),
+  src('gad-fleet-server-20261207', 'gad の fleet-server の log（登録用 UKI の報告）', 'file', 'gad: awai-4316-fleet/live/server.log'),
+  src('vm-refuse-20261207', 'gad の VM：登録用 UKI r2 の拒否と再起動', 'file', 'gad: workspaces/claude/awai-4316-uefi-enroll/vm-refuse.R759Fy/'),
+  src('vm-pr655-20261207', 'gad の VM：V4 → PR655 の GBL → V4（同じ TPM と変数）', 'file', 'gad: workspaces/claude/awai-4316-uefi-enroll/vm-pr655.r7UZR2/、vm-pr655v4.*'),
+  src('awai-os-710', '製品 UEFI 鍵の登録（uefi-keys/）', 'pull-request', `${awaiOs}/pull/710`),
+  src('awai-os-655', '製品 EFI で kernel の初期出力を残す', 'pull-request', `${awaiOs}/pull/655`),
+  src('secure-boot-record', 'Secure Boot の前提と制御', 'file', 'examples/android-os/secure-boot.mts'),
+  src('owner-chat-20261207', 'owner の指示（2026-12-07）', 'owner-statement', 'Claude Code session b1e335ef'),
+];
+
+// ---------- Screens and items ----------
+
+export type Screen = { screenId: string; label: string; producer: string; kind: string; parentScreenId: string; reachedBy: string;
+  firmware: string; basis: Basis; sourceId: string };
+const scr = (screenId: string, label: string, producer: string, kind: string, parentScreenId: string, reachedBy: string,
+  sourceId: string, firmware = ami): Screen => ({ screenId, label, producer, kind, parentScreenId, reachedBy, firmware, basis: 'observed-device', sourceId });
+export const screens: Screen[] = [
+  scr('ami-post-pxe', 'PXE の開始（Checking Media Presence / Start PXE over IPv4 on MAC）', 'firmware', 'post', '', '電源投入か再起動。起動順の 1 番目が PXE IPv4', 'comet-boot-20261207'),
+  scr('ami-boot-menu', 'F7 の起動メニュー', 'firmware', 'menu', '', 'POST 中に F7 を押し続ける（電源を入れたままの再起動で出た）', 'comet-bios-boot-20261207'),
+  scr('ami-setup-main', 'BIOS 設定 Main', 'firmware', 'setup-tab', '', 'POST 中に Delete を約 0.7 秒ごとに送る', 'comet-bios-20261207'),
+  scr('ami-setup-advanced', 'BIOS 設定 Advanced', 'firmware', 'setup-tab', 'ami-setup-main', 'Main から ArrowRight 1 回', 'comet-bios-boot-20261207'),
+  scr('ami-setup-security', 'BIOS 設定 Security', 'firmware', 'setup-tab', 'ami-setup-main', 'Main から ArrowRight 3 回', 'comet-bios-20261207'),
+  scr('ami-setup-secure-boot', 'Security の Secure Boot', 'firmware', 'setup-submenu', 'ami-setup-security', 'Security の Secure Boot で Enter', 'comet-bios-20261207'),
+  scr('ami-setup-boot', 'BIOS 設定 Boot', 'firmware', 'setup-tab', 'ami-setup-main', 'タブを移動（回数は記録なし）', 'comet-bios-boot-20261207'),
+  scr('ami-dialog-create-password', 'Create New Password（Administrator）', 'firmware', 'dialog', 'ami-setup-security', 'Administrator Password で Enter', 'comet-bios-20261207'),
+  scr('ami-dialog-secure-boot-option', 'Secure Boot の選択（Disabled / Enabled）', 'firmware', 'dialog', 'ami-setup-secure-boot', 'Secure Boot の項目で Enter', 'comet-bios-20261207'),
+  scr('ami-dialog-save-reset', '保存して再起動の確認', 'firmware', 'dialog', 'ami-setup-main', '設定画面で F4', 'comet-bios-20261207'),
+  scr('ami-secure-boot-violation', 'Secure Boot Violation（Invalid signature detected. Check Secure Boot Policy in Setup）', 'firmware', 'dialog', '',
+    'Secure Boot 有効の機体に未署名の EFI を渡す', 'comet-boot-20261207'),
+  scr('gbl-console', 'GBL の表示（Fingerprint、AWAI_EFI_*、AVB、Booting kernel）', 'gbl', 'bootloader', '', 'NVMe の ESP の BOOTX64.EFI', 'comet-boot-20261207', 'factory V4 の GBL（gbl-mainline:f0b55183）'),
+  scr('diag-readonly-console', '読み取り専用診断（READ_ONLY、NVMe の区画、PSTORE、DIAGNOSTIC_COMPLETE）', 'diagnostic', 'os-console', '', 'PXE で diag-readonly.efi', 'comet-boot-20261207', 'Awai-7735HS-Read-Only-Boot-Diagnostic.efi（0b8b601a、db v1 署名）'),
+];
+
+export type Item = { itemId: string; screenId: string; label: string; kind: 'value' | 'submenu' | 'option' | 'button' | 'text';
+  position: number; opensScreenId: string; values: string; basis: Basis; sourceId: string; note: string };
+const it = (itemId: string, screenId: string, label: string, kind: Item['kind'], position: number, sourceId: string,
+  extra: Partial<Pick<Item, 'opensScreenId' | 'values' | 'note'>> = {}): Item =>
+  ({ itemId, screenId, label, kind, position, opensScreenId: extra.opensScreenId ?? '', values: extra.values ?? '',
+    basis: 'observed-device', sourceId, note: extra.note ?? '' });
+export const items: Item[] = [
+  it('main-bios', 'ami-setup-main', 'BIOS の版', 'value', 0, 'comet-bios-boot-20261207'),
+  it('main-cpu', 'ami-setup-main', 'CPU', 'value', 0, 'comet-bios-boot-20261207'),
+  it('main-memory', 'ami-setup-main', 'メモリ', 'value', 0, 'comet-bios-boot-20261207'),
+  it('main-access-level', 'ami-setup-main', 'Access Level', 'value', 0, 'comet-bios-20261207'),
+  it('advanced-lan-mac', 'ami-setup-advanced', 'LAN の MAC', 'value', 0, 'comet-bios-boot-20261207'),
+  it('security-admin-password', 'ami-setup-security', 'Administrator Password', 'submenu', 1, 'comet-bios-20261207',
+    { opensScreenId: 'ami-dialog-create-password', note: 'タブを開いた時のカーソル位置。Enter でパスワード作成の画面が開く' }),
+  it('security-secure-boot', 'ami-setup-security', 'Secure Boot', 'submenu', 0, 'comet-bios-20261207',
+    { opensScreenId: 'ami-setup-secure-boot', note: 'Administrator Password から ArrowDown 1 回で入った（1 回の観測。直前に送った ArrowDown 2 回の一部が効いた可能性があり、行は未確定）' }),
+  it('password-dialog-cancel', 'ami-dialog-create-password', 'Escape で取り消し', 'button', 0, 'comet-bios-20261207', { note: 'Escape で何も設定せずに閉じた' }),
+  it('sb-system-mode', 'ami-setup-secure-boot', 'System Mode', 'value', 0, 'comet-bios-20261207', { values: 'Setup / User' }),
+  it('sb-secure-boot', 'ami-setup-secure-boot', 'Secure Boot', 'option', 1, 'comet-bios-20261207',
+    { opensScreenId: 'ami-dialog-secure-boot-option', values: 'Disabled / Enabled（右に Active / Not Active）', note: 'サブメニューを開いた時のカーソル位置で Enter が効いた' }),
+  it('sb-option-enabled', 'ami-dialog-secure-boot-option', 'Enabled', 'option', 2, 'comet-bios-20261207', { note: 'Disabled の下。ArrowDown 1 回、Enter' }),
+  it('save-reset-yes', 'ami-dialog-save-reset', 'Yes', 'button', 1, 'comet-bios-20261207', { note: 'Enter で保存して再起動した' }),
+  it('boot-option-1', 'ami-setup-boot', 'Boot Option #1', 'option', 0, 'comet-bios-boot-20261207'),
+  it('boot-option-2', 'ami-setup-boot', 'Boot Option #2', 'option', 0, 'comet-bios-boot-20261207'),
+  it('boot-fast-boot', 'ami-setup-boot', 'Fast Boot', 'option', 0, 'comet-bios-boot-20261207', { note: '項目が無い' }),
+  it('violation-ok', 'ami-secure-boot-violation', 'Ok', 'button', 1, 'comet-boot-20261207', { note: 'キー入力を待つ。Enter で次の起動先（NVMe）へ進んだ' }),
+  it('gbl-refusal', 'gbl-console', 'AWAI_EFI_REFUSED', 'text', 0, 'comet-boot-20261207', { values: 'SECURE_BOOT_SETUP_MODE / SECURE_BOOT_DISABLED' }),
+  it('gbl-avb', 'gbl-console', 'AVB verification', 'text', 0, 'comet-boot-20261207'),
+  it('gbl-booting-kernel', 'gbl-console', 'Booting kernel', 'text', 0, 'comet-boot-20261207'),
+  it('diag-partitions', 'diag-readonly-console', 'NVMe の区画（PARTNAME）', 'text', 0, 'comet-boot-20261207'),
+  it('diag-pstore', 'diag-readonly-console', 'PSTORE', 'text', 0, 'comet-boot-20261207'),
+];
+
+export type Reading = { readingId: string; unitId: string; itemId: string; value: string; observedAt: string; basis: Basis; sourceId: string };
+const read = (readingId: string, itemId: string, value: string, observedAt: string, sourceId: string): Reading =>
+  ({ readingId, unitId: unit2, itemId, value, observedAt, basis: 'observed-device', sourceId });
+export const readings: Reading[] = [
+  read('u2-bios', 'main-bios', ami, '2026-12-07', 'comet-bios-boot-20261207'),
+  read('u2-cpu', 'main-cpu', 'AMD Ryzen 7 7735HS', '2026-12-07', 'comet-bios-boot-20261207'),
+  read('u2-memory', 'main-memory', '24576 MB', '2026-12-07', 'comet-bios-boot-20261207'),
+  read('u2-access-level', 'main-access-level', 'Administrator', '2026-12-07T02:47Z', 'comet-bios-20261207'),
+  read('u2-mac', 'advanced-lan-mac', '0c:47:a9:60:9d:34', '2026-12-07', 'comet-bios-boot-20261207'),
+  read('u2-admin-password', 'security-admin-password', '未設定（Create New Password が開いた。Escape で取り消し）', '2026-12-07T02:48:08Z', 'comet-bios-20261207'),
+  read('u2-system-mode-user', 'sb-system-mode', 'User', '2026-12-07T02:48:26Z', 'comet-bios-20261207'),
+  read('u2-secure-boot-disabled', 'sb-secure-boot', 'Disabled、Not Active', '2026-12-07T02:48:26Z', 'comet-bios-20261207'),
+  read('u2-secure-boot-enabled', 'sb-secure-boot', 'Enabled（保存前。再起動後に有効）', '2026-12-07T02:48:48Z', 'comet-bios-20261207'),
+  read('u2-boot-1', 'boot-option-1', 'PXE IPv4（Realtek）', '2026-12-07', 'comet-bios-boot-20261207'),
+  read('u2-boot-2', 'boot-option-2', 'UEFI OS（YXF800E3-256GT）', '2026-12-07', 'comet-bios-boot-20261207'),
+  read('u2-fast-boot', 'boot-fast-boot', '項目なし', '2026-12-07', 'comet-bios-boot-20261207'),
+  read('u2-gbl-setup-mode', 'gbl-refusal', 'SECURE_BOOT_SETUP_MODE（panic、約 67 秒ごとにリセット）', '2026-12-07T02:03Z', 'comet-boot-20261207'),
+  read('u2-gbl-disabled', 'gbl-refusal', 'SECURE_BOOT_DISABLED', '2026-12-07T02:4xZ', 'comet-boot-20261207'),
+  read('u2-gbl-avb-green', 'gbl-avb', 'passed、unlocked: false、Missed partitions: 0、Color: green', '2026-12-07T02:50Z', 'comet-boot-20261207'),
+  read('u2-gbl-kernel', 'gbl-booting-kernel', '68.2 秒で Booting kernel。その後、画面は変わらない', '2026-12-07T02:50Z', 'comet-boot-20261207'),
+  read('u2-violation', 'violation-ok', 'Invalid signature detected. Check Secure Boot Policy in Setup', '2026-12-07T03:14Z', 'comet-boot-20261207'),
+  read('u2-diag-partitions', 'diag-partitions', 'vbmeta_b、userdata、awai_boot_state、super、misc、persist、awai_ab_metadata、firmware、vendor_boot_a、vendor_boot_b、boot_a ほか（画面に入った分）', '2026-12-07T03:21Z', 'comet-boot-20261207'),
+  read('u2-diag-pstore', 'diag-pstore', 'PSTORE_EMPTY', '2026-12-07T03:21Z', 'comet-boot-20261207'),
+];
+
+// ---------- Procedures ----------
+
+export type Procedure = { procedureId: string; label: string; purpose: string; preconditions: string; state: 'verified' | 'partial' | 'planned';
+  needsOwner: string; changesFirmware: 'yes' | 'no'; writesDisk: 'yes' | 'no'; tracker: string; sourceId: string };
+export const procedures: Procedure[] = [
+  { procedureId: 'remote-reboot', label: 'Comet のキーボードで再起動する（Ctrl+Alt+Del）', purpose: 'ATX の無い Comet で、人なしに機体を再起動する',
+    preconditions: 'Linux の kernel が動いていて、キーボードを受け付ける状態', state: 'partial', needsOwner: 'no', changesFirmware: 'no', writesDisk: 'no',
+    tracker: 'AWAI-4316', sourceId: 'gad-dnsmasq-20261207' },
+  { procedureId: 'pxe-boot-one', label: '1 台に 1 回だけ PXE で EFI を渡す', purpose: '登録用 UKI、診断、インストーラーを指定の機体にだけ渡す',
+    preconditions: 'gad の一時 dnsmasq（live/pxe）が動いている。渡す EFI が /srv/awai-fleet-pxe にある', state: 'verified', needsOwner: 'no',
+    changesFirmware: 'no', writesDisk: 'no', tracker: 'AWAI-4316', sourceId: 'gad-dnsmasq-20261207' },
+  { procedureId: 'enter-bios-setup', label: 'BIOS の設定画面に入る', purpose: 'BIOS の状態を読む、設定を変える',
+    preconditions: 'remote-reboot が効く状態か、POST 中', state: 'verified', needsOwner: 'no', changesFirmware: 'no', writesDisk: 'no',
+    tracker: 'AWAI-4316', sourceId: 'comet-bios-20261207' },
+  { procedureId: 'bios-enable-secure-boot', label: 'BIOS で Secure Boot を Enabled にする', purpose: '鍵を登録した機体で Secure Boot を有効にする',
+    preconditions: 'System Mode が User（鍵を登録済み）。BIOS の変更の承認（2026-12-07 の選択 1）', state: 'verified', needsOwner: 'BIOS の変更の承認',
+    changesFirmware: 'yes', writesDisk: 'no', tracker: 'AWAI-4316', sourceId: 'comet-bios-20261207' },
+  { procedureId: 'enroll-product-keys', label: '製品 UEFI 鍵（db・KEK・PK）を登録する', purpose: 'Setup Mode の機体に製品の鍵を書く',
+    preconditions: 'System Mode が Setup。pxe-boot-one で登録用 UKI を渡す', state: 'verified', needsOwner: '鍵の登録の承認', changesFirmware: 'yes', writesDisk: 'no',
+    tracker: 'AWAI-4316', sourceId: 'awai-os-710' },
+  { procedureId: 'check-unsigned-refused', label: '未署名の EFI が拒否されることを見る', purpose: 'ファームウェアが db 以外を起動しないことを確かめる',
+    preconditions: 'Secure Boot 有効。渡す EFI は Setup Mode 以外では何も書かないもの', state: 'verified', needsOwner: 'no', changesFirmware: 'no', writesDisk: 'no',
+    tracker: 'AWAI-4316', sourceId: 'comet-boot-20261207' },
+  { procedureId: 'readonly-diagnostic', label: '読み取り専用診断で NVMe と pstore を読む', purpose: 'Android が画面にも LAN にも何も出さない時に、ディスクと前回の kernel の記録を読む',
+    preconditions: 'db 署名の診断 EFI。pxe-boot-one', state: 'partial', needsOwner: 'no', changesFirmware: 'no', writesDisk: 'no', tracker: 'AWAI-4316', sourceId: 'comet-boot-20261207' },
+  { procedureId: 'kernel-console-gbl', label: 'framebuffer を渡す V4 互換の GBL で、Android の kernel の出力を画面で読む',
+    purpose: 'Booting kernel の後に何が起きているかを読む', preconditions: 'V4 と同じ区画・TPM の設定で、#655 の framebuffer の変更を入れた GBL。VM で V4 の disk を green で起動。db 鍵の署名（owner の承認）',
+    state: 'planned', needsOwner: 'db 鍵での署名の承認', changesFirmware: 'no', writesDisk: 'no', tracker: 'AWAI-4316', sourceId: 'vm-pr655-20261207' },
+  { procedureId: 'rekey-db-v2', label: 'db 鍵を作り直し、出荷用の EFI だけに署名して登録し直す', purpose: '出荷機で起動させない製品署名の EFI（29 種）を信頼しない',
+    preconditions: '鍵の作り直しは owner が許可（2026-12-07）。BIOS で鍵を消して Setup Mode に戻す手順は画面を見ていない', state: 'planned',
+    needsOwner: '新しい鍵の 1Password での生成と署名の承認', changesFirmware: 'yes', writesDisk: 'no', tracker: 'AWAI-4316', sourceId: 'owner-chat-20261207' },
+];
+
+export type Step = { stepId: string; procedureId: string; seq: number; actor: 'comet-hid' | 'comet-video' | 'gad' | 'firmware' | 'unit' | 'operator';
+  screenId: string; itemId: string; instruction: string; input: string; expect: string; onFailure: string; state: 'verified' | 'unverified'; basis: Basis; sourceId: string };
+const steps_ = (procedureId: string, sourceId: string, rows: [Step['actor'], string, string, string, string, string, string, Step['state']?][]): Step[] =>
+  rows.map(([actor, screenId, itemId, instruction, input, expect, onFailure, state = 'verified'], i) => ({
+    stepId: `${procedureId}-${i + 1}`, procedureId, seq: i + 1, actor, screenId, itemId, instruction, input, expect, onFailure, state,
+    basis: state === 'verified' ? 'observed-device' : 'unknown', sourceId,
+  }));
+const cad = 'POST /api/hid/events/send_shortcut?keys=ControlLeft,AltLeft,Delete';
+const key = (k: string) => `POST /api/hid/events/send_key?key=${k}`;
+export const steps: Step[] = [
+  ...steps_('remote-reboot', 'gad-dnsmasq-20261207', [
+    ['comet-hid', '', '', '30 秒ごとに Ctrl+Alt+Del を送る', cad, 'gad の dnsmasq log にこの MAC の DHCPDISCOVER が出る',
+      'kernel の開始から約 5 分より前は効かなかった。送り続ける。10 分で出なければ人が電源を入れ直す'],
+    ['gad', '', '', 'DHCPDISCOVER を見たら送るのを止める', 'clearInterval', '再起動した', ''],
+  ]),
+  ...steps_('pxe-boot-one', 'gad-dnsmasq-20261207', [
+    ['gad', '', '', 'pxe.hosts をその機体の tag にする', '<mac>,set:<tag>,10.10.10.99（tag は enroll か diag）', 'dnsmasq.conf に dhcp-boot=tag:<tag>,<file> がある', 'tag の行が無ければ追加し dnsmasq を再起動'],
+    ['gad', '', '', 'dnsmasq に読み直させる', 'kill -HUP <dnsmasq の pid>', 'log に read /srv/awai-fleet-pxe/pxe.hosts', ''],
+    ['comet-hid', '', '', '機体を再起動する（remote-reboot）', cad, 'DHCPDISCOVER → bootfile-name <file>', ''],
+    ['gad', '', '', 'TFTP で送り終えるまで待つ', 'log の sent /srv/awai-fleet-pxe/<file>', '送信の行が出る',
+      '送る前に ignore に戻すと DHCPREQUEST が無視され、NVMe から起動する（2026-12-07 03:20Z に 1 回起きた）'],
+    ['gad', '', '', 'pxe.hosts を ignore に戻し、読み直させる', '<mac>,ignore と kill -HUP', '次の起動は NVMe から', ''],
+  ]),
+  ...steps_('enter-bios-setup', 'comet-bios-20261207', [
+    ['comet-hid', '', '', '機体を再起動する（remote-reboot）', cad, 'POST が始まる', ''],
+    ['comet-hid', 'ami-setup-main', '', 'Delete を約 0.7 秒ごとに送る', key('Delete'), 'Main 画面と Access Level: Administrator', ''],
+    ['comet-hid', 'ami-setup-main', '', 'Delete を止める', '', '', ''],
+  ]),
+  ...steps_('bios-enable-secure-boot', 'comet-bios-20261207', [
+    ['comet-hid', 'ami-setup-security', '', 'ArrowRight を 3 回、1 回ずつ画面を見て送る', key('ArrowRight'), 'Security タブ', ''],
+    ['comet-hid', 'ami-setup-security', 'security-secure-boot', 'ArrowDown を 1 回ずつ送り、Secure Boot を選ぶ', key('ArrowDown'), 'Secure Boot の行が選ばれる',
+      'まとめて送ると取りこぼし、Administrator Password で Enter が押されて Create New Password が開いた。Escape で閉じる。パスワードは決して入れない'],
+    ['comet-hid', 'ami-setup-secure-boot', 'security-secure-boot', 'Enter', key('Enter'), 'System Mode と Secure Boot [Disabled] Not Active', ''],
+    ['comet-hid', 'ami-dialog-secure-boot-option', 'sb-secure-boot', 'Secure Boot の項目で Enter', key('Enter'), 'Disabled / Enabled の選択', ''],
+    ['comet-hid', 'ami-dialog-secure-boot-option', 'sb-option-enabled', 'ArrowDown 1 回、Enter', `${key('ArrowDown')} → ${key('Enter')}`, 'Secure Boot [Enabled]', ''],
+    ['comet-hid', 'ami-dialog-save-reset', 'save-reset-yes', 'F4、確認で Enter', `${key('F4')} → ${key('Enter')}`, '再起動', ''],
+    ['comet-video', 'gbl-console', 'gbl-avb', 'GBL の表示を読む', '', 'AVB verification passed、Color: green', 'SECURE_BOOT_DISABLED なら設定が保存されていない'],
+  ]),
+  ...steps_('enroll-product-keys', 'awai-os-710', [
+    ['gad', '', '', 'pxe-boot-one で enroll-product-v1.efi（r2、deb5e7f8）を渡す', 'tag enroll', '', ''],
+    ['unit', '', '', '登録用 UKI が SetupMode と auth ファイルの SHA-256 を確かめ、db・KEK・PK の順に書いて読み戻す', '', 'fleet-server に uefi-enrolled-db、-KEK、-PK、done', '拒否は uefi-refused-* を報告して再起動（r2 から）'],
+    ['gad', '', '', 'done を見たら pxe.hosts を ignore に戻す', '', '', ''],
+    ['comet-hid', '', '', 'enter-bios-setup → Security → Secure Boot で System Mode が User と読む', '', 'System Mode: User', 'AMI は書いた直後は SetupMode=1 のまま。リセット後に User'],
+  ]),
+  ...steps_('check-unsigned-refused', 'comet-boot-20261207', [
+    ['gad', '', '', 'pxe-boot-one で未署名の EFI を渡す（登録用 UKI。Setup Mode 以外では何も書かない）', 'tag enroll', '', ''],
+    ['comet-video', 'ami-secure-boot-violation', 'violation-ok', 'Secure Boot Violation の画面を読む', '', 'Invalid signature detected', 'fleet-server に uefi- の報告が来たら拒否されていない'],
+    ['comet-hid', 'ami-secure-boot-violation', 'violation-ok', 'Enter で閉じる', key('Enter'), 'NVMe から起動', 'Enter を送らないと止まったまま'],
+  ]),
+  ...steps_('readonly-diagnostic', 'comet-boot-20261207', [
+    ['gad', '', '', 'pxe-boot-one で diag-readonly.efi を渡す', 'tag diag', '', ''],
+    ['comet-video', 'diag-readonly-console', 'diag-partitions', '画面を読む', '', 'READ_ONLY、区画、PSTORE、DIAGNOSTIC_COMPLETE', ''],
+    ['comet-hid', 'diag-readonly-console', '', 'remote-reboot で NVMe に戻す', cad, '', '診断は待ち続ける。Ctrl+Alt+Del が効くかは未確認', 'unverified'],
+  ]),
+  ...steps_('kernel-console-gbl', 'vm-pr655-20261207', [
+    ['gad', '', '', 'V4 の GBL（f0b55183）に #655 の framebuffer の変更だけを入れて build する', '', 'V4 と同じ GBL の設定', '', 'unverified'],
+    ['gad', '', '', 'VM で V4 → 新しい GBL → V4 を同じ TPM で起動', 'vm-pr655-tpm.sh の候補を差し替え', '3 回とも AVB green。新しい GBL で AWAI_EFI_KERNEL_CONSOLE と kernel の出力',
+      '既存の #655 の 2 つの build は SLOT_STORAGE で拒否された（2026-12-07）', 'unverified'],
+    ['operator', '', '', 'owner の承認で db 鍵で署名する', 'sign-request.py の流れ（1Password の承認画面）', '', '', 'unverified'],
+    ['gad', '', '', 'pxe-boot-one で渡し、Comet で kernel の出力を読む', '', '', '', 'unverified'],
+  ]),
+  ...steps_('rekey-db-v2', 'owner-chat-20261207', [
+    ['operator', '', '', '1Password で db v2 の鍵を作る（owner の承認）', '', '', '', 'unverified'],
+    ['operator', '', '', '出荷・工場・サービス用の EFI だけに db v2 で署名し、台帳に残す', '', '', '', 'unverified'],
+    ['comet-hid', 'ami-setup-secure-boot', '', 'BIOS で鍵を消して Setup Mode に戻す（項目は未読）', '', 'System Mode: Setup', '', 'unverified'],
+    ['gad', '', '', 'enroll-product-keys を db v2 の auth で行う', '', '', '', 'unverified'],
+  ]),
+];
+
+export type Run = { runId: string; procedureId: string; unitId: string; startedAt: string; result: 'pass' | 'fail' | 'aborted'; finding: string; sourceId: string };
+export const runs: Run[] = [
+  { runId: 'enroll-u2-1', procedureId: 'enroll-product-keys', unitId: unit2, startedAt: '2026-12-07T02:33Z', result: 'pass',
+    finding: '読み戻し一致。直後は SetupMode=1。最初の版は再起動せず止まった', sourceId: 'gad-fleet-server-20261207' },
+  { runId: 'bios-u2-1', procedureId: 'bios-enable-secure-boot', unitId: unit2, startedAt: '2026-12-07T02:47Z', result: 'pass',
+    finding: 'Disabled → Enabled。途中で Create New Password が開き、Escape で取り消した', sourceId: 'comet-bios-20261207' },
+  { runId: 'cad-u2-1', procedureId: 'remote-reboot', unitId: unit2, startedAt: '2026-12-07T03:05Z', result: 'pass', finding: 'kernel 開始から約 15 分後。03:06:05 に DHCPDISCOVER', sourceId: 'gad-dnsmasq-20261207' },
+  { runId: 'cad-u2-2', procedureId: 'remote-reboot', unitId: unit2, startedAt: '2026-12-07T03:10Z', result: 'fail', finding: 'kernel 開始から約 2.5 分。再起動しない', sourceId: 'gad-dnsmasq-20261207' },
+  { runId: 'cad-u2-3', procedureId: 'remote-reboot', unitId: unit2, startedAt: '2026-12-07T03:12:40Z', result: 'pass', finding: 'kernel 開始から約 5 分。03:12:53 に DHCPDISCOVER', sourceId: 'gad-dnsmasq-20261207' },
+  { runId: 'cad-u2-4', procedureId: 'remote-reboot', unitId: unit2, startedAt: '2026-12-07T03:15:30Z', result: 'pass',
+    finding: '03:15:30 の 3 回と、30 秒ごとの 03:18:03〜03:20:03 の 5 回は効かず、03:20:35 の送信で 03:20:50 に DHCPDISCOVER。kernel の開始は Ok の後の GBL の約 68 秒から 03:16 頃（推定）', sourceId: 'gad-dnsmasq-20261207' },
+  { runId: 'unsigned-u2-1', procedureId: 'check-unsigned-refused', unitId: unit2, startedAt: '2026-12-07T03:13Z', result: 'pass',
+    finding: 'Secure Boot Violation。Enter で NVMe へ', sourceId: 'comet-boot-20261207' },
+  { runId: 'pxe-u2-diag-1', procedureId: 'pxe-boot-one', unitId: unit2, startedAt: '2026-12-07T03:20Z', result: 'pass',
+    finding: 'TFTP の前に ignore に戻したため最初の要求は無視されたが、PXE が再試行して 03:21:10 に送った', sourceId: 'gad-dnsmasq-20261207' },
+  { runId: 'diag-u2-1', procedureId: 'readonly-diagnostic', unitId: unit2, startedAt: '2026-12-07T03:21Z', result: 'pass',
+    finding: 'db 署名の診断が起動。区画を表示、PSTORE_EMPTY', sourceId: 'comet-boot-20261207' },
+];
+
+export type Hypothesis = { hypothesisId: string; statement: string; status: 'untested' | 'supported' | 'refuted'; evidenceFor: string;
+  evidenceAgainst: string; testProcedureId: string; sourceId: string };
+export const hypotheses: Hypothesis[] = [
+  { hypothesisId: 'blank-because-no-framebuffer', statement: 'Booting kernel の後に画面が変わらないのは、V4 の GBL が framebuffer を Linux に渡さないから',
+    status: 'supported', evidenceFor: '#655 の差分（V4 の GBL の後の変更）。同じ機体で systemd-stub の診断 kernel は文字を出した。VM（virtio-vga）では kernel の出力が出た',
+    evidenceAgainst: '', testProcedureId: 'kernel-console-gbl', sourceId: 'awai-os-655' },
+  { hypothesisId: 'android-userspace-stalled', statement: 'Android の起動がどこかで止まり、GPU と LAN の driver が使われない',
+    status: 'untested', evidenceFor: '15 分以上、GPU による画面の切り替えも DHCP 要求も無い', evidenceAgainst: 'Ctrl+Alt+Del は kernel 開始から約 5 分後に効くようになる（kernel は動いている）',
+    testProcedureId: 'kernel-console-gbl', sourceId: 'gad-dnsmasq-20261207' },
+];
+
+// ---------- Functions ----------
+
+type QueryDefinition = { apiName: string; displayName: string; description: string; rid: string; version: string;
+  parameters: Record<string, { dataType: { type: 'string' }; required: boolean }>; output: { type: 'string' } };
+const query = (apiName: string, uuid: string, displayName: string, description: string, parameters: string[] = []): QueryDefinition => ({
+  apiName, displayName, description, rid: `ri.function-registry.main.function.${uuid}`, version: '1.0.0',
+  parameters: Object.fromEntries(parameters.map(name => [name, { dataType: { type: 'string' as const }, required: true }])),
+  output: { type: 'string' },
+});
+export const deviceOperationsFunctions: QueryDefinition[] = [
+  query('opProcedurePlan', '4c1e8a2f-7b3d-4e9a-8f6c-1d2b3a4c5e01', 'Procedure plan', '手順の段を順に、画面と項目と、まだ確かめていない段', ['procedureId']),
+  query('opScreenPath', '5d2f9b3a-8c4e-4fab-9a7d-2e3c4b5d6f02', 'Screen path', '画面までのたどり方（親の画面と入り方）', ['screenId']),
+  query('opUnitLatest', '6e3a0c4b-9d5f-4a0c-ab8e-3f4d5c6e7a03', 'Unit latest readings', '機体の項目ごとの最新の値', ['unitId']),
+  query('opRunnableUnattended', '7f4b1d5c-ae6a-4b1d-bc9f-4a5e6d7f8b04', 'Runnable unattended', '人も owner の承認も要らず、全段が確かめ済みの手順'),
+];
+
+export function opProcedurePlan(procedureId: string) {
+  return steps.filter(s => s.procedureId === procedureId).sort((a, b) => a.seq - b.seq)
+    .map(s => ({ seq: s.seq, actor: s.actor, screenId: s.screenId, itemId: s.itemId, instruction: s.instruction, input: s.input, expect: s.expect, state: s.state }));
+}
+
+export function opScreenPath(screenId: string) {
+  const path: { screenId: string; reachedBy: string }[] = [];
+  for (let s = screens.find(x => x.screenId === screenId); s; s = screens.find(x => x.screenId === s!.parentScreenId))
+    path.unshift({ screenId: s.screenId, reachedBy: s.reachedBy });
+  return path;
+}
+
+export function opUnitLatest(unitId: string) {
+  const latest = new Map<string, Reading>();
+  for (const r of readings.filter(x => x.unitId === unitId).sort((a, b) => a.observedAt.localeCompare(b.observedAt))) latest.set(r.itemId, r);
+  return [...latest.values()].map(r => ({ itemId: r.itemId, value: r.value, observedAt: r.observedAt }));
+}
+
+export function opRunnableUnattended() {
+  return procedures.filter(p => p.needsOwner === 'no' && steps.filter(s => s.procedureId === p.procedureId).every(s => s.state === 'verified' && s.actor !== 'operator'))
+    .map(p => p.procedureId);
+}
+
+export const deviceOperationsFunctionImplementations: Record<string, (...args: string[]) => unknown> = {
+  opProcedurePlan, opScreenPath, opUnitLatest, opRunnableUnattended,
+};

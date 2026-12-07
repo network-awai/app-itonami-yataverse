@@ -3,7 +3,7 @@
 // fingerprints, never key material or vault item references.
 export const secureBootObservedOn = '2026-12-07';
 
-export type Basis = 'observed-device' | 'observed-vm' | 'observed-host' | 'read-from-code' | 'owner-statement' | 'unknown';
+export type Basis = 'observed-device' | 'observed-vm' | 'observed-host' | 'read-from-code' | 'read-from-document' | 'owner-statement' | 'unknown';
 const awaiOs = 'https://github.com/network-awai/awai-os';
 const gblRev = 'af00e381f9cb4475c5b91951f9d605069edfea74';
 const enrollRev = 'd3299d6b';
@@ -36,6 +36,15 @@ export const sources: Source[] = [
   src('bios-6600h-20261206', '6600H の BIOS 画面（読み取りのみ）', 'screen', 'device-debug-access.mts の lab-6600h BIOS 記録', '', '2026-12-06'),
   src('owner-chat-20261207', 'owner の指示と回答（2026-12-07）', 'owner-statement', 'Claude Code session b1e335ef'),
   src('shipment-gate-20261206', '出荷判定（Secure Boot 無効で出す、2026-12-06）', 'file', 'examples/android-os/shipment-gate.mts', '', '2026-12-06'),
+  src('unit2-unsigned-refused', '7735HS #2 で未署名の EFI を PXE から起動（Secure Boot Violation の画面）', 'screen', 'Chrome の Comet 画面と gad の dnsmasq log、2026-12-07 03:13Z'),
+  src('unit2-diag-pxe', '7735HS #2 で db 署名の読み取り専用診断を PXE から起動', 'screen', 'Chrome の Comet 画面と gad の dnsmasq log、2026-12-07 03:21Z'),
+  src('awai-os-655', '製品 EFI で kernel の初期出力を残す（GBL が UEFI の framebuffer を Linux に渡す）', 'pull-request', `${awaiOs}/pull/655`),
+  src('vm-pr655-20261207', 'gad の VM：V4 → PR655 の GBL → V4 を同じ TPM と変数で起動', 'file', 'gad: workspaces/claude/awai-4316-uefi-enroll/vm-pr655.r7UZR2/、vm-pr655v4.*'),
+  src('owner-chat-20261207b', 'owner の指示（2026-12-07、鍵の作り直しと耐量子の確認）', 'owner-statement', 'Claude Code session b1e335ef'),
+  src('nist-ir-8547', 'NIST IR 8547 量子耐性暗号への移行（最終版 2026-10-27。二次資料で確認、本文は未読）', 'spec', 'https://labs.cloudsecurityalliance.org/research/csa-research-note-nist-ir8547-pqc-transition-20261030-csa-st/'),
+  src('nist-fips-204-205-208', 'FIPS 204（ML-DSA）、FIPS 205（SLH-DSA）、SP 800-208（LMS、XMSS）', 'spec', 'https://csrc.nist.gov/projects/post-quantum-cryptography'),
+  src('uefi-pqc-whitepaper', 'UEFI Forum の PQC 更新の白書（Secure Boot の署名は量子計算機に弱い。ML-DSA、SLH-DSA を UEFI 2.12 へ）', 'spec', 'https://uefi.org/sites/default/files/resources/UEFI_PQC_Update_Whitepaper_Final.pdf'),
+  src('libavb-algorithms', 'libavb の署名アルゴリズム（AvbAlgorithmType は SHA256/SHA512 と RSA2048/4096/8192 だけ）', 'file', 'https://android.googlesource.com/platform/external/avb/+/refs/heads/main/libavb/avb_crypto.h'),
   src('uefi-spec-2-11', 'UEFI 2.11 Secure Boot と署名データベース', 'spec', 'https://uefi.org/specs/UEFI/2.11/32_Secure_Boot_and_Driver_Signing.html'),
 ];
 
@@ -149,8 +158,8 @@ export const premises: Premise[] = [
     status: 'verified', basis: 'read-from-code', evidence: 'linked-backend.c の awai_tpm_nv_bind_tcg2。実機の TPM NV の値は未読',
     howToVerify: '実機の TPM NV の public area と値を読む', sourceId: 'gbl-linked-backend' },
   { premiseId: 'firmware-enforces-db', statement: 'PK を登録したファームウェアは、db の証明書で署名された EFI だけを起動する',
-    status: 'unverified', basis: 'observed-vm', evidence: 'OVMF では未署名の EFI が Access Denied。7735HS（AMI）では未確認',
-    howToVerify: '7735HS で未署名の EFI を起動させ、拒否されることを見る', sourceId: 'ovmf-enroll-20261207' },
+    status: 'verified', basis: 'observed-device', evidence: 'OVMF では Access Denied。7735HS #2（AMI）で未署名の登録用 UKI を PXE から起動すると「Secure Boot Violation / Invalid signature detected」で止まった（2026-12-07 03:13Z）。db 署名の読み取り専用診断は PXE から起動した（03:21Z）',
+    howToVerify: '—', sourceId: 'unit2-unsigned-refused' },
   { premiseId: 'ami-leaves-setup-after-reset', statement: 'AMI のファームウェアは PK を書いた後、リセットで Setup Mode を出る',
     status: 'verified', basis: 'observed-device', evidence: '書いた直後は SetupMode=1 のまま。リセット後は BIOS が System Mode User を表示し、GBL の拒否が SECURE_BOOT_DISABLED に変わった',
     howToVerify: '—', sourceId: 'unit2-bios-20261207' },
@@ -178,6 +187,20 @@ export const premises: Premise[] = [
     status: 'unverified', basis: 'observed-device',
     evidence: '7735HS #2：AVB green、Boot image V4、68.2 秒で Booting kernel。その後 5 分以上、画面の出力・リセット・DHCP 要求のいずれも無し。原因は未確認',
     howToVerify: 'シリアルか画面で kernel の出力を読む。Android の Ethernet の DHCP 要求、または Welcome 画面を見る', sourceId: 'unit2-gbl-enforcing' },
+  { premiseId: 'gbl-passes-framebuffer', statement: 'factory V4 の GBL は UEFI の framebuffer を Linux に渡し、kernel の出力が画面に出る',
+    status: 'refuted', basis: 'read-from-code',
+    evidence: 'awai-os#655 は「製品の x64 GBL が framebuffer を Linux に渡す」変更で未マージ。V4 の GBL（gbl-mainline:f0b55183）はその前。7735HS #2 では Booting kernel の後に画面が変わらず、同じ機体で systemd-stub の診断 kernel は文字を出した',
+    howToVerify: '—', sourceId: 'awai-os-655' },
+  { premiseId: 'unsigned-refusal-unattended', statement: '未署名の EFI を拒否した機体は、人の操作なしに次の起動先へ進む',
+    status: 'refuted', basis: 'observed-device', evidence: '7735HS #2 の Secure Boot Violation の画面は Ok のキー入力を待つ。Comet から Enter を送ると NVMe から起動した',
+    howToVerify: '—', sourceId: 'unit2-unsigned-refused' },
+  { premiseId: 'firmware-supports-pqc', statement: '7735HS の UEFI ファームウェアが耐量子の署名（ML-DSA など）で EFI と変数を検証できる',
+    status: 'unverified', basis: 'read-from-document',
+    evidence: 'UEFI Forum は PQC の署名を UEFI 2.12 で入れる方針（白書）。7735HS の AMI 5.24（2026-08-21）が対応するかは未確認',
+    howToVerify: 'ML-DSA で署名した db と EFI を作り、OVMF と 7735HS で読み込ませる。AMI の版の仕様を確かめる', sourceId: 'uefi-pqc-whitepaper' },
+  { premiseId: 'avb-supports-pqc', statement: 'AVB（libavb）が耐量子の署名で vbmeta を検証できる',
+    status: 'refuted', basis: 'read-from-code', evidence: 'libavb の AvbAlgorithmType は RSA（2048/4096/8192）と SHA256/SHA512 だけ',
+    howToVerify: '—', sourceId: 'libavb-algorithms' },
 ];
 
 // ---------- Threats, controls ----------
@@ -188,6 +211,7 @@ export const threats: Threat[] = [
   { threatId: 'signed-tool-misuse', label: '製品署名のある診断・Recovery・デバッグ版を起動する', actor: '手元にいる人', access: 'USB か LAN と、その EFI のファイル', consequence: 'NVMe や TPM NV の書き換え、デバッグ経路の有効化', sourceId: 'db-inventory-20261207' },
   { threatId: 'firmware-reset', label: 'BIOS で Secure Boot を切る、鍵を消す', actor: '手元にいる人', access: 'キーボードと画面', consequence: '起動不能（GBL が拒否）。署名検証を外した OS の起動', sourceId: 'gbl-linked-backend' },
   { threatId: 'old-image-rollback', label: '古い版の起動イメージに戻す', actor: '手元にいる人か配信経路', access: 'ディスクか OTA', consequence: '修正済みの脆弱性の再発', sourceId: 'gbl-linked-backend' },
+  { threatId: 'quantum-forgery', label: '量子計算機で RSA の秘密鍵を求め、製品署名を偽造する', actor: '十分な量子計算機を持つ者', access: '公開鍵（証明書、vbmeta）', consequence: '任意の EFI・vbmeta・OTA を信頼させる', sourceId: 'nist-ir-8547' },
   { threatId: 'key-misuse', label: '製品鍵を承認なしに使う', actor: '開発機や保管庫に入れる人', access: '1Password', consequence: '任意の EFI を信頼させる', sourceId: 'signing-custody' },
 ];
 
@@ -195,8 +219,8 @@ export type ControlState = 'in-place' | 'partial' | 'missing' | 'planned';
 export type Control = { controlId: string; label: string; layer: string; enforcedBy: string; codeRef: string; requiredFor: string; state: ControlState; sourceId: string; note: string };
 export const controls: Control[] = [
   { controlId: 'firmware-db-only', label: 'ファームウェアは db の証明書で署名された EFI だけを起動する', layer: 'firmware', enforcedBy: 'UEFI Secure Boot（PK・KEK・db の登録）',
-    codeRef: `${awaiOs}/tree/${enrollRev}/android/desktop/pc-ab-device/uefi-keys`, requiredFor: 'ship', state: 'partial', sourceId: 'awai-os-710',
-    note: '鍵は 7735HS #2 に書き、Secure Boot は有効。db 署名の GBL は起動した。未署名の EFI を拒否するかは実機で未確認。' },
+    codeRef: `${awaiOs}/tree/${enrollRev}/android/desktop/pc-ab-device/uefi-keys`, requiredFor: 'ship', state: 'in-place', sourceId: 'awai-os-710',
+    note: '7735HS #2 で db 署名の GBL と診断は起動し、未署名の EFI は拒否された（2026-12-07）。' },
   { controlId: 'gbl-refuses-not-enforcing', label: 'GBL は Secure Boot が有効でなければ起動しない', layer: 'bootloader', enforcedBy: 'GBL linked backend',
     codeRef: `${awaiOs}/blob/${gblRev}/android/desktop/mainline-generic/efi/linked-backend.c#L43-L48`, requiredFor: 'ship', state: 'in-place', sourceId: 'gbl-linked-backend', note: '' },
   { controlId: 'avb-key-pinned', label: 'AVB は製品の鍵で署名された vbmeta だけを受け入れる', layer: 'bootloader', enforcedBy: 'GBL + libavb',
@@ -215,6 +239,9 @@ export const controls: Control[] = [
   { controlId: 'signing-ledger', label: '製品 UEFI 鍵の署名を全部台帳に残す', layer: 'process', enforcedBy: '未定',
     codeRef: '', requiredFor: 'ship', state: 'missing', sourceId: 'signing-custody',
     note: 'OTA と AVB には delegated-sign.py の台帳がある。UEFI 鍵には無く、2026-12-04 以前の db 署名は棚卸しからしか分からない。' },
+  { controlId: 'pqc-hybrid-in-owned-verifiers', label: '自分で持つ検証器（GBL、Updater、manifest の検証）で、RSA に加えて耐量子の署名も確かめる', layer: 'bootloader', enforcedBy: '未定',
+    codeRef: '', requiredFor: 'later', state: 'planned', sourceId: 'nist-ir-8547',
+    note: 'ファームウェアと libavb は RSA だけ。GBL・Updater・manifest の検証は自分のコードなので、先に ML-DSA か LMS を足せる。NIST IR 8547 の期限（2030 年以降は非推奨、2035 年以降は不可）より前に入れる。' },
   { controlId: 'factory-bios-secure-boot', label: '工場で BIOS の Secure Boot の項目を Enabled にし、有効になったことを読む', layer: 'factory', enforcedBy: '未定（今は Comet で手作業）',
     codeRef: '', requiredFor: 'factory', state: 'missing', sourceId: 'unit2-bios-20261207',
     note: '7735HS の出荷時の値は Disabled。鍵の登録だけでは有効にならない。' },
@@ -239,6 +266,7 @@ export const controlPremises: ControlPremise[] = [
   ...needs('enroll-only-setup-mode', 'auth-replay-setup-only'),
   ...needs('key-use-owner-approved', 'keys-owner-approved'),
   ...needs('factory-bios-secure-boot', 'bios-secure-boot-option-on'),
+  ...needs('pqc-hybrid-in-owned-verifiers', 'firmware-supports-pqc', 'avb-supports-pqc'),
   ...needs('fleet-efis-signed', 'fleet-efis-db-signed', 'keys-owner-approved'),
   ...needs('ship-image-boots-enforced', 'factory-v4-boots-android-enforcing', 'gbl-requires-enforcing'),
 ];
@@ -252,6 +280,7 @@ export const mitigations: Mitigation[] = [
   ...mitigates('firmware-reset', 'bios-locked', 'gbl-refuses-not-enforcing', 'factory-bios-secure-boot'),
   ...mitigates('old-image-rollback', 'tpm-rollback-floor', 'avb-key-pinned'),
   ...mitigates('key-misuse', 'key-use-owner-approved', 'signing-ledger'),
+  ...mitigates('quantum-forgery', 'pqc-hybrid-in-owned-verifiers'),
 ];
 
 // ---------- Checks, signings, decisions ----------
@@ -268,6 +297,10 @@ export const checks: Check[] = [
     method: '鍵を登録する前（Setup Mode）の 7735HS #2 で GBL が SECURE_BOOT_SETUP_MODE を表示して panic、約 67 秒ごとにリセット', sourceId: 'unit2-gbl-before-enroll' },
   { checkId: 'unit2-gbl-refused-disabled', controlId: 'gbl-refuses-not-enforcing', environment: 'device', result: 'pass', observedAt: '2026-12-07',
     method: '鍵の登録後（User Mode）、BIOS の Secure Boot が Disabled の 7735HS #2 で GBL が SECURE_BOOT_DISABLED で拒否', sourceId: 'unit2-gbl-after-enroll' },
+  { checkId: 'unit2-unsigned-refused', controlId: 'firmware-db-only', environment: 'device', result: 'pass', observedAt: '2026-12-07T03:13Z',
+    method: '未署名の登録用 UKI（r2、deb5e7f8）を PXE で渡すと AMI が「Secure Boot Violation / Invalid signature detected」を表示し、実行しなかった（fleet-server に報告なし）', sourceId: 'unit2-unsigned-refused' },
+  { checkId: 'unit2-db-signed-pxe-boots', controlId: 'firmware-db-only', environment: 'device', result: 'pass', observedAt: '2026-12-07T03:21Z',
+    method: 'db 署名の読み取り専用診断（0b8b601a）を PXE で渡すと起動し、NVMe を読み取り専用にして区画を表示、PSTORE_EMPTY、DIAGNOSTIC_COMPLETE', sourceId: 'unit2-diag-pxe' },
   { checkId: 'unit2-avb-green-enforcing', controlId: 'avb-key-pinned', environment: 'device', result: 'pass', observedAt: '2026-12-07T02:50Z',
     method: 'Secure Boot 有効の 7735HS #2 で「AVB verification passed. Device is unlocked: false. Missed partitions: 0. Color: green」', sourceId: 'unit2-gbl-enforcing' },
 ];
@@ -297,9 +330,50 @@ export const decisions: Decision[] = [
     state: 'pending', choice: '', decidedOn: '', supersedes: '', tracker: 'AWAI-4316', sourceId: 'db-inventory-20261207' },
   { decisionId: 'bios-admin-password', question: 'BIOS の管理者パスワードを設定するか、その保管先', options: ['設定して 1Password に保管', '設定しない'],
     state: 'pending', choice: '', decidedOn: '', supersedes: '', tracker: 'AWAI-4316', sourceId: 'unit2-bios-20261207' },
+  { decisionId: 'key-rotation', question: '製品の UEFI 鍵などを作り直してよいか', options: ['必要であれば作り直してよい'],
+    state: 'decided', choice: '必要であれば作り直してよい', decidedOn: '2026-12-07', supersedes: '', tracker: 'AWAI-4316', sourceId: 'owner-chat-20261207b' },
   { decisionId: 'factory-enforce-order', question: '工場で Secure Boot をいつ有効にするか（今の PXE のインストーラーは未署名）',
     options: ['未署名のインストーラーで書いてから鍵を登録し、BIOS で有効にする', 'インストーラーと Recovery を db 鍵で署名し、先に有効にする'],
     state: 'pending', choice: '', decidedOn: '', supersedes: '', tracker: 'AWAI-4316', sourceId: 'gad-pxe-sbverify-20261207' },
+];
+
+// ---------- Algorithms and signature uses (post-quantum standing) ----------
+
+const rsaStatus = 'NIST IR 8547（最終版）: 2030 年より後は非推奨、2035 年より後は使用不可。鍵長によらない（二次資料による）';
+export type Algorithm = { algorithmId: string; label: string; family: string; standard: string; quantumResistant: 'yes' | 'no'; nistStatus: string; basis: Basis; sourceId: string };
+export const algorithms: Algorithm[] = [
+  { algorithmId: 'rsa2048-sha256', label: 'RSA-2048 / SHA-256（PKCS#7、Authenticode）', family: 'rsa', standard: 'FIPS 186-5',
+    quantumResistant: 'no', nistStatus: rsaStatus, basis: 'read-from-document', sourceId: 'nist-ir-8547' },
+  { algorithmId: 'rsa4096-sha256', label: 'RSA-4096 / SHA-256', family: 'rsa', standard: 'FIPS 186-5',
+    quantumResistant: 'no', nistStatus: rsaStatus, basis: 'read-from-document', sourceId: 'nist-ir-8547' },
+  { algorithmId: 'ed25519', label: 'Ed25519', family: 'ecc', standard: 'FIPS 186-5',
+    quantumResistant: 'no', nistStatus: rsaStatus.replace('鍵長によらない', '楕円曲線も同じ'), basis: 'read-from-document', sourceId: 'nist-ir-8547' },
+  { algorithmId: 'ml-dsa-87', label: 'ML-DSA-87', family: 'lattice', standard: 'FIPS 204',
+    quantumResistant: 'yes', nistStatus: '承認済みの耐量子署名', basis: 'read-from-document', sourceId: 'nist-fips-204-205-208' },
+  { algorithmId: 'slh-dsa', label: 'SLH-DSA', family: 'hash', standard: 'FIPS 205',
+    quantumResistant: 'yes', nistStatus: '承認済みの耐量子署名（状態を持たないハッシュ署名）', basis: 'read-from-document', sourceId: 'nist-fips-204-205-208' },
+  { algorithmId: 'lms-sha256', label: 'LMS（SHA-256/192）', family: 'hash', standard: 'SP 800-208',
+    quantumResistant: 'yes', nistStatus: '承認済み（状態を持つハッシュ署名。署名回数の管理が要る）。ファームウェアの署名向け', basis: 'read-from-document', sourceId: 'nist-fips-204-205-208' },
+];
+
+export type CryptoUse = { useId: string; label: string; layer: string; keyId: string; algorithmId: string; verifier: string;
+  verifierOwner: 'vendor' | 'upstream' | 'ours'; pqcPath: string; pqcBlockedBy: string; basis: Basis; sourceId: string };
+export const cryptoUses: CryptoUse[] = [
+  { useId: 'uefi-pk-kek-auth', label: 'PK・KEK の登録と db・dbx の更新（時刻つき認証）', layer: 'firmware', keyId: 'uefi-pk-v1', algorithmId: 'rsa2048-sha256',
+    verifier: 'AMI のファームウェア', verifierOwner: 'vendor', pqcPath: 'UEFI 2.12 の PQC 対応ファームウェアが出たら、ML-DSA の鍵で作り直す',
+    pqcBlockedBy: 'firmware-supports-pqc', basis: 'observed-device', sourceId: 'awai-os-710' },
+  { useId: 'uefi-db-authenticode', label: 'EFI 実行ファイルの Authenticode 署名', layer: 'firmware', keyId: 'uefi-db-v1', algorithmId: 'rsa2048-sha256',
+    verifier: 'AMI のファームウェア', verifierOwner: 'vendor', pqcPath: '同上。移行期間は RSA と ML-DSA の両方で署名（UEFI の複数署名）',
+    pqcBlockedBy: 'firmware-supports-pqc', basis: 'observed-device', sourceId: 'unit2-unsigned-refused' },
+  { useId: 'avb-vbmeta', label: 'vbmeta の署名（AVB）', layer: 'bootloader', keyId: 'avb-release-v2', algorithmId: 'rsa4096-sha256',
+    verifier: 'GBL の libavb', verifierOwner: 'upstream', pqcPath: 'GBL（自分の build）で vbmeta に別の ML-DSA 署名を足して確かめる。libavb は RSA だけ',
+    pqcBlockedBy: 'avb-supports-pqc', basis: 'read-from-code', sourceId: 'libavb-algorithms' },
+  { useId: 'ota-payload', label: 'OTA の payload と ZIP 全体', layer: 'update', keyId: 'ota-release', algorithmId: 'rsa4096-sha256',
+    verifier: 'update_engine と Updater', verifierOwner: 'ours', pqcPath: 'Updater（自分の app）で取り込み時に ML-DSA の署名も確かめる。update_engine は RSA のまま',
+    pqcBlockedBy: '', basis: 'read-from-code', sourceId: 'signing-custody' },
+  { useId: 'release-manifest', label: '配信するファイルの manifest', layer: 'update', keyId: 'release-manifest-2026-12', algorithmId: 'ed25519',
+    verifier: 'publish-index.py（端末は検証しない）', verifierOwner: 'ours', pqcPath: 'manifest に ML-DSA の署名を足し、端末側でも検証する',
+    pqcBlockedBy: '', basis: 'read-from-code', sourceId: 'signing-custody' },
 ];
 
 // ---------- Functions ----------
@@ -320,6 +394,7 @@ export const secureBootFunctions: QueryDefinition[] = [
   query('sbBootableOnUnit', 'c8a3d5e7-2b1f-4c9e-a6d4-3e7f1b5c9d03', 'Bootable on unit', '機体の最新の状態で、ファームウェアが起動させる製品署名の EFI', ['unitId']),
   query('sbRevocationGaps', 'e1f7b3c9-4a2d-4f8e-b5c1-6d3a9e7f2b04', 'Revocation gaps', '出荷機で起動させないのに失効していない製品署名の EFI'),
   query('sbShipReadiness', 'f5c9e1a7-6b3d-4a2f-9e8c-7b1d4f6a3c05', 'Ship readiness', '出荷に要る制御と前提が全部そろっているか、欠けているもの'),
+  query('sbPqcExposure', '2b7e4f19-6c3a-4d8e-9f1b-8a5c2e7d4f07', 'Post-quantum exposure', '耐量子でない署名の使用箇所、検証器の持ち主、移行を止めている前提'),
   query('sbUnsourcedRecords', 'a9d3f7b1-8c5e-4b6a-a2f9-5c8e1d3b7f06', 'Unsourced records', '出典が欠けた行（空であるべき）'),
 ];
 
@@ -370,15 +445,24 @@ export function sbShipReadiness() {
   return { ready: missing.length === 0 && openPremises.length === 0 && pending.length === 0, missingControls: missing, openPremises, pendingDecisions: pending };
 }
 
+export function sbPqcExposure() {
+  return cryptoUses.map(u => {
+    const a = algorithms.find(x => x.algorithmId === u.algorithmId)!;
+    const blocker = premises.find(p => p.premiseId === u.pqcBlockedBy);
+    return { useId: u.useId, algorithmId: u.algorithmId, quantumResistant: a.quantumResistant, verifierOwner: u.verifierOwner,
+      blockedBy: blocker ? `${blocker.premiseId}:${blocker.status}` : '' };
+  });
+}
+
 export function sbUnsourcedRecords() {
   const ids = new Set(sources.map(s => s.sourceId));
   const rows: [string, { sourceId: string }[]][] = [
     ['key', keys], ['variable', variables], ['artifact', artifacts], ['unitState', unitStates], ['premise', premises], ['threat', threats],
-    ['control', controls], ['check', checks], ['signing', signings], ['decision', decisions],
+    ['control', controls], ['check', checks], ['signing', signings], ['decision', decisions], ['algorithm', algorithms], ['cryptoUse', cryptoUses],
   ];
   return rows.flatMap(([kind, list]) => list.filter(row => !ids.has(row.sourceId)).map(row => ({ kind, row })));
 }
 
 export const secureBootFunctionImplementations: Record<string, (...args: string[]) => unknown> = {
-  sbOpenPremises, sbThreatCoverage, sbBootableOnUnit, sbRevocationGaps, sbShipReadiness, sbUnsourcedRecords,
+  sbOpenPremises, sbThreatCoverage, sbBootableOnUnit, sbRevocationGaps, sbShipReadiness, sbPqcExposure, sbUnsourcedRecords,
 };
