@@ -38,6 +38,7 @@
     "osdk:verify-backup": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/backup.mts verify",
     "osdk:restore": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/restore.mts",
     "osdk:import": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/import.mts",
+    "osdk:sync:agent-dijkstra-planner": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/sync-export.mts --ontology agent-dijkstra-planner",
     "osdk:migrate:last-transition-seq": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/migrate-last-transition-seq.mts",
     "osdk:resident": "ops/launchd/osdk-resident.sh",
     "armd:client-runtime:derive": "node ontology/arm-d/awai-client-runtime/derive-lists.mts",

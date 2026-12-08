@@ -16,6 +16,8 @@ import { fileURLToPath } from 'node:url';
 import { REGISTRY, upstreamPath } from '../../src/osdk/sources.mts';
 
 const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
+const SUMMARY_FILE = 'yataverse-model.json';
+const SUMMARY_SCHEMA = 'yataverse.osdk-model.v1';
 const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const check = process.argv.includes('--check');
 const selector = process.argv.slice(2).find((arg) => !arg.startsWith('--'));
@@ -87,6 +89,25 @@ for (const entry of entries) {
       const rowBytes = readFileSync(upstreamRows);
       writeFileSync(path.join(folder, rowsFile), rowBytes);
       files[rowsFile] = sha256(rowBytes);
+    }
+  } else {
+    // A maker source may sit next to a yataverse.osdk-model.v1 summary that
+    // names its object, link and action types and pins the source sha256
+    // (Yataverse item 930). It is copied byte for byte so osdk:compile can
+    // refuse a model that disagrees with it. Rows are not vendored: they are a
+    // live export loaded by osdk:sync, not a fixture.
+    const upstreamSummary = path.join(path.dirname(upstream), SUMMARY_FILE);
+    const summary = existsSync(upstreamSummary) ? readFileSync(upstreamSummary) : undefined;
+    const document = summary && JSON.parse(summary.toString('utf8'));
+    if (document?.schemaVersion === SUMMARY_SCHEMA && document.ontologyMtsSha256 === sha256(bytes)) {
+      writeFileSync(path.join(path.dirname(copy), SUMMARY_FILE), summary!);
+      files[path.posix.join(path.dirname(entryFile), SUMMARY_FILE)] = sha256(summary!);
+      exportMeta = {
+        ontologyRid: document.ontologyRid, apiName: document.apiName,
+        counts: { objectTypes: document.objectTypes.length, linkTypes: document.linkTypes.length, actionTypes: document.actionTypes.length },
+      };
+    } else if (document?.schemaVersion === SUMMARY_SCHEMA) {
+      throw new Error(`${entry.id}: upstream ${SUMMARY_FILE} pins ontology.mts ${document.ontologyMtsSha256}, but the source is ${sha256(bytes)}; re-export upstream first`);
     }
   }
   writeFileSync(provenanceFile, JSON.stringify({

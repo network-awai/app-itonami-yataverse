@@ -74,6 +74,26 @@ test('itonami-agent-core compiles from Kanji\'s IR export with unique link names
   for (const { objectType, row } of rows) assert.ok(model.objectTypes[objectType] && row[model.objectTypes[objectType].primaryKey] !== undefined, objectType);
 });
 
+test('agent-dijkstra-planner compiles from the vendored maker source and agrees with Kanji\'s model summary (Yataverse item 930)', () => {
+  const entry = REGISTRY.find((item) => item.id === 'agent-dijkstra-planner')!;
+  assert.equal(entry.entry, undefined);
+  const [model] = loadModels(['agent-dijkstra-planner']);
+  assert.equal(model.rid, 'ri.ontology.yataverse.ontology.agent-dijkstra-planner');
+  const folder = path.join(root, entry.vendored!);
+  const summary = JSON.parse(readFileSync(path.join(folder, 'yataverse-model.json'), 'utf8'));
+  const provenance = JSON.parse(readFileSync(path.join(folder, 'PROVENANCE.json'), 'utf8'));
+  assert.equal(summary.ontologyMtsSha256, model.source?.sha256);
+  assert.equal(provenance.files['yataverse-model.json'], 'eb4f5bd8553cd22bea483f24cf97c868dd9dd41e1435437dfbc0db4a19ee6739');
+  assert.deepEqual(provenance.counts, { objectTypes: 13, linkTypes: 16, actionTypes: 14 });
+  assert.deepEqual(Object.keys(model.objectTypes).sort(), [...summary.objectTypes].sort());
+  assert.deepEqual([...new Set(model.links.map((link) => link.linkTypeId))].sort(), [...summary.linkTypes].sort());
+  assert.deepEqual(Object.keys(model.actionTypes).sort(), [...summary.actionTypes].sort());
+  assert.equal(model.links.length, 32);
+  const names = model.links.map((link) => `${link.sourceType}.${link.apiName}`);
+  assert.equal(new Set(names).size, names.length, 'each (sourceType, link apiName) is unique');
+  assert.ok(model.links.every((link) => link.foreignKeyProperty), 'every link is a one-to-many foreign key link');
+});
+
 test('registry rejects duplicate ids, bad slugs and escaping source paths', () => {
   const entry = { id: 'a-b', source: 'x/y', displayName: 'A', description: 'B' };
   assert.equal(parseRegistry({ ontologies: [entry] }).length, 1);

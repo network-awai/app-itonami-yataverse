@@ -61,9 +61,24 @@ The default data directory is on the internal APFS volume, under `~/Library/Appl
 - A `/Volumes/...` path whose volume is not mounted. It would otherwise resolve to the internal Data volume.
 - Another path on the internal disk, outside `~/Library/Application Support/yataverse/`, unless you pass `--allow-internal-disk`.
 - A path on a disk image, such as a sparsebundle.
-- `import`, `import-history` and `restore` also refuse while a server is listening on the port.
+- `import`, `import-history`, `restore` and `sync` also refuse while a server is listening on the port.
 
 A fresh data directory starts empty. `--seed-synthetic` fills it instead with deterministic synthetic rows, 12 per type, with foreign keys that follow the links; use that only for conformance runs on a scratch directory. A running server takes rows through its Actions, which is how Kanji's `backfill` loads its history. `osdk:import` adds rows to a stopped store: it is add-only and idempotent, and any row that differs from a stored row with the same primary key aborts the whole import. `osdk:import-history` replaces a store with rows from the source workspaces' `history/` JSON files, read only. It matches rows to object types by schema and prints counts, never values. Imported host data stays in the data directory and is never committed.
+
+### Syncing a regenerated export: `pnpm osdk:sync:agent-dijkstra-planner`
+
+`agent-dijkstra-planner` (Yataverse item 930) is vendored from `shared/agent-dijkstra-planner-ontology/ontology.mts` together with Kanji's `yataverse-model.json` summary. `osdk:compile` refuses the model unless the summary pins the vendored source's sha256 and names exactly the compiled object, link and action types. Its rows are not vendored. The workspace rewrites `exports/yataverse-rows.jsonl` and `exports/manifest.json` (`yataverse.osdk-export.v1`) after every agent run, and the sync loads that snapshot into a stopped store:
+
+```sh
+pnpm osdk:sync:agent-dijkstra-planner -- --data-dir <dir> --port <port> [--manifest <manifest.json>] [--apply] [--prune] [--resident]
+```
+
+- `--data-dir` and `--port` are required. Port 8788 or the default data directory needs `--resident`. Like `osdk:import`, the sync refuses while a server answers on `--port`.
+- It is a dry run unless you pass `--apply`. `--apply` commits all edits as one snapshot rename.
+- It refuses the snapshot unless the rows' sha256, total count and per-type counts equal the manifest, the file ends with a newline, the manifest did not change during the read, every line carries the model's RID, `primaryKey` equals the row's key property, and no key repeats. Every row must also be valid for the model, with no extra coercion: booleans must be `true`/`false`.
+- Rows are upserted by primary key. A new key is added. A changed row is replaced whole, so a property the export drops is cleared. An identical row is left alone, so a second run of the same snapshot makes no edits and leaves `objects.json` byte-identical.
+- Deletion: a stored row whose key the snapshot no longer has is reported as `stale` and kept. `--prune` deletes stale rows. Stale rows are kept by default because the ontology's 14 actions can also create rows that the export never carried. Use `--prune` when the store is fed only by the export.
+- It prints counts, timing and peak memory, never row values. On 21mbp the full snapshot of 14,022 rows (9.6 MB) reads, checks and commits in about 0.65 s with a peak RSS of about 230 MiB. That is well inside the server's limits: pages of up to 10,000, and no row cap.
 
 ### Authentication
 
