@@ -277,6 +277,13 @@
       "entry": "exports/yataverse-model.json",
       "displayName": "Itonami Agent Core (S-formed OaC)",
       "description": "Itonami agent loop as S-formed Ontology-as-Code: sessions, turns, model steps, tool-call proposal, admission and enactment, context compaction, plan items, execution receipts and formal invariant checks (Kanji fixed input, Yataverse item 889)."
+    },
+    {
+      "id": "agent-dijkstra-planner",
+      "source": "shared/agent-dijkstra-planner-ontology",
+      "vendored": "ontology/vendor/agent-dijkstra-planner",
+      "displayName": "AWAI Agent Dijkstra Planner & Outcome Ontology",
+      "description": "Codebase and knowledge graph of the local repositories and notes, Dijkstra shortest-path agent work plans, and the ontologized outcome of every agent run (runs, artifacts, findings, edge cost observations, loop feedback) (Kanji handoff, Yataverse item 930)."
     }
   ]
 }

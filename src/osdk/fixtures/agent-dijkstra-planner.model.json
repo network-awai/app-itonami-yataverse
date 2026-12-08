@@ -1,0 +1,4158 @@
+{
+  "id": "agent-dijkstra-planner",
+  "apiName": "agent-dijkstra-planner",
+  "rid": "ri.ontology.yataverse.ontology.agent-dijkstra-planner",
+  "displayName": "AWAI Agent Dijkstra Planner & Outcome Ontology",
+  "description": "Codebase and knowledge graph of the local repositories and notes, Dijkstra shortest-path agent work plans, and the ontologized outcome of every agent run (runs, artifacts, findings, edge cost observations, loop feedback) (Kanji handoff, Yataverse item 930).",
+  "source": {
+    "label": "shared/agent-dijkstra-planner-ontology",
+    "path": "shared/agent-dijkstra-planner-ontology/ontology.mts",
+    "sha256": "ad6267156a1b3ec33f8e7317b1c97dc1274faa99a2f714228907d92252e10ac3",
+    "makerVersion": "0.94.0",
+    "irSha256": "9e86b134850a6ff9352a18f5cff527863915f772bb42a7710f5e3fc9af567b6d",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "AgentFinding": {
+      "apiName": "AgentFinding",
+      "displayName": "Agent Finding",
+      "pluralDisplayName": "Agent Findings",
+      "description": "Agent 実行結果の内容から抽出・オントロジー化された構造化知見（原因・修正・仕様ギャップ・ブロッカー・パターン・最適化）。",
+      "primaryKey": "findingId",
+      "titleProperty": "headline",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "confidence": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "detail": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "findingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "findingKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "headline": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "linkedNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "promotedToKnowledgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "IndexedAt"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        }
+      }
+    },
+    "AgentLoopFeedback": {
+      "apiName": "AgentLoopFeedback",
+      "displayName": "Agent Loop Feedback",
+      "pluralDisplayName": "Agent Loop Feedbacks",
+      "description": "蓄積された Agent 実行結果・知見・辺観測の横断分析から生成され、次回 Agent ループの計画に還流するフィードバック。",
+      "primaryKey": "feedbackId",
+      "titleProperty": "headline",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "analysisId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "expectedCostReductionPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "feedbackId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "feedbackKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "generatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "IndexedAt"
+        },
+        "headline": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "priority": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "recommendation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "supportingRunIdsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "targetEdgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "targetNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        }
+      }
+    },
+    "AgentResultArtifact": {
+      "apiName": "AgentResultArtifact",
+      "displayName": "Agent Result Artifact",
+      "pluralDisplayName": "Agent Result Artifacts",
+      "description": "Agent 実行結果から抽出された成果物・証跡（PR/SHA/テスト/OSDK生成物/知識更新・メトリクス前後比較）。",
+      "primaryKey": "artifactId",
+      "titleProperty": "summary",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "artifactKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "metricsAfterJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "metricsBeforeJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "IndexedAt"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "uriOrPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "verificationStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        }
+      }
+    },
+    "AgentWorkRun": {
+      "apiName": "AgentWorkRun",
+      "displayName": "Agent Work Run",
+      "pluralDisplayName": "Agent Work Runs",
+      "description": "毎回の Agent 実行ターン・ワーカー作業を構造化 OSDK Object として記録した実行レコード。",
+      "primaryKey": "runId",
+      "titleProperty": "summary",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "agentKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "completionTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ModuleCount"
+        },
+        "contentSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "costScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "durationMs": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "finishedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "IndexedAt"
+        },
+        "gateAdmissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "gateReceiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "goal": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "promptTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ModuleCount"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "IndexedAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "targetNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "totalTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ModuleCount"
+        }
+      }
+    },
+    "CodebaseModule": {
+      "apiName": "CodebaseModule",
+      "displayName": "Codebase Module",
+      "pluralDisplayName": "Codebase Modules",
+      "description": "リポジトリ内部のパッケージ・クレート・OSDK スキーマ・サブシステム・検証エントリポイント。",
+      "primaryKey": "moduleId",
+      "titleProperty": "moduleName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "dependenciesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "fileCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ModuleCount"
+        },
+        "graphNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "indexedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "IndexedAt"
+        },
+        "keySymbolsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "moduleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "moduleKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "moduleName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "relativePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "verifyCommand": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        }
+      }
+    },
+    "CodebaseRepository": {
+      "apiName": "CodebaseRepository",
+      "displayName": "Codebase Repository",
+      "pluralDisplayName": "Codebase Repositories",
+      "description": "21mbp 上の AWAI / KOTOBA / JUN / Itonami 対象リポジトリと境界ポリシー（GFTD 除外・MITHRIL 読取専用分離）。",
+      "primaryKey": "repoId",
+      "titleProperty": "repoName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "accessPolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "fileCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ModuleCount"
+        },
+        "graphNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "hasOsdk": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasOsdk"
+        },
+        "hasTests": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasOsdk"
+        },
+        "headSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "indexedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "IndexedAt"
+        },
+        "isDirty": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasOsdk"
+        },
+        "moduleCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ModuleCount"
+        },
+        "orgName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "primaryLanguage": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "repoKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "repoName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "rootPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        }
+      }
+    },
+    "DijkstraPlan": {
+      "apiName": "DijkstraPlan",
+      "displayName": "Dijkstra Plan",
+      "pluralDisplayName": "Dijkstra Plans",
+      "description": "コードベース＋Knowledge OSDK グラフ上でダイクストラ法により計算された最短コスト Agent 実行計画。",
+      "primaryKey": "planId",
+      "titleProperty": "goalText",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "algorithm": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "IndexedAt"
+        },
+        "goalText": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "parentPlanId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "replanReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "runnerUpCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "runnerUpPathJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "startNodeIdsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "stepCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ModuleCount"
+        },
+        "targetNodeIdsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "totalCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "IndexedAt"
+        },
+        "weightFormula": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        }
+      }
+    },
+    "EdgeCostObservation": {
+      "apiName": "EdgeCostObservation",
+      "displayName": "Edge Cost Observation",
+      "pluralDisplayName": "Edge Cost Observations",
+      "description": "Agent 実行結果に基づくグラフ辺の実測コストとダイクストラ重み更新履歴。",
+      "primaryKey": "observationId",
+      "titleProperty": "reason",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "deltaWeight": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "edgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "IndexedAt"
+        },
+        "observedDurationMs": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "observedTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ModuleCount"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "reason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "weightAfter": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "weightBefore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        }
+      }
+    },
+    "GraphEdge": {
+      "apiName": "GraphEdge",
+      "displayName": "Graph Edge",
+      "pluralDisplayName": "Graph Edges",
+      "description": "ダイクストラ法の非負重み付き有向辺（実行結果の観測から動的に重みを更新）。",
+      "primaryKey": "edgeId",
+      "titleProperty": "edgeKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "avgDurationMs": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "avgTokens": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "baseCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "blockReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "blocked": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasOsdk"
+        },
+        "edgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "edgeKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "effectiveWeight": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "failurePenalty": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "failures": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ModuleCount"
+        },
+        "fromNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "latencyCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "rationale": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "riskCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "successes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ModuleCount"
+        },
+        "toNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "tokenCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "traversals": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ModuleCount"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "IndexedAt"
+        }
+      }
+    },
+    "GraphNode": {
+      "apiName": "GraphNode",
+      "displayName": "Graph Node",
+      "pluralDisplayName": "Graph Nodes",
+      "description": "ダイクストラ法計画グラフ上の統一頂点（repo / module / knowledge / skill / ontology / bot / gate / verification / goal）。",
+      "primaryKey": "nodeId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "accessPolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "baseCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "domain": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "metadataJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "nodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "nodeKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "readinessScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "refId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "refType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "riskScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "IndexedAt"
+        }
+      }
+    },
+    "KnowledgeFact": {
+      "apiName": "KnowledgeFact",
+      "displayName": "Knowledge Fact",
+      "pluralDisplayName": "Knowledge Facts",
+      "description": "KnowledgeNode または AgentFinding から抽出した構造化事実・決定・メトリクス・手順・不変条件。",
+      "primaryKey": "factId",
+      "titleProperty": "headline",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "body": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "confidence": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "factId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "factKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "headline": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "knowledgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "IndexedAt"
+        }
+      }
+    },
+    "KnowledgeNode": {
+      "apiName": "KnowledgeNode",
+      "displayName": "Knowledge Node",
+      "pluralDisplayName": "Knowledge Nodes",
+      "description": "21mbp 全 bot の MEMORY.md・memory/*.md・skills/*/SKILL.md・SOUL.md・稼働 OSDK カタログ・先例を統一表現する知識ノード。",
+      "primaryKey": "knowledgeId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "bytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ModuleCount"
+        },
+        "filePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "graphNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "indexedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "IndexedAt"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "knowledgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "lineCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ModuleCount"
+        },
+        "linearKeysJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "repoRefsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "tagsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        }
+      }
+    },
+    "PlanStep": {
+      "apiName": "PlanStep",
+      "displayName": "Plan Step",
+      "pluralDisplayName": "Plan Steps",
+      "description": "DijkstraPlan を構成する各遷移ステップ（辺・コスト・指示・進捗・紐づく実行結果）。",
+      "primaryKey": "stepId",
+      "titleProperty": "instruction",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "cumulativeCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "edgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "edgeWeight": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "expectedDurationMs": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "expectedTokens": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Confidence"
+        },
+        "fromNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "instruction": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "stepIndex": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ModuleCount"
+        },
+        "toNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepoId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "IndexedAt"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "linkedNode",
+      "displayName": "LinkedNode",
+      "linkTypeId": "planner-node-findings",
+      "sourceType": "AgentFinding",
+      "targetType": "GraphNode",
+      "cardinality": "ONE",
+      "sourceKey": "linkedNodeId",
+      "targetKey": "nodeId",
+      "foreignKeyProperty": "linkedNodeId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "planner-run-findings",
+      "sourceType": "AgentFinding",
+      "targetType": "AgentWorkRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "targetEdge",
+      "displayName": "TargetEdge",
+      "linkTypeId": "planner-edge-feedbacks",
+      "sourceType": "AgentLoopFeedback",
+      "targetType": "GraphEdge",
+      "cardinality": "ONE",
+      "sourceKey": "targetEdgeId",
+      "targetKey": "edgeId",
+      "foreignKeyProperty": "targetEdgeId"
+    },
+    {
+      "apiName": "targetNode",
+      "displayName": "TargetNode",
+      "linkTypeId": "planner-node-feedbacks",
+      "sourceType": "AgentLoopFeedback",
+      "targetType": "GraphNode",
+      "cardinality": "ONE",
+      "sourceKey": "targetNodeId",
+      "targetKey": "nodeId",
+      "foreignKeyProperty": "targetNodeId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "planner-run-artifacts",
+      "sourceType": "AgentResultArtifact",
+      "targetType": "AgentWorkRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "artifacts",
+      "displayName": "Artifacts",
+      "linkTypeId": "planner-run-artifacts",
+      "sourceType": "AgentWorkRun",
+      "targetType": "AgentResultArtifact",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "edgeObservations",
+      "displayName": "EdgeObservations",
+      "linkTypeId": "planner-run-edge-observations",
+      "sourceType": "AgentWorkRun",
+      "targetType": "EdgeCostObservation",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "findings",
+      "displayName": "Findings",
+      "linkTypeId": "planner-run-findings",
+      "sourceType": "AgentWorkRun",
+      "targetType": "AgentFinding",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "plan",
+      "displayName": "Plan",
+      "linkTypeId": "planner-plan-runs",
+      "sourceType": "AgentWorkRun",
+      "targetType": "DijkstraPlan",
+      "cardinality": "ONE",
+      "sourceKey": "planId",
+      "targetKey": "planId",
+      "foreignKeyProperty": "planId"
+    },
+    {
+      "apiName": "step",
+      "displayName": "Step",
+      "linkTypeId": "planner-step-runs",
+      "sourceType": "AgentWorkRun",
+      "targetType": "PlanStep",
+      "cardinality": "ONE",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "targetNode",
+      "displayName": "TargetNode",
+      "linkTypeId": "planner-node-runs",
+      "sourceType": "AgentWorkRun",
+      "targetType": "GraphNode",
+      "cardinality": "ONE",
+      "sourceKey": "targetNodeId",
+      "targetKey": "nodeId",
+      "foreignKeyProperty": "targetNodeId"
+    },
+    {
+      "apiName": "repository",
+      "displayName": "Repository",
+      "linkTypeId": "planner-repo-modules",
+      "sourceType": "CodebaseModule",
+      "targetType": "CodebaseRepository",
+      "cardinality": "ONE",
+      "sourceKey": "repoId",
+      "targetKey": "repoId",
+      "foreignKeyProperty": "repoId"
+    },
+    {
+      "apiName": "modules",
+      "displayName": "Modules",
+      "linkTypeId": "planner-repo-modules",
+      "sourceType": "CodebaseRepository",
+      "targetType": "CodebaseModule",
+      "cardinality": "MANY",
+      "sourceKey": "repoId",
+      "targetKey": "repoId",
+      "foreignKeyProperty": "repoId"
+    },
+    {
+      "apiName": "runs",
+      "displayName": "Runs",
+      "linkTypeId": "planner-plan-runs",
+      "sourceType": "DijkstraPlan",
+      "targetType": "AgentWorkRun",
+      "cardinality": "MANY",
+      "sourceKey": "planId",
+      "targetKey": "planId",
+      "foreignKeyProperty": "planId"
+    },
+    {
+      "apiName": "steps",
+      "displayName": "Steps",
+      "linkTypeId": "planner-plan-steps",
+      "sourceType": "DijkstraPlan",
+      "targetType": "PlanStep",
+      "cardinality": "MANY",
+      "sourceKey": "planId",
+      "targetKey": "planId",
+      "foreignKeyProperty": "planId"
+    },
+    {
+      "apiName": "edge",
+      "displayName": "Edge",
+      "linkTypeId": "planner-edge-cost-observations",
+      "sourceType": "EdgeCostObservation",
+      "targetType": "GraphEdge",
+      "cardinality": "ONE",
+      "sourceKey": "edgeId",
+      "targetKey": "edgeId",
+      "foreignKeyProperty": "edgeId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "planner-run-edge-observations",
+      "sourceType": "EdgeCostObservation",
+      "targetType": "AgentWorkRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "costObservations",
+      "displayName": "CostObservations",
+      "linkTypeId": "planner-edge-cost-observations",
+      "sourceType": "GraphEdge",
+      "targetType": "EdgeCostObservation",
+      "cardinality": "MANY",
+      "sourceKey": "edgeId",
+      "targetKey": "edgeId",
+      "foreignKeyProperty": "edgeId"
+    },
+    {
+      "apiName": "fromNode",
+      "displayName": "FromNode",
+      "linkTypeId": "planner-node-outgoing-edges",
+      "sourceType": "GraphEdge",
+      "targetType": "GraphNode",
+      "cardinality": "ONE",
+      "sourceKey": "fromNodeId",
+      "targetKey": "nodeId",
+      "foreignKeyProperty": "fromNodeId"
+    },
+    {
+      "apiName": "loopFeedbacks",
+      "displayName": "LoopFeedbacks",
+      "linkTypeId": "planner-edge-feedbacks",
+      "sourceType": "GraphEdge",
+      "targetType": "AgentLoopFeedback",
+      "cardinality": "MANY",
+      "sourceKey": "edgeId",
+      "targetKey": "targetEdgeId",
+      "foreignKeyProperty": "targetEdgeId"
+    },
+    {
+      "apiName": "planSteps",
+      "displayName": "PlanSteps",
+      "linkTypeId": "planner-edge-plan-steps",
+      "sourceType": "GraphEdge",
+      "targetType": "PlanStep",
+      "cardinality": "MANY",
+      "sourceKey": "edgeId",
+      "targetKey": "edgeId",
+      "foreignKeyProperty": "edgeId"
+    },
+    {
+      "apiName": "toNode",
+      "displayName": "ToNode",
+      "linkTypeId": "planner-node-incoming-edges",
+      "sourceType": "GraphEdge",
+      "targetType": "GraphNode",
+      "cardinality": "ONE",
+      "sourceKey": "toNodeId",
+      "targetKey": "nodeId",
+      "foreignKeyProperty": "toNodeId"
+    },
+    {
+      "apiName": "findings",
+      "displayName": "Findings",
+      "linkTypeId": "planner-node-findings",
+      "sourceType": "GraphNode",
+      "targetType": "AgentFinding",
+      "cardinality": "MANY",
+      "sourceKey": "nodeId",
+      "targetKey": "linkedNodeId",
+      "foreignKeyProperty": "linkedNodeId"
+    },
+    {
+      "apiName": "incomingEdges",
+      "displayName": "IncomingEdges",
+      "linkTypeId": "planner-node-incoming-edges",
+      "sourceType": "GraphNode",
+      "targetType": "GraphEdge",
+      "cardinality": "MANY",
+      "sourceKey": "nodeId",
+      "targetKey": "toNodeId",
+      "foreignKeyProperty": "toNodeId"
+    },
+    {
+      "apiName": "loopFeedbacks",
+      "displayName": "LoopFeedbacks",
+      "linkTypeId": "planner-node-feedbacks",
+      "sourceType": "GraphNode",
+      "targetType": "AgentLoopFeedback",
+      "cardinality": "MANY",
+      "sourceKey": "nodeId",
+      "targetKey": "targetNodeId",
+      "foreignKeyProperty": "targetNodeId"
+    },
+    {
+      "apiName": "outgoingEdges",
+      "displayName": "OutgoingEdges",
+      "linkTypeId": "planner-node-outgoing-edges",
+      "sourceType": "GraphNode",
+      "targetType": "GraphEdge",
+      "cardinality": "MANY",
+      "sourceKey": "nodeId",
+      "targetKey": "fromNodeId",
+      "foreignKeyProperty": "fromNodeId"
+    },
+    {
+      "apiName": "runs",
+      "displayName": "Runs",
+      "linkTypeId": "planner-node-runs",
+      "sourceType": "GraphNode",
+      "targetType": "AgentWorkRun",
+      "cardinality": "MANY",
+      "sourceKey": "nodeId",
+      "targetKey": "targetNodeId",
+      "foreignKeyProperty": "targetNodeId"
+    },
+    {
+      "apiName": "knowledgeNode",
+      "displayName": "KnowledgeNode",
+      "linkTypeId": "planner-knowledge-facts",
+      "sourceType": "KnowledgeFact",
+      "targetType": "KnowledgeNode",
+      "cardinality": "ONE",
+      "sourceKey": "knowledgeId",
+      "targetKey": "knowledgeId",
+      "foreignKeyProperty": "knowledgeId"
+    },
+    {
+      "apiName": "facts",
+      "displayName": "Facts",
+      "linkTypeId": "planner-knowledge-facts",
+      "sourceType": "KnowledgeNode",
+      "targetType": "KnowledgeFact",
+      "cardinality": "MANY",
+      "sourceKey": "knowledgeId",
+      "targetKey": "knowledgeId",
+      "foreignKeyProperty": "knowledgeId"
+    },
+    {
+      "apiName": "edge",
+      "displayName": "Edge",
+      "linkTypeId": "planner-edge-plan-steps",
+      "sourceType": "PlanStep",
+      "targetType": "GraphEdge",
+      "cardinality": "ONE",
+      "sourceKey": "edgeId",
+      "targetKey": "edgeId",
+      "foreignKeyProperty": "edgeId"
+    },
+    {
+      "apiName": "plan",
+      "displayName": "Plan",
+      "linkTypeId": "planner-plan-steps",
+      "sourceType": "PlanStep",
+      "targetType": "DijkstraPlan",
+      "cardinality": "ONE",
+      "sourceKey": "planId",
+      "targetKey": "planId",
+      "foreignKeyProperty": "planId"
+    },
+    {
+      "apiName": "runs",
+      "displayName": "Runs",
+      "linkTypeId": "planner-step-runs",
+      "sourceType": "PlanStep",
+      "targetType": "AgentWorkRun",
+      "cardinality": "MANY",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    }
+  ],
+  "actionTypes": {
+    "compute-dijkstra-plan": {
+      "apiName": "compute-dijkstra-plan",
+      "displayName": "Compute Dijkstra Plan",
+      "description": "Compute and persist the minimum-cost shortest-path agent execution plan over the OSDK graph.",
+      "parameterOrdering": [
+        "planId",
+        "actor",
+        "goalText",
+        "startNodeIdsJson",
+        "targetNodeIdsJson",
+        "status",
+        "totalCost",
+        "stepCount",
+        "runnerUpCost",
+        "runnerUpPathJson",
+        "algorithm",
+        "weightFormula",
+        "parentPlanId",
+        "replanReason",
+        "createdAt",
+        "updatedAt"
+      ],
+      "parameters": {
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "algorithm": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        },
+        "goalText": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "parentPlanId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "replanReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "runnerUpCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "runnerUpPathJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "startNodeIdsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "stepCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        },
+        "targetNodeIdsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "totalCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        },
+        "weightFormula": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "DijkstraPlan",
+          "propertyValues": {
+            "planId": {
+              "type": "parameterId",
+              "parameterId": "planId"
+            },
+            "actor": {
+              "type": "parameterId",
+              "parameterId": "actor"
+            },
+            "goalText": {
+              "type": "parameterId",
+              "parameterId": "goalText"
+            },
+            "startNodeIdsJson": {
+              "type": "parameterId",
+              "parameterId": "startNodeIdsJson"
+            },
+            "targetNodeIdsJson": {
+              "type": "parameterId",
+              "parameterId": "targetNodeIdsJson"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "totalCost": {
+              "type": "parameterId",
+              "parameterId": "totalCost"
+            },
+            "stepCount": {
+              "type": "parameterId",
+              "parameterId": "stepCount"
+            },
+            "runnerUpCost": {
+              "type": "parameterId",
+              "parameterId": "runnerUpCost"
+            },
+            "runnerUpPathJson": {
+              "type": "parameterId",
+              "parameterId": "runnerUpPathJson"
+            },
+            "algorithm": {
+              "type": "parameterId",
+              "parameterId": "algorithm"
+            },
+            "weightFormula": {
+              "type": "parameterId",
+              "parameterId": "weightFormula"
+            },
+            "parentPlanId": {
+              "type": "parameterId",
+              "parameterId": "parentPlanId"
+            },
+            "replanReason": {
+              "type": "parameterId",
+              "parameterId": "replanReason"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "create-plan-step": {
+      "apiName": "create-plan-step",
+      "displayName": "Create Plan Step",
+      "description": "Record an ordered step in a Dijkstra execution plan.",
+      "parameterOrdering": [
+        "stepId",
+        "planId",
+        "stepIndex",
+        "fromNodeId",
+        "toNodeId",
+        "edgeId",
+        "actionKind",
+        "instruction",
+        "edgeWeight",
+        "cumulativeCost",
+        "expectedTokens",
+        "expectedDurationMs",
+        "status",
+        "runId",
+        "updatedAt"
+      ],
+      "parameters": {
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "cumulativeCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "edgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "edgeWeight": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "expectedDurationMs": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "expectedTokens": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "fromNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "instruction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "stepIndex": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        },
+        "toNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "PlanStep",
+          "propertyValues": {
+            "stepId": {
+              "type": "parameterId",
+              "parameterId": "stepId"
+            },
+            "planId": {
+              "type": "parameterId",
+              "parameterId": "planId"
+            },
+            "stepIndex": {
+              "type": "parameterId",
+              "parameterId": "stepIndex"
+            },
+            "fromNodeId": {
+              "type": "parameterId",
+              "parameterId": "fromNodeId"
+            },
+            "toNodeId": {
+              "type": "parameterId",
+              "parameterId": "toNodeId"
+            },
+            "edgeId": {
+              "type": "parameterId",
+              "parameterId": "edgeId"
+            },
+            "actionKind": {
+              "type": "parameterId",
+              "parameterId": "actionKind"
+            },
+            "instruction": {
+              "type": "parameterId",
+              "parameterId": "instruction"
+            },
+            "edgeWeight": {
+              "type": "parameterId",
+              "parameterId": "edgeWeight"
+            },
+            "cumulativeCost": {
+              "type": "parameterId",
+              "parameterId": "cumulativeCost"
+            },
+            "expectedTokens": {
+              "type": "parameterId",
+              "parameterId": "expectedTokens"
+            },
+            "expectedDurationMs": {
+              "type": "parameterId",
+              "parameterId": "expectedDurationMs"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "extract-knowledge-fact": {
+      "apiName": "extract-knowledge-fact",
+      "displayName": "Extract Knowledge Fact",
+      "description": "Record a structured atomic fact, metric, decision, or rule extracted from a knowledge node or agent run.",
+      "parameterOrdering": [
+        "factId",
+        "knowledgeId",
+        "factKind",
+        "headline",
+        "body",
+        "confidence",
+        "recordedAt"
+      ],
+      "parameters": {
+        "body": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "confidence": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "factId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "factKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "headline": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "knowledgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KnowledgeFact",
+          "propertyValues": {
+            "factId": {
+              "type": "parameterId",
+              "parameterId": "factId"
+            },
+            "knowledgeId": {
+              "type": "parameterId",
+              "parameterId": "knowledgeId"
+            },
+            "factKind": {
+              "type": "parameterId",
+              "parameterId": "factKind"
+            },
+            "headline": {
+              "type": "parameterId",
+              "parameterId": "headline"
+            },
+            "body": {
+              "type": "parameterId",
+              "parameterId": "body"
+            },
+            "confidence": {
+              "type": "parameterId",
+              "parameterId": "confidence"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "index-codebase-module": {
+      "apiName": "index-codebase-module",
+      "displayName": "Index Codebase Module",
+      "description": "Register a package, crate, subsystem, or OSDK module inside a codebase repository.",
+      "parameterOrdering": [
+        "moduleId",
+        "repoId",
+        "moduleName",
+        "relativePath",
+        "moduleKind",
+        "fileCount",
+        "keySymbolsJson",
+        "dependenciesJson",
+        "verifyCommand",
+        "graphNodeId",
+        "indexedAt"
+      ],
+      "parameters": {
+        "dependenciesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "fileCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        },
+        "graphNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "indexedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        },
+        "keySymbolsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "moduleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "moduleKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "moduleName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "relativePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "verifyCommand": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CodebaseModule",
+          "propertyValues": {
+            "moduleId": {
+              "type": "parameterId",
+              "parameterId": "moduleId"
+            },
+            "repoId": {
+              "type": "parameterId",
+              "parameterId": "repoId"
+            },
+            "moduleName": {
+              "type": "parameterId",
+              "parameterId": "moduleName"
+            },
+            "relativePath": {
+              "type": "parameterId",
+              "parameterId": "relativePath"
+            },
+            "moduleKind": {
+              "type": "parameterId",
+              "parameterId": "moduleKind"
+            },
+            "fileCount": {
+              "type": "parameterId",
+              "parameterId": "fileCount"
+            },
+            "keySymbolsJson": {
+              "type": "parameterId",
+              "parameterId": "keySymbolsJson"
+            },
+            "dependenciesJson": {
+              "type": "parameterId",
+              "parameterId": "dependenciesJson"
+            },
+            "verifyCommand": {
+              "type": "parameterId",
+              "parameterId": "verifyCommand"
+            },
+            "graphNodeId": {
+              "type": "parameterId",
+              "parameterId": "graphNodeId"
+            },
+            "indexedAt": {
+              "type": "parameterId",
+              "parameterId": "indexedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "index-codebase-repository": {
+      "apiName": "index-codebase-repository",
+      "displayName": "Index Codebase Repository",
+      "description": "Register or refresh a codebase repository in the OSDK graph (excluding GFTD; enforcing MITHRIL read-only boundary).",
+      "parameterOrdering": [
+        "repoId",
+        "orgName",
+        "repoName",
+        "rootPath",
+        "repoKind",
+        "primaryLanguage",
+        "accessPolicy",
+        "hasOsdk",
+        "hasTests",
+        "moduleCount",
+        "fileCount",
+        "headSha",
+        "isDirty",
+        "graphNodeId",
+        "indexedAt"
+      ],
+      "parameters": {
+        "accessPolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "fileCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        },
+        "graphNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "hasOsdk": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasOsdk"
+        },
+        "hasTests": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasOsdk"
+        },
+        "headSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "indexedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        },
+        "isDirty": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasOsdk"
+        },
+        "moduleCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        },
+        "orgName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "primaryLanguage": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "repoKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "repoName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "rootPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CodebaseRepository",
+          "propertyValues": {
+            "repoId": {
+              "type": "parameterId",
+              "parameterId": "repoId"
+            },
+            "orgName": {
+              "type": "parameterId",
+              "parameterId": "orgName"
+            },
+            "repoName": {
+              "type": "parameterId",
+              "parameterId": "repoName"
+            },
+            "rootPath": {
+              "type": "parameterId",
+              "parameterId": "rootPath"
+            },
+            "repoKind": {
+              "type": "parameterId",
+              "parameterId": "repoKind"
+            },
+            "primaryLanguage": {
+              "type": "parameterId",
+              "parameterId": "primaryLanguage"
+            },
+            "accessPolicy": {
+              "type": "parameterId",
+              "parameterId": "accessPolicy"
+            },
+            "hasOsdk": {
+              "type": "parameterId",
+              "parameterId": "hasOsdk"
+            },
+            "hasTests": {
+              "type": "parameterId",
+              "parameterId": "hasTests"
+            },
+            "moduleCount": {
+              "type": "parameterId",
+              "parameterId": "moduleCount"
+            },
+            "fileCount": {
+              "type": "parameterId",
+              "parameterId": "fileCount"
+            },
+            "headSha": {
+              "type": "parameterId",
+              "parameterId": "headSha"
+            },
+            "isDirty": {
+              "type": "parameterId",
+              "parameterId": "isDirty"
+            },
+            "graphNodeId": {
+              "type": "parameterId",
+              "parameterId": "graphNodeId"
+            },
+            "indexedAt": {
+              "type": "parameterId",
+              "parameterId": "indexedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "index-knowledge-node": {
+      "apiName": "index-knowledge-node",
+      "displayName": "Index Knowledge Node",
+      "description": "Register a bot memory, skill, SOUL policy, or OSDK catalog entry in the unified knowledge graph.",
+      "parameterOrdering": [
+        "knowledgeId",
+        "kind",
+        "botName",
+        "title",
+        "filePath",
+        "sha256",
+        "lineCount",
+        "bytes",
+        "tagsJson",
+        "linearKeysJson",
+        "repoRefsJson",
+        "summary",
+        "graphNodeId",
+        "indexedAt"
+      ],
+      "parameters": {
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "bytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        },
+        "filePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "graphNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "indexedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "knowledgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "lineCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        },
+        "linearKeysJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "repoRefsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "tagsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KnowledgeNode",
+          "propertyValues": {
+            "knowledgeId": {
+              "type": "parameterId",
+              "parameterId": "knowledgeId"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "botName": {
+              "type": "parameterId",
+              "parameterId": "botName"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "filePath": {
+              "type": "parameterId",
+              "parameterId": "filePath"
+            },
+            "sha256": {
+              "type": "parameterId",
+              "parameterId": "sha256"
+            },
+            "lineCount": {
+              "type": "parameterId",
+              "parameterId": "lineCount"
+            },
+            "bytes": {
+              "type": "parameterId",
+              "parameterId": "bytes"
+            },
+            "tagsJson": {
+              "type": "parameterId",
+              "parameterId": "tagsJson"
+            },
+            "linearKeysJson": {
+              "type": "parameterId",
+              "parameterId": "linearKeysJson"
+            },
+            "repoRefsJson": {
+              "type": "parameterId",
+              "parameterId": "repoRefsJson"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "graphNodeId": {
+              "type": "parameterId",
+              "parameterId": "graphNodeId"
+            },
+            "indexedAt": {
+              "type": "parameterId",
+              "parameterId": "indexedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "publish-agent-loop-feedback": {
+      "apiName": "publish-agent-loop-feedback",
+      "displayName": "Publish Agent Loop Feedback",
+      "description": "Publish an analytical recommendation synthesized from agent runs to steer subsequent agent planning loops.",
+      "parameterOrdering": [
+        "feedbackId",
+        "analysisId",
+        "feedbackKind",
+        "priority",
+        "targetNodeId",
+        "targetEdgeId",
+        "headline",
+        "recommendation",
+        "supportingRunIdsJson",
+        "expectedCostReductionPct",
+        "status",
+        "generatedAt"
+      ],
+      "parameters": {
+        "analysisId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "expectedCostReductionPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "feedbackId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "feedbackKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "generatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        },
+        "headline": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "priority": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "recommendation": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "supportingRunIdsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "targetEdgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "targetNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AgentLoopFeedback",
+          "propertyValues": {
+            "feedbackId": {
+              "type": "parameterId",
+              "parameterId": "feedbackId"
+            },
+            "analysisId": {
+              "type": "parameterId",
+              "parameterId": "analysisId"
+            },
+            "feedbackKind": {
+              "type": "parameterId",
+              "parameterId": "feedbackKind"
+            },
+            "priority": {
+              "type": "parameterId",
+              "parameterId": "priority"
+            },
+            "targetNodeId": {
+              "type": "parameterId",
+              "parameterId": "targetNodeId"
+            },
+            "targetEdgeId": {
+              "type": "parameterId",
+              "parameterId": "targetEdgeId"
+            },
+            "headline": {
+              "type": "parameterId",
+              "parameterId": "headline"
+            },
+            "recommendation": {
+              "type": "parameterId",
+              "parameterId": "recommendation"
+            },
+            "supportingRunIdsJson": {
+              "type": "parameterId",
+              "parameterId": "supportingRunIdsJson"
+            },
+            "expectedCostReductionPct": {
+              "type": "parameterId",
+              "parameterId": "expectedCostReductionPct"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "generatedAt": {
+              "type": "parameterId",
+              "parameterId": "generatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-agent-finding": {
+      "apiName": "record-agent-finding",
+      "displayName": "Record Agent Finding",
+      "description": "Extract and persist a structured finding (root-cause, fix, blocker, spec-gap, optimization) from agent output.",
+      "parameterOrdering": [
+        "findingId",
+        "runId",
+        "findingKind",
+        "severity",
+        "confidence",
+        "headline",
+        "detail",
+        "linkedNodeId",
+        "promotedToKnowledgeId",
+        "recordedAt"
+      ],
+      "parameters": {
+        "confidence": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "detail": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "findingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "findingKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "headline": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "linkedNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "promotedToKnowledgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AgentFinding",
+          "propertyValues": {
+            "findingId": {
+              "type": "parameterId",
+              "parameterId": "findingId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "findingKind": {
+              "type": "parameterId",
+              "parameterId": "findingKind"
+            },
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "confidence": {
+              "type": "parameterId",
+              "parameterId": "confidence"
+            },
+            "headline": {
+              "type": "parameterId",
+              "parameterId": "headline"
+            },
+            "detail": {
+              "type": "parameterId",
+              "parameterId": "detail"
+            },
+            "linkedNodeId": {
+              "type": "parameterId",
+              "parameterId": "linkedNodeId"
+            },
+            "promotedToKnowledgeId": {
+              "type": "parameterId",
+              "parameterId": "promotedToKnowledgeId"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-agent-result-artifact": {
+      "apiName": "record-agent-result-artifact",
+      "displayName": "Record Agent Result Artifact",
+      "description": "Record a structured deliverable, PR/SHA, verification verdict, or metric delta produced by an agent run.",
+      "parameterOrdering": [
+        "artifactId",
+        "runId",
+        "artifactKind",
+        "uriOrPath",
+        "sha256",
+        "verificationStatus",
+        "metricsBeforeJson",
+        "metricsAfterJson",
+        "summary",
+        "recordedAt"
+      ],
+      "parameters": {
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "artifactKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "metricsAfterJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "metricsBeforeJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "uriOrPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "verificationStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AgentResultArtifact",
+          "propertyValues": {
+            "artifactId": {
+              "type": "parameterId",
+              "parameterId": "artifactId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "artifactKind": {
+              "type": "parameterId",
+              "parameterId": "artifactKind"
+            },
+            "uriOrPath": {
+              "type": "parameterId",
+              "parameterId": "uriOrPath"
+            },
+            "sha256": {
+              "type": "parameterId",
+              "parameterId": "sha256"
+            },
+            "verificationStatus": {
+              "type": "parameterId",
+              "parameterId": "verificationStatus"
+            },
+            "metricsBeforeJson": {
+              "type": "parameterId",
+              "parameterId": "metricsBeforeJson"
+            },
+            "metricsAfterJson": {
+              "type": "parameterId",
+              "parameterId": "metricsAfterJson"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-agent-work-run": {
+      "apiName": "record-agent-work-run",
+      "displayName": "Record Agent Work Run",
+      "description": "Ontologize an agent work execution turn, cost metrics, and outcome into a first-class OSDK object.",
+      "parameterOrdering": [
+        "runId",
+        "planId",
+        "stepId",
+        "actor",
+        "agentKind",
+        "goal",
+        "targetNodeId",
+        "repoId",
+        "status",
+        "durationMs",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "costScore",
+        "gateAdmissionId",
+        "gateReceiptId",
+        "summary",
+        "contentSha256",
+        "startedAt",
+        "finishedAt"
+      ],
+      "parameters": {
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "agentKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "completionTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        },
+        "contentSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "costScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "durationMs": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "finishedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        },
+        "gateAdmissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "gateReceiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "goal": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "promptTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "targetNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "totalTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AgentWorkRun",
+          "propertyValues": {
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "planId": {
+              "type": "parameterId",
+              "parameterId": "planId"
+            },
+            "stepId": {
+              "type": "parameterId",
+              "parameterId": "stepId"
+            },
+            "actor": {
+              "type": "parameterId",
+              "parameterId": "actor"
+            },
+            "agentKind": {
+              "type": "parameterId",
+              "parameterId": "agentKind"
+            },
+            "goal": {
+              "type": "parameterId",
+              "parameterId": "goal"
+            },
+            "targetNodeId": {
+              "type": "parameterId",
+              "parameterId": "targetNodeId"
+            },
+            "repoId": {
+              "type": "parameterId",
+              "parameterId": "repoId"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "durationMs": {
+              "type": "parameterId",
+              "parameterId": "durationMs"
+            },
+            "promptTokens": {
+              "type": "parameterId",
+              "parameterId": "promptTokens"
+            },
+            "completionTokens": {
+              "type": "parameterId",
+              "parameterId": "completionTokens"
+            },
+            "totalTokens": {
+              "type": "parameterId",
+              "parameterId": "totalTokens"
+            },
+            "costScore": {
+              "type": "parameterId",
+              "parameterId": "costScore"
+            },
+            "gateAdmissionId": {
+              "type": "parameterId",
+              "parameterId": "gateAdmissionId"
+            },
+            "gateReceiptId": {
+              "type": "parameterId",
+              "parameterId": "gateReceiptId"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "contentSha256": {
+              "type": "parameterId",
+              "parameterId": "contentSha256"
+            },
+            "startedAt": {
+              "type": "parameterId",
+              "parameterId": "startedAt"
+            },
+            "finishedAt": {
+              "type": "parameterId",
+              "parameterId": "finishedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-edge-cost-observation": {
+      "apiName": "record-edge-cost-observation",
+      "displayName": "Record Edge Cost Observation",
+      "description": "Record an empirical traversal cost observation and resulting Dijkstra edge weight adjustment.",
+      "parameterOrdering": [
+        "observationId",
+        "runId",
+        "planId",
+        "stepId",
+        "edgeId",
+        "outcome",
+        "observedDurationMs",
+        "observedTokens",
+        "weightBefore",
+        "weightAfter",
+        "deltaWeight",
+        "reason",
+        "observedAt"
+      ],
+      "parameters": {
+        "deltaWeight": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "edgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        },
+        "observedDurationMs": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "observedTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "reason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "weightAfter": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "weightBefore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "EdgeCostObservation",
+          "propertyValues": {
+            "observationId": {
+              "type": "parameterId",
+              "parameterId": "observationId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "planId": {
+              "type": "parameterId",
+              "parameterId": "planId"
+            },
+            "stepId": {
+              "type": "parameterId",
+              "parameterId": "stepId"
+            },
+            "edgeId": {
+              "type": "parameterId",
+              "parameterId": "edgeId"
+            },
+            "outcome": {
+              "type": "parameterId",
+              "parameterId": "outcome"
+            },
+            "observedDurationMs": {
+              "type": "parameterId",
+              "parameterId": "observedDurationMs"
+            },
+            "observedTokens": {
+              "type": "parameterId",
+              "parameterId": "observedTokens"
+            },
+            "weightBefore": {
+              "type": "parameterId",
+              "parameterId": "weightBefore"
+            },
+            "weightAfter": {
+              "type": "parameterId",
+              "parameterId": "weightAfter"
+            },
+            "deltaWeight": {
+              "type": "parameterId",
+              "parameterId": "deltaWeight"
+            },
+            "reason": {
+              "type": "parameterId",
+              "parameterId": "reason"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-graph-edge-weight": {
+      "apiName": "update-graph-edge-weight",
+      "displayName": "Update Graph Edge Weight",
+      "description": "Update empirical Dijkstra edge cost, failure penalty, and block status from agent run observations.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "fromNodeId",
+        "toNodeId",
+        "edgeKind",
+        "baseCost",
+        "tokenCost",
+        "latencyCost",
+        "riskCost",
+        "failurePenalty",
+        "effectiveWeight",
+        "traversals",
+        "successes",
+        "failures",
+        "avgDurationMs",
+        "avgTokens",
+        "blocked",
+        "blockReason",
+        "rationale",
+        "updatedAt"
+      ],
+      "parameters": {
+        "avgDurationMs": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "avgTokens": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "baseCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "blockReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "blocked": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasOsdk"
+        },
+        "edgeKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "effectiveWeight": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "failurePenalty": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "failures": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        },
+        "fromNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "latencyCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "GraphEdge",
+            "objectTypeApiName": "GraphEdge"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "rationale": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "riskCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "successes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        },
+        "toNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "tokenCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "traversals": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "GraphEdge",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "fromNodeId": {
+              "type": "parameterId",
+              "parameterId": "fromNodeId"
+            },
+            "toNodeId": {
+              "type": "parameterId",
+              "parameterId": "toNodeId"
+            },
+            "edgeKind": {
+              "type": "parameterId",
+              "parameterId": "edgeKind"
+            },
+            "baseCost": {
+              "type": "parameterId",
+              "parameterId": "baseCost"
+            },
+            "tokenCost": {
+              "type": "parameterId",
+              "parameterId": "tokenCost"
+            },
+            "latencyCost": {
+              "type": "parameterId",
+              "parameterId": "latencyCost"
+            },
+            "riskCost": {
+              "type": "parameterId",
+              "parameterId": "riskCost"
+            },
+            "failurePenalty": {
+              "type": "parameterId",
+              "parameterId": "failurePenalty"
+            },
+            "effectiveWeight": {
+              "type": "parameterId",
+              "parameterId": "effectiveWeight"
+            },
+            "traversals": {
+              "type": "parameterId",
+              "parameterId": "traversals"
+            },
+            "successes": {
+              "type": "parameterId",
+              "parameterId": "successes"
+            },
+            "failures": {
+              "type": "parameterId",
+              "parameterId": "failures"
+            },
+            "avgDurationMs": {
+              "type": "parameterId",
+              "parameterId": "avgDurationMs"
+            },
+            "avgTokens": {
+              "type": "parameterId",
+              "parameterId": "avgTokens"
+            },
+            "blocked": {
+              "type": "parameterId",
+              "parameterId": "blocked"
+            },
+            "blockReason": {
+              "type": "parameterId",
+              "parameterId": "blockReason"
+            },
+            "rationale": {
+              "type": "parameterId",
+              "parameterId": "rationale"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-graph-edge": {
+      "apiName": "upsert-graph-edge",
+      "displayName": "Upsert Graph Edge",
+      "description": "Register a non-negative weighted directed edge for Dijkstra shortest-path planning.",
+      "parameterOrdering": [
+        "edgeId",
+        "fromNodeId",
+        "toNodeId",
+        "edgeKind",
+        "baseCost",
+        "tokenCost",
+        "latencyCost",
+        "riskCost",
+        "failurePenalty",
+        "effectiveWeight",
+        "traversals",
+        "successes",
+        "failures",
+        "avgDurationMs",
+        "avgTokens",
+        "blocked",
+        "blockReason",
+        "rationale",
+        "updatedAt"
+      ],
+      "parameters": {
+        "avgDurationMs": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "avgTokens": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "baseCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "blockReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "blocked": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasOsdk"
+        },
+        "edgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "edgeKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "effectiveWeight": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "failurePenalty": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "failures": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        },
+        "fromNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "latencyCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "rationale": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "riskCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "successes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        },
+        "toNodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "tokenCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "traversals": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ModuleCount"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "GraphEdge",
+          "propertyValues": {
+            "edgeId": {
+              "type": "parameterId",
+              "parameterId": "edgeId"
+            },
+            "fromNodeId": {
+              "type": "parameterId",
+              "parameterId": "fromNodeId"
+            },
+            "toNodeId": {
+              "type": "parameterId",
+              "parameterId": "toNodeId"
+            },
+            "edgeKind": {
+              "type": "parameterId",
+              "parameterId": "edgeKind"
+            },
+            "baseCost": {
+              "type": "parameterId",
+              "parameterId": "baseCost"
+            },
+            "tokenCost": {
+              "type": "parameterId",
+              "parameterId": "tokenCost"
+            },
+            "latencyCost": {
+              "type": "parameterId",
+              "parameterId": "latencyCost"
+            },
+            "riskCost": {
+              "type": "parameterId",
+              "parameterId": "riskCost"
+            },
+            "failurePenalty": {
+              "type": "parameterId",
+              "parameterId": "failurePenalty"
+            },
+            "effectiveWeight": {
+              "type": "parameterId",
+              "parameterId": "effectiveWeight"
+            },
+            "traversals": {
+              "type": "parameterId",
+              "parameterId": "traversals"
+            },
+            "successes": {
+              "type": "parameterId",
+              "parameterId": "successes"
+            },
+            "failures": {
+              "type": "parameterId",
+              "parameterId": "failures"
+            },
+            "avgDurationMs": {
+              "type": "parameterId",
+              "parameterId": "avgDurationMs"
+            },
+            "avgTokens": {
+              "type": "parameterId",
+              "parameterId": "avgTokens"
+            },
+            "blocked": {
+              "type": "parameterId",
+              "parameterId": "blocked"
+            },
+            "blockReason": {
+              "type": "parameterId",
+              "parameterId": "blockReason"
+            },
+            "rationale": {
+              "type": "parameterId",
+              "parameterId": "rationale"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-graph-node": {
+      "apiName": "upsert-graph-node",
+      "displayName": "Upsert Graph Node",
+      "description": "Register a unified vertex for Dijkstra shortest-path agent planning.",
+      "parameterOrdering": [
+        "nodeId",
+        "nodeKind",
+        "label",
+        "refType",
+        "refId",
+        "domain",
+        "ownerBot",
+        "accessPolicy",
+        "baseCost",
+        "riskScore",
+        "readinessScore",
+        "metadataJson",
+        "updatedAt"
+      ],
+      "parameters": {
+        "accessPolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "baseCost": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "domain": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "metadataJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "nodeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "nodeKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "readinessScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "refId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "refType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepoId"
+        },
+        "riskScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "GraphNode",
+          "propertyValues": {
+            "nodeId": {
+              "type": "parameterId",
+              "parameterId": "nodeId"
+            },
+            "nodeKind": {
+              "type": "parameterId",
+              "parameterId": "nodeKind"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "refType": {
+              "type": "parameterId",
+              "parameterId": "refType"
+            },
+            "refId": {
+              "type": "parameterId",
+              "parameterId": "refId"
+            },
+            "domain": {
+              "type": "parameterId",
+              "parameterId": "domain"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "accessPolicy": {
+              "type": "parameterId",
+              "parameterId": "accessPolicy"
+            },
+            "baseCost": {
+              "type": "parameterId",
+              "parameterId": "baseCost"
+            },
+            "riskScore": {
+              "type": "parameterId",
+              "parameterId": "riskScore"
+            },
+            "readinessScore": {
+              "type": "parameterId",
+              "parameterId": "readinessScore"
+            },
+            "metadataJson": {
+              "type": "parameterId",
+              "parameterId": "metadataJson"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

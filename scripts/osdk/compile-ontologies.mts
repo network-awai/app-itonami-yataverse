@@ -219,6 +219,25 @@ for (const source of selected) {
       if (declared[key] !== undefined && declared[key] !== counts[key]) throw new Error(`${source.id}: compiled ${counts[key]} ${key}, export declares ${declared[key]}`);
     }
   }
+  const summaryFile = path.join(path.dirname(source.path), 'yataverse-model.json');
+  const summary = !irEntry && source.vendoredRoot && existsSync(summaryFile) ? JSON.parse(readFileSync(summaryFile, 'utf8')) : undefined;
+  if (summary?.schemaVersion === 'yataverse.osdk-model.v1') {
+    // A vendored maker source with a yataverse.osdk-model.v1 summary (Yataverse
+    // item 930): the summary pins the source sha256 and names every object,
+    // link and action type, and the compiled model must agree with it exactly.
+    const expectedRid = `ri.ontology.yataverse.ontology.${source.id}`;
+    if (summary.apiName !== source.id || summary.ontologyRid !== expectedRid) throw new Error(`${source.id}: summary names ${summary.apiName} / ${summary.ontologyRid}, expected ${source.id} / ${expectedRid}`);
+    if (summary.ontologyMtsSha256 !== digest) throw new Error(`${source.id}: summary pins ontology.mts ${summary.ontologyMtsSha256}, vendored copy is ${digest}`);
+    const compiled = {
+      objectTypes: Object.keys(model.objectTypes).sort(),
+      linkTypes: [...new Set(model.links.map((link) => link.linkTypeId))].sort(),
+      actionTypes: Object.keys(model.actionTypes).sort(),
+    };
+    for (const key of Object.keys(compiled) as Array<keyof typeof compiled>) {
+      const declared = [...summary[key]].sort();
+      if (JSON.stringify(declared) !== JSON.stringify(compiled[key])) throw new Error(`${source.id}: compiled ${key} ${compiled[key].join(', ')} differ from the summary's ${declared.join(', ')}`);
+    }
+  }
   const out = source.out ?? path.join(root, 'src', 'osdk', 'fixtures', `${source.id}.model.json`);
   const text = JSON.stringify(model, null, 2) + '\n';
   if (check) {
