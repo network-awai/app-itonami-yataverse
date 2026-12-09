@@ -21,8 +21,8 @@
 
 import crypto from 'node:crypto';
 import { parseCid, CODEC_DAG_CBOR, SHA2_256 } from '../../src/cid.mts';
-import { checkWritableBlock } from '../../src/block.mts';
-import { decodeDagCbor, DagCborError } from '../../src/dag-cbor.mts';
+import { verifyWritableBlock } from '../../src/block.mts';
+import { DagCborError } from '../../src/dag-cbor.mts';
 import { CarError } from '../../src/car.mts';
 import {
   ONTOLOGY_SNAPSHOT_SCHEMA,
@@ -49,25 +49,28 @@ import { FOUNDRY_ONTOLOGIES_PATH, handleFoundryOntology } from './foundry-ontolo
 
 export const ONTOLOGY_PREFIX = '/ontology/v1/';
 export const MAX_OP_BODY_BYTES = 256 * 1024;
+export const SNAPSHOT_CACHE_HEADER = 'yataverse-snapshot-cache';
+export const SNAPSHOT_CACHE_MAX_ENTRIES = 8;
+export const SNAPSHOT_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const DAG_CBOR_CT = 'application/vnd.ipld.dag-cbor';
 
 /** Hard upper bounds for unauthenticated public Worker requests (callers can only tighten). */
 export const WORKER_SNAPSHOT_LIMITS = Object.freeze({
-  maxObjectTypes: 64,
-  maxConnectors: 64,
-  maxFacts: 2_000,
-  maxQuads: 10_000,
-  maxJoins: 32,
-  maxJoinedRows: 10_000,
-  maxBlocks: 32,
-  maxBytes: 1 * 1024 * 1024,
+  maxObjectTypes: 128,
+  maxConnectors: 128,
+  maxFacts: 10_000,
+  maxQuads: 50_000,
+  maxJoins: 64,
+  maxJoinedRows: 25_000,
+  maxBlocks: 64,
+  maxBytes: 8 * 1024 * 1024,
 });
 
 export const WORKER_SQL_LIMITS = Object.freeze({
   maxQueryBytes: 8 * 1024,
   maxScanRows: 20_000,
-  maxResultRows: 500,
-  maxOutputBytes: 256 * 1024,
+  maxResultRows: 10_000,
+  maxOutputBytes: 4 * 1024 * 1024,
 });
 
 export const WORKER_SPARQL_LIMITS = Object.freeze({
@@ -76,6 +79,73 @@ export const WORKER_SPARQL_LIMITS = Object.freeze({
   maxSolutions: 500,
   maxOutputBytes: 256 * 1024,
 });
+
+// Bounded module-level LRU cache of verified immutable snapshots keyed by (storeScope, basisCid, limitsSignature).
+// Content-addressed snapshots are immutable; READ_DENY_CIDS is re-checked on every cache hit.
+const snapshotCache = new Map();
+let snapshotCacheBytes = 0;
+let snapshotCacheHits = 0;
+let snapshotCacheMisses = 0;
+
+function limitsSignature(limits) {
+  return [
+    limits.maxObjectTypes ?? '',
+    limits.maxConnectors ?? '',
+    limits.maxFacts ?? '',
+    limits.maxQuads ?? '',
+    limits.maxJoins ?? '',
+    limits.maxJoinedRows ?? '',
+    limits.maxBlocks ?? '',
+    limits.maxBytes ?? '',
+  ].join(':');
+}
+
+function cacheGet(key) {
+  const entry = snapshotCache.get(key);
+  if (!entry) return null;
+  snapshotCache.delete(key);
+  snapshotCache.set(key, entry);
+  snapshotCacheHits += 1;
+  return entry;
+}
+
+function cacheSet(key, entry) {
+  if (entry.bytes > SNAPSHOT_CACHE_MAX_BYTES) return;
+  const existing = snapshotCache.get(key);
+  if (existing) {
+    snapshotCacheBytes -= existing.bytes;
+    snapshotCache.delete(key);
+  }
+  while (
+    snapshotCache.size > 0
+    && (snapshotCache.size >= SNAPSHOT_CACHE_MAX_ENTRIES || snapshotCacheBytes + entry.bytes > SNAPSHOT_CACHE_MAX_BYTES)
+  ) {
+    const oldestKey = snapshotCache.keys().next().value;
+    const oldest = snapshotCache.get(oldestKey);
+    snapshotCache.delete(oldestKey);
+    snapshotCacheBytes -= oldest.bytes;
+  }
+  snapshotCache.set(key, entry);
+  snapshotCacheBytes += entry.bytes;
+}
+
+export function clearSnapshotCache() {
+  snapshotCache.clear();
+  snapshotCacheBytes = 0;
+  snapshotCacheHits = 0;
+  snapshotCacheMisses = 0;
+}
+
+export function getSnapshotCacheStats() {
+  return {
+    entries: snapshotCache.size,
+    bytes: snapshotCacheBytes,
+    hits: snapshotCacheHits,
+    misses: snapshotCacheMisses,
+    maxEntries: SNAPSHOT_CACHE_MAX_ENTRIES,
+    maxBytes: SNAPSHOT_CACHE_MAX_BYTES,
+  };
+}
 
 const JSON_HEADERS = {
   'content-type': 'application/json; charset=utf-8',
@@ -132,15 +202,27 @@ function assertCidsAllowed(cids, storeCtx) {
 /**
  * Load and verify an ontology snapshot root + its 4 required DAG-CBOR child blocks from store.
  * Consistent with verifyOntologySnapshot closure policy: does NOT traverse external parentBasis
- * chains, enforces READ_DENY_CIDS on root, all 4 child CIDs, and parentBasis (when declared).
+ * chains, enforces READ_DENY_CIDS on root, all 4 child CIDs, and parentBasis (when declared),
+ * performs 1x SHA-256 + 1x canonical DAG-CBOR decode per block, and caches verified immutable
+ * snapshots in a bounded LRU keyed by (storeScope, basisCid, limitsSignature).
  */
-export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPSHOT_LIMITS) {
+export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPSHOT_LIMITS, metaOut = null) {
   const parsed = parseCid(cid);
   if (!parsed || parsed.version !== 1 || parsed.codec !== CODEC_DAG_CBOR || parsed.hashCode !== SHA2_256) {
     throw new LoaderHttpError(400, 'invalid-basis-cid');
   }
   assertCidsAllowed([cid], storeCtx);
   if (!storeCtx.hasStore) throw new LoaderHttpError(503, 'store-not-configured');
+
+  const cacheKey = `${storeCtx.storeScope ?? 'default'}|${cid}|${limitsSignature(limits)}`;
+  const cached = cacheGet(cacheKey);
+  if (cached) {
+    assertCidsAllowed(cached.allCids, storeCtx);
+    if (metaOut) metaOut.cache = 'hit';
+    return cached.snapshot;
+  }
+  snapshotCacheMisses += 1;
+  if (metaOut) metaOut.cache = 'miss';
 
   const fetchOne = async (targetCid, isRoot) => {
     const r = await storeCtx.readPublicBlock(targetCid);
@@ -149,14 +231,14 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
     if (r.absent) {
       throw new LoaderHttpError(isRoot ? 404 : 502, isRoot ? 'ontology-snapshot-not-found' : `closure-incomplete:${targetCid}`);
     }
-    const bad = checkWritableBlock(targetCid, r.bytes);
-    if (bad) throw new LoaderHttpError(400, `invalid-block:${bad}`);
-    return r.bytes;
+    const verified = verifyWritableBlock(targetCid, r.bytes);
+    if (verified.error) throw new LoaderHttpError(400, `invalid-block:${verified.error}`);
+    return { bytes: r.bytes, verified };
   };
 
-  const rootBytes = await fetchOne(cid, true);
+  const { bytes: rootBytes, verified: rootVerified } = await fetchOne(cid, true);
   let rootDecoded;
-  try { rootDecoded = fromDagCborSafe(decodeDagCbor(rootBytes).value); }
+  try { rootDecoded = fromDagCborSafe(rootVerified.value); }
   catch (e) {
     if (e instanceof DagCborError) throw new LoaderHttpError(400, `not-canonical-dag-cbor:${e.code}`);
     throw e;
@@ -172,23 +254,37 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
   const parentBasisCid = rootDecoded.parentBasis ? extractLinkCid(rootDecoded.parentBasis, 'parentBasis', { requireDagCbor: true }) : null;
 
   const childCids = [...new Set([registryCid, factsCid, quadsCid, joinsCid])];
-  assertCidsAllowed(parentBasisCid ? [...childCids, parentBasisCid] : childCids, storeCtx);
+  const deniedCheckCids = parentBasisCid ? [...childCids, parentBasisCid] : childCids;
+  assertCidsAllowed(deniedCheckCids, storeCtx);
 
   const blocks = new Map([[cid, rootBytes]]);
+  const preverified = new Map([[cid, { ...rootVerified, bytes: rootBytes, decodedSafe: rootDecoded }]]);
   let totalBytes = rootBytes.length;
   for (const childCid of childCids) {
     if (blocks.has(childCid)) continue;
-    const b = await fetchOne(childCid, false);
+    const { bytes: b, verified } = await fetchOne(childCid, false);
     totalBytes += b.length;
     if (totalBytes > limits.maxBytes) {
       throw new OntologyError('limit-exceeded', `maxBytes (${limits.maxBytes})`);
     }
     blocks.set(childCid, b);
+    preverified.set(childCid, { ...verified, bytes: b });
   }
-  return verifyOntologySnapshot(blocks, { rootCid: cid, expectedBasisCid: cid, limits });
+  const snapshot = verifyOntologySnapshot(blocks, {
+    rootCid: cid,
+    expectedBasisCid: cid,
+    limits,
+    preverified,
+  });
+  cacheSet(cacheKey, {
+    snapshot,
+    bytes: totalBytes,
+    allCids: [cid, ...deniedCheckCids],
+  });
+  return snapshot;
 }
 
-async function resolveSnapshotByQuery(cidParam, storeCtx) {
+async function resolveSnapshotByQuery(cidParam, storeCtx, metaOut = null) {
   if (!cidParam) {
     const seeded = createDefaultOntologySnapshot();
     assertCidsAllowed([...seeded.blocks.keys()], storeCtx);
@@ -199,7 +295,7 @@ async function resolveSnapshotByQuery(cidParam, storeCtx) {
     assertCidsAllowed([...seeded.blocks.keys()], storeCtx);
     return { snapshot: seeded, isSeededDefault: true };
   }
-  const snapshot = await loadSnapshotFromStore(cidParam, storeCtx);
+  const snapshot = await loadSnapshotFromStore(cidParam, storeCtx, WORKER_SNAPSHOT_LIMITS, metaOut);
   return { snapshot, isSeededDefault: false };
 }
 
@@ -248,13 +344,13 @@ function viewerResponse(rendered, format, snapshot, head, immutable) {
   });
 }
 
-function workerOpContext(storeCtx, extra = {}) {
+function workerOpContext(storeCtx, extra = {}, metaOut = null) {
   return {
     limits: WORKER_SNAPSHOT_LIMITS,
     sqlLimits: WORKER_SQL_LIMITS,
     sparqlLimits: WORKER_SPARQL_LIMITS,
     checkBlockCids: (cids) => assertCidsAllowed(cids, storeCtx),
-    loadSnapshot: (cid) => loadSnapshotFromStore(cid, storeCtx),
+    loadSnapshot: (cid) => loadSnapshotFromStore(cid, storeCtx, WORKER_SNAPSHOT_LIMITS, metaOut),
     ...extra,
   };
 }
@@ -281,11 +377,13 @@ async function handleDirectQuery(request, operation, storeCtx) {
   try {
     const seeded = createDefaultOntologySnapshot();
     const useSeeded = !opInput.carBase64 && (!requestedCid || requestedCid === seeded.basisCid);
+    const cacheMeta = { cache: null };
     const context = useSeeded
-      ? workerOpContext(storeCtx, { snapshot: seeded })
-      : workerOpContext(storeCtx);
+      ? workerOpContext(storeCtx, { snapshot: seeded }, cacheMeta)
+      : workerOpContext(storeCtx, {}, cacheMeta);
     const res = await invokeOntologyOperation(operation, opInput, context);
-    return jsonRes(200, res);
+    const extraHeaders = cacheMeta.cache ? { [SNAPSHOT_CACHE_HEADER]: cacheMeta.cache } : {};
+    return jsonRes(200, res, extraHeaders);
   } catch (e) {
     return errorToResponse(e);
   }
@@ -527,8 +625,10 @@ export async function handleOntology(request, url, storeCtx) {
     let body;
     try { body = JSON.parse(raw.toString('utf8')); } catch { return failRes(400, 'body-not-json'); }
     try {
-      const res = await invokeOntologyOperation(operation, body, workerOpContext(storeCtx));
-      return jsonRes(200, res);
+      const cacheMeta = { cache: null };
+      const res = await invokeOntologyOperation(operation, body, workerOpContext(storeCtx, {}, cacheMeta));
+      const extraHeaders = cacheMeta.cache ? { [SNAPSHOT_CACHE_HEADER]: cacheMeta.cache } : {};
+      return jsonRes(200, res, extraHeaders);
     } catch (e) { return errorToResponse(e); }
   }
 
