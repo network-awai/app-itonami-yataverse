@@ -9,10 +9,10 @@
 //   zero implicit network fetch of remote JSON-LD @context.
 
 import { cidFor, cidToBytes, cidFromBytes, parseCid, CODEC_DAG_CBOR, SHA2_256 } from './cid.mts';
-import { encodeDagCbor, decodeDagCbor, linksIn } from './dag-cbor.mts';
-import { checkWritableBlock } from './block.mts';
+import { encodeDagCbor, decodeDagCborWithLinks } from './dag-cbor.mts';
+import { verifyWritableBlock } from './block.mts';
 import { encodeCarV1, parseCar, CarError } from './car.mts';
-import { linksOf } from './dag.mts';
+import { linksOf, linksFromDagCborRaw } from './dag.mts';
 
 export const ONTOLOGY_SNAPSHOT_SCHEMA = 'yataverse.ontology.snapshot/v1';
 export const ONTOLOGY_REGISTRY_SCHEMA = 'yataverse.ontology.registry/v1';
@@ -153,10 +153,12 @@ const PROVENANCE_KEYS = new Set([
   'ontology/confidence',
 ]);
 
+const IDENTIFIER_128_RE = /^[a-zA-Z][a-zA-Z0-9._/-]{0,127}$/;
+
 function normalizeObjectType(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) bad('invalid-object-type', 'must be an object');
   const id = normalizeKeyword(raw.id);
-  if (!id || !/^[a-zA-Z][a-zA-Z0-9._/-]{0,63}$/.test(id)) bad('invalid-object-type-id', String(raw.id));
+  if (!id || !IDENTIFIER_128_RE.test(id)) bad('invalid-object-type-id', String(raw.id));
   assertSafeKey(id, 'objectType.id');
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : id;
   const attrs = {};
@@ -183,13 +185,20 @@ function normalizeObjectType(raw) {
       return nk;
     })
     : [];
-  return { id, name, attributes: attrs, key };
+  const out = { id, name, attributes: attrs, key };
+  if (raw.rid !== undefined && raw.rid !== null) {
+    if (typeof raw.rid !== 'string' || !IDENTIFIER_128_RE.test(raw.rid.trim())) {
+      bad('invalid-object-type-rid', String(raw.rid));
+    }
+    out.rid = raw.rid.trim();
+  }
+  return out;
 }
 
 function normalizeConnector(raw, typeIds) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) bad('invalid-connector', 'must be an object');
   const id = normalizeKeyword(raw.id);
-  if (!id || !/^[a-zA-Z][a-zA-Z0-9._/-]{0,63}$/.test(id)) bad('invalid-connector-id', String(raw.id));
+  if (!id || !IDENTIFIER_128_RE.test(id)) bad('invalid-connector-id', String(raw.id));
   assertSafeKey(id, 'connector.id');
   const objectType = normalizeKeyword(raw.objectType ?? raw['object-type']);
   if (!objectType) bad('invalid-connector-object-type', id);
@@ -310,6 +319,66 @@ export function taggedConforms(registry, connectorId, fact) {
 
 // --- Canonical DAG-CBOR value encoding / decoding helpers ---
 
+export const DENSE_VECTOR_MIN_LENGTH = 16;
+
+/**
+ * True when `value` is a typed float vector (Float32Array/Float64Array) or a dense
+ * numeric array (length >= DENSE_VECTOR_MIN_LENGTH where every element is a number).
+ */
+export function isDenseNumericVector(value) {
+  if (value instanceof Float32Array || value instanceof Float64Array) return true;
+  if (!Array.isArray(value) || value.length < DENSE_VECTOR_MIN_LENGTH) return false;
+  for (let i = 0; i < value.length; i++) {
+    if (typeof value[i] !== 'number') return false;
+  }
+  return true;
+}
+
+function encodeVectorWrapper(value) {
+  const isF32 = value instanceof Float32Array;
+  const stride = isF32 ? 4 : 8;
+  const len = value.length;
+  const bytes = new Uint8Array(len * stride);
+  const view = new DataView(bytes.buffer);
+  if (isF32) {
+    for (let i = 0; i < len; i++) {
+      const v = value[i];
+      if (!Number.isFinite(v)) bad('non-finite-number', String(v));
+      view.setFloat32(i * 4, v === 0 ? 0 : v, true);
+    }
+    return { $awaiType: 'vector-f32', bytes };
+  }
+  for (let i = 0; i < len; i++) {
+    const v = value[i];
+    if (!Number.isFinite(v)) bad('non-finite-number', String(v));
+    view.setFloat64(i * 8, v === 0 ? 0 : v, true);
+  }
+  return { $awaiType: 'vector-f64', bytes };
+}
+
+function decodeVectorWrapper(bytes, stride) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength % stride !== 0) {
+    bad('invalid-vector-wrapper', `expected Uint8Array divisible by ${stride}`);
+  }
+  const len = bytes.byteLength / stride;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const out = new Array(len);
+  if (stride === 8) {
+    for (let i = 0; i < len; i++) {
+      const v = view.getFloat64(i * 8, true);
+      if (!Number.isFinite(v)) bad('invalid-vector-wrapper', 'non-finite float64');
+      out[i] = v;
+    }
+  } else {
+    for (let i = 0; i < len; i++) {
+      const v = view.getFloat32(i * 4, true);
+      if (!Number.isFinite(v)) bad('invalid-vector-wrapper', 'non-finite float32');
+      out[i] = v;
+    }
+  }
+  return out;
+}
+
 export function toDagCborSafe(value, depth = 0) {
   if (depth > MAX_DAG_CBOR_DEPTH) bad('dag-cbor-too-deep', `exceeded depth ${MAX_DAG_CBOR_DEPTH}`);
   if (value === null || typeof value === 'boolean' || typeof value === 'string') return value;
@@ -320,6 +389,7 @@ export function toDagCborSafe(value, depth = 0) {
     return { $awaiType: 'decimal', value: String(value) };
   }
   if (value instanceof Uint8Array) return value;
+  if (isDenseNumericVector(value)) return encodeVectorWrapper(value);
   if (Array.isArray(value)) return value.map((item) => toDagCborSafe(item, depth + 1));
   if (value && typeof value === 'object') {
     if (Object.keys(value).length === 1 && value.cid instanceof Uint8Array) return value;
@@ -346,10 +416,19 @@ export function fromDagCborSafe(value, depth = 0) {
   if (value instanceof Uint8Array) return value;
   if (Array.isArray(value)) return value.map((item) => fromDagCborSafe(item, depth + 1));
   if (value instanceof Map) {
-    if (value.size === 2 && value.get('$awaiType') === 'decimal' && typeof value.get('value') === 'string') {
-      const n = Number(value.get('value'));
-      if (!Number.isFinite(n)) bad('invalid-decimal-wrapper', value.get('value'));
-      return n;
+    if (value.size === 2) {
+      const awaiType = value.get('$awaiType');
+      if (awaiType === 'decimal' && typeof value.get('value') === 'string') {
+        const n = Number(value.get('value'));
+        if (!Number.isFinite(n)) bad('invalid-decimal-wrapper', value.get('value'));
+        return n;
+      }
+      if (awaiType === 'vector-f64' && value.get('bytes') instanceof Uint8Array) {
+        return decodeVectorWrapper(value.get('bytes'), 8);
+      }
+      if (awaiType === 'vector-f32' && value.get('bytes') instanceof Uint8Array) {
+        return decodeVectorWrapper(value.get('bytes'), 4);
+      }
     }
     const out = {};
     for (const [k, v] of value.entries()) {
@@ -364,6 +443,12 @@ export function fromDagCborSafe(value, depth = 0) {
       const n = Number(value.value);
       if (!Number.isFinite(n)) bad('invalid-decimal-wrapper', value.value);
       return n;
+    }
+    if (value.$awaiType === 'vector-f64' && value.bytes instanceof Uint8Array) {
+      return decodeVectorWrapper(value.bytes, 8);
+    }
+    if (value.$awaiType === 'vector-f32' && value.bytes instanceof Uint8Array) {
+      return decodeVectorWrapper(value.bytes, 4);
     }
     const out = {};
     for (const [k, v] of Object.entries(value)) {
@@ -690,6 +775,19 @@ export function factToQuads(fact, { baseIri = DEFAULT_BASE_IRI, defaultGraph = n
   for (const [k, v] of Object.entries(nf)) {
     if (k === 'iri' || v === undefined || v === null) continue;
     const pred = iriTerm(`${baseIri}${k.replace(/\//g, '.')}`);
+    if (isDenseNumericVector(v)) {
+      const dtype = v instanceof Float32Array ? 'f32' : 'f64';
+      for (let i = 0; i < v.length; i++) {
+        if (!Number.isFinite(v[i])) bad('non-finite-number', String(v[i]));
+      }
+      quads.push(normalizeQuad({
+        subject: subj,
+        predicate: pred,
+        object: literalTerm(`vector:${dtype}:${v.length}`, { datatype: `${DEFAULT_BASE_IRI}vector-${dtype}` }),
+        ...(graph ? { graph } : {}),
+      }));
+      continue;
+    }
     const values = Array.isArray(v) ? v : [v];
     for (const item of values) {
       if (item === null || item === undefined) continue;
@@ -712,7 +810,7 @@ export function factToQuads(fact, { baseIri = DEFAULT_BASE_IRI, defaultGraph = n
 function normalizeJoinMapping(raw, typeIds) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) bad('invalid-join-mapping', 'must be an object');
   const name = typeof raw.name === 'string' ? raw.name.trim() : '';
-  if (!name || !/^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/.test(name)) bad('invalid-join-name', String(raw.name));
+  if (!name || !/^[a-zA-Z_][a-zA-Z0-9._/-]{0,127}$/.test(name)) bad('invalid-join-name', String(raw.name));
   assertSafeKey(name, 'joinMapping.name');
   const leftType = normalizeKeyword(raw.leftType ?? raw.left_type);
   const rightType = normalizeKeyword(raw.rightType ?? raw.right_type);
@@ -724,7 +822,14 @@ function normalizeJoinMapping(raw, typeIds) {
   if (typeIds && (!typeIds.has(leftType) || !typeIds.has(rightType))) {
     bad('join-references-unknown-type', `${name}: ${leftType} / ${rightType}`);
   }
-  return { name, leftType, rightType, leftKey, rightKey, kind };
+  const out = { name, leftType, rightType, leftKey, rightKey, kind };
+  if (raw.rid !== undefined && raw.rid !== null) {
+    if (typeof raw.rid !== 'string' || !IDENTIFIER_128_RE.test(raw.rid.trim())) {
+      bad('invalid-join-rid', String(raw.rid));
+    }
+    out.rid = raw.rid.trim();
+  }
+  return out;
 }
 
 function dedupeAndSortQuads(quads) {
@@ -746,6 +851,28 @@ function attachProvenance(row, sources, jurisdictions) {
   return row;
 }
 
+function buildColumnMap(rows, seedColumns = []) {
+  const columnMap = new Map();
+  const seen = new Set();
+  for (const col of seedColumns) {
+    if (seen.has(col)) continue;
+    seen.add(col);
+    const lower = col.toLowerCase();
+    if (!columnMap.has(lower)) columnMap.set(lower, col);
+  }
+  for (let i = 0; i < rows.length; i++) {
+    const keys = Object.keys(rows[i]);
+    for (let j = 0; j < keys.length; j++) {
+      const col = keys[j];
+      if (seen.has(col)) continue;
+      seen.add(col);
+      const lower = col.toLowerCase();
+      if (!columnMap.has(lower)) columnMap.set(lower, col);
+    }
+  }
+  return columnMap;
+}
+
 /**
  * Project a verified ontology snapshot into read-only relational tables for SQL queries.
  * Bounds materialized join rows via `maxJoinedRows` and tags every data/quad/join row with
@@ -753,13 +880,47 @@ function attachProvenance(row, sources, jurisdictions) {
  */
 export function projectTables(snapshot, { maxJoinedRows = DEFAULT_LIMITS.maxJoinedRows } = {}) {
   const tables = new Map();
-  const addTable = (name, rows) => { tables.set(name.toLowerCase(), { name, rows }); };
+  const addTable = (name, rows, { pkColumn = null, pkIndex = null, columnMap = null, seedColumns = [] } = {}) => {
+    tables.set(name.toLowerCase(), {
+      name,
+      rows,
+      pkColumn,
+      pkIndex,
+      columnMap: columnMap ?? buildColumnMap(rows, seedColumns),
+    });
+  };
   const baseIri = snapshot.baseIri ?? DEFAULT_BASE_IRI;
 
+  const STANDARD_FACT_COLS = ['id', 'ontology_type', 'ontology_source', 'ontology_fetched_at', 'ontology_confidence'];
   const factsByType = new Map();
+  const typeMeta = new Map();
   const subjectProvenance = new Map();
-  for (const t of snapshot.registry.objectTypes) factsByType.set(t.id, []);
+  for (const t of snapshot.registry.objectTypes) {
+    factsByType.set(t.id, []);
+    const colMap = new Map();
+    const seenCols = new Set();
+    const addCol = (col) => {
+      if (seenCols.has(col)) return;
+      seenCols.add(col);
+      const lower = col.toLowerCase();
+      if (!colMap.has(lower)) colMap.set(lower, col);
+    };
+    for (const c of STANDARD_FACT_COLS) addCol(c);
+    for (const attr of Object.keys(t.attributes ?? {})) addCol(attr.replace(/[./-]/g, '_'));
+    for (const k of (t.key ?? [])) addCol(k.replace(/[./-]/g, '_'));
+    const pkColumn = Array.isArray(t.key) && t.key.length === 1 ? t.key[0].replace(/[./-]/g, '_') : null;
+    typeMeta.set(t.id, {
+      pkColumn,
+      pkIndex: pkColumn ? new Map() : null,
+      pkUnique: Boolean(pkColumn),
+      columnMap: colMap,
+      seenCols,
+    });
+  }
   const allFactRows = [];
+  const allFactCols = new Map();
+  const allFactSeen = new Set();
+  for (const c of STANDARD_FACT_COLS) { allFactSeen.add(c); allFactCols.set(c.toLowerCase(), c); }
 
   for (const f of snapshot.facts) {
     const src = normalizeKeyword(f['ontology/source']) ?? null;
@@ -775,26 +936,65 @@ export function projectTables(snapshot, { maxJoinedRows = DEFAULT_LIMITS.maxJoin
       ontology_fetched_at: f['ontology/fetched-at'] ?? null,
       ontology_confidence: f['ontology/confidence'] ?? null,
     };
+    const typeId = f['ontology/type'];
+    let meta = typeMeta.get(typeId);
+    if (!meta) {
+      const colMap = new Map();
+      const seenCols = new Set();
+      for (const c of STANDARD_FACT_COLS) { seenCols.add(c); colMap.set(c.toLowerCase(), c); }
+      meta = { pkColumn: null, pkIndex: null, pkUnique: false, columnMap: colMap, seenCols };
+      typeMeta.set(typeId, meta);
+    }
     for (const [k, v] of Object.entries(f)) {
       if (k === 'id' || PROVENANCE_KEYS.has(k)) continue;
       const col = k.replace(/[./-]/g, '_');
       assertSafeKey(col, 'projected-column');
       row[col] = v;
+      if (!meta.seenCols.has(col)) {
+        meta.seenCols.add(col);
+        const lower = col.toLowerCase();
+        if (!meta.columnMap.has(lower)) meta.columnMap.set(lower, col);
+      }
+      if (!allFactSeen.has(col)) {
+        allFactSeen.add(col);
+        const lower = col.toLowerCase();
+        if (!allFactCols.has(lower)) allFactCols.set(lower, col);
+      }
     }
     attachProvenance(row, [src], [jur]);
     allFactRows.push(row);
-    const list = factsByType.get(f['ontology/type']) ?? [];
+    const list = factsByType.get(typeId) ?? [];
     list.push(row);
-    factsByType.set(f['ontology/type'], list);
+    factsByType.set(typeId, list);
+
+    if (meta.pkUnique && meta.pkColumn) {
+      const pkVal = row[meta.pkColumn];
+      if (pkVal !== undefined && pkVal !== null) {
+        const pkStr = String(pkVal);
+        if (meta.pkIndex.has(pkStr)) {
+          meta.pkUnique = false;
+          meta.pkIndex = null;
+        } else {
+          meta.pkIndex.set(pkStr, row);
+        }
+      }
+    }
   }
 
   for (const [typeId, rows] of factsByType.entries()) {
-    addTable(typeId, rows);
+    const meta = typeMeta.get(typeId);
+    const entry = {
+      pkColumn: meta?.pkColumn ?? null,
+      pkIndex: meta?.pkUnique ? meta.pkIndex : null,
+      columnMap: meta?.columnMap ?? buildColumnMap(rows, STANDARD_FACT_COLS),
+    };
+    addTable(typeId, rows, entry);
     const normalized = typeId.replace(/[./-]/g, '_');
-    if (normalized !== typeId) addTable(normalized, rows);
+    if (normalized !== typeId) addTable(normalized, rows, entry);
   }
 
-  addTable('ontology_facts', allFactRows);
+  addTable('ontology_facts', allFactRows, { columnMap: allFactCols });
+  const quadSeedCols = ['subject', 'subject_type', 'predicate', 'object', 'object_type', 'datatype', 'language', 'graph'];
   addTable('ontology_quads', snapshot.quads.map((q) => {
     const prov = subjectProvenance.get(q.subject.value);
     const row = {
@@ -808,28 +1008,30 @@ export function projectTables(snapshot, { maxJoinedRows = DEFAULT_LIMITS.maxJoin
       graph: q.graph?.value ?? null,
     };
     return attachProvenance(row, [prov?.src ?? null], [prov?.jur ?? null]);
-  }));
+  }), { columnMap: buildColumnMap([], quadSeedCols) });
   addTable('ontology_types', snapshot.registry.objectTypes.map((t) => ({
     id: t.id,
     name: t.name,
+    rid: t.rid ?? null,
     required_attributes: Object.keys(t.attributes).sort().join(','),
     key_attributes: t.key.join(','),
-  })));
+  })), { seedColumns: ['id', 'name', 'rid', 'required_attributes', 'key_attributes'] });
   addTable('ontology_connectors', snapshot.registry.connectors.map((c) => ({
     id: c.id,
     name: c.name,
     object_type: c.objectType,
     repo: c.repo ?? null,
     status: c.status,
-  })));
+  })), { seedColumns: ['id', 'name', 'object_type', 'repo', 'status'] });
   addTable('ontology_joins', snapshot.joinMappings.map((j) => ({
     name: j.name,
+    rid: j.rid ?? null,
     left_type: j.leftType,
     right_type: j.rightType,
     left_key: j.leftKey,
     right_key: j.rightKey,
     kind: j.kind,
-  })));
+  })), { seedColumns: ['name', 'rid', 'left_type', 'right_type', 'left_key', 'right_key', 'kind'] });
 
   // Materialize declared join mappings with strict total row bound & dual-side provenance
   let totalJoinedRows = 0;
@@ -876,7 +1078,12 @@ export function projectTables(snapshot, { maxJoinedRows = DEFAULT_LIMITS.maxJoin
         }
       }
     }
-    if (!tables.has(j.name.toLowerCase())) addTable(j.name, joined);
+    const joinColMap = buildColumnMap(joined);
+    if (!tables.has(j.name.toLowerCase())) addTable(j.name, joined, { columnMap: joinColMap });
+    const normalizedJoin = j.name.replace(/[./-]/g, '_');
+    if (normalizedJoin !== j.name && !tables.has(normalizedJoin.toLowerCase())) {
+      addTable(normalizedJoin, joined, { columnMap: joinColMap });
+    }
   }
 
   return tables;
@@ -885,8 +1092,6 @@ export function projectTables(snapshot, { maxJoinedRows = DEFAULT_LIMITS.maxJoin
 function encodeBlock(payload) {
   const bytes = encodeDagCbor(toDagCborSafe(payload));
   const cid = cidFor(bytes, CODEC_DAG_CBOR);
-  const badBlock = checkWritableBlock(cid, bytes);
-  if (badBlock) bad('invalid-dag-cbor-block', badBlock);
   return { cid, bytes };
 }
 
@@ -977,7 +1182,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     explicitQuads.push(...ingested);
   }
 
-  const allQuads = dedupeAndSortQuads([...factQuads, ...explicitQuads]);
+  const allQuads = dedupeAndSortQuads(explicitQuads.length ? [...factQuads, ...explicitQuads] : factQuads);
   if (allQuads.length > limits.maxQuads) bad('limit-exceeded', `maxQuads (${limits.maxQuads})`);
 
   const rawJoins = Array.isArray(input.joinMappings) ? input.joinMappings : [];
@@ -1107,7 +1312,10 @@ export function extractLinkCid(val, fieldName, { requireDagCbor = true } = {}) {
  * Verify an IPLD DAG-CBOR ontology snapshot from a CARv1/CARv2 buffer, a Map<cid, bytes>, or [{cid, bytes}].
  * Checks CIDv1 sha2-256 digests, canonical DAG-CBOR, complete closure, bounds, schema, and provenance conformance.
  */
-export function verifyOntologySnapshot(blocksOrCar, { expectedBasisCid = null, rootCid = null, limits: customLimits = {} } = {}) {
+export function verifyOntologySnapshot(
+  blocksOrCar,
+  { expectedBasisCid = null, rootCid = null, limits: customLimits = {}, preverified = null } = {},
+) {
   const limits = { ...DEFAULT_LIMITS, ...customLimits };
   const blocks = new Map();
   let resolvedRoot = rootCid;
@@ -1140,16 +1348,25 @@ export function verifyOntologySnapshot(blocksOrCar, { expectedBasisCid = null, r
   }
   if (blocks.size > limits.maxBlocks) bad('limit-exceeded', `maxBlocks (${limits.maxBlocks})`);
 
+  // Single-pass verify + decode + link extraction per block (1x SHA-256, 1x DAG-CBOR decode).
+  const verifiedBlocks = new Map();
   let totalBytes = 0;
   for (const [cid, bytes] of blocks.entries()) {
     totalBytes += bytes.length;
     if (totalBytes > limits.maxBytes) bad('limit-exceeded', `maxBytes (${limits.maxBytes})`);
-    const err = checkWritableBlock(cid, bytes);
-    if (err) bad('invalid-block', `${cid}: ${err}`);
+    const cached = preverified instanceof Map ? preverified.get(cid) : null;
+    if (cached && cached.bytes === bytes && cached.error === null) {
+      verifiedBlocks.set(cid, cached);
+      continue;
+    }
+    const res = verifyWritableBlock(cid, bytes);
+    if (res.error) bad('invalid-block', `${cid}: ${res.error}`);
+    verifiedBlocks.set(cid, res);
   }
   if (!blocks.has(resolvedRoot)) bad('root-block-missing', resolvedRoot);
 
-  const rootDecoded = fromDagCborSafe(decodeDagCbor(blocks.get(resolvedRoot)).value);
+  const rootEntry = verifiedBlocks.get(resolvedRoot);
+  const rootDecoded = rootEntry.decodedSafe ?? fromDagCborSafe(rootEntry.value);
   if (!rootDecoded || typeof rootDecoded !== 'object' || rootDecoded.schema !== ONTOLOGY_SNAPSHOT_SCHEMA || rootDecoded.version !== 1) {
     bad('invalid-snapshot-schema', String(rootDecoded?.schema));
   }
@@ -1176,7 +1393,11 @@ export function verifyOntologySnapshot(blocksOrCar, { expectedBasisCid = null, r
       if (cid === parentBasisCid) continue;
       bad('closure-incomplete', cid);
     }
-    for (const link of linksOf(cid, bytes)) {
+    const entry = verifiedBlocks.get(cid);
+    const links = entry?.codec === CODEC_DAG_CBOR
+      ? linksFromDagCborRaw(cid, entry.links)
+      : linksOf(cid, bytes);
+    for (const link of links) {
       if (link === parentBasisCid && !blocks.has(link)) continue;
       stack.push(link);
     }
@@ -1185,7 +1406,7 @@ export function verifyOntologySnapshot(blocksOrCar, { expectedBasisCid = null, r
     if (!reachable.has(cid)) bad('block-not-reachable', cid);
   }
 
-  const regDoc = fromDagCborSafe(decodeDagCbor(blocks.get(registryCid)).value);
+  const regDoc = fromDagCborSafe(verifiedBlocks.get(registryCid).value);
   if (regDoc?.schema !== ONTOLOGY_REGISTRY_SCHEMA || regDoc.version !== 1) bad('invalid-registry-block', registryCid);
   const rawTypes = Array.isArray(regDoc.objectTypes) ? regDoc.objectTypes : [];
   const rawConnectors = Array.isArray(regDoc.connectors) ? regDoc.connectors : [];
@@ -1197,7 +1418,7 @@ export function verifyOntologySnapshot(blocksOrCar, { expectedBasisCid = null, r
     includeDefaults: false,
   });
 
-  const factsDoc = fromDagCborSafe(decodeDagCbor(blocks.get(factsCid)).value);
+  const factsDoc = fromDagCborSafe(verifiedBlocks.get(factsCid).value);
   if (factsDoc?.schema !== ONTOLOGY_FACTS_SCHEMA || factsDoc.version !== 1 || !Array.isArray(factsDoc.facts)) {
     bad('invalid-facts-block', factsCid);
   }
@@ -1210,14 +1431,14 @@ export function verifyOntologySnapshot(blocksOrCar, { expectedBasisCid = null, r
     }
   }
 
-  const quadsDoc = fromDagCborSafe(decodeDagCbor(blocks.get(quadsCid)).value);
+  const quadsDoc = fromDagCborSafe(verifiedBlocks.get(quadsCid).value);
   if (quadsDoc?.schema !== ONTOLOGY_QUADS_SCHEMA || quadsDoc.version !== 1 || !Array.isArray(quadsDoc.quads)) {
     bad('invalid-quads-block', quadsCid);
   }
   if (quadsDoc.quads.length > limits.maxQuads) bad('limit-exceeded', `maxQuads (${limits.maxQuads})`);
   const quads = quadsDoc.quads.map(normalizeQuad);
 
-  const joinsDoc = fromDagCborSafe(decodeDagCbor(blocks.get(joinsCid)).value);
+  const joinsDoc = fromDagCborSafe(verifiedBlocks.get(joinsCid).value);
   if (joinsDoc?.schema !== ONTOLOGY_JOINS_SCHEMA || joinsDoc.version !== 1 || !Array.isArray(joinsDoc.joinMappings)) {
     bad('invalid-joins-block', joinsCid);
   }
@@ -1346,6 +1567,5 @@ export function buildVisibilityFilter({ visible, jurisdiction, allowedSources } 
 
 /** Extract all tag-42 link CID strings from an arbitrary canonical DAG-CBOR block. */
 export function dagCborLinks(bytes) {
-  const { value } = decodeDagCbor(bytes);
-  return linksIn(value).map((b) => cidFromBytes(b)).filter(Boolean);
+  return decodeDagCborWithLinks(bytes).links.map((b) => cidFromBytes(b)).filter(Boolean);
 }

@@ -4,9 +4,20 @@
 // could not see.
 import { parseCid, cidFromBytes, CODEC_RAW, CODEC_DAG_CBOR, CODEC_DAG_PB } from './cid.mts';
 import { unixfsLinks, DagPbError } from './dag-pb.mts';
-import { decodeDagCbor, linksIn } from './dag-cbor.mts';
+import { decodeDagCborWithLinks } from './dag-cbor.mts';
 
 export class DagError extends Error { constructor(code, detail) { super(detail ? `${code}: ${detail}` : code); this.code = code; } }
+
+/** Validate and convert raw tag-42 binary CID links extracted from a dag-cbor block into CIDv1 strings. */
+export function linksFromDagCborRaw(cid, rawLinks) {
+  return rawLinks.map((b) => {
+    const c = cidFromBytes(b);
+    if (!c) throw new DagError('link-not-cidv1', cid);
+    const lp = parseCid(c);
+    if (lp.codec !== CODEC_RAW && lp.codec !== CODEC_DAG_CBOR && lp.codec !== CODEC_DAG_PB) throw new DagError('link-codec-not-traversable', c);
+    return c;
+  });
+}
 
 /** CID strings linked from a verified block, in encounter order. */
 export function linksOf(cid, bytes) {
@@ -18,13 +29,7 @@ export function linksOf(cid, bytes) {
     catch (e) { if (e instanceof DagPbError) throw new DagError('block-not-unixfs', `${cid} ${e.code}`); throw e; }
   }
   if (p.codec !== CODEC_DAG_CBOR) throw new DagError('codec-not-traversable', cid);
-  return linksIn(decodeDagCbor(bytes).value).map((b) => {
-    const c = cidFromBytes(b);
-    if (!c) throw new DagError('link-not-cidv1', cid);
-    const lp = parseCid(c);
-    if (lp.codec !== CODEC_RAW && lp.codec !== CODEC_DAG_CBOR && lp.codec !== CODEC_DAG_PB) throw new DagError('link-codec-not-traversable', c);
-    return c;
-  });
+  return linksFromDagCborRaw(cid, decodeDagCborWithLinks(bytes).links);
 }
 
 /**

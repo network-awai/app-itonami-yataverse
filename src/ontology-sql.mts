@@ -27,8 +27,8 @@ import {
 export const DEFAULT_SQL_LIMITS = Object.freeze({
   maxQueryBytes: 16 * 1024,
   maxScanRows: 50_000,
-  maxResultRows: 1_000,
-  maxOutputBytes: 512 * 1024,
+  maxResultRows: 10_000,
+  maxOutputBytes: 8 * 1024 * 1024,
 });
 
 const CALLER_SQL_LIMIT_KEYS = Object.freeze(['maxScanRows', 'maxResultRows', 'maxOutputBytes']);

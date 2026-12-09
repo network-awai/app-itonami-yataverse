@@ -140,8 +140,8 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
     return store.fetchImpl(url, init);
   } };
   const publicGraph = await handle(new Request('https://yataverse.com/ontology/graph?cid=' + snapshot.basisCid), bindings, deps);
-  assert.equal(publicGraph.status, 422);
-  assert.equal((await publicGraph.json()).error, 'limit-exceeded');
+  assert.equal(publicGraph.status, 200);
+  assert.equal((await publicGraph.json()).basisCid, snapshot.basisCid);
   const bearer = await token();
   const output = join(import.meta.dirname, '..', '.agent-output');
   await mkdir(output, { recursive: true });

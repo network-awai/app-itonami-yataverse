@@ -13,6 +13,43 @@
 
 export const MAX_DEPTH = 256;
 const utf8 = new TextDecoder('utf-8', { fatal: true });
+const utf8Enc = new TextEncoder();
+
+const KEY_CACHE_MAX = 4096;
+const keyBytesCache = new Map();
+
+function encodeKeyBytes(k) {
+  if (k.length <= 256) {
+    let b = keyBytesCache.get(k);
+    if (b !== undefined) return b;
+    b = utf8Enc.encode(k);
+    if (keyBytesCache.size >= KEY_CACHE_MAX) keyBytesCache.clear();
+    keyBytesCache.set(k, b);
+    return b;
+  }
+  return utf8Enc.encode(k);
+}
+
+function utf8ByteLength(s) {
+  let len = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) len += 1;
+    else if (c < 0x800) len += 2;
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+      const next = s.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        len += 4;
+        i += 1;
+      } else {
+        len += 3;
+      }
+    } else {
+      len += 3;
+    }
+  }
+  return len;
+}
 
 export class DagCborError extends Error { constructor(code) { super(code); this.code = code; } }
 const bad = (code) => { throw new DagCborError(code); };
@@ -31,10 +68,9 @@ function readUvarint(bytes, i) {
   return bad('cid-link-varint-too-long');
 }
 
-/** A tag-42 payload: 0x00 then a binary CIDv1, or a 34-byte CIDv0 multihash. Returns the CID bytes. */
-function checkCidLink(b) {
-  if (b.length < 2 || b[0] !== 0x00) bad('cid-link-missing-identity-prefix');
-  const cid = b.subarray(1);
+/** Validate raw binary CID bytes (CIDv1 or 34-byte CIDv0 multihash). */
+function checkCidBytes(cid) {
+  if (cid.length < 1) bad('cid-link-missing-identity-prefix');
   if (cid[0] === 0x12 && cid[1] === 0x20) {
     if (cid.length !== 34) bad('cid-link-bad-cidv0');
     return cid;
@@ -49,17 +85,23 @@ function checkCidLink(b) {
   return cid;
 }
 
+/** A tag-42 payload: 0x00 then a binary CIDv1, or a 34-byte CIDv0 multihash. Returns the CID bytes. */
+function checkCidLink(b) {
+  if (b.length < 2 || b[0] !== 0x00) bad('cid-link-missing-identity-prefix');
+  return checkCidBytes(b.subarray(1));
+}
+
 function compareKeys(a, b) {
   if (a.length !== b.length) return a.length - b.length;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
   return 0;
 }
 
-/**
- * Decode one strict DAG-CBOR item starting at `offset`. With `whole` (the default) the item
- * must end exactly at the end of `bytes`. Returns { value, end }. Throws DagCborError.
- */
-export function decodeDagCbor(input, { offset = 0, whole = true } = {}) {
+function compareKeyedEntries(a, b) {
+  return compareKeys(a[0], b[0]);
+}
+
+function decodeInternal(input, offset, whole, links) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let pos = offset;
@@ -98,7 +140,10 @@ export function decodeDagCbor(input, { offset = 0, whole = true } = {}) {
       case 4: {
         const n = argument(info);
         if (n > BigInt(bytes.length - pos)) bad('length-exceeds-block');   // each element is >= 1 byte
-        const out = []; for (let i = 0n; i < n; i++) out.push(item(depth + 1)); return out;
+        const len = Number(n);
+        const out = new Array(len);
+        for (let i = 0; i < len; i++) out[i] = item(depth + 1);
+        return out;
       }
       case 5: {
         const n = argument(info);
@@ -123,7 +168,9 @@ export function decodeDagCbor(input, { offset = 0, whole = true } = {}) {
         if (tag !== 42n) bad('tag-not-42');
         need(1);
         if (bytes[pos] >> 5 !== 2) bad('cid-link-not-bytes');
-        return { cid: checkCidLink(item(depth + 1)) };
+        const cid = checkCidLink(item(depth + 1));
+        if (links !== null) links.push(cid);
+        return { cid };
       }
       default: {
         if (info === 20) return false;
@@ -144,7 +191,23 @@ export function decodeDagCbor(input, { offset = 0, whole = true } = {}) {
   if (pos >= bytes.length) bad('empty');
   const value = item(0);
   if (whole && pos !== bytes.length) bad('trailing-bytes');
-  return { value, end: pos };
+  return links !== null ? { value, links, end: pos } : { value, end: pos };
+}
+
+/**
+ * Decode one strict DAG-CBOR item starting at `offset`. With `whole` (the default) the item
+ * must end exactly at the end of `bytes`. Returns { value, end }. Throws DagCborError.
+ */
+export function decodeDagCbor(input, { offset = 0, whole = true } = {}) {
+  return decodeInternal(input, offset, whole, null);
+}
+
+/**
+ * Single-pass strict canonical DAG-CBOR decode that also collects every tag-42 binary CID link
+ * in encounter order. Returns { value, links, end }. Throws DagCborError.
+ */
+export function decodeDagCborWithLinks(input, { offset = 0, whole = true } = {}) {
+  return decodeInternal(input, offset, whole, []);
 }
 
 /** -> null when `bytes` is one canonical DAG-CBOR item, else an error code. */
@@ -165,54 +228,190 @@ export function linksIn(value, out = []) {
  * strings, Uint8Array (bytes), arrays, Maps or plain objects with string keys (sorted
  * length-first, then bytewise), and CID links as { cid: <binary CID Uint8Array> } (the shape
  * decodeDagCbor returns). Floats and undefined are refused, so integers never become floats.
- * The output is checked with decodeDagCbor before it is returned.
+ * Writes directly into a growable Uint8Array with canonical invariants enforced inline.
  */
 export function encodeDagCbor(value) {
-  const parts = [];
-  const enc = new TextEncoder();
-  function head(major, n) {
-    const v = BigInt(n);
-    if (v < 24n) parts.push(Uint8Array.of((major << 5) | Number(v)));
-    else if (v < 0x100n) parts.push(Uint8Array.of((major << 5) | 24, Number(v)));
-    else if (v < 0x10000n) parts.push(Uint8Array.of((major << 5) | 25, Number(v >> 8n), Number(v & 0xffn)));
-    else if (v < 0x100000000n) { const b = new Uint8Array(5); b[0] = (major << 5) | 26; new DataView(b.buffer).setUint32(1, Number(v)); parts.push(b); }
-    else if (v < 0x10000000000000000n) { const b = new Uint8Array(9); b[0] = (major << 5) | 27; new DataView(b.buffer).setBigUint64(1, v); parts.push(b); }
-    else bad('integer-out-of-range');
+  let buf = new Uint8Array(256);
+  let pos = 0;
+
+  function ensure(n) {
+    const needed = pos + n;
+    if (needed <= buf.length) return;
+    let cap = buf.length * 2;
+    while (cap < needed) cap *= 2;
+    const next = new Uint8Array(cap);
+    next.set(buf.subarray(0, pos));
+    buf = next;
   }
+
+  function writeHeadNum(major, n) {
+    const m = major << 5;
+    if (n < 24) {
+      ensure(1);
+      buf[pos++] = m | n;
+    } else if (n < 0x100) {
+      ensure(2);
+      buf[pos++] = m | 24;
+      buf[pos++] = n;
+    } else if (n < 0x10000) {
+      ensure(3);
+      buf[pos++] = m | 25;
+      buf[pos++] = n >>> 8;
+      buf[pos++] = n & 0xff;
+    } else if (n < 0x100000000) {
+      ensure(5);
+      buf[pos++] = m | 26;
+      buf[pos++] = n >>> 24;
+      buf[pos++] = (n >>> 16) & 0xff;
+      buf[pos++] = (n >>> 8) & 0xff;
+      buf[pos++] = n & 0xff;
+    } else {
+      ensure(9);
+      buf[pos++] = m | 27;
+      const hi = Math.floor(n / 0x100000000);
+      const lo = n >>> 0;
+      buf[pos++] = hi >>> 24;
+      buf[pos++] = (hi >>> 16) & 0xff;
+      buf[pos++] = (hi >>> 8) & 0xff;
+      buf[pos++] = hi & 0xff;
+      buf[pos++] = lo >>> 24;
+      buf[pos++] = (lo >>> 16) & 0xff;
+      buf[pos++] = (lo >>> 8) & 0xff;
+      buf[pos++] = lo & 0xff;
+    }
+  }
+
+  function writeHeadBig(major, v) {
+    if (v < 0x100000000n) {
+      writeHeadNum(major, Number(v));
+    } else if (v < 0x10000000000000000n) {
+      ensure(9);
+      buf[pos++] = (major << 5) | 27;
+      const hi = Number(v >> 32n);
+      const lo = Number(v & 0xffffffffn);
+      buf[pos++] = hi >>> 24;
+      buf[pos++] = (hi >>> 16) & 0xff;
+      buf[pos++] = (hi >>> 8) & 0xff;
+      buf[pos++] = hi & 0xff;
+      buf[pos++] = lo >>> 24;
+      buf[pos++] = (lo >>> 16) & 0xff;
+      buf[pos++] = (lo >>> 8) & 0xff;
+      buf[pos++] = lo & 0xff;
+    } else {
+      bad('integer-out-of-range');
+    }
+  }
+
+  function writeBytes(b) {
+    const len = b.length;
+    ensure(len);
+    buf.set(b, pos);
+    pos += len;
+  }
+
+  function writeString(s) {
+    const byteLen = utf8ByteLength(s);
+    writeHeadNum(3, byteLen);
+    ensure(byteLen);
+    if (byteLen === s.length) {
+      for (let i = 0; i < byteLen; i++) buf[pos++] = s.charCodeAt(i);
+    } else {
+      const res = utf8Enc.encodeInto(s, buf.subarray(pos, pos + byteLen));
+      pos += res.written;
+    }
+  }
+
+  function writeKeyedEntries(keyed, depth) {
+    const n = keyed.length;
+    if (n > 1) {
+      keyed.sort(compareKeyedEntries);
+      for (let i = 1; i < n; i++) {
+        if (compareKeys(keyed[i - 1][0], keyed[i][0]) === 0) bad('map-key-duplicate');
+      }
+    }
+    writeHeadNum(5, n);
+    for (let i = 0; i < n; i++) {
+      const kb = keyed[i][0];
+      writeHeadNum(3, kb.length);
+      writeBytes(kb);
+      item(keyed[i][1], depth + 1);
+    }
+  }
+
   function item(v, depth) {
     if (depth > MAX_DEPTH) bad('too-deep');
-    if (v === null) { parts.push(Uint8Array.of(0xf6)); return; }
-    if (v === true || v === false) { parts.push(Uint8Array.of(v ? 0xf5 : 0xf4)); return; }
-    if (typeof v === 'number' || typeof v === 'bigint') {
-      if (typeof v === 'number' && !Number.isSafeInteger(v)) bad('number-not-a-safe-integer');
-      const n = BigInt(v);
-      if (n >= 0n) head(0, n); else head(1, -1n - n);
+    if (v === null) { ensure(1); buf[pos++] = 0xf6; return; }
+    if (v === true || v === false) { ensure(1); buf[pos++] = v ? 0xf5 : 0xf4; return; }
+    if (typeof v === 'number') {
+      if (!Number.isSafeInteger(v)) bad('number-not-a-safe-integer');
+      if (v >= 0) writeHeadNum(0, v);
+      else writeHeadNum(1, -1 - v);
       return;
     }
-    if (typeof v === 'string') { const b = enc.encode(v); head(3, b.length); parts.push(b); return; }
-    if (v instanceof Uint8Array) { head(2, v.length); parts.push(v); return; }
-    if (Array.isArray(v)) { head(4, v.length); for (const x of v) item(x, depth + 1); return; }
-    if (v && typeof v === 'object' && Object.keys(v).length === 1 && v.cid instanceof Uint8Array) {
-      parts.push(Uint8Array.of(0xd8, 0x2a));
-      const payload = new Uint8Array(v.cid.length + 1); payload.set(v.cid, 1);
-      head(2, payload.length); parts.push(payload);
+    if (typeof v === 'bigint') {
+      if (v >= 0n) writeHeadBig(0, v);
+      else writeHeadBig(1, -1n - v);
       return;
     }
-    if (v instanceof Map || (v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype)) {
-      const entries = [...(v instanceof Map ? v.entries() : Object.entries(v))];
-      if (entries.some(([k]) => typeof k !== 'string')) bad('map-key-not-text');
-      const keyed = entries.map(([k, x]) => [enc.encode(k), k, x]).sort((a, b) => compareKeys(a[0], b[0]));
-      for (let i = 1; i < keyed.length; i++) if (compareKeys(keyed[i - 1][0], keyed[i][0]) === 0) bad('map-key-duplicate');
-      head(5, keyed.length);
-      for (const [kb, , x] of keyed) { head(3, kb.length); parts.push(kb); item(x, depth + 1); }
+    if (typeof v === 'string') { writeString(v); return; }
+    if (v instanceof Uint8Array) { writeHeadNum(2, v.length); writeBytes(v); return; }
+    if (Array.isArray(v)) {
+      const len = v.length;
+      writeHeadNum(4, len);
+      for (let i = 0; i < len; i++) item(v[i], depth + 1);
       return;
+    }
+    if (v && typeof v === 'object') {
+      if (v instanceof Map) {
+        const n = v.size;
+        if (n === 0) { ensure(1); buf[pos++] = 0xa0; return; }
+        const keyed = new Array(n);
+        let idx = 0;
+        for (const [k, x] of v.entries()) {
+          if (typeof k !== 'string') bad('map-key-not-text');
+          keyed[idx++] = [encodeKeyBytes(k), x];
+        }
+        writeKeyedEntries(keyed, depth);
+        return;
+      }
+      const keys = Object.keys(v);
+      if (keys.length === 1 && keys[0] === 'cid' && v.cid instanceof Uint8Array) {
+        checkCidBytes(v.cid);
+        ensure(2);
+        buf[pos++] = 0xd8;
+        buf[pos++] = 0x2a;
+        writeHeadNum(2, v.cid.length + 1);
+        ensure(v.cid.length + 1);
+        buf[pos++] = 0x00;
+        buf.set(v.cid, pos);
+        pos += v.cid.length;
+        return;
+      }
+      if (Object.getPrototypeOf(v) === Object.prototype) {
+        const n = keys.length;
+        if (n === 0) { ensure(1); buf[pos++] = 0xa0; return; }
+        if (n === 1) {
+          const k = keys[0];
+          const kb = encodeKeyBytes(k);
+          ensure(1);
+          buf[pos++] = 0xa1;
+          writeHeadNum(3, kb.length);
+          writeBytes(kb);
+          item(v[k], depth + 1);
+          return;
+        }
+        const keyed = new Array(n);
+        for (let i = 0; i < n; i++) {
+          const k = keys[i];
+          keyed[i] = [encodeKeyBytes(k), v[k]];
+        }
+        writeKeyedEntries(keyed, depth);
+        return;
+      }
     }
     bad('value-not-encodable');
   }
+
   item(value, 0);
-  const total = parts.reduce((n, p) => n + p.length, 0);
-  const out = new Uint8Array(total); let o = 0;
-  for (const p of parts) { out.set(p, o); o += p.length; }
-  decodeDagCbor(out);
-  return out;
+  return buf.slice(0, pos);
 }

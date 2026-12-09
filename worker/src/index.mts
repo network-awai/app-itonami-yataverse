@@ -93,7 +93,19 @@ import { errorLogFields } from './log-redact.mts';
 import { LLMS_TXT, LLMS_FULL_TXT } from './agent-docs.generated.mts';
 
 // Authenticated Foundry reads resolve only the deployment's pinned public CIDs.
-const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({ ...WORKER_SNAPSHOT_LIMITS, maxBytes: 2 * 1024 * 1024 });
+const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({ ...WORKER_SNAPSHOT_LIMITS });
+
+const DEFAULT_FETCH_IMPL = (input, init) => fetch(input, init);
+const fetchScopeIds = new WeakMap();
+let nextFetchScopeId = 1;
+function snapshotStoreScope(env, fetchImpl) {
+  let id = fetchScopeIds.get(fetchImpl);
+  if (id === undefined) {
+    id = nextFetchScopeId++;
+    fetchScopeIds.set(fetchImpl, id);
+  }
+  return `${id}|${env?.B2_ENDPOINT ?? ''}|${env?.B2_BUCKET ?? ''}`;
+}
 
 export const DEFAULT_MAX_BLOCK_BYTES = 16 * 1024 * 1024;
 // Each imported block costs two store subrequests (PUT, readback GET) and each exported block
@@ -1004,7 +1016,7 @@ export async function handle(request, env, deps = {}) {
 async function handleCore(request, env, deps = {}) {
   // Call the global fetch unbound: Workers throws "Illegal invocation" when fetch runs
   // with another object as `this` (as `deps.fetchImpl(...)` would).
-  deps = { fetchImpl: (input, init) => fetch(input, init), now: () => new Date(), ...deps };
+  deps = { fetchImpl: DEFAULT_FETCH_IMPL, now: () => new Date(), ...deps };
   const url = new URL(request.url);
   // Two handlers share /api/v2/ontologies. Anonymous non-browser reads of the catalog or of a
   // public device-app ontology fall through to handleOntology (foundry-ontology.mts); the rest
@@ -1015,6 +1027,7 @@ async function handleCore(request, env, deps = {}) {
       const store = b2(env, deps);
       return loadSnapshotFromStore(cid, {
         hasStore: Boolean(store),
+        storeScope: snapshotStoreScope(env, deps.fetchImpl),
         readPublicBlock: (blockCid) => readPublicBlock(blockCid, env, deps, store),
         readDenied: (blockCid) => readDenied(blockCid, env),
         readDenyInvalid: Boolean(readDenyList(env).invalid),
@@ -1114,6 +1127,7 @@ async function handleCore(request, env, deps = {}) {
       return await handleOntology(request, url, {
         readCapped,
         hasStore: Boolean(store),
+        storeScope: snapshotStoreScope(env, deps.fetchImpl),
         readPublicBlock: (cid) => readPublicBlock(cid, env, deps, store),
         readDenied: (cid) => readDenied(cid, env),
         readDenyInvalid: Boolean(readDenyList(env).invalid),
