@@ -43,6 +43,11 @@ export const WINDOW_AGGREGATE_FUNC_NAMES = new Set([
   'MAX',
 ]);
 
+export const GENERATOR_FUNC_NAMES = new Set([
+  'EXPLODE',
+  'EXPLODE_OUTER',
+]);
+
 export const SCALAR_FUNC_NAMES = new Set([
   // String & general
   'LOWER',
@@ -74,6 +79,8 @@ export const SCALAR_FUNC_NAMES = new Set([
   'INSTR',
   'INITCAP',
   'REGEXP_LIKE',
+  'REGEXP_EXTRACT',
+  'REGEXP_REPLACE',
   'RLIKE',
   // Date / Time
   'CURRENT_DATE',
@@ -570,6 +577,30 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor) {
       if (args[0] == null || args[1] == null) return null;
       const re = compileBoundedRegex(String(args[1]), ErrorCtor);
       return re.test(String(args[0]));
+    }
+    case 'REGEXP_EXTRACT': {
+      if (n < 2 || n > 3) {
+        throw new ErrorCtor('sql-syntax-error', 'REGEXP_EXTRACT requires 2 or 3 arguments');
+      }
+      if (args[0] == null || args[1] == null) return null;
+      const idx = n >= 3 ? (args[2] == null ? null : Math.trunc(Number(args[2]))) : 1;
+      if (idx === null || !Number.isFinite(idx)) return null;
+      if (idx < 0) {
+        throw new ErrorCtor('sql-invalid-argument', 'REGEXP_EXTRACT group index must be non-negative');
+      }
+      const re = compileBoundedRegex(String(args[1]), ErrorCtor);
+      const match = re.exec(String(args[0]));
+      if (!match) return '';
+      return idx < match.length && match[idx] !== undefined ? match[idx] : '';
+    }
+    case 'REGEXP_REPLACE': {
+      if (n !== 3) {
+        throw new ErrorCtor('sql-syntax-error', 'REGEXP_REPLACE requires 3 arguments');
+      }
+      if (args[0] == null || args[1] == null || args[2] == null) return null;
+      const re = compileBoundedRegex(String(args[1]), ErrorCtor);
+      const globalRe = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+      return String(args[0]).replace(globalRe, String(args[2]));
     }
 
     // --- Date / Time functions ---

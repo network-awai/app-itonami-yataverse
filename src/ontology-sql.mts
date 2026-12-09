@@ -50,6 +50,7 @@ import {
   AGGREGATE_FUNC_NAMES,
   WINDOW_ONLY_FUNC_NAMES,
   WINDOW_AGGREGATE_FUNC_NAMES,
+  GENERATOR_FUNC_NAMES,
   SCALAR_FUNC_NAMES,
   CAST_TYPE_NAMES,
   likeMatch,
@@ -223,7 +224,7 @@ function tokenize(sql) {
       continue;
     }
     const two = sql.slice(i, i + 2);
-    if (two === '!=' || two === '<>' || two === '<=' || two === '>=' || two === '==' || two === '||') {
+    if (two === '!=' || two === '<>' || two === '<=' || two === '>=' || two === '==' || two === '||' || two === '::') {
       const norm = two === '<>' ? '!=' : (two === '==' ? '=' : two);
       tokens.push({ type: 'op', value: norm });
       i += 2;
@@ -488,7 +489,18 @@ function parseSqlUncached(sql) {
 
         const isWinOnly = WINDOW_ONLY_FUNC_NAMES.has(fn);
         const isAgg = AGGREGATE_FUNC_NAMES.has(fn);
+        const isGen = GENERATOR_FUNC_NAMES.has(fn);
         const isScalar = SCALAR_FUNC_NAMES.has(fn);
+
+        if (isGen) {
+          const args = [];
+          if (!isPunc(')')) {
+            do { args.push(parseOr(depth + 1)); } while (isPunc(',') && next());
+          }
+          expectPunc(')');
+          if (args.length !== 1) bad('sql-syntax-error', `${fn}() requires exactly 1 argument`);
+          return { kind: 'explode', fn, outer: fn === 'EXPLODE_OUTER', arg: args[0] };
+        }
 
         if (isWinOnly) {
           const args = [];
@@ -564,6 +576,10 @@ function parseSqlUncached(sql) {
         const index = parseOr(depth + 1);
         expectPunc(']');
         expr = { kind: 'index_access', expr, index };
+      } else if (isPunc('::')) {
+        next();
+        const targetType = parseTypeSpec();
+        expr = { kind: 'cast', expr, targetType, tryCast: false };
       } else {
         break;
       }
@@ -1336,6 +1352,8 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       if (!ctx?.windowValues) bad('sql-window-not-allowed-here', 'window function evaluated outside SELECT');
       return ctx.windowValues[expr.winId][ctx.currentRowIdx];
     }
+    case 'explode_val':
+      return ctx ? (ctx.explodeVal ?? null) : null;
     case 'case': {
       if (expr.subject !== null) {
         const subj = evalCompiled(expr.subject, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
@@ -3311,6 +3329,55 @@ function executeSelectNode(ast, ctx) {
         const rowCtx = { ...evalCtx, windowValues, currentRowIdx: entry.idx };
         return evalCompiled(spec.expr, entry.rowOrTuple, entry.projected, null, checkTimeout, 0, rowCtx);
       },
+      checkTimeout,
+    );
+    if (limitedEntries.length > limits.maxResultRows) {
+      bad('result-limit-exceeded', `result has ${limitedEntries.length} rows (maxResultRows=${limits.maxResultRows}; add LIMIT)`);
+    }
+    rows = new Array(limitedEntries.length);
+    for (let i = 0; i < limitedEntries.length; i++) rows[i] = limitedEntries[i].projected;
+  } else if (plan.hasExplode) {
+    const colSet = new Set();
+    let entries = [];
+    for (let i = 0; i < working.length; i++) {
+      checkTimeout();
+      const rowOrTuple = working[i];
+      const arr = evalCompiled(plan.explode.arg, rowOrTuple, null, null, checkTimeout, 0, evalCtx);
+      if (Array.isArray(arr) && arr.length > 0) {
+        for (let j = 0; j < arr.length; j++) {
+          tickScan(1);
+          checkTimeout();
+          const rowCtx = { ...evalCtx, explodeVal: arr[j] === undefined ? null : arr[j] };
+          entries.push({ projected: projectRow(plan, rowOrTuple, null, colSet, checkTimeout, rowCtx), rowOrTuple });
+        }
+      } else if (plan.explode.outer) {
+        tickScan(1);
+        checkTimeout();
+        const rowCtx = { ...evalCtx, explodeVal: null };
+        entries.push({ projected: projectRow(plan, rowOrTuple, null, colSet, checkTimeout, rowCtx), rowOrTuple });
+      }
+    }
+    columns = [...colSet];
+
+    if (plan.distinct) {
+      const seen = new Set();
+      const deduped = [];
+      for (let i = 0; i < entries.length; i++) {
+        checkTimeout();
+        const k = JSON.stringify(entries[i].projected);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        deduped.push(entries[i]);
+      }
+      entries = deduped;
+    }
+
+    const limitedEntries = orderAndSlice(
+      entries,
+      plan.orderBy,
+      plan.limit,
+      plan.offset,
+      (entry, spec) => evalCompiled(spec.expr, entry.rowOrTuple, entry.projected, null, checkTimeout, 0, evalCtx),
       checkTimeout,
     );
     if (limitedEntries.length > limits.maxResultRows) {
