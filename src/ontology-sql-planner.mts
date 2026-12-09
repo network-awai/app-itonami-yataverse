@@ -342,26 +342,81 @@ export function hasAggregate(expr, maxDepth = 64, ErrorCtor = Error, depth = 0) 
   if (!expr) return false;
   if (depth > maxDepth) throw new ErrorCtor('sql-expression-too-deep', `exceeded max nesting depth ${maxDepth}`);
   if (expr.kind === 'agg') return true;
+  if (expr.kind === 'window') {
+    return (expr.args ?? []).some((a) => hasAggregate(a, maxDepth, ErrorCtor, depth + 1))
+      || (expr.partitionBy ?? []).some((a) => hasAggregate(a, maxDepth, ErrorCtor, depth + 1))
+      || (expr.orderBy ?? []).some((o) => hasAggregate(o.expr, maxDepth, ErrorCtor, depth + 1));
+  }
   if (expr.kind === 'binary') {
     return hasAggregate(expr.left, maxDepth, ErrorCtor, depth + 1)
       || hasAggregate(expr.right, maxDepth, ErrorCtor, depth + 1);
   }
-  if (expr.kind === 'unary' || expr.kind === 'not' || expr.kind === 'is_null') {
+  if (expr.kind === 'unary' || expr.kind === 'not' || expr.kind === 'is_null' || expr.kind === 'cast' || expr.kind === 'extract' || expr.kind === 'field_access') {
     return hasAggregate(expr.expr, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'index_access') {
+    return hasAggregate(expr.expr, maxDepth, ErrorCtor, depth + 1)
+      || hasAggregate(expr.index, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'case') {
+    return hasAggregate(expr.subject, maxDepth, ErrorCtor, depth + 1)
+      || expr.branches.some((b) => hasAggregate(b.when, maxDepth, ErrorCtor, depth + 1) || hasAggregate(b.then, maxDepth, ErrorCtor, depth + 1))
+      || hasAggregate(expr.elseExpr, maxDepth, ErrorCtor, depth + 1);
   }
   if (expr.kind === 'call') return expr.args.some((a) => hasAggregate(a, maxDepth, ErrorCtor, depth + 1));
   if (expr.kind === 'in') {
     return hasAggregate(expr.expr, maxDepth, ErrorCtor, depth + 1)
       || expr.items.some((a) => hasAggregate(a, maxDepth, ErrorCtor, depth + 1));
   }
-  if (expr.kind === 'like') {
+  if (expr.kind === 'in_subquery') {
+    return hasAggregate(expr.expr, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'like' || expr.kind === 'rlike') {
     return hasAggregate(expr.expr, maxDepth, ErrorCtor, depth + 1)
-      || hasAggregate(expr.pattern, maxDepth, ErrorCtor, depth + 1);
+      || hasAggregate(expr.pattern, maxDepth, ErrorCtor, depth + 1)
+      || hasAggregate(expr.escape, maxDepth, ErrorCtor, depth + 1);
   }
   if (expr.kind === 'between') {
     return hasAggregate(expr.expr, maxDepth, ErrorCtor, depth + 1)
       || hasAggregate(expr.low, maxDepth, ErrorCtor, depth + 1)
       || hasAggregate(expr.high, maxDepth, ErrorCtor, depth + 1);
+  }
+  return false;
+}
+
+export function hasWindow(expr, maxDepth = 64, ErrorCtor = Error, depth = 0) {
+  if (!expr) return false;
+  if (depth > maxDepth) throw new ErrorCtor('sql-expression-too-deep', `exceeded max nesting depth ${maxDepth}`);
+  if (expr.kind === 'window') return true;
+  if (expr.kind === 'binary') {
+    return hasWindow(expr.left, maxDepth, ErrorCtor, depth + 1)
+      || hasWindow(expr.right, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'unary' || expr.kind === 'not' || expr.kind === 'is_null' || expr.kind === 'cast' || expr.kind === 'extract' || expr.kind === 'field_access') {
+    return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'index_access') {
+    return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1)
+      || hasWindow(expr.index, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'case') {
+    return hasWindow(expr.subject, maxDepth, ErrorCtor, depth + 1)
+      || expr.branches.some((b) => hasWindow(b.when, maxDepth, ErrorCtor, depth + 1) || hasWindow(b.then, maxDepth, ErrorCtor, depth + 1))
+      || hasWindow(expr.elseExpr, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'call') return expr.args.some((a) => hasWindow(a, maxDepth, ErrorCtor, depth + 1));
+  if (expr.kind === 'in') {
+    return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1)
+      || expr.items.some((a) => hasWindow(a, maxDepth, ErrorCtor, depth + 1));
+  }
+  if (expr.kind === 'like' || expr.kind === 'rlike') {
+    return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1)
+      || hasWindow(expr.pattern, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'between') {
+    return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1)
+      || hasWindow(expr.low, maxDepth, ErrorCtor, depth + 1)
+      || hasWindow(expr.high, maxDepth, ErrorCtor, depth + 1);
   }
   return false;
 }
@@ -387,7 +442,7 @@ export function extractConstant(expr) {
     const n = -Number(inner.value);
     return Number.isFinite(n) ? { ok: true, value: n } : { ok: false, value: null };
   }
-  if (expr.kind === 'binary' && (expr.op === '+' || expr.op === '-' || expr.op === '*' || expr.op === '/')) {
+  if (expr.kind === 'binary' && (expr.op === '+' || expr.op === '-' || expr.op === '*' || expr.op === '/' || expr.op === '%')) {
     const l = extractConstant(expr.left);
     if (!l.ok) return { ok: false, value: null };
     const r = extractConstant(expr.right);
@@ -399,6 +454,7 @@ export function extractConstant(expr) {
     if (expr.op === '+') return { ok: true, value: ln + rn };
     if (expr.op === '-') return { ok: true, value: ln - rn };
     if (expr.op === '*') return { ok: true, value: ln * rn };
+    if (expr.op === '%') return { ok: true, value: rn === 0 ? null : ln % rn };
     return { ok: true, value: rn === 0 ? null : ln / rn };
   }
   return { ok: false, value: null };
@@ -424,13 +480,37 @@ export function formatExpr(expr) {
     case 'in':
       return `${formatExpr(expr.expr)} ${expr.negated ? 'NOT ' : ''}IN (${expr.items.map(formatExpr).join(', ')})`;
     case 'like':
-      return `${formatExpr(expr.expr)} ${expr.negated ? 'NOT ' : ''}LIKE ${formatExpr(expr.pattern)}`;
+      return `${formatExpr(expr.expr)} ${expr.negated ? 'NOT ' : ''}${expr.caseInsensitive ? 'ILIKE' : 'LIKE'} ${formatExpr(expr.pattern)}${expr.escape ? ` ESCAPE ${formatExpr(expr.escape)}` : ''}`;
+    case 'rlike':
+      return `${formatExpr(expr.expr)} ${expr.negated ? 'NOT ' : ''}RLIKE ${formatExpr(expr.pattern)}`;
     case 'between':
       return `${formatExpr(expr.expr)} ${expr.negated ? 'NOT ' : ''}BETWEEN ${formatExpr(expr.low)} AND ${formatExpr(expr.high)}`;
     case 'call':
       return `${expr.fn}(${expr.args.map(formatExpr).join(', ')})`;
-    case 'agg':
-      return `${expr.fn}(${expr.distinct ? 'DISTINCT ' : ''}${formatExpr(expr.arg)})`;
+    case 'agg': {
+      const extras = expr.extraArgs?.length ? `, ${expr.extraArgs.map(formatExpr).join(', ')}` : '';
+      return `${expr.fn}(${expr.distinct ? 'DISTINCT ' : ''}${formatExpr(expr.arg)}${extras})`;
+    }
+    case 'window':
+      return `${expr.fn}(${(expr.args ?? []).map(formatExpr).join(', ')}) OVER (...)`;
+    case 'case':
+      return `CASE ${expr.subject ? `${formatExpr(expr.subject)} ` : ''}${expr.branches.map((b) => `WHEN ${formatExpr(b.when)} THEN ${formatExpr(b.then)}`).join(' ')}${expr.elseExpr ? ` ELSE ${formatExpr(expr.elseExpr)}` : ''} END`;
+    case 'cast':
+      return `${expr.tryCast ? 'TRY_CAST' : 'CAST'}(${formatExpr(expr.expr)} AS ${expr.targetType})`;
+    case 'extract':
+      return `EXTRACT(${expr.field} FROM ${formatExpr(expr.expr)})`;
+    case 'field_access':
+      return `${formatExpr(expr.expr)}.${expr.field}`;
+    case 'index_access':
+      return `${formatExpr(expr.expr)}[${formatExpr(expr.index)}]`;
+    case 'var':
+      return `@${expr.name}`;
+    case 'subquery_scalar':
+      return '(SELECT ...)';
+    case 'in_subquery':
+      return `${formatExpr(expr.expr)} ${expr.negated ? 'NOT ' : ''}IN (SELECT ...)`;
+    case 'exists':
+      return `${expr.negated ? 'NOT ' : ''}EXISTS (SELECT ...)`;
     case 'binary':
       return `${formatExpr(expr.left)} ${expr.op} ${formatExpr(expr.right)}`;
     default:
@@ -453,57 +533,124 @@ function ensureColumnMap(table) {
   return map;
 }
 
+function resolveUnqualifiedInScope(colLower, scope) {
+  const matches = [];
+  for (let i = 0; i < scope.tables.length; i++) {
+    const canonical = scope.tables[i].columnMap.get(colLower);
+    if (canonical) matches.push({ slot: i, key: canonical });
+  }
+  return matches;
+}
+
 /**
  * Collect referenced table slots for an AST expression.
- * Returns `{ slots: Set<number>, hasAmbiguous: boolean }`.
+ * Returns `{ slots: Set<number>, hasAmbiguous: boolean, hasSubquery: boolean, hasOuterRef: boolean }`.
  */
-function collectReferencedSlots(expr, scope, ErrorCtor, result = { slots: new Set(), hasAmbiguous: false }) {
+function collectReferencedSlots(
+  expr,
+  scope,
+  ErrorCtor,
+  result = { slots: new Set(), hasAmbiguous: false, hasSubquery: false, hasOuterRef: false },
+  outerScope = null,
+) {
   if (!expr) return result;
   switch (expr.kind) {
     case 'column': {
       if (expr.table) {
         const slot = scope.aliasToSlot.get(expr.table.toLowerCase());
-        if (slot === undefined) throw new ErrorCtor('sql-unknown-table-alias', expr.table);
-        result.slots.add(slot);
+        if (slot !== undefined) {
+          result.slots.add(slot);
+          return result;
+        }
+        // Check struct dot-field traversal: left side may be a column name (e.g. `meta.level`)
+        const structMatches = resolveUnqualifiedInScope(expr.table.toLowerCase(), scope);
+        if (structMatches.length === 1) {
+          result.slots.add(structMatches[0].slot);
+          return result;
+        }
+        if (structMatches.length > 1) {
+          result.hasAmbiguous = true;
+          for (const m of structMatches) result.slots.add(m.slot);
+          return result;
+        }
+        // Correlated subquery outer alias check
+        if (outerScope && (outerScope.aliasToSlot.has(expr.table.toLowerCase()) || resolveUnqualifiedInScope(expr.table.toLowerCase(), outerScope).length > 0)) {
+          result.hasOuterRef = true;
+          return result;
+        }
+        throw new ErrorCtor('sql-unknown-table-alias', expr.table);
       } else {
         const colLower = expr.column.toLowerCase();
-        const matches = [];
-        for (let i = 0; i < scope.tables.length; i++) {
-          if (scope.tables[i].columnMap.has(colLower)) matches.push(i);
-        }
-        if (matches.length === 1) result.slots.add(matches[0]);
+        const matches = resolveUnqualifiedInScope(colLower, scope);
+        if (matches.length === 1) result.slots.add(matches[0].slot);
         else if (matches.length > 1) {
           result.hasAmbiguous = true;
-          for (const m of matches) result.slots.add(m);
+          for (const m of matches) result.slots.add(m.slot);
+        } else if (outerScope && resolveUnqualifiedInScope(colLower, outerScope).length > 0) {
+          result.hasOuterRef = true;
         }
       }
       return result;
     }
     case 'binary':
-      collectReferencedSlots(expr.left, scope, ErrorCtor, result);
-      collectReferencedSlots(expr.right, scope, ErrorCtor, result);
+      collectReferencedSlots(expr.left, scope, ErrorCtor, result, outerScope);
+      collectReferencedSlots(expr.right, scope, ErrorCtor, result, outerScope);
       return result;
     case 'unary':
     case 'not':
     case 'is_null':
-      return collectReferencedSlots(expr.expr, scope, ErrorCtor, result);
+    case 'cast':
+    case 'extract':
+    case 'field_access':
+      return collectReferencedSlots(expr.expr, scope, ErrorCtor, result, outerScope);
+    case 'index_access':
+      collectReferencedSlots(expr.expr, scope, ErrorCtor, result, outerScope);
+      collectReferencedSlots(expr.index, scope, ErrorCtor, result, outerScope);
+      return result;
+    case 'case':
+      collectReferencedSlots(expr.subject, scope, ErrorCtor, result, outerScope);
+      for (const b of expr.branches) {
+        collectReferencedSlots(b.when, scope, ErrorCtor, result, outerScope);
+        collectReferencedSlots(b.then, scope, ErrorCtor, result, outerScope);
+      }
+      collectReferencedSlots(expr.elseExpr, scope, ErrorCtor, result, outerScope);
+      return result;
     case 'call':
-      for (const a of expr.args) collectReferencedSlots(a, scope, ErrorCtor, result);
+      for (const a of expr.args) collectReferencedSlots(a, scope, ErrorCtor, result, outerScope);
       return result;
     case 'agg':
-      return collectReferencedSlots(expr.arg, scope, ErrorCtor, result);
+      collectReferencedSlots(expr.arg, scope, ErrorCtor, result, outerScope);
+      if (expr.extraArgs) {
+        for (const a of expr.extraArgs) collectReferencedSlots(a, scope, ErrorCtor, result, outerScope);
+      }
+      return result;
+    case 'window':
+      for (const a of (expr.args ?? [])) collectReferencedSlots(a, scope, ErrorCtor, result, outerScope);
+      for (const p of (expr.partitionBy ?? [])) collectReferencedSlots(p, scope, ErrorCtor, result, outerScope);
+      for (const o of (expr.orderBy ?? [])) collectReferencedSlots(o.expr, scope, ErrorCtor, result, outerScope);
+      return result;
     case 'in':
-      collectReferencedSlots(expr.expr, scope, ErrorCtor, result);
-      for (const item of expr.items) collectReferencedSlots(item, scope, ErrorCtor, result);
+      collectReferencedSlots(expr.expr, scope, ErrorCtor, result, outerScope);
+      for (const item of expr.items) collectReferencedSlots(item, scope, ErrorCtor, result, outerScope);
+      return result;
+    case 'in_subquery':
+      collectReferencedSlots(expr.expr, scope, ErrorCtor, result, outerScope);
+      result.hasSubquery = true;
+      return result;
+    case 'subquery_scalar':
+    case 'exists':
+      result.hasSubquery = true;
       return result;
     case 'like':
-      collectReferencedSlots(expr.expr, scope, ErrorCtor, result);
-      collectReferencedSlots(expr.pattern, scope, ErrorCtor, result);
+    case 'rlike':
+      collectReferencedSlots(expr.expr, scope, ErrorCtor, result, outerScope);
+      collectReferencedSlots(expr.pattern, scope, ErrorCtor, result, outerScope);
+      if (expr.escape) collectReferencedSlots(expr.escape, scope, ErrorCtor, result, outerScope);
       return result;
     case 'between':
-      collectReferencedSlots(expr.expr, scope, ErrorCtor, result);
-      collectReferencedSlots(expr.low, scope, ErrorCtor, result);
-      collectReferencedSlots(expr.high, scope, ErrorCtor, result);
+      collectReferencedSlots(expr.expr, scope, ErrorCtor, result, outerScope);
+      collectReferencedSlots(expr.low, scope, ErrorCtor, result, outerScope);
+      collectReferencedSlots(expr.high, scope, ErrorCtor, result, outerScope);
       return result;
     default:
       return result;
@@ -512,35 +659,63 @@ function collectReferencedSlots(expr, scope, ErrorCtor, result = { slots: new Se
 
 // --- Zero-Allocation Expression Compiler ---
 
-/**
- * Compile an AST expression so every column reference is resolved ONCE at plan time
- * to either a direct single-row property read (`col_single`), a fixed-slot tuple read (`col_slot`),
- * a constant null (`col_null`), a pre-resolved projected alias lookup (`col_projected`),
- * or a zero-alloc multi-candidate ambiguity check (`col_ambiguous`).
- *
- * When `singleTableSlot !== null`, compiles expressions targeting a single table's raw `Row`
- * (used for pushed table-scan predicates and single-table fast path).
- */
 export function compileExpr(expr, scope, ErrorCtor, {
   singleTableSlot = null,
   projectedAliases = null,
   inlineAliasExprs = null,
+  outerScope = null,
+  windowSpecs = null,
 } = {}) {
   if (!expr) return null;
+  const subOpts = { singleTableSlot, projectedAliases, inlineAliasExprs, outerScope, windowSpecs };
   switch (expr.kind) {
     case 'literal':
     case 'star':
       return expr;
     case 'column': {
       if (expr.table) {
-        const slot = scope.aliasToSlot.get(expr.table.toLowerCase());
-        if (slot === undefined) throw new ErrorCtor('sql-unknown-table-alias', expr.table);
-        const canonical = scope.tables[slot].columnMap.get(expr.column.toLowerCase()) ?? null;
-        if (!canonical) return { kind: 'col_null' };
-        if (singleTableSlot !== null) {
-          return { kind: 'col_single', key: canonical };
+        const tblLower = expr.table.toLowerCase();
+        const slot = scope.aliasToSlot.get(tblLower);
+        if (slot !== undefined) {
+          const canonical = scope.tables[slot].columnMap.get(expr.column.toLowerCase()) ?? null;
+          if (!canonical) return { kind: 'col_null' };
+          if (singleTableSlot !== null) {
+            return { kind: 'col_single', key: canonical };
+          }
+          return { kind: 'col_slot', slot, key: canonical };
         }
-        return { kind: 'col_slot', slot, key: canonical };
+        // Struct dot-field traversal: `meta.level` where `meta` is a column in scope
+        const structMatches = resolveUnqualifiedInScope(tblLower, scope);
+        if (structMatches.length > 0) {
+          let baseExpr;
+          if (singleTableSlot !== null) {
+            const canonical = scope.tables[singleTableSlot].columnMap.get(tblLower) ?? null;
+            baseExpr = canonical ? { kind: 'col_single', key: canonical } : { kind: 'col_null' };
+          } else if (structMatches.length === 1) {
+            baseExpr = { kind: 'col_slot', slot: structMatches[0].slot, key: structMatches[0].key };
+          } else {
+            baseExpr = { kind: 'col_ambiguous', column: expr.table, candidates: structMatches };
+          }
+          return { kind: 'field_access', expr: baseExpr, field: expr.column };
+        }
+        // Correlated subquery outer alias
+        if (outerScope) {
+          const outerSlot = outerScope.aliasToSlot.get(tblLower);
+          if (outerSlot !== undefined) {
+            const canonical = outerScope.tables[outerSlot].columnMap.get(expr.column.toLowerCase()) ?? null;
+            if (!canonical) return { kind: 'col_null' };
+            return { kind: 'col_outer', slot: outerSlot, key: canonical, outerIsSingle: outerScope.isSingleTable };
+          }
+          const outerStruct = resolveUnqualifiedInScope(tblLower, outerScope);
+          if (outerStruct.length === 1) {
+            return {
+              kind: 'field_access',
+              expr: { kind: 'col_outer', slot: outerStruct[0].slot, key: outerStruct[0].key, outerIsSingle: outerScope.isSingleTable },
+              field: expr.column,
+            };
+          }
+        }
+        throw new ErrorCtor('sql-unknown-table-alias', expr.table);
       }
 
       // Unqualified column: check projected alias (e.g. ORDER BY total DESC)
@@ -552,15 +727,31 @@ export function compileExpr(expr, scope, ErrorCtor, {
       let resolvedBase;
       if (singleTableSlot !== null) {
         const canonical = scope.tables[singleTableSlot].columnMap.get(colLower) ?? null;
-        resolvedBase = canonical ? { kind: 'col_single', key: canonical } : { kind: 'col_null' };
-      } else {
-        const candidates = [];
-        for (let i = 0; i < scope.tables.length; i++) {
-          const canonical = scope.tables[i].columnMap.get(colLower);
-          if (canonical) candidates.push({ slot: i, key: canonical });
-        }
-        if (candidates.length === 0) {
+        if (canonical) {
+          resolvedBase = { kind: 'col_single', key: canonical };
+        } else if (outerScope) {
+          const om = resolveUnqualifiedInScope(colLower, outerScope);
+          if (om.length === 1) {
+            resolvedBase = { kind: 'col_outer', slot: om[0].slot, key: om[0].key, outerIsSingle: outerScope.isSingleTable };
+          } else {
+            resolvedBase = { kind: 'col_null' };
+          }
+        } else {
           resolvedBase = { kind: 'col_null' };
+        }
+      } else {
+        const candidates = resolveUnqualifiedInScope(colLower, scope);
+        if (candidates.length === 0) {
+          if (outerScope) {
+            const om = resolveUnqualifiedInScope(colLower, outerScope);
+            if (om.length === 1) {
+              resolvedBase = { kind: 'col_outer', slot: om[0].slot, key: om[0].key, outerIsSingle: outerScope.isSingleTable };
+            } else {
+              resolvedBase = { kind: 'col_null' };
+            }
+          } else {
+            resolvedBase = { kind: 'col_null' };
+          }
         } else if (candidates.length === 1) {
           resolvedBase = { kind: 'col_slot', slot: candidates[0].slot, key: candidates[0].key };
         } else {
@@ -573,27 +764,61 @@ export function compileExpr(expr, scope, ErrorCtor, {
       }
       return resolvedBase;
     }
+    case 'field_access':
+      return {
+        kind: 'field_access',
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        field: expr.field,
+      };
+    case 'index_access':
+      return {
+        kind: 'index_access',
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        index: compileExpr(expr.index, scope, ErrorCtor, subOpts),
+      };
+    case 'case':
+      return {
+        kind: 'case',
+        subject: expr.subject ? compileExpr(expr.subject, scope, ErrorCtor, subOpts) : null,
+        branches: expr.branches.map((b) => ({
+          when: compileExpr(b.when, scope, ErrorCtor, subOpts),
+          then: compileExpr(b.then, scope, ErrorCtor, subOpts),
+        })),
+        elseExpr: expr.elseExpr ? compileExpr(expr.elseExpr, scope, ErrorCtor, subOpts) : null,
+      };
+    case 'cast':
+      return {
+        kind: 'cast',
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        targetType: expr.targetType,
+        tryCast: Boolean(expr.tryCast),
+      };
+    case 'extract':
+      return {
+        kind: 'extract',
+        field: expr.field,
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+      };
     case 'unary':
       return {
         kind: 'unary',
         op: expr.op,
-        expr: compileExpr(expr.expr, scope, ErrorCtor, { singleTableSlot, projectedAliases, inlineAliasExprs }),
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
       };
     case 'not':
       return {
         kind: 'not',
-        expr: compileExpr(expr.expr, scope, ErrorCtor, { singleTableSlot, projectedAliases, inlineAliasExprs }),
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
       };
     case 'is_null':
       return {
         kind: 'is_null',
         negated: expr.negated,
-        expr: compileExpr(expr.expr, scope, ErrorCtor, { singleTableSlot, projectedAliases, inlineAliasExprs }),
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
       };
     case 'in': {
-      const compiledExpr = compileExpr(expr.expr, scope, ErrorCtor, { singleTableSlot, projectedAliases, inlineAliasExprs });
-      const compiledItems = expr.items.map((it) => compileExpr(it, scope, ErrorCtor, { singleTableSlot, projectedAliases, inlineAliasExprs }));
-      // Pre-extract constant IN list into a fast Set when all items are homogeneous constants
+      const compiledExpr = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
+      const compiledItems = expr.items.map((it) => compileExpr(it, scope, ErrorCtor, subOpts));
       let constSet = null;
       let constHasNull = false;
       let constType = null;
@@ -621,42 +846,92 @@ export function compileExpr(expr, scope, ErrorCtor, {
         items: compiledItems,
         constSet,
         constType,
+        constHasNull,
       };
     }
+    case 'in_subquery':
+      return {
+        kind: 'in_subquery',
+        negated: expr.negated,
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        query: expr.query,
+        scope,
+      };
+    case 'subquery_scalar':
+      return {
+        kind: 'subquery_scalar',
+        query: expr.query,
+        scope,
+      };
+    case 'exists':
+      return {
+        kind: 'exists',
+        negated: expr.negated,
+        query: expr.query,
+        scope,
+      };
     case 'like':
       return {
         kind: 'like',
         negated: expr.negated,
-        expr: compileExpr(expr.expr, scope, ErrorCtor, { singleTableSlot, projectedAliases, inlineAliasExprs }),
-        pattern: compileExpr(expr.pattern, scope, ErrorCtor, { singleTableSlot, projectedAliases, inlineAliasExprs }),
+        caseInsensitive: Boolean(expr.caseInsensitive),
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        pattern: compileExpr(expr.pattern, scope, ErrorCtor, subOpts),
+        escape: expr.escape ? compileExpr(expr.escape, scope, ErrorCtor, subOpts) : null,
+      };
+    case 'rlike':
+      return {
+        kind: 'rlike',
+        negated: expr.negated,
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        pattern: compileExpr(expr.pattern, scope, ErrorCtor, subOpts),
       };
     case 'between':
       return {
         kind: 'between',
         negated: expr.negated,
-        expr: compileExpr(expr.expr, scope, ErrorCtor, { singleTableSlot, projectedAliases, inlineAliasExprs }),
-        low: compileExpr(expr.low, scope, ErrorCtor, { singleTableSlot, projectedAliases, inlineAliasExprs }),
-        high: compileExpr(expr.high, scope, ErrorCtor, { singleTableSlot, projectedAliases, inlineAliasExprs }),
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        low: compileExpr(expr.low, scope, ErrorCtor, subOpts),
+        high: compileExpr(expr.high, scope, ErrorCtor, subOpts),
       };
     case 'call':
       return {
         kind: 'call',
         fn: expr.fn,
-        args: expr.args.map((a) => compileExpr(a, scope, ErrorCtor, { singleTableSlot, projectedAliases, inlineAliasExprs })),
+        args: expr.args.map((a) => compileExpr(a, scope, ErrorCtor, subOpts)),
       };
     case 'agg':
       return {
         kind: 'agg',
         fn: expr.fn,
         distinct: expr.distinct,
-        arg: compileExpr(expr.arg, scope, ErrorCtor, { singleTableSlot, projectedAliases: null, inlineAliasExprs: null }),
+        arg: compileExpr(expr.arg, scope, ErrorCtor, { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope }),
+        extraArgs: (expr.extraArgs ?? []).map((a) => compileExpr(a, scope, ErrorCtor, { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope })),
       };
+    case 'window': {
+      const innerOpts = { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope };
+      const spec = {
+        winId: windowSpecs ? windowSpecs.length : 0,
+        fn: expr.fn,
+        distinct: Boolean(expr.distinct),
+        args: (expr.args ?? []).map((a) => compileExpr(a, scope, ErrorCtor, innerOpts)),
+        partitionBy: (expr.partitionBy ?? []).map((p) => compileExpr(p, scope, ErrorCtor, innerOpts)),
+        orderBy: (expr.orderBy ?? []).map((o) => ({
+          dir: o.dir,
+          nulls: o.nulls ?? null,
+          expr: compileExpr(o.expr, scope, ErrorCtor, innerOpts),
+        })),
+        frame: expr.frame ?? null,
+      };
+      if (windowSpecs) windowSpecs.push(spec);
+      return { kind: 'window', winId: spec.winId, spec };
+    }
     case 'binary':
       return {
         kind: 'binary',
         op: expr.op,
-        left: compileExpr(expr.left, scope, ErrorCtor, { singleTableSlot, projectedAliases, inlineAliasExprs }),
-        right: compileExpr(expr.right, scope, ErrorCtor, { singleTableSlot, projectedAliases, inlineAliasExprs }),
+        left: compileExpr(expr.left, scope, ErrorCtor, subOpts),
+        right: compileExpr(expr.right, scope, ErrorCtor, subOpts),
       };
     default:
       return expr;
@@ -1053,13 +1328,23 @@ export function defaultColName(expr, index, ErrorCtor = Error) {
 
 // --- Main Logical & Physical Query Plan Compiler ---
 
-export function compileQueryPlan(snapshot, ast, ErrorCtor) {
+export function compileQueryPlan(
+  snapshot,
+  ast,
+  ErrorCtor,
+  { virtualTables = null, outerScope = null, dialect = 'yataverse', tablesMap = null } = {},
+) {
+  const baseTables = tablesMap ?? snapshot.tables;
   const loadTable = (tableName) => {
-    const t = snapshot.tables.get(tableName.toLowerCase());
+    const low = tableName.toLowerCase();
+    const vt = virtualTables?.get(low);
+    if (vt) return vt;
+    const t = baseTables.get(low);
     if (!t) {
+      const avail = new Set([...baseTables.keys(), ...(virtualTables ? virtualTables.keys() : [])]);
       throw new ErrorCtor(
         'sql-unknown-table',
-        `${tableName} (available: ${[...snapshot.tables.keys()].join(', ')})`,
+        `${tableName} (available: ${[...avail].join(', ')})`,
       );
     }
     return t;
@@ -1068,6 +1353,8 @@ export function compileQueryPlan(snapshot, ast, ErrorCtor) {
   // 1. Resolve FROM + JOIN tables into fixed slots 0..K-1
   const tables = [];
   const aliasToSlot = new Map();
+  let hasOntologyTable = false;
+  let hasDatasetTable = false;
 
   const registerTable = (tableName, alias, joinKind) => {
     const aliasLower = alias.toLowerCase();
@@ -1075,13 +1362,15 @@ export function compileQueryPlan(snapshot, ast, ErrorCtor) {
       throw new ErrorCtor('sql-duplicate-table-alias', alias);
     }
     const table = loadTable(tableName);
+    if (table.tableKind === 'ontology') hasOntologyTable = true;
+    else if (table.tableKind === 'dataset') hasDatasetTable = true;
     const slot = tables.length;
     const entry = {
       slot,
       tableName,
       alias,
       aliasLower,
-      joinKind, // 'base' | 'inner' | 'left'
+      joinKind, // 'base' | 'inner' | 'left' | 'right' | 'full' | 'cross'
       table,
       columnMap: ensureColumnMap(table),
     };
@@ -1095,10 +1384,19 @@ export function compileQueryPlan(snapshot, ast, ErrorCtor) {
     registerTable(ast.joins[i].table, ast.joins[i].alias, ast.joins[i].kind);
   }
 
+  if (dialect === 'palantir' && hasOntologyTable && hasDatasetTable) {
+    throw new ErrorCtor(
+      'sql-mixed-table-sources',
+      'cannot mix ontology object types with non-ontology dataset tables in Palantir dialect',
+    );
+  }
+
   const scope = {
     tables,
     aliasToSlot,
     isSingleTable: tables.length === 1,
+    hasOntologyTable,
+    hasDatasetTable,
   };
 
   // Identify leading contiguous INNER JOIN prefix (slot 0 .. innerPrefixEnd inclusive)
@@ -1107,10 +1405,17 @@ export function compileQueryPlan(snapshot, ast, ErrorCtor) {
     innerPrefixEnd += 1;
   }
 
-  // Nullable slots: right side of any LEFT JOIN
+  // Nullable slots: never push WHERE predicates onto nullable sides of OUTER joins
   const nullableSlots = new Set();
   for (let s = 1; s < tables.length; s++) {
-    if (tables[s].joinKind === 'left') nullableSlots.add(s);
+    const jk = tables[s].joinKind;
+    if (jk === 'left') {
+      nullableSlots.add(s);
+    } else if (jk === 'right') {
+      for (let p = 0; p < s; p++) nullableSlots.add(p);
+    } else if (jk === 'full') {
+      for (let p = 0; p <= s; p++) nullableSlots.add(p);
+    }
   }
 
   // 2. Predicate Pushdown: split WHERE into top-level AND conjuncts
@@ -1121,10 +1426,10 @@ export function compileQueryPlan(snapshot, ast, ErrorCtor) {
   const whereConjuncts = splitConjuncts(ast.where);
   for (let i = 0; i < whereConjuncts.length; i++) {
     const pred = whereConjuncts[i];
-    const ref = collectReferencedSlots(pred, scope, ErrorCtor);
-    if (!ref.hasAmbiguous && ref.slots.size === 1) {
+    const ref = collectReferencedSlots(pred, scope, ErrorCtor, undefined, outerScope);
+    if (!ref.hasSubquery && !ref.hasOuterRef && !ref.hasAmbiguous && ref.slots.size === 1) {
       const targetSlot = ref.slots.values().next().value;
-      // NEVER push WHERE predicates onto a LEFT JOIN's right table (preserves ANSI NULL rows)
+      // NEVER push WHERE predicates onto a nullable side of an OUTER JOIN
       if (!nullableSlots.has(targetSlot)) {
         pushedPredsBySlot[targetSlot].push(pred);
         continue;
@@ -1132,7 +1437,9 @@ export function compileQueryPlan(snapshot, ast, ErrorCtor) {
     }
     // Multi-table equi-join predicates inside the leading INNER JOIN prefix can assist join planning
     if (
-      !ref.hasAmbiguous
+      !ref.hasSubquery
+      && !ref.hasOuterRef
+      && !ref.hasAmbiguous
       && ref.slots.size >= 2
       && pIsEquiCandidate(pred)
       && [...ref.slots].every((s) => s <= innerPrefixEnd)
@@ -1149,8 +1456,8 @@ export function compileQueryPlan(snapshot, ast, ErrorCtor) {
     const onConjuncts = splitConjuncts(ast.joins[j].on);
     for (let k = 0; k < onConjuncts.length; k++) {
       const pred = onConjuncts[k];
-      const ref = collectReferencedSlots(pred, scope, ErrorCtor);
-      if (!ref.hasAmbiguous && ref.slots.size === 1) {
+      const ref = collectReferencedSlots(pred, scope, ErrorCtor, undefined, outerScope);
+      if (!ref.hasSubquery && !ref.hasOuterRef && !ref.hasAmbiguous && ref.slots.size === 1) {
         const targetSlot = ref.slots.values().next().value;
         if (targetSlot <= innerPrefixEnd) {
           pushedPredsBySlot[targetSlot].push(pred);
@@ -1161,23 +1468,31 @@ export function compileQueryPlan(snapshot, ast, ErrorCtor) {
     }
   }
 
-  // Subsequent joins (starting at first LEFT JOIN): preserve exact order & ANSI LEFT JOIN semantics
+  // Subsequent joins (starting at first non-INNER join): preserve exact order & ANSI OUTER/CROSS semantics
   const postPrefixJoinOnConjuncts = new Map(); // slot -> remaining ON conjuncts
   for (let j = innerPrefixEnd; j < ast.joins.length; j++) {
     const rightSlot = j + 1;
     const joinKind = ast.joins[j].kind;
+    if (joinKind === 'cross') {
+      postPrefixJoinOnConjuncts.set(rightSlot, []);
+      continue;
+    }
     const onConjuncts = splitConjuncts(ast.joins[j].on);
     const keptOn = [];
     for (let k = 0; k < onConjuncts.length; k++) {
       const pred = onConjuncts[k];
-      const ref = collectReferencedSlots(pred, scope, ErrorCtor);
-      // Push single-table ON predicates referencing ONLY rightSlot onto rightSlot's scan!
-      // NEVER push left-side ON predicates of a LEFT JOIN onto left tables!
-      if (!ref.hasAmbiguous && ref.slots.size === 1 && ref.slots.has(rightSlot)) {
+      const ref = collectReferencedSlots(pred, scope, ErrorCtor, undefined, outerScope);
+      // Push single-table ON predicates referencing ONLY rightSlot onto rightSlot's scan
+      // ONLY for INNER / LEFT joins (NEVER for RIGHT / FULL joins, where unmatched right rows must be emitted!)
+      if (
+        (joinKind === 'inner' || joinKind === 'left')
+        && !ref.hasSubquery
+        && !ref.hasOuterRef
+        && !ref.hasAmbiguous
+        && ref.slots.size === 1
+        && ref.slots.has(rightSlot)
+      ) {
         pushedPredsBySlot[rightSlot].push(pred);
-      } else if (joinKind === 'inner' && !ref.hasAmbiguous && ref.slots.size === 1 && !nullableSlots.has(ref.slots.values().next().value)) {
-        // An INNER JOIN after a LEFT JOIN: only push rightSlot above; keep anything touching earlier tables in ON
-        keptOn.push(pred);
       } else {
         keptOn.push(pred);
       }
@@ -1326,36 +1641,50 @@ export function compileQueryPlan(snapshot, ast, ErrorCtor) {
     for (const p of unusedPreds) residualWhereAsts.push(p);
   }
 
-  // Add post-prefix joins (LEFT JOINs and any joins after them) in exact original order
+  // Add post-prefix joins (LEFT / RIGHT / FULL / CROSS and any joins after them) in exact original order
   const placedSoFar = new Set();
   for (let s = 0; s <= innerPrefixEnd; s++) placedSoFar.add(s);
   for (let j = innerPrefixEnd; j < ast.joins.length; j++) {
     const rightSlot = j + 1;
+    const joinKind = ast.joins[j].kind;
     const onPreds = postPrefixJoinOnConjuncts.get(rightSlot) ?? [];
-    const { equiKeys, residualAsts, residualCompiled } = extractEquiKeysAndResidual(
-      onPreds,
-      placedSoFar,
-      rightSlot,
-      scope,
-      ErrorCtor,
-    );
-    joinSteps.push({
-      kind: ast.joins[j].kind,
-      rightSlot,
-      rightScan: scanBySlot[rightSlot],
-      equiKeys,
-      residualOnAsts: residualAsts,
-      residualOnCompiled: residualCompiled,
-      strategy: equiKeys.length > 0 ? 'hash-join' : 'nested-loop',
-      reordered: false,
-    });
+    if (joinKind === 'cross') {
+      joinSteps.push({
+        kind: 'cross',
+        rightSlot,
+        rightScan: scanBySlot[rightSlot],
+        equiKeys: [],
+        residualOnAsts: [],
+        residualOnCompiled: [],
+        strategy: 'cross-join',
+        reordered: false,
+      });
+    } else {
+      const { equiKeys, residualAsts, residualCompiled } = extractEquiKeysAndResidual(
+        onPreds,
+        placedSoFar,
+        rightSlot,
+        scope,
+        ErrorCtor,
+      );
+      joinSteps.push({
+        kind: joinKind,
+        rightSlot,
+        rightScan: scanBySlot[rightSlot],
+        equiKeys,
+        residualOnAsts: residualAsts,
+        residualOnCompiled: residualCompiled,
+        strategy: equiKeys.length > 0 ? 'hash-join' : 'nested-loop',
+        reordered: false,
+      });
+    }
     placedSoFar.add(rightSlot);
   }
 
   // 6. Compile residual WHERE, SELECT, GROUP BY, HAVING, ORDER BY
   const singleSlotArg = scope.isSingleTable ? 0 : null;
   const residualWhereCompiled = residualWhereAsts.map((p) =>
-    compileExpr(p, scope, ErrorCtor, { singleTableSlot: singleSlotArg }));
+    compileExpr(p, scope, ErrorCtor, { singleTableSlot: singleSlotArg, outerScope }));
 
   const isAggregate = Boolean(ast.groupBy)
     || ast.select.some((s) => hasAggregate(s.expr, 64, ErrorCtor))
@@ -1366,6 +1695,7 @@ export function compileQueryPlan(snapshot, ast, ErrorCtor) {
     throw new ErrorCtor('sql-syntax-error', 'SELECT * cannot be combined with GROUP BY / aggregates');
   }
 
+  const windowSpecs = [];
   const compiledSelect = ast.select.map((item, idx) => {
     if (item.expr.kind === 'star') {
       let starSlot = null;
@@ -1380,10 +1710,11 @@ export function compileQueryPlan(snapshot, ast, ErrorCtor) {
       isStar: false,
       colName,
       alias: item.alias,
-      expr: compileExpr(item.expr, scope, ErrorCtor, { singleTableSlot: singleSlotArg }),
+      expr: compileExpr(item.expr, scope, ErrorCtor, { singleTableSlot: singleSlotArg, outerScope, windowSpecs }),
       rawExpr: item.expr,
     };
   });
+  const hasWindows = windowSpecs.length > 0;
 
   // Track projected column names for ORDER BY alias resolution
   const projectedAliases = new Set();
@@ -1397,26 +1728,27 @@ export function compileQueryPlan(snapshot, ast, ErrorCtor) {
   }
 
   const compiledGroupBy = ast.groupBy
-    ? ast.groupBy.map((g) => compileExpr(g, scope, ErrorCtor, { singleTableSlot: singleSlotArg }))
+    ? ast.groupBy.map((g) => compileExpr(g, scope, ErrorCtor, { singleTableSlot: singleSlotArg, outerScope }))
     : null;
 
   const compiledHaving = ast.having
-    ? compileExpr(ast.having, scope, ErrorCtor, { singleTableSlot: singleSlotArg })
+    ? compileExpr(ast.having, scope, ErrorCtor, { singleTableSlot: singleSlotArg, outerScope })
     : null;
 
   // Can we sort/Top-N BEFORE projecting?
-  // Yes when !isAggregate && !ast.distinct && orderBy exists!
-  // We resolve SELECT aliases in ORDER BY to their underlying compiled SELECT expressions.
-  const canSortBeforeProject = Boolean(!isAggregate && !ast.distinct && ast.orderBy && ast.orderBy.length > 0);
+  // Yes when !isAggregate && !hasWindows && !ast.distinct && orderBy exists!
+  const canSortBeforeProject = Boolean(!isAggregate && !hasWindows && !ast.distinct && ast.orderBy && ast.orderBy.length > 0);
 
   const compiledOrderBy = ast.orderBy
     ? ast.orderBy.map((spec) => ({
       dir: spec.dir,
+      nulls: spec.nulls ?? null,
       rawExpr: spec.expr,
       expr: compileExpr(spec.expr, scope, ErrorCtor, {
         singleTableSlot: singleSlotArg,
         projectedAliases: canSortBeforeProject ? null : projectedAliases,
         inlineAliasExprs: canSortBeforeProject ? inlineAliasExprs : null,
+        outerScope,
       }),
     }))
     : null;
@@ -1428,16 +1760,15 @@ export function compileQueryPlan(snapshot, ast, ErrorCtor) {
   let indexOrderDir = null;
 
   if (compiledOrderBy && compiledOrderBy.length > 0) {
-    // Check index-order scan eligibility:
-    // Single-table, unfiltered, non-aggregate, non-distinct, single-column ORDER BY with LIMIT,
-    // and an EXISTING homogeneous sorted range index on that column.
     if (
       scope.isSingleTable
       && !isAggregate
+      && !hasWindows
       && !ast.distinct
       && baseScan.pushedAstPreds.length === 0
       && residualWhereCompiled.length === 0
       && compiledOrderBy.length === 1
+      && !compiledOrderBy[0].nulls
       && ast.limit !== null
     ) {
       const ordExpr = compiledOrderBy[0].expr;
@@ -1469,6 +1800,7 @@ export function compileQueryPlan(snapshot, ast, ErrorCtor) {
     residualWhereAsts,
     ast,
     isAggregate,
+    hasWindows,
     sortStrategy,
     indexOrderColumn,
     indexOrderDir,
@@ -1477,6 +1809,7 @@ export function compileQueryPlan(snapshot, ast, ErrorCtor) {
   return {
     ast,
     scope,
+    dialect,
     isSingleTable: scope.isSingleTable,
     slotCount: tables.length,
     baseSlot,
@@ -1485,6 +1818,8 @@ export function compileQueryPlan(snapshot, ast, ErrorCtor) {
     joins: joinSteps,
     residualWhere: residualWhereCompiled,
     isAggregate,
+    hasWindows,
+    windowSpecs,
     hasStarSelect,
     select: compiledSelect,
     groupBy: compiledGroupBy,
@@ -1513,6 +1848,7 @@ function buildExplainSummary({
   residualWhereAsts,
   ast,
   isAggregate,
+  hasWindows = false,
   sortStrategy,
   indexOrderColumn,
   indexOrderDir,
@@ -1535,22 +1871,26 @@ function buildExplainSummary({
     const rightSummary = formatScan(j.rightScan);
     scans.push(rightSummary);
 
-    let probeMode = 'nested-loop';
+    let probeMode = j.strategy === 'cross-join' ? 'cross-join' : 'nested-loop';
     if (j.strategy === 'hash-join') {
-      const canPkProbe = j.equiKeys.length === 1
-        && Boolean(j.equiKeys[0].rightColumn)
-        && Boolean(j.rightScan.table.pkIndex && j.rightScan.table.pkColumn === j.equiKeys[0].rightColumn)
-        && baseScan.estimatedRows * 2 < j.rightScan.table.rows.length;
-      const canSecProbe = !canPkProbe
-        && j.equiKeys.length === 1
-        && Boolean(j.equiKeys[0].rightColumn)
-        && j.rightScan.accessPath === 'table-scan'
-        && baseScan.estimatedRows <= 256
-        && baseScan.estimatedRows * 8 < j.rightScan.table.rows.length
-        && j.rightScan.table.rows.length >= 64;
-      if (canPkProbe || canSecProbe) probeMode = 'index-probe';
-      else if (j.kind === 'left') probeMode = 'build-right';
-      else probeMode = j.rightScan.estimatedRows <= baseScan.estimatedRows ? 'build-right' : 'build-left';
+      if (j.kind === 'right' || j.kind === 'full') {
+        probeMode = 'build-left';
+      } else {
+        const canPkProbe = j.equiKeys.length === 1
+          && Boolean(j.equiKeys[0].rightColumn)
+          && Boolean(j.rightScan.table.pkIndex && j.rightScan.table.pkColumn === j.equiKeys[0].rightColumn)
+          && baseScan.estimatedRows * 2 < j.rightScan.table.rows.length;
+        const canSecProbe = !canPkProbe
+          && j.equiKeys.length === 1
+          && Boolean(j.equiKeys[0].rightColumn)
+          && j.rightScan.accessPath === 'table-scan'
+          && baseScan.estimatedRows <= 256
+          && baseScan.estimatedRows * 8 < j.rightScan.table.rows.length
+          && j.rightScan.table.rows.length >= 64;
+        if (canPkProbe || canSecProbe) probeMode = 'index-probe';
+        else if (j.kind === 'left') probeMode = 'build-right';
+        else probeMode = j.rightScan.estimatedRows <= baseScan.estimatedRows ? 'build-right' : 'build-left';
+      }
     }
 
     joins.push({

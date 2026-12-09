@@ -134,13 +134,13 @@ test('SQL negative: fail-closed on writes, DDL, stacked queries, subqueries, arb
     );
   }
 
-  // Unsupported constructs
+  // Unsupported constructs (recursive CTEs, SET, duplicate DECLARE, FOR UPDATE, FETCH FIRST)
   for (const q of [
-    'WITH cte AS (SELECT * FROM tender) SELECT * FROM cte',
-    'SELECT id FROM tender UNION SELECT id FROM agency',
-    'SELECT * FROM (SELECT id FROM tender) sub',
-    'SELECT id FROM tender WHERE id IN (SELECT id FROM agency)',
-    'SELECT COUNT(*) OVER () FROM tender',
+    'WITH RECURSIVE cte AS (SELECT * FROM tender) SELECT * FROM cte',
+    'SET @x = 1',
+    'DECLARE @a INT = 1; DECLARE @b INT = 2; SELECT id FROM tender',
+    'SELECT * FROM tender FOR UPDATE',
+    'SELECT * FROM tender FETCH FIRST 5 ROWS ONLY',
   ]) {
     assert.throws(
       () => executeSql(snap, q),

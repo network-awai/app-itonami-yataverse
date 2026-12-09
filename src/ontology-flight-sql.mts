@@ -1,0 +1,1046 @@
+// Zero-dependency Apache Arrow IPC Stream encoder + decoder (spec-compliant FlatBuffers v5)
+// and Palantir-compatible Arrow Flight SQL service handler + HTTP/2 / HTTP/1.1 loopback server.
+
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { executeSql, SqlError } from './ontology-sql.mts';
+
+export const ARROW_IPC_MIME = 'application/vnd.apache.arrow.stream';
+
+const ARROW_CONTINUATION = -1; // 0xFFFFFFFF
+const METADATA_VERSION_V5 = 4;
+
+// Arrow MessageHeader union enum
+const MSG_HEADER_SCHEMA = 1;
+const MSG_HEADER_RECORD_BATCH = 3;
+
+// Arrow Type union enum (Schema.fbs)
+const ARROW_TYPE_NULL = 1;
+const ARROW_TYPE_INT = 2;
+const ARROW_TYPE_FLOATING_POINT = 3;
+const ARROW_TYPE_UTF8 = 5;
+const ARROW_TYPE_BOOL = 6;
+
+const PRECISION_DOUBLE = 2;
+
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder('utf-8', { fatal: true });
+
+function align8(n) {
+  return (n + 7) & ~7;
+}
+
+// --- Minimal Spec-Compliant FlatBuffer Builder (little-endian, backward-growing) ---
+
+class FlatBufferBuilder {
+  constructor(initialSize = 1024) {
+    this.buf = new Uint8Array(initialSize);
+    this.view = new DataView(this.buf.buffer);
+    this.space = initialSize;
+    this.minalign = 1;
+    this.vtable = null;
+    this.objectStart = 0;
+    this.vtables = [];
+    this.vectorNumElems = 0;
+  }
+
+  offset() {
+    return this.buf.length - this.space;
+  }
+
+  grow(needed) {
+    const oldSize = this.buf.length;
+    let newSize = oldSize * 2;
+    while (newSize - oldSize < needed) newSize *= 2;
+    const next = new Uint8Array(newSize);
+    next.set(this.buf, newSize - oldSize);
+    this.buf = next;
+    this.view = new DataView(next.buffer);
+    this.space += newSize - oldSize;
+  }
+
+  prep(size, additionalBytes) {
+    if (size > this.minalign) this.minalign = size;
+    const alignSize = (~(this.buf.length - this.space + additionalBytes) + 1) & (size - 1);
+    const needed = alignSize + size + additionalBytes;
+    if (this.space < needed) this.grow(needed);
+    for (let i = 0; i < alignSize; i++) {
+      this.buf[--this.space] = 0;
+    }
+  }
+
+  writeInt8(v) {
+    this.buf[--this.space] = v & 0xff;
+  }
+
+  writeInt16(v) {
+    this.space -= 2;
+    this.view.setInt16(this.space, v, true);
+  }
+
+  writeInt32(v) {
+    this.space -= 4;
+    this.view.setInt32(this.space, v, true);
+  }
+
+  writeBigInt64(v) {
+    this.space -= 8;
+    this.view.setBigInt64(this.space, BigInt(v), true);
+  }
+
+  addInt8(v) { this.prep(1, 0); this.writeInt8(v); }
+  addInt16(v) { this.prep(2, 0); this.writeInt16(v); }
+  addInt32(v) { this.prep(4, 0); this.writeInt32(v); }
+  addBigInt64(v) { this.prep(8, 0); this.writeBigInt64(v); }
+
+  addOffset(off) {
+    this.prep(4, 0);
+    this.writeInt32(this.offset() - off + 4);
+  }
+
+  createString(str) {
+    const bytes = textEncoder.encode(str);
+    this.addInt8(0); // null terminator
+    this.startVector(1, bytes.length, 1);
+    this.space -= bytes.length;
+    this.buf.set(bytes, this.space);
+    return this.endVector();
+  }
+
+  startVector(elemSize, numElems, alignment) {
+    this.vectorNumElems = numElems;
+    this.prep(4, elemSize * numElems);
+    this.prep(alignment, elemSize * numElems);
+  }
+
+  endVector() {
+    this.writeInt32(this.vectorNumElems);
+    return this.offset();
+  }
+
+  createOffsetVector(offsets) {
+    this.startVector(4, offsets.length, 4);
+    for (let i = offsets.length - 1; i >= 0; i--) {
+      this.addOffset(offsets[i]);
+    }
+    return this.endVector();
+  }
+
+  startObject(numFields) {
+    this.vtable = new Int32Array(numFields);
+    this.objectStart = this.offset();
+  }
+
+  slot(voffset) {
+    this.vtable[voffset] = this.offset();
+  }
+
+  addFieldInt8(voffset, value, defaultVal = 0) {
+    if (value !== defaultVal) { this.addInt8(value); this.slot(voffset); }
+  }
+
+  addFieldInt16(voffset, value, defaultVal = 0) {
+    if (value !== defaultVal) { this.addInt16(value); this.slot(voffset); }
+  }
+
+  addFieldInt32(voffset, value, defaultVal = 0) {
+    if (value !== defaultVal) { this.addInt32(value); this.slot(voffset); }
+  }
+
+  addFieldBigInt64(voffset, value, defaultVal = 0n) {
+    const bv = BigInt(value);
+    if (bv !== BigInt(defaultVal)) { this.addBigInt64(bv); this.slot(voffset); }
+  }
+
+  addFieldOffset(voffset, off) {
+    if (off !== 0) { this.addOffset(off); this.slot(voffset); }
+  }
+
+  endObject() {
+    this.addInt32(0); // placeholder for vtable soffset
+    const objectloc = this.offset();
+    let i = this.vtable.length - 1;
+    while (i >= 0 && this.vtable[i] === 0) i -= 1;
+    const trimmed = i + 1;
+    for (let j = trimmed - 1; j >= 0; j--) {
+      this.addInt16(this.vtable[j] !== 0 ? objectloc - this.vtable[j] : 0);
+    }
+    this.addInt16(objectloc - this.objectStart); // object size
+    this.addInt16((trimmed + 2) * 2); // vtable size
+    const vtableloc = this.offset();
+    // Patch soffset at objectloc (signed offset = objectloc - vtableloc)
+    const patchPos = this.buf.length - objectloc;
+    this.view.setInt32(patchPos, vtableloc - objectloc, true);
+    this.vtable = null;
+    return objectloc;
+  }
+
+  finish(rootTable) {
+    this.prep(this.minalign, 4);
+    this.addOffset(rootTable);
+    return this.buf.slice(this.space);
+  }
+}
+
+// --- Minimal FlatBuffer Reader ---
+
+class FlatBufferReader {
+  constructor(bytes) {
+    this.bytes = bytes;
+    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  }
+
+  rootTable() {
+    return this.view.getInt32(0, true);
+  }
+
+  fieldOffset(tablePos, fieldIdx) {
+    const vtablePos = tablePos - this.view.getInt32(tablePos, true);
+    const vtableLen = this.view.getUint16(vtablePos, true);
+    const voffsetPos = 4 + fieldIdx * 2;
+    if (voffsetPos >= vtableLen) return 0;
+    const rel = this.view.getUint16(vtablePos + voffsetPos, true);
+    return rel === 0 ? 0 : tablePos + rel;
+  }
+
+  readInt8(tablePos, fieldIdx, def = 0) {
+    const p = this.fieldOffset(tablePos, fieldIdx);
+    return p ? this.view.getInt8(p) : def;
+  }
+
+  readUint8(tablePos, fieldIdx, def = 0) {
+    const p = this.fieldOffset(tablePos, fieldIdx);
+    return p ? this.view.getUint8(p) : def;
+  }
+
+  readInt16(tablePos, fieldIdx, def = 0) {
+    const p = this.fieldOffset(tablePos, fieldIdx);
+    return p ? this.view.getInt16(p, true) : def;
+  }
+
+  readInt32(tablePos, fieldIdx, def = 0) {
+    const p = this.fieldOffset(tablePos, fieldIdx);
+    return p ? this.view.getInt32(p, true) : def;
+  }
+
+  readBigInt64(tablePos, fieldIdx, def = 0n) {
+    const p = this.fieldOffset(tablePos, fieldIdx);
+    return p ? this.view.getBigInt64(p, true) : def;
+  }
+
+  readTable(tablePos, fieldIdx) {
+    const p = this.fieldOffset(tablePos, fieldIdx);
+    if (!p) return 0;
+    return p + this.view.getInt32(p, true);
+  }
+
+  readString(tablePos, fieldIdx) {
+    const p = this.fieldOffset(tablePos, fieldIdx);
+    if (!p) return null;
+    const strPos = p + this.view.getInt32(p, true);
+    const len = this.view.getInt32(strPos, true);
+    return textDecoder.decode(this.bytes.subarray(strPos + 4, strPos + 4 + len));
+  }
+
+  readVectorMeta(tablePos, fieldIdx) {
+    const p = this.fieldOffset(tablePos, fieldIdx);
+    if (!p) return { len: 0, start: 0 };
+    const vecPos = p + this.view.getInt32(p, true);
+    const len = this.view.getInt32(vecPos, true);
+    return { len, start: vecPos + 4 };
+  }
+
+  readOffsetVector(tablePos, fieldIdx) {
+    const { len, start } = this.readVectorMeta(tablePos, fieldIdx);
+    const out = new Array(len);
+    for (let i = 0; i < len; i++) {
+      const elemPos = start + i * 4;
+      out[i] = elemPos + this.view.getInt32(elemPos, true);
+    }
+    return out;
+  }
+}
+
+// --- Arrow Schema Inference & IPC Encoding ---
+
+export function inferArrowSchema(columns, rows) {
+  const cols = Array.isArray(columns) && columns.length > 0
+    ? columns
+    : (rows.length > 0 ? Object.keys(rows[0]) : []);
+
+  return cols.map((name) => {
+    let sawBool = false;
+    let sawInt = false;
+    let sawFloat = false;
+    let sawString = false;
+    let sawComplex = false;
+    let sawNull = false;
+
+    for (let i = 0; i < rows.length; i++) {
+      const v = rows[i]?.[name];
+      if (v === null || v === undefined) { sawNull = true; continue; }
+      const t = typeof v;
+      if (t === 'boolean') sawBool = true;
+      else if (t === 'number') {
+        if (Number.isSafeInteger(v)) sawInt = true;
+        else sawFloat = true;
+      } else if (t === 'bigint') {
+        sawInt = true;
+      } else if (t === 'string') {
+        sawString = true;
+      } else {
+        sawComplex = true;
+      }
+    }
+
+    const nonNullKinds = (sawBool ? 1 : 0) + ((sawInt || sawFloat) ? 1 : 0) + ((sawString || sawComplex) ? 1 : 0);
+    if (nonNullKinds === 0) {
+      return { name, type: 'Null', nullable: true, metadata: {} };
+    }
+    if (nonNullKinds > 1 || sawString || sawComplex) {
+      return {
+        name,
+        type: 'Utf8',
+        nullable: sawNull || true,
+        metadata: sawComplex ? { 'yataverse:encoding': 'json' } : {},
+      };
+    }
+    if (sawBool) return { name, type: 'Bool', nullable: true, metadata: {} };
+    if (sawFloat) return { name, type: 'Float64', nullable: true, metadata: {} };
+    return { name, type: 'Int64', nullable: true, metadata: {} };
+  });
+}
+
+function buildKeyValueVector(b, metadata) {
+  const entries = metadata ? Object.entries(metadata) : [];
+  if (entries.length === 0) return 0;
+  const kvOffsets = entries.map(([k, v]) => {
+    const ko = b.createString(String(k));
+    const vo = b.createString(String(v));
+    b.startObject(2);
+    b.addFieldOffset(0, ko);
+    b.addFieldOffset(1, vo);
+    return b.endObject();
+  });
+  return b.createOffsetVector(kvOffsets);
+}
+
+function encodeSchemaMessageBytes(schemaFields) {
+  const b = new FlatBufferBuilder(512);
+  const fieldOffsets = schemaFields.map((f) => {
+    const nameOff = b.createString(f.name);
+    let typeEnum = ARROW_TYPE_UTF8;
+    let typeTableOff = 0;
+
+    if (f.type === 'Null') {
+      typeEnum = ARROW_TYPE_NULL;
+      b.startObject(0);
+      typeTableOff = b.endObject();
+    } else if (f.type === 'Int64') {
+      typeEnum = ARROW_TYPE_INT;
+      b.startObject(2);
+      b.addFieldInt32(0, 64, 0);
+      b.addFieldInt8(1, 1, 0); // is_signed = true
+      typeTableOff = b.endObject();
+    } else if (f.type === 'Float64') {
+      typeEnum = ARROW_TYPE_FLOATING_POINT;
+      b.startObject(1);
+      b.addFieldInt16(0, PRECISION_DOUBLE, 0);
+      typeTableOff = b.endObject();
+    } else if (f.type === 'Bool') {
+      typeEnum = ARROW_TYPE_BOOL;
+      b.startObject(0);
+      typeTableOff = b.endObject();
+    } else {
+      typeEnum = ARROW_TYPE_UTF8;
+      b.startObject(0);
+      typeTableOff = b.endObject();
+    }
+
+    const emptyChildren = b.createOffsetVector([]);
+    const metaOff = buildKeyValueVector(b, f.metadata);
+
+    b.startObject(7);
+    b.addFieldOffset(0, nameOff);
+    b.addFieldInt8(1, f.nullable === false ? 0 : 1, 0);
+    b.addFieldInt8(2, typeEnum, 0);
+    b.addFieldOffset(3, typeTableOff);
+    b.addFieldOffset(5, emptyChildren);
+    if (metaOff) b.addFieldOffset(6, metaOff);
+    return b.endObject();
+  });
+
+  const fieldsVec = b.createOffsetVector(fieldOffsets);
+  b.startObject(4);
+  b.addFieldInt16(0, 0, 0); // Endianness.Little
+  b.addFieldOffset(1, fieldsVec);
+  const schemaOff = b.endObject();
+
+  b.startObject(5);
+  b.addFieldInt16(0, METADATA_VERSION_V5, 0);
+  b.addFieldInt8(1, MSG_HEADER_SCHEMA, 0);
+  b.addFieldOffset(2, schemaOff);
+  b.addFieldBigInt64(3, 0n, 0n);
+  const msgOff = b.endObject();
+
+  return b.finish(msgOff);
+}
+
+function encodeRecordBatchMessage(schemaFields, rows) {
+  const rowCount = rows.length;
+  const fieldNodes = [];
+  const buffers = []; // { offset, length, bytes }
+  let bodyOffset = 0;
+
+  const pushBuffer = (bytes) => {
+    const offset = bodyOffset;
+    const length = bytes.byteLength;
+    buffers.push({ offset, length, bytes });
+    bodyOffset += align8(length);
+  };
+
+  for (let fIdx = 0; fIdx < schemaFields.length; fIdx++) {
+    const f = schemaFields[fIdx];
+    const col = f.name;
+
+    if (f.type === 'Null') {
+      fieldNodes.push({ length: rowCount, nullCount: rowCount });
+      continue;
+    }
+
+    const validityLen = Math.ceil(rowCount / 8);
+    const validity = new Uint8Array(validityLen);
+    let nullCount = 0;
+
+    if (f.type === 'Int64') {
+      const data = new Uint8Array(rowCount * 8);
+      const dv = new DataView(data.buffer);
+      for (let r = 0; r < rowCount; r++) {
+        const v = rows[r]?.[col];
+        if (v === null || v === undefined) {
+          nullCount += 1;
+        } else {
+          validity[r >>> 3] |= (1 << (r & 7));
+          dv.setBigInt64(r * 8, typeof v === 'bigint' ? v : BigInt(Math.trunc(Number(v))), true);
+        }
+      }
+      fieldNodes.push({ length: rowCount, nullCount });
+      pushBuffer(validity);
+      pushBuffer(data);
+    } else if (f.type === 'Float64') {
+      const data = new Uint8Array(rowCount * 8);
+      const dv = new DataView(data.buffer);
+      for (let r = 0; r < rowCount; r++) {
+        const v = rows[r]?.[col];
+        if (v === null || v === undefined) {
+          nullCount += 1;
+        } else {
+          validity[r >>> 3] |= (1 << (r & 7));
+          dv.setFloat64(r * 8, Number(v), true);
+        }
+      }
+      fieldNodes.push({ length: rowCount, nullCount });
+      pushBuffer(validity);
+      pushBuffer(data);
+    } else if (f.type === 'Bool') {
+      const data = new Uint8Array(Math.ceil(rowCount / 8));
+      for (let r = 0; r < rowCount; r++) {
+        const v = rows[r]?.[col];
+        if (v === null || v === undefined) {
+          nullCount += 1;
+        } else {
+          validity[r >>> 3] |= (1 << (r & 7));
+          if (v) data[r >>> 3] |= (1 << (r & 7));
+        }
+      }
+      fieldNodes.push({ length: rowCount, nullCount });
+      pushBuffer(validity);
+      pushBuffer(data);
+    } else {
+      // Utf8
+      const offsets = new Uint8Array((rowCount + 1) * 4);
+      const ov = new DataView(offsets.buffer);
+      const encodedParts = new Array(rowCount);
+      let bytePos = 0;
+      const isJsonCol = f.metadata?.['yataverse:encoding'] === 'json';
+      for (let r = 0; r < rowCount; r++) {
+        ov.setInt32(r * 4, bytePos, true);
+        const v = rows[r]?.[col];
+        if (v === null || v === undefined) {
+          nullCount += 1;
+          encodedParts[r] = null;
+        } else {
+          validity[r >>> 3] |= (1 << (r & 7));
+          const str = (isJsonCol || typeof v === 'object') ? JSON.stringify(v) : String(v);
+          const enc = textEncoder.encode(str);
+          encodedParts[r] = enc;
+          bytePos += enc.byteLength;
+        }
+      }
+      ov.setInt32(rowCount * 4, bytePos, true);
+      const data = new Uint8Array(bytePos);
+      let cur = 0;
+      for (let r = 0; r < rowCount; r++) {
+        if (encodedParts[r]) {
+          data.set(encodedParts[r], cur);
+          cur += encodedParts[r].byteLength;
+        }
+      }
+      fieldNodes.push({ length: rowCount, nullCount });
+      pushBuffer(validity);
+      pushBuffer(offsets);
+      pushBuffer(data);
+    }
+  }
+
+  // Build RecordBatch FlatBuffer
+  const b = new FlatBufferBuilder(512);
+
+  // FieldNode vector (struct { length: int64, null_count: int64 }, 16 bytes each)
+  b.startVector(16, fieldNodes.length, 8);
+  for (let i = fieldNodes.length - 1; i >= 0; i--) {
+    b.prep(8, 16);
+    b.writeBigInt64(fieldNodes[i].nullCount);
+    b.writeBigInt64(fieldNodes[i].length);
+  }
+  const nodesVec = b.endVector();
+
+  // Buffer vector (struct { offset: int64, length: int64 }, 16 bytes each)
+  b.startVector(16, buffers.length, 8);
+  for (let i = buffers.length - 1; i >= 0; i--) {
+    b.prep(8, 16);
+    b.writeBigInt64(buffers[i].length);
+    b.writeBigInt64(buffers[i].offset);
+  }
+  const buffersVec = b.endVector();
+
+  b.startObject(4);
+  b.addFieldBigInt64(0, BigInt(rowCount), 0n);
+  b.addFieldOffset(1, nodesVec);
+  b.addFieldOffset(2, buffersVec);
+  const rbOff = b.endObject();
+
+  b.startObject(5);
+  b.addFieldInt16(0, METADATA_VERSION_V5, 0);
+  b.addFieldInt8(1, MSG_HEADER_RECORD_BATCH, 0);
+  b.addFieldOffset(2, rbOff);
+  b.addFieldBigInt64(3, BigInt(bodyOffset), 0n);
+  const msgOff = b.endObject();
+
+  const metaBytes = b.finish(msgOff);
+  const body = new Uint8Array(bodyOffset);
+  for (let i = 0; i < buffers.length; i++) {
+    body.set(buffers[i].bytes, buffers[i].offset);
+  }
+
+  return { metaBytes, body };
+}
+
+function frameIpcMessage(metaBytes, bodyBytes = null) {
+  const paddedMetaLen = align8(metaBytes.byteLength);
+  const bodyLen = bodyBytes ? bodyBytes.byteLength : 0;
+  const frame = new Uint8Array(8 + paddedMetaLen + bodyLen);
+  const dv = new DataView(frame.buffer);
+  dv.setInt32(0, ARROW_CONTINUATION, true);
+  dv.setInt32(4, paddedMetaLen, true);
+  frame.set(metaBytes, 8);
+  if (bodyBytes && bodyLen > 0) frame.set(bodyBytes, 8 + paddedMetaLen);
+  return frame;
+}
+
+/**
+ * Encode `{ columns, rows, schema? }` into a spec-compliant Apache Arrow IPC Stream (`Uint8Array`).
+ */
+export function encodeArrowIpcStream({ columns = [], rows = [], schema = null, batchSize = 4096 } = {}) {
+  const schemaFields = schema ?? inferArrowSchema(columns, rows);
+  const frames = [];
+
+  // 1. Schema Message
+  const schemaMeta = encodeSchemaMessageBytes(schemaFields);
+  frames.push(frameIpcMessage(schemaMeta));
+
+  // 2. RecordBatch Message(s)
+  if (rows.length === 0) {
+    const { metaBytes, body } = encodeRecordBatchMessage(schemaFields, []);
+    frames.push(frameIpcMessage(metaBytes, body));
+  } else {
+    for (let start = 0; start < rows.length; start += batchSize) {
+      const slice = rows.slice(start, start + batchSize);
+      const { metaBytes, body } = encodeRecordBatchMessage(schemaFields, slice);
+      frames.push(frameIpcMessage(metaBytes, body));
+    }
+  }
+
+  // 3. EOS marker (0xFFFFFFFF, 0x00000000)
+  const eos = new Uint8Array(8);
+  const eosView = new DataView(eos.buffer);
+  eosView.setInt32(0, ARROW_CONTINUATION, true);
+  eosView.setInt32(4, 0, true);
+  frames.push(eos);
+
+  let total = 0;
+  for (const f of frames) total += f.byteLength;
+  const out = new Uint8Array(total);
+  let pos = 0;
+  for (const f of frames) {
+    out.set(f, pos);
+    pos += f.byteLength;
+  }
+  return out;
+}
+
+/**
+ * Decode an Apache Arrow IPC Stream (`Uint8Array`) back into `{ schema, columns, rows, rowCount, batches }`.
+ */
+export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
+  const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let pos = 0;
+  let schema = null;
+  const allRows = [];
+  let batches = 0;
+
+  while (pos + 8 <= buf.byteLength) {
+    const continuation = dv.getInt32(pos, true);
+    let metaLen;
+    if (continuation === ARROW_CONTINUATION) {
+      metaLen = dv.getInt32(pos + 4, true);
+      pos += 8;
+    } else {
+      // Legacy IPC v4 without continuation prefix
+      metaLen = continuation;
+      pos += 4;
+    }
+    if (metaLen === 0) break; // EOS
+    if (metaLen < 0 || pos + metaLen > buf.byteLength) {
+      throw new Error(`Invalid Arrow IPC metadata length ${metaLen} at offset ${pos}`);
+    }
+
+    const metaSlice = buf.subarray(pos, pos + metaLen);
+    pos += metaLen;
+
+    const r = new FlatBufferReader(metaSlice);
+    const msgPos = r.rootTable();
+    const headerType = r.readUint8(msgPos, 1, 0);
+    const headerPos = r.readTable(msgPos, 2);
+    const bodyLength = Number(r.readBigInt64(msgPos, 3, 0n));
+
+    if (bodyLength < 0 || pos + bodyLength > buf.byteLength) {
+      throw new Error(`Invalid Arrow IPC body length ${bodyLength} at offset ${pos}`);
+    }
+    const bodySlice = buf.subarray(pos, pos + bodyLength);
+    pos += bodyLength;
+
+    if (headerType === MSG_HEADER_SCHEMA) {
+      const fieldPositions = r.readOffsetVector(headerPos, 1);
+      schema = fieldPositions.map((fp) => {
+        const name = r.readString(fp, 0) ?? '';
+        const nullable = r.readUint8(fp, 1, 0) !== 0;
+        const typeEnum = r.readUint8(fp, 2, 0);
+        const typePos = r.readTable(fp, 3);
+        let type = 'Utf8';
+        if (typeEnum === ARROW_TYPE_NULL) type = 'Null';
+        else if (typeEnum === ARROW_TYPE_INT) {
+          const bits = typePos ? r.readInt32(typePos, 0, 64) : 64;
+          type = bits === 32 ? 'Int32' : 'Int64';
+        } else if (typeEnum === ARROW_TYPE_FLOATING_POINT) {
+          type = 'Float64';
+        } else if (typeEnum === ARROW_TYPE_BOOL) {
+          type = 'Bool';
+        } else if (typeEnum === ARROW_TYPE_UTF8) {
+          type = 'Utf8';
+        }
+        const kvPositions = r.readOffsetVector(fp, 6);
+        const metadata = {};
+        for (const kvp of kvPositions) {
+          const k = r.readString(kvp, 0);
+          const v = r.readString(kvp, 1);
+          if (k !== null) metadata[k] = v ?? '';
+        }
+        return { name, type, nullable, metadata };
+      });
+    } else if (headerType === MSG_HEADER_RECORD_BATCH) {
+      if (!schema) throw new Error('Arrow IPC RecordBatch arrived before Schema');
+      batches += 1;
+      const rowCount = Number(r.readBigInt64(headerPos, 0, 0n));
+      const bufMeta = r.readVectorMeta(headerPos, 2);
+      const bufDescs = new Array(bufMeta.len);
+      for (let i = 0; i < bufMeta.len; i++) {
+        const off = bufMeta.start + i * 16;
+        bufDescs[i] = {
+          offset: Number(r.view.getBigInt64(off, true)),
+          length: Number(r.view.getBigInt64(off + 8, true)),
+        };
+      }
+
+      const batchRows = Array.from({ length: rowCount }, () => ({}));
+      let bufIdx = 0;
+
+      for (let fIdx = 0; fIdx < schema.length; fIdx++) {
+        const f = schema[fIdx];
+        if (f.type === 'Null') {
+          for (let i = 0; i < rowCount; i++) batchRows[i][f.name] = null;
+          continue;
+        }
+        const valDesc = bufDescs[bufIdx++];
+        const valSlice = valDesc.length > 0
+          ? bodySlice.subarray(valDesc.offset, valDesc.offset + valDesc.length)
+          : null;
+        const isValid = (i) => !valSlice || ((valSlice[i >>> 3] & (1 << (i & 7))) !== 0);
+
+        if (f.type === 'Int64') {
+          const dataDesc = bufDescs[bufIdx++];
+          const dataView = new DataView(bodySlice.buffer, bodySlice.byteOffset + dataDesc.offset, dataDesc.length);
+          for (let i = 0; i < rowCount; i++) {
+            if (!isValid(i)) { batchRows[i][f.name] = null; continue; }
+            const bi = dataView.getBigInt64(i * 8, true);
+            batchRows[i][f.name] = (bi >= BigInt(Number.MIN_SAFE_INTEGER) && bi <= BigInt(Number.MAX_SAFE_INTEGER))
+              ? Number(bi)
+              : bi.toString();
+          }
+        } else if (f.type === 'Float64') {
+          const dataDesc = bufDescs[bufIdx++];
+          const dataView = new DataView(bodySlice.buffer, bodySlice.byteOffset + dataDesc.offset, dataDesc.length);
+          for (let i = 0; i < rowCount; i++) {
+            batchRows[i][f.name] = isValid(i) ? dataView.getFloat64(i * 8, true) : null;
+          }
+        } else if (f.type === 'Bool') {
+          const dataDesc = bufDescs[bufIdx++];
+          const dataSlice = bodySlice.subarray(dataDesc.offset, dataDesc.offset + dataDesc.length);
+          for (let i = 0; i < rowCount; i++) {
+            batchRows[i][f.name] = isValid(i) ? ((dataSlice[i >>> 3] & (1 << (i & 7))) !== 0) : null;
+          }
+        } else {
+          // Utf8
+          const offDesc = bufDescs[bufIdx++];
+          const dataDesc = bufDescs[bufIdx++];
+          const offView = new DataView(bodySlice.buffer, bodySlice.byteOffset + offDesc.offset, offDesc.length);
+          const dataSlice = bodySlice.subarray(dataDesc.offset, dataDesc.offset + dataDesc.length);
+          const isJson = parseJsonComplex && f.metadata?.['yataverse:encoding'] === 'json';
+          for (let i = 0; i < rowCount; i++) {
+            if (!isValid(i)) { batchRows[i][f.name] = null; continue; }
+            const start = offView.getInt32(i * 4, true);
+            const end = offView.getInt32((i + 1) * 4, true);
+            const str = textDecoder.decode(dataSlice.subarray(start, end));
+            if (isJson) {
+              try { batchRows[i][f.name] = JSON.parse(str); } catch { batchRows[i][f.name] = str; }
+            } else {
+              batchRows[i][f.name] = str;
+            }
+          }
+        }
+      }
+      for (let i = 0; i < batchRows.length; i++) allRows.push(batchRows[i]);
+    }
+  }
+
+  return {
+    schema: schema ?? [],
+    columns: (schema ?? []).map((f) => f.name),
+    rows: allRows,
+    rowCount: allRows.length,
+    batches,
+  };
+}
+
+// --- Arrow Flight SQL Service Handler & Loopback HTTP/2 + HTTP/1.1 Server ---
+
+const MAX_FLIGHT_TICKETS = 256;
+
+export function createFlightSqlService({
+  resolveSnapshot,
+  verifyToken = null,
+  token = null,
+  dialect = 'palantir',
+  sqlLimits = {},
+} = {}) {
+  if (typeof resolveSnapshot !== 'function') {
+    throw new Error('createFlightSqlService requires resolveSnapshot(req) function');
+  }
+  const expectedDigest = token ? createHash('sha256').update(token).digest() : null;
+  const tickets = new Map();
+
+  const checkAuth = async (authorization) => {
+    if (typeof verifyToken === 'function') {
+      const ok = await verifyToken(authorization);
+      if (!ok) return false;
+      return true;
+    }
+    if (!expectedDigest) return true;
+    if (typeof authorization !== 'string') return false;
+    const match = /^Bearer\s+(\S+)$/i.exec(authorization.trim());
+    if (!match) return false;
+    const presented = createHash('sha256').update(match[1]).digest();
+    return timingSafeEqual(expectedDigest, presented);
+  };
+
+  const storeTicket = (entry) => {
+    while (tickets.size >= MAX_FLIGHT_TICKETS) {
+      const oldest = tickets.keys().next().value;
+      if (oldest === undefined) break;
+      tickets.delete(oldest);
+    }
+    const id = randomUUID();
+    tickets.set(id, { ...entry, createdAt: Date.now() });
+    return id;
+  };
+
+  const handleRequest = async (req) => {
+    const authed = await checkAuth(req.authorization ?? req.headers?.authorization);
+    if (!authed) {
+      return { status: 401, contentType: 'application/json', body: { errorCode: 'UNAUTHORIZED', errorName: 'Unauthenticated' } };
+    }
+
+    const action = req.action;
+    if (action === 'GetFlightInfo' || action === 'GetSchema') {
+      const cmd = req.command ?? req.body ?? {};
+      const cmdType = cmd.type ?? 'CommandStatementQuery';
+
+      if (cmdType === 'CommandGetTables') {
+        const snapshot = await resolveSnapshot(req);
+        const seen = new Set();
+        const catalogRows = [];
+        for (const tbl of snapshot.tables.values()) {
+          if (seen.has(tbl)) continue;
+          seen.add(tbl);
+          catalogRows.push({
+            table_name: tbl.name,
+            table_rid: tbl.rid ?? null,
+            table_type: tbl.tableKind ?? 'ontology',
+            ontology_kind: tbl.ontologyKind ?? null,
+          });
+        }
+        const columns = ['table_name', 'table_rid', 'table_type', 'ontology_kind'];
+        const schema = inferArrowSchema(columns, catalogRows);
+        const ipcBytes = encodeArrowIpcStream({ columns, rows: catalogRows, schema });
+        const schemaBytes = encodeSchemaMessageBytes(schema);
+        const ticketId = storeTicket({ ipcBytes, columns, rowCount: catalogRows.length, basisCid: snapshot.basisCid });
+        return {
+          status: 200,
+          contentType: 'application/json',
+          body: {
+            schema: Buffer.from(schemaBytes).toString('base64'),
+            schemaFields: schema,
+            flightDescriptor: { type: 'CMD', cmd: cmdType },
+            endpoint: [{ ticket: { ticket: ticketId }, location: req.location ? [{ uri: req.location }] : [] }],
+            totalRecords: catalogRows.length,
+            totalBytes: ipcBytes.byteLength,
+            basisCid: snapshot.basisCid,
+          },
+        };
+      }
+
+      const query = cmd.query;
+      if (typeof query !== 'string' || !query.trim()) {
+        return { status: 400, contentType: 'application/json', body: { errorCode: 'INVALID_ARGUMENT', errorName: 'MissingQuery' } };
+      }
+      try {
+        const snapshot = await resolveSnapshot(req);
+        const res = executeSql(snapshot, query, {
+          ...sqlLimits,
+          dialect: cmd.dialect ?? dialect,
+          parameters: cmd.parameters,
+          objectSets: cmd.objectSets,
+          branch: cmd.branch,
+          fallbackBranchIds: cmd.fallbackBranchIds,
+          scenario: cmd.scenario,
+        });
+        const schema = inferArrowSchema(res.columns, res.rows);
+        const ipcBytes = encodeArrowIpcStream({ columns: res.columns, rows: res.rows, schema });
+        const schemaBytes = encodeSchemaMessageBytes(schema);
+        if (action === 'GetSchema') {
+          return {
+            status: 200,
+            contentType: 'application/json',
+            body: {
+              schema: Buffer.from(schemaBytes).toString('base64'),
+              schemaFields: schema,
+              basisCid: res.basisCid,
+            },
+          };
+        }
+        const ticketId = storeTicket({ ipcBytes, columns: res.columns, rowCount: res.rowCount, basisCid: res.basisCid });
+        return {
+          status: 200,
+          contentType: 'application/json',
+          body: {
+            schema: Buffer.from(schemaBytes).toString('base64'),
+            schemaFields: schema,
+            flightDescriptor: { type: 'CMD', cmd: 'CommandStatementQuery' },
+            endpoint: [{ ticket: { ticket: ticketId }, location: req.location ? [{ uri: req.location }] : [] }],
+            totalRecords: res.rowCount,
+            totalBytes: ipcBytes.byteLength,
+            basisCid: res.basisCid,
+          },
+        };
+      } catch (err) {
+        if (err instanceof SqlError) {
+          return {
+            status: 400,
+            contentType: 'application/json',
+            body: { errorCode: 'INVALID_ARGUMENT', errorName: err.code, errorMessage: err.message },
+          };
+        }
+        throw err;
+      }
+    }
+
+    if (action === 'DoGet') {
+      const ticketId = typeof req.ticket === 'string'
+        ? req.ticket
+        : (req.ticket?.ticket ?? req.body?.ticket ?? null);
+      if (!ticketId || !tickets.has(ticketId)) {
+        return { status: 404, contentType: 'application/json', body: { errorCode: 'NOT_FOUND', errorName: 'FlightTicketNotFound' } };
+      }
+      const entry = tickets.get(ticketId);
+      return {
+        status: 200,
+        contentType: ARROW_IPC_MIME,
+        body: entry.ipcBytes,
+        columns: entry.columns,
+        rowCount: entry.rowCount,
+        basisCid: entry.basisCid,
+      };
+    }
+
+    if (action === 'DoAction') {
+      const actType = req.body?.type ?? req.actionType ?? '';
+      if (actType === 'CancelQuery' || actType === 'CancelFlightInfo') {
+        const tid = req.body?.ticket ?? req.ticket;
+        const deleted = tid ? tickets.delete(tid) : false;
+        return { status: 200, contentType: 'application/json', body: { status: deleted ? 'CANCELLED' : 'NOT_FOUND' } };
+      }
+      return { status: 400, contentType: 'application/json', body: { errorCode: 'INVALID_ARGUMENT', errorName: 'UnsupportedFlightAction' } };
+    }
+
+    return { status: 404, contentType: 'application/json', body: { errorCode: 'NOT_FOUND', errorName: 'FlightMethodNotFound' } };
+  };
+
+  return { handleRequest, tickets };
+}
+
+/** Convenience direct handler for single-shot programmatic Flight SQL calls. */
+export async function handleFlightSqlRequest(req, ctx) {
+  const service = ctx?.handleRequest ? ctx : createFlightSqlService(ctx);
+  return service.handleRequest(req);
+}
+
+/**
+ * Start a loopback HTTP/2 + HTTP/1.1 (`allowHTTP1: true`) Arrow Flight SQL server.
+ */
+export async function startFlightSqlServer({
+  resolveSnapshot,
+  token,
+  verifyToken = null,
+  port = 0,
+  host = '127.0.0.1',
+  dialect = 'palantir',
+  sqlLimits = {},
+} = {}) {
+  const service = createFlightSqlService({ resolveSnapshot, token, verifyToken, dialect, sqlLimits });
+  let boundPort = port;
+
+  const readJsonBody = async (req) => {
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of req) {
+      total += chunk.length;
+      if (total > 1024 * 1024) throw new Error('Body too large');
+      chunks.push(chunk);
+    }
+    if (total === 0) return {};
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  };
+
+  const handleHttp = async (req, res) => {
+    const url = new URL(req.url ?? '/', `http://${host}:${boundPort}`);
+    try {
+      if (url.pathname === '/healthz' && req.method === 'GET') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, protocol: 'arrow-flight-sql' }));
+        return;
+      }
+      const methodMap = {
+        '/arrow.flight.protocol.FlightService/GetFlightInfo': 'GetFlightInfo',
+        '/arrow.flight.protocol.FlightService/GetSchema': 'GetSchema',
+        '/arrow.flight.protocol.FlightService/DoGet': 'DoGet',
+        '/arrow.flight.protocol.FlightService/DoAction': 'DoAction',
+      };
+      const action = methodMap[url.pathname];
+      if (!action || req.method !== 'POST') {
+        res.writeHead(404, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ errorCode: 'NOT_FOUND', errorName: 'FlightRouteNotFound' }));
+        return;
+      }
+      const body = await readJsonBody(req);
+      const out = await service.handleRequest({
+        action,
+        authorization: req.headers.authorization,
+        command: body,
+        ticket: body.ticket,
+        body,
+        location: `grpc+http://${host}:${boundPort}`,
+      });
+      if (out.contentType === ARROW_IPC_MIME) {
+        res.writeHead(out.status, {
+          'content-type': ARROW_IPC_MIME,
+          'content-length': String(out.body.byteLength),
+          'cache-control': 'no-store',
+        });
+        res.end(out.body);
+      } else {
+        const text = JSON.stringify(out.body);
+        res.writeHead(out.status, {
+          'content-type': 'application/json',
+          'content-length': String(Buffer.byteLength(text, 'utf8')),
+          'cache-control': 'no-store',
+        });
+        res.end(text);
+      }
+    } catch (err) {
+      const text = JSON.stringify({ errorCode: 'INVALID_ARGUMENT', errorName: 'FlightSqlError', errorMessage: err?.message ?? String(err) });
+      res.writeHead(400, { 'content-type': 'application/json' });
+      res.end(text);
+    }
+  };
+
+  // Multiplex cleartext HTTP/1.1 and HTTP/2 (h2c) on a single loopback TCP port
+  const [{ createServer: createHttpServer }, { createServer: createHttp2Server }, { createServer: createNetServer }, { once }] = await Promise.all([
+    import('node:http'),
+    import('node:http2'),
+    import('node:net'),
+    import('node:events'),
+  ]);
+  const http1Server = createHttpServer(handleHttp);
+  const http2Server = createHttp2Server(handleHttp);
+  const sockets = new Set();
+  const netServer = createNetServer((socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+    socket.once('readable', () => {
+      const head = socket.read(4);
+      if (!head) return;
+      socket.unshift(head);
+      if (head.length >= 4 && head[0] === 0x50 && head[1] === 0x52 && head[2] === 0x49 && head[3] === 0x20) {
+        http2Server.emit('connection', socket);
+      } else {
+        http1Server.emit('connection', socket);
+      }
+    });
+  });
+
+  netServer.listen(port, host);
+  await once(netServer, 'listening');
+  boundPort = netServer.address().port;
+
+  return {
+    url: `http://${host}:${boundPort}`,
+    port: boundPort,
+    service,
+    async close() {
+      for (const s of sockets) s.destroy();
+      sockets.clear();
+      http1Server.closeAllConnections?.();
+      await new Promise((resolve) => netServer.close(() => resolve()));
+    },
+  };
+}

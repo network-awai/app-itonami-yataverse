@@ -87,7 +87,7 @@ import {
 import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, isDenied, verifyAgentSiwe, ledgerFor, networkKeys, requesterHexes, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, erasureAcceptance, erasureStatusText } from './agent-identity.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
-import { FOUNDRY_ONTOLOGIES, handleFoundryOntologies } from './foundry-v2.mts';
+import { FOUNDRY_ONTOLOGIES, FOUNDRY_SQL_QUERIES, handleFoundryOntologies } from './foundry-v2.mts';
 import { isPublicFoundryRequest } from './foundry-ontology.mts';
 import { errorLogFields } from './log-redact.mts';
 import { LLMS_TXT, LLMS_FULL_TXT } from './agent-docs.generated.mts';
@@ -1021,8 +1021,9 @@ async function handleCore(request, env, deps = {}) {
   // Two handlers share /api/v2/ontologies. Anonymous non-browser reads of the catalog or of a
   // public device-app ontology fall through to handleOntology (foundry-ontology.mts); the rest
   // is the OAuth-protected API (foundry-v2.mts). See docs/foundry-ontology-v2.md#routing.
-  if ((url.pathname === FOUNDRY_ONTOLOGIES || url.pathname.startsWith(FOUNDRY_ONTOLOGIES + '/'))
-      && !isPublicFoundryRequest(request, url)) {
+  if (((url.pathname === FOUNDRY_ONTOLOGIES || url.pathname.startsWith(FOUNDRY_ONTOLOGIES + '/'))
+      && !isPublicFoundryRequest(request, url))
+      || url.pathname === FOUNDRY_SQL_QUERIES || url.pathname.startsWith(FOUNDRY_SQL_QUERIES + '/')) {
     return handleFoundryOntologies(request, url, env, readCapped, (cid) => {
       const store = b2(env, deps);
       return loadSnapshotFromStore(cid, {

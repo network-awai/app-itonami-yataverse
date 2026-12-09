@@ -153,6 +153,22 @@ const PROVENANCE_KEYS = new Set([
   'ontology/confidence',
 ]);
 
+export const SYNTHETIC_PROVENANCE_COLUMNS = Object.freeze(new Set([
+  'ontology_type',
+  'ontology_source',
+  'ontology_fetched_at',
+  'ontology_confidence',
+]));
+
+export const ROW_AUTO_ID = Symbol('yataverse.ontology.rowAutoId');
+
+let registeredDerivedEvaluator = null;
+
+/** Register a pure expression evaluator used to compute derivedProperties during table projection. */
+export function registerDerivedPropertyEvaluator(fn) {
+  registeredDerivedEvaluator = typeof fn === 'function' ? fn : null;
+}
+
 const IDENTIFIER_128_RE = /^[a-zA-Z][a-zA-Z0-9._/-]{0,127}$/;
 
 function normalizeObjectType(raw) {
@@ -192,6 +208,144 @@ function normalizeObjectType(raw) {
     }
     out.rid = raw.rid.trim();
   }
+  if (raw.implements !== undefined) {
+    if (!Array.isArray(raw.implements)) bad('invalid-object-type-implements', id);
+    const impls = raw.implements.map((item) => {
+      if (typeof item !== 'string' || !IDENTIFIER_128_RE.test(item.trim())) {
+        bad('invalid-object-type-implements', `${id}: ${String(item)}`);
+      }
+      return item.trim();
+    });
+    if (impls.length > 0) out.implements = impls;
+  }
+  if (raw.propertyMapping !== undefined && raw.propertyMapping !== null) {
+    if (typeof raw.propertyMapping !== 'object' || Array.isArray(raw.propertyMapping)) {
+      bad('invalid-property-mapping', id);
+    }
+    const pm = {};
+    for (const [ifaceKey, mapping] of Object.entries(raw.propertyMapping)) {
+      assertSafeKey(ifaceKey, `objectType.${id}.propertyMapping`);
+      if (!mapping || typeof mapping !== 'object' || Array.isArray(mapping)) {
+        bad('invalid-property-mapping', `${id}.${ifaceKey}`);
+      }
+      const sub = {};
+      for (const [ip, op] of Object.entries(mapping)) {
+        assertSafeKey(ip, `objectType.${id}.propertyMapping.${ifaceKey}`);
+        assertSafeKey(String(op), `objectType.${id}.propertyMapping.${ifaceKey}`);
+        sub[ip] = String(op);
+      }
+      pm[ifaceKey] = sub;
+    }
+    if (Object.keys(pm).length > 0) out.propertyMapping = pm;
+  }
+  if (raw.derivedProperties !== undefined && raw.derivedProperties !== null) {
+    if (typeof raw.derivedProperties !== 'object' || Array.isArray(raw.derivedProperties)) {
+      bad('invalid-derived-properties', id);
+    }
+    const dp = {};
+    for (const [k, v] of Object.entries(raw.derivedProperties)) {
+      const nk = normalizeKeyword(k);
+      if (!nk) bad('invalid-derived-property', `${id}.${k}`);
+      assertSafeKey(nk, `objectType.${id}.derivedProperties`);
+      if (typeof v === 'string' && v.trim()) {
+        dp[nk] = v.trim();
+      } else if (v && typeof v === 'object' && typeof v.expression === 'string' && v.expression.trim()) {
+        dp[nk] = v.type ? { expression: v.expression.trim(), type: String(v.type) } : v.expression.trim();
+      } else {
+        bad('invalid-derived-property', `${id}.${k}: expression string required`);
+      }
+    }
+    if (Object.keys(dp).length > 0) out.derivedProperties = dp;
+  }
+  return out;
+}
+
+function normalizeRelation(raw, typeIds) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) bad('invalid-relation', 'must be an object');
+  const sourceObjectType = normalizeKeyword(raw.sourceObjectType ?? raw.source_object_type);
+  const targetObjectType = normalizeKeyword(raw.targetObjectType ?? raw.target_object_type);
+  const sourceRelationApiName = normalizeKeyword(raw.sourceRelationApiName ?? raw.source_relation_api_name);
+  const targetRelationApiName = normalizeKeyword(raw.targetRelationApiName ?? raw.target_relation_api_name);
+  if (!sourceObjectType || !targetObjectType || !sourceRelationApiName || !targetRelationApiName) {
+    bad('invalid-relation', 'sourceObjectType, targetObjectType, sourceRelationApiName, and targetRelationApiName are required');
+  }
+  assertSafeKey(sourceObjectType, 'relation.sourceObjectType');
+  assertSafeKey(targetObjectType, 'relation.targetObjectType');
+  assertSafeKey(sourceRelationApiName, 'relation.sourceRelationApiName');
+  assertSafeKey(targetRelationApiName, 'relation.targetRelationApiName');
+  if (typeIds && (!typeIds.has(sourceObjectType) || !typeIds.has(targetObjectType))) {
+    bad('relation-references-unknown-type', `${sourceObjectType} <-> ${targetObjectType}`);
+  }
+  const apiName = raw.apiName !== undefined && raw.apiName !== null ? normalizeKeyword(raw.apiName) : null;
+  if (apiName) assertSafeKey(apiName, 'relation.apiName');
+  const rid = typeof raw.rid === 'string' && raw.rid.trim()
+    ? raw.rid.trim()
+    : `ri.ontology.main.relation.${apiName ?? `${sourceObjectType}_${sourceRelationApiName}`}`;
+  if (!IDENTIFIER_128_RE.test(rid)) bad('invalid-relation-rid', rid);
+  assertSafeKey(rid, 'relation.rid');
+
+  const out = {
+    rid,
+    sourceObjectType,
+    sourceRelationApiName,
+    targetObjectType,
+    targetRelationApiName,
+  };
+  if (apiName) out.apiName = apiName;
+  if (raw.backingObjectType) {
+    const backing = normalizeKeyword(raw.backingObjectType);
+    if (!backing || (typeIds && !typeIds.has(backing))) {
+      bad('relation-references-unknown-type', `backingObjectType ${String(raw.backingObjectType)}`);
+    }
+    out.backingObjectType = backing;
+  }
+  if (raw.sourceKeyColumn) out.sourceKeyColumn = assertSafeKey(String(raw.sourceKeyColumn), 'relation.sourceKeyColumn');
+  if (raw.targetKeyColumn) out.targetKeyColumn = assertSafeKey(String(raw.targetKeyColumn), 'relation.targetKeyColumn');
+  if (raw.links !== undefined) {
+    if (!Array.isArray(raw.links)) bad('invalid-relation-links', rid);
+    out.links = raw.links.map((item) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) bad('invalid-relation-link', rid);
+      const clean = {};
+      for (const [k, v] of Object.entries(item)) {
+        assertSafeKey(k, 'relation.link');
+        if (v !== undefined) clean[k] = v;
+      }
+      return clean;
+    });
+  }
+  return out;
+}
+
+function normalizeInterface(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) bad('invalid-interface', 'must be an object');
+  const id = normalizeKeyword(raw.id ?? raw.apiName);
+  if (!id || !IDENTIFIER_128_RE.test(id)) bad('invalid-interface-id', String(raw.id ?? raw.apiName));
+  assertSafeKey(id, 'interface.id');
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : id;
+  const props = {};
+  if (Array.isArray(raw.properties)) {
+    for (const p of raw.properties) {
+      const np = normalizeKeyword(String(p));
+      if (!np) bad('invalid-interface-property', `${id}.${String(p)}`);
+      assertSafeKey(np, `interface.${id}.properties`);
+      props[np] = 'string';
+    }
+  } else if (raw.properties && typeof raw.properties === 'object') {
+    for (const [k, v] of Object.entries(raw.properties)) {
+      const nk = normalizeKeyword(k);
+      const nv = normalizeKeyword(String(v));
+      if (!nk || !nv) bad('invalid-interface-property', `${id}.${k}`);
+      assertSafeKey(nk, `interface.${id}.properties`);
+      props[nk] = nv;
+    }
+  }
+  const out = { id, name, properties: props };
+  if (raw.rid !== undefined && raw.rid !== null) {
+    if (typeof raw.rid !== 'string' || !IDENTIFIER_128_RE.test(raw.rid.trim())) {
+      bad('invalid-interface-rid', String(raw.rid));
+    }
+    out.rid = raw.rid.trim();
+  }
   return out;
 }
 
@@ -211,9 +365,17 @@ function normalizeConnector(raw, typeIds) {
 }
 
 /** Build a combined ontology + connector registry, seeded with kotoba.ontology defaults unless opted out. */
-export function createRegistry({ objectTypes = [], connectors = [], includeDefaults = true } = {}) {
+export function createRegistry({
+  objectTypes = [],
+  connectors = [],
+  relations = [],
+  interfaces = [],
+  includeDefaults = true,
+} = {}) {
   if (!Array.isArray(objectTypes)) bad('invalid-object-types', 'objectTypes must be an array');
   if (!Array.isArray(connectors)) bad('invalid-connectors', 'connectors must be an array');
+  if (!Array.isArray(relations)) bad('invalid-relations', 'relations must be an array');
+  if (!Array.isArray(interfaces)) bad('invalid-interfaces', 'interfaces must be an array');
   const typeMap = new Map();
   if (includeDefaults) {
     for (const t of DEFAULT_ONTOLOGY_REGISTRY.objectTypes) {
@@ -235,13 +397,27 @@ export function createRegistry({ objectTypes = [], connectors = [], includeDefau
     const nc = normalizeConnector(c, typeIds);
     connectorMap.set(nc.id, nc);
   }
+  const relationMap = new Map();
+  for (const r of relations) {
+    const nr = normalizeRelation(r, typeIds);
+    relationMap.set(nr.rid, nr);
+  }
+  const interfaceMap = new Map();
+  for (const iface of interfaces) {
+    const ni = normalizeInterface(iface);
+    interfaceMap.set(ni.id, ni);
+  }
   return {
     schema: ONTOLOGY_REGISTRY_SCHEMA,
     version: 1,
     objectTypes: [...typeMap.values()].sort((a, b) => compareCodeUnits(a.id, b.id)),
     connectors: [...connectorMap.values()].sort((a, b) => compareCodeUnits(a.id, b.id)),
+    relations: [...relationMap.values()].sort((a, b) => compareCodeUnits(a.rid, b.rid)),
+    interfaces: [...interfaceMap.values()].sort((a, b) => compareCodeUnits(a.id, b.id)),
     objectTypesById: typeMap,
     connectorsById: connectorMap,
+    relationsByRid: relationMap,
+    interfacesById: interfaceMap,
   };
 }
 
@@ -878,25 +1054,55 @@ function buildColumnMap(rows, seedColumns = []) {
  * Bounds materialized join rows via `maxJoinedRows` and tags every data/quad/join row with
  * non-enumerable `ROW_PROVENANCE` so visibility policies stay fail-closed across every table.
  */
-export function projectTables(snapshot, { maxJoinedRows = DEFAULT_LIMITS.maxJoinedRows } = {}) {
+export function projectTables(
+  snapshot,
+  { maxJoinedRows = DEFAULT_LIMITS.maxJoinedRows, derivedEvaluator = registeredDerivedEvaluator } = {},
+) {
   const tables = new Map();
-  const addTable = (name, rows, { pkColumn = null, pkIndex = null, columnMap = null, seedColumns = [] } = {}) => {
-    tables.set(name.toLowerCase(), {
+  const addTable = (
+    name,
+    rows,
+    {
+      pkColumn = null,
+      pkIndex = null,
+      columnMap = null,
+      seedColumns = [],
+      tableKind = 'dataset',
+      ontologyKind = null,
+      rid = null,
+      objectTypeDef = null,
+      derivedProperties = null,
+      derivedApplied = true,
+      palantirDeclaredCols = null,
+    } = {},
+  ) => {
+    const entry = {
       name,
       rows,
       pkColumn,
       pkIndex,
       columnMap: columnMap ?? buildColumnMap(rows, seedColumns),
-    });
+      tableKind,
+      ontologyKind,
+      rid,
+      objectTypeDef,
+      derivedProperties,
+      derivedApplied,
+      palantirDeclaredCols,
+    };
+    tables.set(name.toLowerCase(), entry);
+    return entry;
   };
   const baseIri = snapshot.baseIri ?? DEFAULT_BASE_IRI;
 
   const STANDARD_FACT_COLS = ['id', 'ontology_type', 'ontology_source', 'ontology_fetched_at', 'ontology_confidence'];
   const factsByType = new Map();
   const typeMeta = new Map();
+  const typeDefsById = new Map();
   const subjectProvenance = new Map();
   for (const t of snapshot.registry.objectTypes) {
     factsByType.set(t.id, []);
+    typeDefsById.set(t.id, t);
     const colMap = new Map();
     const seenCols = new Set();
     const addCol = (col) => {
@@ -908,6 +1114,9 @@ export function projectTables(snapshot, { maxJoinedRows = DEFAULT_LIMITS.maxJoin
     for (const c of STANDARD_FACT_COLS) addCol(c);
     for (const attr of Object.keys(t.attributes ?? {})) addCol(attr.replace(/[./-]/g, '_'));
     for (const k of (t.key ?? [])) addCol(k.replace(/[./-]/g, '_'));
+    if (t.derivedProperties) {
+      for (const dp of Object.keys(t.derivedProperties)) addCol(dp.replace(/[./-]/g, '_'));
+    }
     const pkColumn = Array.isArray(t.key) && t.key.length === 1 ? t.key[0].replace(/[./-]/g, '_') : null;
     typeMeta.set(t.id, {
       pkColumn,
@@ -936,6 +1145,9 @@ export function projectTables(snapshot, { maxJoinedRows = DEFAULT_LIMITS.maxJoin
       ontology_fetched_at: f['ontology/fetched-at'] ?? null,
       ontology_confidence: f['ontology/confidence'] ?? null,
     };
+    if (f[ROW_AUTO_ID]) {
+      Object.defineProperty(row, ROW_AUTO_ID, { value: true, enumerable: false, configurable: false, writable: false });
+    }
     const typeId = f['ontology/type'];
     let meta = typeMeta.get(typeId);
     if (!meta) {
@@ -981,19 +1193,181 @@ export function projectTables(snapshot, { maxJoinedRows = DEFAULT_LIMITS.maxJoin
     }
   }
 
+  // Evaluate declared derivedProperties on each object type when evaluator is available
   for (const [typeId, rows] of factsByType.entries()) {
+    const tDef = typeDefsById.get(typeId);
     const meta = typeMeta.get(typeId);
+    const derivedDefs = tDef?.derivedProperties ?? null;
+    let derivedApplied = !derivedDefs;
+    if (derivedDefs && typeof derivedEvaluator === 'function') {
+      const entries = Object.entries(derivedDefs);
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        for (let d = 0; d < entries.length; d++) {
+          const [propName, spec] = entries[d];
+          const col = propName.replace(/[./-]/g, '_');
+          const exprText = typeof spec === 'string' ? spec : spec.expression;
+          row[col] = derivedEvaluator(exprText, row);
+          if (meta && !meta.seenCols.has(col)) {
+            meta.seenCols.add(col);
+            const lower = col.toLowerCase();
+            if (!meta.columnMap.has(lower)) meta.columnMap.set(lower, col);
+          }
+        }
+      }
+      derivedApplied = true;
+    }
+
     const entry = {
+      name: typeId,
+      rows,
       pkColumn: meta?.pkColumn ?? null,
       pkIndex: meta?.pkUnique ? meta.pkIndex : null,
       columnMap: meta?.columnMap ?? buildColumnMap(rows, STANDARD_FACT_COLS),
+      tableKind: 'ontology',
+      ontologyKind: 'objectType',
+      rid: tDef?.rid ?? null,
+      objectTypeDef: tDef ?? null,
+      derivedProperties: derivedDefs,
+      derivedApplied,
+      palantirDeclaredCols: tDef ? Object.freeze(new Set([
+        ...Object.keys(tDef.attributes ?? {}).map((k) => k.replace(/[./-]/g, '_')),
+        ...(tDef.key ?? []).map((k) => k.replace(/[./-]/g, '_')),
+        ...Object.keys(tDef.derivedProperties ?? {}).map((k) => k.replace(/[./-]/g, '_')),
+      ])) : null,
     };
-    addTable(typeId, rows, entry);
+    tables.set(typeId.toLowerCase(), entry);
     const normalized = typeId.replace(/[./-]/g, '_');
-    if (normalized !== typeId) addTable(normalized, rows, entry);
+    if (normalized !== typeId) tables.set(normalized.toLowerCase(), entry);
+    if (tDef?.rid) tables.set(tDef.rid.toLowerCase(), entry);
   }
 
-  addTable('ontology_facts', allFactRows, { columnMap: allFactCols });
+  // Project Many-to-Many Relation Link Tables (Palantir FK naming: <source>_<sourceRel>, <target>_<targetRel>)
+  const relations = Array.isArray(snapshot.registry.relations) ? snapshot.registry.relations : [];
+  for (const rel of relations) {
+    const colA = `${rel.sourceObjectType}_${rel.sourceRelationApiName}`;
+    const colB = `${rel.targetObjectType}_${rel.targetRelationApiName}`;
+    assertSafeKey(colA, 'relation.column');
+    assertSafeKey(colB, 'relation.column');
+    const sourceTable = tables.get(rel.sourceObjectType.toLowerCase());
+    const targetTable = tables.get(rel.targetObjectType.toLowerCase());
+    const lookupRow = (tbl, pkVal) => {
+      if (!tbl || pkVal === null || pkVal === undefined) return null;
+      if (tbl.pkIndex) {
+        const hit = tbl.pkIndex.get(String(pkVal));
+        if (hit) return hit;
+      }
+      const keyCol = tbl.pkColumn ?? 'id';
+      for (let i = 0; i < tbl.rows.length; i++) {
+        if (String(tbl.rows[i][keyCol]) === String(pkVal)) return tbl.rows[i];
+      }
+      return null;
+    };
+
+    const linkRows = [];
+    if (rel.backingObjectType) {
+      const backingRows = factsByType.get(rel.backingObjectType) ?? [];
+      const srcCol = rel.sourceKeyColumn ?? colB;
+      const tgtCol = rel.targetKeyColumn ?? colA;
+      for (const bRow of backingRows) {
+        const row = {
+          [colA]: bRow[tgtCol] ?? null,
+          [colB]: bRow[srcCol] ?? null,
+        };
+        const prov = bRow[ROW_PROVENANCE] ?? { sources: [null], jurisdictions: [null] };
+        linkRows.push(attachProvenance(row, [...prov.sources], [...prov.jurisdictions]));
+      }
+    }
+    if (Array.isArray(rel.links)) {
+      for (const link of rel.links) {
+        const targetPk = Object.hasOwn(link, colA) ? link[colA] : (link.target ?? link.targetPrimaryKey ?? null);
+        const sourcePk = Object.hasOwn(link, colB) ? link[colB] : (link.source ?? link.sourcePrimaryKey ?? null);
+        const row = {
+          [colA]: targetPk,
+          [colB]: sourcePk,
+        };
+        const sRow = lookupRow(sourceTable, sourcePk);
+        const tRow = lookupRow(targetTable, targetPk);
+        const sources = [];
+        const jurisdictions = [];
+        if (sRow?.[ROW_PROVENANCE]) {
+          sources.push(...sRow[ROW_PROVENANCE].sources);
+          jurisdictions.push(...sRow[ROW_PROVENANCE].jurisdictions);
+        }
+        if (tRow?.[ROW_PROVENANCE]) {
+          sources.push(...tRow[ROW_PROVENANCE].sources);
+          jurisdictions.push(...tRow[ROW_PROVENANCE].jurisdictions);
+        }
+        if (sources.length > 0 || jurisdictions.length > 0) {
+          attachProvenance(row, sources, jurisdictions);
+        }
+        linkRows.push(row);
+      }
+    }
+    const relEntry = {
+      name: rel.rid,
+      rows: linkRows,
+      pkColumn: null,
+      pkIndex: null,
+      columnMap: buildColumnMap(linkRows, [colA, colB]),
+      tableKind: 'ontology',
+      ontologyKind: 'relation',
+      rid: rel.rid,
+      objectTypeDef: null,
+      derivedProperties: null,
+      derivedApplied: true,
+      palantirDeclaredCols: Object.freeze(new Set([colA, colB])),
+    };
+    tables.set(rel.rid.toLowerCase(), relEntry);
+    if (rel.apiName) tables.set(rel.apiName.toLowerCase(), relEntry);
+  }
+
+  // Project Interfaces (union of all implementing object types projected onto shared interface properties)
+  const interfaces = Array.isArray(snapshot.registry.interfaces) ? snapshot.registry.interfaces : [];
+  for (const iface of interfaces) {
+    const propNames = Object.keys(iface.properties ?? {});
+    const ifaceRows = [];
+    for (const t of snapshot.registry.objectTypes) {
+      const impls = t.implements ?? [];
+      if (!impls.includes(iface.id) && (!iface.rid || !impls.includes(iface.rid))) continue;
+      const mapping = t.propertyMapping?.[iface.id] ?? (iface.rid ? t.propertyMapping?.[iface.rid] : null) ?? null;
+      const srcRows = factsByType.get(t.id) ?? [];
+      for (let i = 0; i < srcRows.length; i++) {
+        const sRow = srcRows[i];
+        const outRow = {};
+        for (let p = 0; p < propNames.length; p++) {
+          const prop = propNames[p];
+          const srcProp = (mapping?.[prop] ?? prop).replace(/[./-]/g, '_');
+          outRow[prop] = Object.hasOwn(sRow, srcProp) ? sRow[srcProp] : null;
+        }
+        outRow.ontology_type = sRow.ontology_type ?? t.id;
+        outRow.ontology_source = sRow.ontology_source ?? null;
+        outRow.ontology_fetched_at = sRow.ontology_fetched_at ?? null;
+        outRow.ontology_confidence = sRow.ontology_confidence ?? null;
+        const prov = sRow[ROW_PROVENANCE];
+        if (prov) attachProvenance(outRow, [...prov.sources], [...prov.jurisdictions]);
+        ifaceRows.push(outRow);
+      }
+    }
+    const ifaceEntry = {
+      name: iface.id,
+      rows: ifaceRows,
+      pkColumn: null,
+      pkIndex: null,
+      columnMap: buildColumnMap(ifaceRows, [...propNames, 'ontology_type', 'ontology_source', 'ontology_fetched_at', 'ontology_confidence']),
+      tableKind: 'ontology',
+      ontologyKind: 'interface',
+      rid: iface.rid ?? null,
+      objectTypeDef: null,
+      derivedProperties: null,
+      derivedApplied: true,
+      palantirDeclaredCols: Object.freeze(new Set(propNames)),
+    };
+    tables.set(iface.id.toLowerCase(), ifaceEntry);
+    if (iface.rid) tables.set(iface.rid.toLowerCase(), ifaceEntry);
+  }
+
+  addTable('ontology_facts', allFactRows, { columnMap: allFactCols, tableKind: 'dataset' });
   const quadSeedCols = ['subject', 'subject_type', 'predicate', 'object', 'object_type', 'datatype', 'language', 'graph'];
   addTable('ontology_quads', snapshot.quads.map((q) => {
     const prov = subjectProvenance.get(q.subject.value);
@@ -1008,21 +1382,21 @@ export function projectTables(snapshot, { maxJoinedRows = DEFAULT_LIMITS.maxJoin
       graph: q.graph?.value ?? null,
     };
     return attachProvenance(row, [prov?.src ?? null], [prov?.jur ?? null]);
-  }), { columnMap: buildColumnMap([], quadSeedCols) });
+  }), { columnMap: buildColumnMap([], quadSeedCols), tableKind: 'dataset' });
   addTable('ontology_types', snapshot.registry.objectTypes.map((t) => ({
     id: t.id,
     name: t.name,
     rid: t.rid ?? null,
     required_attributes: Object.keys(t.attributes).sort().join(','),
     key_attributes: t.key.join(','),
-  })), { seedColumns: ['id', 'name', 'rid', 'required_attributes', 'key_attributes'] });
+  })), { seedColumns: ['id', 'name', 'rid', 'required_attributes', 'key_attributes'], tableKind: 'dataset' });
   addTable('ontology_connectors', snapshot.registry.connectors.map((c) => ({
     id: c.id,
     name: c.name,
     object_type: c.objectType,
     repo: c.repo ?? null,
     status: c.status,
-  })), { seedColumns: ['id', 'name', 'object_type', 'repo', 'status'] });
+  })), { seedColumns: ['id', 'name', 'object_type', 'repo', 'status'], tableKind: 'dataset' });
   addTable('ontology_joins', snapshot.joinMappings.map((j) => ({
     name: j.name,
     rid: j.rid ?? null,
@@ -1031,7 +1405,16 @@ export function projectTables(snapshot, { maxJoinedRows = DEFAULT_LIMITS.maxJoin
     left_key: j.leftKey,
     right_key: j.rightKey,
     kind: j.kind,
-  })), { seedColumns: ['name', 'rid', 'left_type', 'right_type', 'left_key', 'right_key', 'kind'] });
+  })), { seedColumns: ['name', 'rid', 'left_type', 'right_type', 'left_key', 'right_key', 'kind'], tableKind: 'dataset' });
+
+  // Optional non-ontology datasets (for explicit dataset tables & mixed-source validation)
+  if (snapshot.datasets && typeof snapshot.datasets === 'object') {
+    for (const [dsName, dsRows] of Object.entries(snapshot.datasets)) {
+      if (!Array.isArray(dsRows)) continue;
+      assertSafeKey(dsName, 'dataset');
+      addTable(dsName, dsRows, { tableKind: 'dataset' });
+    }
+  }
 
   // Materialize declared join mappings with strict total row bound & dual-side provenance
   let totalJoinedRows = 0;
@@ -1079,14 +1462,134 @@ export function projectTables(snapshot, { maxJoinedRows = DEFAULT_LIMITS.maxJoin
       }
     }
     const joinColMap = buildColumnMap(joined);
-    if (!tables.has(j.name.toLowerCase())) addTable(j.name, joined, { columnMap: joinColMap });
+    if (!tables.has(j.name.toLowerCase())) addTable(j.name, joined, { columnMap: joinColMap, tableKind: 'dataset' });
     const normalizedJoin = j.name.replace(/[./-]/g, '_');
     if (normalizedJoin !== j.name && !tables.has(normalizedJoin.toLowerCase())) {
-      addTable(normalizedJoin, joined, { columnMap: joinColMap });
+      addTable(normalizedJoin, joined, { columnMap: joinColMap, tableKind: 'dataset' });
     }
   }
 
   return tables;
+}
+
+/**
+ * Non-destructively apply a branch or scenario overlay (creates / modifies / deletes / edits)
+ * onto an immutable OntologySnapshot, returning a fresh `tables` Map without mutating the snapshot.
+ */
+export function applyOverlayToTables(
+  snapshot,
+  overlay,
+  { maxJoinedRows = DEFAULT_LIMITS.maxJoinedRows, derivedEvaluator = registeredDerivedEvaluator } = {},
+) {
+  if (!overlay || typeof overlay !== 'object') return snapshot.tables;
+  const facts = snapshot.facts.map((f) => ({ ...f }));
+  const registry = snapshot.registry;
+
+  const findTypeDef = (objectType) => {
+    const low = String(objectType ?? '').toLowerCase();
+    for (const t of registry.objectTypes) {
+      if (t.id.toLowerCase() === low || (t.rid && t.rid.toLowerCase() === low)) return t;
+    }
+    return null;
+  };
+
+  const matchFact = (fact, typeId, pkCol, targetPk, targetId) => {
+    if (fact['ontology/type'] !== typeId) return false;
+    if (targetPk !== undefined && targetPk !== null) {
+      if (pkCol && String(fact[pkCol]) === String(targetPk)) return true;
+      if (String(fact.id) === String(targetPk)) return true;
+    }
+    if (targetId !== undefined && targetId !== null && String(fact.id) === String(targetId)) return true;
+    return false;
+  };
+
+  const defaultConnectorFor = (typeId) => {
+    for (const c of registry.connectors) {
+      if (c.objectType === typeId) return c.id;
+    }
+    return null;
+  };
+
+  const normalizedEdits = [];
+  if (Array.isArray(overlay.edits)) {
+    for (const e of overlay.edits) normalizedEdits.push(e);
+  }
+  if (Array.isArray(overlay.creates)) {
+    for (const c of overlay.creates) normalizedEdits.push({ type: 'create', ...c });
+  }
+  if (Array.isArray(overlay.modifies)) {
+    for (const m of overlay.modifies) normalizedEdits.push({ type: 'modify', ...m });
+  }
+  if (Array.isArray(overlay.deletes)) {
+    for (const d of overlay.deletes) normalizedEdits.push({ type: 'delete', ...d });
+  }
+
+  let synthCounter = 0;
+  for (const edit of normalizedEdits) {
+    if (!edit || typeof edit !== 'object') continue;
+    const rawKind = String(edit.type ?? '').toLowerCase();
+    const tDef = findTypeDef(edit.objectType ?? edit['ontology/type']);
+    const typeId = tDef ? tDef.id : normalizeKeyword(edit.objectType ?? edit['ontology/type']);
+    if (!typeId) continue;
+    const pkCol = Array.isArray(tDef?.key) && tDef.key.length === 1 ? tDef.key[0] : null;
+
+    if (rawKind === 'create' || rawKind === 'addobject' || rawKind === 'add') {
+      const props = edit.properties ?? edit.values ?? edit.row ?? edit;
+      const clean = {};
+      for (const [k, v] of Object.entries(props)) {
+        if (k === 'type' || k === 'objectType' || k === 'properties' || k === 'values' || k === 'row' || k === 'primaryKey') continue;
+        assertSafeKey(k, 'overlay.create');
+        if (v !== undefined) clean[k] = v;
+      }
+      if (edit.primaryKey !== undefined && pkCol && clean[pkCol] === undefined) {
+        clean[pkCol] = edit.primaryKey;
+      }
+      const idVal = clean.id ?? edit.id ?? (pkCol && clean[pkCol] !== undefined ? String(clean[pkCol]) : `overlay-${++synthCounter}`);
+      const connId = normalizeKeyword(clean.connectorId ?? clean['ontology/source']) ?? defaultConnectorFor(typeId) ?? 'overlay';
+      delete clean.connectorId;
+      facts.push({
+        ...clean,
+        id: String(idVal),
+        'ontology/type': typeId,
+        'ontology/source': connId,
+      });
+    } else if (rawKind === 'modify' || rawKind === 'modifyobject' || rawKind === 'update') {
+      const props = edit.properties ?? edit.values ?? {};
+      const targetPk = edit.primaryKey ?? (pkCol ? props[pkCol] : undefined);
+      const targetId = edit.id;
+      for (let i = 0; i < facts.length; i++) {
+        if (matchFact(facts[i], typeId, pkCol, targetPk, targetId)) {
+          for (const [k, v] of Object.entries(props)) {
+            assertSafeKey(k, 'overlay.modify');
+            if (v !== undefined) facts[i][k] = v;
+          }
+        }
+      }
+    } else if (rawKind === 'delete' || rawKind === 'deleteobject' || rawKind === 'remove') {
+      const targetPk = edit.primaryKey;
+      const targetId = edit.id;
+      for (let i = facts.length - 1; i >= 0; i--) {
+        if (matchFact(facts[i], typeId, pkCol, targetPk, targetId)) {
+          facts.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  let overlaidRegistry = registry;
+  if (Array.isArray(overlay.relations) && overlay.relations.length > 0) {
+    overlaidRegistry = {
+      ...registry,
+      relations: [...(registry.relations ?? []), ...overlay.relations.map((r) => normalizeRelation(r))],
+    };
+  }
+
+  const overlaidSnapshot = {
+    ...snapshot,
+    registry: overlaidRegistry,
+    facts,
+  };
+  return projectTables(overlaidSnapshot, { maxJoinedRows, derivedEvaluator });
 }
 
 function encodeBlock(payload) {
@@ -1131,6 +1634,8 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   const registry = createRegistry({
     objectTypes: input.objectTypes ?? [],
     connectors: input.connectors ?? [],
+    relations: input.relations ?? [],
+    interfaces: input.interfaces ?? [],
     includeDefaults: input.includeDefaults !== false,
   });
   if (registry.objectTypes.length > limits.maxObjectTypes) bad('limit-exceeded', 'maxObjectTypes');
@@ -1147,7 +1652,8 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     if (!connectorId) bad('missing-connector-provenance', `fact[${i}] requires connectorId or ontology/source`);
     const factCopy = { ...raw };
     delete factCopy.connectorId;
-    if (factCopy.id === undefined || factCopy.id === null || String(factCopy.id).trim() === '') {
+    const isAutoId = factCopy.id === undefined || factCopy.id === null || String(factCopy.id).trim() === '';
+    if (isAutoId) {
       factCopy.id = `fact-${i + 1}`;
     } else {
       factCopy.id = String(factCopy.id);
@@ -1157,6 +1663,9 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
       fetchedAt: factCopy['ontology/fetched-at'],
       confidence: factCopy['ontology/confidence'],
     });
+    if (isAutoId) {
+      Object.defineProperty(tagged, ROW_AUTO_ID, { value: true, enumerable: false, configurable: false, writable: false });
+    }
     if (raw['ontology/type'] !== undefined && normalizeKeyword(raw['ontology/type']) !== tagged['ontology/type']) {
       bad('ontology-type-mismatch', `fact[${i}] declared ${raw['ontology/type']} but connector ${connectorId} produces ${tagged['ontology/type']}`);
     }
@@ -1201,12 +1710,15 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     parentBasisCid = input.basisCid;
   }
 
-  const registryBlock = encodeBlock({
+  const registryPayload = {
     schema: ONTOLOGY_REGISTRY_SCHEMA,
     version: 1,
     objectTypes: registry.objectTypes,
     connectors: registry.connectors,
-  });
+  };
+  if (registry.relations.length > 0) registryPayload.relations = registry.relations;
+  if (registry.interfaces.length > 0) registryPayload.interfaces = registry.interfaces;
+  const registryBlock = encodeBlock(registryPayload);
   const factsBlock = encodeBlock({
     schema: ONTOLOGY_FACTS_SCHEMA,
     version: 1,
@@ -1285,6 +1797,9 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     facts: normalizedFacts,
     quads: allQuads,
     joinMappings,
+    ...(input.branches && typeof input.branches === 'object' ? { branches: { ...input.branches } } : {}),
+    ...(input.datasets && typeof input.datasets === 'object' ? { datasets: { ...input.datasets } } : {}),
+    ...(input.sqlFunctions ? { sqlFunctions: Array.isArray(input.sqlFunctions) ? [...input.sqlFunctions] : { ...input.sqlFunctions } } : {}),
     stats,
   };
   defineLazyCarBytes(snapshot, rootBlock.cid, blockList);
@@ -1415,6 +1930,8 @@ export function verifyOntologySnapshot(
   const registry = createRegistry({
     objectTypes: rawTypes,
     connectors: rawConnectors,
+    relations: Array.isArray(regDoc.relations) ? regDoc.relations : [],
+    interfaces: Array.isArray(regDoc.interfaces) ? regDoc.interfaces : [],
     includeDefaults: false,
   });
 
