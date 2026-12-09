@@ -1069,3 +1069,81 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   assert.equal(wFn.status, 200);
   assert.deepEqual((await wFn.json()).value, [{ employeeId: 'emp-1', salary: 120000 }]);
 });
+
+test('Wave 4A conformance fix-forward: :: cast shorthand, REGEXP_EXTRACT / REGEXP_REPLACE, and EXPLODE / EXPLODE_OUTER', () => {
+  const snap = makeEnterpriseSnapshot();
+
+  // :: cast shorthand (chained casts, precision/scale, struct field, array index, error on bad cast)
+  const castRes = executeSql(
+    snap,
+    "SELECT '42'::INT AS i, '42'::INT::STRING AS cs, '3.14'::DECIMAL(10, 2) AS dec, salary::INT AS sal, meta.level::STRING AS lvl, tags[0]::STRING AS t0 FROM employee WHERE employeeId = 'emp-1'",
+  );
+  assert.deepEqual(castRes.rows, [{ i: 42, cs: '42', dec: 3.14, sal: 120000, lvl: '5', t0: 'rust' }]);
+  assert.throws(
+    () => executeSql(snap, "SELECT 'not-a-number'::INT"),
+    (e) => e instanceof SqlError && e.code === 'sql-cast-error',
+  );
+
+  // REGEXP_EXTRACT (2-arg default group 1, 3-arg explicit group 0/1, no-match -> '', null propagation, ReDoS refusal)
+  const rxRes = executeSql(
+    snap,
+    "SELECT REGEXP_EXTRACT('emp-1234', 'emp-(\\d+)', 1) AS g1, REGEXP_EXTRACT('emp-1234', 'emp-(\\d+)') AS def1, REGEXP_EXTRACT('emp-1234', 'emp-(\\d+)', 0) AS full, REGEXP_EXTRACT('emp-1234', 'xyz-(\\d+)', 1) AS nomatch, REGEXP_EXTRACT(NULL, 'a', 1) AS nil, REGEXP_REPLACE('a1b2c3', '\\d', 'X') AS rep",
+  );
+  assert.deepEqual(rxRes.rows, [{ g1: '1234', def1: '1234', full: 'emp-1234', nomatch: '', nil: null, rep: 'aXbXcX' }]);
+  assert.throws(
+    () => executeSql(snap, "SELECT REGEXP_EXTRACT('aaa', '(a+)+', 1)"),
+    (e) => e instanceof SqlError && e.code === 'sql-invalid-regex',
+  );
+  assert.throws(
+    () => executeSql(snap, "SELECT REGEXP_EXTRACT('emp-1', 'emp-(\\d+)', -1)"),
+    (e) => e instanceof SqlError && e.code === 'sql-invalid-argument',
+  );
+
+  // EXPLODE (omits empty/null arrays) and EXPLODE_OUTER (emits 1 null row for empty/null arrays)
+  const expRes = executeSql(
+    snap,
+    "SELECT employeeId, EXPLODE(tags) AS tag FROM employee WHERE employeeId IN ('emp-1', 'emp-5') ORDER BY tag ASC",
+  );
+  assert.deepEqual(expRes.rows, [
+    { employeeId: 'emp-1', tag: 'kernel' },
+    { employeeId: 'emp-1', tag: 'rust' },
+    { employeeId: 'emp-1', tag: 'sql' },
+  ]);
+
+  const expOuter = executeSql(
+    snap,
+    "SELECT employeeId, EXPLODE_OUTER(tags) AS tag FROM employee WHERE employeeId IN ('emp-3', 'emp-5') ORDER BY employeeId ASC",
+  );
+  assert.deepEqual(expOuter.rows, [
+    { employeeId: 'emp-3', tag: 'sql' },
+    { employeeId: 'emp-5', tag: null },
+  ]);
+
+  // EXPLODE inside a CTE followed by GROUP BY + DISTINCT + ORDER BY
+  const expCte = executeSql(
+    snap,
+    'WITH exploded AS (SELECT employeeId, EXPLODE(tags) AS tag FROM employee) SELECT tag, COUNT(*) AS cnt FROM exploded GROUP BY tag ORDER BY cnt DESC, tag ASC LIMIT 2',
+  );
+  assert.deepEqual(expCte.rows, [
+    { tag: 'sql', cnt: 3 },
+    { tag: 'crm', cnt: 1 },
+  ]);
+
+  // Default column name 'col' & DISTINCT
+  const expDefault = executeSql(snap, "SELECT DISTINCT EXPLODE(tags) FROM employee WHERE employeeId IN ('emp-1', 'emp-3') ORDER BY col ASC");
+  assert.deepEqual(expDefault.rows, [{ col: 'kernel' }, { col: 'rust' }, { col: 'sql' }]);
+
+  // Fail-closed bounds & invalid placements for EXPLODE
+  assert.throws(
+    () => executeSql(snap, "SELECT employeeId FROM employee WHERE EXPLODE(tags) = 'sql'"),
+    (e) => e instanceof SqlError && e.code === 'sql-unsupported-construct',
+  );
+  assert.throws(
+    () => executeSql(snap, 'SELECT EXPLODE(tags) AS a, EXPLODE(tags) AS b FROM employee'),
+    (e) => e instanceof SqlError && e.code === 'sql-unsupported-construct',
+  );
+  assert.throws(
+    () => executeSql(snap, "SELECT employeeId, EXPLODE(tags) AS tag FROM employee WHERE employeeId = 'emp-1'", { limits: { maxScanRows: 2 } }),
+    (e) => e instanceof SqlError && e.code === 'scan-limit-exceeded',
+  );
+});

@@ -351,6 +351,7 @@ export function hasAggregate(expr, maxDepth = 64, ErrorCtor = Error, depth = 0) 
     return hasAggregate(expr.left, maxDepth, ErrorCtor, depth + 1)
       || hasAggregate(expr.right, maxDepth, ErrorCtor, depth + 1);
   }
+  if (expr.kind === 'explode') return hasAggregate(expr.arg, maxDepth, ErrorCtor, depth + 1);
   if (expr.kind === 'unary' || expr.kind === 'not' || expr.kind === 'is_null' || expr.kind === 'cast' || expr.kind === 'extract' || expr.kind === 'field_access') {
     return hasAggregate(expr.expr, maxDepth, ErrorCtor, depth + 1);
   }
@@ -392,6 +393,7 @@ export function hasWindow(expr, maxDepth = 64, ErrorCtor = Error, depth = 0) {
     return hasWindow(expr.left, maxDepth, ErrorCtor, depth + 1)
       || hasWindow(expr.right, maxDepth, ErrorCtor, depth + 1);
   }
+  if (expr.kind === 'explode') return hasWindow(expr.arg, maxDepth, ErrorCtor, depth + 1);
   if (expr.kind === 'unary' || expr.kind === 'not' || expr.kind === 'is_null' || expr.kind === 'cast' || expr.kind === 'extract' || expr.kind === 'field_access') {
     return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1);
   }
@@ -495,6 +497,8 @@ export function formatExpr(expr) {
       return `${expr.fn}(${(expr.args ?? []).map(formatExpr).join(', ')}) OVER (...)`;
     case 'case':
       return `CASE ${expr.subject ? `${formatExpr(expr.subject)} ` : ''}${expr.branches.map((b) => `WHEN ${formatExpr(b.when)} THEN ${formatExpr(b.then)}`).join(' ')}${expr.elseExpr ? ` ELSE ${formatExpr(expr.elseExpr)}` : ''} END`;
+    case 'explode':
+      return `${expr.fn}(${formatExpr(expr.arg)})`;
     case 'cast':
       return `${expr.tryCast ? 'TRY_CAST' : 'CAST'}(${formatExpr(expr.expr)} AS ${expr.targetType})`;
     case 'extract':
@@ -615,6 +619,8 @@ function collectReferencedSlots(
       }
       collectReferencedSlots(expr.elseExpr, scope, ErrorCtor, result, outerScope);
       return result;
+    case 'explode':
+      return collectReferencedSlots(expr.arg, scope, ErrorCtor, result, outerScope);
     case 'call':
       for (const a of expr.args) collectReferencedSlots(a, scope, ErrorCtor, result, outerScope);
       return result;
@@ -894,6 +900,8 @@ export function compileExpr(expr, scope, ErrorCtor, {
         low: compileExpr(expr.low, scope, ErrorCtor, subOpts),
         high: compileExpr(expr.high, scope, ErrorCtor, subOpts),
       };
+    case 'explode':
+      throw new ErrorCtor('sql-unsupported-construct', `${expr.fn}() is only allowed as a top-level SELECT expression`);
     case 'call':
       return {
         kind: 'call',
@@ -1323,6 +1331,9 @@ export function defaultColName(expr, index, ErrorCtor = Error) {
     const inner = expr.arg.kind === 'star' ? 'all' : (expr.arg.kind === 'column' ? expr.arg.column : `expr${index}`);
     return `${expr.fn.toLowerCase()}_${inner}`;
   }
+  if (expr.kind === 'explode') {
+    return 'col';
+  }
   return `col_${index + 1}`;
 }
 
@@ -1696,6 +1707,7 @@ export function compileQueryPlan(
   }
 
   const windowSpecs = [];
+  let explodePlan = null;
   const compiledSelect = ast.select.map((item, idx) => {
     if (item.expr.kind === 'star') {
       let starSlot = null;
@@ -1706,6 +1718,27 @@ export function compileQueryPlan(
       return { isStar: true, starSlot, starTable: item.expr.table, alias: null, colName: null, expr: item.expr };
     }
     const colName = item.alias ?? defaultColName(item.expr, idx, ErrorCtor);
+    if (item.expr.kind === 'explode') {
+      if (explodePlan !== null) {
+        throw new ErrorCtor('sql-unsupported-construct', 'at most one EXPLODE / EXPLODE_OUTER generator is allowed per SELECT');
+      }
+      if (isAggregate) {
+        throw new ErrorCtor('sql-unsupported-construct', `${item.expr.fn}() cannot be combined with GROUP BY / aggregates in the same SELECT (use a CTE or subquery)`);
+      }
+      explodePlan = {
+        fn: item.expr.fn,
+        outer: Boolean(item.expr.outer),
+        colName,
+        arg: compileExpr(item.expr.arg, scope, ErrorCtor, { singleTableSlot: singleSlotArg, outerScope }),
+      };
+      return {
+        isStar: false,
+        colName,
+        alias: item.alias,
+        expr: { kind: 'explode_val' },
+        rawExpr: item.expr,
+      };
+    }
     return {
       isStar: false,
       colName,
@@ -1715,6 +1748,10 @@ export function compileQueryPlan(
     };
   });
   const hasWindows = windowSpecs.length > 0;
+  const hasExplode = explodePlan !== null;
+  if (hasExplode && hasWindows) {
+    throw new ErrorCtor('sql-unsupported-construct', 'EXPLODE / EXPLODE_OUTER cannot be combined with window functions in the same SELECT (use a CTE or subquery)');
+  }
 
   // Track projected column names for ORDER BY alias resolution
   const projectedAliases = new Set();
@@ -1736,8 +1773,8 @@ export function compileQueryPlan(
     : null;
 
   // Can we sort/Top-N BEFORE projecting?
-  // Yes when !isAggregate && !hasWindows && !ast.distinct && orderBy exists!
-  const canSortBeforeProject = Boolean(!isAggregate && !hasWindows && !ast.distinct && ast.orderBy && ast.orderBy.length > 0);
+  // Yes when !isAggregate && !hasWindows && !hasExplode && !ast.distinct && orderBy exists!
+  const canSortBeforeProject = Boolean(!isAggregate && !hasWindows && !hasExplode && !ast.distinct && ast.orderBy && ast.orderBy.length > 0);
 
   const compiledOrderBy = ast.orderBy
     ? ast.orderBy.map((spec) => ({
@@ -1764,6 +1801,7 @@ export function compileQueryPlan(
       scope.isSingleTable
       && !isAggregate
       && !hasWindows
+      && !hasExplode
       && !ast.distinct
       && baseScan.pushedAstPreds.length === 0
       && residualWhereCompiled.length === 0
@@ -1819,6 +1857,8 @@ export function compileQueryPlan(
     residualWhere: residualWhereCompiled,
     isAggregate,
     hasWindows,
+    hasExplode,
+    explode: explodePlan,
     windowSpecs,
     hasStarSelect,
     select: compiledSelect,
