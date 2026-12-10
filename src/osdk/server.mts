@@ -807,7 +807,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         const body = await readJson(request);
         verifyScenario();
         const objectSet = body.where ? { type: 'filter', objectSet: { type: 'base', objectType: a }, where: body.where } : { type: 'base', objectType: a };
-        return [200, aggregate(evaluate(store, objectSet).hits, model, body)];
+        return [200, aggregate(evaluate(store, objectSet), model, body)];
       }
       if (post && c === undefined && b === 'count') return [200, { count: store.all(a).length }];
       if (get && b === undefined) return [200, listFromHits(store, store.all(a).map((row) => ({ type: a, row })), url, [a])];
@@ -848,9 +848,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         case 'loadObjects': case 'loadObjectsMultipleObjectTypes': case 'loadObjectsOrInterfaces':
           return [200, loadObjectsPage(model, evaluate(store, body.objectSet), body, pagePath, a)];
         case 'aggregate': {
-          const result = evaluate(store, body.objectSet);
-          if (result.scope) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
-          return [200, aggregate(result.hits, model, body)];
+          return [200, aggregate(evaluate(store, body.objectSet), model, body)];
         }
         case 'createTemporary': {
           const params = new URL(url);

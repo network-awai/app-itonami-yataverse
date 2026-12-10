@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
 import { createClient, createPlatformClient, createScenario } from '@osdk/client';
-import * as OntologyInterface from '@osdk/foundry.ontologies/OntologyInterface';import { OntologyObjectSets } from '@osdk/foundry.ontologies';
+import * as OntologyInterface from '@osdk/foundry.ontologies/OntologyInterface';
+import { OntologyObjectSets } from '@osdk/foundry.ontologies';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
@@ -12,10 +13,10 @@ const component = { type: 'interface', apiName: 'Component' } as const;
 const interfaceBase = { type: 'interfaceBase', interfaceType: component.apiName } as const;
 const declarations = [{
   id: component.apiName,
-  properties: { identifier: 'string', name: 'string' },
+  properties: { identifier: 'string', name: 'string', quantity: 'integer' },
   implementingTypes: ['ProbeItem', 'ProbeParent'],
   propertyMapping: {
-    ProbeItem: { identifier: 'itemId', name: 'label' },
+    ProbeItem: { identifier: 'itemId', name: 'label', quantity: 'weight' },
     ProbeParent: { identifier: 'parentId', name: 'label' },
   },
 }];
@@ -37,7 +38,7 @@ test('official OSDK reads and casts Interface sets and the Platform SDK queries 
   const platform = createPlatformClient(server.url, async () => token);
   const metadata = await OntologyInterface.get(platform, model.rid, component.apiName, { preview: true });
   assert.deepEqual(metadata.implementedByObjectTypes, ['ProbeItem', 'ProbeParent']);
-  assert.deepEqual(Object.keys(metadata.allPropertiesV2), ['identifier', 'name']);
+  assert.deepEqual(Object.keys(metadata.allPropertiesV2), ['identifier', 'name', 'quantity']);
   const listed = await OntologyInterface.list(platform, model.rid, { preview: true });
   assert.deepEqual(listed.data.map(entry => entry.apiName), ['Component']);
 
@@ -61,6 +62,21 @@ test('official OSDK reads and casts Interface sets and the Platform SDK queries 
   }, { preview: true });
   assert.deepEqual(asType.data.map(value => [value.$apiName, value.weight]), [['ProbeItem', 1]]);
 
+  const totals = await client(component).aggregate({
+    $select: { $count: 'unordered', 'quantity:avg': 'unordered', 'quantity:exactDistinct': 'unordered' },
+  });
+  assert.deepEqual(totals, { $count: 2, quantity: { avg: 1, exactDistinct: 1 } });
+  assert.deepEqual(await client(component).aggregate({
+    $select: { $count: 'unordered' }, $groupBy: { quantity: { $exact: { $includeNullValue: true } } },
+  }), [{ $group: { quantity: 1 }, $count: 1 }, { $group: { quantity: null }, $count: 1 }]);
+  assert.deepEqual(await client(component).where({ name: 'Missing' }).aggregate({
+    $select: { $count: 'unordered' }, $groupBy: { name: 'exact' },
+  }), []);
+  await assert.rejects(OntologyObjectSets.aggregate(platform, model.rid, {
+    objectSet: { type: 'filter', objectSet: interfaceBase, where: { type: 'eq', field: 'name', value: 'Missing' } },
+    aggregation: [{ type: 'sum', field: 'weight', name: 'weight.sum' }],
+  }), error => error.errorName === 'PropertyNotFound');
+
   const exec = async (query: string, objectSet: object, extra = {}) => {
     const reply = await SqlQueries.executeOntology(platform, {
       query, ontologyIdentifier: model.rid, tableProviders: { components: objectSet }, ...extra,
@@ -78,6 +94,8 @@ test('official OSDK reads and casts Interface sets and the Platform SDK queries 
     [{ identifier: 'i', name: 'Item branch' }, { identifier: 'p', name: 'Parent' }]);
   const scenario = await createScenario(client);
   await scenario({ type: 'action', apiName: 'create-probe-item' }).applyAction({ itemId: 's', label: 'Scenario' });
+  assert.equal((await scenario(component).aggregate({ $select: { $count: 'unordered' } })).$count, 3);
+  assert.equal((await client(component).aggregate({ $select: { $count: 'unordered' } })).$count, 2);
   assert.deepEqual((await exec(query, interfaceBase, { scenarioRid: scenario.getScenarioReference() })).rows,
     [{ identifier: 'i', name: 'Item' }, { identifier: 'p', name: 'Parent' }, { identifier: 's', name: 'Scenario' }]);
   const empty = await exec(query, {
