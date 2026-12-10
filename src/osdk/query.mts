@@ -4,8 +4,10 @@
 import { createHash } from 'node:crypto';
 import type { LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
 import { OntologyStore, StoreError, pkKey, type PrimaryKey, type Row } from './store.mts';
+import { objectSetNotFound } from './temporary-object-set.mts';
 
 export interface Hit { type: string; row: Row }
+
 type Json = Record<string, any>;
 
 const bad = (errorName: string, parameters: Record<string, unknown> = {}) =>
@@ -129,7 +131,7 @@ export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel
 
 export interface EvalContext {
   store: OntologyStore;
-  temporary: Map<string, Json>;
+  temporary: Pick<Map<string, Json>, 'get'>;
 }
 
 function single(hits: Hit[], label: string): string | undefined {
@@ -225,7 +227,7 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
     }
     case 'reference': {
       const saved = ctx.temporary.get(objectSet.reference);
-      if (!saved) throw new StoreError(404, 'NOT_FOUND', 'ObjectSetNotFound', { objectSetRid: objectSet.reference });
+      if (!saved) throw objectSetNotFound(objectSet.reference);
       return evaluateObjectSet(saved, ctx, depth + 1);
     }
     case 'filter': {

@@ -7,6 +7,7 @@ type ReadBody = (request: Request, limit: number) => Promise<Uint8Array | null>;
 
 const readOperations = ['loadObjects', 'loadObjectsMultipleObjectTypes', 'loadObjectsOrInterfaces', 'aggregate', 'loadLinks'] as const;
 export type ObjectSetRead = typeof readOperations[number];
+type ObjectSetOperation = ObjectSetRead | 'createTemporary';
 
 export function objectSetRead(parts: string[]): ObjectSetRead | undefined {
   if (parts.length !== 2 || parts[0] !== 'objectSets') return undefined;
@@ -53,6 +54,7 @@ function supportsObjectSet(set: unknown, depth = 0): boolean {
     case 'base': return typeof set.objectType === 'string';
     case 'static': return Array.isArray(set.objects) && set.objects.length <= 128
       && set.objects.every((rid) => typeof rid === 'string');
+    case 'reference': return typeof set.reference === 'string';
     case 'filter': return supportsWhere(set.where, depth) && supportsObjectSet(set.objectSet, depth + 1);
     case 'searchAround': return typeof set.link === 'string' && supportsObjectSet(set.objectSet, depth + 1);
     case 'asType': return typeof set.entityType === 'string' && supportsObjectSet(set.objectSet, depth + 1);
@@ -89,8 +91,8 @@ function supportsGroup(spec: unknown): boolean {
   }
 }
 
-export async function readObjectSetRequest(request: Request, url: URL, operation: ObjectSetRead, readBody: ReadBody): Promise<Json> {
-  if (url.search && url.search !== '?preview=true') {
+export async function readObjectSetRequest(request: Request, url: URL, operation: ObjectSetOperation, readBody: ReadBody): Promise<Json> {
+  if (operation !== 'createTemporary' && url.search && url.search !== '?preview=true') {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
   }
   const bytes = await readBody(request, 32 * 1024);
@@ -104,6 +106,7 @@ export async function readObjectSetRequest(request: Request, url: URL, operation
   if (!record(body) || !supportsObjectSet(body.objectSet)) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSet');
   }
+  if (operation === 'createTemporary') return body;
   if (body.pageSize !== undefined && (!Number.isInteger(body.pageSize) || body.pageSize < 1 || body.pageSize > 10_000)) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageSize');
   }
@@ -130,4 +133,45 @@ export function queryObjectSet(store: OntologyStore, operation: ObjectSetRead, b
   if (operation === 'aggregate') return aggregate(result.hits, store.model, body);
   if (operation === 'loadLinks') return loadObjectLinksPage(store.model, store, result.hits, body, path);
   return loadObjectsPage(store.model, result, body, path, operation);
+}
+
+export async function resolveObjectSetReferences(
+  objectSet: Json, load: (rid: unknown) => Promise<Json>, onlyObjectType?: string,
+): Promise<Json> {
+  const references = new Map<string, Json>();
+  let visited = 0;
+  async function resolve(set: Json, depth: number): Promise<Json> {
+    if (depth > 12 || ++visited > 2048) throw new StoreError(400, 'INVALID_ARGUMENT', 'ObjectSetTooComplex');
+    switch (set.type) {
+      case 'reference': {
+        let definition = references.get(set.reference);
+        if (!definition) {
+          if (references.size >= 8) throw new StoreError(400, 'INVALID_ARGUMENT', 'TooManyObjectSetReferences');
+          definition = await load(set.reference);
+          if (!supportsObjectSet(definition)) throw new StoreError(503, 'UNAVAILABLE', 'TemporaryObjectSetsUnavailable');
+          references.set(set.reference, definition);
+        }
+        // References have their own lifetime, even when another set refers to them.
+        return resolve(definition, depth + 1);
+      }
+      case 'filter': case 'searchAround': case 'asType': case 'asBaseObjectTypes': {
+        const inner = await resolve(set.objectSet, depth + 1);
+        return inner === set.objectSet ? set : { ...set, objectSet: inner };
+      }
+      case 'union': case 'intersect': case 'subtract': {
+        const [base, reference] = set.objectSets;
+        if (onlyObjectType && set.type === 'intersect' && set.objectSets.length === 2
+            && base.type === 'base' && base.objectType === onlyObjectType && reference.type === 'reference') {
+          // hydrateObjectSetFromRid uses this intersection to constrain the result type.
+          // The snapshot catalog has just this type, including explicitly published roots.
+          return resolve(reference, depth + 1);
+        }
+        const objectSets = [];
+        for (const child of set.objectSets) objectSets.push(await resolve(child, depth + 1));
+        return { ...set, objectSets };
+      }
+      default: return set;
+    }
+  }
+  return resolve(objectSet, 0);
 }

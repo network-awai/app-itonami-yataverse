@@ -23,6 +23,10 @@ import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
 import { selection, loadObjectsPage, loadObjectLinksPage } from './object-set-reads.mts';
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
+import {
+  isTemporaryObjectSetRid, objectSetNotFound, TEMPORARY_OBJECT_SET_RID_PREFIX,
+  TEMPORARY_OBJECT_SET_TTL_MS, validateTemporaryObjectSetQuery,
+} from './temporary-object-set.mts';
 import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, SqlError } from '../ontology-sql.mts';
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from '../ontology-flight-sql.mts';
 import {
@@ -162,7 +166,7 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
     }
     stores.set(model.id, store);
   }
-  const temporary = new Map<string, Json>();
+  const temporary = new Map<string, { store: OntologyStore; definition: Json; expiresAt: number }>();
   const sqlFunctionsMap = new Map<string, Json>();
   for (const fnDef of options.sqlFunctions ?? []) {
     const validated = defineOntologySqlFunction(fnDef);
@@ -214,8 +218,8 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
       if (record.type === 'searchAround' && typeof record.link === 'string' && !view.model.links.some((link) => link.apiName === record.link)) {
         throw new HttpError(404, 'NOT_FOUND', 'LinkTypeNotFound', { linkType: record.link });
       }
-      if (record.type === 'static' || record.type === 'reference') {
-        // Static sets name objects by RID and saved sets are opaque; neither is served under a profile.
+      if (record.type === 'static') {
+        // Static sets name objects by RID, which the resident profile does not serve.
         throw new HttpError(404, 'NOT_FOUND', 'ObjectSetNotFound', { type: record.type });
       }
       for (const value of Object.values(record)) visit(value, depth + 1);
@@ -240,7 +244,23 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
     throw new HttpError(404, 'NOT_FOUND', 'OntologyNotFound', { ontology: name });
   };
 
-  const ctxFor = (store: OntologyStore): EvalContext => ({ store, temporary });
+  const temporaryFor = (store: OntologyStore, rid: string, at: number): Json | undefined => {
+    if (!isTemporaryObjectSetRid(rid)) return undefined;
+    const saved = temporary.get(rid);
+    if (!saved) return undefined;
+    if (saved.expiresAt <= at) {
+      temporary.delete(rid);
+      return undefined;
+    }
+    if (saved.store !== store) return undefined;
+    guardObjectSet(viewOf(store), saved.definition);
+    return saved.definition;
+  };
+
+  const ctxFor = (store: OntologyStore): EvalContext => {
+    const at = Date.now();
+    return { store, temporary: { get: (rid) => temporaryFor(store, rid, at) } };
+  };
 
   const listFromHits = (store: OntologyStore, hits: Hit[], url: URL, typeNames: string[]) => {
     const view = viewOf(store).model;
@@ -682,6 +702,12 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
         }
       }
     }
+    if (collection === 'objectSets' && get && a?.startsWith(TEMPORARY_OBJECT_SET_RID_PREFIX) && b === undefined) {
+      validateTemporaryObjectSetQuery(url, false);
+      const definition = temporaryFor(store, a, Date.now());
+      if (!definition) throw objectSetNotFound(a);
+      return [200, definition];
+    }
     if (collection === 'objectSets' && post && b === undefined) {
       const body = await readJson(request);
       switch (a) {
@@ -689,10 +715,16 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
           return [200, loadObjectsPage(model, evaluate(store, body.objectSet), body, url.pathname, a)];
         case 'aggregate': return [200, aggregate(evaluate(store, body.objectSet).hits, model, body)];
         case 'createTemporary': {
-          evaluate(store, body.objectSet); // validate now
-          const rid = `ri.object-set.yataverse.temporary.${randomUUID()}`;
-          temporary.set(rid, body.objectSet);
-          if (temporary.size > 10_000) temporary.delete(temporary.keys().next().value!);
+          validateTemporaryObjectSetQuery(url, true);
+          evaluate(store, body.objectSet);
+          const now = Date.now();
+          for (const [rid, saved] of temporary) {
+            if (saved.expiresAt > now) break;
+            temporary.delete(rid);
+          }
+          if (temporary.size >= 10_000) throw new HttpError(429, 'RESOURCE_EXHAUSTED', 'TooManyTemporaryObjectSets');
+          const rid = `${TEMPORARY_OBJECT_SET_RID_PREFIX}${randomUUID()}`;
+          temporary.set(rid, { store, definition: body.objectSet, expiresAt: now + TEMPORARY_OBJECT_SET_TTL_MS });
           return [200, { objectSetRid: rid }];
         }
         case 'loadLinks': return [200, loadObjectLinksPage(model, store, evaluate(store, body.objectSet).hits, body, url.pathname)];

@@ -219,6 +219,10 @@ function b2(env, deps) {
     getArchiveReceipt: (rid) => call('GET', `receipts/archive/by-request/${rid}`),
     putArchiveReceipt: (rid, bytes) => call('PUT', `receipts/archive/by-request/${rid}`, { body: bytes, payloadHash: hex(sha256(bytes)),
       headers: { 'content-type': 'application/json' } }),
+    getTemporaryObjectSet: (id) => call('GET', `foundry-temporary-object-sets/${id}`),
+    putTemporaryObjectSet: (id, bytes) => call('PUT', `foundry-temporary-object-sets/${id}`, {
+      body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/jose' },
+    }),
     get: (cid) => call('GET', cid),
     head: (cid) => call('HEAD', cid),
     // Content-Length is left to fetch (it is derived from the body) and is not signed.
@@ -1042,7 +1046,7 @@ async function handleCore(request, env, deps = {}) {
       } catch (failure) {
         return storeFailure(failure);
       }
-    }, deps.fetchImpl);
+    }, deps.fetchImpl, () => b2(env, deps), deps.now);
   }
   if (url.pathname.startsWith('/agent-id/')) {
     const agent = agentIdentityConfig(env);

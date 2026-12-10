@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,6 +13,7 @@ import { blockSetDigest, envelopeFromDagCbor, envelopeToDagCbor, KIND, rootsComm
 import { buildOntologySnapshot } from '../src/ontology.mts';
 import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mts';
 import { createClient, createPlatformClient } from '@osdk/client';
+import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
 import { OntologiesV2, OntologyObjectSets } from '@osdk/foundry.ontologies';
 import { handle } from '../worker/src/index.mts';
 
@@ -32,10 +34,11 @@ async function token({
   expiry = '5m',
   key = privateKey,
   clientId = 'test-user',
+  subject = 'test-user',
 } = {}) {
   return new SignJWT({ scope, client_id: clientId })
     .setProtectedHeader({ alg: 'ES256', kid: 'test', typ })
-    .setIssuer(issuer).setAudience(audience).setSubject('test-user')
+    .setIssuer(issuer).setAudience(audience).setSubject(subject)
     .setIssuedAt().setExpirationTime(expiry).sign(key);
 }
 
@@ -380,6 +383,24 @@ test('approved catalogs are readable by exact CID without changing the primary F
   assert.equal(page1.data[0].factCount, undefined);
   assert.equal((await selected.aggregate({ $select: { $count: 'unordered' } })).$count, keys.length);
   assert.deepEqual((await client(snapshotType).fetchPage()).data.map(row => row.basisCid), [primary.basisCid]);
+  const tempBindings = { ...bindings, FOUNDRY_TEMPORARY_OBJECT_SET_KEY: randomBytes(32).toString('base64url') };
+  const writer = await token({ scope: 'api:ontologies-read api:ontologies-write' });
+  const temporaryClient = (nextBearer: string, overrides = {}) => createClient(
+    'https://yataverse.com', rid, async () => nextBearer, undefined,
+    (input, init) => handle(new Request(input, init), { ...tempBindings, ...overrides }, deps),
+  );
+  const writing = temporaryClient(writer);
+  const setRid = await createAndFetchTempObjectSetRid(writing,
+    writing(snapshotType).where({ basisCid: snapshot.basisCid }));
+  const reading = temporaryClient(bearer);
+  const hydrated = hydrateObjectSetFromRid(reading, snapshotType, setRid);
+  assert.deepEqual((await hydrated.fetchPage()).data.map(row => row.basisCid), [snapshot.basisCid]);
+  const denied = temporaryClient(bearer, { READ_DENY_CIDS: snapshot.blockCids.quads });
+  await assert.rejects(hydrateObjectSetFromRid(denied, snapshotType, setRid).fetchPage(),
+    error => error.statusCode === 451);
+  // Revoking publication prevents reuse of the saved selector.
+  const unpublishedClient = temporaryClient(bearer, { FOUNDRY_ADDITIONAL_SNAPSHOT_CID: undefined });
+  assert.deepEqual((await hydrateObjectSetFromRid(unpublishedClient, snapshotType, setRid).fetchPage()).data, []);
 
 
   const sql = await handle(new Request('https://yataverse.com/ontology/sql', {
@@ -547,4 +568,77 @@ test('loopback and Tauri WebView origins may read through the Worker; others get
     assert.equal(read.status, 403, origin);
     assert.equal(read.headers.get('access-control-allow-origin'), null, origin);
   }
+});
+
+test('Worker creates encrypted temporary sets and resolves them for the same OAuth subject before expiry', async () => {
+  const ontology = 'ri.ontology.yataverse.ontology.awai-7735hs-distribution';
+  const alias = 'awai-7735hs-distribution';
+  const readToken = await token();
+  const writeToken = await token({ scope: 'api:ontologies-read api:ontologies-write' });
+  const otherToken = await token({ subject: 'other-user', scope: 'api:ontologies-read api:ontologies-write' });
+  const store = fakeStore();
+  const bindings = { ...ENV, ...env, FOUNDRY_TEMPORARY_OBJECT_SET_KEY: randomBytes(32).toString('base64url') };
+  let elapsed = 0;
+  const dependencies = () => ({ fetchImpl: store.fetchImpl, now: () => new Date(NOW().getTime() + elapsed) });
+  const dispatch = (request: Request, nextBindings = bindings) => handle(request, nextBindings, dependencies());
+  const fetcher: typeof fetch = (input, init) => dispatch(new Request(input, init));
+  const request = (operation: string, authorization: string, objectSet?: object, target = alias) => new Request(
+    `${base}/${target}/objectSets/${operation}`,
+    { method: objectSet ? 'POST' : 'GET', headers: { authorization: `Bearer ${authorization}`, 'content-type': 'application/json' },
+      ...(objectSet && { body: JSON.stringify({ objectSet }) }) },
+  );
+  const type = { type: 'object', apiName: 'AndroidReleaseStage' } as const;
+  const baseSet = { type: 'base', objectType: type.apiName };
+  const endpoint = 'https://yataverse.com';
+  const missingWrite = await dispatch(request('createTemporary?preview=true', readToken, baseSet));
+  assert.equal(missingWrite.status, 403);
+  assert.match(missingWrite.headers.get('www-authenticate')!, /api:ontologies-write/);
+  assert.equal((await dispatch(request('createTemporary?preview=false', writeToken, baseSet))).status, 400);
+  assert.equal((await dispatch(request('createTemporary', writeToken, baseSet), {
+    ...bindings, FOUNDRY_TEMPORARY_OBJECT_SET_KEY: '',
+  })).status, 503);
+  assert.equal(store.objects.size, 0);
+
+  const writer = createClient(endpoint, ontology, async () => writeToken, undefined, fetcher);
+  const setRid = await createAndFetchTempObjectSetRid(writer, writer(type).where({ stageId: 'transfer' }));
+  assert.match(setRid, /^ri\.object-set\.main\.temporary-object-set\.[0-9a-f-]{36}$/);
+  const key = 'ipld/foundry-temporary-object-sets/' + setRid.split('.').at(-1);
+  const encrypted = store.objects.get(key);
+  assert.ok(encrypted);
+  assert.equal(encrypted.toString('utf8').split('.').length, 5);
+  assert.doesNotMatch(encrypted.toString('utf8'), /transfer|test-user/);
+
+  const platform = createPlatformClient(endpoint, async () => readToken, undefined, fetcher);
+  const definition = await OntologyObjectSets.get(platform, alias, setRid, { preview: true });
+  assert.equal(definition.type, 'filter');
+  const reader = createClient(endpoint, ontology, async () => readToken, undefined, fetcher);
+  const hydrated = hydrateObjectSetFromRid(reader, type, setRid);
+  assert.deepEqual((await hydrated.fetchPage()).data.map(row => row.$primaryKey), ['transfer']);
+  assert.equal((await hydrated.aggregate({ $select: { $count: 'unordered' } })).$count, 1);
+  const links = [];
+  for await (const link of hydrated.experimental_asyncIterLinks(['attempts'])) links.push(link.target.$primaryKey);
+  assert.deepEqual(links, ['transfer-readback-01']);
+
+  const reference = { type: 'reference', reference: setRid };
+  assert.equal((await dispatch(request(setRid, otherToken))).status, 404);
+  assert.equal((await dispatch(request('loadObjects', otherToken, reference))).status, 404);
+  assert.equal((await dispatch(request(setRid, readToken, undefined, rid))).status, 404);
+  assert.equal((await dispatch(request('loadObjects', readToken, reference, rid))).status, 404);
+  const nested = await dispatch(request('loadObjects', readToken, { type: 'union', objectSets: [reference, reference] }));
+  assert.deepEqual((await nested.json()).data.map(row => row.__primaryKey), ['transfer']);
+  elapsed = 3_599_999;
+  assert.equal((await dispatch(request(setRid, readToken))).status, 200);
+  const combined = await dispatch(request('createTemporary', writeToken, reference));
+  assert.equal(combined.status, 200);
+  const combinedRid = (await combined.json()).objectSetRid;
+  elapsed++;
+  assert.equal((await dispatch(request(setRid, readToken))).status, 404);
+  const expired = await dispatch(request('loadObjects', readToken, { type: 'reference', reference: combinedRid }));
+  assert.equal(expired.status, 404);
+  assert.equal((await expired.json()).parameters.objectSetRid, setRid);
+  elapsed = 0;
+  const corrupted = Buffer.from(encrypted);
+  corrupted[corrupted.length - 4] = corrupted[corrupted.length - 4] === 65 ? 66 : 65;
+  store.objects.set(key, corrupted);
+  assert.equal((await dispatch(request(setRid, readToken))).status, 503);
 });
