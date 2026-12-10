@@ -21,6 +21,7 @@ import { operations, planEdits, validateAction } from './actions.mts';
 import { syntheticRows } from './seed.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
+import { selection, loadObjectsPage, loadObjectLinksPage } from './object-set-reads.mts';
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
 import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, SqlError } from '../ontology-sql.mts';
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from '../ontology-flight-sql.mts';
@@ -129,21 +130,6 @@ function actionTypeV2(model: OntologyModel, action: ActionTypeModel): Json {
     rid: `ri.actions.yataverse.action-type.${model.id}.${action.apiName}`,
     operations: operations(action),
   };
-}
-
-function selection(model: OntologyModel, types: Iterable<string>, body: Json): string[] | undefined {
-  const names = [
-    ...(Array.isArray(body.select) ? body.select : []),
-    ...(Array.isArray(body.selectV2) ? body.selectV2.map((entry: Json) => entry.type === 'property' ? entry.apiName : entry.propertyIdentifier?.apiName) : []),
-  ].filter((name): name is string => typeof name === 'string');
-  if (!names.length) return undefined;
-  for (const typeName of types) {
-    const type = model.objectTypes[typeName];
-    for (const name of names) {
-      if (!type.properties[name]) throw new HttpError(400, 'INVALID_ARGUMENT', 'PropertiesNotFound', { objectType: typeName, properties: [name] });
-    }
-  }
-  return names;
 }
 
 function queryList(url: URL, name: string): string[] {
@@ -255,26 +241,6 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
   };
 
   const ctxFor = (store: OntologyStore): EvalContext => ({ store, temporary });
-
-  const loadObjects = (store: OntologyStore, body: Json, multi: boolean, pathKey: string): Json => {
-    const view = viewOf(store).model;
-    const { types, hits } = evaluate(store, body.objectSet);
-    const select = selection(view, types, body);
-    const sorted = order(hits, view, body.orderBy);
-    const context = [pathKey, body.objectSet, body.orderBy ?? null, select ?? null, body.pageSize ?? null, store.model.id];
-    const result = page(sorted, body.pageSize, body.pageToken, context);
-    const excludeRid = body.excludeRid === true;
-    const out: Json = {
-      data: result.data.map((hit) => wireObject(view, hit.type, hit.row, select, excludeRid)),
-      totalCount: String(sorted.length),
-    };
-    if (result.nextPageToken) out.nextPageToken = result.nextPageToken;
-    if (multi) {
-      out.interfaceToObjectTypeMappings = {};
-      out.interfaceToObjectTypeMappingsV2 = {};
-    }
-    return out;
-  };
 
   const listFromHits = (store: OntologyStore, hits: Hit[], url: URL, typeNames: string[]) => {
     const view = viewOf(store).model;
@@ -719,9 +685,8 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
     if (collection === 'objectSets' && post && b === undefined) {
       const body = await readJson(request);
       switch (a) {
-        case 'loadObjects': return [200, loadObjects(store, body, false, url.pathname)];
-        case 'loadObjectsMultipleObjectTypes': case 'loadObjectsOrInterfaces':
-          return [200, loadObjects(store, body, true, url.pathname)];
+        case 'loadObjects': case 'loadObjectsMultipleObjectTypes': case 'loadObjectsOrInterfaces':
+          return [200, loadObjectsPage(model, evaluate(store, body.objectSet), body, url.pathname, a)];
         case 'aggregate': return [200, aggregate(evaluate(store, body.objectSet).hits, model, body)];
         case 'createTemporary': {
           evaluate(store, body.objectSet); // validate now
@@ -730,36 +695,7 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
           if (temporary.size > 10_000) temporary.delete(temporary.keys().next().value!);
           return [200, { objectSetRid: rid }];
         }
-        case 'loadLinks': {
-          const { hits } = evaluate(store, body.objectSet);
-          const names = body.links ?? [];
-          if (!Array.isArray(names) || names.some((name) => typeof name !== 'string')) {
-            throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidLinkTypes');
-          }
-          const result = page(hits, body.pageSize, body.pageToken, [url.pathname, body.objectSet, names, body.pageSize ?? null]);
-          const linkTypes = new Set<string>(names);
-          let linksRemaining = 100_000;
-          const data = [];
-          for (const hit of result.data) {
-            if (linksRemaining === 0) break;
-            const sourceObject = {
-              __apiName: hit.type,
-              __primaryKey: hit.row[model.objectTypes[hit.type].primaryKey],
-            };
-            const linkedObjects = [];
-            for (const name of linkTypes) {
-              if (linksRemaining === 0) break;
-              const link = findLink(model, hit.type, name);
-              const pk = model.objectTypes[link.targetType].primaryKey;
-              for (const row of traverse(store, link, hit.row)) {
-                linkedObjects.push({ linkType: name, targetObject: { __apiName: link.targetType, __primaryKey: row[pk] } });
-                if (--linksRemaining === 0) break;
-              }
-            }
-            data.push({ sourceObject, linkedObjects });
-          }
-          return [200, { ...result, data }];
-        }
+        case 'loadLinks': return [200, loadObjectLinksPage(model, store, evaluate(store, body.objectSet).hits, body, url.pathname)];
       }
     }
     if (collection === 'actions' && post && a !== undefined && (b === 'apply' || b === 'applyBatch') && c === undefined) {

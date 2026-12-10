@@ -105,9 +105,8 @@ export class OntologyStore {
   }
 
   type(name: string): ObjectTypeModel {
-    const type = this.model.objectTypes[name];
-    if (!type) throw new StoreError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: name });
-    return type;
+    if (!Object.hasOwn(this.model.objectTypes, name)) throw new StoreError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: name });
+    return this.model.objectTypes[name];
   }
 
   /** Normalize a primary key given as a path segment or wire value. */
