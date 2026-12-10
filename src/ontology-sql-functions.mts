@@ -3,7 +3,8 @@
 //
 // Zero external dependencies. Fail-closed on ReDoS-prone regex patterns and invalid casts.
 
-import { validStructFieldNames } from './ontology-sql-types.mts';
+import { ontologyTypeName, parseOntologyType, validStructFieldNames } from './ontology-sql-types.mts';
+import { makeSqlMap } from './ontology-sql-map.mts';
 
 const MAX_REGEX_PATTERN_LENGTH = 256;
 const MAX_PAD_LENGTH = 65_536;
@@ -118,6 +119,14 @@ export const SCALAR_FUNC_NAMES = new Set([
   // Array / Complex
   'SIZE',
   'ARRAY',
+  'MAP',
+  'MAP_FROM_ARRAYS',
+  'MAP_FROM_ENTRIES',
+  'MAP_CONCAT',
+  'MAP_KEYS',
+  'MAP_VALUES',
+  'MAP_ENTRIES',
+  'MAP_CONTAINS_KEY',
   'NAMED_STRUCT',
   'ARRAY_CONTAINS',
   'ELEMENT_AT',
@@ -292,6 +301,20 @@ export function castValue(val, targetType, tryCast, ErrorCtor) {
     if (!Array.isArray(val)) return fail('expected an array');
     const element = t.slice(6, -1);
     return val.map(value => castValue(value, element, tryCast, ErrorCtor));
+  }
+  if (t.startsWith('MAP<') && t.endsWith('>')) {
+    const map = parseOntologyType(String(targetType));
+    if (!map.keyType || !map.valueType || !(val instanceof Map)) return fail('expected a map');
+    const keyType = ontologyTypeName(map.keyType);
+    const valueType = ontologyTypeName(map.valueType);
+    try {
+      return makeSqlMap(Array.from(val, ([key, value]) => [
+        castValue(key, keyType, tryCast, ErrorCtor), castValue(value, valueType, tryCast, ErrorCtor),
+      ]), ErrorCtor);
+    } catch (error) {
+      if (tryCast) return null;
+      throw error;
+    }
   }
 
   switch (t) {
@@ -786,6 +809,49 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor) {
 
     // --- Array / Complex functions ---
     case 'ARRAY': return args;
+    case 'MAP': {
+      if (n % 2 !== 0) throw new ErrorCtor('sql-syntax-error', 'MAP requires key and value pairs');
+      const entries = [];
+      for (let i = 0; i < n; i += 2) entries.push([args[i], args[i + 1]]);
+      return makeSqlMap(entries, ErrorCtor);
+    }
+    case 'MAP_FROM_ARRAYS': {
+      if (n !== 2) throw new ErrorCtor('sql-syntax-error', 'MAP_FROM_ARRAYS requires two arrays');
+      const [keys, values] = args;
+      if (keys == null || values == null) return null;
+      if (!Array.isArray(keys) || !Array.isArray(values) || keys.length !== values.length) {
+        throw new ErrorCtor('sql-invalid-map', 'MAP_FROM_ARRAYS needs arrays of the same length');
+      }
+      return makeSqlMap(keys.map((key, i) => [key, values[i]]), ErrorCtor);
+    }
+    case 'MAP_FROM_ENTRIES': {
+      if (n !== 1) throw new ErrorCtor('sql-syntax-error', 'MAP_FROM_ENTRIES requires one array');
+      const [entries] = args;
+      if (entries == null) return null;
+      if (!Array.isArray(entries)) throw new ErrorCtor('sql-invalid-map', 'MAP_FROM_ENTRIES requires an array');
+      if (entries.some(entry => entry == null)) return null;
+      return makeSqlMap(entries.map(entry => {
+        const fields = entry && typeof entry === 'object' && !Array.isArray(entry) && !(entry instanceof Map)
+          ? Object.values(entry) : [];
+        if (fields.length !== 2) throw new ErrorCtor('sql-invalid-map', 'Map entries must be two-field structs');
+        return fields;
+      }), ErrorCtor);
+    }
+    case 'MAP_CONCAT': {
+      if (args.some(map => map == null)) return null;
+      if (args.some(map => !(map instanceof Map))) throw new ErrorCtor('sql-invalid-map', 'MAP_CONCAT requires maps');
+      return makeSqlMap(args.flatMap(map => [...map]), ErrorCtor);
+    }
+    case 'MAP_KEYS': case 'MAP_VALUES': case 'MAP_ENTRIES': case 'MAP_CONTAINS_KEY': {
+      if (n !== (fn === 'MAP_CONTAINS_KEY' ? 2 : 1)) throw new ErrorCtor('sql-syntax-error', `invalid number of arguments for ${fn}`);
+      const [map, key] = args;
+      if (map == null) return null;
+      if (!(map instanceof Map)) throw new ErrorCtor('sql-invalid-map', `${fn} requires a map`);
+      if (fn === 'MAP_CONTAINS_KEY') return key == null ? null : map.has(key);
+      if (fn === 'MAP_KEYS') return [...map.keys()];
+      if (fn === 'MAP_VALUES') return [...map.values()];
+      return Array.from(map, ([key, value]) => ({ key, value }));
+    }
     case 'NAMED_STRUCT': {
       if (!n || n % 2 !== 0) throw new ErrorCtor('sql-syntax-error', 'NAMED_STRUCT requires field name and value pairs');
       const names = args.filter((_, i) => i % 2 === 0);
@@ -797,6 +863,7 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor) {
       const v0 = args[0];
       if (v0 === null || v0 === undefined) return null;
       if (Array.isArray(v0)) return v0.length;
+      if (v0 instanceof Map) return v0.size;
       if (typeof v0 === 'object') return Object.keys(v0).length;
       return null;
     }
@@ -813,6 +880,7 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor) {
       const container = args[0];
       const idxOrKey = args[1];
       if (container === null || container === undefined || idxOrKey === null || idxOrKey === undefined) return null;
+      if (container instanceof Map) return container.get(idxOrKey) ?? null;
       if (Array.isArray(container)) {
         // Spark SQL ELEMENT_AT uses 1-based indexing (negative indexes from end)
         const idx = Math.trunc(Number(idxOrKey));

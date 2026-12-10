@@ -50,6 +50,7 @@ function makeEnterpriseSnapshot() {
           departmentId: 'string',
           salary: 'double',
           tags: 'array<string>',
+          milestones: 'map<int,struct<label:string,complete:boolean>>',
           meta: 'struct<level:int,region:struct<code:string>,notes:string>',
         },
         key: ['employeeId'],
@@ -134,6 +135,7 @@ function makeEnterpriseSnapshot() {
         bonus: 20000,
         hiredAt: '2023-03-15T14:30:45Z',
         tags: ['rust', 'sql', 'kernel'],
+        milestones: [[12, { label: 'launch', complete: true }], [15, null]],
         meta: { level: 5, region: { code: 'JP-TYO' }, notes: '100%_verified' },
         managerId: null,
       },
@@ -146,6 +148,7 @@ function makeEnterpriseSnapshot() {
         bonus: 10000,
         hiredAt: '2024-06-01T08:15:00Z',
         tags: ['ts', 'osdk'],
+        milestones: null,
         meta: { level: 3, region: { code: 'JP-OSA' }, notes: '50_percent' },
         managerId: 'emp-1',
       },
@@ -158,6 +161,7 @@ function makeEnterpriseSnapshot() {
         bonus: null,
         hiredAt: '2024-06-10T09:00:00Z',
         tags: ['sql'],
+        milestones: null,
         meta: { level: 3, region: { code: 'US-SFO' }, notes: 'regular' },
         managerId: 'emp-1',
       },
@@ -170,6 +174,7 @@ function makeEnterpriseSnapshot() {
         bonus: 5000,
         hiredAt: '2022-01-20T12:00:00Z',
         tags: ['crm', 'sql'],
+        milestones: null,
         meta: { level: 2, region: { code: 'JP-TYO' }, notes: 'quota_met' },
         managerId: 'emp-1',
       },
@@ -182,6 +187,7 @@ function makeEnterpriseSnapshot() {
         bonus: 0,
         hiredAt: '2025-01-05T00:00:00Z',
         tags: [],
+        milestones: null,
         meta: { level: 1, region: { code: 'UK-LON' }, notes: null },
         managerId: null,
       },
@@ -856,7 +862,7 @@ test('Wave 3A.7: Apache Arrow IPC Stream roundtrip and Arrow Flight SQL (GetFlig
   const listInfo = await fetch(`${srv.url}/arrow.flight.protocol.FlightService/GetFlightInfo`, {
     method: 'POST',
     headers: { authorization: `Bearer ${secretToken}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ query: "SELECT SPLIT(name, ' ') AS names, meta FROM employee WHERE employeeId = 'missing'" }),
+    body: JSON.stringify({ query: "SELECT SPLIT(name, ' ') AS names, meta, milestones FROM employee WHERE employeeId = 'missing'" }),
   });
   assert.equal(listInfo.status, 200);
   const emptyList = await listInfo.json();
@@ -865,6 +871,8 @@ test('Wave 3A.7: Apache Arrow IPC Stream roundtrip and Arrow Flight SQL (GetFlig
   assert.equal(emptyList.schemaFields[0].children[0].type, 'Utf8');
   assert.equal(emptyList.schemaFields[1].type, 'Struct');
   assert.equal(emptyList.schemaFields[1].children[1].type, 'Struct');
+  assert.equal(emptyList.schemaFields[2].type, 'Map');
+  assert.deepEqual(emptyList.schemaFields[2].children[0].children.map(field => field.type), ['Int32', 'Struct']);
   const emptyListResult = await fetch(`${srv.url}/arrow.flight.protocol.FlightService/DoGet`, {
     method: 'POST',
     headers: { authorization: `Bearer ${secretToken}`, 'content-type': 'application/json' },
@@ -1188,6 +1196,15 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   const workerDirect = await SqlQueries.executeOntology(workerSql, directSqlBody, { preview: true });
   assert.equal(workerDirect.headers.get('content-type'), ARROW_IPC_MIME);
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await workerDirect.arrayBuffer())).rows, [{ employeeId: 'emp-1' }]);
+  const workerMap = await SqlQueries.executeOntology(workerSql, {
+    ontologyIdentifier: ontRid,
+    query: "SELECT milestones, ELEMENT_AT(milestones, 12).label AS label FROM employee WHERE employeeId = 'emp-1'",
+  }, { preview: true });
+  const decodedMap = decodeArrowIpcStream(new Uint8Array(await workerMap.arrayBuffer()));
+  assert.deepEqual(decodedMap.schema.map(field => field.type), ['Map', 'Utf8']);
+  assert.deepEqual(decodedMap.rows, [{
+    milestones: new Map([[12, { label: 'launch', complete: true }], [15, null]]), label: 'launch',
+  }]);
   const workerProviderBody = {
     ontologyIdentifier: ontRid,
     tableProviders: {

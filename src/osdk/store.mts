@@ -12,6 +12,7 @@
 // without stopping the server (see backup.mts).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { makeSqlMap, sqlMapEntries } from '../ontology-sql-map.mts';
 import type { ObjectTypeModel, OntologyModel, WireDataType } from './model.mts';
 
 export type Row = Record<string, unknown>;
@@ -80,6 +81,13 @@ export function coerceValue(dataType: WireDataType, value: unknown): unknown {
     case 'array': {
       if (!Array.isArray(value)) throw new Error('expected an array');
       return value.map((item) => coerceValue(dataType.subType as WireDataType, item));
+    }
+    case 'map': {
+      const keyType = dataType.keyType as WireDataType | undefined;
+      const valueType = dataType.valueType as WireDataType | undefined;
+      if (!keyType || !valueType) throw new Error('map key and value types must be declared');
+      return makeSqlMap(Array.from(sqlMapEntries(value), ([key, item]) =>
+        [coerceValue(keyType, key), coerceValue(valueType, item)])).toJSON();
     }
     case 'struct': {
       if (typeof value !== 'object' || Array.isArray(value)) throw new Error('expected a struct object');

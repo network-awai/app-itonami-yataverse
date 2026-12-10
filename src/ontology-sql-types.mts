@@ -1,9 +1,10 @@
 // SQL result types encoded natively by the Arrow transport.
-type ScalarArrowType = 'Null' | 'Utf8' | 'Bool' | 'Int8' | 'Int16' | 'Int32' | 'Int64'
+export type ScalarArrowType = 'Null' | 'Utf8' | 'Bool' | 'Int8' | 'Int16' | 'Int32' | 'Int64'
   | 'Float32' | 'Float64' | 'Date32' | 'TimestampMicrosecond';
 
 type TypedField = { name: string; type: SqlArrowType };
-export type SqlArrowType = ScalarArrowType | { kind: 'List'; element: SqlArrowType } | { kind: 'Struct'; fields: TypedField[] };
+type MapArrowType = { kind: 'Map'; key: ScalarArrowType; value: SqlArrowType };
+export type SqlArrowType = ScalarArrowType | { kind: 'List'; element: SqlArrowType } | { kind: 'Struct'; fields: TypedField[] } | MapArrowType;
 export const MAX_ARROW_NESTING = 32;
 
 const names = new Map<string, ScalarArrowType>([
@@ -16,7 +17,7 @@ const names = new Map<string, ScalarArrowType>([
 ]);
 
 type WireStructField = { apiName: string; dataType: unknown; rid?: string; typeClasses?: unknown[] };
-type WireType = { type: string; subType?: unknown; structFieldTypes?: WireStructField[] };
+type WireType = { type: string; subType?: unknown; structFieldTypes?: WireStructField[]; keyType?: WireType; valueType?: WireType };
 
 export function validStructFieldNames(names: unknown[]): names is string[] {
   const keys = new Set<string>();
@@ -29,7 +30,7 @@ export function validStructFieldNames(names: unknown[]): names is string[] {
   return true;
 }
 
-/** Parse the registry's representation of ordered struct fields and array element types. */
+/** Parse the registry's representation of arrays, maps and ordered struct fields. */
 export function parseOntologyType(name: string): WireType {
   const source = name.trim();
   let position = 0;
@@ -54,6 +55,12 @@ export function parseOntologyType(name: string): WireType {
     if (type.toLowerCase() === 'array' && consume(/</y)) {
       const subType = parse(depth + 1);
       return subType && consume(/>/y) ? { type: 'array', subType } : undefined;
+    }
+    if (type.toLowerCase() === 'map' && consume(/</y)) {
+      const keyType = parse(depth + 1);
+      if (!keyType || !consume(/,/y)) return undefined;
+      const valueType = parse(depth + 1);
+      return valueType && consume(/>/y) ? { type: 'map', keyType, valueType } : undefined;
     }
     if (type.toLowerCase() === 'struct' && consume(/</y)) {
       const fields: WireStructField[] = [];
@@ -87,6 +94,9 @@ export function ontologyTypeName(value: WireType, depth = 0): string {
   if (value.type === 'array' && isWireType(value.subType)) {
     return `array<${ontologyTypeName(value.subType, depth + 1)}>`;
   }
+  if (value.type === 'map' && isWireType(value.keyType) && isWireType(value.valueType)) {
+    return `map<${ontologyTypeName(value.keyType, depth + 1)},${ontologyTypeName(value.valueType, depth + 1)}>`;
+  }
   if (value.type === 'struct' && Array.isArray(value.structFieldTypes)) {
     const fields = value.structFieldTypes.map(({ apiName, dataType }) => {
       const field = /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(apiName) ? apiName : '`' + apiName.replaceAll('`', '``') + '`';
@@ -101,11 +111,23 @@ function listOf(element: SqlArrowType | undefined): SqlArrowType | undefined {
   return element === undefined ? undefined : { kind: 'List', element };
 }
 
+export function mapOf(key?: SqlArrowType, value?: SqlArrowType): MapArrowType | undefined {
+  return typeof key === 'string' && value !== undefined ? { kind: 'Map', key, value } : undefined;
+}
+
+export function containsSqlMap(type: SqlArrowType | undefined): boolean {
+  if (typeof type !== 'object') return false;
+  if (type.kind === 'Map') return true;
+  if (type.kind === 'List') return containsSqlMap(type.element);
+  return type.fields.some(field => containsSqlMap(field.type));
+}
+
 export function nativeSqlType(value: unknown, depth = 0): SqlArrowType | undefined {
   if (depth > MAX_ARROW_NESTING) return undefined;
   const spec = typeof value === 'string' ? parseOntologyType(value) : value;
   if (!isWireType(spec)) return undefined;
   if (spec.type === 'array') return listOf(nativeSqlType(spec.subType, depth + 1));
+  if (spec.type === 'map') return mapOf(nativeSqlType(spec.keyType, depth + 1), nativeSqlType(spec.valueType, depth + 1));
   if (spec.type === 'struct' && Array.isArray(spec.structFieldTypes)) {
     return structOf(spec.structFieldTypes.map(field => ({
       name: field.apiName, type: nativeSqlType(field.dataType, depth + 1),
@@ -144,6 +166,7 @@ export function commonSqlType(left?: SqlArrowType, right?: SqlArrowType): SqlArr
   if (right === 'Null') return left;
   if (typeof left === 'object' && typeof right === 'object') {
     if (left.kind === 'List' && right.kind === 'List') return listOf(commonSqlType(left.element, right.element));
+    if (left.kind === 'Map' && right.kind === 'Map') return mapOf(commonSqlType(left.key, right.key), commonSqlType(left.value, right.value));
     if (left.kind === 'Struct' && right.kind === 'Struct' && left.fields.length === right.fields.length
       && left.fields.every((field, index) => field.name === right.fields[index].name)) {
       return structOf(left.fields.map((field, index) => ({
@@ -171,6 +194,7 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
     case 'field_access': return structFieldType(typeOf(expr.expr), expr.field, true);
     case 'index_access': {
       const parent = typeOf(expr.expr);
+      if (typeof parent === 'object' && parent.kind === 'Map') return parent.value;
       return listElementType(parent) ?? (expr.index.kind === 'literal' ? structFieldType(parent, expr.index.value) : undefined);
     }
     case 'cast': return nativeSqlType(expr.targetType);
@@ -203,6 +227,30 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
       ...expr.branches.map(branch => typeOf(branch.then)), expr.elseExpr ? typeOf(expr.elseExpr) : 'Null',
     ].reduce(commonSqlType, 'Null');
     case 'call':
+      if (expr.fn === 'MAP') {
+        if (expr.args.length % 2 !== 0) return undefined;
+        let key: SqlArrowType | undefined = 'Null';
+        let value: SqlArrowType | undefined = 'Null';
+        for (let i = 0; i < expr.args.length; i += 2) {
+          key = commonSqlType(key, typeOf(expr.args[i]));
+          value = commonSqlType(value, typeOf(expr.args[i + 1]));
+        }
+        return mapOf(key, value);
+      }
+      if (expr.fn === 'MAP_FROM_ARRAYS') return mapOf(listElementType(typeOf(expr.args[0])), listElementType(typeOf(expr.args[1])));
+      if (expr.fn === 'MAP_FROM_ENTRIES') {
+        const entry = listElementType(typeOf(expr.args[0]));
+        return typeof entry === 'object' && entry.kind === 'Struct' && entry.fields.length === 2
+          ? mapOf(entry.fields[0].type, entry.fields[1].type) : undefined;
+      }
+      if (expr.fn === 'MAP_CONCAT') return expr.args.length ? expr.args.map(typeOf).reduce(commonSqlType, 'Null') : mapOf('Null', 'Null');
+      if (expr.fn === 'MAP_KEYS' || expr.fn === 'MAP_VALUES' || expr.fn === 'MAP_ENTRIES') {
+        const map = typeOf(expr.args[0]);
+        if (typeof map !== 'object' || map.kind !== 'Map') return undefined;
+        if (expr.fn === 'MAP_KEYS') return listOf(map.key);
+        if (expr.fn === 'MAP_VALUES') return listOf(map.value);
+        return listOf(structOf([{ name: 'key', type: map.key }, { name: 'value', type: map.value }]));
+      }
       if (expr.fn === 'NAMED_STRUCT') {
         const fields = [];
         if (expr.args.length % 2 !== 0) return undefined;
@@ -215,9 +263,12 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
       }
       if (expr.fn === 'SPLIT') return listOf('Utf8');
       if (expr.fn === 'ARRAY') return listOf(expr.args.map(typeOf).reduce(commonSqlType, 'Null'));
-      if (expr.fn === 'ARRAY_CONTAINS') return 'Bool';
+      if (expr.fn === 'ARRAY_CONTAINS' || expr.fn === 'MAP_CONTAINS_KEY') return 'Bool';
       if (expr.fn === 'SIZE' || expr.fn === 'CARDINALITY') return 'Int32';
-      if (expr.fn === 'ELEMENT_AT') return listElementType(typeOf(expr.args[0]));
+      if (expr.fn === 'ELEMENT_AT') {
+        const container = typeOf(expr.args[0]);
+        return typeof container === 'object' && container.kind === 'Map' ? container.value : listElementType(container);
+      }
       if (expr.fn === 'COALESCE') return expr.args.map(typeOf).reduce(commonSqlType, 'Null');
       return undefined;
     default: return undefined;

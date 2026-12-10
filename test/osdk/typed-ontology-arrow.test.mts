@@ -222,3 +222,70 @@ test('Maker Struct declarations and SQL constructors retain ordered nested Arrow
   await assert.rejects(run("SELECT NAMED_STRUCT('field', 1, 'Field', 2) AS bad"),
     error => error.errorName === 'QueryParseError');
 });
+
+test('Ontology SQL retains typed Map keys, nullable values, empty maps and zero-row schemas', async (t) => {
+  const model = deleteProbe();
+  model.objectTypes.ProbeItem.properties.samples = {
+    dataType: { type: 'map', keyType: { type: 'integer' }, valueType: { type: 'array', subType: { type: 'string' } } },
+  };
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [
+    { itemId: 'a' }, { itemId: 'b', samples: [] }, { itemId: 'c', samples: [[7, ['ready', null]], [2, null]] },
+  ] });
+  const sdk = createPlatformClient(server.url, async () => token);
+  async function run(query: string) {
+    const response = await SqlQueries.executeOntology(sdk, { query, ontologyIdentifier: model.rid }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  }
+
+  const direct = await run('SELECT samples FROM ProbeItem ORDER BY itemId');
+  const [field] = direct.schema;
+  assert.equal(field.type, 'Map');
+  const [entries] = field.children;
+  assert.deepEqual([entries.name, entries.type, entries.nullable], ['entries', 'Struct', false]);
+  assert.deepEqual(entries.children.map(child => [child.name, child.type, child.nullable]),
+    [['key', 'Int32', false], ['value', 'List', true]]);
+  assert.equal(entries.children[1].children[0].type, 'Utf8');
+  assert.deepEqual(direct.rows, [
+    { samples: null }, { samples: new Map() }, { samples: new Map([[7, ['ready', null]], [2, null]]) },
+  ]);
+  const absent = await run("SELECT samples FROM ProbeItem WHERE itemId = 'missing'");
+  assert.deepEqual(absent.schema, direct.schema);
+  assert.deepEqual(absent.rows, []);
+
+  const projected = await run(`WITH copy AS (SELECT samples FROM ProbeItem WHERE itemId = 'c')
+    SELECT samples[7][0] AS first_sample, ELEMENT_AT(samples, 2) AS nothing,
+      MAP_CONTAINS_KEY(samples, 2) AS contains, MAP_KEYS(samples) AS keys,
+      MAP_ENTRIES(samples) AS entries, MAP_VALUES(samples) AS vals, SIZE(samples) AS size FROM copy`);
+  assert.deepEqual(projected.schema.map(col => col.type), ['Utf8', 'List', 'Bool', 'List', 'List', 'List', 'Int32']);
+  assert.deepEqual(projected.rows, [{
+    first_sample: 'ready', nothing: null, contains: true, keys: [7, 2],
+    entries: [{ key: 7, value: ['ready', null] }, { key: 2, value: null }], vals: [['ready', null], null], size: 2,
+  }]);
+
+  const constructed = await run(`SELECT MAP_CONCAT(MAP(3, ARRAY(MAP('flag', TRUE))),
+      MAP_FROM_ARRAYS(ARRAY(4), ARRAY(CAST(NULL AS ARRAY<MAP<STRING,BOOLEAN>>)))) AS colors,
+      MAP_FROM_ENTRIES(ARRAY(STRUCT('a', 1), STRUCT('b', 2))) AS pairs,
+      CAST(MAP() AS MAP<INT,STRING>) AS empty_map,
+      CAST(NULL AS MAP<INT,STRING>) AS null_map,
+      MAP('computed', 1 + 2) AS computed`);
+  assert.deepEqual(constructed.schema.map(col => col.type), ['Map', 'Map', 'Map', 'Map', 'Map']);
+  assert.deepEqual(constructed.rows, [{
+    colors: new Map([[3, [new Map([['flag', true]])]], [4, null]]),
+    pairs: new Map([['a', 1], ['b', 2]]), empty_map: new Map(), null_map: null, computed: new Map([['computed', 3]]),
+  }]);
+  await assert.rejects(run("SELECT MAP('a', 1, 'a', 2) AS invalid"), error => error.errorName === 'OntologyQueryFailed');
+  await assert.rejects(run('SELECT MAP(NULL, 1) AS invalid'), error => error.errorName === 'OntologyQueryFailed');
+  for (const query of [
+    'SELECT COUNT(*) FROM ProbeItem GROUP BY samples',
+    'SELECT samples FROM ProbeItem ORDER BY samples',
+    'SELECT DISTINCT samples FROM ProbeItem',
+    'SELECT samples FROM ProbeItem UNION SELECT samples FROM ProbeItem',
+  ]) await assert.rejects(run(query), error => error.errorName === 'QueryParseError');
+  assert.throws(() => encodeArrowIpcStream({
+    columns: ['m'], rows: [{ m: new Map([[16_777_216, 'a'], [16_777_217, 'b']]) }],
+    columnTypes: new Map([['m', { kind: 'Map', key: 'Float32', value: 'Utf8' }]]),
+  }), error => error.code === 'sql-duplicate-map-key');
+});
