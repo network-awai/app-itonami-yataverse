@@ -852,14 +852,14 @@ export function resolveOsdkLoopbackToken(): string | null {
   return null;
 }
 
-async function applyOsdkAction(params: {
+export async function applyOsdkAction(params: {
   osdkUrl: string;
   token: string;
   ontology: string;
   action: string;
   parameters: Record<string, unknown>;
   timeoutMs?: number;
-}): Promise<{ ok: boolean; error?: string }> {
+}): Promise<{ ok: boolean; alreadyExists?: boolean; statusCode?: number; error?: string }> {
   const url = `${params.osdkUrl.replace(/\/+$/, '')}/api/v2/ontologies/${encodeURIComponent(params.ontology)}/actions/${encodeURIComponent(params.action)}/apply`;
   const headers = {
     authorization: `Bearer ${params.token}`,
@@ -878,7 +878,14 @@ async function applyOsdkAction(params: {
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!valRes.ok) {
-    return { ok: false, error: `${params.ontology}/${params.action} VALIDATE_ONLY HTTP ${valRes.status}` };
+    const text = await valRes.text().catch(() => '');
+    const alreadyExists = valRes.status === 409 || text.includes('ObjectAlreadyExists');
+    return {
+      ok: false,
+      alreadyExists,
+      statusCode: valRes.status,
+      error: `${params.ontology}/${params.action} VALIDATE_ONLY HTTP ${valRes.status}`,
+    };
   }
   const valBody = (await valRes.json().catch(() => null)) as {
     validation?: { result?: string };
@@ -886,6 +893,7 @@ async function applyOsdkAction(params: {
   if (valBody?.validation?.result !== 'VALID') {
     return {
       ok: false,
+      statusCode: valRes.status,
       error: `${params.ontology}/${params.action} VALIDATE_ONLY result=${String(valBody?.validation?.result ?? 'unknown')}`,
     };
   }
@@ -901,7 +909,14 @@ async function applyOsdkAction(params: {
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!execRes.ok) {
-    return { ok: false, error: `${params.ontology}/${params.action} APPLY HTTP ${execRes.status}` };
+    const text = await execRes.text().catch(() => '');
+    const alreadyExists = execRes.status === 409 || text.includes('ObjectAlreadyExists');
+    return {
+      ok: false,
+      alreadyExists,
+      statusCode: execRes.status,
+      error: `${params.ontology}/${params.action} APPLY HTTP ${execRes.status}`,
+    };
   }
   const execBody = (await execRes.json().catch(() => null)) as {
     validation?: { result?: string };
@@ -909,10 +924,11 @@ async function applyOsdkAction(params: {
   if (execBody?.validation?.result !== 'VALID') {
     return {
       ok: false,
+      statusCode: execRes.status,
       error: `${params.ontology}/${params.action} APPLY result=${String(execBody?.validation?.result ?? 'unknown')}`,
     };
   }
-  return { ok: true };
+  return { ok: true, statusCode: execRes.status };
 }
 
 export async function recordEvaluationToOsdk(params: {
@@ -1418,7 +1434,7 @@ export async function dispatchFleetCommand(params: {
             sshHost,
             command,
           ],
-          { stdio: ['ignore', 'pipe', 'pipe'] },
+          { stdio: ['ignore', 'pipe', 'pipe'], shell: false },
         );
         let stdout = '';
         let stderr = '';
