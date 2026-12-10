@@ -418,11 +418,14 @@ function parseSqlUncached(sql) {
           return { kind: 'current_row' };
         }
         const nTok = next();
-        if (nTok.type !== 'number' || !Number.isInteger(nTok.value) || nTok.value < 0) {
-          bad('sql-syntax-error', 'window frame offset must be a non-negative integer');
+        if (nTok.type !== 'number' || nTok.value < 0 || (mode === 'ROWS' && !Number.isSafeInteger(nTok.value))) {
+          bad('sql-syntax-error', mode === 'ROWS'
+            ? 'ROWS frame offset must be a non-negative safe integer'
+            : 'RANGE frame offset must be a non-negative number');
         }
-        if (eatWord('PRECEDING')) return { kind: 'preceding', offset: nTok.value };
-        if (eatWord('FOLLOWING')) return { kind: 'following', offset: nTok.value };
+        const offset = { offset: nTok.value, raw: nTok.raw };
+        if (eatWord('PRECEDING')) return { kind: 'preceding', ...offset };
+        if (eatWord('FOLLOWING')) return { kind: 'following', ...offset };
         bad('sql-syntax-error', 'expected PRECEDING or FOLLOWING in window frame');
       };
       if (eatWord('BETWEEN')) {
@@ -433,6 +436,12 @@ function parseSqlUncached(sql) {
       } else {
         const start = parseBound();
         frame = { mode, start, end: { kind: 'current_row' } };
+      }
+      if (frame.start.kind === 'unbounded_following' || frame.end.kind === 'unbounded_preceding') {
+        bad('sql-syntax-error', 'invalid unbounded window frame boundary');
+      }
+      if (mode === 'RANGE' && [frame.start, frame.end].some(bound => bound.offset !== undefined) && orderBy.length !== 1) {
+        bad('sql-syntax-error', 'RANGE with a value offset requires one ORDER BY expression');
       }
     }
     expectPunc(')');
@@ -2535,6 +2544,108 @@ function compareSortVal(a, b, desc, nulls) {
   return desc ? -c : c;
 }
 
+function rangeFrameBoundary(bound, decorated, spec, upper) {
+  const m = decorated.length;
+  if (bound.kind === 'unbounded_preceding') return () => 0;
+  if (bound.kind === 'unbounded_following') return () => m - 1;
+  const offset = bound.offset;
+  const { rangeOrderType } = spec;
+  const numericOffset = offset !== undefined;
+  const dateKeys = numericOffset && rangeOrderType === 'Date32';
+  const { decimalOffset } = bound;
+  const direction = bound.kind === 'preceding' ? -1 : 1;
+  const columns = numericOffset ? 1 : spec.orderBy.length;
+  const descending = spec.orderBy[0]?.dir === 'DESC';
+
+  function keyAt(index, column) {
+    const key = decorated[index].orderKeys?.[column];
+    return dateKeys && key != null ? Date.parse(key) : key;
+  }
+
+  return index => {
+    let shifted;
+    if (numericOffset) {
+      const key = keyAt(index, 0);
+      const sign = descending ? -direction : direction;
+      if (key == null) shifted = null;
+      else if (decimalOffset || key instanceof SqlDecimal) {
+        const value = decimalOffset ? castDecimal(key, decimalOffset.type) : key;
+        if (!(value instanceof SqlDecimal)) bad('sql-decimal-overflow', 'RANGE key exceeds its ORDER BY DECIMAL precision');
+        const step = decimalOffset ?? castDecimal(bound.raw, value.type);
+        if (!step) bad('sql-decimal-overflow', 'RANGE offset exceeds its ORDER BY DECIMAL precision');
+        // Boundary addition is used only for comparison. It can exceed the stored key's precision.
+        shifted = new SqlDecimal(value.coefficient + BigInt(sign) * step.coefficient, value.type);
+      } else if (typeof key === 'number' && Number.isFinite(key)) {
+        const step = dateKeys ? offset * 86_400_000
+          : typeof rangeOrderType === 'string' && rangeOrderType.startsWith('Int') ? Math.trunc(offset) : offset;
+        shifted = rangeOrderType === 'Float32'
+          ? Math.fround(key + sign * Math.fround(step)) : key + sign * step;
+      } else {
+        bad('sql-invalid-argument', 'RANGE offsets require numeric or DATE ordering');
+      }
+    }
+
+    // Lower and upper insertion points among equal peers are different.
+    let left = 0;
+    let right = m;
+    while (left < right) {
+      const mid = left + ((right - left) >>> 1);
+      let comparison = 0;
+      for (let col = 0; col < columns && comparison === 0; col++) {
+        const { dir, nulls } = spec.orderBy[col];
+        const target = numericOffset ? shifted : keyAt(index, col);
+        comparison = compareSortVal(keyAt(mid, col), target, dir === 'DESC', nulls);
+      }
+      if (comparison < 0 || (upper && comparison === 0)) left = mid + 1;
+      else right = mid;
+    }
+    return upper ? left - 1 : left;
+  };
+}
+
+function decimalWindowAggregate(values, spec, checkTimeout) {
+  const { decimalInput, decimalOutput, fn, distinct } = spec;
+  if (!decimalInput || !decimalOutput) return undefined;
+  function finish(total: bigint, count: number) {
+    if (!count) return null;
+    const result = calculateDecimalAggregate(total, decimalInput.scale, fn === 'AVG' ? count : 1, decimalOutput);
+    if (!result) bad('sql-decimal-overflow', `${fn} exceeds its DECIMAL precision`);
+    return result;
+  }
+  const coefficients = values.map(value => {
+    checkTimeout();
+    if (value == null) return null;
+    const decimal = castDecimal(value, decimalInput);
+    if (!decimal) bad('sql-decimal-overflow', 'aggregate input exceeds its DECIMAL precision');
+    return decimal.coefficient;
+  });
+  if (distinct) {
+    return (lo: number, hi: number) => {
+      const seen = new Set<bigint>();
+      let total = 0n;
+      for (let i = lo; i <= hi; i++) {
+        checkTimeout();
+        const coefficient = coefficients[i];
+        if (coefficient == null || seen.has(coefficient)) continue;
+        seen.add(coefficient);
+        total += coefficient;
+      }
+      return finish(total, seen.size);
+    };
+  }
+
+  // Prefix totals keep cumulative and moving DECIMAL windows linear in the number of rows.
+  const totals = [0n];
+  const counts = [0];
+  for (const coefficient of coefficients) {
+    checkTimeout();
+    totals.push(totals[totals.length - 1] + (coefficient ?? 0n));
+    counts.push(counts[counts.length - 1] + (coefficient == null ? 0 : 1));
+  }
+  return (lo: number, hi: number) =>
+    finish(totals[hi + 1] - totals[lo], counts[hi + 1] - counts[lo]);
+}
+
 function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTimeout, ctx) {
   const n = items.length;
   const results = windowSpecs.map(() => new Array(n).fill(null));
@@ -2559,9 +2670,17 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
         for (let p = 0; p < spec.partitionBy.length; p++) {
           pVals[p] = evalCompiled(spec.partitionBy[p], row, null, grp, checkTimeout, 0, ctx);
         }
-        const key = spec.partitionBy.length === 1
-          ? `${typeof pVals[0]}:${String(pVals[0])}`
-          : JSON.stringify(pVals);
+        let key;
+        if (pVals.some(value => value instanceof SqlDecimal)) {
+          key = JSON.stringify(pVals.map(value => {
+            if (!(value instanceof SqlDecimal)) return [typeof value, value];
+            const text = value.toString();
+            const normalized = value.type.scale === 0 ? text : text.replace(/0+$/, '').replace(/\.$/, '');
+            return ['decimal', normalized];
+          }));
+        } else {
+          key = pVals.length === 1 ? `${typeof pVals[0]}:${String(pVals[0])}` : JSON.stringify(pVals);
+        }
         let part = partitions.get(key);
         if (!part) { part = [i]; partitions.set(key, part); }
         else part.push(i);
@@ -2653,7 +2772,12 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
           if (target >= 0 && target < m) {
             outArr[decorated[i].rowIdx] = evalArgAt(target, 0);
           } else {
-            outArr[decorated[i].rowIdx] = spec.args.length >= 3 ? evalArgAt(i, 2) : null;
+            let fallback = spec.args.length >= 3 ? evalArgAt(i, 2) : null;
+            if (fallback != null && spec.decimalInput) {
+              fallback = castDecimal(numericLiteralText(spec.args[2]) ?? fallback, spec.decimalInput);
+              if (!fallback) bad('sql-decimal-overflow', `${fn} default exceeds its DECIMAL precision`);
+            }
+            outArr[decorated[i].rowIdx] = fallback;
           }
         }
       } else if (fn === 'FIRST_VALUE' || fn === 'LAST_VALUE' || WINDOW_AGGREGATE_FUNC_NAMES.has(fn)) {
@@ -2665,32 +2789,28 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
           vals[i] = isCountStar ? 1 : evalArgAt(i, 0);
         }
 
-        const resolveFrameBounds = (i) => {
-          if (spec.frame) {
-            const boundPos = (b) => {
-              switch (b.kind) {
-                case 'unbounded_preceding': return 0;
-                case 'unbounded_following': return m - 1;
-                case 'current_row': return i;
-                case 'preceding': return i - b.offset;
-                case 'following': return i + b.offset;
-                default: return i;
-              }
-            };
-            const lo = Math.max(0, boundPos(spec.frame.start));
-            const hi = Math.min(m - 1, boundPos(spec.frame.end));
-            return [lo, hi];
-          }
-          if (!hasOrder) return [0, m - 1];
-          // Default SQL frame with ORDER BY: RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW (includes ties!)
-          let hi = i;
-          while (hi + 1 < m && peersEqual(decorated[i], decorated[hi + 1])) hi += 1;
-          return [0, hi];
+        const frame = spec.frame ?? {
+          mode: 'RANGE',
+          start: { kind: 'unbounded_preceding' },
+          end: { kind: hasOrder ? 'current_row' : 'unbounded_following' },
         };
+        const rangeStart = frame.mode === 'RANGE' ? rangeFrameBoundary(frame.start, decorated, spec, false) : null;
+        const rangeEnd = frame.mode === 'RANGE' ? rangeFrameBoundary(frame.end, decorated, spec, true) : null;
+        const rowBoundary = (bound, i) => {
+          switch (bound.kind) {
+            case 'unbounded_preceding': return 0;
+            case 'unbounded_following': return m - 1;
+            case 'preceding': return i - bound.offset;
+            case 'following': return i + bound.offset;
+            default: return i;
+          }
+        };
+        const exactAggregate = decimalWindowAggregate(vals, spec, checkTimeout);
 
         for (let i = 0; i < m; i++) {
           checkTimeout();
-          const [lo, hi] = resolveFrameBounds(i);
+          const lo = rangeStart ? rangeStart(i) : Math.max(0, rowBoundary(frame.start, i));
+          const hi = rangeEnd ? rangeEnd(i) : Math.min(m - 1, rowBoundary(frame.end, i));
           if (lo > hi) {
             outArr[decorated[i].rowIdx] = fn === 'COUNT' ? 0 : null;
             continue;
@@ -2713,6 +2833,8 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
               for (let j = lo; j <= hi; j++) if (vals[j] !== null && vals[j] !== undefined) cnt += 1;
               outArr[decorated[i].rowIdx] = cnt;
             }
+          } else if (exactAggregate) {
+            outArr[decorated[i].rowIdx] = exactAggregate(lo, hi);
           } else if (fn === 'SUM' || fn === 'AVG') {
             let sum = 0;
             let cnt = 0;

@@ -211,6 +211,17 @@ export function commonSqlType(left?: SqlArrowType, right?: SqlArrowType): SqlArr
   return numeric[Math.max(l, r)];
 }
 
+function aggregateSqlType(fn: string, arg: SqlArrowType | undefined): SqlArrowType | undefined {
+  if (fn === 'COUNT') return 'Int64';
+  if (fn === 'COLLECT_LIST' || fn === 'COLLECT_SET') return listOf(arg);
+  if (fn === 'MIN' || fn === 'MAX') return arg;
+  if (isDecimalType(arg)) return decimalAggregateType(fn, arg);
+  if (!numeric.some(type => type === arg)) return undefined;
+  if (fn === 'AVG') return 'Float64';
+  if (fn === 'SUM') return arg === 'Float32' || arg === 'Float64' ? 'Float64' : 'Int64';
+  return undefined;
+}
+
 type TypeSource = { table: { columnTypes?: Map<string, SqlArrowType> } };
 
 export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | undefined {
@@ -243,18 +254,14 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
     case 'binary':
       if (['=', '!=', '<>', '<', '>', '<=', '>=', 'AND', 'OR', '<=>'].includes(expr.op)) return 'Bool';
       return expr.arithmeticType ?? decimalArithmeticType(expr.op, typeOf(expr.left), typeOf(expr.right));
-    case 'agg': {
-      if (expr.fn === 'COUNT') return 'Int64';
-      const arg = typeOf(expr.arg);
-      if (expr.fn === 'COLLECT_LIST' || expr.fn === 'COLLECT_SET') return listOf(arg);
-      if (expr.fn === 'MIN' || expr.fn === 'MAX') return arg;
-      if (isDecimalType(arg)) return decimalAggregateType(expr.fn, arg);
-      if (expr.fn === 'AVG' && numeric.some(type => type === arg)) return 'Float64';
-      if (expr.fn === 'SUM' && numeric.some(type => type === arg)) {
-        return arg === 'Float32' || arg === 'Float64' ? 'Float64' : 'Int64';
-      }
-      return undefined;
+    case 'window': {
+      const { fn, args } = expr.spec;
+      if (['ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE'].includes(fn)) return 'Int32';
+      const arg = typeOf(args[0]);
+      if (['FIRST_VALUE', 'LAST_VALUE', 'LAG', 'LEAD'].includes(fn)) return arg;
+      return aggregateSqlType(fn, arg);
     }
+    case 'agg': return aggregateSqlType(expr.fn, typeOf(expr.arg));
     case 'case': return [
       ...expr.branches.map(branch => typeOf(branch.then)), expr.elseExpr ? typeOf(expr.elseExpr) : 'Null',
     ].reduce(commonSqlType, 'Null');

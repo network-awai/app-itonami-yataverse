@@ -352,3 +352,86 @@ test('qualified DECIMAL retains precision in official SDK queries over stored va
     minimum: low, maximum: high }]);
   assert.deepEqual(fields(aggregate).slice(0, 2), [['total', 'Decimal', 32, 3, 128], ['average', 'Decimal', 26, 7, 128]]);
 });
+
+test('windowed DECIMAL uses exact totals, typed empty frames, and value-based RANGE in the Platform SDK', async (t) => {
+  const model = deleteProbe();
+  const decimal = { type: 'decimal', precision: 22, scale: 3 };
+  Object.assign(model.objectTypes.ProbeItem.properties, {
+    amount: { dataType: decimal },
+    sortValue: { dataType: decimal },
+    day: { dataType: { type: 'date' } },
+  });
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [
+    { itemId: 'a', amount: '9007199254740993.125', sortValue: '9007199254740993.000', day: '2026-12-01' },
+    { itemId: 'b', amount: '-9007199254740993.124', sortValue: '9007199254740993.000', day: '2026-12-01' },
+    { itemId: 'c', amount: '0.111', sortValue: '9007199254740993.125', day: '2026-12-03' },
+    { itemId: 'd', amount: '0.005', sortValue: '9007199254740993.500', day: '2026-12-06' },
+    { itemId: 'e', sortValue: '9007199254740993.625', day: '2026-12-06' },
+    { itemId: 'f' },
+  ] });
+  const client = createPlatformClient(server.url, async () => token);
+  const run = async (query: string) => {
+    const response = await SqlQueries.executeOntology(client, { query, ontologyIdentifier: model.rid }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+
+  const result = await run(`SELECT itemId,
+    SUM(amount) OVER (ORDER BY itemId ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running,
+    AVG(amount) OVER (ORDER BY itemId ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS moving,
+    SUM(amount) OVER (ORDER BY sortValue NULLS LAST RANGE BETWEEN 0.125 PRECEDING AND CURRENT ROW) AS prior,
+    SUM(amount) OVER (ORDER BY sortValue DESC NULLS FIRST RANGE BETWEEN CURRENT ROW AND 0.125 FOLLOWING) AS descending,
+    SUM(amount) OVER (ORDER BY sortValue NULLS LAST) AS cumulative_peers,
+    MIN(amount) OVER (ORDER BY sortValue NULLS LAST RANGE CURRENT ROW) AS peer_min,
+    MAX(amount) OVER () AS maximum,
+    LAST_VALUE(amount) OVER (ORDER BY itemId ROWS BETWEEN 1 FOLLOWING AND 1 FOLLOWING) AS next_value,
+    LAG(amount) OVER (ORDER BY itemId) AS lagged,
+    SUM(amount) OVER (ORDER BY itemId ROWS BETWEEN 1 FOLLOWING AND 1 FOLLOWING) AS next_total,
+    COUNT(*) OVER (ORDER BY day NULLS LAST RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS day_rows
+    FROM ProbeItem ORDER BY itemId`);
+  assert.deepEqual(result.rows.map(row => [
+    row.itemId, row.running, row.moving, row.prior, row.descending,
+    row.cumulative_peers, row.peer_min, row.next_value, row.lagged, row.next_total, row.day_rows,
+  ]), [
+    ['a', '9007199254740993.125', '9007199254740993.1250000', '0.001', '0.001',
+      '0.001', '-9007199254740993.124', '-9007199254740993.124', null, '-9007199254740993.124', 2],
+    ['b', '0.001', '0.0005000', '0.001', '0.001',
+      '0.001', '-9007199254740993.124', '0.111', '9007199254740993.125', '0.111', 2],
+    ['c', '0.112', '-4503599627370496.5065000', '0.112', '0.112',
+      '0.112', '0.111', '0.005', '-9007199254740993.124', '0.005', 3],
+    ['d', '0.117', '0.0580000', '0.005', '0.005', '0.117', '0.005', null, '0.111', null, 2],
+    ['e', '0.117', '0.0050000', '0.005', '0.005', '0.117', null, null, '0.005', null, 2],
+    ['f', '0.117', null, null, null, '0.117', null, null, null, null, 1],
+  ]);
+  assert.ok(result.rows.every(row => row.maximum === '9007199254740993.125'));
+  const shape = result => result.schema.map(field => [field.type, field.precision, field.scale, field.bitWidth]);
+  assert.deepEqual(shape(result).slice(1, 4), [['Decimal', 32, 3, 128], ['Decimal', 26, 7, 128], ['Decimal', 32, 3, 128]]);
+  const empty = await run(`SELECT SUM(amount) OVER () AS s, AVG(amount) OVER () AS a, FIRST_VALUE(amount) OVER () AS v
+    FROM ProbeItem WHERE itemId = 'absent'`);
+  assert.deepEqual(empty.rows, []);
+  assert.deepEqual(shape(empty), [['Decimal', 32, 3, 128], ['Decimal', 26, 7, 128], ['Decimal', 22, 3, 128]]);
+
+  const partitions = await run(`SELECT COUNT(*) OVER (
+    PARTITION BY CASE WHEN itemId = 'a' THEN CAST(1 AS DECIMAL(3,1)) ELSE CAST(1 AS DECIMAL(3,2)) END, weight
+  ) AS count, LAG(amount, 1, 9007199254740993.123) OVER (ORDER BY itemId) AS prior
+    FROM ProbeItem WHERE itemId IN ('a','b') ORDER BY itemId`);
+  assert.deepEqual(partitions.rows, [
+    { count: 2, prior: '9007199254740993.123' },
+    { count: 2, prior: '9007199254740993.125' },
+  ]);
+
+  const max = '99999999999999999999999999999999999999';
+  await assert.rejects(run(`SELECT SUM(CAST('${max}' AS DECIMAL(38))) OVER () AS value
+    FROM ProbeItem WHERE itemId IN ('a', 'b')`), { errorName: 'OntologyQueryFailed' });
+  const bounds = await run(`SELECT SUM(CAST(1 AS DECIMAL(2))) OVER (
+    ORDER BY CAST('${max}' AS DECIMAL(38)) RANGE BETWEEN CURRENT ROW AND 1 FOLLOWING
+  ) AS total FROM ProbeItem WHERE itemId IN ('a', 'b')`);
+  assert.deepEqual(bounds.rows, [{ total: '2' }, { total: '2' }]);
+
+  for (const frame of ['ORDER BY itemId ROWS 0.5 PRECEDING',
+    'ORDER BY sortValue, itemId RANGE 1 PRECEDING', 'RANGE 1 PRECEDING']) {
+    await assert.rejects(run(`SELECT SUM(amount) OVER (${frame}) FROM ProbeItem`), { errorName: 'QueryParseError' });
+  }
+});
