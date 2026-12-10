@@ -115,6 +115,7 @@ export const SCALAR_FUNC_NAMES = new Set([
   'LEAST',
   // Array / Complex
   'SIZE',
+  'ARRAY',
   'ARRAY_CONTAINS',
   'ELEMENT_AT',
   'CARDINALITY',
@@ -283,6 +284,12 @@ export function castValue(val, targetType, tryCast, ErrorCtor) {
     if (tryCast) return null;
     throw new ErrorCtor('sql-cast-error', `cannot CAST ${JSON.stringify(val)} AS ${t}${detail ? `: ${detail}` : ''}`);
   };
+
+  if (t.startsWith('ARRAY<') && t.endsWith('>')) {
+    if (!Array.isArray(val)) return fail('expected an array');
+    const element = t.slice(6, -1);
+    return val.map(value => castValue(value, element, tryCast, ErrorCtor));
+  }
 
   switch (t) {
     case 'STRING':
@@ -775,6 +782,7 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor) {
     }
 
     // --- Array / Complex functions ---
+    case 'ARRAY': return args;
     case 'SIZE':
     case 'CARDINALITY': {
       const v0 = args[0];

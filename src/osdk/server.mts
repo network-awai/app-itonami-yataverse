@@ -9,7 +9,7 @@
 // answered without the bearer token, but still behind the Host check. A
 // request or WebSocket upgrade that carries any other Origin is refused, so a
 // token that leaked into a page on another origin cannot be used from it.
-import { declaredColumnTypes } from '../ontology-sql-types.mts';
+import { declaredColumnTypes, ontologyTypeName } from '../ontology-sql-types.mts';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
@@ -354,7 +354,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           id: type.apiName,
           name: type.displayName,
           rid,
-          attributes: Object.fromEntries(propNames.map((p) => [p, type.properties[p].dataType.type])),
+          attributes: Object.fromEntries(propNames.map(p => [p, ontologyTypeName(type.properties[p].dataType)])),
           key: [pkCol],
           implements: implemented.map(scope => scope.type.apiName),
           propertyMapping: Object.fromEntries(implemented.map(scope => [scope.type.apiName, scope.mappings.get(type.apiName)])),
@@ -365,7 +365,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           pkColumn: pkCol,
           pkIndex,
           columnMap: colMap,
-          columnTypes: declaredColumnTypes(Object.fromEntries(propNames.map(p => [p, type.properties[p].dataType.type]))),
+          columnTypes: declaredColumnTypes(Object.fromEntries(propNames.map(p => [p, type.properties[p].dataType]))),
           tableKind: 'ontology',
           ontologyKind: 'objectType',
           rid,
@@ -382,7 +382,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         tables.set(id.toLowerCase(), entry);
         tables.set(scope.rid.toLowerCase(), entry);
         interfaces.push({ id, rid: scope.rid, properties: Object.fromEntries(
-          Object.entries(scope.type.properties).map(([name, property]) => [name, property.dataType.type]),
+          Object.entries(scope.type.properties).map(([name, property]) => [name, ontologyTypeName(property.dataType)]),
         ) });
       }
 

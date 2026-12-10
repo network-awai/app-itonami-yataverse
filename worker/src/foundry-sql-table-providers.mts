@@ -1,3 +1,4 @@
+import { parseOntologyType } from '../../src/ontology-sql-types.mts';
 import { interfaceScopes, type InterfaceDeclaration } from '../../src/osdk/interface-sets.mts';
 import type { OntologyModel, LinkModel } from '../../src/osdk/model.mts';
 import { evaluateObjectSet } from '../../src/osdk/query.mts';
@@ -29,7 +30,7 @@ export function workerSqlTableProviders(
     const entries = Object.entries(type.attributes ?? {});
     for (const key of Object.keys(type.derivedProperties ?? {})) entries.push([key, 'any']);
     if (!Object.hasOwn(type.attributes ?? {}, primaryKey)) entries.push([primaryKey, 'string']);
-    const properties = Object.fromEntries(entries.map(([key, type]) => [key, { dataType: { type } }]));
+    const properties = Object.fromEntries(entries.map(([key, type]) => [key, { dataType: parseOntologyType(type) }]));
     return [[type.id, {
       apiName: type.id, displayName: type.name, pluralDisplayName: type.name,
       primaryKey, titleProperty: Object.hasOwn(properties, 'name') ? 'name' : primaryKey,

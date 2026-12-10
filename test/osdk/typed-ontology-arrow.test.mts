@@ -90,3 +90,76 @@ test('Arrow IPC writes signed 64-bit and sub-millisecond values without rounding
     schema: [{ name: 'n', type: 'Int32' }], rows: [{ n: 2 ** 31 }],
   }), { code: 'sql-arrow-value-out-of-range' });
 });
+
+test('declared lists and nested lists preserve nulls, element types and SQL array operations', async (t) => {
+  const model = deleteProbe();
+  const array = (subType: object) => ({ type: 'array', subType });
+  const utf8List = array({ type: 'string' });
+  const nestedIntList = array(array({ type: 'integer' }));
+  Object.assign(model.objectTypes.ProbeItem.properties, {
+    labels: { dataType: utf8List },
+    matrix: { dataType: nestedIntList },
+  });
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false, interfaces: [{
+    id: 'Labeled',
+    properties: { names: 'array<string>' },
+    implementingTypes: ['ProbeItem'],
+    propertyMapping: { ProbeItem: { names: 'labels' } },
+  }] });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [
+    { itemId: 'a' },
+    { itemId: 'b', labels: [], matrix: [] },
+    { itemId: 'c', labels: ['cat', null, '犬'], matrix: [[1], null, [], [2, null]] },
+  ] });
+  const platform = createPlatformClient(server.url, async () => token);
+  const run = async (query: string, extra = {}) => {
+    const response = await SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...extra }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+  const main = await run('SELECT itemId, labels, matrix FROM ProbeItem ORDER BY itemId');
+  assert.deepEqual(main.schema.map(field => [field.name, field.type]), [['itemId', 'Utf8'], ['labels', 'List'], ['matrix', 'List']]);
+  assert.equal(main.schema[1].children[0].type, 'Utf8');
+  assert.equal(main.schema[2].children[0].children[0].type, 'Int32');
+  assert.deepEqual(main.rows, [
+    { itemId: 'a', labels: null, matrix: null },
+    { itemId: 'b', labels: [], matrix: [] },
+    { itemId: 'c', labels: ['cat', null, '犬'], matrix: [[1], null, [], [2, null]] },
+  ]);
+  const empty = await run("SELECT itemId, labels, matrix FROM ProbeItem WHERE itemId = 'unknown'");
+  assert.deepEqual(empty.rows, []);
+  assert.deepEqual(empty.schema, main.schema);
+
+  const provider = await run('WITH wrapped AS (SELECT names FROM chosen) SELECT names FROM wrapped', {
+    tableProviders: { chosen: { type: 'interfaceBase', interfaceType: 'Labeled' } },
+  });
+  assert.equal(provider.schema[0].children[0].type, 'Utf8');
+  assert.deepEqual(provider.rows, main.rows.map(row => ({ names: row.labels })));
+
+  const constructed = await run(`SELECT
+    CAST(ARRAY(ARRAY(1, NULL), ARRAY(2)) AS ARRAY<ARRAY<BIGINT>>) AS numbers,
+    CAST(ARRAY() AS ARRAY<STRING>) AS empty_array,
+    TRY_CAST(ARRAY('bad', '8') AS ARRAY<INT>) AS parsed,
+    CAST(NULL AS ARRAY<INT>) AS absent,
+    SPLIT('x,y', ',') AS parts`);
+  const [numbers, emptyArray, parsed, absent, parts] = constructed.schema;
+  assert.equal(numbers.children[0].children[0].type, 'Int64');
+  assert.equal(emptyArray.children[0].type, 'Utf8');
+  assert.equal(parsed.children[0].type, 'Int32');
+  assert.equal(absent.children[0].type, 'Int32');
+  assert.equal(parts.children[0].type, 'Utf8');
+  assert.deepEqual(constructed.rows, [{
+    numbers: [[1, null], [2]], empty_array: [], parsed: [null, 8], absent: null, parts: ['x', 'y'],
+  }]);
+
+  const aggregate = await run("SELECT COLLECT_LIST(labels) AS grouped FROM ProbeItem WHERE itemId = 'unknown'");
+  assert.equal(aggregate.schema[0].children[0].children[0].type, 'Utf8');
+  assert.deepEqual(aggregate.rows, [{ grouped: [] }]);
+  const elements = await run("SELECT EXPLODE(labels) AS word FROM ProbeItem WHERE itemId = 'c'");
+  assert.equal(elements.schema[0].type, 'Utf8');
+  assert.deepEqual(elements.rows, [{ word: 'cat' }, { word: null }, { word: '犬' }]);
+  const indexed = await run("SELECT ELEMENT_AT(matrix[3], 2) AS entry FROM ProbeItem WHERE itemId = 'c'");
+  assert.equal(indexed.schema[0].type, 'Int32');
+  assert.deepEqual(indexed.rows, [{ entry: null }]);
+});

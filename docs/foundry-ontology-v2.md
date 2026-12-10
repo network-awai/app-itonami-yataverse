@@ -138,8 +138,19 @@ types through aliases, Object Set providers, and derived table or CTE
 projections. Explicit casts and supported aggregate result types also carry
 through. Columns whose SQL type cannot be resolved still use value inference.
 SQL arithmetic and casts still use JavaScript numbers. Native Arrow encoding
-does not extend the SQL engine's safe integer range. Decimal precision and
-native nested Arrow fields are outside this coverage.
+does not extend the SQL engine's safe integer range.
+
+For declared array fields with supported element types, the response uses
+native Arrow List buffers, including nested Lists. Loopback models retain the
+array subtype and CAR registries can declare types such as `array<string>`
+and `array<array<int>>`. SQL array construction, casts, `SPLIT`,
+`COLLECT_LIST` and `COLLECT_SET` preserve a resolved element type. Array
+indexing, `ELEMENT_AT`, and `EXPLODE` can expose that element type in a
+scalar result column. Bare array declarations without an element type still
+use value inference. Decimal precision and native maps and structs remain
+outside this coverage.
+
+[Apache Arrow List layout](https://arrow.apache.org/docs/format/Columnar.html#list-layout)
 
 For loopback, pass interface declarations and their implementing types and
 property mappings in `OsdkServerOptions.interfaces`. An optional `ontology`
