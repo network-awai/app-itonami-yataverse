@@ -904,8 +904,9 @@ test('verifyThreePlanes extracts live Qwen4 readyNodes from /ready models & /hea
       results: [{ nodeId: 'q-v1', sshHost: 'q-v1', exitCode: 0, timedOut: false, durationMs: 5, stdout: 'ok', stderr: '', preMetrics: null, postMetrics: null }],
     });
 
-    // 8/8 ready -> ok === true, readyNodes === 8
+    // 8/8 ready -> ok === true, readyNodes === 8, and scrubTimeoutMs defaults to 300_000
     readyCount = 8;
+    const observedScrubTimeouts: Array<number | undefined> = [];
     const passRes = await verifyThreePlanes({
       config,
       configDir: root,
@@ -917,12 +918,26 @@ test('verifyThreePlanes extracts live Qwen4 readyNodes from /ready models & /hea
       recordOsdk: false,
       remoteExecFn: mockSwap,
       dispatchFn: mockDispatch,
+      scrubFn: async (p) => {
+        observedScrubTimeouts.push(p.scrubTimeoutMs);
+        return {
+          ok: true,
+          rfTarget: p.rf ?? 2,
+          repair: Boolean(p.repair),
+          scrubResults: [{ nodeId: 'q-v1', online: true, checked: 1, okCount: 1, corrupted: [] }],
+          totalUniqueCids: 1,
+          underReplicatedBefore: 0,
+          repaired: [],
+          remainingUnderReplicated: [],
+        };
+      },
     });
     assert.equal(passRes.inferencePlane.readyNodes, 8);
     assert.equal(passRes.inferencePlane.ok, true);
     assert.equal(passRes.ok, true);
+    assert.deepEqual(observedScrubTimeouts, [300_000]);
 
-    // 6/8 ready (< 8) -> ok === false, readyNodes === 6
+    // 6/8 ready (< 8) -> ok === false, readyNodes === 6, and custom scrubTimeoutMs is forwarded
     readyCount = 6;
     const degradedRes = await verifyThreePlanes({
       config,
@@ -932,13 +947,28 @@ test('verifyThreePlanes extracts live Qwen4 readyNodes from /ready models & /hea
       qwen4Concurrency: 2,
       qwen4Router: qwenUrl,
       qwen4Public: qwenUrl,
+      scrubTimeoutMs: 420_000,
       recordOsdk: false,
       remoteExecFn: mockSwap,
       dispatchFn: mockDispatch,
+      scrubFn: async (p) => {
+        observedScrubTimeouts.push(p.scrubTimeoutMs);
+        return {
+          ok: true,
+          rfTarget: p.rf ?? 2,
+          repair: Boolean(p.repair),
+          scrubResults: [{ nodeId: 'q-v1', online: true, checked: 1, okCount: 1, corrupted: [] }],
+          totalUniqueCids: 1,
+          underReplicatedBefore: 0,
+          repaired: [],
+          remainingUnderReplicated: [],
+        };
+      },
     });
     assert.equal(degradedRes.inferencePlane.readyNodes, 6);
     assert.equal(degradedRes.inferencePlane.ok, false);
     assert.equal(degradedRes.ok, false);
+    assert.deepEqual(observedScrubTimeouts, [300_000, 420_000]);
   } finally {
     await new Promise<void>((resolve) => liveLikeQwen.close(() => resolve()));
     await n1.close();

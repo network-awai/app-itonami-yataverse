@@ -1877,6 +1877,7 @@ export async function verifyThreePlanes(params: {
   qwen4Concurrency?: number;
   qwen4Router?: string;
   qwen4Public?: string;
+  scrubTimeoutMs?: number;
   remoteDir?: string;
   osdkUrl?: string;
   osdkToken?: string | null;
@@ -1952,6 +1953,7 @@ export async function verifyThreePlanes(params: {
     const scrubRes = await scrub({
       rf: 2,
       repair: false,
+      scrubTimeoutMs: params.scrubTimeoutMs ?? 300_000,
       config: params.config,
       configDir: params.configDir,
     });
@@ -2057,7 +2059,7 @@ export async function verifyThreePlanes(params: {
           max_tokens: 16,
           messages: [{ role: 'user', content: `Health probe ${idx + 1}: reply OK.` }],
         }),
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(60_000),
       })
         .then((r) => r.status === 200)
         .catch(() => false),
@@ -2196,6 +2198,7 @@ export async function captureFleetSnapshot(params: {
   outPath?: string;
   qwen4Router?: string;
   qwen4Public?: string;
+  scrubTimeoutMs?: number;
   remoteDir?: string;
   osdkUrl?: string;
   osdkToken?: string | null;
