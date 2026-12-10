@@ -8,6 +8,10 @@ import uiPolicy from '../../ontology/awai-vm-ui.json' with { type: 'json' };
 import { forecastAwaiVm } from '../../src/awai-vm-forecast.mts';
 import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, SqlError } from '../../src/ontology-sql.mts';
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
+import {
+  executeFoundryOntologySql, ONTOLOGY_SQL_BODY_LIMIT, ONTOLOGY_SQL_CONTENT_TYPE,
+  ONTOLOGY_SQL_EXECUTE_SCOPE, parseOntologySqlRequest, requireOntologySqlPreview,
+} from '../../src/foundry-ontology-sql.mts';
 
 export const FOUNDRY_ONTOLOGIES = '/api/v2/ontologies';
 export const FOUNDRY_SQL_QUERIES = '/api/v2/sqlQueries';
@@ -107,7 +111,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const sqlStatus = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getStatus$/.exec(url.pathname);
   const sqlResults = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getResults$/.exec(url.pathname);
   const sqlCancel = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/cancel$/.exec(url.pathname);
-  const isSqlRoute = sqlExecute || Boolean(sqlStatus) || Boolean(sqlResults) || Boolean(sqlCancel);
+  const sqlExecuteOntology = url.pathname === `${FOUNDRY_SQL_QUERIES}/executeOntology`;
+  const isSqlRoute = sqlExecute || sqlExecuteOntology || Boolean(sqlStatus) || Boolean(sqlResults) || Boolean(sqlCancel);
 
   const androidOntology = androidOntologyPath(url.pathname);
   const androidOntologyLoad = androidOntology?.parts.join('/') === 'objectSets/loadObjects';
@@ -123,7 +128,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   if (url.pathname !== FOUNDRY_ONTOLOGIES && !isSqlRoute && !androidOntology && !detail && !objects && !links && !load && !metadata && !query && !queryType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
-  const method = sqlExecute || sqlCancel || androidOntologyLoad || load || query || action ? 'POST' : 'GET';
+  const method = sqlExecute || sqlExecuteOntology || sqlCancel || androidOntologyLoad || load || query || action ? 'POST' : 'GET';
   if (request.method !== method) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: method });
   }
@@ -156,6 +161,14 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
       'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope}"`,
     });
+  }
+  if (sqlExecuteOntology) {
+    if (!scopes.includes(ONTOLOGY_SQL_EXECUTE_SCOPE)) {
+      return error(403, 'PERMISSION_DENIED', 'ExecuteOntologySqlQueryPermissionDenied', {
+        'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope} ${ONTOLOGY_SQL_EXECUTE_SCOPE}"`,
+      });
+    }
+    return handleExecuteOntologySql({ request, url, env, ontology, readCapped, loadSnapshot });
   }
   if (isSqlRoute) {
     return handleFoundrySqlRoute({
@@ -478,6 +491,43 @@ async function applyImportCar(request, readCapped, importCar, subject) {
   if (mode === 'VALIDATE_ONLY') return reply({ validation });
   const { receiptCid } = await response.json();
   return reply({ validation }, 200, { 'yataverse-receipt-cid': receiptCid });
+}
+
+async function handleExecuteOntologySql({ request, url, env, ontology, readCapped, loadSnapshot }) {
+  try {
+    requireOntologySqlPreview(url.searchParams);
+    let body;
+    try {
+      body = await readBoundedJson(request, readCapped, ONTOLOGY_SQL_BODY_LIMIT);
+    } catch {
+      return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
+    }
+    const sqlRequest = parseOntologySqlRequest(body);
+    const identifier = sqlRequest.ontologyIdentifier;
+    if (identifier !== undefined && identifier !== ontology.apiName && identifier !== ontology.rid) {
+      return error(404, 'NOT_FOUND', 'OntologyNotFound');
+    }
+    const cid = approvedSnapshot(env);
+    if (!cid) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
+    let snapshot;
+    try {
+      snapshot = await loadSnapshot(cid);
+    } catch (failure) {
+      return snapshotError(failure);
+    }
+    const arrow = executeFoundryOntologySql(snapshot, sqlRequest, WORKER_FOUNDRY_SQL_LIMITS);
+    return new Response(arrow, {
+      headers: { 'content-type': ONTOLOGY_SQL_CONTENT_TYPE, 'cache-control': 'no-store' },
+    });
+  } catch (failure) {
+    if (!(failure instanceof StoreError)) throw failure;
+    return reply({
+      errorCode: failure.errorCode,
+      errorName: failure.errorName,
+      errorInstanceId: crypto.randomUUID(),
+      parameters: failure.parameters,
+    }, failure.status);
+  }
 }
 
 async function handleFoundrySqlRoute({

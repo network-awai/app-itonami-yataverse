@@ -1,0 +1,142 @@
+import { ARROW_IPC_MIME, encodeArrowIpcStream } from './ontology-flight-sql.mts';
+import { DEFAULT_SQL_LIMITS, executeSql, explainSql, PALANTIR_MAX_RESULT_ROWS, SqlError } from './ontology-sql.mts';
+import { StoreError } from './osdk/store.mts';
+
+export const ONTOLOGY_SQL_CONTENT_TYPE = ARROW_IPC_MIME;
+export const ONTOLOGY_SQL_EXECUTE_SCOPE = 'api:sql-queries-execute';
+export const ONTOLOGY_SQL_BODY_LIMIT = 64 * 1024;
+
+type JsonObject = Record<string, unknown>;
+type Snapshot = Parameters<typeof executeSql>[0];
+type SqlLimits = { [Key in keyof typeof DEFAULT_SQL_LIMITS]?: number };
+
+function object(value: unknown): value is JsonObject {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function invalid(parameter: string): never {
+  throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidSqlQueryParameter', { parameter });
+}
+
+function parameterValue(value: unknown, depth = 0): unknown {
+  if (!object(value) || depth >= 32) invalid('parameters');
+  const next = (item: unknown) => parameterValue(item, depth + 1);
+  switch (value.type) {
+    case 'null': return null;
+    case 'boolean':
+      if (typeof value.value === 'boolean') return value.value;
+      break;
+    case 'double':
+    case 'float':
+      if (typeof value.value === 'number' && Number.isFinite(value.value)) return value.value;
+      break;
+    case 'integer':
+    case 'short': {
+      const bits = value.type === 'short' ? 16 : 32;
+      const limit = 2 ** (bits - 1);
+      if (typeof value.value === 'number' && Number.isInteger(value.value)
+          && value.value >= -limit && value.value < limit) return value.value;
+      break;
+    }
+    case 'long': {
+      if (typeof value.value !== 'string' || !/^-?\d+$/.test(value.value)) break;
+      const parsed = Number(value.value);
+      if (Number.isSafeInteger(parsed)) return parsed;
+      break;
+    }
+    case 'date':
+    case 'decimal':
+    case 'string':
+    case 'timestamp':
+      if (typeof value.value === 'string') return value.value;
+      break;
+    case 'any':
+      if (Object.hasOwn(value, 'value')) return value.value;
+      break;
+    case 'list':
+      if (Array.isArray(value.values)) return value.values.map(next);
+      break;
+    case 'map':
+      if (object(value.values)) return Object.fromEntries(Object.entries(value.values).map(([key, item]) => [key, next(item)]));
+      break;
+    case 'struct':
+      if (!Array.isArray(value.structElements)) break;
+      return Object.fromEntries(value.structElements.map((entry) => {
+        if (!object(entry) || typeof entry.structElementName !== 'string') invalid('parameters');
+        return [entry.structElementName, next(entry.structElementValue)];
+      }));
+  }
+  return invalid('parameters');
+}
+
+function decodeParameters(parameters: unknown): JsonObject | undefined {
+  if (parameters === undefined) return undefined;
+  if (!object(parameters)) return invalid('parameters');
+  if (parameters.type === 'namedParameterMapping' && object(parameters.mapping)) {
+    return Object.fromEntries(Object.entries(parameters.mapping).map(([name, value]) => [name, parameterValue(value)]));
+  }
+  if (parameters.type === 'unnamedParameterValues' && Array.isArray(parameters.values)) {
+    return Object.fromEntries(parameters.values.map((value, index) => [`\0${index}`, parameterValue(value)]));
+  }
+  return invalid('parameters');
+}
+
+export function requireOntologySqlPreview(search: URLSearchParams): void {
+  const values = search.getAll('preview');
+  if (values.length !== 1 || values[0] !== 'true') {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'PreviewModeRequired');
+  }
+}
+
+export function parseOntologySqlRequest(body: unknown) {
+  if (!object(body) || typeof body.query !== 'string' || !body.query.trim()) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidSqlQuery');
+  }
+  const { query, ontologyIdentifier, branch, dryRun, rowLimit } = body;
+  if (ontologyIdentifier !== undefined && (typeof ontologyIdentifier !== 'string' || !ontologyIdentifier)) invalid('ontologyIdentifier');
+  if (branch !== undefined && (typeof branch !== 'string' || !branch)) invalid('branch');
+  if (dryRun !== undefined && typeof dryRun !== 'boolean') invalid('dryRun');
+  if (rowLimit !== undefined && (typeof rowLimit !== 'number' || !Number.isSafeInteger(rowLimit) || rowLimit < 0)) invalid('rowLimit');
+
+  for (const parameter of ['scenarioRid', 'tableProviders']) {
+    if (body[parameter] !== undefined) {
+      throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter });
+    }
+  }
+  return { query, ontologyIdentifier, branch, dryRun, rowLimit, parameters: decodeParameters(body.parameters) };
+}
+
+export function executeFoundryOntologySql(
+  snapshot: Snapshot, request: ReturnType<typeof parseOntologySqlRequest>, hardLimits?: SqlLimits,
+): Uint8Array {
+  const options = {
+    dialect: 'palantir',
+    parameters: request.parameters,
+    branch: request.branch,
+    resultRowLimit: request.rowLimit ?? PALANTIR_MAX_RESULT_ROWS,
+    hardLimits,
+  };
+  try {
+    if (request.dryRun) {
+      // The current EXPLAIN planner validates simple selects without scanning
+      // query results. It only summarizes compound or nested query plans.
+      explainSql(snapshot, request.query, { ...options, requireCompletePlan: true });
+      return encodeArrowIpcStream({});
+    }
+    const result = executeSql(snapshot, request.query, options);
+    const arrow = encodeArrowIpcStream({ columns: result.columns, rows: result.rows });
+    if (arrow.byteLength > result.limits.maxOutputBytes) {
+      throw new SqlError('output-size-exceeded', 'Arrow result exceeds the output limit');
+    }
+    return arrow;
+  } catch (err) {
+    if (!(err instanceof SqlError)) throw err;
+    const syntax = ['sql-syntax-error', 'sql-write-refused', 'sql-unsupported-construct', 'sql-query-too-large'].includes(err.code);
+    throw new StoreError(
+      syntax ? 400 : 500,
+      syntax ? 'INVALID_ARGUMENT' : 'INTERNAL',
+      syntax ? 'QueryParseError' : 'OntologyQueryFailed',
+      { errorMessage: err.message },
+    );
+  }
+}

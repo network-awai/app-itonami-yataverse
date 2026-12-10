@@ -6,6 +6,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createPlatformClient } from '@osdk/client';
+import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import http2 from 'node:http2';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../src/ontology.mts';
@@ -965,6 +967,51 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   assert.equal(arrowRes.headers.get('content-type'), ARROW_IPC_MIME);
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await arrowRes.arrayBuffer())).rows, [{ employeeId: 'e1', salary: 150000 }]);
 
+  // The Platform SDK receives the Arrow stream directly from executeOntology.
+  const localSql = createPlatformClient(srv.url, async () => osdkToken);
+  const direct = await SqlQueries.executeOntology(localSql, {
+    ontologyIdentifier: model.rid,
+    query: "SELECT employeeId, ':floor ?' AS marker FROM Employee WHERE salary >= :floor ORDER BY employeeId",
+    parameters: {
+      type: 'namedParameterMapping',
+      mapping: { floor: { type: 'double', value: 80000 } },
+    },
+    rowLimit: 1,
+  }, { preview: true });
+  assert.equal(direct.headers.get('content-type'), ARROW_IPC_MIME);
+  assert.equal(direct.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await direct.arrayBuffer())).rows,
+    [{ employeeId: 'e1', marker: ':floor ?' }]);
+
+  const positional = await SqlQueries.executeOntology(localSql, {
+    ontologyIdentifier: model.apiName,
+    query: "SELECT employeeId FROM Employee WHERE salary BETWEEN ? AND ? AND name <> '?' /* ? */",
+    parameters: {
+      type: 'unnamedParameterValues',
+      values: [{ type: 'integer', value: 80000 }, { type: 'long', value: '100000' }],
+    },
+  }, { preview: true });
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await positional.arrayBuffer())).rows, [{ employeeId: 'e2' }]);
+
+  const dry = await SqlQueries.executeOntology(localSql, {
+    query: 'SELECT employeeId FROM Employee', dryRun: true,
+  }, { preview: true });
+  assert.equal(decodeArrowIpcStream(new Uint8Array(await dry.arrayBuffer())).rowCount, 0);
+  for (const [path, body, name] of [
+    ['executeOntology', { query: 'SELECT employeeId FROM Employee' }, 'PreviewModeRequired'],
+    ['executeOntology?preview=true', { query: 'UPDATE Employee SET salary = 0' }, 'QueryParseError'],
+    ['executeOntology?preview=true', { query: 'SELECT employeeId FROM Employee', scenarioRid: 'unknown' }, 'UnsupportedParameter'],
+    ['executeOntology?preview=true', { query: 'SELECT employeeId FROM Employee', rowLimit: -1 }, 'InvalidSqlQueryParameter'],
+    ['executeOntology?preview=true', { query: 'SELECT employeeId FROM Employee', ontologyIdentifier: 'unknown' }, 'OntologyNotFound'],
+  ]) {
+    const response = await fetch(`${srv.url}api/v2/sqlQueries/${path}`, {
+      method: 'POST', headers: authH, body: JSON.stringify(body),
+    });
+    assert.ok(response.status >= 400 && response.status < 500, name);
+    assert.equal((await response.json()).errorName, name);
+  }
+  assert.equal(store.all('Employee').find((row) => row.employeeId === 'e1').salary, 150000);
+
   // cancel -> getStatus canceled -> getResults 400
   const cancelRes = await fetch(`${srv.url}api/v2/sqlQueries/${qid}/cancel`, { method: 'POST', headers: authH });
   assert.equal(cancelRes.status, 200);
@@ -1041,6 +1088,33 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
     { carId: 'car-1', make: 'Toyota GR', value: 45000 },
     { carId: 'car-2', make: 'Honda NSX', value: 160000 },
   ]);
+
+  const directSqlBody = { query: `SELECT employeeId FROM \`${EMP_RID}\` ORDER BY employeeId`, ontologyIdentifier: ontRid, rowLimit: 1 };
+  const insufficientScope = await handleWorker(
+    new Request('https://yataverse.com/api/v2/sqlQueries/executeOntology?preview=true', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${jwt}`, 'content-type': 'application/json' },
+      body: JSON.stringify(directSqlBody),
+    }),
+    bindings,
+    { now: NOW, fetchImpl: blockStore.fetchImpl },
+  );
+  assert.equal(insufficientScope.status, 403);
+  assert.equal((await insufficientScope.json()).errorName, 'ExecuteOntologySqlQueryPermissionDenied');
+
+  const sqlToken = await new SignJWT({ scope: 'api:ontologies-read api:sql-queries-execute', client_id: 'w3-tester' })
+    .setProtectedHeader({ alg: 'ES256', kid: 'w3', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network')
+    .setAudience('https://yataverse.com')
+    .setSubject('w3-tester')
+    .setIssuedAt()
+    .setExpirationTime('5m')
+    .sign(privateKey);
+  const workerSql = createPlatformClient('https://yataverse.com', async () => sqlToken, undefined,
+    (input, init) => handleWorker(new Request(input, init), bindings, { now: NOW, fetchImpl: blockStore.fetchImpl }));
+  const workerDirect = await SqlQueries.executeOntology(workerSql, directSqlBody, { preview: true });
+  assert.equal(workerDirect.headers.get('content-type'), ARROW_IPC_MIME);
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await workerDirect.arrayBuffer())).rows, [{ employeeId: 'emp-1' }]);
 
   // Worker write refusal returns 400 with Palantir failed status
   const wWrite = await handleWorker(

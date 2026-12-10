@@ -39,6 +39,9 @@ importers:
       '@osdk/foundry.ontologies':
         specifier: 2.90.0
         version: 2.90.0
+      '@osdk/foundry.sqlqueries':
+        specifier: 2.90.0
+        version: 2.90.0
       '@osdk/generator':
         specifier: 2.96.0
         version: 2.96.0
@@ -489,6 +492,9 @@ packages:
 
   '@osdk/foundry.ontologies@2.90.0':
     resolution: {integrity: sha512-8ARdENN8KBZI9LvI0oeocePUqzzKP233PfAp2R6cgz5FsWe6ROVJ4XcwL4VBy4wxUhlJu5ll9P+L6OfpGc5Dsw==}
+
+  '@osdk/foundry.sqlqueries@2.90.0':
+    resolution: {integrity: sha512-VfqJl33QAu5nlcIYyQ7heANVGSo9i1eyp1r4WI+d0c1On3hEWVrdIvuT0Wy0Pr9tXRPR5IfuHNs0s53EeBLdUQ==}
 
   '@osdk/generator-converters.ontologyir@2.95.0':
     resolution: {integrity: sha512-Lh+u1yhvrqWr01B2eGxS1YrQ7shkesZ+kq+1OnaRYb6twaHcXrTktjcYOtBdbnyDFnX7FOZO1SJBu6KR7EHSCg==}
@@ -1838,6 +1844,15 @@ snapshots:
       '@osdk/foundry.core': 2.90.0
       '@osdk/foundry.datasets': 2.90.0
       '@osdk/foundry.geo': 2.90.0
+      '@osdk/shared.client': 1.0.1
+      '@osdk/shared.client2': 1.0.0
+      '@osdk/shared.net.platformapi': 1.9.0
+
+  '@osdk/foundry.sqlqueries@2.90.0':
+    dependencies:
+      '@osdk/foundry.core': 2.90.0
+      '@osdk/foundry.datasets': 2.90.0
+      '@osdk/foundry.ontologies': 2.90.0
       '@osdk/shared.client': 1.0.1
       '@osdk/shared.client2': 1.0.0
       '@osdk/shared.net.platformapi': 1.9.0
