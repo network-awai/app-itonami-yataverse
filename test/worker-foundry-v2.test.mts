@@ -12,7 +12,7 @@ import { blockSetDigest, envelopeFromDagCbor, envelopeToDagCbor, KIND, rootsComm
 import { buildOntologySnapshot } from '../src/ontology.mts';
 import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mts';
 import { createClient, createPlatformClient } from '@osdk/client';
-import { OntologiesV2 } from '@osdk/foundry.ontologies';
+import { OntologiesV2, OntologyObjectSets } from '@osdk/foundry.ontologies';
 import { handle } from '../worker/src/index.mts';
 
 const base = 'https://yataverse.com/api/v2/ontologies';
@@ -182,6 +182,44 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
   const linked = await child.$link.parentSnapshot.fetchOne();
   assert.equal(linked.basisCid, parent.basisCid);
   assert.equal(linked.factCount, parent.stats.facts);
+  const snapshotLinks = [];
+  for await (const link of client(OntologySnapshot).experimental_asyncIterLinks(['parentSnapshot'])) snapshotLinks.push(link);
+  assert.deepEqual(snapshotLinks, [{
+    linkType: 'parentSnapshot',
+    source: { $apiName: 'OntologySnapshot', $primaryKey: snapshot.basisCid },
+    target: { $apiName: 'OntologySnapshot', $primaryKey: parent.basisCid },
+  }]);
+  const snapshotObjectSetRequest = (operation, body) => new Request(base + '/yataverse/objectSets/' + operation, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const baseObjectSet = { type: 'base', objectType: 'OntologySnapshot' };
+  const parentSet = { type: 'searchAround', objectSet: baseObjectSet, link: 'parentSnapshot' };
+  const linksBody = { objectSet: baseObjectSet, links: ['parentSnapshot'] };
+  const deniedCatalogLink = await handle(snapshotObjectSetRequest('loadLinks', linksBody),
+    { ...bindings, READ_DENY_CIDS: parent.blockCids.facts }, deps);
+  assert.equal(deniedCatalogLink.status, 451);
+  const deniedRoot = await handle(snapshotObjectSetRequest('aggregate', { objectSet: baseObjectSet, aggregation: [{ type: 'count' }] }),
+    { ...bindings, READ_DENY_CIDS: snapshot.blockCids.facts }, deps);
+  assert.equal(deniedRoot.status, 451);
+  // Loading the parent for traversal must not make it a published root in the same request.
+  const parentOnly = await handle(snapshotObjectSetRequest('loadObjects', {
+    objectSet: { type: 'subtract', objectSets: [parentSet, baseObjectSet] },
+  }), bindings, deps);
+  assert.equal(parentOnly.status, 200);
+  assert.deepEqual((await parentOnly.json()).data.map(row => row.basisCid), [parent.basisCid]);
+  const rootOnly = await handle(snapshotObjectSetRequest('loadObjects', {
+    objectSet: { type: 'subtract', objectSets: [baseObjectSet, parentSet] },
+  }), bindings, deps);
+  assert.equal(rootOnly.status, 200);
+  assert.deepEqual((await rootOnly.json()).data.map(row => row.basisCid), [snapshot.basisCid]);
+  const directParent = await handle(snapshotObjectSetRequest('loadObjects', {
+    objectSet: { type: 'filter', objectSet: baseObjectSet, where: { type: 'eq', field: 'basisCid', value: parent.basisCid } },
+  }), bindings, deps);
+  assert.equal(directParent.status, 200);
+  assert.deepEqual((await directParent.json()).data, []);
+
 
   assert.equal(await client(countSnapshotQuads).executeFunction({ basisCid: child.basisCid }), snapshot.stats.quads);
   const scenarioJson = await readFile(new URL('../examples/awai-vm-forecast.json', import.meta.url), 'utf8');
@@ -327,6 +365,22 @@ test('approved catalogs are readable by exact CID without changing the primary F
   }), bindings, deps);
   assert.equal(filtered.status, 200);
   assert.deepEqual((await filtered.json()).data.map(row => row.basisCid), [snapshot.basisCid]);
+  const client = createClient('https://yataverse.com', rid, async () => bearer, undefined,
+    (input, init) => handle(new Request(input, init), bindings, deps));
+  const snapshotType = { type: 'object', apiName: 'OntologySnapshot' } as any;
+  const keys = [primary.basisCid, snapshot.basisCid, architecture.basisCid].sort();
+  const unpublished = rawCid(new TextEncoder().encode('not approved for the Foundry catalog'));
+  const selected = client(snapshotType).where({ basisCid: { $in: [...keys, unpublished] } });
+  const projection = { $select: ['basisCid'] as const, $orderBy: { basisCid: 'asc' as const }, $pageSize: 2 as const };
+  const page1 = await selected.fetchPage(projection);
+  assert.ok(page1.nextPageToken);
+  const page2 = await selected.fetchPage({ ...projection, $nextPageToken: page1.nextPageToken });
+  assert.equal(page2.nextPageToken, undefined);
+  assert.deepEqual([...page1.data, ...page2.data].map(row => row.basisCid), keys);
+  assert.equal(page1.data[0].factCount, undefined);
+  assert.equal((await selected.aggregate({ $select: { $count: 'unordered' } })).$count, keys.length);
+  assert.deepEqual((await client(snapshotType).fetchPage()).data.map(row => row.basisCid), [primary.basisCid]);
+
 
   const sql = await handle(new Request('https://yataverse.com/ontology/sql', {
     method: 'POST',
@@ -361,6 +415,69 @@ test('generated OSDK reads the merged Android module QA catalog through the OAut
   assert.equal(result.demoCounts.AndroidDemoCase, 9);
   assert.equal(result.demoCounts.AndroidEmulatorSbom, 3);
   assert.equal(result.demoCounts.AndroidDemoPerformance, 13);
+});
+
+test('official SDK Worker Object Set reads paginate, project, aggregate, and traverse authorized catalog data', async () => {
+  const ontology = 'ri.ontology.yataverse.ontology.awai-7735hs-distribution';
+  const authorization = await token();
+  const fetcher: typeof fetch = (input, init) => handle(new Request(input, init), env);
+  const client = createClient('https://yataverse.com', ontology, async () => authorization, undefined, fetcher);
+  const stages = { type: 'object', apiName: 'AndroidReleaseStage' } as any;
+  const all = await client(stages).fetchPage();
+  assert.ok(all.data.length >= 2);
+  const objectSet = client(stages).where({ stageId: { $in: all.data.map(row => row.$primaryKey) } });
+  const sort = { $orderBy: { stageId: 'desc' as const }, $select: ['stageId'] as const, $pageSize: 1 as const };
+  const first = await objectSet.fetchPage(sort);
+  assert.ok(first.nextPageToken);
+  const next = await objectSet.fetchPage({ ...sort, $nextPageToken: first.nextPageToken });
+  const expected = all.data.map(row => row.stageId).sort().reverse();
+  assert.deepEqual([first.data[0].stageId, next.data[0].stageId], expected.slice(0, 2));
+  assert.ok(Object.keys(all.data[0]).some(key => !key.startsWith('$') && key !== 'stageId'));
+  assert.deepEqual(Object.keys(first.data[0]).filter(key => !key.startsWith('$')), ['stageId']);
+  const count = await objectSet.aggregate({ $select: { $count: 'unordered' } });
+  assert.equal(count.$count, all.data.length);
+
+  const transfer = client(stages).where({ stageId: 'transfer' });
+  const links = [];
+  for await (const link of transfer.experimental_asyncIterLinks(['attempts'])) links.push(link);
+  assert.deepEqual(links, [{
+    source: { $apiName: 'AndroidReleaseStage', $primaryKey: 'transfer' },
+    target: { $apiName: 'AndroidReleaseAttempt', $primaryKey: 'transfer-readback-01' },
+    linkType: 'attempts',
+  }]);
+
+  const platform = createPlatformClient('https://yataverse.com', async () => authorization, undefined, fetcher);
+  const mixed = await OntologyObjectSets.loadMultipleObjectTypes(platform, ontology, {
+    objectSet: {
+      type: 'union',
+      objectSets: [
+        { type: 'base', objectType: 'AndroidReleaseStage' },
+        { type: 'base', objectType: 'AndroidReleaseAttempt' },
+      ],
+    },
+    select: [], selectV2: [], excludeRid: true,
+  }, { preview: true });
+  assert.deepEqual(new Set(mixed.data.map(row => row.$apiName)), new Set(['AndroidReleaseStage', 'AndroidReleaseAttempt']));
+  assert.ok(mixed.data.every(row => typeof row.$primaryKey === 'string' && !('__apiName' in row) && !('$rid' in row)));
+  assert.deepEqual(mixed.interfaceToObjectTypeMappingsV2, {});
+  assert.deepEqual(mixed.propertySecurities, []);
+
+  const post = (operation: string, body: object, bearer = authorization) => handle(new Request(
+    `${base}/${ontology}/objectSets/${operation}`,
+    { method: 'POST', headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' }, body: JSON.stringify(body) },
+  ), env);
+  assert.equal((await post('aggregate', {}, await token({ scope: 'other' }))).status, 403);
+  const baseSet = { type: 'base', objectType: 'AndroidReleaseStage' };
+  for (const body of [
+    { objectSet: { type: 'filter', objectSet: baseSet, where: { type: 'regex', field: 'stageId', value: 'a+' } } },
+    { objectSet: baseSet, snapshot: true },
+    { objectSet: baseSet, selectV2: [null] },
+    { objectSet: baseSet, pageSize: '1' },
+  ]) assert.equal((await post('loadObjects', body)).status, 400, JSON.stringify(body));
+  assert.equal((await post('loadObjects', { objectSet: { type: 'base', objectType: 'constructor' } })).status, 404);
+  const mismatchedPage = await post('loadObjects', { objectSet: baseSet, pageToken: first.nextPageToken, pageSize: 1 });
+  assert.equal(mismatchedPage.status, 400);
+  assert.equal((await mismatchedPage.json()).errorName, 'InvalidPageToken');
 });
 
 test('authenticated Foundry worker exposes 7735HS release evidence and typed measurements', async () => {

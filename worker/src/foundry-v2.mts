@@ -1,5 +1,7 @@
 import { createLocalJWKSet, jwtVerify } from 'jose';
 import { androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
+import { objectSetRead, readObjectSetRequest } from './foundry-object-sets.mts';
+import { readSnapshotObjectSet } from './foundry-snapshot-object-sets.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
 import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAction, listAwaiPublicResources, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
@@ -115,7 +117,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const isSqlRoute = sqlExecute || sqlExecuteOntology || Boolean(sqlStatus) || Boolean(sqlResults) || Boolean(sqlCancel);
 
   const androidOntology = androidOntologyPath(url.pathname);
-  const androidOntologyLoad = androidOntology?.parts.join('/') === 'objectSets/loadObjects';
+  const androidOntologyLoad = androidOntology && objectSetRead(androidOntology.parts);
   const detail = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
   const objects = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot(?:\/([a-z0-9]+))?$/.exec(url.pathname);
   const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
@@ -123,12 +125,13 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const actionType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actionTypes\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
   const query = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queries\/([a-zA-Z0-9_-]+)\/execute$/.exec(url.pathname);
   const queryType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queryTypes\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
-  const load = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectSets\/loadObjects$/.exec(url.pathname);
+  const load = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectSets\/([^/]+)$/.exec(url.pathname);
+  const snapshotRead = load && objectSetRead(['objectSets', load[2]]);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/OntologySnapshot\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !isSqlRoute && !androidOntology && !detail && !objects && !links && !load && !metadata && !query && !queryType && !action && !actionType) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !isSqlRoute && !androidOntology && !detail && !objects && !links && !snapshotRead && !metadata && !query && !queryType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
-  const method = sqlExecute || sqlExecuteOntology || sqlCancel || androidOntologyLoad || load || query || action ? 'POST' : 'GET';
+  const method = sqlExecute || sqlExecuteOntology || sqlCancel || androidOntologyLoad || snapshotRead || query || action ? 'POST' : 'GET';
   if (request.method !== method) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: method });
   }
@@ -244,14 +247,17 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     if (!env.FOUNDRY_SNAPSHOT_CID) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
     return reply(snapshotTypeMetadata());
   }
-  if (load) {
-    if (url.search) return unsupportedQuery();
-    const selection = await readSnapshotSelection(request, readCapped);
-    if (!selection) return unsupportedQuery();
-    const cid = approvedSnapshot(env, selection.basisCid);
-    if (env.FOUNDRY_SNAPSHOT_CID && !cid) return emptyPage();
-    if (selection.parent) return linkedParent(cid, approvedParent(env, cid), loadSnapshot);
-    return snapshotObjects(url, cid, undefined, loadSnapshot);
+  if (snapshotRead) {
+    try {
+      const body = await readObjectSetRequest(request, url, snapshotRead, readCapped);
+      return reply(await readSnapshotObjectSet(
+        ontology, snapshotRead, body, url.pathname, approvedSnapshot(env),
+        (cid) => approvedSnapshot(env, cid), (cid) => approvedParent(env, cid), loadSnapshot,
+      ));
+    } catch (failure) {
+      if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName);
+      throw failure;
+    }
   }
   if (links) {
     if (url.search && (url.searchParams.size !== 1 || !/^[1-9][0-9]{0,2}$/.test(url.searchParams.get('pageSize') ?? ''))) {
@@ -336,39 +342,6 @@ async function linkedParent(cid, approvedParentCid, loadSnapshot) {
 
 function unsupportedQuery() {
   return error(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
-}
-
-async function readSnapshotSelection(request, readCapped) {
-  try {
-    const body = await readBoundedJson(request, readCapped);
-    if (!body) return null;
-    const { objectSet: root, ...options } = body;
-    const parent = root?.type === 'searchAround';
-    if (parent && (root.link !== parentSnapshotLink.apiName || Object.keys(root).length !== 3)) return null;
-    const objectSet = parent ? root.objectSet : root;
-    const base = objectSet?.type === 'filter' ? objectSet.objectSet : objectSet;
-    if (base?.type !== 'base' || base.objectType !== ontologySnapshot.apiName || Object.keys(base).length !== 2) return null;
-    const validOptions = Object.entries(options).every(([key, value]) => {
-        switch (key) {
-          case 'select':
-          case 'selectV2': return Array.isArray(value) && value.length === 0;
-          case 'loadPropertySecurities':
-          case 'snapshot': return value === false;
-          case 'excludeRid': return value === true;
-          case 'pageSize': return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 999;
-          default: return false;
-        }
-      });
-    if (!validOptions) return null;
-    if (objectSet === base) return { parent };
-    const where = objectSet.where;
-    if (Object.keys(objectSet).length !== 3 || where?.type !== 'eq'
-        || where.field !== ontologySnapshot.primaryKeyPropertyApiName
-        || typeof where.value !== 'string' || Object.keys(where).length !== 3) return null;
-    return { basisCid: where.value, parent };
-  } catch {
-    return null;
-  }
 }
 
 async function readBoundedJson(request, readCapped, cap = 4096) {

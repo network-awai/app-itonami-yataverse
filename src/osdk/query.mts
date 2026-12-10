@@ -92,7 +92,7 @@ export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel
     case 'not': return !matches(where.value, row, type);
   }
   const field = fieldOf(where, type);
-  if (!type.properties[field]) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
+  if (!Object.hasOwn(type.properties, field)) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
   const actual = row[field];
   const value = where.value;
   switch (where.type) {
@@ -334,8 +334,7 @@ function numeric(value: unknown): number | undefined {
 function metric(spec: Json, rows: Row[], type: ObjectTypeModel): unknown {
   if (spec.type === 'count') return rows.length;
   const field = fieldOf(spec, type);
-  const prop = type.properties[field];
-  if (!prop) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
+  if (!Object.hasOwn(type.properties, field)) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
   const values = rows.map((row) => row[field]).filter((value) => value !== undefined);
   switch (spec.type) {
     case 'exactDistinct': case 'approximateDistinct':
@@ -364,7 +363,7 @@ function metric(spec: Json, rows: Row[], type: ObjectTypeModel): unknown {
 
 function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean; value: unknown } {
   const field = fieldOf(spec, type);
-  if (!type.properties[field]) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
+  if (!Object.hasOwn(type.properties, field)) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
   const value = row[field];
   switch (spec.type) {
     case 'exact':
