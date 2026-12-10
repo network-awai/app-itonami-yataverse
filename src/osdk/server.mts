@@ -158,6 +158,16 @@ function orderByFromQuery(url: URL): Json | undefined {
 
 export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkServer> {
   if (!options.token || options.token.length < 32) throw new Error('a bearer token of at least 32 characters is required');
+  const scenarios = new OntologyScenarios(options.dataDir, options.profile);
+  try {
+    return await listenOsdkServer(options, scenarios);
+  } catch (error) {
+    scenarios.close();
+    throw error;
+  }
+}
+
+async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyScenarios): Promise<OsdkServer> {
   const expected = digest(options.token);
   const log = options.log ?? (() => {});
   const stores = new Map<string, OntologyStore>();
@@ -169,7 +179,6 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
     }
     stores.set(model.id, store);
   }
-  const scenarios = new OntologyScenarios();
   const temporary = new Map<string, { store: OntologyStore; definition: Json; expiresAt: number }>();
   const sqlFunctionsMap = new Map<string, Json>();
   for (const fnDef of options.sqlFunctions ?? []) {
@@ -205,6 +214,11 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
     views.set(store, profile ? { model: projectResident(store.model, profile), modes: profile.actions } : { model: store.model });
   }
   const viewOf = (store: OntologyStore) => views.get(store)!;
+  function registerScenario(scenario: ReturnType<OntologyScenarios['get']>): void {
+    views.set(scenario.store, { ...viewOf(scenario.owner), scenarioRid: scenario.rid });
+    scenario.store.onChange(changes => broadcastChanges(scenario.store, changes));
+  }
+  for (const scenario of scenarios.restore(stores, owner => viewOf(owner).model)) registerScenario(scenario);
   const typeIn = (view: View, store: OntologyStore, name: string) => {
     if (!view.model.objectTypes[name]) throw new HttpError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: name });
     return store.type(name);
@@ -654,8 +668,7 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
         const body = await readJson(request);
         const view = viewOf(owner);
         const scenario = scenarios.create(owner, view.model, body, readScenarioBase);
-        views.set(scenario.store, { ...view, scenarioRid: scenario.rid });
-        scenario.store.onChange(changes => broadcastChanges(scenario.store, changes));
+        registerScenario(scenario);
         return [200, { scenarioRid: scenario.rid }];
       }
       if (a !== undefined) {
@@ -873,7 +886,8 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
           throw new HttpError(400, 'INVALID_ARGUMENT', 'ActionValidationFailed', { actionType: a, validation });
         }
         if (validation.result === 'INVALID' || body.options?.mode === 'VALIDATE_ONLY') return [200, { validation }];
-        const changes = store.commit(planEdits(store, action, values));
+        const editsToApply = planEdits(store, action, values);
+        const changes = scenario ? scenarios.commit(scenario, editsToApply) : store.commit(editsToApply);
         const edits = editsResponse(changes, body.options?.returnEdits);
         return [200, { validation, ...(edits ? { edits } : {}) }];
       }
@@ -884,7 +898,7 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
         if (validation.result === 'INVALID') throw new HttpError(400, 'INVALID_ARGUMENT', 'ActionValidationFailed', { actionType: a, requestIndex: index, validation });
         return planEdits(store, action, values);
       });
-      const changes = store.commit(planned);
+      const changes = scenario ? scenarios.commit(scenario, planned) : store.commit(planned);
       const edits = editsResponse(changes, body.options?.returnEdits);
       return [200, edits ? { edits } : {}];
     }
@@ -1087,17 +1101,18 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
   server.listen(options.port ?? 0, LOOPBACK);
   await once(server, 'listening');
   port = (server.address() as AddressInfo).port;
-  return {
-    url: `http://${LOOPBACK}:${port}/`,
-    port,
-    stores,
-    async close() {
+  let closed: Promise<void> | undefined;
+  const close = async () => {
+    try {
       for (const unsubscribe of unsubscribeStore) unsubscribe();
       for (const ws of sockets.keys()) ws.terminate();
       wss.close();
       server.closeAllConnections?.();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       for (const store of stores.values()) if (store.dir) store.snapshot();
-    },
+    } finally {
+      scenarios.close();
+    }
   };
+  return { url: `http://${LOOPBACK}:${port}/`, port, stores, close: () => closed ??= close() };
 }

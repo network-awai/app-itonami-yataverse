@@ -135,13 +135,18 @@ locators. A rebase incorporates the current base and reapplies the scenario's
 object edits without altering main. Edited properties take precedence within
 the scenario when the same property also changed in the base.
 
-A loopback scenario lives in process memory. Its default lifetime is 31 days
-and a caller can supply an earlier expiry. Its bearer token and owning ontology
-scope access. Scenario object subscription messages carry the scenario RID.
-The server also accepts it on link subscription requests, but the pinned
-TypeScript OSDK's experimental link subscription omits it on the wire.
-Scenario merge, automatic rebase, durable scenarios and public Worker
-scenario calls remain separate compatibility work.
+The default lifetime is 31 days and a caller can supply an earlier expiry.
+With a data directory, the server saves the base, edited rows, branch and
+expiry together before acknowledging changes or notifying subscribers. A
+restart restores unexpired scenarios for the same ontology, object schema and
+server profile. Access requires the current loopback bearer token, including
+after token rotation. Without a data directory, scenarios live in process
+memory.
+
+Scenario object subscription messages carry the scenario RID. The server also
+accepts it on link subscription requests, but the pinned TypeScript OSDK's
+experimental link subscription omits it on the wire. Scenario merge, automatic
+rebase and public Worker scenario calls remain separate compatibility work.
 
 [Palantir Ontology Scenario basics](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-scenarios)
 

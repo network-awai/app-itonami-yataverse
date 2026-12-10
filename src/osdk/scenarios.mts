@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { OntologyModel } from './model.mts';
-import { OntologyStore, StoreError, pkKey, type Change, type Edit, type PrimaryKey, type Row } from './store.mts';
+import { ScenarioFiles } from './scenario-files.mts';
+import { OntologyStore, StoreError, pkKey, type Change, type Edit, type PrimaryKey, type Row, type Rows } from './store.mts';
 
-type Rows = Record<string, Row[]>;
 type ReadBase = (owner: OntologyStore, branch: string | undefined) => Rows;
 type Scenario = {
   rid: string;
@@ -11,6 +11,7 @@ type Scenario = {
   store: OntologyStore;
   branch?: string;
   expiresAt: number;
+  schema: string;
   base: Rows;
 };
 
@@ -76,12 +77,64 @@ function editForChange({ objectType, primaryKey, before, after }: Change): Edit 
   return { type: 'modifyObject', objectType, primaryKey, values };
 }
 
+function schemaDigest(model: OntologyModel): string {
+  const schema = Object.keys(model.objectTypes).sort().map(name => {
+    const type = model.objectTypes[name];
+    const properties = Object.keys(type.properties).sort().map(key => [key, type.properties[key].dataType]);
+    return [name, type.primaryKey, properties];
+  });
+  return createHash('sha256').update(JSON.stringify(schema)).digest('hex');
+}
+
 export class OntologyScenarios {
   #entries = new Map<string, Scenario>();
+  #files?: ScenarioFiles;
+
+  constructor(dataDir?: string, profile: 'full' | 'resident' = 'full') {
+    if (dataDir) this.#files = new ScenarioFiles(dataDir, profile);
+  }
+
+  restore(owners: Map<string, OntologyStore>, modelFor: (store: OntologyStore) => OntologyModel): Scenario[] {
+    if (!this.#files) return [];
+    for (const saved of this.#files.read()) {
+      const owner = owners.get(saved.ontologyId);
+      if (!owner || owner.model.rid !== saved.ontologyRid) continue;
+      const model = modelFor(owner);
+      if (schemaDigest(model) !== saved.schema) continue;
+      const store = new OntologyStore(model);
+      store.replaceAll(saved.base);
+      const base = store.snapshotData();
+      store.replaceAll(saved.objects);
+      const { rid, branch, expiresAt, schema } = saved;
+      this.#entries.set(rid, { rid, owner, store, branch, expiresAt, schema, base });
+    }
+    return [...this.#entries.values()];
+  }
+
+  close(): void {
+    this.#files?.close();
+    this.#files = undefined;
+  }
+
+  #write(scenario: Scenario, base: Rows, objects: Rows): void {
+    this.#files?.write({
+      version: 1, rid: scenario.rid, ontologyId: scenario.owner.model.id, ontologyRid: scenario.owner.model.rid,
+      schema: scenario.schema, branch: scenario.branch, expiresAt: scenario.expiresAt, base, objects,
+    });
+  }
+
+  commit(scenario: Scenario, edits: Edit[]): Change[] {
+    const writeSnapshot = this.#files && ((objects: Rows) => this.#write(scenario, scenario.base, objects));
+    return scenario.store.commit(edits, { writeSnapshot });
+  }
 
   create(owner: OntologyStore, model: OntologyModel, body: Record<string, unknown>, readBase: ReadBase): Scenario {
     const now = Date.now();
-    for (const [rid, entry] of this.#entries) if (entry.expiresAt <= now) this.#entries.delete(rid);
+    for (const [rid, entry] of this.#entries) {
+      if (entry.expiresAt > now) continue;
+      this.#files?.delete(rid);
+      this.#entries.delete(rid);
+    }
     if (this.#entries.size >= MAX_OPEN_SCENARIOS) {
       throw new StoreError(429, 'RESOURCE_EXHAUSTED', 'TooManyOntologyScenarios');
     }
@@ -102,7 +155,8 @@ export class OntologyScenarios {
     const store = new OntologyStore(model);
     store.replaceAll(readBase(owner, branch));
     const rid = `ri.actions..scenario.${randomUUID()}`;
-    const scenario = { rid, owner, store, branch, expiresAt, base: store.snapshotData() };
+    const scenario = { rid, owner, store, branch, expiresAt, schema: schemaDigest(model), base: store.snapshotData() };
+    this.#write(scenario, scenario.base, scenario.base);
     this.#entries.set(rid, scenario);
     return scenario;
   }
@@ -110,10 +164,7 @@ export class OntologyScenarios {
   get(rid: string, owner?: OntologyStore): Scenario {
     const entry = this.#entries.get(rid);
     if (!entry) throw scenarioNotFound(rid);
-    if (entry.expiresAt <= Date.now()) {
-      this.#entries.delete(rid);
-      throw scenarioNotFound(rid);
-    }
+    if (entry.expiresAt <= Date.now()) throw scenarioNotFound(rid);
     if (owner && entry.owner !== owner) throw scenarioNotFound(rid);
     return entry;
   }
@@ -135,8 +186,15 @@ export class OntologyScenarios {
     const next = new OntologyStore(scenario.store.model);
     next.replaceAll(Object.fromEntries(Object.entries(indexes).map(([name, index]) => [name, [...index.values()]])));
     const edits = changesFrom(scenario.store.snapshotData(), next).map(editForChange);
-    scenario.store.commit(edits);
-    scenario.base = rebased;
+    if (this.#files) {
+      scenario.store.commit(edits, { writeSnapshot: (objects) => {
+        this.#write(scenario, rebased, objects);
+        scenario.base = rebased;
+      } });
+    } else {
+      scenario.store.commit(edits);
+      scenario.base = rebased;
+    }
   }
 
   conflicts(scenario: Scenario, objectType: string, readBase: ReadBase): Change[] {
