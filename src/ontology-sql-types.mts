@@ -2,7 +2,8 @@
 type ScalarArrowType = 'Null' | 'Utf8' | 'Bool' | 'Int8' | 'Int16' | 'Int32' | 'Int64'
   | 'Float32' | 'Float64' | 'Date32' | 'TimestampMicrosecond';
 
-export type SqlArrowType = ScalarArrowType | { kind: 'List'; element: SqlArrowType };
+type TypedField = { name: string; type: SqlArrowType };
+export type SqlArrowType = ScalarArrowType | { kind: 'List'; element: SqlArrowType } | { kind: 'Struct'; fields: TypedField[] };
 export const MAX_ARROW_NESTING = 32;
 
 const names = new Map<string, ScalarArrowType>([
@@ -14,22 +15,86 @@ const names = new Map<string, ScalarArrowType>([
   ['date', 'Date32'], ['timestamp', 'TimestampMicrosecond'],
 ]);
 
-type ArrayWireType = { type: string; subType?: unknown };
+type WireStructField = { apiName: string; dataType: unknown; rid?: string; typeClasses?: unknown[] };
+type WireType = { type: string; subType?: unknown; structFieldTypes?: WireStructField[] };
 
-export function parseOntologyType(name: string, depth = 0): ArrayWireType {
-  if (depth >= MAX_ARROW_NESTING) return { type: name };
-  const array = /^array\s*<(.*)>$/i.exec(name.trim());
-  return array ? { type: 'array', subType: parseOntologyType(array[1], depth + 1) } : { type: name.trim() };
+export function validStructFieldNames(names: unknown[]): names is string[] {
+  const keys = new Set<string>();
+  for (const name of names) {
+    if (typeof name !== 'string' || !name.trim()) return false;
+    const key = name.toLowerCase();
+    if (keys.has(key) || key === '__proto__' || key === 'constructor' || key === 'prototype') return false;
+    keys.add(key);
+  }
+  return true;
+}
+
+/** Parse the registry's representation of ordered struct fields and array element types. */
+export function parseOntologyType(name: string): WireType {
+  const source = name.trim();
+  let position = 0;
+  const whitespace = /\s*/y;
+  const identifier = /[a-zA-Z_][a-zA-Z0-9_./-]*/y;
+  const quoted = /`(?:[^`]|``)*`/y;
+
+  function consume(pattern: RegExp): string | undefined {
+    whitespace.lastIndex = position;
+    whitespace.exec(source);
+    pattern.lastIndex = whitespace.lastIndex;
+    const match = pattern.exec(source);
+    if (!match) return undefined;
+    position = pattern.lastIndex;
+    return match[0];
+  }
+
+  function parse(depth: number): WireType | undefined {
+    if (depth > MAX_ARROW_NESTING) return undefined;
+    const type = consume(identifier);
+    if (!type) return undefined;
+    if (type.toLowerCase() === 'array' && consume(/</y)) {
+      const subType = parse(depth + 1);
+      return subType && consume(/>/y) ? { type: 'array', subType } : undefined;
+    }
+    if (type.toLowerCase() === 'struct' && consume(/</y)) {
+      const fields: WireStructField[] = [];
+      if (!consume(/>/y)) {
+        do {
+          const raw = consume(quoted) ?? consume(identifier);
+          if (!raw || !consume(/:/y)) return undefined;
+          const apiName = raw.startsWith('`') ? raw.slice(1, -1).replaceAll('``', '`') : raw;
+          const dataType = parse(depth + 1);
+          if (!dataType) return undefined;
+          fields.push({ apiName, dataType, rid: `ri.ontology.yataverse.struct-field-type.${encodeURIComponent(apiName)}`, typeClasses: [] });
+        } while (consume(/,/y));
+        if (!consume(/>/y) || !validStructFieldNames(fields.map(field => field.apiName))) return undefined;
+      }
+      return { type: 'struct', structFieldTypes: fields };
+    }
+    return { type };
+  }
+
+  const parsed = parse(0);
+  return parsed && !source.slice(position).trim() ? parsed : { type: source };
+}
+
+function isWireType(value: unknown): value is WireType {
+  return !!value && typeof value === 'object' && 'type' in value && typeof value.type === 'string';
 }
 
 /** Preserve a loopback WireDataType in a registry's string type representation. */
-export function ontologyTypeName(value: ArrayWireType, depth = 0): string {
-  if (value.type !== 'array' || depth >= MAX_ARROW_NESTING || !isWireType(value.subType)) return value.type;
-  return `array<${ontologyTypeName(value.subType, depth + 1)}>`;
-}
-
-function isWireType(value: unknown): value is ArrayWireType {
-  return !!value && typeof value === 'object' && 'type' in value && typeof value.type === 'string';
+export function ontologyTypeName(value: WireType, depth = 0): string {
+  if (depth >= MAX_ARROW_NESTING) return value.type;
+  if (value.type === 'array' && isWireType(value.subType)) {
+    return `array<${ontologyTypeName(value.subType, depth + 1)}>`;
+  }
+  if (value.type === 'struct' && Array.isArray(value.structFieldTypes)) {
+    const fields = value.structFieldTypes.map(({ apiName, dataType }) => {
+      const field = /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(apiName) ? apiName : '`' + apiName.replaceAll('`', '``') + '`';
+      return field + ':' + (isWireType(dataType) ? ontologyTypeName(dataType, depth + 1) : 'any');
+    });
+    return `struct<${fields.join(',')}>`;
+  }
+  return value.type;
 }
 
 function listOf(element: SqlArrowType | undefined): SqlArrowType | undefined {
@@ -40,11 +105,28 @@ export function nativeSqlType(value: unknown, depth = 0): SqlArrowType | undefin
   if (depth > MAX_ARROW_NESTING) return undefined;
   const spec = typeof value === 'string' ? parseOntologyType(value) : value;
   if (!isWireType(spec)) return undefined;
-  return spec.type === 'array' ? listOf(nativeSqlType(spec.subType, depth + 1)) : names.get(spec.type.toLowerCase());
+  if (spec.type === 'array') return listOf(nativeSqlType(spec.subType, depth + 1));
+  if (spec.type === 'struct' && Array.isArray(spec.structFieldTypes)) {
+    return structOf(spec.structFieldTypes.map(field => ({
+      name: field.apiName, type: nativeSqlType(field.dataType, depth + 1),
+    })));
+  }
+  return names.get(spec.type.toLowerCase());
 }
 
 export function listElementType(type: SqlArrowType | undefined): SqlArrowType | undefined {
-  return typeof type === 'object' ? type.element : undefined;
+  return typeof type === 'object' && type.kind === 'List' ? type.element : undefined;
+}
+
+function structOf(fields: { name: string; type?: SqlArrowType }[]): SqlArrowType | undefined {
+  if (!validStructFieldNames(fields.map(field => field.name)) || fields.some(field => field.type === undefined)) return undefined;
+  return { kind: 'Struct', fields: fields.map(field => ({ name: field.name, type: field.type! })) };
+}
+
+function structFieldType(struct: SqlArrowType | undefined, key: unknown, caseInsensitive = false): SqlArrowType | undefined {
+  if (typeof struct !== 'object' || struct.kind !== 'Struct' || typeof key !== 'string') return undefined;
+  return (struct.fields.find(field => field.name === key)
+    ?? (caseInsensitive ? struct.fields.find(field => field.name.toLowerCase() === key.toLowerCase()) : undefined))?.type;
 }
 
 export function declaredColumnTypes(properties: Record<string, unknown> = {}, normalize = false): Map<string, SqlArrowType> {
@@ -61,7 +143,14 @@ export function commonSqlType(left?: SqlArrowType, right?: SqlArrowType): SqlArr
   if (left === 'Null') return right;
   if (right === 'Null') return left;
   if (typeof left === 'object' && typeof right === 'object') {
-    return listOf(commonSqlType(left.element, right.element));
+    if (left.kind === 'List' && right.kind === 'List') return listOf(commonSqlType(left.element, right.element));
+    if (left.kind === 'Struct' && right.kind === 'Struct' && left.fields.length === right.fields.length
+      && left.fields.every((field, index) => field.name === right.fields[index].name)) {
+      return structOf(left.fields.map((field, index) => ({
+        name: field.name, type: commonSqlType(field.type, right.fields[index].type),
+      })));
+    }
+    return undefined;
   }
   const l = numeric.findIndex(type => type === left);
   const r = numeric.findIndex(type => type === right);
@@ -79,7 +168,11 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
     case 'col_null': return 'Null';
     case 'col_single': return sources[0]?.table.columnTypes?.get(expr.key);
     case 'col_slot': return sources[expr.slot]?.table.columnTypes?.get(expr.key);
-    case 'index_access': return listElementType(typeOf(expr.expr));
+    case 'field_access': return structFieldType(typeOf(expr.expr), expr.field, true);
+    case 'index_access': {
+      const parent = typeOf(expr.expr);
+      return listElementType(parent) ?? (expr.index.kind === 'literal' ? structFieldType(parent, expr.index.value) : undefined);
+    }
     case 'cast': return nativeSqlType(expr.targetType);
     case 'literal': {
       const value = expr.value;
@@ -110,6 +203,16 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
       ...expr.branches.map(branch => typeOf(branch.then)), expr.elseExpr ? typeOf(expr.elseExpr) : 'Null',
     ].reduce(commonSqlType, 'Null');
     case 'call':
+      if (expr.fn === 'NAMED_STRUCT') {
+        const fields = [];
+        if (expr.args.length % 2 !== 0) return undefined;
+        for (let i = 0; i < expr.args.length; i += 2) {
+          const key = expr.args[i];
+          if (key.kind !== 'literal' || typeof key.value !== 'string') return undefined;
+          fields.push({ name: key.value, type: typeOf(expr.args[i + 1]) });
+        }
+        return structOf(fields);
+      }
       if (expr.fn === 'SPLIT') return listOf('Utf8');
       if (expr.fn === 'ARRAY') return listOf(expr.args.map(typeOf).reduce(commonSqlType, 'Null'));
       if (expr.fn === 'ARRAY_CONTAINS') return 'Bool';

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { createPlatformClient } from '@osdk/client';
+import { createClient, createPlatformClient } from '@osdk/client';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { decodeArrowIpcStream, encodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
+import { fromMakerIr } from '../../src/osdk/model.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { deleteProbe } from './load.mts';
 
@@ -162,4 +163,62 @@ test('declared lists and nested lists preserve nulls, element types and SQL arra
   const indexed = await run("SELECT ELEMENT_AT(matrix[3], 2) AS entry FROM ProbeItem WHERE itemId = 'c'");
   assert.equal(indexed.schema[0].type, 'Int32');
   assert.deepEqual(indexed.rows, [{ entry: null }]);
+});
+
+test('Maker Struct declarations and SQL constructors retain ordered nested Arrow fields and parent nulls', async (t) => {
+  const profile = { type: 'struct', struct: { structFields: [
+    { apiName: 'name', fieldType: { type: 'string' } },
+    { apiName: 'samples', fieldType: { type: 'array', array: { subtype: { type: 'struct', struct: { structFields: [
+      { apiName: 'count', fieldType: { type: 'integer' } },
+      { apiName: 'valid', fieldType: { type: 'boolean' } },
+    ] } } } } },
+  ] } };
+  const model = fromMakerIr({
+    ontology: { objectTypes: { Probe: { objectType: {
+      primaryKeys: ['id'], propertyTypes: { id: { type: { type: 'string' } }, profile: { type: profile } },
+    } } } },
+  }, { id: 'struct-probe', displayName: 'Struct probe', description: '' });
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const store = server.stores.get(model.id)!;
+  const sample = { name: 'example', samples: [{ count: 3, valid: null }, null, { count: null, valid: false }] };
+  store.replaceAll({ Probe: [
+    { id: 'a' }, { id: 'b', profile: { name: null, samples: null } }, { id: 'c', profile: sample },
+  ] });
+  assert.throws(() => store.commit([{ type: 'modifyObject', objectType: 'Probe', primaryKey: 'c',
+    values: { profile: { extra: 0 } } }]), { errorName: 'InvalidPropertyValue' });
+  const client = createClient(server.url, model.rid, async () => token);
+  const object = await client({ type: 'object', apiName: 'Probe' }).fetchOne('c');
+  assert.deepEqual(object.profile, sample);
+
+  const platform = createPlatformClient(server.url, async () => token);
+  const run = async (query: string, extra = {}) => {
+    const response = await SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...extra }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+  const result = await run('SELECT id, profile FROM Probe ORDER BY id');
+  assert.deepEqual(result.schema[1].children.map(field => [field.name, field.type]), [['name', 'Utf8'], ['samples', 'List']]);
+  assert.deepEqual(result.schema[1].children[1].children[0].children.map(field => [field.name, field.type]),
+    [['count', 'Int32'], ['valid', 'Bool']]);
+  assert.deepEqual(result.rows, [{ id: 'a', profile: null }, { id: 'b', profile: { name: null, samples: null } }, { id: 'c', profile: sample }]);
+
+  const viaProvider = await run('WITH copied AS (SELECT profile FROM supplied) SELECT profile FROM copied', {
+    tableProviders: { supplied: { type: 'filter', objectSet: { type: 'base', objectType: 'Probe' },
+      where: { type: 'eq', field: 'id', value: 'missing' } } },
+  });
+  assert.deepEqual(viaProvider.rows, []);
+  assert.deepEqual(viaProvider.schema, result.schema.slice(1));
+
+  const projected = await run("SELECT profile.Name AS name, profile.samples[0].count AS first FROM Probe WHERE id = 'c'");
+  assert.deepEqual(projected.schema.map(field => field.type), ['Utf8', 'Int32']);
+  assert.deepEqual(projected.rows, [{ name: 'example', first: 3 }]);
+  const constructed = await run(`SELECT STRUCT(id AS alias, CAST(NULL AS INT), profile.samples AS nested) AS parcel,
+    NAMED_STRUCT('letter', id, 'flag', CAST(NULL AS BOOLEAN)) AS named
+    FROM Probe WHERE id = 'a'`);
+  assert.equal(constructed.schema[0].children[1].type, 'Int32');
+  assert.equal(constructed.schema[0].children[2].children[0].type, 'Struct');
+  assert.deepEqual(constructed.rows, [{ parcel: { alias: 'a', col2: null, nested: null }, named: { letter: 'a', flag: null } }]);
+  await assert.rejects(run("SELECT NAMED_STRUCT('field', 1, 'Field', 2) AS bad"),
+    error => error.errorName === 'QueryParseError');
 });

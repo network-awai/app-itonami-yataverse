@@ -50,6 +50,7 @@ function makeEnterpriseSnapshot() {
           departmentId: 'string',
           salary: 'double',
           tags: 'array<string>',
+          meta: 'struct<level:int,region:struct<code:string>,notes:string>',
         },
         key: ['employeeId'],
         implements: ['Asset', ASSET_IFACE_RID],
@@ -855,13 +856,15 @@ test('Wave 3A.7: Apache Arrow IPC Stream roundtrip and Arrow Flight SQL (GetFlig
   const listInfo = await fetch(`${srv.url}/arrow.flight.protocol.FlightService/GetFlightInfo`, {
     method: 'POST',
     headers: { authorization: `Bearer ${secretToken}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ query: "SELECT SPLIT(name, ' ') AS names FROM employee WHERE employeeId = 'missing'" }),
+    body: JSON.stringify({ query: "SELECT SPLIT(name, ' ') AS names, meta FROM employee WHERE employeeId = 'missing'" }),
   });
   assert.equal(listInfo.status, 200);
   const emptyList = await listInfo.json();
   assert.equal(emptyList.totalRecords, 0);
   assert.equal(emptyList.schemaFields[0].type, 'List');
   assert.equal(emptyList.schemaFields[0].children[0].type, 'Utf8');
+  assert.equal(emptyList.schemaFields[1].type, 'Struct');
+  assert.equal(emptyList.schemaFields[1].children[1].type, 'Struct');
   const emptyListResult = await fetch(`${srv.url}/arrow.flight.protocol.FlightService/DoGet`, {
     method: 'POST',
     headers: { authorization: `Bearer ${secretToken}`, 'content-type': 'application/json' },
@@ -1219,6 +1222,14 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   const noTags = await workerProviders("SELECT tags FROM top_employees WHERE employeeId = 'unknown'");
   assert.deepEqual(noTags.schema, tagged.schema);
   assert.deepEqual(noTags.rows, []);
+  const meta = await workerProviders("SELECT meta, meta.region.code AS region FROM top_employees WHERE employeeId = 'emp-1'");
+  assert.equal(meta.schema[0].type, 'Struct');
+  assert.deepEqual(meta.schema[0].children.map(field => [field.name, field.type]),
+    [['level', 'Int32'], ['region', 'Struct'], ['notes', 'Utf8']]);
+  assert.deepEqual(meta.rows, [{ meta: { level: 5, region: { code: 'JP-TYO' }, notes: '100%_verified' }, region: 'JP-TYO' }]);
+  const noMeta = await workerProviders("SELECT meta, meta.region.code AS region FROM top_employees WHERE employeeId = 'unknown'");
+  assert.deepEqual(noMeta.schema, meta.schema);
+  assert.deepEqual(noMeta.rows, []);
   const carJoin = 'SELECT s.carId, c.make FROM cars_for_driver s JOIN car c ON s.carId = c.carId ORDER BY s.carId';
   assert.deepEqual((await workerProviders(carJoin)).rows, [
     { carId: 'car-1', make: 'Toyota GR' }, { carId: 'car-2', make: 'Honda NSX' },

@@ -147,10 +147,19 @@ and `array<array<int>>`. SQL array construction, casts, `SPLIT`,
 `COLLECT_LIST` and `COLLECT_SET` preserve a resolved element type. Array
 indexing, `ELEMENT_AT`, and `EXPLODE` can expose that element type in a
 scalar result column. Bare array declarations without an element type still
-use value inference. Decimal precision and native maps and structs remain
-outside this coverage.
+use value inference.
 
-[Apache Arrow List layout](https://arrow.apache.org/docs/format/Columnar.html#list-layout)
+Declared structures and statically typed `STRUCT` and `NAMED_STRUCT`
+expressions use native Arrow Struct fields. Named fields and their order are
+preserved. CAR registry declarations can use
+`struct<name:string,samples:array<struct<count:int,valid:boolean>>>`.
+The parent validity bitmap distinguishes a null structure from a present
+structure with null fields. Structs and Lists can nest within one another and
+retain their schemas when no rows match. Struct casts, native Map and exact
+Decimal types remain outside this coverage.
+
+[Apache Arrow List layout](https://arrow.apache.org/docs/format/Columnar.html#list-layout) ·
+[Apache Arrow Struct layout](https://arrow.apache.org/docs/format/Columnar.html#struct-layout)
 
 For loopback, pass interface declarations and their implementing types and
 property mappings in `OsdkServerOptions.interfaces`. An optional `ontology`
