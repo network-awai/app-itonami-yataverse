@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import test from 'node:test';
+import { createPlatformClient } from '@osdk/client';
+import { SqlQueries } from '@osdk/foundry.sqlqueries';
+import { decodeArrowIpcStream, encodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
+import { startOsdkServer } from '../../src/osdk/server.mts';
+import { deleteProbe } from './load.mts';
+
+test('Ontology SQL publishes declared Arrow types for rows, nulls, and empty Object Sets', async (t) => {
+  const model = deleteProbe();
+  Object.assign(model.objectTypes.ProbeItem.properties, {
+    byteValue: { dataType: { type: 'byte' } },
+    shortValue: { dataType: { type: 'short' } },
+    longValue: { dataType: { type: 'long' } },
+    floatValue: { dataType: { type: 'float' } },
+    measurement: { dataType: { type: 'double' } },
+    valid: { dataType: { type: 'boolean' } },
+    effectiveDate: { dataType: { type: 'date' } },
+    observedAt: { dataType: { type: 'timestamp' } },
+  });
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [
+    { itemId: 'empty' },
+    { itemId: 'typed', byteValue: -128, shortValue: 32767, weight: 1, longValue: Number.MAX_SAFE_INTEGER,
+      floatValue: 1.25, measurement: 9, valid: false, effectiveDate: '1969-12-31',
+      observedAt: '1970-01-02T03:04:05.006+01:00' },
+  ] });
+  const platform = createPlatformClient(server.url, async () => token);
+  const run = async (query: string, extra = {}) => {
+    const response = await SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...extra }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+  const names = 'byteValue, shortValue, weight AS reading, longValue, floatValue, measurement, valid, effectiveDate, observedAt';
+  const types = [ 'Int8', 'Int16', 'Int32', 'Int64', 'Float32', 'Float64', 'Bool', 'Date32', 'TimestampMicrosecond' ];
+  for (const [id, expectedRows] of [
+    ['missing', []],
+    ['empty', [{ byteValue: null, shortValue: null, reading: null, longValue: null, floatValue: null,
+      measurement: null, valid: null, effectiveDate: null, observedAt: null }]],
+    ['typed', [{ byteValue: -128, shortValue: 32767, reading: 1, longValue: Number.MAX_SAFE_INTEGER, floatValue: 1.25,
+      measurement: 9, valid: false, effectiveDate: '1969-12-31', observedAt: '1970-01-02T02:04:05.006Z' }]],
+  ] as const) {
+    const result = await run(`SELECT ${names} FROM ProbeItem WHERE itemId = '${id}'`);
+    assert.deepEqual(result.schema.map(field => field.type), types);
+    assert.deepEqual(result.rows, expectedRows);
+  }
+  const filteredProvider = {
+    tableProviders: { selected: { type: 'filter', objectSet: { type: 'base', objectType: 'ProbeItem' },
+      where: { type: 'eq', field: 'itemId', value: 'missing' } } },
+  };
+  const star = await run('SELECT a.* FROM selected AS a', filteredProvider);
+  assert.equal(star.rowCount, 0);
+  assert.equal(star.schema.find(field => field.name === 'measurement')?.type, 'Float64');
+  assert.equal(star.schema.find(field => field.name === 'observedAt')?.type, 'TimestampMicrosecond');
+
+  const compound = await run(`WITH projected AS (
+    SELECT measurement AS v FROM selected
+  )
+  SELECT v FROM projected UNION ALL SELECT CAST(NULL AS DOUBLE) AS v`, filteredProvider);
+  assert.deepEqual(compound.schema.map(field => [field.name, field.type]), [['v', 'Float64']]);
+  assert.deepEqual(compound.rows, [{ v: null }]);
+
+  const expressions = await run(`SELECT COUNT(*) AS n, MIN(weight) AS minimum,
+    AVG(weight) AS average, SUM(weight) AS total, CAST(NULL AS FLOAT) AS measured
+    FROM ProbeItem WHERE itemId = 'missing'`);
+  assert.deepEqual(expressions.schema.map(field => field.type), ['Int64', 'Int32', 'Float64', 'Int64', 'Float32']);
+  assert.deepEqual(expressions.rows, [{ n: 0, minimum: null, average: null, total: null, measured: null }]);
+  const cast = await run('SELECT TRY_CAST(128 AS TINYINT) AS too_large, CAST(127 AS TINYINT) AS fits');
+  assert.deepEqual(cast.schema.map(field => field.type), ['Int8', 'Int8']);
+  assert.deepEqual(cast.rows, [{ too_large: null, fits: 127 }]);
+  await assert.rejects(run('SELECT CAST(128 AS TINYINT) AS too_large'), error => error.errorName === 'OntologyQueryFailed');
+});
+
+test('Arrow IPC writes signed 64-bit and sub-millisecond values without rounding them to JS numbers', () => {
+  const schema = [
+    { name: 'big', type: 'Int64' },
+    { name: 'at', type: 'TimestampMicrosecond' },
+  ];
+  const rows = [
+    { big: '9223372036854775807', at: '1969-12-31T23:59:59.999999Z' },
+    { big: '-9223372036854775808', at: '1970-01-01T00:00:00.000001Z' },
+    { big: null, at: null },
+  ];
+  const result = decodeArrowIpcStream(encodeArrowIpcStream({ schema, rows, batchSize: 1 }));
+  assert.deepEqual(result.rows, rows);
+  assert.equal(result.schema[1].type, 'TimestampMicrosecond');
+  assert.throws(() => encodeArrowIpcStream({
+    schema: [{ name: 'n', type: 'Int32' }], rows: [{ n: 2 ** 31 }],
+  }), { code: 'sql-arrow-value-out-of-range' });
+});

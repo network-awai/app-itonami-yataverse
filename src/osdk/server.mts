@@ -9,6 +9,7 @@
 // answered without the bearer token, but still behind the Host check. A
 // request or WebSocket upgrade that carries any other Origin is refused, so a
 // token that leaked into a page on another origin cannot be used from it.
+import { declaredColumnTypes } from '../ontology-sql-types.mts';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
@@ -364,6 +365,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           pkColumn: pkCol,
           pkIndex,
           columnMap: colMap,
+          columnTypes: declaredColumnTypes(Object.fromEntries(propNames.map(p => [p, type.properties[p].dataType.type]))),
           tableKind: 'ontology',
           ontologyKind: 'objectType',
           rid,
@@ -379,7 +381,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         const entry = { ...sqlInterfaceTable(id, scope, hits), rid: scope.rid };
         tables.set(id.toLowerCase(), entry);
         tables.set(scope.rid.toLowerCase(), entry);
-        interfaces.push({ id, rid: scope.rid, properties: scope.type.properties });
+        interfaces.push({ id, rid: scope.rid, properties: Object.fromEntries(
+          Object.entries(scope.type.properties).map(([name, property]) => [name, property.dataType.type]),
+        ) });
       }
 
       // Project OSDK link types as Palantir relation tables
@@ -405,6 +409,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           pkColumn: null,
           pkIndex: null,
           columnMap: new Map([[colA.toLowerCase(), colA], [colB.toLowerCase(), colB]]),
+          columnTypes: declaredColumnTypes({
+            [colA]: tgtPk && vModel.objectTypes[link.targetType].properties[tgtPk].dataType.type,
+            [colB]: srcPk && vModel.objectTypes[link.sourceType].properties[srcPk].dataType.type,
+          }),
           tableKind: 'ontology',
           ontologyKind: 'relation',
           rid: relRid,

@@ -298,19 +298,15 @@ export function castValue(val, targetType, tryCast, ErrorCtor) {
     case 'TINYINT':
     case 'BIGINT':
     case 'LONG': {
-      if (typeof val === 'boolean') return val ? 1 : 0;
-      if (typeof val === 'number') {
-        if (!Number.isFinite(val)) return fail('non-finite number');
-        return Math.trunc(val);
-      }
-      if (typeof val === 'string') {
-        const s = val.trim();
-        if (!s || !/^[+-]?\d+(?:\.\d+)?$/.test(s)) return fail('invalid integer literal');
-        const n = Math.trunc(Number(s));
-        if (!Number.isSafeInteger(n)) return fail('integer out of range');
-        return n;
-      }
-      return fail('unsupported source type');
+      let n;
+      if (typeof val === 'boolean') n = Number(val);
+      else if (typeof val === 'number') n = Math.trunc(val);
+      else if (typeof val === 'string' && /^[+-]?\d+(?:\.\d+)?$/.test(val.trim())) n = Math.trunc(Number(val));
+      else return fail('invalid integer literal');
+      const bits = t === 'TINYINT' ? 8 : t === 'SMALLINT' ? 16 : t === 'INT' || t === 'INTEGER' ? 32 : 64;
+      const bound = 2 ** (bits - 1);
+      if (!Number.isSafeInteger(n) || n < -bound || n >= bound) return fail('integer out of range');
+      return n;
     }
 
     case 'DOUBLE':
