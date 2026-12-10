@@ -1,4 +1,5 @@
 import { interfacePropertyMappings, interfaceRow } from './interface-sets.mts';
+import { MAX_SNAPSHOT_PAGE_BYTES, staleSnapshot } from './object-set-snapshot.mts';
 import type { OntologyModel } from './model.mts';
 import { wireObject } from './object-wire.mts';
 import { findLink, order, page, traverse, type EvalContext, type Hit, type ObjectSetResult } from './query.mts';
@@ -39,8 +40,8 @@ export function selection(model: OntologyModel, types: Iterable<string>, body: J
 
 export function loadObjectsPage(
   model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties }: ObjectSetResult,
-  body: Json, pathKey: string, operation: ObjectSetPage,
-): Json {
+  body: Json, pathKey: string, operation: ObjectSetPage, materialize = false,
+): Json & { data: Json[] } {
   if (scope && operation === 'loadObjects') {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
   }
@@ -57,25 +58,32 @@ export function loadObjectsPage(
   }
   const sorted = order(hits, model, body.orderBy, scope);
   const context = [pathKey, body.objectSet, body.orderBy ?? null, select ?? null, body.pageSize ?? null, model.id];
-  const result = page(sorted, body.pageSize, body.pageToken, context);
+  const result = materialize ? { data: sorted } : page(sorted, body.pageSize, body.pageToken, context);
   const excludeRid = body.excludeRid === true;
-  const out: Json = {
+  let bytes = 0;
+  function output(row: Json): Json {
+    if (materialize && (bytes += Buffer.byteLength(JSON.stringify(row)) + 1) > MAX_SNAPSHOT_PAGE_BYTES) {
+      throw staleSnapshot();
+    }
+    return row;
+  }
+  const out: Json & { data: Json[] } = {
     data: result.data.map((hit) => {
       const mapping = scope?.mappings.get(hit.type);
       const concreteSelection = mapping && !(includeAllBaseObjectProperties && !select)
         ? (select ?? Object.keys(scope!.type.properties)).flatMap(name => Object.hasOwn(mapping, name) ? [mapping[name]] : [])
         : mapping ? undefined : select;
       const row = wireObject(model, hit.type, hit.row, concreteSelection, excludeRid);
-      if (operation === 'loadObjects') return row;
+      if (operation === 'loadObjects') return output(row);
       const { __apiName, __primaryKey, __rid, __title, ...concrete } = row;
       const properties = scope && operation === 'loadObjectsOrInterfaces' && !(includeAllBaseObjectProperties && !select)
         ? Object.fromEntries(Object.entries(interfaceRow(scope, hit.type, hit.row)).filter(([name]) => !select || select.includes(name)))
         : concreteSelection?.length === 0 ? { [model.objectTypes[hit.type].primaryKey]: __primaryKey } : concrete;
-      return {
+      return output({
         ...properties, $apiName: __apiName, $primaryKey: __primaryKey,
         ...(__rid === undefined ? {} : { $rid: __rid }),
         ...(__title === undefined ? {} : { $title: __title }),
-      };
+      });
     }),
     totalCount: String(sorted.length),
   };

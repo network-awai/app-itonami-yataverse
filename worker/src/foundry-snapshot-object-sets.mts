@@ -65,7 +65,7 @@ export function snapshotModel(ontology: OntologyIdentity): OntologyModel {
 export async function readSnapshotObjectSet(
   ontology: OntologyIdentity, operation: ObjectSetRead, body: Json, path: string,
   primary: string | undefined, approvedKey: (cid: string) => string | undefined,
-  approvedParent: (cid: string) => string | undefined, read: ReadSnapshot,
+  approvedParent: (cid: string) => string | undefined, read: ReadSnapshot, materialize = false,
 ): Promise<Json> {
   if (!primary) throw new StoreError(503, 'UNAVAILABLE', 'SnapshotUnavailable');
   const model = snapshotModel(ontology);
@@ -156,5 +156,5 @@ export async function readSnapshotObjectSet(
   if (operation === 'loadLinks' && Array.isArray(body.links) && body.links.includes(parentSnapshotLink.apiName)) {
     await loadParents(evaluateObjectSet(objectSet, context).hits);
   }
-  return queryObjectSet(store, operation, { ...body, objectSet }, path);
+  return queryObjectSet(store, operation, { ...body, objectSet }, path, materialize);
 }

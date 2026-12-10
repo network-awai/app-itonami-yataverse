@@ -13,6 +13,7 @@ import WebSocket from 'ws';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { fromMakerIr, type OntologyModel } from '../../src/osdk/model.mts';
+import { SNAPSHOT_PAGE_TTL_MS } from '../../src/osdk/object-set-snapshot.mts';
 import { deleteProbe } from './load.mts';
 
 const item = { type: 'object', apiName: 'ProbeItem' } as const;
@@ -112,6 +113,67 @@ test('official OSDK scenario actions, edited locators and SQL share an isolated 
     error => error.statusCode === 404 && error.errorName === 'OntologyScenarioNotFound');
   await assert.rejects(SqlQueries.executeOntology(sql, { query, branch: 'main', scenarioRid: branchRid }, { preview: true }),
     error => error.errorName === 'ScenarioBranchMismatch');
+});
+
+test('official OSDK snapshot pages retain values, membership and order through Scenario actions', async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const model = modelForScenario();
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [
+    { itemId: 'a', label: 'first', weight: 1 },
+    { itemId: 'b', label: 'second', weight: 2 },
+    { itemId: 'c', label: 'third', weight: 3 },
+  ] });
+  const client = createClient(server.url, model.rid, async () => token);
+  const scenario = await createScenario(client);
+  const snapshot = { $snapshot: true, $pageSize: 1, $orderBy: { weight: 'asc' } } as const;
+  const first = await scenario(item).fetchPage(snapshot);
+  assert.equal(first.data[0].label, 'first');
+  const secondPage = { ...snapshot, $nextPageToken: first.nextPageToken! };
+  await scenario(rename).applyAction({ objectToDeleteParameter: await scenario(item).fetchOne('b'), label: 'new label' });
+  await scenario(deleteItem).applyAction({ objectToDeleteParameter: await scenario(item).fetchOne('c') });
+  await scenario(createItem).applyAction({ itemId: 'd', label: 'new first', weight: 0 });
+  const second = await scenario(item).fetchPage(secondPage);
+  const third = await scenario(item).fetchPage({ ...snapshot, $nextPageToken: second.nextPageToken! });
+  assert.deepEqual([second.data[0].label, third.data[0].label], ['second', 'third']);
+  assert.equal(third.nextPageToken, undefined);
+  assert.deepEqual((await scenario(item).fetchPage({ $orderBy: { weight: 'asc' } })).data.map(row => row.label),
+    ['new first', 'first', 'new label']);
+  await assert.rejects(client(item).fetchPage(secondPage), { errorName: 'InvalidPageToken' });
+  await assert.rejects(scenario(item).fetchPage({ ...secondPage, $orderBy: { weight: 'desc' } }), { errorName: 'InvalidPageToken' });
+  t.mock.timers.setTime(now + SNAPSHOT_PAGE_TTL_MS);
+  await assert.rejects(scenario(item).fetchPage(secondPage), { errorName: 'ConsistentSnapshotError' });
+});
+
+test('official SDK asyncIter requests a second snapshot page after a concurrent edit', async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const model = modelForScenario();
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const live = server.stores.get(model.id)!;
+  const rows = Array.from({ length: 10_001 }, (_, i) => ({
+    itemId: String(i).padStart(5, '0'), label: i === 10_000 ? 'old last' : 'probe',
+  }));
+  live.replaceAll({ ProbeItem: rows });
+  const client = createClient(server.url, model.rid, async () => token);
+  const iterator = client(item).asyncIter({ $select: ['label'], $orderBy: { itemId: 'asc' } });
+  const first = await iterator.next();
+  assert.equal(first.value.$primaryKey, '00000');
+  live.commit([
+    { type: 'deleteObject', objectType: item.apiName, primaryKey: '00000' },
+    { type: 'modifyObject', objectType: item.apiName, primaryKey: '10000', values: { label: 'new last' } },
+  ]);
+  let count = 1;
+  for await (const row of iterator) {
+    assert.equal(row.$primaryKey, rows[count].itemId);
+    if (count === 10_000) assert.equal(row.label, 'old last');
+    count++;
+  }
+  assert.equal(count, rows.length);
+  assert.equal((await client(item).fetchOne('10000')).label, 'new last');
 });
 
 test('an expired Scenario never falls back to the main ontology in reads, writes or subscriptions', { timeout: 5000 }, async (t) => {

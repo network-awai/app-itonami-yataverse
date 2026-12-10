@@ -108,6 +108,13 @@ test('official OSDK reads and casts Interface sets and the Platform SDK queries 
   await assert.rejects(exec(query, {
     type: 'filter', objectSet: interfaceBase, where: { type: 'eq', field: 'weight', value: 1 },
   }), error => error.errorName === 'PropertyNotFound');
+  const options = { $snapshot: true, $pageSize: 1, $orderBy: { name: 'desc' }, $select: ['identifier', 'name'] } as const;
+  const pinned = await client(component).fetchPage(options);
+  server.stores.get(model.id)!.commit([{
+    type: 'modifyObject', objectType: 'ProbeItem', primaryKey: 'i', values: { label: 'Changed' },
+  }]);
+  const continuation = await client(component).fetchPage({ ...options, $nextPageToken: pinned.nextPageToken });
+  assert.deepEqual(continuation.data.map(row => [row.$apiName, row.identifier, row.name]), [['ProbeItem', 'i', 'Item']]);
 });
 
 test('Interface scope respects the resident object type allowlist', async (t) => {

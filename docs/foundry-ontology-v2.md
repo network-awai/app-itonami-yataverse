@@ -101,6 +101,29 @@ requires a provisioned key, the lifecycle rule and an authorized OAuth round tri
 [Foundry Create Temporary Object Set](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/ontology-object-sets/create-temporary-object-set) ·
 [Backblaze B2 lifecycle rules](https://www.backblaze.com/docs/cloud-storage-lifecycle-rules)
 
+## Consistent Object Set pages
+
+The official TypeScript SDK's `asyncIter()` and `fetchPage({ $snapshot: true })`
+request a fixed result across `loadObjects`, `loadObjectsMultipleObjectTypes`,
+and `loadObjectsOrInterfaces`. The first request fixes the projected rows,
+their order, and the interface mappings. Continue with the same selector,
+branch, Scenario, page size, and projection. The Worker binds the cursor to
+the authenticated OAuth subject and client and checks the current publication
+policy and CID read denial for the original data before returning each page.
+Current Scenario access also applies.
+
+For a result with additional pages, the Worker retains up to 4 MiB of result
+and cursor state for ten minutes. It encrypts the record with the existing
+`FOUNDRY_TEMPORARY_OBJECT_SET_KEY` and stores the ciphertext under
+`<B2_PREFIX>foundry-temporary-object-sets/pages/`, covered by the same B2
+lifecycle rule and write budgets. A first request that fits on one page
+does not store a cursor. An expired or unavailable result returns
+`ConsistentSnapshotError` or a storage error. A cursor with changed query
+arguments or a different principal returns `InvalidPageToken`. The loopback
+server keeps the same result in bounded process memory.
+
+[Foundry snapshot pagination](https://www.palantir.com/docs/foundry/api/general/overview/paging)
+
 ## Attachments from published CARs
 
 An object type can declare `attachment` or `array<attachment>` attributes.

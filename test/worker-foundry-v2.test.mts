@@ -548,10 +548,13 @@ test('official SDK Worker Object Set reads paginate, project, aggregate, and tra
   const baseSet = { type: 'base', objectType: 'AndroidReleaseStage' };
   for (const body of [
     { objectSet: { type: 'filter', objectSet: baseSet, where: { type: 'regex', field: 'stageId', value: 'a+' } } },
-    { objectSet: baseSet, snapshot: true },
+    { objectSet: baseSet, snapshot: 'true' },
     { objectSet: baseSet, selectV2: [null] },
     { objectSet: baseSet, pageSize: '1' },
   ]) assert.equal((await post('loadObjects', body)).status, 400, JSON.stringify(body));
+  const snapshot = await post('loadObjects', { objectSet: baseSet, snapshot: true });
+  assert.equal(snapshot.status, 200);
+  assert.ok((await snapshot.json()).data.length);
   assert.equal((await post('loadObjects', { objectSet: { type: 'base', objectType: 'constructor' } })).status, 404);
   const mismatchedPage = await post('loadObjects', { objectSet: baseSet, pageToken: first.nextPageToken, pageSize: 1 });
   assert.equal(mismatchedPage.status, 400);

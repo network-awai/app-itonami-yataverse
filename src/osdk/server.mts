@@ -24,6 +24,7 @@ import { syntheticRows } from './seed.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
 import { selection, loadObjectsPage, loadObjectLinksPage, orderByFromQuery } from './object-set-reads.mts';
+import { localSnapshotPages, readSnapshotPage, wantsSnapshotPage } from './object-set-snapshot.mts';
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
 import { subscriptionKey, subscriptionSelection } from './subscription-wire.mts';
 import { OntologyScenarios, scenarioChanges, scenarioMergeEdits } from './scenarios.mts';
@@ -161,6 +162,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     stores.set(model.id, store);
   }
   const temporary = new Map<string, { store: OntologyStore; definition: Json; expiresAt: number }>();
+  const snapshotPages = localSnapshotPages();
   const sqlFunctionsMap = new Map<string, Json>();
   for (const fnDef of options.sqlFunctions ?? []) {
     const validated = defineOntologySqlFunction(fnDef);
@@ -753,6 +755,14 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const pagePath = scenario ? `${url.pathname}?scenarioRid=${scenario.rid}` : url.pathname;
     // Recheck lifetime after reading an async request body, before using the scenario.
     const verifyScenario = () => { if (scenario) scenarios.get(scenario.rid, owner); };
+    function loadObjectPage(body: Json, operation: Parameters<typeof loadObjectsPage>[4]) {
+      const load = (materialize: boolean) => loadObjectsPage(model, evaluate(store, body.objectSet), body, pagePath, operation, materialize);
+      if (!wantsSnapshotPage(body)) return load(false);
+      return readSnapshotPage({
+        body, scope: [pagePath, branchQuery, model.rid, options.profile], now: Date.now, store: snapshotPages,
+        materialize: () => ({ result: load(true), cids: [] }),
+      });
+    }
 
     if (collection === undefined && get) return [200, ontologyV2(model)];
     if (collection === 'fullMetadata' && get && a === undefined) {
@@ -846,7 +856,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         const body = await readJson(request);
         verifyScenario();
         const objectSet = body.where ? { type: 'filter', objectSet: { type: 'base', objectType: a }, where: body.where } : { type: 'base', objectType: a };
-        return [200, loadObjectsPage(model, evaluate(store, objectSet), { ...body, objectSet }, pagePath, 'loadObjects')];
+        return [200, await loadObjectPage({ ...body, objectSet }, 'loadObjects')];
       }
       if (post && c === undefined && b === 'aggregate') {
         const body = await readJson(request);
@@ -907,7 +917,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       verifyScenario();
       switch (a) {
         case 'loadObjects': case 'loadObjectsMultipleObjectTypes': case 'loadObjectsOrInterfaces':
-          return [200, loadObjectsPage(model, evaluate(store, body.objectSet), body, pagePath, a)];
+          return [200, await loadObjectPage(body, a)];
         case 'aggregate': {
           return [200, aggregate(evaluate(store, body.objectSet), model, body)];
         }

@@ -974,6 +974,7 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
     FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
     FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
     FOUNDRY_SNAPSHOT_CID: initial.basisCid,
+    FOUNDRY_TEMPORARY_OBJECT_SET_KEY: randomBytes(32).toString('base64url'),
     FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: [replacement, denied, incomplete, incompatible].map(car => car.basisCid).join(','),
     READ_DENY_CIDS: denied.blockCids.facts,
   };
@@ -997,6 +998,27 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   const scenario = await createScenario(sdk(write));
   const oldPage = await sdk(read)(child).fetchPage({ $pageSize: 1, $orderBy: { id: 'asc' } });
   assert.ok(oldPage.nextPageToken);
+  const snapshotOptions = { $snapshot: true, $pageSize: 1, $orderBy: { id: 'asc' } } as const;
+  const pinned = await sdk(read)(child).fetchPage(snapshotOptions);
+  assert.deepEqual(pinned.data.map(row => row.$primaryKey), ['common']);
+  const cursor = pinned.nextPageToken!;
+  assert.match(cursor, /^ys1\./);
+  const storedPage = [...b2.objects.entries()].find(([key]) => key.includes('/foundry-temporary-object-sets/pages/'));
+  assert.ok(storedPage);
+  assert.match(new TextDecoder().decode(storedPage[1]), /^[\w-]+\.\.[\w-]+\.[\w-]+\.[\w-]+$/);
+  const next = { ...snapshotOptions, $nextPageToken: cursor };
+  await assert.rejects(sdk(delegated)(child).fetchPage(next), { errorName: 'InvalidPageToken' });
+  await assert.rejects(sdk(read)(child).fetchPage({ ...next, $select: ['label'] }), { errorName: 'InvalidPageToken' });
+  const tamperedCursor = cursor.slice(0, -1) + (cursor.endsWith('a') ? 'b' : 'a');
+  await assert.rejects(sdk(read)(child).fetchPage({ ...next, $nextPageToken: tamperedCursor }), { errorName: 'InvalidPageToken' });
+  const scenarioOptions = { $snapshot: true, $pageSize: 1, $orderBy: { id: 'desc' } } as const;
+  const scenarioFirst = await scenario(child).fetchPage(scenarioOptions);
+  assert.equal(scenarioFirst.data[0].label, 'old');
+  await scenario(edit).applyAction({ object: 'common', label: 'scenario edit' });
+  const scenarioNext = { ...scenarioOptions, $nextPageToken: scenarioFirst.nextPageToken! };
+  assert.equal((await scenario(child).fetchPage(scenarioNext)).data[0].label, 'unchanged');
+  assert.equal((await scenario(child).fetchOne('common')).label, 'scenario edit');
+  await assert.rejects(sdk(write)(child).fetchPage(scenarioNext), { errorName: 'InvalidPageToken' });
   const listeners = sdk(read, (await mf.ready).origin);
   const objectReady = Promise.withResolvers<void>();
   const linkReady = Promise.withResolvers<void>();
@@ -1044,6 +1066,14 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   await assert.rejects(sdk(read)(child).fetchPage({
     $pageSize: 1, $orderBy: { id: 'asc' }, $nextPageToken: oldPage.nextPageToken,
   }), { errorName: 'InvalidPageToken' });
+  assert.deepEqual((await sdk(read)(child).fetchPage(next)).data.map(row => row.label), ['old']);
+  const deniesOld = await start({ ...config, FOUNDRY_SNAPSHOT_CID: replacement.basisCid,
+    FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: initial.basisCid, READ_DENY_CIDS: initial.blockCids.facts }, b2);
+  t.after(() => deniesOld.mf.dispose());
+  const blockedSdk = createClient('https://yataverse.com', ontology, async () => read, undefined,
+    (input, init) => deniesOld.mf.dispatchFetch(input, init));
+  assert.equal((await blockedSdk(child).fetchOne('new')).label, 'new');
+  await assert.rejects(blockedSdk(child).fetchPage(next), error => error.statusCode === 451);
   assert.equal((await scenario(child).fetchOne('old')).label, 'old');
   await scenario.EXPERIMENTAL_DO_NOT_USE_rebase();
   assert.equal((await scenario(child).fetchOne('new')).label, 'new');
@@ -1067,6 +1097,9 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   ({ mf } = await start(config, b2, dir));
   assert.deepEqual(await active(), publication);
   assert.equal((await sdk(read)(child).fetchOne('common')).label, 'retained');
+  assert.deepEqual((await sdk(read)(child).fetchPage(next)).data.map(row => row.label), ['old']);
+  b2.objects.delete(storedPage[0]);
+  await assert.rejects(sdk(read)(child).fetchPage(next), { errorName: 'ConsistentSnapshotError' });
 
   await mf.dispose();
   ({ mf } = await start({ ...config, FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: '' }, b2, dir));
