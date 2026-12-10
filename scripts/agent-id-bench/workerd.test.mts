@@ -1188,6 +1188,144 @@ test('official SDK reads single and multiple CAR attachments through the Worker'
   assert.equal(deniedContent.status, 451);
 });
 
+test('official SDK reads media references from verified Worker CARs', async (t) => {
+  const ontology = 'ri.ontology.main.ontology.4355861a-8d09-4878-9292-8c32fdb4f552';
+  const type = { type: 'object', apiName: 'Report' } as const;
+  const mediaSetRid = 'ri.mio.main.media-set.reports';
+  const mediaSetViewRid = 'ri.mio.main.view.public';
+  const key = 'report/2026';
+  const items = ['main', 'lab'].map((name, i) => ({
+    mediaSetRid, mediaSetViewRids: [mediaSetViewRid], mediaItemRid: 'ri.mio.main.media-item.' + name,
+    ...(name === 'lab' ? {
+      mediaType: 'image/gif', path: 'lab.gif',
+      metadata: { type: 'imagery', format: 'GIF', dimensions: { width: 1, height: 1 } },
+      bytes: Uint8Array.from(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')),
+    } : { mediaType: 'application/octet-stream', path: name + '.bin', bytes: Uint8Array.of(0, 255, i) }),
+  }));
+  const [main, lab] = items;
+  const reference = ({ mediaItemRid, mediaType }: typeof main) => ({
+    mimeType: mediaType, reference: {
+      type: 'mediaSetViewItem', mediaSetViewItem: { mediaSetRid, mediaSetViewRid, mediaItemRid },
+    },
+  });
+  const input = {
+    id: 'media-workerd',
+    objectTypes: [{ id: type.apiName, key: ['id'], attributes: { id: 'string', label: 'string', media: 'mediaReference' } }],
+    connectors: [{ id: 'reports', objectType: type.apiName }],
+    facts: [{ connectorId: 'reports', id: key, label: 'Report', media: reference(main) },
+      { connectorId: 'reports', id: 'other', label: 'Other', media: null }],
+    branches: { lab: { modifies: [{ objectType: type.apiName, primaryKey: key, properties: { media: reference(lab) } }] } },
+    mediaItems: items,
+  };
+  const snapshot = buildOntologySnapshot(input);
+  assert.deepEqual([...verifyOntologySnapshot(snapshot.carBytes).mediaItems.values()], [lab, main]);
+  assert.equal(buildOntologySnapshot({ ...input, mediaItems: items.map(({ bytes, ...item }) => ({
+    ...item, contentBase64: Buffer.from(bytes).toString('base64'),
+  })) }).basisCid, snapshot.basisCid);
+  const blocks = new Map(snapshot.blocks);
+  blocks.delete(snapshot.blockCids.mediaItems);
+  assert.throws(() => verifyOntologySnapshot(blocks, { rootCid: snapshot.basisCid }), { code: 'closure-incomplete' });
+  assert.throws(() => buildOntologySnapshot({
+    ...input, mediaItems: [{ ...main, mediaSetViewRids: ['ri.mio.main.view.elsewhere'] }, lab],
+  }), { code: 'invalid-media-reference' });
+  const tokenReference = reference(main);
+  Object.assign(tokenReference.reference.mediaSetViewItem, { token: 'example-token' });
+  assert.throws(() => buildOntologySnapshot({ ...input, facts: [{ ...input.facts[0], media: tokenReference }] }),
+    { code: 'invalid-media-reference' });
+
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (scope: string, subject = 'owner') => new SignJWT({ scope })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'media' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const [read, sets, both, write, outsider] = await Promise.all([
+    issue('api:ontologies-read'), issue('api:mediasets-read'), issue('api:ontologies-read api:mediasets-read'),
+    issue('api:ontologies-read api:ontologies-write'), issue('api:ontologies-read', 'outsider'),
+  ]);
+  const config = {
+    FOUNDRY_ONTOLOGY_RID: ontology, FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'media' }] }),
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+  };
+  const { mf } = await start(config, b2);
+  t.after(() => mf.dispose());
+  const host = 'https://yataverse.com';
+  const dispatch = (url, init) => mf.dispatchFetch(url, init);
+  const sdk = (token: string, branch?: string) => createClient(host, ontology, async () => token,
+    { UNSTABLE_DO_NOT_USE_BRANCH: branch }, dispatch);
+  const get = (path: string, token: string, headers = {}) => dispatch(host + path, {
+    headers: { authorization: 'Bearer ' + token, ...headers },
+  });
+  const report = await sdk(both)(type).fetchOne(key);
+  assert.deepEqual(report.media.getMediaReference(), reference(main));
+  assert.deepEqual(await report.media.fetchMetadata(), { path: main.path, mediaType: main.mediaType, sizeBytes: 3 });
+  const response = await report.media.fetchContents();
+  assert.equal(response.headers.get('content-type'), main.mediaType);
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), main.bytes);
+  const full = { type: 'untyped', sizeBytes: 3, sizeBytesLong: '3' };
+  assert.deepEqual(await report.media.fetchFullMetadata(), { itemMetadata: full });
+  const page = await sdk(read)(type).fetchPage({ $select: ['media'] });
+  assert.deepEqual(page.data.find(entry => entry.$primaryKey === key).media.getMediaReference(), reference(main));
+  const labReport = await sdk(both, 'lab')(type).fetchOne(key);
+  assert.equal((await labReport.media.fetchMetadata()).path, lab.path);
+  assert.deepEqual(new Uint8Array(await labReport.media.fetchContents().then(r => r.arrayBuffer())), lab.bytes);
+  assert.deepEqual(await labReport.media.fetchFullMetadata(), { itemMetadata: {
+    ...lab.metadata, sizeBytes: lab.bytes.length, sizeBytesLong: String(lab.bytes.length),
+  } });
+
+  const property = (id = key, name = 'media') => `/api/v2/ontologies/${ontology}/objects/Report/${encodeURIComponent(id)}/media/${name}`;
+  const propertyContent = property() + '/content?preview=true';
+  const item = `/api/v2/mediasets/${mediaSetRid}/items/${main.mediaItemRid}`;
+  assert.deepEqual(await get(item + '/metadata', sets).then(r => r.json()), full);
+  assert.deepEqual(new Uint8Array(await get(item + '/content', sets).then(r => r.arrayBuffer())), main.bytes);
+  assert.equal((await get(item + '/metadata', read)).status, 403);
+  assert.equal((await get(item.replace(mediaSetRid, 'ri.mio.main.media-set.unknown') + '/metadata', sets)).status, 404);
+  assert.equal((await dispatch(host + item + '/metadata')).status, 401);
+  assert.equal((await get(propertyContent, sets)).status, 403);
+  assert.equal((await get(property() + '/content', read)).status, 400);
+  assert.equal((await get(property('other') + '/metadata?preview=true', read)).status, 404);
+  assert.equal((await get(property(key, 'label') + '/metadata?preview=true', read)).status, 404);
+  const preflight = await dispatch(host + propertyContent, { method: 'OPTIONS', headers: {
+    origin: 'http://localhost:5173',
+    'access-control-request-method': 'GET',
+    'access-control-request-headers': 'authorization,range',
+  } });
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers.get('access-control-allow-headers'), /\brange\b/);
+  const partial = await get(propertyContent, read, { range: 'bytes=1-2', origin: 'http://localhost:5173' });
+  assert.equal(partial.status, 206);
+  assert.equal(partial.headers.get('content-range'), 'bytes 1-2/3');
+  assert.match(partial.headers.get('access-control-expose-headers'), /Content-Range/);
+  assert.deepEqual(new Uint8Array(await partial.arrayBuffer()), main.bytes.subarray(1));
+  const unsatisfiable = await get(propertyContent, read, { range: 'bytes=3-' });
+  assert.equal(unsatisfiable.status, 416);
+  assert.equal(unsatisfiable.headers.get('content-range'), 'bytes */3');
+  assert.equal((await get(propertyContent, read, { range: 'bytes=invalid' })).status, 200);
+
+  const scenario = await createScenario(sdk(write, 'lab'));
+  const scenarioMetadata = property() + '/metadata?preview=true&scenarioRid=' + scenario.getScenarioReference();
+  assert.equal((await get(scenarioMetadata, read).then(r => r.json())).path, lab.path);
+  assert.equal((await get(scenarioMetadata, outsider)).status, 404);
+
+  const denied = await start({ ...config, READ_DENY_CIDS: snapshot.blockCids.mediaItems }, b2);
+  t.after(() => denied.mf.dispose());
+  for (const [path, token] of [[propertyContent, read], [item + '/metadata', sets]]) {
+    const deniedRead = await denied.mf.dispatchFetch(host + path, { headers: { authorization: 'Bearer ' + token } });
+    assert.equal(deniedRead.status, 451);
+  }
+  const withoutMedia = buildOntologySnapshot({ ...input, facts: input.facts.map(fact => ({ ...fact, media: null })),
+    branches: {}, mediaItems: [] });
+  for (const [cid, bytes] of withoutMedia.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const inactive = await start({ ...config, FOUNDRY_SNAPSHOT_CID: withoutMedia.basisCid }, b2);
+  t.after(() => inactive.mf.dispose());
+  const inactiveRead = await inactive.mf.dispatchFetch(host + item + '/metadata', {
+    headers: { authorization: 'Bearer ' + sets },
+  });
+  assert.equal(inactiveRead.status, 404);
+});
+
 test('concurrent nonce issuance: every nonce distinct, the service-wide cap exact', async () => {
   const w = await start();
   try {

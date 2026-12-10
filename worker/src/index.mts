@@ -89,6 +89,8 @@ import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEA
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
 import { FOUNDRY_ONTOLOGIES, FOUNDRY_SQL_QUERIES, FOUNDRY_SUBSCRIPTIONS, handleFoundryOntologies } from './foundry-v2.mts';
 import { isPublicFoundryRequest } from './foundry-ontology.mts';
+import { FOUNDRY_MEDIA_SETS } from './foundry-media.mts';
+import { byteRange } from './byte-range.mts';
 import { errorLogFields } from './log-redact.mts';
 import { LLMS_TXT, LLMS_FULL_TXT } from './agent-docs.generated.mts';
 
@@ -263,24 +265,9 @@ const BLOCK_HEADERS = (cid, source) => ({
  * strong ETag ("<cid>"); a date or another tag means the whole block (no Last-Modified is sent).
  */
 export function blockRange(request, cid, length) {
-  const range = request.headers.get('range');
-  if (range === null) return null;
   const ifRange = request.headers.get('if-range');
   if (ifRange !== null && ifRange.trim() !== `"${cid}"`) return null;
-  const m = /^bytes=(\d{0,15})-(\d{0,15})$/.exec(range.trim());
-  if (!m || (m[1] === '' && m[2] === '')) return null;
-  let start, end;
-  if (m[1] === '') {                          // bytes=-N: the last N bytes
-    const n = Number(m[2]);
-    if (n === 0 || length === 0) return { unsatisfiable: true };
-    start = Math.max(0, length - n); end = length - 1;
-  } else {
-    start = Number(m[1]);
-    if (m[2] !== '' && Number(m[2]) < start) return null; // invalid range-spec: ignore the header
-    if (start >= length) return { unsatisfiable: true };
-    end = m[2] === '' ? length - 1 : Math.min(Number(m[2]), length - 1);
-  }
-  return { start, end };
+  return byteRange(request.headers.get('range'), length);
 }
 
 // Yataverse-Read-Source: `store` (B2) or `fallback` (READ_FALLBACK_URL). It lets an operator
@@ -1031,6 +1018,7 @@ async function handleCore(request, env, deps = {}) {
   // is the OAuth-protected API (foundry-v2.mts). See docs/foundry-ontology-v2.md#routing.
   if (((url.pathname === FOUNDRY_ONTOLOGIES || url.pathname.startsWith(FOUNDRY_ONTOLOGIES + '/'))
       && !isPublicFoundryRequest(request, url))
+      || url.pathname.startsWith(FOUNDRY_MEDIA_SETS + '/')
       || url.pathname.startsWith(FOUNDRY_SUBSCRIPTIONS + '/')
       || url.pathname === FOUNDRY_SQL_QUERIES || url.pathname.startsWith(FOUNDRY_SQL_QUERIES + '/')) {
     return handleFoundryOntologies(request, url, env, readCapped, (cid) => {
