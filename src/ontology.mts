@@ -517,7 +517,7 @@ export function createRegistry({
   validateInterfaceLinks(typeMap, interfaceMap, relationMap);
   let actions;
   try {
-    actions = validateCarActionTypes(actionTypes, typeMap);
+    actions = validateCarActionTypes(actionTypes, typeMap, relationMap);
   } catch (failure) {
     bad('invalid-action-types', failure.message);
   }
@@ -1132,7 +1132,7 @@ function dedupeAndSortQuads(quads) {
   return [...seen.entries()].sort((a, b) => compareCodeUnits(a[0], b[0])).map(([, q]) => q);
 }
 
-function attachProvenance(row, sources, jurisdictions) {
+export function attachProvenance(row, sources, jurisdictions) {
   Object.defineProperty(row, ROW_PROVENANCE, {
     value: Object.freeze({ sources, jurisdictions }),
     enumerable: false,

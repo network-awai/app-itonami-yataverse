@@ -1,16 +1,19 @@
 import { base64url, CompactEncrypt, compactDecrypt } from 'jose';
 import { SCENARIO_RID_PREFIX, isScenarioRid, scenarioNotFound } from '../../src/osdk/scenario-wire.mts';
 import { StoreError, type Edit } from '../../src/osdk/store.mts';
+import type { CarLinkEdit } from './foundry-car-link-edits.mts';
 
 export interface ScenarioBase {
   basisCid: string;
   baseEdits?: Edit[];
+  baseLinkEdits?: CarLinkEdit[];
   baseRevision?: string;
 }
 export interface ScenarioBasis extends ScenarioBase {
   branch?: string;
   expiresAt: number;
   edits?: Edit[];
+  linkEdits?: CarLinkEdit[];
 }
 interface ScenarioStorage {
   getScenario: (id: string) => Promise<Response>;
@@ -58,7 +61,8 @@ export function workerScenarios(
   }
 
   async function encrypt(rid: string, basis: ScenarioBasis, key: Uint8Array): Promise<string> {
-    const value = { version: 1, rid, subject, ontology, ...basis };
+    const version = basis.baseLinkEdits?.length || basis.linkEdits?.length ? 2 : 1;
+    const value = { version, rid, subject, ontology, ...basis };
     const envelope = await new CompactEncrypt(encoder.encode(JSON.stringify(value)))
       .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: envelopeType }).encrypt(key);
     const cap = basis.baseRevision === undefined ? WORKER_SCENARIO_ENVELOPE_CAP : WORKER_PINNED_SCENARIO_ENVELOPE_CAP;
@@ -99,20 +103,22 @@ export function workerScenarios(
     } catch {
       throw unavailable();
     }
-    if (saved?.version !== 1 || saved.rid !== rid || saved.ontology !== ontology || saved.subject !== subject
+    if (![1, 2].includes(saved?.version) || saved.rid !== rid || saved.ontology !== ontology || saved.subject !== subject
         || !Number.isSafeInteger(saved.expiresAt) || saved.expiresAt <= now().getTime()) {
       throw scenarioNotFound(rid);
     }
     if (typeof saved.basisCid !== 'string' || (saved.branch !== undefined && typeof saved.branch !== 'string')
         || (saved.edits !== undefined && !Array.isArray(saved.edits))
         || (saved.baseEdits !== undefined && !Array.isArray(saved.baseEdits))
+        || (saved.linkEdits !== undefined && !Array.isArray(saved.linkEdits))
+        || (saved.baseLinkEdits !== undefined && !Array.isArray(saved.baseLinkEdits))
         || (saved.baseRevision !== undefined && typeof saved.baseRevision !== 'string')
         || (version && saved.expiresAt !== version.expiresAt)) {
       throw unavailable();
     }
     const basis: ScenarioBasis = {
-      basisCid: saved.basisCid, baseEdits: saved.baseEdits, baseRevision: saved.baseRevision,
-      branch: saved.branch, expiresAt: saved.expiresAt, edits: saved.edits,
+      basisCid: saved.basisCid, baseEdits: saved.baseEdits, baseLinkEdits: saved.baseLinkEdits, baseRevision: saved.baseRevision,
+      branch: saved.branch, expiresAt: saved.expiresAt, edits: saved.edits, linkEdits: saved.linkEdits,
     };
     return { key, basis, revision: version?.revision ?? null };
   }

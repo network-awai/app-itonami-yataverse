@@ -1,12 +1,15 @@
-import { actionEdits, editsResponse, validateAction } from '../../src/osdk/actions.mts';
+import { actionEdits, editsResponse, relationDirections, validateAction } from '../../src/osdk/actions.mts';
+import { isLinkActionRule } from '../../src/osdk/model.mts';
 import type { EvalContext } from '../../src/osdk/query.mts';
 import { mergeScenarioChanges } from '../../src/osdk/scenario-merge.mts';
 import { OntologyStore, pkKey, StoreError, type Change, type Edit, type PrimaryKey, type Row } from '../../src/osdk/store.mts';
+import { isCarLinkEdit, linkEditKey, readCarLink, wireCarLink, type CarLinkEdit } from './foundry-car-link-edits.mts';
 
 type ActionContext = EvalContext['store'];
 type Json = Record<string, any>;
-type ScenarioMerge = { type: 'applyScenario'; rid: string; changes: Change[] };
-type PlannedEdit = Edit | ScenarioMerge;
+type ScenarioChanges = { changes: Change[]; links: CarLinkEdit[] };
+type ScenarioMerge = ScenarioChanges & { type: 'applyScenario'; rid: string };
+type PlannedEdit = Edit | CarLinkEdit | ScenarioMerge;
 const record = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
 const MAX_SCENARIO_SOURCES = 20;
 
@@ -18,7 +21,9 @@ export function findCarAction(store: Pick<ActionContext, 'model'>, name: string)
 }
 
 /** Stage edits atomically against the verified rows addressed by this request. */
-export function stageCarScenarioEdits(base: ActionContext, requested: PlannedEdit[]) {
+export function stageCarScenarioEdits(
+  base: ActionContext, requested: PlannedEdit[], linkContext?: EvalContext, strictLinkDeletes = false,
+) {
   const store = new OntologyStore(base.model);
   const initialRows = new Map<string, Map<string, Row>>();
   const loaded = new Set<string>();
@@ -49,46 +54,113 @@ export function stageCarScenarioEdits(base: ActionContext, requested: PlannedEdi
     return { ...edit, primaryKey, values: store.normalizeRow(objectType, edit.values, { partial: true }) };
   }
 
+  function prepareLink(edit: CarLinkEdit): CarLinkEdit {
+    const { forward } = relationDirections(base.model, edit.relationRid);
+    const sourceKey = store.primaryKey(forward.sourceType, edit.sourceKey);
+    const targetKey = store.primaryKey(forward.targetType, edit.targetKey);
+    loadRow(forward.sourceType, sourceKey);
+    loadRow(forward.targetType, targetKey);
+    return { ...edit, sourceKey, targetKey };
+  }
+
   const prepared = requested.map(edit => {
     if (edit.type === 'applyScenario') {
       for (const change of edit.changes) loadRow(change.objectType, change.primaryKey);
-      return edit;
+      return { ...edit, links: edit.links.map(prepareLink) };
     }
+    if (isCarLinkEdit(edit)) return prepareLink(edit);
     const pk = edit.type === 'addObject' ? edit.row[base.type(edit.objectType).primaryKey] : edit.primaryKey;
     loadRow(edit.objectType, pk);
     return normalize(edit);
   });
   store.replaceAll(Object.fromEntries([...initialRows].map(([type, rows]) => [type, [...rows.values()]])));
   const edits: Edit[] = [];
+  const links = new Map<string, { before: boolean; edit: CarLinkEdit }>();
   const changes = store.commit(function* (read) {
     const readTarget = (type: string, pk: PrimaryKey) => read(type, store.primaryKey(type, pk));
+
+    function stageLink(edit: CarLinkEdit, requireEndpoints: boolean, merge = false) {
+      if (!linkContext) throw new Error('Missing CAR link view');
+      if (requireEndpoints || edit.type === 'addLink') {
+        const { forward } = relationDirections(base.model, edit.relationRid);
+        for (const [objectType, primaryKey] of [[forward.sourceType, edit.sourceKey], [forward.targetType, edit.targetKey]] as const) {
+          if (!readTarget(objectType, primaryKey)) {
+            throw new StoreError(404, 'NOT_FOUND', 'ObjectNotFound', { objectType, primaryKey });
+          }
+        }
+      }
+      const key = linkEditKey(edit);
+      const pending = links.get(key);
+      const before = pending?.before ?? readCarLink(linkContext, edit);
+      const present = pending ? pending.edit.type === 'addLink' : before;
+      if (merge && present === (edit.type === 'addLink')) return;
+      links.set(key, { before, edit });
+    }
+
+    function removeIncidentLinks(objectType: string, key: PrimaryKey) {
+      if (!linkContext?.followLink) return;
+      const source = base.get(objectType, key);
+      for (const link of base.model.links) {
+        if (link.sourceType !== objectType) continue;
+        const { forward } = relationDirections(base.model, link.linkTypeId);
+        if (source) {
+          for (const target of linkContext.followLink(link, source)) {
+            const peer = target[link.targetKey] as PrimaryKey;
+            const [sourceKey, targetKey] = link === forward ? [key, peer] : [peer, key];
+            stageLink({ type: 'deleteLink', relationRid: link.linkTypeId, sourceKey, targetKey }, false);
+          }
+        }
+        for (const item of links.values()) {
+          const edit = item.edit;
+          const endpoint = link === forward ? edit.sourceKey : edit.targetKey;
+          if (edit.relationRid === link.linkTypeId && endpoint === key && edit.type === 'addLink') {
+            item.edit = { ...edit, type: 'deleteLink' };
+          }
+        }
+      }
+    }
+
     for (const entry of prepared) {
+      if (entry.type !== 'applyScenario' && isCarLinkEdit(entry)) {
+        stageLink(entry, strictLinkDeletes);
+        continue;
+      }
       const planned = entry.type === 'applyScenario' ? mergeScenarioChanges(entry.rid, entry.changes, readTarget) : [entry];
       for (const edit of planned) {
         const next = entry.type === 'applyScenario' ? normalize(edit) : edit;
+        if (next.type === 'deleteObject') removeIncidentLinks(next.objectType, next.primaryKey);
         edits.push(next);
         yield next;
       }
+      if (entry.type === 'applyScenario') {
+        for (const edit of entry.links) stageLink(edit, false, true);
+      }
     }
   }, { persist: false });
-  return { changes, edits };
+  const linkResults = [...links.values()];
+  return {
+    changes, edits,
+    linkEdits: linkResults.map(({ edit }) => edit),
+    linkChanges: linkResults.filter(({ before, edit }) => before !== (edit.type === 'addLink')).map(({ edit }) => edit),
+  };
 }
 
-export function carScenarioChanges(base: ActionContext, scenarioEdits: Edit[]): Change[] {
-  const { changes } = stageCarScenarioEdits(base, scenarioEdits);
+export function carScenarioChanges(base: EvalContext, scenarioEdits: Edit[], links: CarLinkEdit[]): ScenarioChanges {
+  const { changes, linkChanges } = stageCarScenarioEdits(base.store, [...scenarioEdits, ...links], base);
   const objects = new Map<string, Change>();
   for (const change of changes) {
     const key = `${change.objectType}\0${pkKey(change.primaryKey)}`;
     const earlier = objects.get(key);
     objects.set(key, earlier ? { ...earlier, after: change.after } : change);
   }
-  return [...objects.values()];
+  return { changes: [...objects.values()], links: linkChanges };
 }
 
 export async function planCarScenarioAction(
-  base: ActionContext, name: string, body: Json, batch: boolean,
-  readScenarioChanges: (rid: string) => Promise<Change[]>,
+  context: EvalContext, name: string, body: Json, batch: boolean,
+  readScenarioChanges: (rid: string) => Promise<ScenarioChanges>,
 ) {
+  const base = context.store;
   const action = findCarAction(base, name);
   const options = body.options ?? {};
   if (!record(options) || (options.returnEdits !== undefined && !['NONE', 'ALL', 'ALL_V2_WITH_DELETIONS'].includes(options.returnEdits))
@@ -114,9 +186,9 @@ export async function planCarScenarioAction(
   const validation = checked[0].validation;
   const validationOnly = options.mode === 'VALIDATE_ONLY';
   const mergeRules = action.rules.filter(rule => rule.type === 'applyScenario');
-  const validationResult = { output: { validation }, edits: [], changes: [] };
-  if (validation.result === 'INVALID' || (validationOnly && !mergeRules.length)) return validationResult;
-  const sources = new Map<string, Change[]>();
+  const validationResult = { output: { validation }, edits: [], changes: [], linkEdits: [] };
+  if (validation.result === 'INVALID' || (validationOnly && !mergeRules.length && !action.rules.some(isLinkActionRule))) return validationResult;
+  const sources = new Map<string, ScenarioChanges>();
   const planned: PlannedEdit[] = [];
   for (const { values } of checked) {
     for (const rule of mergeRules) {
@@ -125,13 +197,18 @@ export async function planCarScenarioAction(
       if (sources.size >= MAX_SCENARIO_SOURCES) throw new StoreError(400, 'INVALID_ARGUMENT', 'TooManyOntologyScenarioSources');
       sources.set(rid, await readScenarioChanges(rid));
     }
-    planned.push(...actionEdits<ScenarioMerge>(action, values, (rule, rid) => [{
-      type: 'applyScenario', rid, changes: sources.get(rid)!.filter(change => rule.objectTypes.includes(change.objectType)),
-    }]));
+    planned.push(...actionEdits<ScenarioMerge | CarLinkEdit>(action, values, (rule, rid) => [{
+      type: 'applyScenario', rid,
+      changes: sources.get(rid)!.changes.filter(change => rule.objectTypes.includes(change.objectType)),
+      links: sources.get(rid)!.links.filter(edit => rule.linkTypes?.includes(edit.relationRid)),
+    }], (rule, params) => ({
+      type: rule.type, relationRid: rule.relationRid, sourceKey: params[rule.sourceParameter] as PrimaryKey,
+      targetKey: params[rule.targetParameter] as PrimaryKey,
+    })));
   }
-  const { changes, edits } = stageCarScenarioEdits(base, planned);
+  const { changes, edits, linkEdits, linkChanges } = stageCarScenarioEdits(base, planned, context, true);
   if (validationOnly) return validationResult;
   const output = batch ? {} : { validation };
-  const details = editsResponse(changes, options.returnEdits);
-  return { output: details ? { ...output, edits: details } : output, edits, changes };
+  const details = editsResponse(changes, options.returnEdits, linkChanges.map(edit => wireCarLink(base.model, edit)));
+  return { output: details ? { ...output, edits: details } : output, edits, changes, linkEdits };
 }

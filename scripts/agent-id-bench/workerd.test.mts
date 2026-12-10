@@ -761,6 +761,145 @@ test('official SDK receives committed Worker link changes in both directions', {
   assert.equal(String(closeReason), 'Revision feed closed');
 });
 
+test('official SDK persists Worker link Actions and merges an explicit Scenario link scope', { timeout: 18000 }, async t => {
+  const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
+  await mkdir(output, { recursive: true });
+  const dir = await mkdtemp(join(output, 'direct-link-actions-workerd-'));
+  const ontology = 'ri.ontology.main.ontology.22756527-0ce5-4c7e-986c-0761d3ea2c49';
+  const relationRid = 'ri.ontology.main.relation.explicit-children';
+  const writer = 'explicit-link-writer';
+  const add = { type: 'action', apiName: 'add-link' } as const;
+  const drop = { type: 'action', apiName: 'drop-link' } as const;
+  const merge = { type: 'action', apiName: 'merge-links' } as const;
+  const both = { type: 'action', apiName: 'create-and-link' } as const;
+  const object = (objectTypeApiName: string) => ({ dataType: { type: 'object', objectTypeApiName }, required: true });
+  const params = { parent: object('Parent'), child: object('Child') };
+  const linkRule = { type: 'addLink', relationRid, sourceParameter: 'parent', targetParameter: 'child' };
+  const action = (apiName: string, parameters, ...rules) => ({
+    apiName, displayName: apiName, parameters, parameterOrdering: Object.keys(parameters), rules, criteria: [],
+  });
+  const actionTypes = {
+    [add.apiName]: action(add.apiName, params, linkRule),
+    [drop.apiName]: action(drop.apiName, params, { ...linkRule, type: 'deleteLink' }),
+    [merge.apiName]: action(merge.apiName, { scenario: { dataType: { type: 'scenarioReference' }, required: true } },
+      { type: 'applyScenario', scenarioParameter: 'scenario', objectTypes: [], linkTypes: [relationRid] }),
+    [both.apiName]: action(both.apiName, { parent: params.parent, childId: { dataType: { type: 'string' }, required: true } }, {
+      type: 'addObject', objectType: 'Child', propertyValues: { id: { type: 'parameterId', parameterId: 'childId' } },
+    }, { ...linkRule, targetParameter: 'childId' }),
+  };
+  const snapshot = (links: Array<{ source: number; target: string }> = [], definitions = actionTypes) => buildOntologySnapshot({
+    id: 'direct-link-actions-workerd',
+    objectTypes: [
+      { id: 'Parent', name: 'Parent', key: ['id'], attributes: { id: 'integer' } },
+      { id: 'Child', name: 'Child', key: ['id'], attributes: { id: 'string' } },
+    ],
+    connectors: [{ id: 'parents', objectType: 'Parent' }, { id: 'children', objectType: 'Child' }],
+    facts: [
+      { connectorId: 'parents', id: 1 }, { connectorId: 'parents', id: 2 },
+      { connectorId: 'children', id: 'c1' }, { connectorId: 'children', id: 'c2' },
+    ],
+    relations: [{ rid: relationRid, apiName: 'explicitChildren', sourceObjectType: 'Parent', targetObjectType: 'Child',
+      sourceRelationApiName: 'children', targetRelationApiName: 'parents', links }],
+    actionTypes: definitions,
+  });
+  assert.throws(() => snapshot([], {
+    ...actionTypes, [add.apiName]: action(add.apiName, params, { ...linkRule, targetParameter: 'parent' }),
+  }), { code: 'invalid-action-types' });
+  const initial = snapshot();
+  const published = snapshot([{ source: 1, target: 'c1' }]);
+  const b2 = fakeB2();
+  for (const car of [initial, published]) {
+    for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  }
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const auth = await new SignJWT({ scope: 'api:ontologies-read api:ontologies-write api:sql-queries-execute', client_id: writer })
+    .setProtectedHeader({ alg: 'ES256', kid: 'direct-link', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(writer).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const config = {
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'direct-link' }] }),
+    FOUNDRY_SNAPSHOT_CID: initial.basisCid,
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_MAIN_WRITER_CLIENT_ID: writer,
+    FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+  };
+  let { mf } = await start(config, b2, dir);
+  t.after(async () => { await mf.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const fetcher = (input, init) => mf.dispatchFetch(input, init);
+  const main = createClient('https://yataverse.com', ontology, async () => auth, undefined, fetcher);
+  const platform = createPlatformClient('https://yataverse.com', async () => auth, undefined, fetcher);
+  const headers = { authorization: `Bearer ${auth}` };
+  const endpoint = `https://yataverse.com/api/v2/ontologies/${ontology}`;
+  async function linked(path: string, rid?: string) {
+    const response = await fetcher(`${endpoint}/objects/${path}${rid ? `?scenarioRid=${rid}` : ''}`, { headers });
+    assert.equal(response.status, 200);
+    return (await response.json()).data.map(row => row.__primaryKey);
+  }
+  const metadata = await fetcher(`${endpoint}/actionTypes/add-link`, { headers }).then(r => r.json());
+  assert.deepEqual(metadata.operations, [{ type: 'createLink', linkTypeApiNameAtoB: 'children', linkTypeApiNameBtoA: 'parents',
+    aSideObjectTypeApiName: 'Parent', bSideObjectTypeApiName: 'Child' }]);
+  assert.equal((await main(add).applyAction({ parent: 1, child: 'c1' }, { $validateOnly: true })).result, 'VALID');
+  assert.deepEqual(await linked('Parent/1/links/children'), []);
+  await assert.rejects(main(add).applyAction([{ parent: 1, child: 'c1' }, { parent: 2, child: 'not-present' }]),
+    { statusCode: 400, errorName: 'ActionValidationFailed' });
+  await assert.rejects(main(both).applyAction([{ parent: 1, childId: 'rolled-back' }, { parent: 2, childId: 'c1' }]),
+    { statusCode: 409, errorName: 'ObjectAlreadyExists' });
+  assert.deepEqual(await linked('Parent/1/links/children'), []);
+  const source = await createScenario(main);
+  const target = await createScenario(main);
+  await source(add).applyAction({ parent: 1, child: 'c1' });
+  assert.deepEqual(await source.getEditedEntityTypes(), {
+    objectTypes: [], linkTypes: [{ objectTypeApiName: 'Parent', linkTypes: ['children'] }],
+  });
+  assert.deepEqual(await linked('Child/c1/links/parents', source.getScenarioReference()), [1]);
+  await target(merge).applyAction({ scenario: source });
+  assert.deepEqual(await linked('Parent/1/links/children', target.getScenarioReference()), ['c1']);
+  assert.deepEqual(await linked('Parent/1/links/children'), []);
+
+  const socket = new WebSocket(`${(await mf.ready).origin.replace(/^http/, 'ws')}/api/v2/ontologySubscriptions/ontologies/${ontology}/linkTypeSubscriptions`,
+    [`Bearer-${auth}`]);
+  t.after(() => socket.terminate());
+  const messages = on(socket, 'message', { close: ['close'] });
+  const next = async () => JSON.parse(String((await messages.next()).value[0]));
+  await once(socket, 'open');
+  socket.send(JSON.stringify({ id: 'open', requests: [{ selectedObjects: [{ objectType: 'Parent', primaryKey: { id: 1 } }], linkTypes: ['children'] }] }));
+  const subId = (await next()).responses[0].id;
+  assert.ok(subId);
+  const change = {
+    linkTypeApiNameAtoB: 'children', linkTypeApiNameBtoA: 'parents',
+    aSideObject: { objectType: 'Parent', primaryKey: 1 }, bSideObject: { objectType: 'Child', primaryKey: 'c1' },
+  };
+  const applied = await main(merge).applyAction({ scenario: source }, { $returnEdits: true });
+  assert.deepEqual(applied.addedLinks, [change]);
+  const subscriptions = await next();
+  assert.equal(subscriptions.id, subId);
+  assert.deepEqual(subscriptions.updates.map(row => [row.state, row.linkedSide.primaryKey.id]), [['ADDED', 'c1']]);
+  const sql = await SqlQueries.executeOntology(platform, {
+    ontologyIdentifier: ontology, query: 'SELECT Child_parents, Parent_children FROM explicitChildren',
+  }, { preview: true });
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await sql.arrayBuffer())).rows, [{ Child_parents: 1, Parent_children: 'c1' }]);
+  const remove = await createScenario(main);
+  await remove(drop).applyAction({ parent: 1, child: 'c1' });
+  const deleted = await main(merge).applyAction({ scenario: remove }, { $returnEdits: true });
+  assert.equal(deleted.deletedLinksCount, 1);
+  assert.deepEqual(deleted.deletedLinks, [change]);
+  assert.deepEqual((await next()).updates.map(row => [row.state, row.linkedSide.primaryKey.id]), [['REMOVED', 'c1']]);
+  await source.EXPERIMENTAL_DO_NOT_USE_rebase();
+  assert.deepEqual(await linked('Parent/1/links/children', source.getScenarioReference()), ['c1']);
+  await main(both).applyAction({ parent: 2, childId: 'created' });
+  assert.deepEqual(await linked('Child/created/links/parents'), [2]);
+
+  socket.terminate();
+  await mf.dispose();
+  ({ mf } = await start({
+    ...config, FOUNDRY_SNAPSHOT_CID: published.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: initial.basisCid,
+  }, b2, dir));
+  assert.deepEqual(await linked('Parent/1/links/children'), []);
+  assert.deepEqual(await linked('Parent/1/links/children', target.getScenarioReference()), ['c1']);
+  assert.deepEqual(await linked('Child/created/links/parents'), [2]);
+});
+
 test('concurrent nonce issuance: every nonce distinct, the service-wide cap exact', async () => {
   const w = await start();
   try {

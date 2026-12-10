@@ -2,6 +2,7 @@ import { base64url, CompactEncrypt, compactDecrypt } from 'jose';
 import type { EvalContext } from '../../src/osdk/query.mts';
 import { pkKey, StoreError, type Change, type Edit, type PrimaryKey, type Row } from '../../src/osdk/store.mts';
 import { stageCarScenarioEdits } from './foundry-scenario-actions.mts';
+import { mergeCarLinkEdits, type CarLinkEdit } from './foundry-car-link-edits.mts';
 import { WORKER_MAIN_ENVELOPE_CAP, type ScenarioRevisions } from './foundry-scenarios.mts';
 
 type Store = EvalContext['store'];
@@ -14,6 +15,7 @@ type UserEdit = ObjectLocator & (
 interface MainRevision {
   revision: string | null;
   edits: UserEdit[];
+  linkEdits?: CarLinkEdit[];
 }
 
 const envelopeType = 'yataverse+foundry-main-writeback';
@@ -95,18 +97,22 @@ export function workerMainWriteback(
           keyManagementAlgorithms: ['dir'], contentEncryptionAlgorithms: ['A256GCM'],
         });
         const saved = JSON.parse(decoder.decode(plaintext));
-        if (protectedHeader.typ !== envelopeType || saved.version !== 1 || saved.ontology !== ontology
-            || saved.revision !== record.revision || !Array.isArray(saved.edits)) throw unavailable();
-        return { revision: record.revision, edits: saved.edits };
+        if (protectedHeader.typ !== envelopeType || ![1, 2].includes(saved.version) || saved.ontology !== ontology
+            || saved.revision !== record.revision || !Array.isArray(saved.edits)
+            || (saved.linkEdits !== undefined && !Array.isArray(saved.linkEdits))) throw unavailable();
+        return { revision: record.revision, edits: saved.edits, linkEdits: saved.linkEdits };
       } catch {
         throw unavailable();
       }
     },
 
-    async commit(saved: MainRevision, edits: Edit[], changes: Change[]): Promise<void> {
+    async commit(saved: MainRevision, edits: Edit[], changes: Change[], linkEdits: CarLinkEdit[]): Promise<void> {
       if (!revisions) throw unavailable();
       const revision = crypto.randomUUID();
-      const value = { version: 1, ontology, revision, edits: mergeEdits(saved, edits, changes) };
+      const nextLinks = linkEdits.length ? mergeCarLinkEdits(saved.linkEdits ?? [], linkEdits) : saved.linkEdits;
+      const value = {
+        version: nextLinks?.length ? 2 : 1, ontology, revision, edits: mergeEdits(saved, edits, changes), linkEdits: nextLinks,
+      };
       let envelope: string;
       try {
         envelope = await new CompactEncrypt(encoder.encode(JSON.stringify(value)))
