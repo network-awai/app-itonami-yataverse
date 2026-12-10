@@ -1,12 +1,13 @@
 // applyAction for maker-defined action types: parameter validation,
 // submission criteria (ontology IR conditions plus optional loopback
 // overlays), and create / modify / delete object edits.
-import type { ActionTypeModel, ApplyScenarioRuleModel, IrCondition, WireDataType } from './model.mts';
-import { OntologyStore, StoreError, coerceValue, type Edit, type PrimaryKey, type Row } from './store.mts';
+import type { ActionTypeModel, ApplyScenarioRuleModel, IrCondition, OntologyModel, WireDataType } from './model.mts';
+import { type OntologyStore, StoreError, coerceValue, type Change, type Edit, type PrimaryKey, type Row } from './store.mts';
 import { parseObjectRid } from './query.mts';
 import { isScenarioRid } from './scenario-wire.mts';
 
 type Json = Record<string, any>;
+type ActionReadStore = Pick<OntologyStore, 'model' | 'get' | 'primaryKey' | 'type'>;
 
 export interface ParameterResult {
   result: 'VALID' | 'INVALID';
@@ -21,7 +22,7 @@ export interface ValidationResult {
 }
 
 /** Turn a wire parameter value into its stored form; throws a message on mismatch. */
-function parameterValue(store: OntologyStore, dataType: WireDataType, value: unknown): unknown {
+function parameterValue(store: ActionReadStore, dataType: WireDataType, value: unknown): unknown {
   if (value === null || value === undefined) return undefined;
   if (dataType.type === 'scenarioReference') {
     if (!isScenarioRid(value)) {
@@ -123,12 +124,12 @@ export function evaluateCondition(condition: IrCondition, values: Record<string,
   }
 }
 
-export function validateAction(store: OntologyStore, action: ActionTypeModel, raw: Record<string, unknown>): { validation: ValidationResult; values: Record<string, unknown> } {
+export function validateAction(store: ActionReadStore, action: ActionTypeModel, raw: Record<string, unknown>): { validation: ValidationResult; values: Record<string, unknown> } {
   const parameters: Record<string, ParameterResult> = {};
   const values: Record<string, unknown> = {};
   let valid = true;
   for (const name of Object.keys(raw)) {
-    if (!action.parameters[name]) {
+    if (!Object.hasOwn(action.parameters, name)) {
       throw new StoreError(400, 'INVALID_ARGUMENT', 'ActionParameterNotFound', { actionType: action.apiName, parameter: name });
     }
   }
@@ -246,4 +247,39 @@ export function operations(action: ActionTypeModel): Json[] {
     type: rule.type === 'addObject' ? 'createObject' : rule.type,
     objectTypeApiName: rule.objectType,
   });
+}
+
+export function actionTypeV2(model: OntologyModel, action: ActionTypeModel): Json {
+  return {
+    apiName: action.apiName,
+    displayName: action.displayName,
+    ...(action.description ? { description: action.description } : {}),
+    status: 'ACTIVE',
+    parameters: Object.fromEntries(Object.entries(action.parameters).map(([name, param]) => [name, {
+      dataType: param.dataType,
+      required: param.required,
+      ...(param.displayName ? { displayName: param.displayName } : {}),
+      ...(param.description ? { description: param.description } : {}),
+    }])),
+    rid: `ri.actions.yataverse.action-type.${model.id}.${action.apiName}`,
+    operations: operations(action),
+  };
+}
+
+export function editsResponse(changes: Change[], returnEdits: string | undefined): Json | undefined {
+  if (!returnEdits || returnEdits === 'NONE') return undefined;
+  const edits = changes.map(change => ({
+    type: change.before === undefined ? 'addObject' : change.after === undefined ? 'deleteObject' : 'modifyObject',
+    primaryKey: change.primaryKey,
+    objectType: change.objectType,
+  }));
+  return {
+    type: 'edits',
+    edits,
+    addedObjectCount: edits.filter(edit => edit.type === 'addObject').length,
+    modifiedObjectsCount: edits.filter(edit => edit.type === 'modifyObject').length,
+    deletedObjectsCount: edits.filter(edit => edit.type === 'deleteObject').length,
+    addedLinksCount: 0,
+    deletedLinksCount: 0,
+  };
 }

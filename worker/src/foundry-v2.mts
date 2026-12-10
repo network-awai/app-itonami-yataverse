@@ -4,6 +4,7 @@ import { carObjectSetSchema } from './foundry-car-object-sets.mts';
 import { objectSetRead, queryObjectSet, readObjectSetRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet } from './foundry-object-sets.mts';
 import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
 import { workerScenarios } from './foundry-scenarios.mts';
+import { findCarAction, planCarScenarioAction, stageCarScenarioEdits } from './foundry-scenario-actions.mts';
 import { parseScenarioCreate, scenarioNotFound, scenarioQueryParameters } from '../../src/osdk/scenario-wire.mts';
 import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql-table-providers.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
@@ -16,6 +17,7 @@ import { interfaceMetadata, requireInterface, requireInterfaceLink } from '../..
 import { loadObjectLinksPage, loadObjectsPage, orderByFromQuery, selection } from '../../src/osdk/object-set-reads.mts';
 import { fullMetadata, wireObject } from '../../src/osdk/object-wire.mts';
 import { aggregate, evaluateObjectSet, findLink, order, page, parseObjectRid } from '../../src/osdk/query.mts';
+import { actionTypeV2 } from '../../src/osdk/actions.mts';
 import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
 import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAction, listAwaiPublicResources, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
@@ -98,7 +100,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     }
     // Browser pages stay read-only on the public Worker (AWAI-4238); Actions
     // from a React UI go to the loopback server, which allows them.
-    if (/\/actions\/[^/]+\/apply$/.test(url.pathname)) {
+    if (/\/actions\/[^/]+\/apply(?:Batch)?$/.test(url.pathname)) {
       return error(403, 'PERMISSION_DENIED', 'BrowserActionNotAllowed', headers);
     }
     headers.set('access-control-allow-origin', origin);
@@ -140,8 +142,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
   const carObject = !androidOntology && !objects && !links
     && /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)(?:\/links\/([^/]+)(?:\/([^/]+))?)?$/.exec(url.pathname);
-  const action = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actions\/([a-zA-Z0-9_-]+)\/apply$/.exec(url.pathname);
-  const actionType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actionTypes\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
+  const action = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actions\/([a-zA-Z0-9_.-]+)\/(apply|applyBatch)$/.exec(url.pathname);
+  const scenarioAction = action && scenarioRid !== null && action[2] !== importCarAction.apiName;
+  const actionType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actionTypes\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
   const query = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queries\/([a-zA-Z0-9_-]+)\/execute$/.exec(url.pathname);
   const queryType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queryTypes\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
   const load = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectSets\/([^/]+)$/.exec(url.pathname);
@@ -189,7 +192,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     });
   }
   if (scenarioRid !== null && (!scenarioRid || url.searchParams.getAll('scenarioRid').length !== 1
-      || androidOntology || (!loadOperation && !carObject))) {
+      || androidOntology || (!loadOperation && !carObject && !scenarioAction))) {
     return error(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', {}, { parameter: 'scenarioRid' });
   }
   if (sqlExecuteOntology) {
@@ -227,8 +230,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       if (scenarioRoute) {
         scenarioQueryParameters(url.searchParams);
         if (!createScenario && !rebaseScenario) {
-          await scopedScenario(scenarioRoute[2], undefined, env, scenarios, loadSnapshot);
-          return reply({ objectTypes: [], linkTypes: [] });
+          const scope = await scopedScenario(scenarioRoute[2], undefined, env, scenarios, loadSnapshot);
+          return reply({ objectTypes: [...new Set((scope.edits ?? []).map(edit => edit.objectType))].sort(), linkTypes: [] });
         }
         if (!scopes.includes(writeScope)) {
           return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
@@ -244,7 +247,17 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
           }
           await scenarios.rebase(scenarioRoute[2], async basis => {
             const snapshot = await loadApprovedCar(approvedSnapshot(env), loadSnapshot);
-            scenarioBranch(snapshot, basis.branch);
+            const branch = scenarioBranch(snapshot, basis.branch);
+            if (basis.edits?.length && snapshot.basisCid !== basis.basisCid) {
+              try {
+                stageCarScenarioEdits(carView(ontology, { snapshot, branch }).context.store, basis.edits);
+              } catch (failure) {
+                if (!(failure instanceof StoreError)) throw failure;
+                throw new StoreError(409, 'CONFLICT', 'OntologyScenarioRebaseConflict', {
+                  scenarioRid: scenarioRoute[2], cause: failure.errorName,
+                });
+              }
+            }
             return snapshot.basisCid;
           });
           return new Response(null, { status: 204 });
@@ -332,7 +345,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
         }
       } else {
         const carScope = scope ?? await publishedCarScope(env, query.branch, loadSnapshot);
-        const path = JSON.stringify([url.pathname, scenarioRid, carScope.snapshot.basisCid, carScope.branchName]);
+        const path = JSON.stringify([url.pathname, scenarioRid, carScope.snapshot.basisCid, carScope.branchName, carScope.revision]);
         output = readCarObjectSet(ontology, carScope, readOperation, resolved, path);
       }
       if (createTemporary) return reply({ objectSetRid: await sets.save(body.objectSet) });
@@ -359,8 +372,47 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     });
   }
   const actionName = (action ?? actionType)?.[2];
+  if (scenarioAction || (actionType && actionName !== importCarAction.apiName)) {
+    try {
+      const query = carReadQuery(url);
+      if (!supportsReadQuery(query.url)) return unsupportedQuery();
+      if (actionType) {
+        if (!approvedSnapshot(env)) return error(404, 'NOT_FOUND', 'ActionTypeNotFound');
+        const { snapshot, branch } = await publishedCarScope(env, query.branch, loadSnapshot);
+        const { model } = carObjectSetSchema(ontology, branchRegistry(snapshot, branch), MAX_INTERFACE_SCAN_ROWS);
+        return reply(actionTypeV2(model, findCarAction({ model }, actionName)));
+      }
+      if (!scopes.includes(writeScope)) {
+        return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
+          'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope} ${writeScope}"`,
+        });
+      }
+      const limited = await admitWriteRequest(request, env);
+      if (limited) return scenarioWriteLimit(limited);
+      const bytes = await readCapped(request, 32 * 1024);
+      if (!bytes) return error(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
+      let body;
+      try {
+        body = await readBoundedJson(request, async () => bytes, 32 * 1024);
+      } catch {
+        return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
+      }
+      if (!body) return error(400, 'INVALID_ARGUMENT', 'InvalidActionRequest');
+      const bytesLimited = await admitWriteBytes(request, env, bytes.byteLength);
+      if (bytesLimited) return scenarioWriteLimit(bytesLimited);
+      const result = await subjectScenarios().update(scenarioRid, async basis => {
+        const scope = await scenarioCarScope(scenarioRid, query.branch, env, basis, loadSnapshot);
+        const { output, edits } = planCarScenarioAction(carView(ontology, scope).context.store, actionName, body, action[3] === 'applyBatch');
+        return { output, next: edits.length ? { ...basis, edits: [...(basis.edits ?? []), ...edits] } : undefined };
+      });
+      return reply(result);
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
+  }
   if (actionName) {
-    if (actionName !== importCarAction.apiName) return error(404, 'NOT_FOUND', 'ActionTypeNotFound');
+    if (actionName !== importCarAction.apiName || action?.[3] === 'applyBatch') return error(404, 'NOT_FOUND', 'ActionTypeNotFound');
     if (url.search) return unsupportedQuery();
     if (actionType) return reply(importCarAction);
     if (!scopes.includes(writeScope)) {
@@ -508,6 +560,10 @@ function scenarioBranch(snapshot, branch) {
 
 async function scopedScenario(rid, requestedBranch, env, scenarios, loadSnapshot) {
   const saved = await scenarios.get(rid);
+  return scenarioCarScope(rid, requestedBranch, env, saved, loadSnapshot);
+}
+
+async function scenarioCarScope(rid, requestedBranch, env, saved, loadSnapshot) {
   const cid = approvedSnapshot(env, saved.basisCid);
   if (!cid) throw scenarioNotFound(rid);
   const snapshot = await loadApprovedCar(cid, loadSnapshot);
@@ -515,7 +571,7 @@ async function scopedScenario(rid, requestedBranch, env, scenarios, loadSnapshot
   if (requestedBranch !== undefined && scenarioBranch(snapshot, requestedBranch) !== branch) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'ScenarioBranchMismatch', { branch: requestedBranch });
   }
-  return { snapshot, branch, branchName: branch ? saved.branch : undefined };
+  return { snapshot, branch, branchName: branch ? saved.branch : undefined, edits: saved.edits, revision: saved.revision };
 }
 
 async function publishedCarScope(env, branchName, loadSnapshot) {
@@ -530,10 +586,14 @@ function branchRegistry(snapshot, branch) {
     : snapshot.registry;
 }
 
-function carView(ontology, { snapshot, branch }) {
+function carTables(snapshot, branch, edits) {
+  if (edits?.length) return applyOverlayToTables(snapshot, { ...branch, edits: [...(branch?.edits ?? []), ...edits] });
+  return branch ? applyOverlayToTables(snapshot, branch) : snapshot.tables;
+}
+
+function carView(ontology, { snapshot, branch, edits }) {
   const schema = carObjectSetSchema(ontology, branchRegistry(snapshot, branch), MAX_INTERFACE_SCAN_ROWS);
-  const tables = branch ? applyOverlayToTables(snapshot, branch) : snapshot.tables;
-  return schema.view(tables, true);
+  return schema.view(carTables(snapshot, branch, edits), true);
 }
 
 function readCarObject(ontology, scope, url, pathParts, scenarioRid) {
@@ -580,7 +640,7 @@ function readCarObject(ontology, scope, url, pathParts, scenarioRid) {
   const orderBy = orderByFromQuery(url);
   const ordered = order(targets.map(row => ({ type: resultType, row })), model, orderBy);
   const size = url.searchParams.get('pageSize');
-  const pageContext = [url.pathname, scope.snapshot.basisCid, scope.branchName, scenarioRid, fields, orderBy, excludeRid, size];
+  const pageContext = [url.pathname, scope.snapshot.basisCid, scope.branchName, scenarioRid, scope.revision, fields, orderBy, excludeRid, size];
   const result = page(ordered, size, url.searchParams.get('pageToken'), pageContext);
   return reply({ ...result, totalCount: String(ordered.length), data: result.data.map(hit => wire(hit.row)) });
 }
@@ -805,7 +865,7 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
     if (catalog && scenarioRid !== undefined) throw scenarioNotFound(scenarioRid);
     const scope = scenarioRid === undefined ? undefined : await scopedScenario(scenarioRid, sqlRequest.branch, env,
       workerScenarios(openStore, env.FOUNDRY_SCENARIO_KEY, readCapped, subject, ontology.rid, now, env.FOUNDRY_SCENARIO_REVISIONS), loadSnapshot);
-    if (scope) sqlRequest = { ...sqlRequest, scenarioRid: undefined, branch: scope.branchName };
+    if (scope) sqlRequest = { ...sqlRequest, scenarioRid: undefined, branch: undefined };
     const loadedSnapshots = new Map(scope ? [[scope.snapshot.basisCid, Promise.resolve(scope.snapshot)]] : []);
     function loadBasis(cid) {
       if (!loadedSnapshots.has(cid)) {
@@ -867,6 +927,7 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
         providers = workerSqlTableProviders(ontology, registry, definitions, WORKER_FOUNDRY_SQL_LIMITS.maxScanRows, fixedTables);
       }
     }
+    if (scope) snapshot = { ...snapshot, tables: carTables(snapshot, scope.branch, scope.edits) };
     const arrow = executeFoundryOntologySql(snapshot, sqlRequest, WORKER_FOUNDRY_SQL_LIMITS, providers);
     return new Response(arrow, {
       headers: { 'content-type': ONTOLOGY_SQL_CONTENT_TYPE, 'cache-control': 'no-store' },

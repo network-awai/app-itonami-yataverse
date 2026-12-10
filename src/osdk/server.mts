@@ -19,7 +19,7 @@ import { interfaceMetadata, interfaceScopes, requireInterface, requireInterfaceL
 import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type EditPlanner, type PrimaryKey, type Row } from './store.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
-import { actionEdits, operations, validateAction } from './actions.mts';
+import { actionEdits, actionTypeV2, editsResponse, validateAction } from './actions.mts';
 import { syntheticRows } from './seed.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
@@ -131,23 +131,6 @@ async function readJson(request: IncomingMessage): Promise<Json> {
 }
 
 // ---------------------------------------------------------------- wire shapes
-
-function actionTypeV2(model: OntologyModel, action: ActionTypeModel): Json {
-  return {
-    apiName: action.apiName,
-    displayName: action.displayName,
-    ...(action.description ? { description: action.description } : {}),
-    status: 'ACTIVE',
-    parameters: Object.fromEntries(Object.entries(action.parameters).map(([name, param]) => [name, {
-      dataType: param.dataType,
-      required: param.required,
-      ...(param.displayName ? { displayName: param.displayName } : {}),
-      ...(param.description ? { description: param.description } : {}),
-    }])),
-    rid: `ri.actions.yataverse.action-type.${model.id}.${action.apiName}`,
-    operations: operations(action),
-  };
-}
 
 function queryList(url: URL, name: string): string[] {
   return url.searchParams.getAll(name).flatMap((value) => value.split(',')).filter(Boolean);
@@ -297,24 +280,6 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const out: Json = { data: result.data.map((hit) => wireObject(view, hit.type, hit.row, select, excludeRid)), totalCount: String(sorted.length) };
     if (result.nextPageToken) out.nextPageToken = result.nextPageToken;
     return out;
-  };
-
-  const editsResponse = (changes: Change[], returnEdits: string | undefined): Json | undefined => {
-    if (!returnEdits || returnEdits === 'NONE') return undefined;
-    const edits = changes.map((change) => ({
-      type: change.before === undefined ? 'addObject' : change.after === undefined ? 'deleteObject' : 'modifyObject',
-      primaryKey: change.primaryKey,
-      objectType: change.objectType,
-    }));
-    return {
-      type: 'edits',
-      edits,
-      addedObjectCount: edits.filter((edit) => edit.type === 'addObject').length,
-      modifiedObjectsCount: edits.filter((edit) => edit.type === 'modifyObject').length,
-      deletedObjectsCount: edits.filter((edit) => edit.type === 'deleteObject').length,
-      addedLinksCount: 0,
-      deletedLinksCount: 0,
-    };
   };
 
   const buildSqlSnapshot = (selectedStore?: OntologyStore): Json => {

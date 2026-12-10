@@ -13,6 +13,7 @@ export type SnapshotRegistry = {
     linkMapping?: Record<string, Record<string, string[]>>;
   }>;
   interfaces?: InterfaceDeclaration[];
+  actionTypes?: OntologyModel['actionTypes'];
   relations: Array<{
     rid: string; sourceObjectType: string; targetObjectType: string;
     sourceRelationApiName: string; targetRelationApiName: string;
@@ -54,7 +55,7 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
     addLink(rel.rid, source, target, rel.sourceRelationApiName, sourceColumn, targetColumn);
     addLink(rel.rid, target, source, rel.targetRelationApiName, targetColumn, sourceColumn);
   }
-  const model: OntologyModel = { ...ontology, id: ontology.apiName, objectTypes, links, actionTypes: {} };
+  const model: OntologyModel = { ...ontology, id: ontology.apiName, objectTypes, links, actionTypes: registry.actionTypes ?? {} };
 
   const interfaces = interfaceScopes(model, (registry.interfaces ?? []).map(iface => {
     const implementingTypes = registry.objectTypes.filter(type =>
