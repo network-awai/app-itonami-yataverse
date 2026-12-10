@@ -155,8 +155,21 @@ preserved. CAR registry declarations can use
 `struct<name:string,samples:array<struct<count:int,valid:boolean>>>`.
 The parent validity bitmap distinguishes a null structure from a present
 structure with null fields. Structs and Lists can nest within one another and
-retain their schemas when no rows match. Struct casts, native Map and exact
-Decimal types remain outside this coverage.
+retain their schemas when no rows match. Struct casts and exact Decimal
+types remain outside this coverage.
+
+Declared `map<K,V>` columns and supported Map expressions use native Arrow
+Map with non-null keys and nullable values. JSON-backed data can represent a
+Map as a string-keyed object or as an array of key/value pairs for typed keys.
+Typed empty and null maps are distinct, and zero-row results retain the Map
+schema. The SQL engine supports `MAP`, `MAP_FROM_ARRAYS`, `MAP_FROM_ENTRIES`,
+`MAP_CONCAT`, `MAP_KEYS`, `MAP_VALUES`, `MAP_ENTRIES`, `MAP_CONTAINS_KEY`,
+`ELEMENT_AT`, indexing and casts between supported Map types. Map keys must
+be unique and scalar. Map-specific generators and lambda transforms are
+outside this coverage.
+
+[Apache Arrow Map schema](https://github.com/apache/arrow/blob/main/format/Schema.fbs) ·
+[Spark SQL Map functions](https://spark.apache.org/docs/latest/api/sql/map-functions/)
 
 [Apache Arrow List layout](https://arrow.apache.org/docs/format/Columnar.html#list-layout) ·
 [Apache Arrow Struct layout](https://arrow.apache.org/docs/format/Columnar.html#struct-layout)

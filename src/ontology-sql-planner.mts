@@ -6,6 +6,7 @@
 // and sort strategy planning (index-order / top-n-heap / full-sort) from execution.
 
 import { compareCodeUnits, FORBIDDEN_OBJECT_KEYS } from './ontology.mts';
+import { containsSqlMap } from './ontology-sql-types.mts';
 
 export const SQL_AST_CACHE_MAX_ENTRIES = 256;
 export const MAX_SECONDARY_INDEXES_PER_TABLE = 16;
@@ -665,6 +666,11 @@ function collectReferencedSlots(
 
 // --- Zero-Allocation Expression Compiler ---
 
+function bindMapColumn(column, tableScope) {
+  const mapType = tableScope.table.columnTypes?.get(column.key);
+  return containsSqlMap(mapType) ? { ...column, mapType } : column;
+}
+
 export function compileExpr(expr, scope, ErrorCtor, {
   singleTableSlot = null,
   projectedAliases = null,
@@ -686,9 +692,9 @@ export function compileExpr(expr, scope, ErrorCtor, {
           const canonical = scope.tables[slot].columnMap.get(expr.column.toLowerCase()) ?? null;
           if (!canonical) return { kind: 'col_null' };
           if (singleTableSlot !== null) {
-            return { kind: 'col_single', key: canonical };
+            return bindMapColumn({ kind: 'col_single', key: canonical }, scope.tables[slot]);
           }
-          return { kind: 'col_slot', slot, key: canonical };
+          return bindMapColumn({ kind: 'col_slot', slot, key: canonical }, scope.tables[slot]);
         }
         // Struct dot-field traversal: `meta.level` where `meta` is a column in scope
         const structMatches = resolveUnqualifiedInScope(tblLower, scope);
@@ -696,11 +702,12 @@ export function compileExpr(expr, scope, ErrorCtor, {
           let baseExpr;
           if (singleTableSlot !== null) {
             const canonical = scope.tables[singleTableSlot].columnMap.get(tblLower) ?? null;
-            baseExpr = canonical ? { kind: 'col_single', key: canonical } : { kind: 'col_null' };
+            baseExpr = canonical ? bindMapColumn({ kind: 'col_single', key: canonical }, scope.tables[singleTableSlot]) : { kind: 'col_null' };
           } else if (structMatches.length === 1) {
-            baseExpr = { kind: 'col_slot', slot: structMatches[0].slot, key: structMatches[0].key };
+            const match = structMatches[0];
+            baseExpr = bindMapColumn({ kind: 'col_slot', ...match }, scope.tables[match.slot]);
           } else {
-            baseExpr = { kind: 'col_ambiguous', column: expr.table, candidates: structMatches };
+            baseExpr = { kind: 'col_ambiguous', column: expr.table, candidates: structMatches.map(match => bindMapColumn(match, scope.tables[match.slot])) };
           }
           return { kind: 'field_access', expr: baseExpr, field: expr.column };
         }
@@ -710,13 +717,13 @@ export function compileExpr(expr, scope, ErrorCtor, {
           if (outerSlot !== undefined) {
             const canonical = outerScope.tables[outerSlot].columnMap.get(expr.column.toLowerCase()) ?? null;
             if (!canonical) return { kind: 'col_null' };
-            return { kind: 'col_outer', slot: outerSlot, key: canonical, outerIsSingle: outerScope.isSingleTable };
+            return bindMapColumn({ kind: 'col_outer', slot: outerSlot, key: canonical, outerIsSingle: outerScope.isSingleTable }, outerScope.tables[outerSlot]);
           }
           const outerStruct = resolveUnqualifiedInScope(tblLower, outerScope);
           if (outerStruct.length === 1) {
             return {
               kind: 'field_access',
-              expr: { kind: 'col_outer', slot: outerStruct[0].slot, key: outerStruct[0].key, outerIsSingle: outerScope.isSingleTable },
+              expr: bindMapColumn({ kind: 'col_outer', ...outerStruct[0], outerIsSingle: outerScope.isSingleTable }, outerScope.tables[outerStruct[0].slot]),
               field: expr.column,
             };
           }
@@ -734,11 +741,11 @@ export function compileExpr(expr, scope, ErrorCtor, {
       if (singleTableSlot !== null) {
         const canonical = scope.tables[singleTableSlot].columnMap.get(colLower) ?? null;
         if (canonical) {
-          resolvedBase = { kind: 'col_single', key: canonical };
+          resolvedBase = bindMapColumn({ kind: 'col_single', key: canonical }, scope.tables[singleTableSlot]);
         } else if (outerScope) {
           const om = resolveUnqualifiedInScope(colLower, outerScope);
           if (om.length === 1) {
-            resolvedBase = { kind: 'col_outer', slot: om[0].slot, key: om[0].key, outerIsSingle: outerScope.isSingleTable };
+            resolvedBase = bindMapColumn({ kind: 'col_outer', ...om[0], outerIsSingle: outerScope.isSingleTable }, outerScope.tables[om[0].slot]);
           } else {
             resolvedBase = { kind: 'col_null' };
           }
@@ -751,7 +758,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
           if (outerScope) {
             const om = resolveUnqualifiedInScope(colLower, outerScope);
             if (om.length === 1) {
-              resolvedBase = { kind: 'col_outer', slot: om[0].slot, key: om[0].key, outerIsSingle: outerScope.isSingleTable };
+              resolvedBase = bindMapColumn({ kind: 'col_outer', ...om[0], outerIsSingle: outerScope.isSingleTable }, outerScope.tables[om[0].slot]);
             } else {
               resolvedBase = { kind: 'col_null' };
             }
@@ -759,9 +766,10 @@ export function compileExpr(expr, scope, ErrorCtor, {
             resolvedBase = { kind: 'col_null' };
           }
         } else if (candidates.length === 1) {
-          resolvedBase = { kind: 'col_slot', slot: candidates[0].slot, key: candidates[0].key };
+          const match = candidates[0];
+          resolvedBase = bindMapColumn({ kind: 'col_slot', ...match }, scope.tables[match.slot]);
         } else {
-          resolvedBase = { kind: 'col_ambiguous', column: expr.column, candidates };
+          resolvedBase = { kind: 'col_ambiguous', column: expr.column, candidates: candidates.map(match => bindMapColumn(match, scope.tables[match.slot])) };
         }
       }
 

@@ -1,0 +1,74 @@
+import { containsSqlMap, type ScalarArrowType, type SqlArrowType } from './ontology-sql-types.mts';
+
+// SQL Map keys must survive JSON transport without conversion to property names.
+export type SqlMapKey = string | number | boolean | bigint;
+
+export class SqlMap extends Map<SqlMapKey, unknown> {
+  toJSON() {
+    return Array.from(this, ([key, value]) => [typeof key === 'bigint' ? String(key) : key, value]);
+  }
+}
+
+type ErrorCtor = new (code: string, message: string) => Error;
+class InvalidMapValue extends Error {
+  constructor(_code: string, message: string) { super(message); }
+}
+
+export function makeSqlMap(entries: Iterable<readonly [unknown, unknown]>, Error: ErrorCtor = InvalidMapValue): SqlMap {
+  const result = new SqlMap();
+  let keyKind: string | undefined;
+  for (const [key, value] of entries) {
+    const kind = typeof key;
+    if (key == null || !['string', 'number', 'boolean', 'bigint'].includes(kind)
+        || (typeof key === 'number' && !Number.isFinite(key))) {
+      throw new Error('sql-invalid-map-key', 'Map keys must be non-null scalar values');
+    }
+    if (keyKind !== undefined && keyKind !== kind) {
+      throw new Error('sql-invalid-map-key', 'Map keys must have a common type');
+    }
+    keyKind = kind;
+    const typedKey = key as SqlMapKey;
+    if (result.has(typedKey)) throw new Error('sql-duplicate-map-key', 'Map keys must be unique');
+    result.set(typedKey, value ?? null);
+  }
+  return result;
+}
+
+/** JSON CARs can store maps as objects with string keys or arrays of typed pairs. */
+export function sqlMapEntries(value: unknown, Error: ErrorCtor = InvalidMapValue): Iterable<readonly [unknown, unknown]> {
+  if (value instanceof Map) return value;
+  if (Array.isArray(value) && value.every(entry => Array.isArray(entry) && entry.length === 2)) return value;
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const proto = Object.getPrototypeOf(value);
+    if (proto === Object.prototype || proto === null) return Object.entries(value);
+  }
+  throw new Error('sql-invalid-map', 'expected a Map, a string-keyed object, or key/value pairs');
+}
+
+export function checkSqlMapKey(key: unknown, type: ScalarArrowType, Error: ErrorCtor): asserts key is SqlMapKey {
+  const valid = type === 'Bool' ? typeof key === 'boolean'
+    : type === 'Utf8' || type === 'Date32' || type === 'TimestampMicrosecond' ? typeof key === 'string'
+    : type.startsWith('Int') ? typeof key === 'bigint' || (typeof key === 'number' && Number.isSafeInteger(key))
+    : (type === 'Float32' || type === 'Float64') && typeof key === 'number' && Number.isFinite(key);
+  if (!valid) throw new Error('sql-invalid-map-key', `result key does not match ${type}`);
+}
+
+/** Restore Maps lazily when reading a declared column from stored JSON. */
+export function readTypedMaps(value: unknown, type: SqlArrowType | undefined, Error: ErrorCtor): unknown {
+  if (value == null || typeof type !== 'object') return value;
+  if (type.kind === 'Map') {
+    if (value instanceof SqlMap) return value;
+    const entries = Array.from(sqlMapEntries(value, Error), ([key, entry]) => {
+      checkSqlMapKey(key, type.key, Error);
+      return [key, readTypedMaps(entry, type.value, Error)] as const;
+    });
+    return makeSqlMap(entries, Error);
+  }
+  if (type.kind === 'List') return Array.isArray(value) && containsSqlMap(type.element)
+    ? value.map(item => readTypedMaps(item, type.element, Error)) : value;
+  if (typeof value !== 'object' || Array.isArray(value)) return value;
+  const mapped = type.fields.filter(field => containsSqlMap(field.type) && Object.hasOwn(value, field.name));
+  if (!mapped.length) return value;
+  return { ...value, ...Object.fromEntries(mapped.map(field =>
+    [field.name, readTypedMaps((value as Record<string, unknown>)[field.name], field.type, Error)])) };
+}

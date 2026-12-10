@@ -21,7 +21,8 @@
 // non-leading or duplicate DECLARE, unallowlisted functions, deep nesting, prototype-polluting
 // identifiers, caller limit escalation, timeouts, and scans/results exceeding bounds.
 
-import { commonSqlType, expressionSqlType, listElementType, MAX_ARROW_NESTING, type SqlArrowType } from './ontology-sql-types.mts';
+import { commonSqlType, containsSqlMap, expressionSqlType, listElementType, MAX_ARROW_NESTING, type SqlArrowType } from './ontology-sql-types.mts';
+import { readTypedMaps } from './ontology-sql-map.mts';
 import {
   buildVisibilityFilter,
   resolveBoundedLimits,
@@ -325,11 +326,17 @@ function parseSqlUncached(sql) {
     const t = peek();
     if (t.type !== 'word') bad('sql-syntax-error', `expected type name, got ${t.value ?? 'EOF'}`);
     const typeName = t.upper;
-    if (typeName === 'ARRAY') {
-      if (depth >= MAX_ARROW_NESTING) bad('sql-expression-too-deep', 'array type nesting exceeds the supported limit');
+    if (typeName === 'ARRAY' || typeName === 'MAP') {
+      if (depth >= MAX_ARROW_NESTING) bad('sql-expression-too-deep', 'collection type nesting exceeds the supported limit');
       next();
       expectPunc('<');
       const element = parseTypeSpec(depth + 1);
+      if (typeName === 'MAP') {
+        expectPunc(',');
+        const valueType = parseTypeSpec(depth + 1);
+        expectPunc('>');
+        return `MAP<${element},${valueType}>`;
+      }
       expectPunc('>');
       return `ARRAY<${element}>`;
     }
@@ -1312,13 +1319,13 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       return expr.value;
     case 'col_single': {
       const v = rowOrTuple[expr.key];
-      return v === undefined ? null : v;
+      return readTypedMaps(v ?? null, expr.mapType, SqlError);
     }
     case 'col_slot': {
       const tObj = rowOrTuple[expr.slot];
       if (!tObj) return null;
       const v = tObj[expr.key];
-      return v === undefined ? null : v;
+      return readTypedMaps(v ?? null, expr.mapType, SqlError);
     }
     case 'col_outer': {
       const ob = ctx?.outerBindings;
@@ -1326,7 +1333,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       const tObj = expr.outerIsSingle ? ob.rowOrTuple : ob.rowOrTuple[expr.slot];
       if (!tObj) return null;
       const v = tObj[expr.key];
-      return v === undefined ? null : v;
+      return readTypedMaps(v ?? null, expr.mapType, SqlError);
     }
     case 'col_null':
       return null;
@@ -1343,7 +1350,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
         if (tObj && Object.hasOwn(tObj, c.key)) {
           if (found) bad('sql-ambiguous-column', expr.column);
           found = true;
-          value = tObj[c.key];
+          value = readTypedMaps(tObj[c.key], c.mapType, SqlError);
         }
       }
       return value === undefined ? null : value;
@@ -1370,6 +1377,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       const base = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
       const idx = evalCompiled(expr.index, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
       if (base === null || base === undefined || idx === null || idx === undefined) return null;
+      if (base instanceof Map) return base.get(idx) ?? null;
       if (Array.isArray(base)) {
         const i = Math.trunc(Number(idx));
         if (!Number.isFinite(i) || i < 0 || i >= base.length) return null;
@@ -1664,6 +1672,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       }
       const l = evalCompiled(expr.left, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
       const r = evalCompiled(expr.right, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      if (l instanceof Map || r instanceof Map) bad('sql-unsupported-construct', `operator ${op} does not accept Map values`);
       if (op === '||') {
         if (l === null || r === null || l === undefined || r === undefined) return null;
         return String(l) + String(r);
@@ -3057,6 +3066,10 @@ function executeSetOpNode(node, ctx) {
 
   const leftRes = executeQueryNode(node.left, ctx);
   const rightRes = executeQueryNode(node.right, ctx);
+  if ((node.op !== 'UNION' || !node.all) && [leftRes, rightRes].some(result =>
+    result.columnTypes && [...result.columnTypes.values()].some(containsSqlMap))) {
+    bad('sql-unsupported-construct', `${node.op} does not support Map columns`);
+  }
   const cols = leftRes.columns.length > 0 ? leftRes.columns : rightRes.columns;
   if (leftRes.columns.length > 0 && rightRes.columns.length > 0 && leftRes.columns.length !== rightRes.columns.length) {
     bad('sql-syntax-error', `${node.op} branches must have the same number of columns (${leftRes.columns.length} vs ${rightRes.columns.length})`);
@@ -3206,6 +3219,17 @@ function executeSelectNode(ast, ctx) {
   const description = ctx.describeResult ? describeProjection(compiled) : undefined;
   const plan = { ...compiled, resultProjection: description?.complete ? description.columns : undefined };
   const resultTypes = description && new Map(description.columns.map(({ name, type }) => [name, type]));
+  if (plan.groupBy?.some(expr => containsSqlMap(expressionSqlType(expr, plan.scope.tables)))) {
+    bad('sql-unsupported-construct', 'GROUP BY does not support Map expressions');
+  }
+  if (plan.orderBy?.some(({ expr }) => containsSqlMap(expr.kind === 'col_projected'
+    ? resultTypes?.get(expr.name) ?? expressionSqlType(expr.fallback, plan.scope.tables)
+    : expressionSqlType(expr, plan.scope.tables)))) {
+    bad('sql-unsupported-construct', 'ORDER BY does not support Map expressions');
+  }
+  if (plan.distinct && resultTypes && [...resultTypes.values()].some(containsSqlMap)) {
+    bad('sql-unsupported-construct', 'SELECT DISTINCT does not support Map columns');
+  }
   const tableKind = plan.scope.hasOntologyTable ? 'ontology' : (plan.scope.hasDatasetTable ? 'dataset' : 'virtual');
   const finish = (columns, rows) => ({
     columns: description?.complete ? [...resultTypes!.keys()] : columns, rows,

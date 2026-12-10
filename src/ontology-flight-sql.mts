@@ -2,7 +2,8 @@
 // and Palantir-compatible Arrow Flight SQL service handler + HTTP/2 / HTTP/1.1 loopback server.
 
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import { MAX_ARROW_NESTING, type SqlArrowType } from './ontology-sql-types.mts';
+import { commonSqlType, mapOf, MAX_ARROW_NESTING, validStructFieldNames, type SqlArrowType } from './ontology-sql-types.mts';
+import { checkSqlMapKey, sqlMapEntries, type SqlMapKey } from './ontology-sql-map.mts';
 import { executeSql, SqlError } from './ontology-sql.mts';
 
 export const ARROW_IPC_MIME = 'application/vnd.apache.arrow.stream';
@@ -24,6 +25,7 @@ const ARROW_TYPE_DATE = 8;
 const ARROW_TYPE_TIMESTAMP = 10;
 const ARROW_TYPE_LIST = 12;
 const ARROW_TYPE_STRUCT = 13;
+const ARROW_TYPE_MAP = 17;
 
 const PRECISION_SINGLE = 1;
 const PRECISION_DOUBLE = 2;
@@ -277,9 +279,51 @@ class FlatBufferReader {
 
 function typedArrowField(name: string, type: SqlArrowType) {
   if (typeof type === 'string') return { name, type, nullable: true, metadata: {} };
+  if (type.kind === 'Map') {
+    return { name, type: 'Map', nullable: true, metadata: {}, children: [
+      { name: 'entries', type: 'Struct', nullable: false, metadata: {}, children: [
+        { ...typedArrowField('key', type.key), nullable: false }, typedArrowField('value', type.value),
+      ] },
+    ] };
+  }
   const children = type.kind === 'List' ? [typedArrowField('item', type.element)]
     : type.fields.map(field => typedArrowField(field.name, field.type));
   return { name, type: type.kind, nullable: true, metadata: {}, children };
+}
+
+function inferMapComponent(value: unknown, depth: number): SqlArrowType | undefined {
+  if (depth > MAX_ARROW_NESTING) return undefined;
+  if (value == null) return 'Null';
+  if (typeof value === 'string') return 'Utf8';
+  if (typeof value === 'boolean') return 'Bool';
+  if (typeof value === 'bigint') return 'Int64';
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? 'Int64' : 'Float64';
+  if (value instanceof Map) {
+    let key: SqlArrowType | undefined = 'Null';
+    let element: SqlArrowType | undefined = 'Null';
+    for (const [k, v] of value) {
+      key = commonSqlType(key, inferMapComponent(k, depth + 1));
+      element = commonSqlType(element, inferMapComponent(v, depth + 1));
+    }
+    return mapOf(key, element);
+  }
+  if (Array.isArray(value)) {
+    const element = value.reduce<SqlArrowType | undefined>((type, v) =>
+      commonSqlType(type, inferMapComponent(v, depth + 1)), 'Null');
+    return element === undefined ? undefined : { kind: 'List', element };
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value);
+    if (!validStructFieldNames(entries.map(([name]) => name))) return undefined;
+    const fields = [];
+    for (const [name, val] of entries) {
+      const type = inferMapComponent(val, depth + 1);
+      if (type === undefined) return undefined;
+      fields.push({ name, type });
+    }
+    return { kind: 'Struct', fields };
+  }
+  return undefined;
 }
 
 export function inferArrowSchema(columns, rows, columnTypes = undefined) {
@@ -296,10 +340,13 @@ export function inferArrowSchema(columns, rows, columnTypes = undefined) {
     let sawString = false;
     let sawComplex = false;
     let sawNull = false;
+    let inferredMap: SqlArrowType | undefined = 'Null';
 
     for (let i = 0; i < rows.length; i++) {
       const v = rows[i]?.[name];
       if (v === null || v === undefined) { sawNull = true; continue; }
+      if (inferredMap !== undefined) inferredMap = v instanceof Map
+        ? commonSqlType(inferredMap, inferMapComponent(v, 0)) : undefined;
       const t = typeof v;
       if (t === 'boolean') sawBool = true;
       else if (t === 'number') {
@@ -314,6 +361,7 @@ export function inferArrowSchema(columns, rows, columnTypes = undefined) {
       }
     }
 
+    if (typeof inferredMap === 'object' && inferredMap.kind === 'Map') return typedArrowField(name, inferredMap);
     const nonNullKinds = (sawBool ? 1 : 0) + ((sawInt || sawFloat) ? 1 : 0) + ((sawString || sawComplex) ? 1 : 0);
     if (nonNullKinds === 0) {
       return { name, type: 'Null', nullable: true, metadata: {} };
@@ -385,6 +433,10 @@ function encodeSchemaMessageBytes(schemaFields) {
       typeEnum = ARROW_TYPE_LIST;
       b.startObject(0);
       typeTableOff = b.endObject();
+    } else if (f.type === 'Map') {
+      typeEnum = ARROW_TYPE_MAP;
+      b.startObject(1); // keysSorted defaults to false.
+      typeTableOff = b.endObject();
     } else if (f.type === 'Struct') {
       typeEnum = ARROW_TYPE_STRUCT;
       b.startObject(0);
@@ -400,7 +452,8 @@ function encodeSchemaMessageBytes(schemaFields) {
     }
 
     if (f.type === 'List' && f.children?.length !== 1) throw new Error('Arrow List requires exactly one child field');
-    const children = (f.type === 'List' || f.type === 'Struct')
+    if (f.type === 'Map') mapFields(f.children);
+    const children = (f.type === 'List' || f.type === 'Struct' || f.type === 'Map')
       ? (f.children ?? []).map(child => writeField(child, depth + 1)) : [];
     const childrenOff = b.createOffsetVector(children);
     const metaOff = buildKeyValueVector(b, f.metadata);
@@ -429,6 +482,16 @@ function encodeSchemaMessageBytes(schemaFields) {
   const msgOff = b.endObject();
 
   return b.finish(msgOff);
+}
+
+function mapFields(children) {
+  const entries = children?.[0];
+  const [key, value] = entries?.children ?? [];
+  if (children?.length !== 1 || entries.type !== 'Struct' || entries.nullable !== false
+      || entries.children?.length !== 2 || key.nullable !== false || key.name === value.name) {
+    throw new Error('Arrow Map requires a non-null entries struct with distinct key/value fields and a non-null key field');
+  }
+  return { entries, key, value };
 }
 
 function checkedInteger(value, bits) {
@@ -551,13 +614,30 @@ function encodeRecordBatchMessage(schemaFields, rows) {
         if (value) data[i >>> 3] |= 1 << (i & 7);
       }
       pushBuffer(data);
-    } else if (field.type === 'List') {
+    } else if (field.type === 'List' || field.type === 'Map') {
       const offsets = new Uint8Array((length + 1) * 4);
       const view = new DataView(offsets.buffer);
       const elements = [];
+      const map = field.type === 'Map' ? mapFields(field.children) : undefined;
+      const timestamp = map?.key.type === 'TimestampMicrosecond' ? new DataView(new ArrayBuffer(8)) : undefined;
       for (let i = 0; i < length; i++) {
         const value = get(i);
-        if (value != null) {
+        if (value != null && map) {
+          const keys = new Set<SqlMapKey>();
+          for (const [key, val] of sqlMapEntries(value, SqlError)) {
+            checkSqlMapKey(key, map.key.type, SqlError);
+            const bits = integerBits.get(map.key.type);
+            let canonical = bits ? checkedInteger(key, bits) : map.key.type === 'Float32' ? Math.fround(Number(key)) : key;
+            if (timestamp) {
+              writeFixedValue(timestamp, 0, map.key.type, key);
+              canonical = timestamp.getBigInt64(0, true);
+            }
+            if (keys.has(canonical)) throw new SqlError('sql-duplicate-map-key', 'Map keys must be unique in the Arrow type');
+            keys.add(canonical);
+            if (elements.length >= 0x7fffffff) throw new SqlError('output-size-exceeded', 'Arrow Map offsets exceed the signed 32-bit limit');
+            elements.push({ [map.key.name]: key, [map.value.name]: val ?? null });
+          }
+        } else if (value != null) {
           if (!Array.isArray(value)) throw new SqlError('sql-arrow-invalid-list', 'result value is not an array');
           if (elements.length + value.length > 0x7fffffff) {
             throw new SqlError('output-size-exceeded', 'Arrow List offsets exceed the signed 32-bit limit');
@@ -590,7 +670,8 @@ function encodeRecordBatchMessage(schemaFields, rows) {
       for (let i = 0; i < length; i++) {
         const value = get(i);
         if (value != null) {
-          const content = json || typeof value === 'object' ? JSON.stringify(value) : String(value);
+          const content = json || typeof value === 'object'
+            ? JSON.stringify(value, (_key, item) => item instanceof Map ? [...item] : item) : String(value);
           const encoded = textEncoder.encode(content);
           parts[i] = encoded;
           bytes += encoded.byteLength;
@@ -775,6 +856,8 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
           type = 'TimestampMicrosecond';
         } else if (typeEnum === ARROW_TYPE_LIST) {
           type = 'List';
+        } else if (typeEnum === ARROW_TYPE_MAP) {
+          type = 'Map';
         } else if (typeEnum === ARROW_TYPE_STRUCT) {
           type = 'Struct';
         } else if (typeEnum === ARROW_TYPE_BOOL) {
@@ -789,10 +872,12 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
           const v = r.readString(kvp, 1);
           if (k !== null) metadata[k] = v ?? '';
         }
-        if (type === 'List' || type === 'Struct') {
+        if (type === 'List' || type === 'Struct' || type === 'Map') {
           const children = r.readOffsetVector(fp, 5);
           if (type === 'List' && children.length !== 1) throw new Error('Arrow List requires exactly one child field');
-          return { name, type, nullable, metadata, children: children.map(child => readField(child, depth + 1)) };
+          const fields = children.map(child => readField(child, depth + 1));
+          if (type === 'Map') mapFields(fields);
+          return { name, type, nullable, metadata, children: fields };
         }
         return { name, type, nullable, metadata };
       }
@@ -852,8 +937,9 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
             : null };
         }
         const offsets = nextView();
-        if (field.type === 'List') {
+        if (field.type === 'List' || field.type === 'Map') {
           const child = readColumn(field.children[0]);
+          const map = field.type === 'Map' ? mapFields(field.children) : undefined;
           let previous = offsets.getInt32(0, true);
           if (previous < 0 || previous > child.count) throw new Error('Invalid Arrow List offset');
           for (let i = 1; i <= count; i++) {
@@ -865,7 +951,15 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
             if (!valid(i)) return null;
             const start = offsets.getInt32(i * 4, true);
             const end = offsets.getInt32((i + 1) * 4, true);
-            return Array.from({ length: end - start }, (_, j) => child.get(start + j));
+            if (!map) return Array.from({ length: end - start }, (_, j) => child.get(start + j));
+            const result = new Map();
+            for (let j = start; j < end; j++) {
+              const entry = child.get(j);
+              const key = entry?.[map.key.name];
+              if (key == null || result.has(key)) throw new Error('Invalid Arrow Map key');
+              result.set(key, entry[map.value.name]);
+            }
+            return result;
           } };
         }
         const bytes = nextBuffer();
