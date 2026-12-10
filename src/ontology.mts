@@ -8,6 +8,7 @@
 // - AwaiFS IPLD domain-view contract: pinned CIDv1 basis, bounded & read-only,
 //   zero implicit network fetch of remote JSON-LD @context.
 
+import { declaredColumnTypes } from './ontology-sql-types.mts';
 import { cidFor, cidToBytes, cidFromBytes, parseCid, CODEC_DAG_CBOR, SHA2_256 } from './cid.mts';
 import { encodeDagCbor, decodeDagCborWithLinks } from './dag-cbor.mts';
 import { verifyWritableBlock } from './block.mts';
@@ -1231,6 +1232,7 @@ export function projectTables(
       ontologyKind: 'objectType',
       rid: tDef?.rid ?? null,
       objectTypeDef: tDef ?? null,
+      columnTypes: declaredColumnTypes(tDef?.attributes, true),
       derivedProperties: derivedDefs,
       derivedApplied,
       palantirDeclaredCols: tDef ? Object.freeze(new Set([
@@ -1313,6 +1315,10 @@ export function projectTables(
       pkColumn: null,
       pkIndex: null,
       columnMap: buildColumnMap(linkRows, [colA, colB]),
+      columnTypes: new Map([
+        [colA, targetTable?.columnTypes?.get(targetTable.pkColumn)],
+        [colB, sourceTable?.columnTypes?.get(sourceTable.pkColumn)],
+      ]),
       tableKind: 'ontology',
       ontologyKind: 'relation',
       rid: rel.rid,
@@ -1357,6 +1363,7 @@ export function projectTables(
       rows: ifaceRows,
       pkColumn: null,
       pkIndex: null,
+      columnTypes: declaredColumnTypes(iface.properties),
       columnMap: buildColumnMap(ifaceRows, [...propNames, 'ontology_type', 'ontology_source', 'ontology_fetched_at', 'ontology_confidence']),
       tableKind: 'ontology',
       ontologyKind: 'interface',

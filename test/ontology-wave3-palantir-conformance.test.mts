@@ -832,6 +832,7 @@ test('Wave 3A.7: Apache Arrow IPC Stream roundtrip and Arrow Flight SQL (GetFlig
   assert.equal(infoRes.status, 200);
   const info = await infoRes.json();
   assert.equal(info.totalRecords, 3);
+  assert.deepEqual(info.schemaFields.map(field => field.type), ['Utf8', 'Float64', 'Bool']);
   const ticket = info.endpoint[0].ticket.ticket;
   assert.ok(ticket);
 
@@ -1210,7 +1211,21 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
     { assetId: 'emp-1', label: '  Alice Tanaka  ', valuation: 120000 },
   ];
   const assetResponse = await SqlQueries.executeOntology(workerSql, assetBody, { preview: true });
-  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await assetResponse.arrayBuffer())).rows, firstAssets);
+  const decodedAssets = decodeArrowIpcStream(new Uint8Array(await assetResponse.arrayBuffer()));
+  assert.deepEqual(decodedAssets.rows, firstAssets);
+  assert.deepEqual(decodedAssets.schema.map(field => field.type), ['Utf8', 'Utf8', 'Float64']);
+  const allAssets = await SqlQueries.executeOntology(workerSql, {
+    ...assetBody, query: 'SELECT * FROM selected_assets',
+  }, { preview: true });
+  const decodedAllAssets = decodeArrowIpcStream(new Uint8Array(await allAssets.arrayBuffer()));
+  const emptyAssets = await SqlQueries.executeOntology(workerSql, {
+    ...assetBody, query: "SELECT * FROM selected_assets WHERE assetId = 'unknown'",
+  }, { preview: true });
+  const decodedEmptyAssets = decodeArrowIpcStream(new Uint8Array(await emptyAssets.arrayBuffer()));
+  assert.deepEqual(decodedEmptyAssets.rows, []);
+  assert.deepEqual(decodedEmptyAssets.schema, decodedAllAssets.schema);
+  assert.deepEqual(Object.fromEntries(decodedEmptyAssets.schema.map(field => [field.name, field.type])),
+    { assetId: 'Utf8', label: 'Utf8', valuation: 'Float64' });
   const branchAssets = await SqlQueries.executeOntology(workerSql, { ...assetBody, branch: 'feature-raises' }, { preview: true });
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await branchAssets.arrayBuffer())).rows, [
     ...firstAssets,

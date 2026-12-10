@@ -21,6 +21,7 @@
 // non-leading or duplicate DECLARE, unallowlisted functions, deep nesting, prototype-polluting
 // identifiers, caller limit escalation, timeouts, and scans/results exceeding bounds.
 
+import { commonSqlType, expressionSqlType, type SqlArrowType } from './ontology-sql-types.mts';
 import {
   buildVisibilityFilter,
   resolveBoundedLimits,
@@ -2889,8 +2890,48 @@ function shouldIncludeStarKey(key, row, tableEntry, dialect) {
   return true;
 }
 
+function describeProjection(plan) {
+  type Column = { name: string; type?: SqlArrowType; expr?: any; slot?: number; key?: string };
+  const columns: Column[] = [];
+  const used = new Set<string>();
+  let complete = true;
+  for (const item of plan.select) {
+    if (!item.isStar) {
+      columns.push({ name: item.colName, type: expressionSqlType(item.expr, plan.scope.tables), expr: item.expr });
+      used.add(item.colName);
+      continue;
+    }
+    const unqualifiedJoin = item.starSlot === null && !plan.isSingleTable;
+    const sources = item.starSlot === null ? plan.scope.tables : [plan.scope.tables[item.starSlot]];
+    for (const source of sources) {
+      const declared = source.table.palantirDeclaredCols;
+      if (!declared) {
+        complete = false;
+        continue;
+      }
+      for (const key of source.columnMap.values()) {
+        if (!declared.has(key) || !shouldIncludeStarKey(key, null, source, plan.dialect)) continue;
+        const name = unqualifiedJoin && used.has(key) ? `${source.aliasLower}_${key}` : key;
+        columns.push({ name, type: source.table.columnTypes?.get(key), slot: source.slot, key });
+        used.add(name);
+      }
+    }
+  }
+  return { columns, complete };
+}
+
 function projectRow(plan, rowOrTuple, groupRows, colSet, checkTimeout, ctx = null) {
   const projected = {};
+  if (plan.resultProjection) {
+    for (const column of plan.resultProjection) {
+      const value = column.slot === undefined
+        ? evalCompiled(column.expr, rowOrTuple, null, groupRows, checkTimeout, 0, ctx)
+        : (plan.isSingleTable ? rowOrTuple : rowOrTuple[column.slot])?.[column.key] ?? null;
+      setSafeProp(projected, column.name, value);
+      colSet?.add(column.name);
+    }
+    return projected;
+  }
   const select = plan.select;
   const tables = plan.scope.tables;
   const dialect = plan.dialect ?? 'yataverse';
@@ -2973,6 +3014,8 @@ function materializeVirtualTable(name, subRes, tableKind = 'ontology') {
     pkColumn: null,
     pkIndex: null,
     columnMap: colMap,
+    columnTypes: subRes.columnTypes,
+    palantirDeclaredCols: subRes.columnTypes && new Set(subRes.columns),
     tableKind,
     isVirtual: true,
   };
@@ -3092,7 +3135,10 @@ function executeSetOpNode(node, ctx) {
     bad('result-limit-exceeded', `result has ${rows.length} rows (maxResultRows=${limits.maxResultRows}; add LIMIT)`);
   }
 
-  return { columns: cols, rows, tableKind: leftRes.tableKind ?? rightRes.tableKind ?? 'ontology' };
+  const columnTypes = ctx.describeResult ? new Map(cols.map((column, i) => [column, commonSqlType(
+    leftRes.columnTypes?.get(leftRes.columns[i]), rightRes.columnTypes?.get(rightRes.columns[i]),
+  )])) : undefined;
+  return { columns: cols, rows, columnTypes, tableKind: leftRes.tableKind ?? rightRes.tableKind ?? 'ontology' };
 }
 
 function executeSelectNode(ast, ctx) {
@@ -3121,11 +3167,19 @@ function executeSelectNode(ast, ctx) {
     effectiveAst = { ...ast, from: newFrom, joins: newJoins };
   }
 
-  const plan = compileQueryPlan(snapshot, effectiveAst, SqlError, {
+  const compiled = compileQueryPlan(snapshot, effectiveAst, SqlError, {
     virtualTables: localVirtual,
     outerScope,
     dialect,
     tablesMap,
+  });
+  const description = ctx.describeResult ? describeProjection(compiled) : undefined;
+  const plan = { ...compiled, resultProjection: description?.complete ? description.columns : undefined };
+  const resultTypes = description && new Map(description.columns.map(({ name, type }) => [name, type]));
+  const tableKind = plan.scope.hasOntologyTable ? 'ontology' : (plan.scope.hasDatasetTable ? 'dataset' : 'virtual');
+  const finish = (columns, rows) => ({
+    columns: description?.complete ? [...resultTypes!.keys()] : columns, rows,
+    columnTypes: description?.complete ? resultTypes : undefined, tableKind,
   });
 
   const evalCtx = { ...ctx, virtualTables: localVirtual };
@@ -3151,11 +3205,7 @@ function executeSelectNode(ast, ctx) {
       for (let i = 0; i < orderedRows.length; i++) {
         rows[i] = projectRow(plan, orderedRows[i], null, colSet, checkTimeout, evalCtx);
       }
-      return {
-        columns: [...colSet],
-        rows,
-        tableKind: plan.scope.hasOntologyTable ? 'ontology' : (plan.scope.hasDatasetTable ? 'dataset' : 'virtual'),
-      };
+      return finish([...colSet], rows);
     }
   }
 
@@ -3459,11 +3509,7 @@ function executeSelectNode(ast, ctx) {
     columns = plan.select.map((s) => s.colName);
   }
 
-  return {
-    columns,
-    rows,
-    tableKind: plan.scope.hasOntologyTable ? 'ontology' : (plan.scope.hasDatasetTable ? 'dataset' : 'virtual'),
-  };
+  return finish(columns, rows);
 }
 
 function executeQueryNode(ast, ctx) {
@@ -3674,6 +3720,7 @@ export function executeSql(snapshot, sql, opts = {}) {
     outerScope: null,
     outerBindings: null,
     uncorrelatedCache: new WeakMap(),
+    describeResult: opts.describeResult === true,
   };
 
   // The REST row limit applies to the result of the outermost query.
@@ -3681,7 +3728,7 @@ export function executeSql(snapshot, sql, opts = {}) {
     ...ast,
     limit: Math.min(ast.limit ?? Infinity, opts.resultRowLimit, Math.max(0, limits.maxResultRows - (ast.offset ?? 0))),
   };
-  const { columns, rows } = executeQueryNode(cappedAst, ctx);
+  const { columns, rows, columnTypes } = executeQueryNode(cappedAst, ctx);
 
   const outputBytes = Buffer.byteLength(JSON.stringify(rows), 'utf8');
   if (outputBytes > limits.maxOutputBytes) {
@@ -3693,6 +3740,7 @@ export function executeSql(snapshot, sql, opts = {}) {
     query: sql,
     columns,
     rows,
+    ...(columnTypes ? { columnTypes } : {}),
     rowCount: rows.length,
     scannedRows,
     readOnly: true,

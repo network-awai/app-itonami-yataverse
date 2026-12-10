@@ -130,6 +130,17 @@ empty results keep the declared column names. On the Worker, declarations and
 mappings come from the verified CAR registry. The selected branch supplies the
 rows, with the same publish and read-deny checks as object-type providers.
 
+Arrow responses retain resolved scalar types even when the result has no rows
+or a column contains only nulls. Supported native types are UTF-8, boolean,
+signed 8/16/32/64-bit integers, 32/64-bit floats, dates in days and UTC
+timestamps in microseconds. Declared object and interface fields carry these
+types through aliases, Object Set providers, and derived table or CTE
+projections. Explicit casts and supported aggregate result types also carry
+through. Columns whose SQL type cannot be resolved still use value inference.
+SQL arithmetic and casts still use JavaScript numbers. Native Arrow encoding
+does not extend the SQL engine's safe integer range. Decimal precision and
+native nested Arrow fields are outside this coverage.
+
 For loopback, pass interface declarations and their implementing types and
 property mappings in `OsdkServerOptions.interfaces`. An optional `ontology`
 scopes a declaration by ontology name, ID or RID. The official TypeScript OSDK

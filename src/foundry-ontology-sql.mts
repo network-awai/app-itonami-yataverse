@@ -134,6 +134,7 @@ export function executeFoundryOntologySql(
     resultRowLimit: request.rowLimit ?? PALANTIR_MAX_RESULT_ROWS,
     hardLimits,
     materializeTableProviders,
+    describeResult: true,
   };
   try {
     if (request.dryRun) {
@@ -143,7 +144,7 @@ export function executeFoundryOntologySql(
       return encodeArrowIpcStream({});
     }
     const result = executeSql(snapshot, request.query, options);
-    const arrow = encodeArrowIpcStream({ columns: result.columns, rows: result.rows });
+    const arrow = encodeArrowIpcStream(result);
     if (arrow.byteLength > result.limits.maxOutputBytes) {
       throw new SqlError('output-size-exceeded', 'Arrow result exceeds the output limit');
     }

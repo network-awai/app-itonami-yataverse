@@ -19,8 +19,18 @@ const ARROW_TYPE_INT = 2;
 const ARROW_TYPE_FLOATING_POINT = 3;
 const ARROW_TYPE_UTF8 = 5;
 const ARROW_TYPE_BOOL = 6;
+const ARROW_TYPE_DATE = 8;
+const ARROW_TYPE_TIMESTAMP = 10;
 
+const PRECISION_SINGLE = 1;
 const PRECISION_DOUBLE = 2;
+const TIME_UNIT_MICROSECOND = 2;
+const MILLIS_PER_DAY = 86_400_000;
+const integerBits = new Map([['Int8', 8], ['Int16', 16], ['Int32', 32], ['Int64', 64]]);
+const fixedWidths = new Map([
+  ['Int8', 1], ['Int16', 2], ['Int32', 4], ['Int64', 8],
+  ['Float32', 4], ['Float64', 8], ['Date32', 4], ['TimestampMicrosecond', 8],
+]);
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
@@ -262,12 +272,14 @@ class FlatBufferReader {
 
 // --- Arrow Schema Inference & IPC Encoding ---
 
-export function inferArrowSchema(columns, rows) {
+export function inferArrowSchema(columns, rows, columnTypes = undefined) {
   const cols = Array.isArray(columns) && columns.length > 0
     ? columns
     : (rows.length > 0 ? Object.keys(rows[0]) : []);
 
   return cols.map((name) => {
+    const declared = columnTypes?.get(name);
+    if (declared) return { name, type: declared, nullable: true, metadata: {} };
     let sawBool = false;
     let sawInt = false;
     let sawFloat = false;
@@ -335,16 +347,28 @@ function encodeSchemaMessageBytes(schemaFields) {
       typeEnum = ARROW_TYPE_NULL;
       b.startObject(0);
       typeTableOff = b.endObject();
-    } else if (f.type === 'Int64') {
+    } else if (integerBits.has(f.type)) {
       typeEnum = ARROW_TYPE_INT;
       b.startObject(2);
-      b.addFieldInt32(0, 64, 0);
+      b.addFieldInt32(0, integerBits.get(f.type), 0);
       b.addFieldInt8(1, 1, 0); // is_signed = true
       typeTableOff = b.endObject();
-    } else if (f.type === 'Float64') {
+    } else if (f.type === 'Float64' || f.type === 'Float32') {
       typeEnum = ARROW_TYPE_FLOATING_POINT;
       b.startObject(1);
-      b.addFieldInt16(0, PRECISION_DOUBLE, 0);
+      b.addFieldInt16(0, f.type === 'Float32' ? PRECISION_SINGLE : PRECISION_DOUBLE, 0);
+      typeTableOff = b.endObject();
+    } else if (f.type === 'Date32') {
+      typeEnum = ARROW_TYPE_DATE;
+      b.startObject(1);
+      b.addFieldInt16(0, 0, 1); // DateUnit.DAY, whose default is MILLISECOND
+      typeTableOff = b.endObject();
+    } else if (f.type === 'TimestampMicrosecond') {
+      typeEnum = ARROW_TYPE_TIMESTAMP;
+      const timezone = b.createString('UTC');
+      b.startObject(2);
+      b.addFieldInt16(0, TIME_UNIT_MICROSECOND, 0);
+      b.addFieldOffset(1, timezone);
       typeTableOff = b.endObject();
     } else if (f.type === 'Bool') {
       typeEnum = ARROW_TYPE_BOOL;
@@ -385,6 +409,80 @@ function encodeSchemaMessageBytes(schemaFields) {
   return b.finish(msgOff);
 }
 
+function checkedInteger(value, bits) {
+  const invalid = () => new SqlError('sql-arrow-value-out-of-range', `result value cannot be encoded as Int${bits}`);
+  let integer;
+  if (typeof value === 'bigint') integer = value;
+  else if (typeof value === 'number' && Number.isSafeInteger(value)) integer = BigInt(value);
+  else if (typeof value === 'string' && /^[+-]?\d{1,19}$/.test(value)) integer = BigInt(value);
+  else throw invalid();
+  const boundary = 1n << BigInt(bits - 1);
+  if (integer < -boundary || integer >= boundary) throw invalid();
+  return integer;
+}
+
+function writeFixedValue(view, offset, type, value) {
+  const bits = integerBits.get(type);
+  if (bits) {
+    const integer = checkedInteger(value, bits);
+    if (bits === 8) view.setInt8(offset, Number(integer));
+    else if (bits === 16) view.setInt16(offset, Number(integer), true);
+    else if (bits === 32) view.setInt32(offset, Number(integer), true);
+    else view.setBigInt64(offset, integer, true);
+    return;
+  }
+  if (type === 'Date32') {
+    const days = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? Date.parse(value) / MILLIS_PER_DAY : Number.NaN;
+    if (!Number.isInteger(days) || new Date(days * MILLIS_PER_DAY).toISOString().slice(0, 10) !== value) {
+      throw new SqlError('sql-arrow-invalid-date', 'result value is not a valid ISO date');
+    }
+    view.setInt32(offset, days, true);
+    return;
+  }
+  if (type === 'TimestampMicrosecond') {
+    const match = typeof value === 'string'
+      ? /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:?\d{2})$/.exec(value)
+      : null;
+    const millis = match ? Date.parse(`${match[1]}T${match[2]}${match[4]}`) : Number.NaN;
+    if (!match || !Number.isFinite(millis)) {
+      throw new SqlError('sql-arrow-invalid-timestamp', 'result value is not an ISO timestamp with a UTC offset');
+    }
+    const micros = (match[3] ?? '').padEnd(6, '0').slice(0, 6);
+    view.setBigInt64(offset, BigInt(millis) * 1_000n + BigInt(micros), true);
+    return;
+  }
+  const float = typeof value === 'number' || (typeof value === 'string' && value.trim()) ? Number(value) : Number.NaN;
+  if (!Number.isFinite(float) || (type === 'Float32' && !Number.isFinite(Math.fround(float)))) {
+    throw new SqlError('sql-arrow-value-out-of-range', `result value cannot be encoded as ${type}`);
+  }
+  if (type === 'Float32') view.setFloat32(offset, float, true);
+  else view.setFloat64(offset, float, true);
+}
+
+function readFixedValue(view, offset, type) {
+  switch (type) {
+    case 'Int8': return view.getInt8(offset);
+    case 'Int16': return view.getInt16(offset, true);
+    case 'Int32': return view.getInt32(offset, true);
+    case 'Int64': {
+      const integer = view.getBigInt64(offset, true);
+      return integer >= BigInt(Number.MIN_SAFE_INTEGER) && integer <= BigInt(Number.MAX_SAFE_INTEGER)
+        ? Number(integer) : integer.toString();
+    }
+    case 'Float32': return view.getFloat32(offset, true);
+    case 'Float64': return view.getFloat64(offset, true);
+    case 'Date32': return new Date(view.getInt32(offset, true) * MILLIS_PER_DAY).toISOString().slice(0, 10);
+    case 'TimestampMicrosecond': {
+      const micros = view.getBigInt64(offset, true);
+      const remainder = (micros % 1_000_000n + 1_000_000n) % 1_000_000n;
+      const second = new Date(Number((micros - remainder) / 1_000n)).toISOString();
+      const digits = remainder.toString().padStart(6, '0');
+      return `${second.slice(0, -4)}${digits.endsWith('000') ? digits.slice(0, 3) : digits}Z`;
+    }
+  }
+}
+
 function encodeRecordBatchMessage(schemaFields, rows) {
   const rowCount = rows.length;
   const fieldNodes = [];
@@ -411,8 +509,9 @@ function encodeRecordBatchMessage(schemaFields, rows) {
     const validity = new Uint8Array(validityLen);
     let nullCount = 0;
 
-    if (f.type === 'Int64') {
-      const data = new Uint8Array(rowCount * 8);
+    const width = fixedWidths.get(f.type);
+    if (width) {
+      const data = new Uint8Array(rowCount * width);
       const dv = new DataView(data.buffer);
       for (let r = 0; r < rowCount; r++) {
         const v = rows[r]?.[col];
@@ -420,22 +519,7 @@ function encodeRecordBatchMessage(schemaFields, rows) {
           nullCount += 1;
         } else {
           validity[r >>> 3] |= (1 << (r & 7));
-          dv.setBigInt64(r * 8, typeof v === 'bigint' ? v : BigInt(Math.trunc(Number(v))), true);
-        }
-      }
-      fieldNodes.push({ length: rowCount, nullCount });
-      pushBuffer(validity);
-      pushBuffer(data);
-    } else if (f.type === 'Float64') {
-      const data = new Uint8Array(rowCount * 8);
-      const dv = new DataView(data.buffer);
-      for (let r = 0; r < rowCount; r++) {
-        const v = rows[r]?.[col];
-        if (v === null || v === undefined) {
-          nullCount += 1;
-        } else {
-          validity[r >>> 3] |= (1 << (r & 7));
-          dv.setFloat64(r * 8, Number(v), true);
+          writeFixedValue(dv, r * width, f.type, v);
         }
       }
       fieldNodes.push({ length: rowCount, nullCount });
@@ -449,6 +533,7 @@ function encodeRecordBatchMessage(schemaFields, rows) {
           nullCount += 1;
         } else {
           validity[r >>> 3] |= (1 << (r & 7));
+          if (typeof v !== 'boolean') throw new SqlError('sql-arrow-invalid-boolean', 'result value is not a boolean');
           if (v) data[r >>> 3] |= (1 << (r & 7));
         }
       }
@@ -550,8 +635,8 @@ function frameIpcMessage(metaBytes, bodyBytes = null) {
 /**
  * Encode `{ columns, rows, schema? }` into a spec-compliant Apache Arrow IPC Stream (`Uint8Array`).
  */
-export function encodeArrowIpcStream({ columns = [], rows = [], schema = null, batchSize = 4096 } = {}) {
-  const schemaFields = schema ?? inferArrowSchema(columns, rows);
+export function encodeArrowIpcStream({ columns = [], rows = [], schema = null, columnTypes = undefined, batchSize = 4096 } = {}) {
+  const schemaFields = schema ?? inferArrowSchema(columns, rows, columnTypes);
   const frames = [];
 
   // 1. Schema Message
@@ -641,9 +726,18 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
         if (typeEnum === ARROW_TYPE_NULL) type = 'Null';
         else if (typeEnum === ARROW_TYPE_INT) {
           const bits = typePos ? r.readInt32(typePos, 0, 64) : 64;
-          type = bits === 32 ? 'Int32' : 'Int64';
+          type = `Int${bits}`;
+          if (!integerBits.has(type) || !r.readUint8(typePos, 1, 0)) throw new Error('Unsupported Arrow integer type');
         } else if (typeEnum === ARROW_TYPE_FLOATING_POINT) {
-          type = 'Float64';
+          const precision = r.readInt16(typePos, 0, 0);
+          if (precision !== PRECISION_SINGLE && precision !== PRECISION_DOUBLE) throw new Error('Unsupported Arrow float precision');
+          type = precision === PRECISION_SINGLE ? 'Float32' : 'Float64';
+        } else if (typeEnum === ARROW_TYPE_DATE) {
+          if (r.readInt16(typePos, 0, 1) !== 0) throw new Error('Unsupported Arrow date unit');
+          type = 'Date32';
+        } else if (typeEnum === ARROW_TYPE_TIMESTAMP) {
+          if (r.readInt16(typePos, 0, 0) !== TIME_UNIT_MICROSECOND) throw new Error('Unsupported Arrow timestamp unit');
+          type = 'TimestampMicrosecond';
         } else if (typeEnum === ARROW_TYPE_BOOL) {
           type = 'Bool';
         } else if (typeEnum === ARROW_TYPE_UTF8) {
@@ -687,21 +781,12 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
           : null;
         const isValid = (i) => !valSlice || ((valSlice[i >>> 3] & (1 << (i & 7))) !== 0);
 
-        if (f.type === 'Int64') {
+        const width = fixedWidths.get(f.type);
+        if (width) {
           const dataDesc = bufDescs[bufIdx++];
           const dataView = new DataView(bodySlice.buffer, bodySlice.byteOffset + dataDesc.offset, dataDesc.length);
           for (let i = 0; i < rowCount; i++) {
-            if (!isValid(i)) { batchRows[i][f.name] = null; continue; }
-            const bi = dataView.getBigInt64(i * 8, true);
-            batchRows[i][f.name] = (bi >= BigInt(Number.MIN_SAFE_INTEGER) && bi <= BigInt(Number.MAX_SAFE_INTEGER))
-              ? Number(bi)
-              : bi.toString();
-          }
-        } else if (f.type === 'Float64') {
-          const dataDesc = bufDescs[bufIdx++];
-          const dataView = new DataView(bodySlice.buffer, bodySlice.byteOffset + dataDesc.offset, dataDesc.length);
-          for (let i = 0; i < rowCount; i++) {
-            batchRows[i][f.name] = isValid(i) ? dataView.getFloat64(i * 8, true) : null;
+            batchRows[i][f.name] = isValid(i) ? readFixedValue(dataView, i * width, f.type) : null;
           }
         } else if (f.type === 'Bool') {
           const dataDesc = bufDescs[bufIdx++];
@@ -835,16 +920,18 @@ export function createFlightSqlService({
       }
       try {
         const snapshot = await resolveSnapshot(req);
+        const queryDialect = cmd.dialect ?? dialect;
         const res = executeSql(snapshot, query, {
           ...sqlLimits,
-          dialect: cmd.dialect ?? dialect,
+          dialect: queryDialect,
+          describeResult: queryDialect === 'palantir',
           parameters: cmd.parameters,
           objectSets: cmd.objectSets,
           branch: cmd.branch,
           fallbackBranchIds: cmd.fallbackBranchIds,
           scenario: cmd.scenario,
         });
-        const schema = inferArrowSchema(res.columns, res.rows);
+        const schema = inferArrowSchema(res.columns, res.rows, res.columnTypes);
         const ipcBytes = encodeArrowIpcStream({ columns: res.columns, rows: res.rows, schema });
         const schemaBytes = encodeSchemaMessageBytes(schema);
         if (action === 'GetSchema') {

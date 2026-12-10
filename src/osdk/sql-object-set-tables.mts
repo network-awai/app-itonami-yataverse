@@ -1,3 +1,4 @@
+import { declaredColumnTypes, type SqlArrowType } from '../ontology-sql-types.mts';
 import { interfaceRow, type InterfaceScope } from './interface-sets.mts';
 import type { ObjectTypeModel, OntologyModel } from './model.mts';
 import type { EvalContext, Hit, ObjectSetResult } from './query.mts';
@@ -7,6 +8,7 @@ export type SqlTable = {
   name: string;
   rows: Row[];
   columnMap: Map<string, string>;
+  columnTypes?: Map<string, SqlArrowType>;
   tableKind: string;
   ontologyKind?: string;
   pkColumn?: string | null;
@@ -24,6 +26,7 @@ export function sqlTableFromObjectRows(name: string, type: ObjectTypeModel, rows
   return {
     name, rows, pkColumn, pkIndex: new Map(rows.map(row => [String(row[pkColumn]), row])),
     columnMap: new Map(columnNames.map(column => [column.toLowerCase(), column])),
+    columnTypes: declaredColumnTypes(Object.fromEntries(columnNames.map(column => [column, type.properties[column].dataType.type]))),
     tableKind: 'ontology', ontologyKind: 'objectType', palantirDeclaredCols: new Set(columnNames),
   };
 }
@@ -92,6 +95,7 @@ export function sqlInterfaceTable(name: string, scope: InterfaceScope, hits: Hit
     name, rows: hits.map(hit => interfaceRow(scope, hit.type, hit.row)),
     tableKind: 'ontology', ontologyKind: 'interface', pkColumn: null, pkIndex: null,
     columnMap: new Map(columns.map(column => [column.toLowerCase(), column])),
+    columnTypes: declaredColumnTypes(Object.fromEntries(columns.map(column => [column, scope.type.properties[column].dataType.type]))),
     palantirDeclaredCols: new Set(columns),
   };
 }
