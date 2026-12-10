@@ -165,9 +165,17 @@ For loopback, pass interface declarations and their implementing types and
 property mappings in `OsdkServerOptions.interfaces`. An optional `ontology`
 scopes a declaration by ontology name, ID or RID. The official TypeScript OSDK
 can discover these interfaces and load filtered or sorted pages. The resident
-allowlist also limits which types implement an interface in that view. Worker
-Interface Object Set reads, interface links, interface aggregation and
-interface subscriptions remain outside this coverage.
+allowlist also limits which types implement an interface in that view.
+
+The authenticated Worker reads Interface metadata and the implementing object
+types' full metadata from the configured primary CAR snapshot. The same snapshot
+provides rows for Object Sets that begin with `interfaceBase`, including nested
+filters, casts, and resolved temporary references. The two Object Set load
+endpoints return interface properties directly or return concrete properties
+with implementation mappings. Page continuations are bound to the snapshot CID.
+These calls require `api:ontologies-read` and apply the existing CAR publication
+and deny checks. Interface links, aggregate, subscriptions, and the legacy
+`/interfaces/{interfaceType}` routes are outside this coverage.
 
 [Foundry Interface Object Sets](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-object-sets/load-object-set-objects-or-interfaces)
 

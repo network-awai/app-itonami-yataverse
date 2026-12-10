@@ -15,6 +15,7 @@ import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mts';
 import { createClient, createPlatformClient } from '@osdk/client';
 import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
 import { OntologiesV2, OntologyObjectSets } from '@osdk/foundry.ontologies';
+import * as OntologyInterface from '@osdk/foundry.ontologies/OntologyInterface';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { decodeArrowIpcStream } from '../src/ontology-flight-sql.mts';
 import { handle } from '../worker/src/index.mts';
@@ -623,6 +624,108 @@ test('loopback and Tauri WebView origins may read through the Worker; others get
     assert.equal(read.status, 403, origin);
     assert.equal(read.headers.get('access-control-allow-origin'), null, origin);
   }
+});
+
+test('official OSDK reads Interface Object Sets from the approved Worker CAR', async () => {
+  const namedPart = { type: 'interface', apiName: 'NamedPart' } as const;
+  const definition = { type: 'interfaceBase', interfaceType: namedPart.apiName } as const;
+  const input = {
+    id: 'interface-worker-test',
+    interfaces: [
+      { id: namedPart.apiName, properties: { identifier: 'string', label: 'string' } },
+      { id: 'UnusedInterface', properties: { identifier: 'string' } },
+    ],
+    objectTypes: [
+      {
+        id: 'Device', name: 'Device', key: ['serial'], attributes: { serial: 'string', display: 'string', detail: 'string' },
+        implements: [namedPart.apiName], propertyMapping: { NamedPart: { identifier: 'serial', label: 'display' } },
+      },
+      {
+        id: 'Component', name: 'Component', key: ['part'], attributes: { part: 'string', label: 'string' },
+        implements: [namedPart.apiName], propertyMapping: { NamedPart: { identifier: 'part' } },
+      },
+    ],
+    connectors: [{ id: 'devices', objectType: 'Device' }, { id: 'components', objectType: 'Component' }],
+    facts: [
+      { connectorId: 'devices', serial: 'a', display: 'Alpha', detail: 'Device-only property' },
+      { connectorId: 'components', part: 'b', label: 'Beta' },
+    ],
+  };
+  const snapshot = buildOntologySnapshot(input);
+  const replacement = buildOntologySnapshot({ ...input, facts: input.facts.slice(0, 1) });
+  const store = fakeStore();
+  for (const [cid, bytes] of [...snapshot.blocks, ...replacement.blocks]) store.objects.set('ipld/' + cid, bytes);
+  const bindings = {
+    ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_TEMPORARY_OBJECT_SET_KEY: randomBytes(32).toString('base64url'),
+  };
+  const bearer = await token();
+  const fetcher = (nextBindings = bindings) => (input: RequestInfo | URL, init?: RequestInit) =>
+    handle(new Request(input, init), nextBindings, { fetchImpl: store.fetchImpl, now: NOW });
+  const connection = (nextBindings = bindings) =>
+    createClient('https://yataverse.com', rid, async () => bearer, undefined, fetcher(nextBindings));
+  const platform = (credential = bearer) => createPlatformClient('https://yataverse.com', async () => credential, undefined, fetcher());
+
+  const metadata = await OntologyInterface.get(platform(), rid, namedPart.apiName, { preview: true, sdkVersion: '1.0.0' });
+  assert.deepEqual(metadata.implementedByObjectTypes.sort(), ['Component', 'Device']);
+  assert.deepEqual(Object.keys(metadata.allPropertiesV2).sort(), ['identifier', 'label']);
+  const list = await OntologyInterface.list(platform(), rid, { preview: true, pageSize: 1 });
+  assert.ok(list.nextPageToken);
+  const nextType = await OntologyInterface.list(platform(), rid, { preview: true, pageSize: 1, pageToken: list.nextPageToken });
+  assert.deepEqual([...list.data, ...nextType.data].map(type => type.apiName), ['NamedPart', 'UnusedInterface']);
+  await assert.rejects(OntologyInterface.get(platform(), rid, 'Missing', { preview: true }),
+    error => error.errorName === 'InterfaceTypeNotFound');
+
+  const parts = connection()(namedPart);
+  const narrowed = await parts.where({ label: { $startsWith: 'A' } }).fetchPage({ $select: ['identifier', 'label'] });
+  assert.deepEqual(narrowed.data.map(row => [row.identifier, row.label, row.$primaryKey, row.detail]),
+    [['a', 'Alpha', 'a', undefined]]);
+  const opts = { $pageSize: 1, $orderBy: { label: 'desc' } } as const;
+  const first = await parts.fetchPage(opts);
+  assert.ok(first.nextPageToken);
+  const continuation = { ...opts, $nextPageToken: first.nextPageToken };
+  const second = await parts.fetchPage(continuation);
+  assert.deepEqual([...first.data, ...second.data].map(row => row.label), ['Beta', 'Alpha']);
+  await assert.rejects(connection({ ...bindings, FOUNDRY_SNAPSHOT_CID: replacement.basisCid })(namedPart).fetchPage(continuation),
+    error => error.errorName === 'InvalidPageToken');
+
+  const multiple = await OntologyObjectSets.loadMultipleObjectTypes(platform(), rid, {
+    objectSet: definition, select: ['label'], selectV2: [],
+  }, { preview: true });
+  assert.deepEqual(multiple.data.map(row => [row.$apiName, row.label ?? row.display]),
+    [['Component', 'Beta'], ['Device', 'Alpha']]);
+  assert.deepEqual(multiple.interfaceToObjectTypeMappingsV2?.NamedPart?.Device?.label,
+    { type: 'localPropertyImplementation', propertyApiName: 'display' });
+  const concrete = await OntologyObjectSets.loadMultipleObjectTypes(platform(), rid, {
+    objectSet: { type: 'asType', entityType: 'Device', objectSet: definition }, select: ['detail'], selectV2: [],
+  }, { preview: true });
+  assert.deepEqual(concrete.data.map(row => [row.$apiName, row.detail]), [['Device', 'Device-only property']]);
+
+  assert.ok(store.log.every(entry => entry.method !== 'PUT'));
+  const writer = platform(await token({ scope: 'api:ontologies-read api:ontologies-write' }));
+  const { objectSetRid } = await OntologyObjectSets.createTemporary(writer, rid, { objectSet: definition }, { preview: true });
+  const saved = await OntologyObjectSets.loadObjectsOrInterfaces(platform(), rid, {
+    objectSet: { type: 'reference', reference: objectSetRid }, select: ['label'], selectV2: [],
+  }, { preview: true });
+  assert.deepEqual(saved.data.map(row => row.label), ['Beta', 'Alpha']);
+  await assert.rejects(OntologyObjectSets.loadMultipleObjectTypes(platform(), rid, {
+    objectSet: { type: 'intersect', objectSets: [
+      { type: 'base', objectType: 'OntologySnapshot' }, { type: 'reference', reference: objectSetRid },
+    ] }, select: [], selectV2: [],
+  }, { preview: true }), error => error.errorName === 'UnsupportedMixedObjectSetScopes');
+
+  const request = (key = bearer) => new Request(base + '/yataverse/interfaceTypes/NamedPart?preview=true',
+    { headers: { authorization: 'Bearer ' + key } });
+  assert.equal((await fetcher()(request(await token({ scope: 'api:sql-queries-execute' })))).status, 403);
+  assert.equal((await fetcher({ ...bindings, FOUNDRY_SNAPSHOT_CID: undefined })(request())).status, 503);
+  const denied = fetcher({ ...bindings, READ_DENY_CIDS: snapshot.blockCids.registry });
+  assert.equal((await denied(request())).status, 451);
+  const deniedObjects = await denied(new Request(base + '/yataverse/objectSets/loadObjectsOrInterfaces?preview=true', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
+    body: JSON.stringify({ objectSet: definition }),
+  }));
+  assert.equal(deniedObjects.status, 451);
 });
 
 test('Worker creates encrypted temporary sets and resolves them for the same OAuth subject before expiry', async () => {
