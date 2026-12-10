@@ -7,7 +7,7 @@
 
 import { compareCodeUnits, FORBIDDEN_OBJECT_KEYS } from './ontology.mts';
 import { containsSqlDecimal, expressionSqlType, needsSqlValueDecoding } from './ontology-sql-types.mts';
-import { compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, isDecimalType, SqlDecimal } from './ontology-sql-decimal.mts';
+import { castDecimal, compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, isDecimalType, SqlDecimal } from './ontology-sql-decimal.mts';
 
 export const SQL_AST_CACHE_MAX_ENTRIES = 256;
 export const MAX_SECONDARY_INDEXES_PER_TABLE = 16;
@@ -938,18 +938,44 @@ export function compileExpr(expr, scope, ErrorCtor, {
     }
     case 'window': {
       const innerOpts = { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope };
+      const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+      const args = (expr.args ?? []).map(a => compileExpr(a, scope, ErrorCtor, innerOpts));
+      const orderBy = (expr.orderBy ?? []).map(o => ({
+        dir: o.dir,
+        nulls: o.nulls ?? null,
+        expr: compileExpr(o.expr, scope, ErrorCtor, innerOpts),
+      }));
+      const decimalInput = expressionSqlType(args[0], sources);
+      const rangeOrderType = expressionSqlType(orderBy[0]?.expr, sources);
+      let frame = expr.frame ?? null;
+      if (frame?.mode === 'RANGE' && [frame.start, frame.end].some(bound => bound.offset !== undefined)) {
+        if (rangeOrderType && !isDecimalType(rangeOrderType)
+          && !['Int8', 'Int16', 'Int32', 'Int64', 'Float32', 'Float64', 'Date32', 'Null'].includes(rangeOrderType as string)) {
+          throw new ErrorCtor('sql-invalid-argument', 'RANGE offsets require numeric or DATE ordering');
+        }
+        const prepareBound = bound => {
+          if (bound.offset === undefined) return bound;
+          if (rangeOrderType === 'Date32' && !Number.isSafeInteger(bound.offset)) {
+            throw new ErrorCtor('sql-invalid-argument', 'RANGE with DATE ordering requires an integer day offset');
+          }
+          if (!isDecimalType(rangeOrderType)) return bound;
+          const decimalOffset = castDecimal(bound.raw, rangeOrderType);
+          if (!decimalOffset) throw new ErrorCtor('sql-decimal-overflow', 'RANGE offset exceeds its ORDER BY DECIMAL precision');
+          return { ...bound, decimalOffset };
+        };
+        frame = { ...frame, start: prepareBound(frame.start), end: prepareBound(frame.end) };
+      }
       const spec = {
         winId: windowSpecs ? windowSpecs.length : 0,
         fn: expr.fn,
         distinct: Boolean(expr.distinct),
-        args: (expr.args ?? []).map((a) => compileExpr(a, scope, ErrorCtor, innerOpts)),
-        partitionBy: (expr.partitionBy ?? []).map((p) => compileExpr(p, scope, ErrorCtor, innerOpts)),
-        orderBy: (expr.orderBy ?? []).map((o) => ({
-          dir: o.dir,
-          nulls: o.nulls ?? null,
-          expr: compileExpr(o.expr, scope, ErrorCtor, innerOpts),
-        })),
-        frame: expr.frame ?? null,
+        args,
+        decimalInput: isDecimalType(decimalInput) ? decimalInput : undefined,
+        decimalOutput: decimalAggregateType(expr.fn, decimalInput),
+        partitionBy: (expr.partitionBy ?? []).map(p => compileExpr(p, scope, ErrorCtor, innerOpts)),
+        orderBy,
+        rangeOrderType,
+        frame,
       };
       if (windowSpecs) windowSpecs.push(spec);
       return { kind: 'window', winId: spec.winId, spec };

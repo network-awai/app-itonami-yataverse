@@ -1223,6 +1223,21 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   assert.deepEqual(decodedDecimal.schema.map(field => [field.type, field.precision, field.scale, field.bitWidth]),
     [['Decimal', 38, 3, 128], ['Decimal', 38, 3, 128]]);
   assert.deepEqual(decodedDecimal.rows, [{ preciseAmount: '9007199254740993.125', negative: '-9007199254740993.125' }]);
+  const workerWindow = await SqlQueries.executeOntology(workerSql, {
+    ontologyIdentifier: ontRid,
+    query: `SELECT employeeId, SUM(preciseAmount) OVER (
+      ORDER BY salary RANGE BETWEEN CURRENT ROW AND CURRENT ROW
+    ) AS total, AVG(preciseAmount) OVER (
+      ORDER BY employeeId ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+    ) AS average FROM employee ORDER BY employeeId`,
+  }, { preview: true });
+  const decodedWindow = decodeArrowIpcStream(new Uint8Array(await workerWindow.arrayBuffer()));
+  assert.deepEqual(decodedWindow.schema.slice(1).map(field => [field.type, field.precision, field.scale, field.bitWidth]),
+    [['Decimal', 38, 3, 128], ['Decimal', 38, 7, 128]]);
+  assert.deepEqual(decodedWindow.rows.map(row => [row.total, row.average]), [
+    ['9007199254740993.125', '9007199254740993.1250000'],
+    ...Array.from({ length: 4 }, () => [null, '9007199254740993.1250000']),
+  ]);
   const workerProviderBody = {
     ontologyIdentifier: ontRid,
     tableProviders: {
