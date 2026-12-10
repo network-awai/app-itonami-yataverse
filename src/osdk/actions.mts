@@ -1,7 +1,8 @@
 // applyAction for maker-defined action types: parameter validation,
 // submission criteria (ontology IR conditions plus optional loopback
 // overlays), and create / modify / delete object edits.
-import type { ActionTypeModel, ApplyScenarioRuleModel, IrCondition, OntologyModel, WireDataType } from './model.mts';
+import { isLinkActionRule, type ActionTypeModel, type ApplyScenarioRuleModel, type IrCondition,
+  type LinkActionRuleModel, type OntologyModel, type WireDataType } from './model.mts';
 import { type OntologyStore, StoreError, coerceValue, type Change, type Edit, type PrimaryKey, type Row } from './store.mts';
 import { parseObjectRid } from './query.mts';
 import { isScenarioRid } from './scenario-wire.mts';
@@ -200,6 +201,7 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
 export function* actionEdits<ScenarioEdits = Edit>(
   action: ActionTypeModel, values: Record<string, unknown>,
   planScenario?: (rule: ApplyScenarioRuleModel, scenarioRid: string) => Iterable<ScenarioEdits>,
+  planLink?: (rule: LinkActionRuleModel, values: Record<string, unknown>) => ScenarioEdits,
 ): Iterable<Edit | ScenarioEdits> {
   const resolve = (source: { type: string; parameterId?: string; value?: unknown }) =>
     source.type === 'parameterId' ? values[source.parameterId!] : source.value;
@@ -210,6 +212,11 @@ export function* actionEdits<ScenarioEdits = Edit>(
         throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioMerge', { actionType: action.apiName });
       }
       yield* planScenario(rule, rid);
+      continue;
+    }
+    if (isLinkActionRule(rule)) {
+      if (!planLink) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedLinkAction', { actionType: action.apiName });
+      yield planLink(rule, values);
       continue;
     }
     const assigned: Row = {};
@@ -239,12 +246,40 @@ export function planEdits(_store: OntologyStore, action: ActionTypeModel, values
   return [...actionEdits(action, values)];
 }
 
-export function operations(action: ActionTypeModel): Json[] {
-  return action.rules.map(rule => rule.type === 'applyScenario' ? {
-    type: rule.type, scenarioParameter: rule.scenarioParameter, objectTypeApiNames: rule.objectTypes, linkTypes: [],
-  } : {
-    type: rule.type === 'addObject' ? 'createObject' : rule.type,
-    objectTypeApiName: rule.objectType,
+export function relationDirections(model: OntologyModel, rid: string) {
+  const [forward, reverse] = model.links.filter(link => link.linkTypeId === rid);
+  if (!forward || !reverse) throw new StoreError(404, 'NOT_FOUND', 'LinkTypeNotFound', { linkType: rid });
+  return { forward, reverse };
+}
+
+export function linkTypeMappings(model: OntologyModel, relationRids: readonly string[]) {
+  const links = new Map<string, Set<string>>();
+  for (const rid of relationRids) {
+    const { forward } = relationDirections(model, rid);
+    const names = links.get(forward.sourceType) ?? new Set();
+    names.add(forward.apiName);
+    links.set(forward.sourceType, names);
+  }
+  return [...links].map(([objectTypeApiName, names]) => ({ objectTypeApiName, linkTypes: [...names] }));
+}
+
+export function operations(action: ActionTypeModel, model: OntologyModel): Json[] {
+  return action.rules.map(rule => {
+    if (rule.type === 'applyScenario') {
+      return {
+        type: rule.type, scenarioParameter: rule.scenarioParameter, objectTypeApiNames: rule.objectTypes,
+        linkTypes: linkTypeMappings(model, rule.linkTypes ?? []),
+      };
+    }
+    if (isLinkActionRule(rule)) {
+      const { forward, reverse } = relationDirections(model, rule.relationRid);
+      return {
+        type: rule.type === 'addLink' ? 'createLink' : 'deleteLink',
+        linkTypeApiNameAtoB: forward.apiName, linkTypeApiNameBtoA: reverse.apiName,
+        aSideObjectTypeApiName: forward.sourceType, bSideObjectTypeApiName: forward.targetType,
+      };
+    }
+    return { type: rule.type === 'addObject' ? 'createObject' : rule.type, objectTypeApiName: rule.objectType };
   });
 }
 
@@ -261,11 +296,11 @@ export function actionTypeV2(model: OntologyModel, action: ActionTypeModel): Jso
       ...(param.description ? { description: param.description } : {}),
     }])),
     rid: `ri.actions.yataverse.action-type.${model.id}.${action.apiName}`,
-    operations: operations(action),
+    operations: operations(action, model),
   };
 }
 
-export function editsResponse(changes: Change[], returnEdits: string | undefined): Json | undefined {
+export function editsResponse(changes: Change[], returnEdits: string | undefined, links: Json[] = []): Json | undefined {
   if (!returnEdits || returnEdits === 'NONE') return undefined;
   const edits = changes.map(change => ({
     type: change.before === undefined ? 'addObject' : change.after === undefined ? 'deleteObject' : 'modifyObject',
@@ -274,11 +309,11 @@ export function editsResponse(changes: Change[], returnEdits: string | undefined
   }));
   return {
     type: 'edits',
-    edits,
+    edits: [...edits, ...links],
     addedObjectCount: edits.filter(edit => edit.type === 'addObject').length,
     modifiedObjectsCount: edits.filter(edit => edit.type === 'modifyObject').length,
     deletedObjectsCount: edits.filter(edit => edit.type === 'deleteObject').length,
-    addedLinksCount: 0,
-    deletedLinksCount: 0,
+    addedLinksCount: links.filter(edit => edit.type === 'addLink').length,
+    deletedLinksCount: links.filter(edit => edit.type === 'deleteLink').length,
   };
 }

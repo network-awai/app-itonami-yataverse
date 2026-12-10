@@ -63,9 +63,21 @@ export interface ApplyScenarioRuleModel {
   type: 'applyScenario';
   scenarioParameter: string;
   objectTypes: string[];
+  linkTypes?: string[];
 }
 
-export type ActionRuleModel = ObjectActionRuleModel | ApplyScenarioRuleModel;
+export interface LinkActionRuleModel {
+  type: 'addLink' | 'deleteLink';
+  relationRid: string;
+  sourceParameter: string;
+  targetParameter: string;
+}
+
+export type ActionRuleModel = ObjectActionRuleModel | ApplyScenarioRuleModel | LinkActionRuleModel;
+
+export function isLinkActionRule(rule: ActionRuleModel): rule is LinkActionRuleModel {
+  return rule.type === 'addLink' || rule.type === 'deleteLink';
+}
 
 export interface ActionParameterModel {
   dataType: WireDataType;

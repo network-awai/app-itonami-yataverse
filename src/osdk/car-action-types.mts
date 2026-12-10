@@ -1,13 +1,16 @@
-import type { ActionRuleModel, ActionTypeModel } from './model.mts';
+import { isLinkActionRule, type ActionRuleModel, type ActionTypeModel } from './model.mts';
+import { parseOntologyType } from '../ontology-sql-types.mts';
 
 type CarObjectType = { key: string[]; attributes?: Record<string, unknown> };
+type CarRelation = { sourceObjectType: string; targetObjectType: string };
 const record = (value: unknown): value is Record<string, any> => !!value && typeof value === 'object' && !Array.isArray(value);
 const safeName = (name: unknown): name is string => typeof name === 'string'
   && /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(name)
   && !['__proto__', 'prototype', 'constructor'].includes(name);
 
 /** Validate the compiled OSDK Action model against the types declared in this CAR. */
-export function validateCarActionTypes(input: unknown, objectTypes: ReadonlyMap<string, CarObjectType>): Record<string, ActionTypeModel> {
+export function validateCarActionTypes(input: unknown, objectTypes: ReadonlyMap<string, CarObjectType>,
+  relations: ReadonlyMap<string, CarRelation>): Record<string, ActionTypeModel> {
   if (input === undefined) return {};
   if (!record(input) || Object.keys(input).length > 128) throw new Error('expected at most 128 action definitions');
   return Object.fromEntries(Object.entries(input).map(([name, action]) => {
@@ -31,16 +34,42 @@ export function validateCarActionTypes(input: unknown, objectTypes: ReadonlyMap<
         throw new Error(`invalid Action parameter ${name}.${key}`);
       }
     }
+    const parameter = (name: string) => safeName(name) && Object.hasOwn(action.parameters, name) && action.parameters[name];
+    const supportedRelation = (rid: string) => {
+      const relation = relations.get(rid);
+      return relation && objectTypes.get(relation.sourceObjectType)?.key.length === 1
+        && objectTypes.get(relation.targetObjectType)?.key.length === 1 ? relation : undefined;
+    };
+    const createdKeys = new Map<string, Set<string>>();
+    function linkEndpoint(name: string, type: string): boolean {
+      const param = parameter(name);
+      if (!param?.required) return false;
+      if (param.dataType.type === 'object') return param.dataType.objectTypeApiName === type;
+      const objectType = objectTypes.get(type)!;
+      const keyType = parseOntologyType(String(objectType.attributes?.[objectType.key[0]] ?? 'string')).type;
+      return createdKeys.get(type)?.has(name) === true && param.dataType.type === keyType;
+    }
     for (const rule of action.rules as ActionRuleModel[]) {
       if (!record(rule)) throw new Error(`invalid Action rule in ${name}`);
       if (rule.type === 'applyScenario') {
-        const parameter = safeName(rule.scenarioParameter) && Object.hasOwn(action.parameters, rule.scenarioParameter)
-          && action.parameters[rule.scenarioParameter];
-        if (!parameter || parameter.dataType.type !== 'scenarioReference' || !Array.isArray(rule.objectTypes)
-            || !rule.objectTypes.length || new Set(rule.objectTypes).size !== rule.objectTypes.length
+        const scenario = parameter(rule.scenarioParameter);
+        const links = rule.linkTypes;
+        if (!scenario || scenario.dataType.type !== 'scenarioReference' || !Array.isArray(rule.objectTypes)
+            || (!rule.objectTypes.length && !links?.length) || new Set(rule.objectTypes).size !== rule.objectTypes.length
             || rule.objectTypes.some(type => objectTypes.get(type)?.key.length !== 1)
-            || Object.keys(rule).some(key => !['type', 'scenarioParameter', 'objectTypes'].includes(key))) {
+            || (links !== undefined && (!Array.isArray(links) || new Set(links).size !== links.length
+              || links.some(rid => !supportedRelation(rid))))
+            || Object.keys(rule).some(key => !['type', 'scenarioParameter', 'objectTypes', 'linkTypes'].includes(key))) {
           throw new Error(`invalid Apply Scenario rule in ${name}`);
+        }
+        continue;
+      }
+      if (isLinkActionRule(rule)) {
+        const relation = supportedRelation(rule.relationRid);
+        if (!relation || !linkEndpoint(rule.sourceParameter, relation.sourceObjectType)
+            || !linkEndpoint(rule.targetParameter, relation.targetObjectType)
+            || Object.keys(rule).some(key => !['type', 'relationRid', 'sourceParameter', 'targetParameter'].includes(key))) {
+          throw new Error(`invalid Link Action rule in ${name}`);
         }
         continue;
       }
@@ -64,6 +93,14 @@ export function validateCarActionTypes(input: unknown, objectTypes: ReadonlyMap<
             || !record(source) || !((source.type === 'parameterId' && Object.hasOwn(action.parameters, source.parameterId))
             || (source.type === 'staticValue' && Object.hasOwn(source, 'value')))) {
           throw new Error(`invalid Action property assignment ${name}.${property}`);
+        }
+      }
+      if (rule.type === 'addObject') {
+        const key = rule.propertyValues[type.key[0]];
+        if (key.type === 'parameterId') {
+          const names = createdKeys.get(rule.objectType) ?? new Set();
+          names.add(key.parameterId);
+          createdKeys.set(rule.objectType, names);
         }
       }
     }
