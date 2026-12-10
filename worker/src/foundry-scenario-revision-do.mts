@@ -1,10 +1,23 @@
 import { DurableObject } from 'cloudflare:workers';
-import { WORKER_SCENARIO_ENVELOPE_CAP, type ScenarioRevision } from './foundry-scenarios.mts';
+import { SCENARIO_REVISION_FEED_PATH, WORKER_SCENARIO_ENVELOPE_CAP, type ScenarioRevision } from './foundry-scenarios.mts';
 
 const revisionKey = 'revision';
 
 /** One SQLite-backed object per Scenario RID. The Worker encrypts the record before RPC. */
 export class FoundryScenarioRevision extends DurableObject {
+  fetch(request: Request): Response {
+    if (new URL(request.url).pathname !== SCENARIO_REVISION_FEED_PATH) return new Response(null, { status: 404 });
+    if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response(null, { status: 426 });
+    if (this.ctx.getWebSockets().length >= 256) return new Response(null, { status: 429 });
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  webSocketMessage(socket: WebSocket): void {
+    socket.close(1008, 'Revision feed is receive-only');
+  }
+
   async getRevision(): Promise<ScenarioRevision | null> {
     return (await this.ctx.storage.get(revisionKey)) ?? null;
   }
@@ -14,7 +27,7 @@ export class FoundryScenarioRevision extends DurableObject {
         || typeof next.revision !== 'string' || !Number.isSafeInteger(next.expiresAt)) {
       throw new Error('Invalid Scenario revision');
     }
-    return this.ctx.storage.transaction(async txn => {
+    const result = await this.ctx.storage.transaction(async txn => {
       const current = await txn.get(revisionKey) as ScenarioRevision | undefined;
       if ((current?.revision ?? null) !== expected) return 'conflict';
       if (next.expiresAt <= Date.now()) return 'expired';
@@ -25,13 +38,29 @@ export class FoundryScenarioRevision extends DurableObject {
       await txn.setAlarm(next.expiresAt);
       return 'committed';
     });
+    if (result === 'committed') {
+      for (const socket of this.ctx.getWebSockets()) {
+        try { socket.send(next.revision); } catch { /* a disconnected observer cannot affect the commit */ }
+      }
+    }
+    return result;
   }
 
   async alarm(): Promise<void> {
-    await this.ctx.storage.transaction(async txn => {
+    const expired = await this.ctx.storage.transaction(async txn => {
       const current = await txn.get(revisionKey) as ScenarioRevision | undefined;
-      if (current && current.expiresAt <= Date.now()) await txn.delete(revisionKey);
-      else if (current) await txn.setAlarm(current.expiresAt);
+      if (!current) return false;
+      if (current.expiresAt > Date.now()) {
+        await txn.setAlarm(current.expiresAt);
+        return false;
+      }
+      await txn.delete(revisionKey);
+      return true;
     });
+    if (expired) {
+      for (const socket of this.ctx.getWebSockets()) {
+        try { socket.close(1000, 'Scenario expired'); } catch { /* already closed */ }
+      }
+    }
   }
 }

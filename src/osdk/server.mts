@@ -25,6 +25,7 @@ import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
 import { selection, loadObjectsPage, loadObjectLinksPage, orderByFromQuery } from './object-set-reads.mts';
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
+import { subscriptionKey, subscriptionSelection } from './subscription-wire.mts';
 import { OntologyScenarios, scenarioChanges, scenarioMergeEdits } from './scenarios.mts';
 import { scenarioQueryParameters } from './scenario-wire.mts';
 import { applyOverlayToTables, findOntologyBranch } from '../ontology.mts';
@@ -40,13 +41,6 @@ import {
 } from '../foundry-ontology-sql.mts';
 
 type Json = Record<string, any>;
-
-function subscriptionKey(value: unknown): string {
-  return JSON.stringify(value, (_key, entry) => {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry;
-    return Object.fromEntries(Object.keys(entry).sort().map(key => [key, entry[key]]));
-  });
-}
 
 export interface OsdkServerOptions {
   models: OntologyModel[];
@@ -997,16 +991,6 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   const memberKey = (type: string, pk: PrimaryKey) => `${type}\0${pkKey(pk)}`;
   const membership = (model: OntologyModel, hits: Hit[]) =>
     new Map(hits.map(hit => [memberKey(hit.type, hit.row[model.objectTypes[hit.type].primaryKey] as PrimaryKey), hit]));
-
-  function subscriptionSelection(model: OntologyModel, type: string, properties: string[], scope?: InterfaceScope) {
-    if (!scope) return properties;
-    const mapping = scope.mappings.get(type) ?? {};
-    const requested = properties.length ? properties : Object.keys(scope.type.properties);
-    const selected = requested.flatMap(name => Object.hasOwn(mapping, name) ? [mapping[name]] : []);
-    // An empty selection in wireObject means all properties, even if this
-    // concrete type implements none of the requested interface properties.
-    return selected.length ? selected : [model.objectTypes[type].primaryKey];
-  }
 
   function broadcastChanges(store: OntologyStore, changes: Change[]): void {
     const model = viewOf(store).model;
