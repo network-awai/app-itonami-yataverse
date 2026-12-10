@@ -21,6 +21,7 @@ import { operations, planEdits, validateAction } from './actions.mts';
 import { syntheticRows } from './seed.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
+import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
 import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, SqlError } from '../ontology-sql.mts';
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from '../ontology-flight-sql.mts';
 import {
@@ -867,18 +868,32 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
     },
   });
 
-  interface Subscription { id: string; store: OntologyStore; objectSet: Json; propertySet: string[]; members: Map<string, Hit> }
+  interface ObjectSubscription { kind: 'objects'; id: string; store: OntologyStore; objectSet: Json; propertySet: string[]; members: Map<string, Hit> }
+  type Subscription = ObjectSubscription | LinkSubscription;
   const sockets = new Map<WebSocket, Map<string, Subscription>>();
 
   const memberKey = (store: OntologyStore, hit: Hit) => `${hit.type}\0${pkKey(hit.row[store.model.objectTypes[hit.type].primaryKey])}`;
-  const membership = (sub: Subscription) => new Map(evaluateObjectSet(sub.objectSet, ctxFor(sub.store)).hits.map((hit) => [memberKey(sub.store, hit), hit]));
+  const membership = (sub: ObjectSubscription) => new Map(evaluateObjectSet(sub.objectSet, ctxFor(sub.store)).hits.map((hit) => [memberKey(sub.store, hit), hit]));
 
   const unsubscribeStore = new Map<OntologyStore, () => void>();
   for (const store of stores.values()) {
     unsubscribeStore.set(store, store.onChange((changes) => {
       for (const [socket, subs] of sockets) {
         for (const sub of subs.values()) {
-          if (sub.store !== store) continue;
+          if (sub.store !== store || socket.readyState !== 1) continue;
+          if (sub.kind === 'links') {
+            const updates = sub.changes(changes);
+            if (updates.length) {
+              const message = JSON.stringify({ type: 'updates', id: sub.id, updates });
+              if (Buffer.byteLength(message) + socket.bufferedAmount > MAX_BODY_BYTES) {
+                // A reconnect makes the official client refetch the current links.
+                socket.close(1013, 'Link subscription requires resynchronization');
+              } else {
+                socket.send(message);
+              }
+            }
+            continue;
+          }
           let next: Map<string, Hit>;
           try { next = membership(sub); } catch { continue; }
           const updates: Json[] = [];
@@ -901,7 +916,7 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
 
   server.on('upgrade', (request, socket, head) => {
     const url = new URL(request.url ?? '/', `http://${LOOPBACK}:${port}`);
-    const match = /^\/api\/v2\/ontologySubscriptions\/ontologies\/([^/]+)\/streamSubscriptions$/.exec(url.pathname);
+    const match = /^\/api\/v2\/ontologySubscriptions\/ontologies\/([^/]+)\/(streamSubscriptions|linkTypeSubscriptions)$/.exec(url.pathname);
     const protocols = String(request.headers['sec-websocket-protocol'] ?? '').split(',').map((item) => item.trim());
     const presented = bearer(request) ?? protocols.find((item) => item.startsWith('Bearer-'))?.slice('Bearer-'.length);
     let store: OntologyStore | undefined;
@@ -930,10 +945,16 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
         subs.clear();
         const responses = message.requests.map((item: Json) => {
           try {
-            const sub: Subscription = { id: randomUUID(), store: store!, objectSet: item.objectSet, propertySet: Array.isArray(item.propertySet) ? item.propertySet : [], members: new Map() };
-            sub.members = new Map(evaluate(sub.store, sub.objectSet).hits.map((hit) => [memberKey(sub.store, hit), hit]));
-            subs.set(sub.id, sub);
-            return { type: 'success', id: sub.id };
+            const id = randomUUID();
+            if (match?.[2] === 'linkTypeSubscriptions') {
+              const sub = createLinkSubscription(id, store!, viewOf(store!).model, item);
+              subs.set(id, sub);
+            } else {
+              const sub: ObjectSubscription = { kind: 'objects', id, store: store!, objectSet: item.objectSet, propertySet: Array.isArray(item.propertySet) ? item.propertySet : [], members: new Map() };
+              sub.members = new Map(evaluate(sub.store, sub.objectSet).hits.map((hit) => [memberKey(sub.store, hit), hit]));
+              subs.set(id, sub);
+            }
+            return { type: 'success', id };
           } catch (error) {
             const e = error as StoreError;
             return { type: 'error', errors: [{ errorCode: e.errorCode ?? 'INVALID_ARGUMENT', errorName: e.errorName ?? 'InvalidSubscription', parameters: e.parameters ?? {} }] };
