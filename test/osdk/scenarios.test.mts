@@ -109,7 +109,7 @@ test('official OSDK scenario actions, edited locators and SQL share an isolated 
     error => error.errorName === 'ScenarioBranchMismatch');
 });
 
-test('an expired Scenario and Scenario subscription never fall back to the main ontology', async (t) => {
+test('an expired Scenario never falls back to the main ontology in reads, writes or subscriptions', { timeout: 5000 }, async (t) => {
   const token = randomBytes(32).toString('base64url');
   const model = modelForScenario();
   const server = await startOsdkServer({ models: [model], token, seed: false });
@@ -124,16 +124,77 @@ test('an expired Scenario and Scenario subscription never fall back to the main 
   const ws = new WebSocket(`ws://127.0.0.1:${server.port}/api/v2/ontologySubscriptions/ontologies/${model.rid}/streamSubscriptions`, [`Bearer-${token}`]);
   t.after(() => ws.terminate());
   await new Promise<void>((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
-  const response = new Promise<any>((resolve, reject) => { ws.once('message', msg => resolve(JSON.parse(String(msg)))); ws.once('error', reject); });
-  ws.send(JSON.stringify({ id: 'scope', requests: [{ scenarioRid: scenario.getScenarioReference(), objectSet: { type: 'base', objectType: 'ProbeItem' } }] }));
-  const scopedReply = await response;
-  assert.equal(scopedReply.responses[0].errors[0].errorName, 'UnsupportedParameter');
-  ws.close();
+  const request = { id: 'scope', requests: [{ scenarioRid: scenario.getScenarioReference(), objectSet: { type: 'base', objectType: 'ProbeItem' } }] };
+  const nextMessage = () => new Promise<any>((resolve, reject) => {
+    ws.once('message', msg => resolve(JSON.parse(String(msg))));
+    ws.once('error', reject);
+  });
+  const accepted = nextMessage();
+  ws.send(JSON.stringify(request));
+  assert.equal((await accepted).responses[0].type, 'success');
 
   t.mock.timers.setTime(now + 1000);
+  const expired = nextMessage();
+  ws.send(JSON.stringify(request));
+  assert.equal((await expired).responses[0].errors[0].errorName, 'OntologyScenarioNotFound');
+  ws.close();
   const rejected = (error: any) => error.statusCode === 404 && error.errorName === 'OntologyScenarioNotFound';
   await assert.rejects(scenario(item).fetchPage(), rejected);
   await assert.rejects(scenario(createItem).applyAction({ itemId: 'x', label: 'expired' }), rejected);
   await assert.rejects(scenario.EXPERIMENTAL_DO_NOT_USE_rebase(), rejected);
   assert.equal((await client(item).fetchPage()).data.length, 0);
+});
+
+test('official OSDK subscriptions receive Scenario actions and rebase changes without main events', { timeout: 8000 }, async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const model = modelForScenario();
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const live = server.stores.get(model.id)!;
+  live.commit([{ type: 'addObject', objectType: 'ProbeParent', row: { parentId: 'p', label: 'Parent' } }]);
+  const scenario = await createScenario(createClient(server.url, model.rid, async () => token));
+  const updates: Array<{ key: unknown; label: unknown }> = [];
+  let subscription: { unsubscribe(): void } | undefined;
+  let notify: (() => void) | undefined;
+  t.after(() => subscription?.unsubscribe());
+  await new Promise<void>((resolve, reject) => {
+    subscription = scenario(item).subscribe({
+      onSuccessfulSubscription: () => resolve(),
+      onChange: ({ object }) => {
+        updates.push({ key: object.$primaryKey, label: object.label });
+        notify?.();
+      },
+      onError: reject,
+    });
+  });
+  const linkUrl = `ws://127.0.0.1:${server.port}/api/v2/ontologySubscriptions/ontologies/${model.rid}/linkTypeSubscriptions`;
+  const links = new WebSocket(linkUrl, [`Bearer-${token}`]);
+  t.after(() => links.terminate());
+  await new Promise<void>((resolve, reject) => { links.once('open', resolve); links.once('error', reject); });
+  const linkMessage = () => new Promise<any>((resolve, reject) => {
+    links.once('message', msg => resolve(JSON.parse(String(msg))));
+    links.once('error', reject);
+  });
+  const linkAck = linkMessage();
+  links.send(JSON.stringify({ id: 'links', requests: [{
+    scenarioRid: scenario.getScenarioReference(),
+    selectedObjects: [{ objectType: 'ProbeParent', primaryKey: { parentId: 'p' } }], linkTypes: ['items'],
+  }] }));
+  assert.equal((await linkAck).responses[0].type, 'success');
+
+  live.commit([{ type: 'addObject', objectType: 'ProbeItem', row: { itemId: 'live', label: 'main', parentId: 'p' } }]);
+  const changed = new Promise<void>(resolve => { notify = resolve; });
+  const linked = linkMessage();
+  await scenario(createItem).applyAction({ itemId: 'private', label: 'what-if', parentId: 'p' });
+  await changed;
+  const first = await linked;
+  assert.deepEqual(updates, [{ key: 'private', label: 'what-if' }]);
+  assert.equal(first.updates[0].linkedSide.primaryKey.itemId, 'private');
+
+  const rebased = new Promise<void>(resolve => { notify = resolve; });
+  const rebasedLink = linkMessage();
+  await scenario.EXPERIMENTAL_DO_NOT_USE_rebase();
+  await rebased;
+  assert.deepEqual(updates, [{ key: 'private', label: 'what-if' }, { key: 'live', label: 'main' }]);
+  assert.equal((await rebasedLink).updates[0].linkedSide.primaryKey.itemId, 'live');
 });

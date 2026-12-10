@@ -49,6 +49,30 @@ function get(path = '', bearer, bindings = env) {
   return handle(new Request(base + path, { headers }), bindings);
 }
 
+test('Worker refuses scenario-scoped catalog, Function and Action requests without executing against main', async () => {
+  const rid = 'ri.actions..scenario.29b5a48c-209f-453f-adee-54ef00ba8c17';
+  const writer = await token({ scope: 'api:ontologies-read api:ontologies-write api:sql-queries-execute' });
+  const headers = { authorization: `Bearer ${writer}`, 'content-type': 'application/json' };
+  for (const [path, method] of [
+    ['/api/v2/ontologies/yataverse/objects/OntologySnapshot', 'GET'],
+    ['/api/v2/ontologies/yataverse/queries/listAwaiPublicResources/execute', 'POST'],
+    ['/api/v2/ontologies/yataverse/actions/importCar/apply', 'POST'],
+  ]) {
+    const response = await handle(new Request(`https://yataverse.com${path}?scenarioRid=${rid}`, {
+      method, headers, ...(method === 'POST' && { body: '{}' }),
+    }), env);
+    assert.equal(response.status, 400, path);
+    assert.deepEqual((await response.json()).parameters, { parameter: 'scenarioRid' });
+  }
+  const publicRead = await handle(new Request(`${base}/device-app-v0.1-initial/objects/device?scenarioRid=${rid}`), env);
+  assert.equal(publicRead.status, 400);
+  const sql = await handle(new Request('https://yataverse.com/api/v2/sqlQueries/executeOntology?preview=true', {
+    method: 'POST', headers, body: JSON.stringify({ query: 'SELECT * FROM snapshots', scenarioRid: rid }),
+  }), env);
+  assert.equal(sql.status, 400);
+  assert.deepEqual((await sql.json()).parameters, { parameter: 'scenarioRid' });
+});
+
 test('Foundry v2 lists and resolves the configured ontology by name and RID', async () => {
   const bearer = await token();
   const listed = await get('?pageSize=1', bearer);

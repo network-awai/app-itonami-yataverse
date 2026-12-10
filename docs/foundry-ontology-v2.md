@@ -120,10 +120,30 @@ declare an optional `rid`, ordered object edits and relation changes. The
 snapshot commits the map to its own DAG-CBOR child block, and the gateway
 applies its read-deny policy to that block, including cached reads. Omitting
 `branches` or using an empty map preserves the branchless snapshot CID.
-`scenarioRid`, interface providers, heterogeneous Object Sets and untyped
-empty static sets remain unsupported.
+The loopback endpoint accepts `scenarioRid` for Ontology SQL. Worker
+scenario SQL, interface providers, heterogeneous Object Sets and untyped empty
+static sets remain unsupported.
 
 [Foundry Execute Ontology SQL](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/execute-ontology-sql-query)
+
+## Loopback Ontology Scenarios
+
+The official OSDK can create a scenario from main or a configured branch
+name or RID. The same scenario RID scopes Object Sets, object and link reads,
+Actions, functions, and Ontology SQL. Object edit and conflict endpoints return
+locators. A rebase incorporates the current base and reapplies the scenario's
+object edits without altering main. Edited properties take precedence within
+the scenario when the same property also changed in the base.
+
+A loopback scenario lives in process memory. Its default lifetime is 31 days
+and a caller can supply an earlier expiry. Its bearer token and owning ontology
+scope access. Scenario object subscription messages carry the scenario RID.
+The server also accepts it on link subscription requests, but the pinned
+TypeScript OSDK's experimental link subscription omits it on the wire.
+Scenario merge, automatic rebase, durable scenarios and public Worker
+scenario calls remain separate compatibility work.
+
+[Palantir Ontology Scenario basics](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-scenarios)
 
 ## Awai VM forecasts and public-site registry
 

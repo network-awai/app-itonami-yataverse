@@ -198,7 +198,7 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
 
   // What each store serves. The store itself keeps the full model, so rows of
   // object types a profile hides stay on disk untouched.
-  interface View { model: OntologyModel; modes?: Record<string, ResidentActionMode> }
+  interface View { model: OntologyModel; modes?: Record<string, ResidentActionMode>; scenarioRid?: string }
   const views = new WeakMap<OntologyStore, View>();
   for (const store of stores.values()) {
     const profile = options.profile === 'resident' ? store.model.resident : undefined;
@@ -433,7 +433,10 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
       if (iface.rid) tables.set(String(iface.rid).toLowerCase(), entry);
     }
 
-    const versionSig = targetStores.map((st) => `${st.model.id}:${st.version}`).join(',');
+    const versionSig = targetStores.map((st) => {
+      const scope = viewOf(st).scenarioRid;
+      return scope ? `${st.model.id}:${scope}:${st.version}` : `${st.model.id}:${st.version}`;
+    }).join(',');
     return {
       basisCid: `osdk-live:${versionSig}`,
       registry: {
@@ -651,7 +654,8 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
         const body = await readJson(request);
         const view = viewOf(owner);
         const scenario = scenarios.create(owner, view.model, body, readScenarioBase);
-        views.set(scenario.store, view);
+        views.set(scenario.store, { ...view, scenarioRid: scenario.rid });
+        scenario.store.onChange(changes => broadcastChanges(scenario.store, changes));
         return [200, { scenarioRid: scenario.rid }];
       }
       if (a !== undefined) {
@@ -974,44 +978,43 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
   const memberKey = (store: OntologyStore, hit: Hit) => `${hit.type}\0${pkKey(hit.row[store.model.objectTypes[hit.type].primaryKey])}`;
   const membership = (sub: ObjectSubscription) => new Map(evaluateObjectSet(sub.objectSet, ctxFor(sub.store)).hits.map((hit) => [memberKey(sub.store, hit), hit]));
 
-  const unsubscribeStore = new Map<OntologyStore, () => void>();
-  for (const store of stores.values()) {
-    unsubscribeStore.set(store, store.onChange((changes) => {
-      for (const [socket, subs] of sockets) {
-        for (const sub of subs.values()) {
-          if (sub.store !== store || socket.readyState !== 1) continue;
-          if (sub.kind === 'links') {
-            const updates = sub.changes(changes);
-            if (updates.length) {
-              const message = JSON.stringify({ type: 'updates', id: sub.id, updates });
-              if (Buffer.byteLength(message) + socket.bufferedAmount > MAX_BODY_BYTES) {
-                // A reconnect makes the official client refetch the current links.
-                socket.close(1013, 'Link subscription requires resynchronization');
-              } else {
-                socket.send(message);
-              }
-            }
-            continue;
-          }
-          let next: Map<string, Hit>;
-          try { next = membership(sub); } catch { continue; }
-          const updates: Json[] = [];
-          for (const change of changes) {
-            const key = `${change.objectType}\0${pkKey(change.primaryKey)}`;
-            const now = next.get(key);
-            if (now) {
-              updates.push({ type: 'object', state: 'ADDED_OR_UPDATED', object: wireObject(store.model, now.type, now.row, sub.propertySet.length ? sub.propertySet : undefined, false) });
-            } else if (sub.members.has(key)) {
-              const before = sub.members.get(key)!;
-              updates.push({ type: 'object', state: 'REMOVED', object: wireObject(store.model, before.type, before.row, [store.model.objectTypes[before.type].primaryKey], false) });
+  function broadcastChanges(store: OntologyStore, changes: Change[]): void {
+    for (const [socket, subs] of sockets) {
+      for (const sub of subs.values()) {
+        if (sub.store !== store || socket.readyState !== 1) continue;
+        if (sub.kind === 'links') {
+          const updates = sub.changes(changes);
+          if (updates.length) {
+            const message = JSON.stringify({ type: 'updates', id: sub.id, updates });
+            if (Buffer.byteLength(message) + socket.bufferedAmount > MAX_BODY_BYTES) {
+              // A reconnect makes the official client refetch the current links.
+              socket.close(1013, 'Link subscription requires resynchronization');
+            } else {
+              socket.send(message);
             }
           }
-          sub.members = next;
-          if (updates.length && socket.readyState === 1) socket.send(JSON.stringify({ type: 'objectSetChanged', id: sub.id, updates }));
+          continue;
         }
+        let next: Map<string, Hit>;
+        try { next = membership(sub); } catch { continue; }
+        const updates: Json[] = [];
+        for (const change of changes) {
+          const key = `${change.objectType}\0${pkKey(change.primaryKey)}`;
+          const now = next.get(key);
+          if (now) {
+            updates.push({ type: 'object', state: 'ADDED_OR_UPDATED', object: wireObject(store.model, now.type, now.row, sub.propertySet.length ? sub.propertySet : undefined, false) });
+          } else if (sub.members.has(key)) {
+            const before = sub.members.get(key)!;
+            updates.push({ type: 'object', state: 'REMOVED', object: wireObject(store.model, before.type, before.row, [store.model.objectTypes[before.type].primaryKey], false) });
+          }
+        }
+        sub.members = next;
+        if (updates.length && socket.readyState === 1) socket.send(JSON.stringify({ type: 'objectSetChanged', id: sub.id, updates }));
       }
-    }));
+    }
   }
+
+  const unsubscribeStore = [...stores.values()].map(store => store.onChange(changes => broadcastChanges(store, changes)));
 
   server.on('upgrade', (request, socket, head) => {
     const url = new URL(request.url ?? '/', `http://${LOOPBACK}:${port}`);
@@ -1031,7 +1034,11 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
     if (origin !== undefined && !isAllowedOrigin(origin)) return reject(403, 'Forbidden');
     if (!tokenMatches(expected, presented)) return reject(401, 'Unauthorized');
     if (!store) return reject(404, 'Not Found');
-    if (url.searchParams.has('scenarioRid')) return reject(400, 'Unsupported Scenario Subscription');
+    const scope = url.searchParams.get('scenarioRid');
+    if (url.searchParams.getAll('scenarioRid').length > 1 || scope === '') return reject(400, 'Invalid Scenario Subscription');
+    if (scope) {
+      try { scenarios.get(scope, store); } catch { return reject(404, 'Scenario Not Found'); }
+    }
     wss.handleUpgrade(request, socket, head, (ws) => {
       log({ method: 'WS', path: url.pathname, status: 101 });
       const subs = new Map<string, Subscription>();
@@ -1045,15 +1052,24 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
         subs.clear();
         const responses = message.requests.map((item: Json) => {
           try {
-            if (item.scenarioRid !== undefined) {
-              throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'scenarioRid' });
+            const hasSelector = Object.hasOwn(item, 'scenarioRid');
+            const selector = hasSelector ? item.scenarioRid : scope;
+            if ((hasSelector && (typeof selector !== 'string' || !selector)) || (scope && selector !== scope)) {
+              throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidScenarioSubscription');
             }
+            const scenario = selector ? scenarios.get(selector, store) : undefined;
+            const branch = item.branch ?? url.searchParams.get('branch') ?? undefined;
+            if (scenario) checkScenarioBranch(scenario, branch);
+            else if (branch && branch !== 'main' && branch !== 'master') {
+              throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'branch' });
+            }
+            const scopedStore = scenario?.store ?? store!;
             const id = randomUUID();
             if (match?.[2] === 'linkTypeSubscriptions') {
-              const sub = createLinkSubscription(id, store!, viewOf(store!).model, item);
+              const sub = createLinkSubscription(id, scopedStore, viewOf(scopedStore).model, item);
               subs.set(id, sub);
             } else {
-              const sub: ObjectSubscription = { kind: 'objects', id, store: store!, objectSet: item.objectSet, propertySet: Array.isArray(item.propertySet) ? item.propertySet : [], members: new Map() };
+              const sub: ObjectSubscription = { kind: 'objects', id, store: scopedStore, objectSet: item.objectSet, propertySet: Array.isArray(item.propertySet) ? item.propertySet : [], members: new Map() };
               sub.members = new Map(evaluate(sub.store, sub.objectSet).hits.map((hit) => [memberKey(sub.store, hit), hit]));
               subs.set(id, sub);
             }
@@ -1076,7 +1092,7 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
     port,
     stores,
     async close() {
-      for (const unsubscribe of unsubscribeStore.values()) unsubscribe();
+      for (const unsubscribe of unsubscribeStore) unsubscribe();
       for (const ws of sockets.keys()) ws.terminate();
       wss.close();
       server.closeAllConnections?.();

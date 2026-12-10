@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { OntologyModel } from './model.mts';
-import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row } from './store.mts';
+import { OntologyStore, StoreError, pkKey, type Change, type Edit, type PrimaryKey, type Row } from './store.mts';
 
 type Rows = Record<string, Row[]>;
 type ReadBase = (owner: OntologyStore, branch: string | undefined) => Rows;
@@ -45,12 +45,12 @@ function mergeChangedProperties(before: Row, after: Row, latest: Row): Row {
   return merged;
 }
 
-export function scenarioChanges(scenario: Scenario, objectType?: string): Change[] {
-  const names = objectType ? [objectType] : Object.keys(scenario.store.model.objectTypes);
+function changesFrom(baseline: Rows, store: OntologyStore, objectType?: string): Change[] {
+  const names = objectType ? [objectType] : Object.keys(store.model.objectTypes);
   return names.flatMap(name => {
-    const { primaryKey } = scenario.store.type(name);
-    const before = primaryKeyIndex(scenario.base[name], primaryKey);
-    const after = primaryKeyIndex(scenario.store.all(name), primaryKey);
+    const { primaryKey } = store.type(name);
+    const before = primaryKeyIndex(baseline[name], primaryKey);
+    const after = primaryKeyIndex(store.all(name), primaryKey);
     const changes: Change[] = [];
     for (const id of new Set([...before.keys(), ...after.keys()])) {
       const old = before.get(id);
@@ -61,6 +61,19 @@ export function scenarioChanges(scenario: Scenario, objectType?: string): Change
     }
     return changes;
   });
+}
+
+export function scenarioChanges(scenario: Scenario, objectType?: string): Change[] {
+  return changesFrom(scenario.base, scenario.store, objectType);
+}
+
+function editForChange({ objectType, primaryKey, before, after }: Change): Edit {
+  if (!after) return { type: 'deleteObject', objectType, primaryKey };
+  if (!before) return { type: 'addObject', objectType, row: after };
+  const values = Object.fromEntries([...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter(key => !isDeepStrictEqual(before[key], after[key]))
+    .map(key => [key, Object.hasOwn(after, key) ? after[key] : null]));
+  return { type: 'modifyObject', objectType, primaryKey, values };
 }
 
 export class OntologyScenarios {
@@ -121,7 +134,8 @@ export class OntologyScenarios {
     // Validate the complete overlay before changing the live scenario view.
     const next = new OntologyStore(scenario.store.model);
     next.replaceAll(Object.fromEntries(Object.entries(indexes).map(([name, index]) => [name, [...index.values()]])));
-    scenario.store.replaceAll(next.snapshotData());
+    const edits = changesFrom(scenario.store.snapshotData(), next).map(editForChange);
+    scenario.store.commit(edits);
     scenario.base = rebased;
   }
 
