@@ -278,3 +278,40 @@ defineLink({
   toMany: { object: repositorySigning, metadata: { apiName: 'decisionSource' } },
   manyForeignKeyProperty: 'sourceId',
 });
+
+const otaPreflightScenario = defineObject({
+  apiName: 'AndroidOtaPreflightScenario', displayName: 'Android OTA preflight scenario',
+  pluralDisplayName: 'Android OTA preflight scenarios',
+  primaryKeyPropertyApiName: 'scenarioId', titlePropertyApiName: 'label',
+  properties: { scenarioId: string, label: string, checkpointId: string, phase: string,
+    environment: string, requiredEvidence: string },
+});
+
+const otaPreflightFinding = defineObject({
+  apiName: 'AndroidOtaPreflightFinding', displayName: 'Android OTA preflight finding',
+  pluralDisplayName: 'Android OTA preflight findings',
+  primaryKeyPropertyApiName: 'findingId', titlePropertyApiName: 'findingId',
+  properties: { findingId: string, scenarioId: string, buildId: string, targetFilesSha256: string,
+    outcome: string, sourceId: string, detail: string, phase: string },
+});
+
+defineLink({
+  apiName: 'checkpoint-ota-preflight-scenarios',
+  one: { object: androidShipmentCheckpoint, metadata: { apiName: 'otaPreflightScenarios' } },
+  toMany: { object: otaPreflightScenario, metadata: { apiName: 'shipmentCheckpoint' } },
+  manyForeignKeyProperty: 'checkpointId',
+});
+
+defineLink({
+  apiName: 'scenario-ota-preflight-findings',
+  one: { object: otaPreflightScenario, metadata: { apiName: 'findings' } },
+  toMany: { object: otaPreflightFinding, metadata: { apiName: 'scenario' } },
+  manyForeignKeyProperty: 'scenarioId',
+});
+
+defineLink({
+  apiName: 'source-ota-preflight-findings',
+  one: { object: androidSource, metadata: { apiName: 'otaPreflightFindings' } },
+  toMany: { object: otaPreflightFinding, metadata: { apiName: 'source' } },
+  manyForeignKeyProperty: 'sourceId',
+});

@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "5ff47f146da9aed484bfa59ee24031d76d1bcbcebf8bb881c80cf190fdb5b4b0",
+    "sha256": "48158da53a880550b991b24abcfad4e6829a52a1b565d364b4eeae8044b764b5",
     "makerVersion": "0.94.0",
-    "irSha256": "82392c087bd8b8b143ec1cbdb15dbbc51e401a1f791f632db696480f86974340",
+    "irSha256": "721e45befa3117e115dd0a9ad22f2685eec57f611213013f5b352fbc90d735f3",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -254,6 +254,112 @@
           "displayName": "SourceId"
         },
         "updateRoute": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidOtaPreflightFinding": {
+      "apiName": "AndroidOtaPreflightFinding",
+      "displayName": "Android OTA preflight finding",
+      "pluralDisplayName": "Android OTA preflight findings",
+      "primaryKey": "findingId",
+      "titleProperty": "findingId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "buildId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "detail": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "findingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "phase": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "scenarioId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "targetFilesSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidOtaPreflightScenario": {
+      "apiName": "AndroidOtaPreflightScenario",
+      "displayName": "Android OTA preflight scenario",
+      "pluralDisplayName": "Android OTA preflight scenarios",
+      "primaryKey": "scenarioId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "checkpointId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "environment": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "phase": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "requiredEvidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "scenarioId": {
           "dataType": {
             "type": "string"
           },
@@ -1086,6 +1192,50 @@
       "foreignKeyProperty": "sourceId"
     },
     {
+      "apiName": "scenario",
+      "displayName": "Scenario",
+      "linkTypeId": "scenario-ota-preflight-findings",
+      "sourceType": "AndroidOtaPreflightFinding",
+      "targetType": "AndroidOtaPreflightScenario",
+      "cardinality": "ONE",
+      "sourceKey": "scenarioId",
+      "targetKey": "scenarioId",
+      "foreignKeyProperty": "scenarioId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-ota-preflight-findings",
+      "sourceType": "AndroidOtaPreflightFinding",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "findings",
+      "displayName": "Findings",
+      "linkTypeId": "scenario-ota-preflight-findings",
+      "sourceType": "AndroidOtaPreflightScenario",
+      "targetType": "AndroidOtaPreflightFinding",
+      "cardinality": "MANY",
+      "sourceKey": "scenarioId",
+      "targetKey": "scenarioId",
+      "foreignKeyProperty": "scenarioId"
+    },
+    {
+      "apiName": "shipmentCheckpoint",
+      "displayName": "ShipmentCheckpoint",
+      "linkTypeId": "checkpoint-ota-preflight-scenarios",
+      "sourceType": "AndroidOtaPreflightScenario",
+      "targetType": "AndroidShipmentCheckpoint",
+      "cardinality": "ONE",
+      "sourceKey": "checkpointId",
+      "targetKey": "checkpointId",
+      "foreignKeyProperty": "checkpointId"
+    },
+    {
       "apiName": "configuration",
       "displayName": "Configuration",
       "linkTypeId": "release-configuration-attempts",
@@ -1372,6 +1522,17 @@
       "foreignKeyProperty": "checkpointId"
     },
     {
+      "apiName": "otaPreflightScenarios",
+      "displayName": "OtaPreflightScenarios",
+      "linkTypeId": "checkpoint-ota-preflight-scenarios",
+      "sourceType": "AndroidShipmentCheckpoint",
+      "targetType": "AndroidOtaPreflightScenario",
+      "cardinality": "MANY",
+      "sourceKey": "checkpointId",
+      "targetKey": "checkpointId",
+      "foreignKeyProperty": "checkpointId"
+    },
+    {
       "apiName": "publisherSigningRecords",
       "displayName": "PublisherSigningRecords",
       "linkTypeId": "checkpoint-app-publisher-signing",
@@ -1476,6 +1637,17 @@
       "linkTypeId": "source-optimization-plans",
       "sourceType": "AndroidSource",
       "targetType": "AndroidReleaseOptimizationPlan",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "otaPreflightFindings",
+      "displayName": "OtaPreflightFindings",
+      "linkTypeId": "source-ota-preflight-findings",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidOtaPreflightFinding",
       "cardinality": "MANY",
       "sourceKey": "sourceId",
       "targetKey": "sourceId",

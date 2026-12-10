@@ -154,3 +154,24 @@ APEX 展開369秒と再構築75秒は各1プロセスの下限、準備125秒は
 件数で、正式署名全体の所要時間には外挿しない。RAM／virtiofs の SignApk
 比較は同一出力を得た試験 APK 1対。正式候補への採用には、記載した比較回数と
 同一性・実機の条件を満たす必要がある。公開前の必須依存は既存の出荷工程に従う。
+
+### 7735HS OTA preflight
+
+The distribution catalog links the OTA checkpoint to its preflight scenarios and
+build findings. Fetch `AndroidOtaPreflightScenario` and
+`AndroidOtaPreflightFinding` through OSDK. The local preflight command returns
+exit code 1 when any required observation is missing, mismatched or failed.
+
+```sh
+python3 examples/android-os/check-ota-userdata.py "$TARGET_FILES" --source-id "$EVIDENCE_SOURCE_ID" > "$RECEIPT"
+node examples/android-os/ota-preflight.mts "$RECEIPT" signingReady
+```
+
+The collector detects missing mount definitions in a packaged build. If a
+definition exists, its effective init path and intended userdata binding still
+need review. The evaluator takes `{candidate, evidence}` JSON from a trusted
+test collector. Match the target-files and OTA digests, and match the device and
+baseline build for device observations. Test receipts used in the regression
+suite are synthetic. The command does not authenticate receipt producers or
+invoke signing, device writes, or publication. Run it in the corresponding
+pipeline stages before using its result to admit those operations.

@@ -7,6 +7,7 @@ import { generateClientSdkVersionTwoPointZero } from '@osdk/generator';
 import { build } from 'esbuild';
 import { join } from 'node:path';
 import test from 'node:test';
+import { evaluateOtaPreflight, otaPreflightScenarios } from '../../examples/android-os/ota-preflight.mts';
 import { analyzeRelease } from '../../examples/android-os/release-analysis.mts';
 import { shipmentModel, startShipmentCatalog } from '../../examples/android-os/shipment.mts';
 
@@ -40,6 +41,12 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const source = await read('objects/AndroidSource/' + ota.sourceId);
       assert.match(source.url, /AWAI-3064$/);
       assert.match(ota.device, /未確認/);
+      const { data: scenarios } = await read('objects/AndroidOtaPreflightScenario');
+      assert.equal(scenarios.length, 8);
+      const missingData = await read('objects/AndroidOtaPreflightFinding/1796280975-userdata-mount');
+      assert.equal(missingData.outcome, 'fail');
+      const deviceEvidence = await read('objects/AndroidOtaPreflightFinding/1796280975-baseline-boot');
+      assert.equal(deviceEvidence.outcome, 'unverified');
       const metadata = await read('fullMetadata');
       const sdk = join(directory, 'sdk');
       await generateClientSdkVersionTwoPointZero({ ...metadata, actionTypesFullMetadata: {} },
@@ -164,5 +171,32 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
     }
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('OTA preflight rejects missing, conflicting and out-of-scope evidence', () => {
+  const candidate = {
+    buildId: 'new-build', targetFilesSha256: 'a'.repeat(64), otaSha256: 'b'.repeat(64),
+    deviceId: 'lab-unit', sourceBuildId: 'old-build',
+  };
+  const pass = otaPreflightScenarios.map(({ scenarioId, environment }) => ({
+    ...candidate, scenarioId, environment, outcome: 'pass' as const, sourceId: 'collector', detail: 'verified fixture',
+  }));
+  assert.equal(evaluateOtaPreflight(candidate, pass).publicationReady, true);
+  assert.equal(evaluateOtaPreflight(candidate, []).signingReady, false);
+  const failure = { ...pass[0], outcome: 'fail' as const };
+  assert.equal(evaluateOtaPreflight(candidate, [...pass, failure]).signingReady, false);
+  for (const [id, overrides] of [
+    ['userdata-mount', { targetFilesSha256: 'c'.repeat(64) }],
+    ['baseline-boot', { environment: 'kvm-home' }],
+    ['userdata-layout', { deviceId: 'another-unit' }],
+    ['userdata-retention', { environment: 'host-replay' }],
+    ['userdata-retention', { sourceBuildId: 'different-base' }],
+    ['streaming-readback', { otaSha256: 'c'.repeat(64) }],
+  ] as const) {
+    const result = evaluateOtaPreflight(candidate, pass.map(row =>
+      row.scenarioId === id ? { ...row, ...overrides } : row));
+    assert.equal(result.publicationReady, false, id);
+    assert.equal(result.findings.find(row => row.scenarioId === id)?.outcome, 'unverified', id);
   }
 });

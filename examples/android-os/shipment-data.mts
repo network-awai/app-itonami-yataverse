@@ -1,3 +1,4 @@
+import { evaluateOtaPreflight, otaPreflightScenarios } from './ota-preflight.mts';
 import { releaseOptimizationAttempts, releaseOptimizationDependencies, releaseOptimizationEvidence, releaseOptimizationMeasurements, releaseOptimizationPlans, releaseOptimizationSources } from './release-optimization.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
 import { releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseStages } from './release-operations.mts';
@@ -16,6 +17,8 @@ const signedCandidateVersions: Record<string, number> = {
 
 export const shipmentSources = [
   ...releaseOptimizationSources,
+  { sourceId: 'awai-1796280975-userdata-finding', label: '1796280975 の /data 設定確認',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-04cb2fbf-3e3c-4f57-8dfc-0d4d9a40c90e' },
   { sourceId: 'awai-release-timing', label: '7735HS リリースの計測証跡',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4259' },
   { sourceId: apps, label: '標準アプリ署名の出荷入力', url: awai + '/blob/' + revision + '/android/desktop/mainline-standard-apps/README.md' },
@@ -111,7 +114,18 @@ export const repositorySigning = [{
   approvedOn: '2026-12-03',
 }];
 
+const observedOtaCandidate = {
+  buildId: '1796280975',
+  targetFilesSha256: 'e1223d1971c80018b33b326dcd70aea968e5045fcf0e8f5648be6763d4e6b907',
+};
+
 export const shipmentRows = {
+  AndroidOtaPreflightScenario: otaPreflightScenarios,
+  AndroidOtaPreflightFinding: evaluateOtaPreflight(observedOtaCandidate, [{
+    ...observedOtaCandidate, scenarioId: 'userdata-mount', environment: 'target-files',
+    outcome: 'fail', sourceId: 'awai-1796280975-userdata-finding',
+    detail: '収録された fstab と init に NVMe userdata への /data マウント経路が見つからなかった',
+  }]).findings,
   AndroidReleaseStage: releaseStages,
   AndroidReleaseDependency: releaseDependencies,
   AndroidReleaseConfiguration: releaseConfigurations,
