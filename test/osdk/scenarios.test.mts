@@ -12,7 +12,7 @@ import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import WebSocket from 'ws';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
-import type { OntologyModel } from '../../src/osdk/model.mts';
+import { fromMakerIr, type OntologyModel } from '../../src/osdk/model.mts';
 import { deleteProbe } from './load.mts';
 
 const item = { type: 'object', apiName: 'ProbeItem' } as const;
@@ -364,4 +364,229 @@ test('a hard process stop leaves the acknowledged Scenario recoverable and prese
   await server.close();
   server = await startOsdkServer({ token, dataDir, seed: false, models: [model] });
   assert.throws(() => readFileSync(saved), { code: 'ENOENT' });
+});
+
+const mergeScenario = { type: 'action', apiName: 'merge-probe-scenario' } as const;
+const mergeWithAudit = { type: 'action', apiName: 'merge-probe-with-audit' } as const;
+const renameParent = { type: 'action', apiName: 'rename-probe-parent' } as const;
+
+function scenarioMergeIr(model: OntologyModel) {
+  const objectTypes = Object.fromEntries(Object.entries(model.objectTypes).map(([name, type]) => [
+    name, { objectType: {
+      primaryKeys: [type.primaryKey],
+      propertyTypes: Object.fromEntries(Object.entries(type.properties).map(([property, spec]) => [property, { type: spec.dataType }])),
+    } },
+  ]));
+  const mergeRule = { type: 'scenarioRule', scenarioRule: {
+    scenario: 'scenario', scope: { objectTypes: [item.apiName], linkTypes: [] as string[] },
+  } };
+  const parameters = { scenario: { type: { type: 'scenarioReference' } }, approved: { type: { type: 'boolean' } } };
+  const validation = {
+    parameterValidations: Object.fromEntries(['scenario', 'approved', 'auditId'].map(name => [
+      name, { defaultValidation: { validation: { required: { type: 'required' } } } },
+    ])),
+    actionTypeLevelValidation: { rules: { 0: {
+      condition: { type: 'comparison', comparison: {
+        operator: 'EQUALS', left: { type: 'parameterId', parameterId: 'approved' },
+        right: { type: 'staticValue', staticValue: { type: 'boolean', boolean: true } },
+      } },
+      displayMetadata: { failureMessage: 'Approval required' },
+    } } },
+  };
+  return { ontology: { objectTypes, actionTypes: {
+    [mergeScenario.apiName]: { actionType: {
+      metadata: { parameters }, actionTypeLogic: { logic: { rules: [mergeRule] }, validation },
+    } },
+    [mergeWithAudit.apiName]: { actionType: {
+      metadata: { parameters: { ...parameters, auditId: { type: { type: 'string' } } } },
+      actionTypeLogic: { logic: { rules: [mergeRule, { type: 'addObjectRule', addObjectRule: {
+        objectTypeId: parent.apiName, propertyValues: { parentId: { type: 'parameterId', parameterId: 'auditId' } },
+      } }] }, validation },
+    } },
+  } } };
+}
+
+function modelForMerge() {
+  const model = modelForScenario();
+  const compiled = fromMakerIr(scenarioMergeIr(model), model);
+  Object.assign(model.actionTypes, compiled.actionTypes);
+  model.actionTypes[renameParent.apiName] = {
+    apiName: renameParent.apiName, displayName: 'Rename Parent',
+    parameterOrdering: ['parent', 'label'], criteria: [],
+    parameters: {
+      parent: { dataType: { type: 'object', objectTypeApiName: parent.apiName }, required: true },
+      label: { dataType: { type: 'string' }, required: true },
+    },
+    rules: [{ type: 'modifyObject', objectType: parent.apiName, objectParameter: 'parent',
+      propertyValues: { label: { type: 'parameterId', parameterId: 'label' } } }],
+  };
+  return model;
+}
+
+test('scenarioRule IR requires a scenarioReference parameter and a supported explicit scope', () => {
+  const model = modelForScenario();
+  const ir = scenarioMergeIr(model);
+  const action = ir.ontology.actionTypes[mergeScenario.apiName].actionType;
+  const rule = action.actionTypeLogic.logic.rules[0].scenarioRule;
+  const compiled = fromMakerIr(ir, model);
+  assert.deepEqual(compiled.actionTypes[mergeScenario.apiName].rules, [{
+    type: 'applyScenario', scenarioParameter: 'scenario', objectTypes: ['ProbeItem'],
+  }]);
+  action.metadata.parameters.scenario.type.type = 'string';
+  assert.throws(() => fromMakerIr(ir, model), /scenarioReference parameter/);
+  action.metadata.parameters.scenario.type.type = 'scenarioReference';
+  rule.scope.linkTypes.push('an-independent-link-type');
+  assert.throws(() => fromMakerIr(ir, model), /independent link scope/);
+  rule.scope.linkTypes.length = 0;
+  rule.scope.objectTypes.push('MissingObjectType');
+  assert.throws(() => fromMakerIr(ir, model), /supported object types/);
+});
+
+test('official OSDK Apply Scenario merges scoped edits to main and another scenario and survives restart', async (t) => {
+  const model = modelForMerge();
+  const other = { ...model, id: 'different-merge', apiName: 'different-merge', rid: 'ri.ontology.yataverse.ontology.different-merge' };
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), 'yataverse-scenario-merge-'));
+  const token = randomBytes(32).toString('base64url');
+  const options = { models: [model, other], token, dataDir, seed: false };
+  let server = await startOsdkServer(options);
+  t.after(async () => {
+    await server.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+  const live = server.stores.get(model.id)!;
+  live.replaceAll({
+    ProbeItem: [{ itemId: 'a', label: 'baseline', weight: 1 }, { itemId: 'b', label: 'remove', weight: 2 }],
+    ProbeParent: [{ parentId: 'p', label: 'outside scope' }],
+  });
+  const client = createClient(server.url, model.rid, async () => token);
+  const platform = createPlatformClient(server.url, async () => token);
+  const meta = await fetch(new URL(`api/v2/ontologies/${model.rid}/actionTypes/${mergeScenario.apiName}`, server.url), {
+    headers: { authorization: `Bearer ${token}` },
+  }).then(response => response.json());
+  assert.equal(meta.parameters?.scenario?.dataType.type, 'scenarioReference', JSON.stringify(meta));
+  assert.deepEqual(meta.operations, [{
+    type: 'applyScenario', scenarioParameter: 'scenario', objectTypeApiNames: [item.apiName], linkTypes: [],
+  }]);
+  const source = await createScenario(client);
+  const target = await createScenario(client);
+  await source(rename).applyAction({ objectToDeleteParameter: await source(item).fetchOne('a'), label: 'merged' });
+  await source(deleteItem).applyAction({ objectToDeleteParameter: await source(item).fetchOne('b') });
+  await source(createItem).applyAction({ itemId: 'c', label: 'new', weight: 3 });
+  await source(renameParent).applyAction({ parent: await source(parent).fetchOne('p'), label: 'must stay in source' });
+  live.commit([{ type: 'modifyObject', objectType: item.apiName, primaryKey: 'a', values: { weight: 9 } }]);
+
+  const foreign = await createScenario(createClient(server.url, other.rid, async () => token));
+  await assert.rejects(client(mergeScenario).applyAction({ scenario: foreign, approved: true }),
+    { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+  const old = await OntologyScenarios.createScenario(platform, model.rid, {
+    expireAfter: new Date(Date.now() + 60_000).toISOString(),
+  }, { preview: true });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 61_000 });
+  try {
+    await assert.rejects(client(mergeScenario).applyAction({ scenario: withScenario(client, old.scenarioRid), approved: true }),
+      { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+  } finally {
+    t.mock.timers.reset();
+  }
+  const originalVersion = live.version;
+  const denied = await client(mergeScenario).applyAction({ scenario: source, approved: false }, { $validateOnly: true });
+  assert.equal(denied.result, 'INVALID');
+  await assert.rejects(client(mergeScenario).applyAction({ scenario: source, approved: false }), { name: 'ActionValidationError' });
+  const preview = await client(mergeWithAudit).applyAction({ scenario: source, approved: true, auditId: 'audit' }, { $validateOnly: true });
+  assert.equal(preview.result, 'VALID');
+  assert.equal(live.version, originalVersion);
+  assert.equal((await client(item).fetchOne('a')).label, 'baseline');
+  assert.equal(live.get(parent.apiName, 'audit'), undefined);
+
+  await target(mergeScenario).applyAction({ scenario: source, approved: true });
+  assert.equal((await target(item).fetchOne('a')).label, 'merged');
+  assert.equal((await target(parent).fetchOne('p')).label, 'outside scope');
+  assert.equal((await client(item).fetchOne('a')).label, 'baseline');
+  await assert.rejects(client(mergeWithAudit).applyAction({ scenario: source, approved: true, auditId: 'p' }),
+    { errorName: 'ObjectAlreadyExists' });
+  assert.equal(live.version, originalVersion);
+  assert.equal((await client(item).fetchOne('a')).label, 'baseline');
+  assert.ok(live.get(item.apiName, 'b'));
+  assert.equal(live.get(item.apiName, 'c'), undefined);
+
+  const applied = await client(mergeWithAudit).applyAction({ scenario: source, approved: true, auditId: 'audit' }, { $returnEdits: true });
+  assert.equal(applied.type, 'edits');
+  assert.equal(applied.deletedObjectsCount, 1);
+  assert.equal(live.version, originalVersion + 1);
+  assert.deepEqual(live.get(item.apiName, 'a'), { itemId: 'a', label: 'merged', weight: 9 });
+  assert.equal(live.get(parent.apiName, 'p')?.label, 'outside scope');
+  assert.deepEqual(live.get(parent.apiName, 'audit'), { parentId: 'audit' });
+  assert.equal(live.get(item.apiName, 'b'), undefined);
+  assert.equal(live.get(item.apiName, 'c')?.label, 'new');
+  await client(mergeScenario).applyAction({ scenario: source, approved: true });
+  assert.equal(live.version, originalVersion + 1);
+
+  await server.close();
+  server = await startOsdkServer(options);
+  const restarted = createClient(server.url, model.rid, async () => token);
+  assert.equal((await restarted(item).fetchOne('a')).weight, 9);
+  assert.equal((await restarted(parent).fetchOne('audit')).$primaryKey, 'audit');
+  assert.equal((await withScenario(restarted, target.getScenarioReference())(item).fetchOne('c')).label, 'new');
+  assert.equal((await withScenario(restarted, source.getScenarioReference())(parent).fetchOne('p')).label, 'must stay in source');
+});
+
+test('Scenario merge batch detects overlapping edits against staged state and rolls back all requests', async (t) => {
+  const model = modelForMerge();
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const store = server.stores.get(model.id)!;
+  store.replaceAll({ ProbeItem: [{ itemId: 'a', label: 'base' }, { itemId: 'b', label: 'unchanged' }] });
+  const client = createClient(server.url, model.rid, async () => token);
+  const first = await createScenario(client);
+  const second = await createScenario(client);
+  const independent = await createScenario(client);
+  await first(rename).applyAction({ objectToDeleteParameter: await first(item).fetchOne('a'), label: 'first' });
+  await second(rename).applyAction({ objectToDeleteParameter: await second(item).fetchOne('a'), label: 'second' });
+  await independent(rename).applyAction({ objectToDeleteParameter: await independent(item).fetchOne('b'), label: 'separate' });
+  const version = store.version;
+  await assert.rejects(client(mergeScenario).applyAction([
+    { scenario: first, approved: true }, { scenario: independent, approved: true }, { scenario: second, approved: true },
+  ]), { statusCode: 409, errorName: 'OntologyScenarioMergeConflict' });
+  assert.equal(store.version, version);
+  assert.equal(store.get(item.apiName, 'a')?.label, 'base');
+  assert.equal(store.get(item.apiName, 'b')?.label, 'unchanged');
+  await client(mergeScenario).applyAction([{ scenario: first, approved: true }, { scenario: independent, approved: true }]);
+  assert.equal(store.version, version + 1);
+  assert.equal(store.get(item.apiName, 'a')?.label, 'first');
+  assert.equal(store.get(item.apiName, 'b')?.label, 'separate');
+  await second.EXPERIMENTAL_DO_NOT_USE_rebase();
+  await client(mergeScenario).applyAction({ scenario: second, approved: true });
+  assert.equal(store.get(item.apiName, 'a')?.label, 'second');
+
+  const parallel = [await createScenario(client), await createScenario(client)];
+  for (const [index, draft] of parallel.entries()) {
+    const existing = await draft(item).fetchOne('a');
+    await draft(rename).applyAction({ objectToDeleteParameter: existing, label: `parallel-${index}` });
+  }
+  const beforeConcurrent = store.version;
+  const outcomes = await Promise.allSettled(parallel.map(draft =>
+    client(mergeScenario).applyAction({ scenario: draft, approved: true })));
+  assert.equal(outcomes.filter(outcome => outcome.status === 'fulfilled').length, 1);
+  const rejected = outcomes.find(outcome => outcome.status === 'rejected');
+  assert.equal(rejected?.reason.errorName, 'OntologyScenarioMergeConflict');
+  assert.equal(store.version, beforeConcurrent + 1);
+});
+
+test('resident Scenario merge Actions remain validate-only', async (t) => {
+  const model = modelForMerge();
+  model.resident = { objectTypes: [item.apiName], actions: { [mergeScenario.apiName]: 'validate-only' } };
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false, profile: 'resident' });
+  t.after(() => server.close());
+  const store = server.stores.get(model.id)!;
+  store.replaceAll({ ProbeItem: [{ itemId: 'a', label: 'base' }] });
+  const client = createClient(server.url, model.rid, async () => token);
+  const scenario = await createScenario(client);
+  const params = { scenario, approved: true };
+  const version = store.version;
+  assert.equal((await client(mergeScenario).applyAction(params, { $validateOnly: true })).result, 'VALID');
+  await assert.rejects(client(mergeScenario).applyAction(params), { errorName: 'ActionNotPermitted' });
+  await assert.rejects(client(mergeScenario).applyAction([params]), { errorName: 'ActionNotPermitted' });
+  assert.equal(store.version, version);
 });

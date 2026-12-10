@@ -17,15 +17,15 @@ import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { interfaceMetadata, interfaceScopes, requireInterface, requireInterfaceLink, type InterfaceDeclaration, type InterfaceScope } from './interface-sets.mts';
 import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
-import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row } from './store.mts';
+import { OntologyStore, StoreError, pkKey, type Change, type EditPlanner, type PrimaryKey, type Row } from './store.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
-import { operations, planEdits, validateAction } from './actions.mts';
+import { actionEdits, operations, validateAction } from './actions.mts';
 import { syntheticRows } from './seed.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
 import { selection, loadObjectsPage, loadObjectLinksPage } from './object-set-reads.mts';
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
-import { OntologyScenarios, scenarioChanges, scenarioQueryParameters } from './scenarios.mts';
+import { OntologyScenarios, scenarioChanges, scenarioMergeEdits, scenarioQueryParameters } from './scenarios.mts';
 import { applyOverlayToTables, findOntologyBranch } from '../ontology.mts';
 import { addSqlProviderTables, sqlInterfaceTable, sqlObjectSetTable, sqlObjectSetView, type MaterializeSqlProviders } from './sql-object-set-tables.mts';
 import {
@@ -893,6 +893,20 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           reason: b === 'applyBatch' ? 'applyBatch is not served by the resident profile' : 'this action is validate-only on the resident server',
         });
       }
+      const executeActions = (requests: Record<string, unknown>[], validateOnly = false) => {
+        const plan: EditPlanner = function* (read) {
+          for (const values of requests) {
+            yield* actionEdits(action, values, (rule, rid) => {
+              const source = scenarios.get(rid, owner);
+              if (!rule.objectTypes.length || rule.objectTypes.some(type => !Object.hasOwn(model.objectTypes, type))) {
+                throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioMergeScope', { actionType: a });
+              }
+              return scenarioMergeEdits(source, rule.objectTypes, read);
+            });
+          }
+        };
+        return scenario && !validateOnly ? scenarios.commit(scenario, plan) : store.commit(plan, { validateOnly });
+      };
       if (b === 'apply') {
         const { validation, values } = validateAction(store, action, body.parameters ?? {});
         // A value outside a closed oneOf set is refused with 400 when the
@@ -901,20 +915,23 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         if (body.options?.mode !== 'VALIDATE_ONLY' && Object.values(validation.parameters).some((p) => p.evaluatedConstraints.some((c) => c.type === 'oneOf'))) {
           throw new HttpError(400, 'INVALID_ARGUMENT', 'ActionValidationFailed', { actionType: a, validation });
         }
-        if (validation.result === 'INVALID' || body.options?.mode === 'VALIDATE_ONLY') return [200, { validation }];
-        const editsToApply = planEdits(store, action, values);
-        const changes = scenario ? scenarios.commit(scenario, editsToApply) : store.commit(editsToApply);
+        if (validation.result === 'INVALID') return [200, { validation }];
+        if (body.options?.mode === 'VALIDATE_ONLY') {
+          if (action.rules.some(rule => rule.type === 'applyScenario')) executeActions([values], true);
+          return [200, { validation }];
+        }
+        const changes = executeActions([values]);
         const edits = editsResponse(changes, body.options?.returnEdits);
         return [200, { validation, ...(edits ? { edits } : {}) }];
       }
       const requests: Json[] = Array.isArray(body.requests) ? body.requests : [];
       if (!requests.length || requests.length > 20) throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidBatchSize');
-      const planned = requests.flatMap((item, index) => {
+      const validated = requests.map((item, index) => {
         const { validation, values } = validateAction(store, action, item.parameters ?? {});
         if (validation.result === 'INVALID') throw new HttpError(400, 'INVALID_ARGUMENT', 'ActionValidationFailed', { actionType: a, requestIndex: index, validation });
-        return planEdits(store, action, values);
+        return values;
       });
-      const changes = scenario ? scenarios.commit(scenario, planned) : store.commit(planned);
+      const changes = executeActions(validated);
       const edits = editsResponse(changes, body.options?.returnEdits);
       return [200, edits ? { edits } : {}];
     }

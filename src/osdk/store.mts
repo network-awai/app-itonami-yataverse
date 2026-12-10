@@ -25,6 +25,10 @@ export type Edit =
   | { type: 'modifyObject'; objectType: string; primaryKey: PrimaryKey; values: Row }
   | { type: 'deleteObject'; objectType: string; primaryKey: PrimaryKey };
 
+/** Read rows already staged by earlier rules in the same transaction. */
+export type ReadStagedRow = (objectType: string, pk: PrimaryKey) => Row | undefined;
+export type EditPlanner = (read: ReadStagedRow) => Iterable<Edit>;
+
 export interface Change {
   objectType: string;
   primaryKey: PrimaryKey;
@@ -207,8 +211,9 @@ export class OntologyStore {
   }
 
   /** Apply edits atomically. Returns the changes, in order. */
-  commit(edits: Edit[], { persist = true, writeSnapshot }: {
+  commit(edits: Edit[] | EditPlanner, { persist = true, writeSnapshot, validateOnly = false }: {
     persist?: boolean;
+    validateOnly?: boolean;
     /** Replace the journal write with a snapshot of the staged rows. */
     writeSnapshot?: (objects: Rows) => void;
   } = {}): Change[] {
@@ -223,7 +228,10 @@ export class OntologyStore {
       staged.get(typeName)!.set(key, row);
     };
     const changes: Change[] = [];
-    for (const edit of edits) {
+    const journal = Array.isArray(edits) ? edits : [];
+    const planned = typeof edits === 'function' ? edits((typeName, pk) => read(typeName, pkKey(pk))) : edits;
+    for (const edit of planned) {
+      if (journal !== edits) journal.push(edit);
       const type = this.type(edit.objectType);
       if (edit.type === 'addObject') {
         const row = this.normalizeRow(edit.objectType, edit.row);
@@ -256,6 +264,7 @@ export class OntologyStore {
         }
       }
     }
+    if (validateOnly) return changes;
     if (persist) {
       if (writeSnapshot) {
         const objects = Object.fromEntries([...this.#rows].map(([type, rows]) => {
@@ -267,7 +276,7 @@ export class OntologyStore {
         }));
         writeSnapshot(objects);
       } else if (this.dir) {
-        this.#appendJournal(this.#seq + 1, edits);
+        this.#appendJournal(this.#seq + 1, journal);
       }
       this.#seq += 1;
     }

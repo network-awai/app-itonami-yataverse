@@ -1,7 +1,7 @@
 // applyAction for maker-defined action types: parameter validation,
 // submission criteria (ontology IR conditions plus optional loopback
 // overlays), and create / modify / delete object edits.
-import type { ActionTypeModel, IrCondition, WireDataType } from './model.mts';
+import type { ActionTypeModel, ApplyScenarioRuleModel, IrCondition, WireDataType } from './model.mts';
 import { OntologyStore, StoreError, coerceValue, type Edit, type PrimaryKey, type Row } from './store.mts';
 import { parseObjectRid } from './query.mts';
 
@@ -22,6 +22,12 @@ export interface ValidationResult {
 /** Turn a wire parameter value into its stored form; throws a message on mismatch. */
 function parameterValue(store: OntologyStore, dataType: WireDataType, value: unknown): unknown {
   if (value === null || value === undefined) return undefined;
+  if (dataType.type === 'scenarioReference') {
+    if (typeof value !== 'string' || !/^ri\.actions\.\.scenario\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)) {
+      throw new Error('expected a Scenario RID');
+    }
+    return value;
+  }
   if (dataType.type === 'object') {
     const typeName = String(dataType.objectTypeApiName);
     let pk: PrimaryKey | undefined;
@@ -150,6 +156,14 @@ export function validateAction(store: OntologyStore, action: ActionTypeModel, ra
   }
   // Creation needs a primary key even when the maker definition left it optional.
   for (const rule of action.rules) {
+    if (rule.type === 'applyScenario') {
+      const name = rule.scenarioParameter;
+      if (parameters[name]?.result === 'VALID' && values[name] === undefined) {
+        valid = false;
+        parameters[name] = { result: 'INVALID', evaluatedConstraints: [{ type: 'required' }], required: true };
+      }
+      continue;
+    }
     if (rule.type !== 'addObject') continue;
     const pk = store.model.objectTypes[rule.objectType].primaryKey;
     const source = rule.propertyValues[pk];
@@ -181,31 +195,54 @@ export function validateAction(store: OntologyStore, action: ActionTypeModel, ra
   return { validation: { result: valid ? 'VALID' : 'INVALID', submissionCriteria, parameters }, values };
 }
 
-export function planEdits(store: OntologyStore, action: ActionTypeModel, values: Record<string, unknown>): Edit[] {
+type PlanScenarioEdits = (rule: ApplyScenarioRuleModel, scenarioRid: string) => Iterable<Edit>;
+
+export function* actionEdits(
+  action: ActionTypeModel, values: Record<string, unknown>, planScenario?: PlanScenarioEdits,
+): Iterable<Edit> {
   const resolve = (source: { type: string; parameterId?: string; value?: unknown }) =>
     source.type === 'parameterId' ? values[source.parameterId!] : source.value;
-  return action.rules.map((rule): Edit => {
+  for (const rule of action.rules) {
+    if (rule.type === 'applyScenario') {
+      const rid = values[rule.scenarioParameter];
+      if (!planScenario || typeof rid !== 'string') {
+        throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioMerge', { actionType: action.apiName });
+      }
+      yield* planScenario(rule, rid);
+      continue;
+    }
     const assigned: Row = {};
     for (const [prop, source] of Object.entries(rule.propertyValues)) {
       const value = resolve(source);
       if (rule.type === 'addObject') { if (value !== undefined) assigned[prop] = value; }
       else assigned[prop] = value === undefined ? null : value;
     }
-    if (rule.type === 'addObject') return { type: 'addObject', objectType: rule.objectType, row: assigned };
+    if (rule.type === 'addObject') {
+      yield { type: 'addObject', objectType: rule.objectType, row: assigned };
+      continue;
+    }
     const pk = values[rule.objectParameter!] as PrimaryKey;
-    if (rule.type === 'deleteObject') return { type: 'deleteObject', objectType: rule.objectType, primaryKey: pk };
-    // Foundry modify forms submit every mapped parameter; an omitted optional
-    // parameter leaves the property unchanged here rather than clearing it.
+    if (rule.type === 'deleteObject') {
+      yield { type: 'deleteObject', objectType: rule.objectType, primaryKey: pk };
+      continue;
+    }
+    // An omitted optional parameter leaves the property unchanged.
     for (const [prop, source] of Object.entries(rule.propertyValues)) {
       if (source.type === 'parameterId' && values[source.parameterId] === undefined) delete assigned[prop];
     }
-    return { type: 'modifyObject', objectType: rule.objectType, primaryKey: pk, values: assigned };
-  });
+    yield { type: 'modifyObject', objectType: rule.objectType, primaryKey: pk, values: assigned };
+  }
+}
+
+export function planEdits(_store: OntologyStore, action: ActionTypeModel, values: Record<string, unknown>): Edit[] {
+  return [...actionEdits(action, values)];
 }
 
 export function operations(action: ActionTypeModel): Json[] {
-  return action.rules.map((rule) => ({
+  return action.rules.map(rule => rule.type === 'applyScenario' ? {
+    type: rule.type, scenarioParameter: rule.scenarioParameter, objectTypeApiNames: rule.objectTypes, linkTypes: [],
+  } : {
     type: rule.type === 'addObject' ? 'createObject' : rule.type,
     objectTypeApiName: rule.objectType,
-  }));
+  });
 }
