@@ -41,6 +41,13 @@ import {
 
 type Json = Record<string, any>;
 
+function subscriptionKey(value: unknown): string {
+  return JSON.stringify(value, (_key, entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry;
+    return Object.fromEntries(Object.keys(entry).sort().map(key => [key, entry[key]]));
+  });
+}
+
 export interface OsdkServerOptions {
   models: OntologyModel[];
   token: string;
@@ -1019,7 +1026,16 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     },
   });
 
-  interface ObjectSubscription { kind: 'objects'; id: string; store: OntologyStore; objectSet: Json; propertySet: string[]; members: Map<string, Hit> }
+  interface ObjectSubscription {
+    kind: 'objects';
+    id: string;
+    requestKey: string;
+    store: OntologyStore;
+    objectSet: Json;
+    propertySet: string[];
+    includeRids: boolean;
+    members: Map<string, Hit>;
+  }
   type Subscription = ObjectSubscription | LinkSubscription;
   const sockets = new Map<WebSocket, Map<string, Subscription>>();
 
@@ -1069,14 +1085,14 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         // editing any of the subscribed objects themselves.
         for (const [key, before] of sub.members) {
           if (!next.has(key)) {
-            const object = wireObject(model, before.type, before.row, [model.objectTypes[before.type].primaryKey], false);
+            const object = wireObject(model, before.type, before.row, [model.objectTypes[before.type].primaryKey], !sub.includeRids);
             updates.push({ type: 'object', state: 'REMOVED', object });
           }
         }
         for (const [key, hit] of next) {
           if (sub.members.has(key) && !changedKeys.has(key)) continue;
           const select = subscriptionSelection(model, hit.type, sub.propertySet, result.scope);
-          const object = wireObject(model, hit.type, hit.row, select, false);
+          const object = wireObject(model, hit.type, hit.row, select, !sub.includeRids);
           updates.push({ type: 'object', state: 'ADDED_OR_UPDATED', object });
         }
         sub.members = next;
@@ -1118,15 +1134,20 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
     wss.handleUpgrade(request, socket, head, (ws) => {
       log({ method: 'WS', path: url.pathname, status: 101 });
-      const subs = new Map<string, Subscription>();
+      let subs = new Map<string, Subscription>();
+      const linkStream = match?.[2] === 'linkTypeSubscriptions';
       sockets.set(ws, subs);
       ws.on('close', () => sockets.delete(ws));
       ws.on('message', (data) => {
         let message: Json;
         try { message = JSON.parse(String(data)); } catch { ws.close(1003, 'invalid json'); return; }
-        if (!Array.isArray(message.requests)) return;
-        // Each subscribe message carries the connection's complete subscription set.
-        subs.clear();
+        if (!Array.isArray(message?.requests)) return;
+        // Match repeated definitions one-for-one in previous request order.
+        const existing = Map.groupBy(
+          [...subs.values()].reverse().filter(sub => sub.kind === 'objects'),
+          sub => sub.requestKey,
+        );
+        const next = new Map<string, Subscription>();
         const responses = message.requests.map((item: Json) => {
           try {
             const hasSelector = Object.hasOwn(item, 'scenarioRid');
@@ -1141,25 +1162,49 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
               throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'branch' });
             }
             const scopedStore = scenario?.store ?? store!;
-            const id = randomUUID();
-            if (match?.[2] === 'linkTypeSubscriptions') {
+            if (linkStream) {
+              const id = randomUUID();
               const sub = createLinkSubscription(id, scopedStore, viewOf(scopedStore).model, item);
-              subs.set(id, sub);
-            } else {
-              const result = evaluate(scopedStore, item.objectSet);
-              subs.set(id, {
-                kind: 'objects', id, store: scopedStore, objectSet: item.objectSet,
-                propertySet: Array.isArray(item.propertySet) ? item.propertySet : [],
-                members: membership(viewOf(scopedStore).model, result.hits),
-              });
+              next.set(id, sub);
+              return { type: 'success', id };
             }
+            const propertySet = Array.isArray(item.propertySet) ? item.propertySet : [];
+            const includeRids = item.objectLoadingResponseOptions?.shouldLoadObjectRids === true;
+            const requestKey = subscriptionKey([
+              selector ?? null, item.objectSet, [...new Set(propertySet)].sort(), item.referenceSet ?? [],
+              includeRids, item.objectLoadingResponseOptions?.includePropertySecurities === true,
+            ]);
+            const result = evaluate(scopedStore, item.objectSet);
+            const retained = existing.get(requestKey)?.pop();
+            if (retained) {
+              next.set(retained.id, retained);
+              return { type: 'success', id: retained.id };
+            }
+            const id = randomUUID();
+            next.set(id, {
+              kind: 'objects', id, requestKey, store: scopedStore, objectSet: item.objectSet,
+              propertySet, includeRids, members: membership(viewOf(scopedStore).model, result.hits),
+            });
             return { type: 'success', id };
           } catch (error) {
             const e = error as StoreError;
             return { type: 'error', errors: [{ errorCode: e.errorCode ?? 'INVALID_ARGUMENT', errorName: e.errorName ?? 'InvalidSubscription', parameters: e.parameters ?? {} }] };
           }
         });
+        const previous = subs;
+        subs = next;
+        sockets.set(ws, next);
         ws.send(JSON.stringify({ type: 'subscribeResponses', id: message.id, responses }));
+        if (!linkStream) {
+          const activeRequests = new Set([...next.values()].filter(sub => sub.kind === 'objects').map(sub => sub.requestKey));
+          for (const sub of previous.values()) {
+            // Identical requests have no client-provided identity. The acknowledgement
+            // accounts for duplicate slots; closing a remapped ID would confuse OSDK.
+            if (sub.kind === 'objects' && !activeRequests.has(sub.requestKey)) ws.send(JSON.stringify({
+              type: 'subscriptionClosed', id: sub.id, cause: { type: 'reason', reason: 'USER_CLOSED' },
+            }));
+          }
+        }
       });
     });
   });
