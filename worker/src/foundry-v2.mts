@@ -2,6 +2,7 @@ import { createLocalJWKSet, jwtVerify } from 'jose';
 import { androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
 import { objectSetRead, queryObjectSet, readObjectSetRequest, resolveObjectSetReferences } from './foundry-object-sets.mts';
 import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
+import { workerSqlTableProviders } from './foundry-sql-table-providers.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
 import { admitWriteBytes, admitWriteRequest } from './write-limits.mts';
 import { readSnapshotObjectSet } from './foundry-snapshot-object-sets.mts';
@@ -176,7 +177,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
         'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope} ${ONTOLOGY_SQL_EXECUTE_SCOPE}"`,
       });
     }
-    return handleExecuteOntologySql({ request, url, env, ontology, readCapped, loadSnapshot });
+    return handleExecuteOntologySql({ request, url, env, ontology, readCapped, loadSnapshot, openStore, now, subject: claims.sub });
   }
   if (isSqlRoute) {
     return handleFoundrySqlRoute({
@@ -501,7 +502,7 @@ async function applyImportCar(request, readCapped, importCar, subject) {
   return reply({ validation }, 200, { 'yataverse-receipt-cid': receiptCid });
 }
 
-async function handleExecuteOntologySql({ request, url, env, ontology, readCapped, loadSnapshot }) {
+async function handleExecuteOntologySql({ request, url, env, ontology, readCapped, loadSnapshot, openStore, now, subject }) {
   try {
     requireOntologySqlPreview(url.searchParams);
     let body;
@@ -523,7 +524,24 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
     } catch (failure) {
       return snapshotError(failure);
     }
-    const arrow = executeFoundryOntologySql(snapshot, sqlRequest, WORKER_FOUNDRY_SQL_LIMITS);
+    let providers;
+    if (sqlRequest.tableProviders.size) {
+      const definitions = new Map();
+      const sets = workerTemporaryObjectSets(openStore, env.FOUNDRY_TEMPORARY_OBJECT_SET_KEY, readCapped, subject, ontology.rid, now);
+      const cached = new Map();
+      async function loadReference(rid) {
+        if (!cached.has(rid)) {
+          if (cached.size >= 8) throw new StoreError(400, 'INVALID_ARGUMENT', 'TooManyObjectSetReferences');
+          cached.set(rid, await sets.get(rid));
+        }
+        return cached.get(rid);
+      }
+      for (const [name, definition] of sqlRequest.tableProviders) {
+        definitions.set(name, await resolveObjectSetReferences(definition, loadReference));
+      }
+      providers = workerSqlTableProviders(ontology, snapshot.registry, definitions, WORKER_FOUNDRY_SQL_LIMITS.maxScanRows);
+    }
+    const arrow = executeFoundryOntologySql(snapshot, sqlRequest, WORKER_FOUNDRY_SQL_LIMITS, providers);
     return new Response(arrow, {
       headers: { 'content-type': ONTOLOGY_SQL_CONTENT_TYPE, 'cache-control': 'no-store' },
     });

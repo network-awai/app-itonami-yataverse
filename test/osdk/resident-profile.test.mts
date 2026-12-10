@@ -156,6 +156,16 @@ test('resident server: object types and actions outside the profile are 404 ever
       assert.equal((await api.post('objectSets/loadObjects', { objectSet: { type: 'union', objectSets: [{ type: 'base', objectType: 'Market' }, { type: 'base', objectType: type }] } })).status, 404);
     }
     assert.equal((await api.post('objectSets/loadObjects', { objectSet: { type: 'searchAround', objectSet: { type: 'base', objectType: 'Market' }, link: 'positions' } })).status, 404, 'a link to a hidden type');
+    for (const objectSet of [
+      { type: 'base', objectType: 'Position' },
+      { type: 'searchAround', objectSet: { type: 'base', objectType: 'Market' }, link: 'positions' },
+    ]) {
+      const provider = await fetch(`${server.url}api/v2/sqlQueries/executeOntology?preview=true`, {
+        method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ ontologyIdentifier: model.rid, query: 'SELECT * FROM hidden', tableProviders: { hidden: objectSet } }),
+      });
+      assert.equal(provider.status, 404);
+    }
     assert.equal((await api.post('objectSets/loadObjects', { objectSet: { type: 'static', objects: [] } })).status, 404, 'static sets are not served');
     assert.equal((await api.get('actionTypes/create-order-draft')).status, 404);
     assert.equal((await api.post('actions/create-order-draft/apply', { parameters: { draftId: 'fixture-x' }, options: { mode: 'VALIDATE_ONLY' } })).status, 404);

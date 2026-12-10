@@ -273,7 +273,8 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
       const seen = new Map<string, Hit>();
       const pk = store.model.objectTypes[link.targetType].primaryKey;
       for (const hit of inner.hits) {
-        for (const row of traverse(store, link, hit.row)) seen.set(pkKey(row[pk]), { type: link.targetType, row });
+        const rows = ctx.followLink ? ctx.followLink(link, hit.row) : traverse(store, link, hit.row);
+        for (const row of rows) seen.set(pkKey(row[pk]), { type: link.targetType, row });
       }
       return { types: new Set([link.targetType]), hits: [...seen.values()] };
     }
