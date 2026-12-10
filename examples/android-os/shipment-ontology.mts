@@ -24,6 +24,24 @@ const factoryInstallPolicy = defineObject({
   },
 });
 
+const nvmePreflightEvent = defineObject({
+  apiName: 'AndroidNvmePreflightEvent', displayName: 'Android NVMe preflight event',
+  pluralDisplayName: 'Android NVMe preflight events',
+  primaryKeyPropertyApiName: 'eventId', titlePropertyApiName: 'label',
+  properties: {
+    eventId: string, label: string, runId: string, deviceId: string, diskId: string,
+    scope: string, operation: string, status: string, resultCode: string, observation: string,
+    observedOn: { type: 'date' }, sourceId: string,
+  },
+});
+
+defineLink({
+  apiName: 'source-nvme-preflight-events',
+  one: { object: androidSource, metadata: { apiName: 'nvmePreflightEvents' } },
+  toMany: { object: nvmePreflightEvent, metadata: { apiName: 'evidenceSource' } },
+  manyForeignKeyProperty: 'sourceId',
+});
+
 const recoveryProfile = defineObject({
   apiName: 'AndroidRecoveryProfile', displayName: 'Android recovery profile',
   pluralDisplayName: 'Android recovery profiles',

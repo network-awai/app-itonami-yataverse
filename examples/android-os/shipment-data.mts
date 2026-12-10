@@ -1,6 +1,6 @@
 import { releaseOptimizationAttempts, releaseOptimizationDependencies, releaseOptimizationEvidence, releaseOptimizationMeasurements, releaseOptimizationPlans, releaseOptimizationSources } from './release-optimization.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
-import { factoryInstallPolicies, factoryInstallPolicySourceId } from './factory-install-policy.mts';
+import { factoryInstallPolicies, factoryInstallPolicySourceId, unverifiedNvmeId } from './factory-install-policy.mts';
 import { macNativeEfiFixtureSourceId, physicalFactorySignedSourceId, physicalFactorySignTimingSource, productionFullOtaSourceId, productionOtaParitySourceId, releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseRouteDecisions, releaseRouteDecisionSourceId, releaseStages, vmOtaBootBSource } from './release-operations.mts';
 
 const targetId = 'awai-desktop-7735hs';
@@ -36,8 +36,26 @@ const signedCandidateVersions: Record<string, number> = {
   murakumo: 1000, itonami: 1004, gaka: 1001, dougaka: 1000, drive: 1000, store: 18,
 };
 
+const physicalGptSource = '7735hs-physical-primary-gpt-refusal';
+const nvmePreflightEvents = [
+  { eventId: '7735hs-gpt-v2-boot', runId: '7735hs-gpt-v2', operation: 'boot-diagnostic',
+    label: '診断 EFI を Comet から起動', status: 'passed', resultCode: 'EFI_STARTED',
+    observation: '出荷用 aiueos-6600hs で診断 v2 を起動。' },
+  { eventId: '7735hs-gpt-v2-primary', runId: '7735hs-gpt-v2', operation: 'factory-nvme-preflight',
+    label: '内蔵 NVMe のプライマリ GPT 検査', status: 'failed', resultCode: 'PRIMARY_GPT',
+    observation: 'DISK_OR_GPT_REJECTED。EFI 読み取り、GUID、ヘッダー CRC、配置、配列 CRC の個別結果は未確定。NVMe への書き込みなし。' },
+  { eventId: '7735hs-gpt-v2-return', runId: '7735hs-gpt-v2', operation: 'return-to-installed-os',
+    label: 'Ubuntu に復帰して診断メディアを解除', status: 'passed', resultCode: 'UBUNTU_RESTORED',
+    observation: '診断の待機終了後に既定の Ubuntu に戻り、Comet の CD を解除。' },
+].map(event => ({
+  ...event, deviceId: 'aiueos-6600hs', diskId: unverifiedNvmeId, scope: 'physical',
+  observedOn: '2026-12-04', sourceId: physicalGptSource,
+}));
+
 export const shipmentSources = [
   ...releaseOptimizationSources,
+  { sourceId: physicalGptSource, label: '出荷機の診断 EFI によるプライマリ GPT 拒否',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-2a422e2e-2560-4624-b728-91b6768906b4' },
   { sourceId: vmOtaReadbackId, label: '隔離 VM の署名検証と Updater の NVMe エラー',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-31188ddb-12b4-4513-824c-b71aedd08150' },
   { sourceId: vmOtaBootBSource, label: '隔離 NVMe の OTA 再起動とデータ保持の再試験',
@@ -111,9 +129,15 @@ export const shipmentSources = [
   { sourceId: 'awai-shipment-fdroid', label: '署名付き F-Droid リポジトリ手順', url: awai + '/blob/' + revision + '/deploy/fdroid/README.md' },
   { sourceId: 'awai-shipment-installer', label: 'Mainline Generic へのインストーラ統合', url: awai + '/pull/622' },
   { sourceId: 'awai-shipment-store-v17', label: 'Store v17 署名と QA 照合', url: 'https://linear.app/kotobalabs/issue/AWAI-4094' },
-].map(source => ({ ...source, publisher: 'Awai Network', revision: source.url.startsWith('https://linear.app/') ? 'issue' : revision, reviewedOn: shipmentObservedOn }));
+].map(source => ({ ...source, publisher: 'Awai Network', revision: source.url.startsWith('https://linear.app/') ? 'issue' : revision, reviewedOn: source.sourceId === physicalGptSource ? '2026-12-04' : shipmentObservedOn }));
 
 export const shipmentCheckpoints = [
+  { checkpointId: 'physical-nvme-primary-gpt', group: 'os', label: '出荷機の NVMe 書き込み前診断',
+    subject: 'Awai OS Meiji 7735HS',
+    artifact: '実機で診断 EFI v2 が PRIMARY_GPT / DISK_OR_GPT_REJECTED を記録。個別の不一致は未確定',
+    publication: '初回書き込みの判定は、同じ実機・内蔵 NVMe・作業実行の preflight 合格待ち',
+    device: 'aiueos-6600hs への書き込みなし。診断終了後に Ubuntu に復帰',
+    sourceId: physicalGptSource, observedOn: '2026-12-04' },
   { checkpointId: 'ota', group: 'os', label: '署名付き A/B OTA', subject: 'Awai OS Meiji',
     artifact: '1796285576 フル A/B OTA 1,251,103,792 bytes。パッケージ、ペイロード、ストリーミング範囲、Awai 配信マニフェスト署名を照合。SHA-256 ce35cc0196e30ebcefa65d9bd3640e0c0e140372b7fa3f8b101e788367a9fd9f',
     publication: '製品 OTA 未公開', device: 'NVMe 上の実機更新未確認',
@@ -372,6 +396,7 @@ const firmwareTrustRoles = [
 
 export const shipmentRows = {
   AndroidFactoryInstallPolicy: factoryInstallPolicies,
+  AndroidNvmePreflightEvent: nvmePreflightEvents,
   AndroidRecoveryProfile: recoveryProfiles,
   AndroidFirmwareTrustRole: firmwareTrustRoles,
   AndroidReleaseStage: releaseStages,

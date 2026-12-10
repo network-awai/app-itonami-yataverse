@@ -137,6 +137,18 @@ BuildTarget → releaseStages → attempts → measurements で読み取れる�
 一時 APK のみをゲストの noswap tmpfs で処理し、バルク成果物を SSD に置く構成を
 次に製品入力で検証する。製品署名のジョブと実機 OTA の所要時間は未確定。
 
+### 内蔵 NVMe の事前判定
+
+`AndroidNvmePreflightEvent` は診断の起動、GPT 検査、既存 OS への復帰を
+実行 ID と証跡で紐づける。出荷機の `PRIMARY_GPT` は不合格として記録し、
+個別の不一致は未確定とする。
+
+導入可否を評価する呼び出し元は、同じ作業実行の検査結果を OSDK から読み、
+`evaluateFactoryInstall(policy, request, preflight)` に渡す。
+上書き承認と製品イメージのダイジェスト照合に加え、同じ実機・内蔵 NVMe・
+作業実行の `FACTORY_PREFLIGHT_PASSED` と証跡が揃った場合に `installReady` が成立する。
+判定関数の戻り値は導入可否で、実機の EFI やディスク書き込みは呼び出さない。
+
 ### 7735HS 出荷高速化の採用計画
 
 `AndroidReleaseStage` から `optimizationPlans` をたどると、仮説、比較条件、

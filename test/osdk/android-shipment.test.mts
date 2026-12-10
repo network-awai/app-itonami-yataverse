@@ -43,8 +43,25 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         reason: 'verified-product-image-required',
       });
       const ready = { ...installRequest, verifiedProductImageSha256: imageDigest, installImageSha256: imageDigest };
-      assert.equal(evaluateFactoryInstall(policy, ready).installReady, true);
-      assert.equal(evaluateFactoryInstall(policy, { ...ready, installImageSha256: 'b'.repeat(64) }).installReady, false);
+      const refused = await read('objects/AndroidNvmePreflightEvent/7735hs-gpt-v2-primary');
+      assert.equal(refused.resultCode, 'PRIMARY_GPT');
+      assert.equal(refused.status, 'failed');
+      assert.match((await read('objects/AndroidSource/' + refused.sourceId)).url, /2a422e2e-/);
+      const request = { ...ready, preflightRunId: 'current-run', internalNvmeId: 'current-nvme' };
+      const passed = { ...refused, runId: request.preflightRunId, diskId: request.internalNvmeId,
+        status: 'passed', resultCode: 'FACTORY_PREFLIGHT_PASSED' };
+      assert.equal(evaluateFactoryInstall(policy, request, passed).installReady, true);
+      for (const unqualified of [
+        undefined, refused, { ...passed, scope: 'vm' }, { ...passed, status: 'failed' }, { ...passed, resultCode: 'PRIMARY_GPT' },
+        { ...passed, diskId: 'other-disk' }, { ...passed, deviceId: 'other-device' },
+        { ...passed, runId: 'earlier-run' }, { ...passed, sourceId: '' }, { ...passed, operation: 'boot-diagnostic' },
+      ]) {
+        assert.deepEqual(evaluateFactoryInstall(policy, request, unqualified), {
+          policyId: policy.policyId, overwriteApproved: true, installReady: false,
+          reason: 'physical-nvme-preflight-required',
+        });
+      }
+      assert.equal(evaluateFactoryInstall(policy, { ...request, installImageSha256: 'b'.repeat(64) }, passed).installReady, false);
       for (const outside of [
         { devicePurpose: 'development' }, { diskScope: 'external-usb' }, { operation: 'ota' },
         { imageChannel: 'development' }, { connectedDeviceId: 'different-pc' },
@@ -54,7 +71,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 30);
+      assert.equal(data.length, 31);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
@@ -180,8 +197,17 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         shipmentModel.id, fs, sdk, 'module');
       const bundle = join(directory, 'sdk.mjs');
       await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan } = await import(pathToFileURL(bundle).href);
+      const { AndroidBuildFamily, AndroidBuildTarget, AndroidSigningBaseline, AndroidAppPublisherSigning, AndroidNvmePreflightEvent, AndroidRepositorySigning, AndroidReleaseStage, AndroidReleaseAttempt, AndroidReleaseOptimizationPlan } = await import(pathToFileURL(bundle).href);
       const client = createClient(server.url, shipmentModel.rid, async () => server.token);
+      const gpt = await client(AndroidNvmePreflightEvent).fetchOne('7735hs-gpt-v2-primary');
+      assert.equal(evaluateFactoryInstall(policy, request, gpt).installReady, false);
+      const gptSource = await gpt.$link.evidenceSource.fetchOne();
+      const gptEvents = await gptSource.$link.nvmePreflightEvents.fetchPage();
+      assert.deepEqual(gptEvents.data.map(event => event.operation).sort(), [
+        'boot-diagnostic', 'factory-nvme-preflight', 'return-to-installed-os',
+      ]);
+      assert.equal(evaluateFactoryInstall(policy, { ...request, internalNvmeId: 'unverified' },
+        { ...passed, diskId: 'unverified' }).installReady, false);
       const family = await client(AndroidBuildFamily).fetchOne('awai-meiji-lineage-24');
       const targets = await family.$link.buildTargets.fetchPage({ $pageSize: 10 });
       assert.deepEqual(targets.data.map(row => row.productName).sort(), [

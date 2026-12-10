@@ -7,9 +7,9 @@
   "source": {
     "label": "examples/android-os/shipment-ontology",
     "path": "examples/android-os/shipment-ontology/ontology.mts",
-    "sha256": "d340843f9149e65d32ffdb7ffd5fdf8a103287010feac0ef0686f09a8d3ccb55",
+    "sha256": "486acc78fd46ce77a5a4b17597a1a77bd95409275ca32f3a7f9bed90f64d6991",
     "makerVersion": "0.94.0",
-    "irSha256": "b29fb0aabc73b48145ad883bcbd2161f1829211c4b34b0c8647ad70af1965705",
+    "irSha256": "86471172574da06a99fb651d2975a1cc69a24b5fd222e5f12eafb88be090658e",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -390,6 +390,89 @@
           "displayName": "SourceId"
         },
         "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AndroidNvmePreflightEvent": {
+      "apiName": "AndroidNvmePreflightEvent",
+      "displayName": "Android NVMe preflight event",
+      "pluralDisplayName": "Android NVMe preflight events",
+      "primaryKey": "eventId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "deviceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "diskId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "eventId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "displayName": "ObservedOn"
+        },
+        "operation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "resultCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "status": {
           "dataType": {
             "type": "string"
           },
@@ -1397,6 +1480,17 @@
       "foreignKeyProperty": "targetId"
     },
     {
+      "apiName": "evidenceSource",
+      "displayName": "EvidenceSource",
+      "linkTypeId": "source-nvme-preflight-events",
+      "sourceType": "AndroidNvmePreflightEvent",
+      "targetType": "AndroidSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
       "apiName": "decisionSource",
       "displayName": "DecisionSource",
       "linkTypeId": "source-recovery-profiles",
@@ -1875,6 +1969,17 @@
       "linkTypeId": "source-firmware-trust-roles",
       "sourceType": "AndroidSource",
       "targetType": "AndroidFirmwareTrustRole",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "nvmePreflightEvents",
+      "displayName": "NvmePreflightEvents",
+      "linkTypeId": "source-nvme-preflight-events",
+      "sourceType": "AndroidSource",
+      "targetType": "AndroidNvmePreflightEvent",
       "cardinality": "MANY",
       "sourceKey": "sourceId",
       "targetKey": "sourceId",
