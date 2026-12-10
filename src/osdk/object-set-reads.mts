@@ -1,11 +1,22 @@
 import { interfacePropertyMappings, interfaceRow } from './interface-sets.mts';
 import type { OntologyModel } from './model.mts';
 import { wireObject } from './object-wire.mts';
-import { findLink, order, page, traverse, type Hit, type ObjectSetResult } from './query.mts';
+import { findLink, order, page, traverse, type EvalContext, type Hit, type ObjectSetResult } from './query.mts';
 import { StoreError, type OntologyStore } from './store.mts';
 
 type Json = Record<string, any>;
 export type ObjectSetPage = 'loadObjects' | 'loadObjectsMultipleObjectTypes' | 'loadObjectsOrInterfaces';
+
+export function orderByFromQuery(url: URL): Json | undefined {
+  const raw = url.searchParams.get('orderBy');
+  if (!raw) return undefined;
+  return {
+    fields: raw.split(',').map((part) => {
+      const [field, direction] = part.replace(/^properties\./, '').split(':');
+      return { field, direction: direction ?? 'asc' };
+    }),
+  };
+}
 
 function selectedNames(body: Json): string[] {
   return [
@@ -81,6 +92,7 @@ export function loadObjectsPage(
 
 export function loadObjectLinksPage(
   model: OntologyModel, store: OntologyStore, hits: Hit[], body: Json, pathKey: string,
+  followLink?: EvalContext['followLink'],
 ): Json {
   const names = body.links ?? [];
   if (!Array.isArray(names) || names.some((name) => typeof name !== 'string')) {
@@ -101,7 +113,7 @@ export function loadObjectLinksPage(
       if (linksRemaining === 0) break;
       const link = findLink(model, hit.type, name);
       const pk = model.objectTypes[link.targetType].primaryKey;
-      for (const row of traverse(store, link, hit.row)) {
+      for (const row of followLink ? followLink(link, hit.row) : traverse(store, link, hit.row)) {
         linkedObjects.push({ linkType: name, targetObject: { __apiName: link.targetType, __primaryKey: row[pk] } });
         if (--linksRemaining === 0) break;
       }
