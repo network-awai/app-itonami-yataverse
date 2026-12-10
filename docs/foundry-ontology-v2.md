@@ -76,6 +76,31 @@ Use the CID with `fetchOne`, an exact `basisCid` object-set filter, or
 snapshot. The configured parent applies to the primary snapshot. A stored CID
 outside these bindings is unavailable through the OAuth Foundry endpoint.
 
+## OAuth temporary Object Sets
+
+`POST /api/v2/ontologies/{ontology}/objectSets/createTemporary` accepts the
+same supported Object Set definitions as the authenticated catalog reads. It
+requires `api:ontologies-read` and `api:ontologies-write`. The returned
+`objectSetRid` can be used in a reference expression or passed to the
+Platform SDK's preview Object Set definition endpoint. These reads require
+`api:ontologies-read` and are scoped to the creating OAuth subject and ontology,
+including requests that use the ontology's other identifier. The definition
+expires one hour after creation. Loading its objects evaluates the current
+catalog and its current CID read and publication policy.
+
+The Worker stores encrypted definitions under
+`<B2_PREFIX>foundry-temporary-object-sets/`. Configure the prefix's B2 lifecycle
+rule to hide objects after one day and delete hidden versions after one day
+before enabling the feature. The API enforces the one-hour expiry independently
+of physical deletion. Enable it with a separate
+`FOUNDRY_TEMPORARY_OBJECT_SET_KEY` secret containing 32 random bytes in unpadded
+base64url. Replacing that key invalidates outstanding RIDs. Keep the existing
+B2 prefix permissions and write-limit bindings in place. Production acceptance
+requires a provisioned key, the lifecycle rule and an authorized OAuth round trip.
+
+[Foundry Create Temporary Object Set](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/ontology-object-sets/create-temporary-object-set) ·
+[Backblaze B2 lifecycle rules](https://www.backblaze.com/docs/cloud-storage-lifecycle-rules)
+
 ## Awai VM forecasts and public-site registry
 
 These Functions use the existing OAuth read scope and generated Yataverse OSDK.

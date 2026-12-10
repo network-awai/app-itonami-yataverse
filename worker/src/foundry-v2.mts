@@ -1,6 +1,9 @@
 import { createLocalJWKSet, jwtVerify } from 'jose';
 import { androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
-import { objectSetRead, readObjectSetRequest } from './foundry-object-sets.mts';
+import { objectSetRead, queryObjectSet, readObjectSetRequest, resolveObjectSetReferences } from './foundry-object-sets.mts';
+import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
+import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
+import { admitWriteBytes, admitWriteRequest } from './write-limits.mts';
 import { readSnapshotObjectSet } from './foundry-snapshot-object-sets.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
@@ -50,8 +53,8 @@ function reply(body, status = 200, headers = {}) {
   return Response.json(body, { status, headers: responseHeaders });
 }
 
-function error(status, errorCode, errorName, headers) {
-  return reply({ errorCode, errorName, errorInstanceId: crypto.randomUUID(), parameters: {} }, status, headers);
+function error(status, errorCode, errorName, headers, parameters = {}) {
+  return reply({ errorCode, errorName, errorInstanceId: crypto.randomUUID(), parameters }, status, headers);
 }
 
 function configuredOntology(env) {
@@ -71,7 +74,7 @@ function configuredKeys(env) {
   return createLocalJWKSet(jwks);
 }
 
-export async function handleFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl) {
+export async function handleFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now) {
   const origin = request.headers.get('origin');
   const headers = new Headers({ vary: 'Origin', 'cache-control': 'no-store' });
   if (origin !== null) {
@@ -102,13 +105,13 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     headers.set('access-control-max-age', '600');
     return new Response(null, { status: 204, headers });
   }
-  const response = await serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl);
+  const response = await serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now);
   const responseHeaders = new Headers(response.headers);
   for (const [key, value] of headers) responseHeaders.set(key, value);
   return new Response(response.body, { status: response.status, headers: responseHeaders });
 }
 
-async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl) {
+async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now) {
   const sqlExecute = url.pathname === `${FOUNDRY_SQL_QUERIES}/execute`;
   const sqlStatus = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getStatus$/.exec(url.pathname);
   const sqlResults = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getResults$/.exec(url.pathname);
@@ -117,7 +120,6 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const isSqlRoute = sqlExecute || sqlExecuteOntology || Boolean(sqlStatus) || Boolean(sqlResults) || Boolean(sqlCancel);
 
   const androidOntology = androidOntologyPath(url.pathname);
-  const androidOntologyLoad = androidOntology && objectSetRead(androidOntology.parts);
   const detail = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
   const objects = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot(?:\/([a-z0-9]+))?$/.exec(url.pathname);
   const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
@@ -126,12 +128,15 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const query = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queries\/([a-zA-Z0-9_-]+)\/execute$/.exec(url.pathname);
   const queryType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queryTypes\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
   const load = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectSets\/([^/]+)$/.exec(url.pathname);
-  const snapshotRead = load && objectSetRead(['objectSets', load[2]]);
+  const loadOperation = load && objectSetRead(['objectSets', load[2]]);
+  const createTemporary = load?.[2] === 'createTemporary';
+  const getTemporary = load?.[2].startsWith(TEMPORARY_OBJECT_SET_RID_PREFIX);
+  const objectSetRoute = loadOperation || createTemporary || getTemporary;
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/OntologySnapshot\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !isSqlRoute && !androidOntology && !detail && !objects && !links && !snapshotRead && !metadata && !query && !queryType && !action && !actionType) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !metadata && !query && !queryType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
-  const method = sqlExecute || sqlExecuteOntology || sqlCancel || androidOntologyLoad || snapshotRead || query || action ? 'POST' : 'GET';
+  const method = sqlExecute || sqlExecuteOntology || sqlCancel || loadOperation || createTemporary || query || action ? 'POST' : 'GET';
   if (request.method !== method) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: method });
   }
@@ -187,9 +192,55 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       sqlCancel,
     });
   }
+  const selector = (objects ?? links ?? load ?? metadata ?? query ?? queryType ?? action ?? actionType ?? detail)?.[1];
+  if (!androidOntology && selector && selector !== ontology.apiName && selector !== ontology.rid) {
+    return error(404, 'NOT_FOUND', 'OntologyNotFound');
+  }
+  if (objectSetRoute) {
+    // Creation stores an encrypted query definition and requires the same scopes as Foundry.
+    if (createTemporary && !scopes.includes(writeScope)) {
+      return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
+        'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope} ${writeScope}"`,
+      });
+    }
+    const sets = workerTemporaryObjectSets(openStore, env.FOUNDRY_TEMPORARY_OBJECT_SET_KEY, readCapped,
+      claims.sub, androidOntology?.catalog.model.rid ?? ontology.rid, now);
+    try {
+      if (getTemporary) {
+        validateTemporaryObjectSetQuery(url, false);
+        return reply(await sets.get(load[2]));
+      }
+      if (createTemporary) {
+        validateTemporaryObjectSetQuery(url, true);
+        const limited = await admitWriteRequest(request, env);
+        if (limited) return error(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'TemporaryObjectSetWriteLimited', limited[2]);
+      }
+      const operation = createTemporary ? 'createTemporary' : loadOperation;
+      const body = await readObjectSetRequest(request, url, operation, async (source, limit) => {
+        const bytes = await readCapped(source, limit);
+        if (bytes && createTemporary) {
+          const limited = await admitWriteBytes(request, env, bytes.length);
+          if (limited) throw new StoreError(429, 'RESOURCE_EXHAUSTED', 'TemporaryObjectSetWriteLimited');
+        }
+        return bytes;
+      });
+      const objectSet = await resolveObjectSetReferences(body.objectSet, sets.get, androidOntology ? undefined : ontologySnapshot.apiName);
+      const resolved = createTemporary ? { objectSet, pageSize: 1 } : { ...body, objectSet };
+      const readOperation = createTemporary ? 'loadObjectsMultipleObjectTypes' : loadOperation;
+      const output = androidOntology
+        ? queryObjectSet(androidOntology.catalog.store, readOperation, resolved, url.pathname)
+        : await readSnapshotObjectSet(ontology, readOperation, resolved, url.pathname, approvedSnapshot(env),
+          (cid) => approvedSnapshot(env, cid), (cid) => approvedParent(env, cid), loadSnapshot);
+      if (createTemporary) return reply({ objectSetRid: await sets.save(body.objectSet) });
+      return reply(output);
+    } catch (failure) {
+      if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+      throw failure;
+    }
+  }
   if (androidOntology) {
     try {
-      return reply(await readAndroidOntology(request, url, androidOntology, readCapped));
+      return reply(await readAndroidOntology(url, androidOntology));
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName);
       if (failure instanceof SyntaxError || failure instanceof URIError) {
@@ -197,10 +248,6 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       }
       throw failure;
     }
-  }
-  const selector = (objects ?? links ?? load ?? metadata ?? query ?? queryType ?? action ?? actionType ?? detail)?.[1];
-  if (selector && selector !== ontology.apiName && selector !== ontology.rid) {
-    return error(404, 'NOT_FOUND', 'OntologyNotFound');
   }
   const actionName = (action ?? actionType)?.[2];
   if (actionName) {
@@ -246,18 +293,6 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     if (url.search && url.search !== '?preview=true') return unsupportedQuery();
     if (!env.FOUNDRY_SNAPSHOT_CID) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
     return reply(snapshotTypeMetadata());
-  }
-  if (snapshotRead) {
-    try {
-      const body = await readObjectSetRequest(request, url, snapshotRead, readCapped);
-      return reply(await readSnapshotObjectSet(
-        ontology, snapshotRead, body, url.pathname, approvedSnapshot(env),
-        (cid) => approvedSnapshot(env, cid), (cid) => approvedParent(env, cid), loadSnapshot,
-      ));
-    } catch (failure) {
-      if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName);
-      throw failure;
-    }
   }
   if (links) {
     if (url.search && (url.searchParams.size !== 1 || !/^[1-9][0-9]{0,2}$/.test(url.searchParams.get('pageSize') ?? ''))) {

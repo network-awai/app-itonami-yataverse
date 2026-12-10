@@ -8,7 +8,6 @@ import type { OntologyModel } from '../../src/osdk/model.mts';
 import { fullMetadata, ontologyV2, wireObject } from '../../src/osdk/object-wire.mts';
 import { findLink, page, traverse } from '../../src/osdk/query.mts';
 import { OntologyStore, StoreError, type Row } from '../../src/osdk/store.mts';
-import { objectSetRead, queryObjectSet, readObjectSetRequest } from './foundry-object-sets.mts';
 
 const catalog = {
   AwaiProduct: products.filter(product => androidApps.some(app => app.productId === product.productId)),
@@ -40,16 +39,10 @@ export function androidOntologyPath(pathname: string) {
 }
 
 export async function readAndroidOntology(
-  request: Request,
   url: URL,
   { catalog: { model, store }, parts }: NonNullable<ReturnType<typeof androidOntologyPath>>,
-  readBody: (request: Request, limit: number) => Promise<Uint8Array | null>,
 ): Promise<object> {
   const [collection, typeName, key, links, linkName, linkedKey] = parts;
-  const operation = objectSetRead(parts);
-  if (operation) {
-    return queryObjectSet(store, operation, await readObjectSetRequest(request, url, operation, readBody), url.pathname);
-  }
   const paginated = collection === 'objects' && (parts.length === 2 || parts.length === 5);
   const metadataPreview = collection === 'objectTypes' && key === 'fullMetadata' && url.search === '?preview=true';
   const pageOptions = paginated && [...url.searchParams.keys()].every(name =>
