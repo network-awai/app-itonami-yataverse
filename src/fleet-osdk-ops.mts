@@ -331,6 +331,149 @@ function extractPlistPaths(plistXml: string): string[] {
   return out;
 }
 
+export function isLaunchctlPrintActive(output: string): boolean {
+  return (
+    /\bstate\s*=\s*running\b/i.test(output) ||
+    /\bactive count\s*=\s*[1-9]\d*\b/i.test(output) ||
+    /\bpid\s*=\s*\d+\b/i.test(output)
+  );
+}
+
+export async function deployLaunchdPlist(
+  req: Extract<RemoteExecRequest, { op: 'launchd-deploy' }>,
+  opts?: {
+    execCmd?: (
+      file: string,
+      args: string[],
+      timeoutMs: number,
+    ) => Promise<{ stdout: string; stderr: string }>;
+    sleepFn?: (ms: number) => Promise<void>;
+    uid?: number;
+    activePollTimeoutMs?: number;
+  },
+): Promise<LaunchdDeployResult> {
+  const execCmd =
+    opts?.execCmd ??
+    ((file: string, args: string[], timeoutMs: number) =>
+      execFileAsync(file, args, {
+        encoding: 'utf8',
+        timeout: timeoutMs,
+        shell: false,
+      }));
+  const wait = opts?.sleepFn ?? sleep;
+
+  const plistPath = path.resolve(
+    expandHome(
+      req.plistPath ??
+        path.join(os.homedir(), 'Library', 'LaunchAgents', `${req.label}.plist`),
+    ),
+  );
+  await fsp.mkdir(path.dirname(plistPath), { recursive: true });
+  for (const logPath of extractPlistPaths(req.plistXml)) {
+    await fsp.mkdir(path.dirname(expandHome(logPath)), { recursive: true });
+  }
+  await atomicWriteText(plistPath, req.plistXml, 0o644);
+  await execCmd('/usr/bin/plutil', ['-lint', plistPath], 10_000);
+
+  const uid = opts?.uid ?? (typeof process.getuid === 'function' ? process.getuid() : 501);
+  const domain = `gui/${uid}`;
+  const serviceTarget = `${domain}/${req.label}`;
+
+  // Bootout existing job (tolerate not-loaded error)
+  await execCmd('/bin/launchctl', ['bootout', serviceTarget], 10_000).catch(() => {});
+
+  // Poll launchctl print until unloaded (up to 10s)
+  const unloadDeadline = Date.now() + 10_000;
+  while (Date.now() < unloadDeadline) {
+    const stillLoaded = await execCmd('/bin/launchctl', ['print', serviceTarget], 5000)
+      .then(() => true)
+      .catch(() => false);
+    if (!stillLoaded) break;
+    await wait(250);
+  }
+
+  await wait(500);
+
+  // Retry bootstrap up to 3x
+  let bootErr: unknown = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      await execCmd('/bin/launchctl', ['bootstrap', domain, plistPath], 10_000);
+      bootErr = null;
+      break;
+    } catch (err) {
+      bootErr = err;
+      if (attempt < 3) await wait(500);
+    }
+  }
+  if (bootErr) {
+    throw new Error(
+      `launchctl bootstrap ${serviceTarget} failed after 3 attempts: ${bootErr instanceof Error ? bootErr.message : String(bootErr)}`,
+    );
+  }
+
+  // On macOS Sequoia/Sonoma, RunAtLoad=true jobs immediately start spawning upon
+  // bootstrap. Poll launchctl print up to 3s (every 300ms) first so we never race
+  // with RunAtLoad via kickstart -k.
+  let active = false;
+  const activeDeadline = Date.now() + (opts?.activePollTimeoutMs ?? 3000);
+  while (true) {
+    const printOut = await execCmd('/bin/launchctl', ['print', serviceTarget], 5000)
+      .then((r) => r.stdout)
+      .catch(() => '');
+    if (isLaunchctlPrintActive(printOut)) {
+      active = true;
+      break;
+    }
+    if (Date.now() >= activeDeadline) break;
+    await wait(300);
+  }
+
+  if (!active) {
+    // Loaded but not yet running (e.g. non-RunAtLoad job): kickstart WITHOUT -k up to 2x.
+    let kickErr: unknown = null;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await execCmd('/bin/launchctl', ['kickstart', serviceTarget], 10_000);
+        kickErr = null;
+        break;
+      } catch (err) {
+        kickErr = err;
+        // Check whether launchctl print proves the job is already active/running.
+        const printOut = await execCmd('/bin/launchctl', ['print', serviceTarget], 5000)
+          .then((r) => r.stdout)
+          .catch(() => '');
+        if (isLaunchctlPrintActive(printOut)) {
+          kickErr = null;
+          active = true;
+          break;
+        }
+        if (attempt < 2) await wait(500);
+      }
+    }
+    if (kickErr) {
+      // Final check: do not fail on benign kickstart exit when launchctl print proves loaded/active.
+      const finalPrint = await execCmd('/bin/launchctl', ['print', serviceTarget], 5000)
+        .then((r) => r.stdout)
+        .catch(() => null);
+      if (finalPrint === null) {
+        throw new Error(
+          `launchctl kickstart ${serviceTarget} failed and service is not loaded: ${kickErr instanceof Error ? kickErr.message : String(kickErr)}`,
+        );
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    op: 'launchd-deploy',
+    label: req.label,
+    plistPath,
+    domain,
+    reloaded: true,
+  };
+}
+
 export async function executeRemoteOp(req: RemoteExecRequest): Promise<RemoteExecResult> {
   switch (req.op) {
     case 'df-free': {
@@ -522,86 +665,7 @@ export async function executeRemoteOp(req: RemoteExecRequest): Promise<RemoteExe
     }
 
     case 'launchd-deploy': {
-      const plistPath = path.resolve(
-        expandHome(
-          req.plistPath ??
-            path.join(os.homedir(), 'Library', 'LaunchAgents', `${req.label}.plist`),
-        ),
-      );
-      await fsp.mkdir(path.dirname(plistPath), { recursive: true });
-      for (const logPath of extractPlistPaths(req.plistXml)) {
-        await fsp.mkdir(path.dirname(expandHome(logPath)), { recursive: true });
-      }
-      await atomicWriteText(plistPath, req.plistXml, 0o644);
-      await execFileAsync('/usr/bin/plutil', ['-lint', plistPath], {
-        encoding: 'utf8',
-        timeout: 10_000,
-        shell: false,
-      });
-
-      const uid = typeof process.getuid === 'function' ? process.getuid() : 501;
-      const domain = `gui/${uid}`;
-      const serviceTarget = `${domain}/${req.label}`;
-
-      // Bootout existing job (tolerate not-loaded error)
-      await execFileAsync('/bin/launchctl', ['bootout', serviceTarget], {
-        encoding: 'utf8',
-        timeout: 10_000,
-        shell: false,
-      }).catch(() => {});
-
-      // Poll launchctl print until unloaded (up to 10s)
-      const deadline = Date.now() + 10_000;
-      while (Date.now() < deadline) {
-        const stillLoaded = await execFileAsync('/bin/launchctl', ['print', serviceTarget], {
-          encoding: 'utf8',
-          timeout: 5000,
-          shell: false,
-        })
-          .then(() => true)
-          .catch(() => false);
-        if (!stillLoaded) break;
-        await sleep(250);
-      }
-
-      await sleep(500);
-
-      // Retry bootstrap up to 3x
-      let bootErr: unknown = null;
-      for (let attempt = 1; attempt <= 3; attempt++) {
-        try {
-          await execFileAsync('/bin/launchctl', ['bootstrap', domain, plistPath], {
-            encoding: 'utf8',
-            timeout: 10_000,
-            shell: false,
-          });
-          bootErr = null;
-          break;
-        } catch (err) {
-          bootErr = err;
-          if (attempt < 3) await sleep(500);
-        }
-      }
-      if (bootErr) {
-        throw new Error(
-          `launchctl bootstrap ${serviceTarget} failed after 3 attempts: ${bootErr instanceof Error ? bootErr.message : String(bootErr)}`,
-        );
-      }
-
-      await execFileAsync('/bin/launchctl', ['kickstart', '-k', serviceTarget], {
-        encoding: 'utf8',
-        timeout: 10_000,
-        shell: false,
-      });
-
-      return {
-        ok: true,
-        op: 'launchd-deploy',
-        label: req.label,
-        plistPath,
-        domain,
-        reloaded: true,
-      };
+      return deployLaunchdPlist(req);
     }
 
     case 'launchd-kick': {
@@ -1750,6 +1814,60 @@ export async function installFleetTocLoop(params: {
 // Subcommand (f): verify-3plane
 // ============================================================================
 
+export function extractQwen4ReadyNodes(params: {
+  modelName: string;
+  hBody: Record<string, unknown> | null;
+  pBody: Record<string, unknown> | null;
+}): number | null {
+  const { modelName, hBody, pBody } = params;
+  const pModels =
+    pBody?.models && typeof pBody.models === 'object'
+      ? (pBody.models as Record<string, unknown>)
+      : null;
+  const modelEntry =
+    pModels?.[modelName] && typeof pModels[modelName] === 'object'
+      ? (pModels[modelName] as Record<string, unknown>)
+      : null;
+  const defaultModelEntry =
+    pModels?.['qwen4-35b-a3b'] && typeof pModels['qwen4-35b-a3b'] === 'object'
+      ? (pModels['qwen4-35b-a3b'] as Record<string, unknown>)
+      : null;
+  const pInference =
+    pBody?.inference && typeof pBody.inference === 'object'
+      ? (pBody.inference as Record<string, unknown>)
+      : null;
+  const reqCap =
+    pInference?.['request-capacity'] && typeof pInference['request-capacity'] === 'object'
+      ? (pInference['request-capacity'] as Record<string, unknown>)
+      : null;
+  const hPool =
+    hBody?.pool && typeof hBody.pool === 'object'
+      ? (hBody.pool as Record<string, unknown>)
+      : null;
+
+  const candidates = [
+    modelEntry?.ready,
+    defaultModelEntry?.ready,
+    reqCap?.configured,
+    hBody?.ready_nodes,
+    hBody?.healthy_nodes,
+    hPool?.max_concurrent,
+  ];
+  for (const c of candidates) {
+    if (typeof c === 'number' && Number.isFinite(c)) return c;
+  }
+  if (Array.isArray(hBody?.nodes)) {
+    return hBody.nodes.filter(
+      (n) =>
+        n &&
+        typeof n === 'object' &&
+        (n as { healthy?: boolean; ok?: boolean }).healthy !== false &&
+        (n as { ok?: boolean }).ok !== false,
+    ).length;
+  }
+  return null;
+}
+
 export async function verifyThreePlanes(params: {
   config: FleetConfig;
   configDir: string;
@@ -1902,36 +2020,33 @@ export async function verifyThreePlanes(params: {
   const inferencePlanePromise = (async () => {
     let routerHealthOk = false;
     let modelName = 'qwen4-35b-a3b';
-    let readyNodes: number | null = null;
+    let hBody: Record<string, unknown> | null = null;
     try {
       const hRes = await fetcher(`${qwen4Router}/health`, {
         signal: AbortSignal.timeout(5000),
       });
       routerHealthOk = hRes.ok;
-      const hBody = (await hRes.json().catch(() => null)) as Record<string, unknown> | null;
-      if (hBody) {
-        if (typeof hBody.model === 'string' && hBody.model) modelName = hBody.model;
-        if (typeof hBody.ready_nodes === 'number') readyNodes = hBody.ready_nodes;
-        else if (typeof hBody.healthy_nodes === 'number') readyNodes = hBody.healthy_nodes;
-        else if (Array.isArray(hBody.nodes)) {
-          readyNodes = hBody.nodes.filter(
-            (n) => n && typeof n === 'object' && (n as { healthy?: boolean; ok?: boolean }).healthy !== false && (n as { ok?: boolean }).ok !== false,
-          ).length;
-        }
+      hBody = (await hRes.json().catch(() => null)) as Record<string, unknown> | null;
+      if (hBody && typeof hBody.model === 'string' && hBody.model) {
+        modelName = hBody.model;
       }
     } catch {
       routerHealthOk = false;
     }
 
     let publicReadyOk = false;
+    let pBody: Record<string, unknown> | null = null;
     try {
       const pRes = await fetcher(`${qwen4Public}/ready?model=qwen4-35b-a3b`, {
         signal: AbortSignal.timeout(6000),
       });
       publicReadyOk = pRes.ok;
+      pBody = (await pRes.json().catch(() => null)) as Record<string, unknown> | null;
     } catch {
       publicReadyOk = false;
     }
+
+    const readyNodes = extractQwen4ReadyNodes({ modelName, hBody, pBody });
 
     const calls = Array.from({ length: qwen4Concurrency }, (_, idx) =>
       fetcher(`${qwen4Router}/v1/chat/completions`, {
@@ -1949,7 +2064,10 @@ export async function verifyThreePlanes(params: {
     );
     const completionResults = await Promise.all(calls);
     const completionsOk = completionResults.filter(Boolean).length;
-    const readyCheckOk = readyNodes === null || readyNodes >= 8;
+    const hasReadyJson = (publicReadyOk && pBody !== null) || (routerHealthOk && hBody !== null);
+    const readyCheckOk = hasReadyJson
+      ? readyNodes !== null && readyNodes >= 8
+      : readyNodes === null || readyNodes >= 8;
 
     return {
       ok: routerHealthOk && publicReadyOk && completionsOk === qwen4Concurrency && readyCheckOk,

@@ -21,8 +21,11 @@ import {
   buildLanStoragePlistXml,
   captureFleetSnapshot,
   deployFleetNodes,
+  deployLaunchdPlist,
   executeRemoteOp,
+  extractQwen4ReadyNodes,
   installFleetTocLoop,
+  isLaunchctlPrintActive,
   parseSwapUsageText,
   recordCatalogToOsdk,
   runOffloadTargets,
@@ -669,6 +672,277 @@ test('deploy, offload (early-stop, lsof>0 skip, deep-verify fail-closed, 0555 + 
     await n1.close();
     await n2.close();
     await osdk.close();
+    await executeRemoteOp({ op: 'chmod-rm', path: root });
+  }
+});
+
+test('deployLaunchdPlist skips kickstart -k when RunAtLoad job is already state=running after bootstrap, and uses non-killing kickstart fallback for non-RunAtLoad jobs', async () => {
+  assert.equal(isLaunchctlPrintActive('  state = running\n'), true);
+  assert.equal(isLaunchctlPrintActive('  active count = 1\n'), true);
+  assert.equal(isLaunchctlPrintActive('  pid = 4812\n'), true);
+  assert.equal(isLaunchctlPrintActive('  state = not running\n  active count = 0\n'), false);
+
+  const root = await makeSafeTestDir('launchd-race-');
+  const plistPath = path.join(root, 'Library', 'LaunchAgents', 'network.awai.yataverse.lan-storage.plist');
+  const plistXml = buildLanStoragePlistXml({
+    id: 'joseph',
+    sshHost: 'joseph',
+    lanIp: '10.10.10.12',
+    port: 8789,
+    role: 'tier2-replica',
+    quotaGib: 120,
+    safetyFloorGib: 25,
+    enabled: true,
+    allowInternalDisk: true,
+  }).replaceAll('/Users/node/Library/Logs', path.join(root, 'Logs'));
+
+  try {
+    // Case 1: RunAtLoad=true — after bootstrap, launchctl print immediately reports state = running.
+    // Must NOT invoke kickstart or kickstart -k.
+    const callsRunAtLoad: Array<{ file: string; args: string[] }> = [];
+    let bootstrapped = false;
+    const res1 = await deployLaunchdPlist(
+      { op: 'launchd-deploy', label: 'network.awai.yataverse.lan-storage', plistXml, plistPath },
+      {
+        uid: 501,
+        sleepFn: async () => {},
+        execCmd: async (file, args) => {
+          callsRunAtLoad.push({ file, args });
+          if (file === '/usr/bin/plutil') return { stdout: 'OK\n', stderr: '' };
+          if (args[0] === 'bootout') return { stdout: '', stderr: '' };
+          if (args[0] === 'bootstrap') {
+            bootstrapped = true;
+            return { stdout: '', stderr: '' };
+          }
+          if (args[0] === 'print') {
+            if (!bootstrapped) throw new Error('Could not find service');
+            return { stdout: 'gui/501/network.awai.yataverse.lan-storage = {\n  state = running\n  pid = 9999\n}\n', stderr: '' };
+          }
+          throw new Error(`Unexpected launchctl command: ${args.join(' ')}`);
+        },
+      },
+    );
+    assert.equal(res1.ok, true);
+    assert.equal(res1.reloaded, true);
+    assert.equal(
+      callsRunAtLoad.some((c) => c.args[0] === 'kickstart'),
+      false,
+      'must NOT call kickstart when launchctl print already shows state = running',
+    );
+
+    // Case 2: Non-RunAtLoad job — print shows not running until kickstart (WITHOUT -k) is called.
+    const callsKick: Array<{ file: string; args: string[] }> = [];
+    let bootstrapped2 = false;
+    let kicked2 = false;
+    const res2 = await deployLaunchdPlist(
+      { op: 'launchd-deploy', label: 'network.awai.yataverse.lan-storage', plistXml, plistPath },
+      {
+        uid: 501,
+        activePollTimeoutMs: 10,
+        sleepFn: async () => new Promise((r) => setTimeout(r, 5)),
+        execCmd: async (file, args) => {
+          callsKick.push({ file, args });
+          if (file === '/usr/bin/plutil') return { stdout: 'OK\n', stderr: '' };
+          if (args[0] === 'bootout') return { stdout: '', stderr: '' };
+          if (args[0] === 'bootstrap') {
+            bootstrapped2 = true;
+            return { stdout: '', stderr: '' };
+          }
+          if (args[0] === 'print') {
+            if (!bootstrapped2) throw new Error('Could not find service');
+            return {
+              stdout: kicked2 ? '  active count = 1\n' : '  state = not running\n  active count = 0\n',
+              stderr: '',
+            };
+          }
+          if (args[0] === 'kickstart') {
+            assert.equal(args.includes('-k'), false, 'must call kickstart WITHOUT -k');
+            kicked2 = true;
+            // Simulate benign kickstart exit 1 even though job became active
+            throw new Error('launchctl kickstart exited 1');
+          }
+          return { stdout: '', stderr: '' };
+        },
+      },
+    );
+    assert.equal(res2.ok, true);
+    assert.equal(res2.reloaded, true);
+    assert.ok(callsKick.some((c) => c.args[0] === 'kickstart' && !c.args.includes('-k')));
+  } finally {
+    await executeRemoteOp({ op: 'chmod-rm', path: root });
+  }
+});
+
+test('verifyThreePlanes extracts live Qwen4 readyNodes from /ready models & /health pool.max_concurrent and fails when < 8', async () => {
+  // Unit checks on extractQwen4ReadyNodes precedence
+  assert.equal(
+    extractQwen4ReadyNodes({
+      modelName: 'qwen4-35b-a3b',
+      hBody: { ok: true, pool: { max_concurrent: 8, in_flight: 1, queued: 0 } },
+      pBody: {
+        inference: { 'request-capacity': { configured: 8 } },
+        models: { 'qwen4-35b-a3b': { ready: 8, free: 7, busy: 1 } },
+      },
+    }),
+    8,
+  );
+  assert.equal(
+    extractQwen4ReadyNodes({
+      modelName: 'qwen4-35b-a3b',
+      hBody: { ok: true, pool: { max_concurrent: 8, in_flight: 0, queued: 0 } },
+      pBody: null,
+    }),
+    8,
+  );
+
+  const root = await makeSafeTestDir('qwen4-ready-');
+  const tokenFile = path.join(root, 'lan.token');
+  await fsp.writeFile(tokenFile, LAN_TOKEN + '\n', { mode: 0o600 });
+
+  const makeStatfs = (freeGib: number) => () => ({
+    bsize: 4096,
+    blocks: Math.floor((250 * GIB) / 4096),
+    bavail: Math.floor((freeGib * GIB) / 4096),
+  });
+  const sysMetrics = () => ({
+    ramTotalGb: 16,
+    ramWiredGb: 8.5,
+    ramSwapUsedMb: 64,
+    cpuCores: 10,
+    load1m: 1.0,
+  });
+
+  const n1 = await createLanNodeServer({
+    nodeId: 'q-v1',
+    role: 'tier1-vault',
+    bind: '127.0.0.1',
+    port: 0,
+    dataDir: path.join(root, 'n1'),
+    allowInternalDisk: true,
+    tokenFile,
+    quotaGib: 50,
+    safetyFloorGib: 25,
+    statfsOverride: makeStatfs(180),
+    systemMetricsOverride: sysMetrics,
+  });
+  const n2 = await createLanNodeServer({
+    nodeId: 'q-m1',
+    role: 'tier2-replica',
+    bind: '127.0.0.1',
+    port: 0,
+    dataDir: path.join(root, 'n2'),
+    allowInternalDisk: true,
+    tokenFile,
+    quotaGib: 50,
+    safetyFloorGib: 25,
+    statfsOverride: makeStatfs(140),
+    systemMetricsOverride: sysMetrics,
+  });
+
+  const config: FleetConfig = {
+    tokenFile,
+    nodes: [
+      { id: 'q-v1', sshHost: 'q-v1', lanIp: '127.0.0.1', port: n1.port, role: 'tier1-vault', quotaGib: 50, safetyFloorGib: 25, enabled: true },
+      { id: 'q-m1', sshHost: 'q-m1', lanIp: '127.0.0.1', port: n2.port, role: 'tier2-replica', quotaGib: 50, safetyFloorGib: 25, enabled: true },
+    ],
+  };
+
+  let readyCount = 8;
+  const liveLikeQwen = http.createServer((req, res) => {
+    if (req.url === '/health') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, pool: { max_concurrent: readyCount, in_flight: 1, queued: 0 } }));
+      return;
+    }
+    if (req.url?.startsWith('/ready')) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          inference: { 'request-capacity': { configured: readyCount } },
+          models: { 'qwen4-35b-a3b': { ready: readyCount, free: readyCount, busy: 0 } },
+        }),
+      );
+      return;
+    }
+    if (req.url === '/v1/chat/completions' && req.method === 'POST') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise<void>((resolve) => liveLikeQwen.listen(0, '127.0.0.1', resolve));
+  const qwenUrl = `http://127.0.0.1:${(liveLikeQwen.address() as AddressInfo).port}`;
+
+  try {
+    const sampleDir = path.join(root, 'sample-dir');
+    await fsp.mkdir(sampleDir, { recursive: true });
+    await fsp.writeFile(path.join(sampleDir, 'hello.txt'), 'verify 3plane live qwen4 payload\n');
+    const manifestPath = path.join(root, 'sample.yataverse-manifest.json');
+    await packDirToFleet({
+      dirPath: sampleDir,
+      name: 'qwen-verify',
+      config,
+      configDir: root,
+      rf: 2,
+      chunkSize: 65536,
+      manifestOut: manifestPath,
+    });
+
+    const mockSwap = async (): Promise<RemoteExecResult> => ({
+      ok: true,
+      op: 'swap-stats',
+      usedMib: 64,
+      totalMib: 2048,
+      freeMib: 1984,
+    });
+    const mockDispatch = async (p: { cmd: string }) => ({
+      ok: true,
+      cmd: p.cmd,
+      plan: { kind: 'cpu-job' as const, requestedCount: 2, ramGb: 1.5, diskGb: 1, admitted: [], excluded: [], warnings: [], primaryDrum: 'healthy-balanced' as const },
+      results: [{ nodeId: 'q-v1', sshHost: 'q-v1', exitCode: 0, timedOut: false, durationMs: 5, stdout: 'ok', stderr: '', preMetrics: null, postMetrics: null }],
+    });
+
+    // 8/8 ready -> ok === true, readyNodes === 8
+    readyCount = 8;
+    const passRes = await verifyThreePlanes({
+      config,
+      configDir: root,
+      restoreManifestPath: manifestPath,
+      dispatchNodes: 2,
+      qwen4Concurrency: 2,
+      qwen4Router: qwenUrl,
+      qwen4Public: qwenUrl,
+      recordOsdk: false,
+      remoteExecFn: mockSwap,
+      dispatchFn: mockDispatch,
+    });
+    assert.equal(passRes.inferencePlane.readyNodes, 8);
+    assert.equal(passRes.inferencePlane.ok, true);
+    assert.equal(passRes.ok, true);
+
+    // 6/8 ready (< 8) -> ok === false, readyNodes === 6
+    readyCount = 6;
+    const degradedRes = await verifyThreePlanes({
+      config,
+      configDir: root,
+      restoreManifestPath: manifestPath,
+      dispatchNodes: 2,
+      qwen4Concurrency: 2,
+      qwen4Router: qwenUrl,
+      qwen4Public: qwenUrl,
+      recordOsdk: false,
+      remoteExecFn: mockSwap,
+      dispatchFn: mockDispatch,
+    });
+    assert.equal(degradedRes.inferencePlane.readyNodes, 6);
+    assert.equal(degradedRes.inferencePlane.ok, false);
+    assert.equal(degradedRes.ok, false);
+  } finally {
+    await new Promise<void>((resolve) => liveLikeQwen.close(() => resolve()));
+    await n1.close();
+    await n2.close();
     await executeRemoteOp({ op: 'chmod-rm', path: root });
   }
 });
