@@ -28,11 +28,14 @@ test('documented React spec gaps still reproduce (update docs/osdk-react-spec-ga
   };
   const set = { type: 'base', objectType: 'ItonamiReviewItem' };
   try {
-    // G1 interfaces: metadata lists none; interface object sets are refused.
+    // G1: these ontologies declare no interfaces. Unknown interface types return 404.
     assert.deepEqual((await call('GET', '/interfaceTypes')).body, { data: [] });
     assert.equal((await call('GET', '/interfaceTypes/Reviewable')).status, 404);
-    const iface = await call('POST', '/objectSets/loadObjects', { objectSet: { type: 'interfaceBase', interfaceType: 'Reviewable' } });
-    assert.equal(iface.body.errorName, 'UnsupportedObjectSetType');
+    const iface = await call('POST', '/objectSets/loadObjectsMultipleObjectTypes', {
+      objectSet: { type: 'interfaceBase', interfaceType: 'Reviewable' }, select: [], selectV2: [],
+    });
+    assert.equal(iface.status, 404);
+    assert.equal(iface.body.errorName, 'InterfaceTypeNotFound');
 
     // G2 queries (useOsdkFunction, ObjectTable function columns).
     assert.deepEqual((await call('GET', '/queryTypes')).body, { data: [] });

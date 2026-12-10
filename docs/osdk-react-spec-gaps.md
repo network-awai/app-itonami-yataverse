@@ -25,7 +25,7 @@ node --test test/osdk/react-spec-gaps.test.mts
 
 | # | Gap | UI impact | Repro (against `/api/v2/ontologies/itonami-ui`) | Today |
 | --- | --- | --- | --- | --- |
-| G1 | Interface types | `useOsdkObjects` / `ObjectTable` over an interface, `FilterList` on an interface | `GET interfaceTypes/Reviewable`; `POST objectSets/loadObjects {"objectSet":{"type":"interfaceBase","interfaceType":"Reviewable"}}` | 404 `RouteNotFound`; 400 `UnsupportedObjectSetType`. `GET interfaceTypes` lists none. The maker sources define no interfaces |
+| G1 | Interface types | `useOsdkObjects` / `ObjectTable` over an interface, `FilterList` on an interface | `GET interfaceTypes/Reviewable`; `POST objectSets/loadObjectsMultipleObjectTypes {"objectSet":{"type":"interfaceBase","interfaceType":"Reviewable"}}` | Declared loopback interfaces support metadata and OSDK Object Set reads. These maker sources declare none, so the list is empty and unknown interfaces return 404 `InterfaceTypeNotFound`. Interface aggregation, links and subscriptions are still deferred |
 | G2 | Query types (Functions) | `useOsdkFunction`, `useOsdkFunctions`, `ObjectTable` function-backed columns (`useFunctionColumnsData`) | `POST queries/anyQuery/execute`; `GET queryTypes` | 404; empty list |
 | G3 | Attachments and media | `DocumentViewer`, `PdfViewer`, `ImageViewer`, `VideoViewer`, `SpreadsheetViewer`, `EmailViewer`, `XmlViewer`, `MarkdownViewer` fed from object properties; attachment parameters in `ActionForm` | `POST /api/v2/ontologies/attachments/upload`; `GET objects/ItonamiReviewItem/r1/attachments/summary`; `GET objects/ItonamiReviewItem/r1/media/summary/content`; `GET /api/v2/mediasets/x/items/y` | 404 for all four. No property type `attachment` / `mediaReference` is modelled. The viewers still work with a caller-supplied URL or `Blob` |
 | G4 | Derived properties | `ObjectTable` `withProperties` and derived columns | `POST objectSets/loadObjects {"objectSet":{"type":"withProperties",...}}` | 400 `UnsupportedObjectSetType` |
@@ -51,11 +51,11 @@ Both are committed, byte-for-byte copies under `ontology/vendor/<id>/`, and `PRO
 
 Confirmed by Dev (msg_5846d385708b) and Itonami (msg_3698f4f0be11).
 
-**Common rules.** Wave 1 and Wave 2 deferred G1–G6. The table above records which requests the current server still rejects. An empty list (for example `GET interfaceTypes` or `GET queryTypes` returning `{ "data": [] }`) is not evidence of support. Every path that is promoted later must be bound to the authenticated principal, the tenant, the ontology and row and property permissions, and its responses, caches and cursors must be bound to the same.
+**Common rules.** Wave 1 and Wave 2 deferred G1–G6. The table above records which requests the current server still rejects. An empty list from an ontology with no declarations (for example `GET interfaceTypes` or `GET queryTypes` returning `{ "data": [] }`) is not evidence of support. Every path that is promoted later must be bound to the authenticated principal, the tenant, the ontology and row and property permissions, and its responses, caches and cursors must be bound to the same.
 
 | # | Wave 1/2 | Promote when | Boundary once promoted |
 | --- | --- | --- | --- |
-| G1 `interfaceTypes` / `interfaceBase` | Deferred, rejected | A list or filter across several object types becomes required | Fixed, registered types only, read-only. No dynamic type registration |
+| G1 `interfaceTypes` / `interfaceBase` | Loopback reads supported for configured interfaces | The maker source needs declarations and implementing types for the intended UI | Fixed, registered types only, read-only. Interface support is verified with the TypeScript OSDK fixture |
 | G2 `queryTypes` / `queries/{q}/execute` | Deferred, rejected | A result computed on the server becomes the source of truth | Pre-registered, typed, side-effect-free queries only |
 | G3 attachments and media | Deferred, rejected. Wave 1 is satisfied by an allowed URL or a `Blob` passed to the viewers | Ontology-managed attachment register and get are needed | Upload goes through the host, with inspection, quarantine and binding. No generic `mediasets` CRUD, no public URLs, no server-side fetch of arbitrary URLs |
 | G4 `withProperties` | Deferred, rejected | After the need is confirmed in Monya or Desktop | **Open:** Itonami expects promotion once server-side sort, filter or paging over derived values is needed, but Dev excludes search, sort and aggregation over derived columns at first. Dev and Itonami must reconcile this boundary before any implementation |
