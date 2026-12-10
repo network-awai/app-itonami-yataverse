@@ -32,7 +32,19 @@ export function validateCarActionTypes(input: unknown, objectTypes: ReadonlyMap<
       }
     }
     for (const rule of action.rules as ActionRuleModel[]) {
-      if (!record(rule) || rule.type === 'applyScenario' || !['addObject', 'modifyObject', 'deleteObject'].includes(rule.type)) {
+      if (!record(rule)) throw new Error(`invalid Action rule in ${name}`);
+      if (rule.type === 'applyScenario') {
+        const parameter = safeName(rule.scenarioParameter) && Object.hasOwn(action.parameters, rule.scenarioParameter)
+          && action.parameters[rule.scenarioParameter];
+        if (!parameter || parameter.dataType.type !== 'scenarioReference' || !Array.isArray(rule.objectTypes)
+            || !rule.objectTypes.length || new Set(rule.objectTypes).size !== rule.objectTypes.length
+            || rule.objectTypes.some(type => objectTypes.get(type)?.key.length !== 1)
+            || Object.keys(rule).some(key => !['type', 'scenarioParameter', 'objectTypes'].includes(key))) {
+          throw new Error(`invalid Apply Scenario rule in ${name}`);
+        }
+        continue;
+      }
+      if (!['addObject', 'modifyObject', 'deleteObject'].includes(rule.type)) {
         throw new Error(`unsupported CAR Action rule in ${name}`);
       }
       const type = objectTypes.get(rule.objectType);

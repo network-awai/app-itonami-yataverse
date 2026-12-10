@@ -6,7 +6,7 @@ import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
 import { SCENARIO_REVISION_FEED_PATH, workerScenarios } from './foundry-scenarios.mts';
 import { serveScenarioSubscriptions } from './foundry-scenario-subscriptions.mts';
 import { isMainBranch, mainRevisionName, projectMainEdits, workerMainWriteback } from './foundry-main-writeback.mts';
-import { findCarAction, planCarScenarioAction, stageCarScenarioEdits } from './foundry-scenario-actions.mts';
+import { carScenarioChanges, findCarAction, planCarScenarioAction, stageCarScenarioEdits } from './foundry-scenario-actions.mts';
 import { isScenarioRid, parseScenarioCreate, scenarioNotFound, scenarioQueryParameters } from '../../src/osdk/scenario-wire.mts';
 import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql-table-providers.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
@@ -454,19 +454,27 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       if (!body) return error(400, 'INVALID_ARGUMENT', 'InvalidActionRequest');
       const bytesLimited = await admitWriteBytes(request, env, bytes.byteLength);
       if (bytesLimited) return scenarioWriteLimit(bytesLimited);
+      const scenarios = subjectScenarios();
+      const plan = scope => planCarScenarioAction(
+        carView(ontology, scope).context.store, actionName, body, action[3] === 'applyBatch',
+        async rid => {
+          if (rid === scenarioRid) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioMerge', { scenarioRid: rid });
+          const source = await scopedScenario(rid, undefined, env, scenarios, loadSnapshot);
+          const base = carView(ontology, { ...source, edits: source.baseEdits }).context.store;
+          return carScenarioChanges(base, source.scenarioEdits ?? []);
+        },
+      );
       if (mainAction) {
         const writeback = mainWriteback(env, ontology);
         const state = await writeback.load();
         const scope = await publishedCarScope(env, query.branch, loadSnapshot, ontology, state);
-        const { output, edits, changes } = planCarScenarioAction(
-          carView(ontology, scope).context.store, actionName, body, action[3] === 'applyBatch',
-        );
+        const { output, edits, changes } = await plan(scope);
         if (edits.length) await writeback.commit(state, edits, changes);
         return reply(output);
       }
-      const result = await subjectScenarios().update(scenarioRid, async basis => {
+      const result = await scenarios.update(scenarioRid, async basis => {
         const scope = await scenarioCarScope(scenarioRid, query.branch, env, basis, loadSnapshot);
-        const { output, edits } = planCarScenarioAction(carView(ontology, scope).context.store, actionName, body, action[3] === 'applyBatch');
+        const { output, edits } = await plan(scope);
         return { output, next: edits.length ? { ...basis, edits: [...(basis.edits ?? []), ...edits] } : undefined };
       });
       return reply(result);
@@ -637,7 +645,7 @@ async function scenarioCarScope(rid, requestedBranch, env, saved, loadSnapshot) 
   }
   const edits = [...(saved.baseEdits ?? []), ...(saved.edits ?? [])];
   return { snapshot, branch, branchName: branch ? saved.branch : undefined, edits,
-    scenarioEdits: saved.edits, revision: saved.revision };
+    baseEdits: saved.baseEdits, scenarioEdits: saved.edits, revision: saved.revision };
 }
 
 function mainWriteback(env, ontology) {
