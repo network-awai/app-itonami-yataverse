@@ -1,0 +1,2998 @@
+{
+  "id": "itonami-kokyaku",
+  "apiName": "itonami-kokyaku",
+  "rid": "ri.ontology.yataverse.ontology.itonami-kokyaku",
+  "displayName": "Kokyaku",
+  "description": "Kokyaku sealed-only E2EE CRM OSDK ontology.",
+  "source": {
+    "label": "github.com/cloud-itonami/app-itonami-kokyaku/osdk",
+    "path": "github.com/cloud-itonami/app-itonami-kokyaku/osdk/ontology.mts",
+    "sha256": "f9866b2d89a8d4af6ab3f23457a613291460ff7cec223c9b7fc08ff795d8cad1",
+    "makerVersion": "0.94.0",
+    "irSha256": "8e3b99cd9076670fdf16c864b4d7d74e37f4a4bebd5f31341c55b50c2309e362",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "CrmApprovalCard": {
+      "apiName": "CrmApprovalCard",
+      "displayName": "CRM Approval Card",
+      "pluralDisplayName": "CRM Approval Cards",
+      "primaryKey": "approvalId",
+      "titleProperty": "op",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ApprovalId"
+        },
+        "argsSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ArgsSha256"
+        },
+        "confirmMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ConfirmMode"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "CreatedAt"
+        },
+        "decidedByHumanId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DecidedByHumanId"
+        },
+        "dryRunJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DryRunJson"
+        },
+        "expiresAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ExpiresAt"
+        },
+        "freshSessionVerified": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "FreshSessionVerified"
+        },
+        "op": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Op"
+        },
+        "requestedById": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RequestedById"
+        },
+        "requestedByKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RequestedByKind"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "summaryJa": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SummaryJa"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetId"
+        },
+        "targetObjectApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetObjectApiName"
+        },
+        "tokenConsumed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "TokenConsumed"
+        }
+      }
+    },
+    "CrmAssociation": {
+      "apiName": "CrmAssociation",
+      "displayName": "CRM Association",
+      "pluralDisplayName": "CRM Associations",
+      "primaryKey": "associationId",
+      "titleProperty": "associationType",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "active": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Active"
+        },
+        "associationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AssociationId"
+        },
+        "associationType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AssociationType"
+        },
+        "fromLogicalKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FromLogicalKey"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "toLogicalKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ToLogicalKey"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "CrmAuditEntry": {
+      "apiName": "CrmAuditEntry",
+      "displayName": "CRM Audit Entry",
+      "pluralDisplayName": "CRM Audit Entries",
+      "primaryKey": "auditId",
+      "titleProperty": "op",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorId"
+        },
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorKind"
+        },
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ApprovalId"
+        },
+        "argsSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ArgsSha256"
+        },
+        "auditId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AuditId"
+        },
+        "onBehalfOf": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OnBehalfOf"
+        },
+        "op": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Op"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Outcome"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "RecordedAt"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Seq"
+        }
+      }
+    },
+    "CrmDealStageState": {
+      "apiName": "CrmDealStageState",
+      "displayName": "CRM Deal Stage State",
+      "pluralDisplayName": "CRM Deal Stage States",
+      "primaryKey": "dealKey",
+      "titleProperty": "stageId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "archived": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Archived"
+        },
+        "dealKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DealKey"
+        },
+        "isTerminal": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "IsTerminal"
+        },
+        "latestSealedRowId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LatestSealedRowId"
+        },
+        "pipelineId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PipelineId"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Seq"
+        },
+        "stageBucket": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StageBucket"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StageId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "CrmList": {
+      "apiName": "CrmList",
+      "displayName": "CRM List",
+      "pluralDisplayName": "CRM Lists",
+      "primaryKey": "listId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "archived": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Archived"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "listId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ListId"
+        },
+        "listType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ListType"
+        },
+        "memberCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MemberCount"
+        },
+        "objectType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObjectType"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "CrmListMembership": {
+      "apiName": "CrmListMembership",
+      "displayName": "CRM List Membership",
+      "pluralDisplayName": "CRM List Memberships",
+      "primaryKey": "membershipId",
+      "titleProperty": "logicalKey",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "active": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Active"
+        },
+        "addedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "AddedAt"
+        },
+        "listId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ListId"
+        },
+        "logicalKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LogicalKey"
+        },
+        "membershipId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "MembershipId"
+        }
+      }
+    },
+    "CrmMergeOperation": {
+      "apiName": "CrmMergeOperation",
+      "displayName": "CRM Merge Operation",
+      "pluralDisplayName": "CRM Merge Operations",
+      "primaryKey": "mergeId",
+      "titleProperty": "idTo",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ApprovalId"
+        },
+        "executedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ExecutedAt"
+        },
+        "idFrom": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "IdFrom"
+        },
+        "idTo": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "IdTo"
+        },
+        "keptPrimaryKeysCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "KeptPrimaryKeysCount"
+        },
+        "lostSecondaryKeysCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "LostSecondaryKeysCount"
+        },
+        "mergeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "MergeId"
+        },
+        "movedAssociationCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MovedAssociationCount"
+        },
+        "objectType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObjectType"
+        },
+        "primarySealedRowId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PrimarySealedRowId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        }
+      }
+    },
+    "CrmPipeline": {
+      "apiName": "CrmPipeline",
+      "displayName": "CRM Pipeline",
+      "pluralDisplayName": "CRM Pipelines",
+      "primaryKey": "pipelineId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "archived": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Archived"
+        },
+        "isDefault": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "IsDefault"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "objectType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObjectType"
+        },
+        "pipelineId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PipelineId"
+        },
+        "stagesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StagesJson"
+        },
+        "terminalStagesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TerminalStagesJson"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "CrmSealedRecord": {
+      "apiName": "CrmSealedRecord",
+      "displayName": "CRM Sealed Record",
+      "pluralDisplayName": "CRM Sealed Records",
+      "primaryKey": "sealedRowId",
+      "titleProperty": "logicalKey",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "archived": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Archived"
+        },
+        "ciphertextCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CiphertextCid"
+        },
+        "classification": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Classification"
+        },
+        "envelopeVersion": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EnvelopeVersion"
+        },
+        "kdfSpec": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KdfSpec"
+        },
+        "logicalKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LogicalKey"
+        },
+        "mergedIntoLogicalKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "MergedIntoLogicalKey"
+        },
+        "objectType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObjectType"
+        },
+        "payloadSchemaVersion": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "PayloadSchemaVersion"
+        },
+        "recordId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RecordId"
+        },
+        "sealedRowId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SealedRowId"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Seq"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "CrmSyncCheckpoint": {
+      "apiName": "CrmSyncCheckpoint",
+      "displayName": "CRM Sync Checkpoint",
+      "pluralDisplayName": "CRM Sync Checkpoints",
+      "primaryKey": "checkpointId",
+      "titleProperty": "deviceDid",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "checkpointId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CheckpointId"
+        },
+        "deviceDid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DeviceDid"
+        },
+        "lastSeq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "LastSeq"
+        },
+        "sealedRowCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "SealedRowCount"
+        },
+        "syncStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SyncStatus"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "auditEntries",
+      "displayName": "AuditEntries",
+      "linkTypeId": "crm-approval-audits",
+      "sourceType": "CrmApprovalCard",
+      "targetType": "CrmAuditEntry",
+      "cardinality": "MANY",
+      "sourceKey": "approvalId",
+      "targetKey": "approvalId",
+      "foreignKeyProperty": "approvalId"
+    },
+    {
+      "apiName": "mergeOperations",
+      "displayName": "MergeOperations",
+      "linkTypeId": "crm-approval-merges",
+      "sourceType": "CrmApprovalCard",
+      "targetType": "CrmMergeOperation",
+      "cardinality": "MANY",
+      "sourceKey": "approvalId",
+      "targetKey": "approvalId",
+      "foreignKeyProperty": "approvalId"
+    },
+    {
+      "apiName": "approvalCard",
+      "displayName": "ApprovalCard",
+      "linkTypeId": "crm-approval-audits",
+      "sourceType": "CrmAuditEntry",
+      "targetType": "CrmApprovalCard",
+      "cardinality": "ONE",
+      "sourceKey": "approvalId",
+      "targetKey": "approvalId",
+      "foreignKeyProperty": "approvalId"
+    },
+    {
+      "apiName": "latestSealedRow",
+      "displayName": "LatestSealedRow",
+      "linkTypeId": "crm-sealed-row-deals",
+      "sourceType": "CrmDealStageState",
+      "targetType": "CrmSealedRecord",
+      "cardinality": "ONE",
+      "sourceKey": "latestSealedRowId",
+      "targetKey": "sealedRowId",
+      "foreignKeyProperty": "latestSealedRowId"
+    },
+    {
+      "apiName": "pipeline",
+      "displayName": "Pipeline",
+      "linkTypeId": "crm-pipeline-deals",
+      "sourceType": "CrmDealStageState",
+      "targetType": "CrmPipeline",
+      "cardinality": "ONE",
+      "sourceKey": "pipelineId",
+      "targetKey": "pipelineId",
+      "foreignKeyProperty": "pipelineId"
+    },
+    {
+      "apiName": "memberships",
+      "displayName": "Memberships",
+      "linkTypeId": "crm-list-memberships",
+      "sourceType": "CrmList",
+      "targetType": "CrmListMembership",
+      "cardinality": "MANY",
+      "sourceKey": "listId",
+      "targetKey": "listId",
+      "foreignKeyProperty": "listId"
+    },
+    {
+      "apiName": "list",
+      "displayName": "List",
+      "linkTypeId": "crm-list-memberships",
+      "sourceType": "CrmListMembership",
+      "targetType": "CrmList",
+      "cardinality": "ONE",
+      "sourceKey": "listId",
+      "targetKey": "listId",
+      "foreignKeyProperty": "listId"
+    },
+    {
+      "apiName": "approvalCard",
+      "displayName": "ApprovalCard",
+      "linkTypeId": "crm-approval-merges",
+      "sourceType": "CrmMergeOperation",
+      "targetType": "CrmApprovalCard",
+      "cardinality": "ONE",
+      "sourceKey": "approvalId",
+      "targetKey": "approvalId",
+      "foreignKeyProperty": "approvalId"
+    },
+    {
+      "apiName": "primarySealedRow",
+      "displayName": "PrimarySealedRow",
+      "linkTypeId": "crm-sealed-row-merges",
+      "sourceType": "CrmMergeOperation",
+      "targetType": "CrmSealedRecord",
+      "cardinality": "ONE",
+      "sourceKey": "primarySealedRowId",
+      "targetKey": "sealedRowId",
+      "foreignKeyProperty": "primarySealedRowId"
+    },
+    {
+      "apiName": "deals",
+      "displayName": "Deals",
+      "linkTypeId": "crm-pipeline-deals",
+      "sourceType": "CrmPipeline",
+      "targetType": "CrmDealStageState",
+      "cardinality": "MANY",
+      "sourceKey": "pipelineId",
+      "targetKey": "pipelineId",
+      "foreignKeyProperty": "pipelineId"
+    },
+    {
+      "apiName": "dealStates",
+      "displayName": "DealStates",
+      "linkTypeId": "crm-sealed-row-deals",
+      "sourceType": "CrmSealedRecord",
+      "targetType": "CrmDealStageState",
+      "cardinality": "MANY",
+      "sourceKey": "sealedRowId",
+      "targetKey": "latestSealedRowId",
+      "foreignKeyProperty": "latestSealedRowId"
+    },
+    {
+      "apiName": "primaryMerges",
+      "displayName": "PrimaryMerges",
+      "linkTypeId": "crm-sealed-row-merges",
+      "sourceType": "CrmSealedRecord",
+      "targetType": "CrmMergeOperation",
+      "cardinality": "MANY",
+      "sourceKey": "sealedRowId",
+      "targetKey": "primarySealedRowId",
+      "foreignKeyProperty": "primarySealedRowId"
+    }
+  ],
+  "actionTypes": {
+    "add-list-membership": {
+      "apiName": "add-list-membership",
+      "displayName": "Add List Membership",
+      "description": "Add a logical record to a STATIC CRM list.",
+      "parameterOrdering": [
+        "membershipId",
+        "listId",
+        "logicalKey",
+        "addedAt",
+        "active"
+      ],
+      "parameters": {
+        "active": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Active"
+        },
+        "addedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "AddedAt"
+        },
+        "listId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ListId"
+        },
+        "logicalKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LogicalKey"
+        },
+        "membershipId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "MembershipId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CrmListMembership",
+          "propertyValues": {
+            "membershipId": {
+              "type": "parameterId",
+              "parameterId": "membershipId"
+            },
+            "listId": {
+              "type": "parameterId",
+              "parameterId": "listId"
+            },
+            "logicalKey": {
+              "type": "parameterId",
+              "parameterId": "logicalKey"
+            },
+            "addedAt": {
+              "type": "parameterId",
+              "parameterId": "addedAt"
+            },
+            "active": {
+              "type": "parameterId",
+              "parameterId": "active"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "append-sealed-record": {
+      "apiName": "append-sealed-record",
+      "displayName": "Append Sealed Record",
+      "description": "Append an E2EE sealed CRM record version (ciphertext CID + sequence only; zero plaintext PII).",
+      "parameterOrdering": [
+        "sealedRowId",
+        "logicalKey",
+        "objectType",
+        "recordId",
+        "seq",
+        "envelopeVersion",
+        "kdfSpec",
+        "ciphertextCid",
+        "payloadSchemaVersion",
+        "classification",
+        "archived",
+        "mergedIntoLogicalKey",
+        "updatedAt"
+      ],
+      "parameters": {
+        "archived": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Archived"
+        },
+        "ciphertextCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CiphertextCid"
+        },
+        "classification": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Classification"
+        },
+        "envelopeVersion": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "EnvelopeVersion"
+        },
+        "kdfSpec": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KdfSpec"
+        },
+        "logicalKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LogicalKey"
+        },
+        "mergedIntoLogicalKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "MergedIntoLogicalKey"
+        },
+        "objectType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObjectType"
+        },
+        "payloadSchemaVersion": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "PayloadSchemaVersion"
+        },
+        "recordId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RecordId"
+        },
+        "sealedRowId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SealedRowId"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Seq"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CrmSealedRecord",
+          "propertyValues": {
+            "sealedRowId": {
+              "type": "parameterId",
+              "parameterId": "sealedRowId"
+            },
+            "logicalKey": {
+              "type": "parameterId",
+              "parameterId": "logicalKey"
+            },
+            "objectType": {
+              "type": "parameterId",
+              "parameterId": "objectType"
+            },
+            "recordId": {
+              "type": "parameterId",
+              "parameterId": "recordId"
+            },
+            "seq": {
+              "type": "parameterId",
+              "parameterId": "seq"
+            },
+            "envelopeVersion": {
+              "type": "parameterId",
+              "parameterId": "envelopeVersion"
+            },
+            "kdfSpec": {
+              "type": "parameterId",
+              "parameterId": "kdfSpec"
+            },
+            "ciphertextCid": {
+              "type": "parameterId",
+              "parameterId": "ciphertextCid"
+            },
+            "payloadSchemaVersion": {
+              "type": "parameterId",
+              "parameterId": "payloadSchemaVersion"
+            },
+            "classification": {
+              "type": "parameterId",
+              "parameterId": "classification"
+            },
+            "archived": {
+              "type": "parameterId",
+              "parameterId": "archived"
+            },
+            "mergedIntoLogicalKey": {
+              "type": "parameterId",
+              "parameterId": "mergedIntoLogicalKey"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "create-crm-association": {
+      "apiName": "create-crm-association",
+      "displayName": "Create CRM Association",
+      "description": "Link two CRM logical records without exposing plaintext attributes.",
+      "parameterOrdering": [
+        "associationId",
+        "fromLogicalKey",
+        "toLogicalKey",
+        "associationType",
+        "label",
+        "active",
+        "updatedAt"
+      ],
+      "parameters": {
+        "active": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Active"
+        },
+        "associationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AssociationId"
+        },
+        "associationType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AssociationType"
+        },
+        "fromLogicalKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FromLogicalKey"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Label"
+        },
+        "toLogicalKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ToLogicalKey"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CrmAssociation",
+          "propertyValues": {
+            "associationId": {
+              "type": "parameterId",
+              "parameterId": "associationId"
+            },
+            "fromLogicalKey": {
+              "type": "parameterId",
+              "parameterId": "fromLogicalKey"
+            },
+            "toLogicalKey": {
+              "type": "parameterId",
+              "parameterId": "toLogicalKey"
+            },
+            "associationType": {
+              "type": "parameterId",
+              "parameterId": "associationType"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "active": {
+              "type": "parameterId",
+              "parameterId": "active"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "create-crm-list": {
+      "apiName": "create-crm-list",
+      "displayName": "Create CRM List",
+      "description": "Create a STATIC or DYNAMIC CRM segment list.",
+      "parameterOrdering": [
+        "listId",
+        "objectType",
+        "listType",
+        "label",
+        "memberCount",
+        "archived",
+        "updatedAt"
+      ],
+      "parameters": {
+        "archived": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Archived"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Label"
+        },
+        "listId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ListId"
+        },
+        "listType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ListType"
+        },
+        "memberCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MemberCount"
+        },
+        "objectType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObjectType"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CrmList",
+          "propertyValues": {
+            "listId": {
+              "type": "parameterId",
+              "parameterId": "listId"
+            },
+            "objectType": {
+              "type": "parameterId",
+              "parameterId": "objectType"
+            },
+            "listType": {
+              "type": "parameterId",
+              "parameterId": "listType"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "memberCount": {
+              "type": "parameterId",
+              "parameterId": "memberCount"
+            },
+            "archived": {
+              "type": "parameterId",
+              "parameterId": "archived"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "create-crm-pipeline": {
+      "apiName": "create-crm-pipeline",
+      "displayName": "Create CRM Pipeline",
+      "description": "Register a deal pipeline and its terminal stage definitions.",
+      "parameterOrdering": [
+        "pipelineId",
+        "objectType",
+        "label",
+        "stagesJson",
+        "terminalStagesJson",
+        "isDefault",
+        "archived",
+        "updatedAt"
+      ],
+      "parameters": {
+        "archived": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Archived"
+        },
+        "isDefault": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsDefault"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Label"
+        },
+        "objectType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObjectType"
+        },
+        "pipelineId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PipelineId"
+        },
+        "stagesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StagesJson"
+        },
+        "terminalStagesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TerminalStagesJson"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CrmPipeline",
+          "propertyValues": {
+            "pipelineId": {
+              "type": "parameterId",
+              "parameterId": "pipelineId"
+            },
+            "objectType": {
+              "type": "parameterId",
+              "parameterId": "objectType"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "stagesJson": {
+              "type": "parameterId",
+              "parameterId": "stagesJson"
+            },
+            "terminalStagesJson": {
+              "type": "parameterId",
+              "parameterId": "terminalStagesJson"
+            },
+            "isDefault": {
+              "type": "parameterId",
+              "parameterId": "isDefault"
+            },
+            "archived": {
+              "type": "parameterId",
+              "parameterId": "archived"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "create-deal-stage-state": {
+      "apiName": "create-deal-stage-state",
+      "displayName": "Create Deal Stage State",
+      "description": "Record initial deal stage state inside a pipeline (won and lost tracked separately).",
+      "parameterOrdering": [
+        "dealKey",
+        "pipelineId",
+        "latestSealedRowId",
+        "stageId",
+        "stageBucket",
+        "isTerminal",
+        "archived",
+        "seq",
+        "updatedAt"
+      ],
+      "parameters": {
+        "archived": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Archived"
+        },
+        "dealKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DealKey"
+        },
+        "isTerminal": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsTerminal"
+        },
+        "latestSealedRowId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LatestSealedRowId"
+        },
+        "pipelineId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PipelineId"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Seq"
+        },
+        "stageBucket": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StageBucket"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StageId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CrmDealStageState",
+          "propertyValues": {
+            "dealKey": {
+              "type": "parameterId",
+              "parameterId": "dealKey"
+            },
+            "pipelineId": {
+              "type": "parameterId",
+              "parameterId": "pipelineId"
+            },
+            "latestSealedRowId": {
+              "type": "parameterId",
+              "parameterId": "latestSealedRowId"
+            },
+            "stageId": {
+              "type": "parameterId",
+              "parameterId": "stageId"
+            },
+            "stageBucket": {
+              "type": "parameterId",
+              "parameterId": "stageBucket"
+            },
+            "isTerminal": {
+              "type": "parameterId",
+              "parameterId": "isTerminal"
+            },
+            "archived": {
+              "type": "parameterId",
+              "parameterId": "archived"
+            },
+            "seq": {
+              "type": "parameterId",
+              "parameterId": "seq"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "decide-crm-approval": {
+      "apiName": "decide-crm-approval",
+      "displayName": "Decide CRM Approval",
+      "description": "Record a human approval/denial and single-use token consumption on an approval card.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "op",
+        "summaryJa",
+        "targetObjectApiName",
+        "targetId",
+        "argsSha256",
+        "confirmMode",
+        "requestedByKind",
+        "requestedById",
+        "decidedByHumanId",
+        "freshSessionVerified",
+        "tokenConsumed",
+        "status",
+        "dryRunJson",
+        "createdAt",
+        "expiresAt"
+      ],
+      "parameters": {
+        "argsSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ArgsSha256"
+        },
+        "confirmMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ConfirmMode"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "decidedByHumanId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DecidedByHumanId"
+        },
+        "dryRunJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DryRunJson"
+        },
+        "expiresAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ExpiresAt"
+        },
+        "freshSessionVerified": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "FreshSessionVerified"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "CrmApprovalCard",
+            "objectTypeApiName": "CrmApprovalCard"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "op": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Op"
+        },
+        "requestedById": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RequestedById"
+        },
+        "requestedByKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RequestedByKind"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "summaryJa": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SummaryJa"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetId"
+        },
+        "targetObjectApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetObjectApiName"
+        },
+        "tokenConsumed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "TokenConsumed"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "CrmApprovalCard",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "op": {
+              "type": "parameterId",
+              "parameterId": "op"
+            },
+            "summaryJa": {
+              "type": "parameterId",
+              "parameterId": "summaryJa"
+            },
+            "targetObjectApiName": {
+              "type": "parameterId",
+              "parameterId": "targetObjectApiName"
+            },
+            "targetId": {
+              "type": "parameterId",
+              "parameterId": "targetId"
+            },
+            "argsSha256": {
+              "type": "parameterId",
+              "parameterId": "argsSha256"
+            },
+            "confirmMode": {
+              "type": "parameterId",
+              "parameterId": "confirmMode"
+            },
+            "requestedByKind": {
+              "type": "parameterId",
+              "parameterId": "requestedByKind"
+            },
+            "requestedById": {
+              "type": "parameterId",
+              "parameterId": "requestedById"
+            },
+            "decidedByHumanId": {
+              "type": "parameterId",
+              "parameterId": "decidedByHumanId"
+            },
+            "freshSessionVerified": {
+              "type": "parameterId",
+              "parameterId": "freshSessionVerified"
+            },
+            "tokenConsumed": {
+              "type": "parameterId",
+              "parameterId": "tokenConsumed"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "dryRunJson": {
+              "type": "parameterId",
+              "parameterId": "dryRunJson"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "expiresAt": {
+              "type": "parameterId",
+              "parameterId": "expiresAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-crm-audit": {
+      "apiName": "record-crm-audit",
+      "displayName": "Record CRM Audit",
+      "description": "Append an audit entry for write or irreversible CRM operations (actor.kind required).",
+      "parameterOrdering": [
+        "auditId",
+        "seq",
+        "op",
+        "argsSha256",
+        "actorKind",
+        "actorId",
+        "onBehalfOf",
+        "approvalId",
+        "outcome",
+        "recordedAt"
+      ],
+      "parameters": {
+        "actorId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActorId"
+        },
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActorKind"
+        },
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ApprovalId"
+        },
+        "argsSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ArgsSha256"
+        },
+        "auditId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AuditId"
+        },
+        "onBehalfOf": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OnBehalfOf"
+        },
+        "op": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Op"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Outcome"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "RecordedAt"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Seq"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CrmAuditEntry",
+          "propertyValues": {
+            "auditId": {
+              "type": "parameterId",
+              "parameterId": "auditId"
+            },
+            "seq": {
+              "type": "parameterId",
+              "parameterId": "seq"
+            },
+            "op": {
+              "type": "parameterId",
+              "parameterId": "op"
+            },
+            "argsSha256": {
+              "type": "parameterId",
+              "parameterId": "argsSha256"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "actorId": {
+              "type": "parameterId",
+              "parameterId": "actorId"
+            },
+            "onBehalfOf": {
+              "type": "parameterId",
+              "parameterId": "onBehalfOf"
+            },
+            "approvalId": {
+              "type": "parameterId",
+              "parameterId": "approvalId"
+            },
+            "outcome": {
+              "type": "parameterId",
+              "parameterId": "outcome"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-crm-merge": {
+      "apiName": "record-crm-merge",
+      "displayName": "Record CRM Merge",
+      "description": "Record an irreversible idFrom -> idTo merge executed under card+reauth approval.",
+      "parameterOrdering": [
+        "mergeId",
+        "objectType",
+        "idFrom",
+        "idTo",
+        "primarySealedRowId",
+        "keptPrimaryKeysCount",
+        "lostSecondaryKeysCount",
+        "movedAssociationCount",
+        "status",
+        "approvalId",
+        "executedAt"
+      ],
+      "parameters": {
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ApprovalId"
+        },
+        "executedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ExecutedAt"
+        },
+        "idFrom": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IdFrom"
+        },
+        "idTo": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IdTo"
+        },
+        "keptPrimaryKeysCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "KeptPrimaryKeysCount"
+        },
+        "lostSecondaryKeysCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "LostSecondaryKeysCount"
+        },
+        "mergeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "MergeId"
+        },
+        "movedAssociationCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MovedAssociationCount"
+        },
+        "objectType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObjectType"
+        },
+        "primarySealedRowId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PrimarySealedRowId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CrmMergeOperation",
+          "propertyValues": {
+            "mergeId": {
+              "type": "parameterId",
+              "parameterId": "mergeId"
+            },
+            "objectType": {
+              "type": "parameterId",
+              "parameterId": "objectType"
+            },
+            "idFrom": {
+              "type": "parameterId",
+              "parameterId": "idFrom"
+            },
+            "idTo": {
+              "type": "parameterId",
+              "parameterId": "idTo"
+            },
+            "primarySealedRowId": {
+              "type": "parameterId",
+              "parameterId": "primarySealedRowId"
+            },
+            "keptPrimaryKeysCount": {
+              "type": "parameterId",
+              "parameterId": "keptPrimaryKeysCount"
+            },
+            "lostSecondaryKeysCount": {
+              "type": "parameterId",
+              "parameterId": "lostSecondaryKeysCount"
+            },
+            "movedAssociationCount": {
+              "type": "parameterId",
+              "parameterId": "movedAssociationCount"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "approvalId": {
+              "type": "parameterId",
+              "parameterId": "approvalId"
+            },
+            "executedAt": {
+              "type": "parameterId",
+              "parameterId": "executedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-sync-checkpoint": {
+      "apiName": "record-sync-checkpoint",
+      "displayName": "Record Sync Checkpoint",
+      "description": "Record a device DID sync sequence checkpoint.",
+      "parameterOrdering": [
+        "checkpointId",
+        "deviceDid",
+        "lastSeq",
+        "sealedRowCount",
+        "syncStatus",
+        "updatedAt"
+      ],
+      "parameters": {
+        "checkpointId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CheckpointId"
+        },
+        "deviceDid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DeviceDid"
+        },
+        "lastSeq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "LastSeq"
+        },
+        "sealedRowCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "SealedRowCount"
+        },
+        "syncStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SyncStatus"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CrmSyncCheckpoint",
+          "propertyValues": {
+            "checkpointId": {
+              "type": "parameterId",
+              "parameterId": "checkpointId"
+            },
+            "deviceDid": {
+              "type": "parameterId",
+              "parameterId": "deviceDid"
+            },
+            "lastSeq": {
+              "type": "parameterId",
+              "parameterId": "lastSeq"
+            },
+            "sealedRowCount": {
+              "type": "parameterId",
+              "parameterId": "sealedRowCount"
+            },
+            "syncStatus": {
+              "type": "parameterId",
+              "parameterId": "syncStatus"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "request-crm-approval": {
+      "apiName": "request-crm-approval",
+      "displayName": "Request CRM Approval",
+      "description": "Create an approval card bound to op, canonical args SHA-256, and dry-run impact diff.",
+      "parameterOrdering": [
+        "approvalId",
+        "op",
+        "summaryJa",
+        "targetObjectApiName",
+        "targetId",
+        "argsSha256",
+        "confirmMode",
+        "requestedByKind",
+        "requestedById",
+        "decidedByHumanId",
+        "freshSessionVerified",
+        "tokenConsumed",
+        "status",
+        "dryRunJson",
+        "createdAt",
+        "expiresAt"
+      ],
+      "parameters": {
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ApprovalId"
+        },
+        "argsSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ArgsSha256"
+        },
+        "confirmMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ConfirmMode"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "decidedByHumanId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DecidedByHumanId"
+        },
+        "dryRunJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DryRunJson"
+        },
+        "expiresAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ExpiresAt"
+        },
+        "freshSessionVerified": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "FreshSessionVerified"
+        },
+        "op": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Op"
+        },
+        "requestedById": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RequestedById"
+        },
+        "requestedByKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RequestedByKind"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "summaryJa": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SummaryJa"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetId"
+        },
+        "targetObjectApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetObjectApiName"
+        },
+        "tokenConsumed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "TokenConsumed"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CrmApprovalCard",
+          "propertyValues": {
+            "approvalId": {
+              "type": "parameterId",
+              "parameterId": "approvalId"
+            },
+            "op": {
+              "type": "parameterId",
+              "parameterId": "op"
+            },
+            "summaryJa": {
+              "type": "parameterId",
+              "parameterId": "summaryJa"
+            },
+            "targetObjectApiName": {
+              "type": "parameterId",
+              "parameterId": "targetObjectApiName"
+            },
+            "targetId": {
+              "type": "parameterId",
+              "parameterId": "targetId"
+            },
+            "argsSha256": {
+              "type": "parameterId",
+              "parameterId": "argsSha256"
+            },
+            "confirmMode": {
+              "type": "parameterId",
+              "parameterId": "confirmMode"
+            },
+            "requestedByKind": {
+              "type": "parameterId",
+              "parameterId": "requestedByKind"
+            },
+            "requestedById": {
+              "type": "parameterId",
+              "parameterId": "requestedById"
+            },
+            "decidedByHumanId": {
+              "type": "parameterId",
+              "parameterId": "decidedByHumanId"
+            },
+            "freshSessionVerified": {
+              "type": "parameterId",
+              "parameterId": "freshSessionVerified"
+            },
+            "tokenConsumed": {
+              "type": "parameterId",
+              "parameterId": "tokenConsumed"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "dryRunJson": {
+              "type": "parameterId",
+              "parameterId": "dryRunJson"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "expiresAt": {
+              "type": "parameterId",
+              "parameterId": "expiresAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "transition-deal-stage-state": {
+      "apiName": "transition-deal-stage-state",
+      "displayName": "Transition Deal Stage State",
+      "description": "Move a deal across pipeline stages (terminal stages require card+reauth approval).",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "pipelineId",
+        "latestSealedRowId",
+        "stageId",
+        "stageBucket",
+        "isTerminal",
+        "archived",
+        "seq",
+        "updatedAt"
+      ],
+      "parameters": {
+        "archived": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Archived"
+        },
+        "isTerminal": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsTerminal"
+        },
+        "latestSealedRowId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LatestSealedRowId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "CrmDealStageState",
+            "objectTypeApiName": "CrmDealStageState"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "pipelineId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PipelineId"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Seq"
+        },
+        "stageBucket": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StageBucket"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StageId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "CrmDealStageState",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "pipelineId": {
+              "type": "parameterId",
+              "parameterId": "pipelineId"
+            },
+            "latestSealedRowId": {
+              "type": "parameterId",
+              "parameterId": "latestSealedRowId"
+            },
+            "stageId": {
+              "type": "parameterId",
+              "parameterId": "stageId"
+            },
+            "stageBucket": {
+              "type": "parameterId",
+              "parameterId": "stageBucket"
+            },
+            "isTerminal": {
+              "type": "parameterId",
+              "parameterId": "isTerminal"
+            },
+            "archived": {
+              "type": "parameterId",
+              "parameterId": "archived"
+            },
+            "seq": {
+              "type": "parameterId",
+              "parameterId": "seq"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-crm-association": {
+      "apiName": "update-crm-association",
+      "displayName": "Update CRM Association",
+      "description": "Retarget or deactivate an association during merge or disassociation.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "fromLogicalKey",
+        "toLogicalKey",
+        "associationType",
+        "label",
+        "active",
+        "updatedAt"
+      ],
+      "parameters": {
+        "active": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Active"
+        },
+        "associationType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AssociationType"
+        },
+        "fromLogicalKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FromLogicalKey"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Label"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "CrmAssociation",
+            "objectTypeApiName": "CrmAssociation"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "toLogicalKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ToLogicalKey"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "CrmAssociation",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "fromLogicalKey": {
+              "type": "parameterId",
+              "parameterId": "fromLogicalKey"
+            },
+            "toLogicalKey": {
+              "type": "parameterId",
+              "parameterId": "toLogicalKey"
+            },
+            "associationType": {
+              "type": "parameterId",
+              "parameterId": "associationType"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "active": {
+              "type": "parameterId",
+              "parameterId": "active"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-crm-list": {
+      "apiName": "update-crm-list",
+      "displayName": "Update CRM List",
+      "description": "Update member count or archive a CRM list.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "objectType",
+        "listType",
+        "label",
+        "memberCount",
+        "archived",
+        "updatedAt"
+      ],
+      "parameters": {
+        "archived": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Archived"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Label"
+        },
+        "listType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ListType"
+        },
+        "memberCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MemberCount"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "CrmList",
+            "objectTypeApiName": "CrmList"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "objectType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObjectType"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "CrmList",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "objectType": {
+              "type": "parameterId",
+              "parameterId": "objectType"
+            },
+            "listType": {
+              "type": "parameterId",
+              "parameterId": "listType"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "memberCount": {
+              "type": "parameterId",
+              "parameterId": "memberCount"
+            },
+            "archived": {
+              "type": "parameterId",
+              "parameterId": "archived"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-crm-pipeline": {
+      "apiName": "update-crm-pipeline",
+      "displayName": "Update CRM Pipeline",
+      "description": "Update pipeline stages or archive an unused empty pipeline.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "objectType",
+        "label",
+        "stagesJson",
+        "terminalStagesJson",
+        "isDefault",
+        "archived",
+        "updatedAt"
+      ],
+      "parameters": {
+        "archived": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Archived"
+        },
+        "isDefault": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsDefault"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Label"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "CrmPipeline",
+            "objectTypeApiName": "CrmPipeline"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "objectType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObjectType"
+        },
+        "stagesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StagesJson"
+        },
+        "terminalStagesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TerminalStagesJson"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "CrmPipeline",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "objectType": {
+              "type": "parameterId",
+              "parameterId": "objectType"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "stagesJson": {
+              "type": "parameterId",
+              "parameterId": "stagesJson"
+            },
+            "terminalStagesJson": {
+              "type": "parameterId",
+              "parameterId": "terminalStagesJson"
+            },
+            "isDefault": {
+              "type": "parameterId",
+              "parameterId": "isDefault"
+            },
+            "archived": {
+              "type": "parameterId",
+              "parameterId": "archived"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-list-membership": {
+      "apiName": "update-list-membership",
+      "displayName": "Update List Membership",
+      "description": "Deactivate a membership on a STATIC CRM list.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "listId",
+        "logicalKey",
+        "addedAt",
+        "active"
+      ],
+      "parameters": {
+        "active": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Active"
+        },
+        "addedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "AddedAt"
+        },
+        "listId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ListId"
+        },
+        "logicalKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LogicalKey"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "CrmListMembership",
+            "objectTypeApiName": "CrmListMembership"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "CrmListMembership",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "listId": {
+              "type": "parameterId",
+              "parameterId": "listId"
+            },
+            "logicalKey": {
+              "type": "parameterId",
+              "parameterId": "logicalKey"
+            },
+            "addedAt": {
+              "type": "parameterId",
+              "parameterId": "addedAt"
+            },
+            "active": {
+              "type": "parameterId",
+              "parameterId": "active"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-sealed-record-flags": {
+      "apiName": "update-sealed-record-flags",
+      "displayName": "Update Sealed Record Flags",
+      "description": "Update archive or irreversible merge target flags on a sealed record row.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "logicalKey",
+        "objectType",
+        "recordId",
+        "seq",
+        "envelopeVersion",
+        "kdfSpec",
+        "ciphertextCid",
+        "payloadSchemaVersion",
+        "classification",
+        "archived",
+        "mergedIntoLogicalKey",
+        "updatedAt"
+      ],
+      "parameters": {
+        "archived": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Archived"
+        },
+        "ciphertextCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CiphertextCid"
+        },
+        "classification": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Classification"
+        },
+        "envelopeVersion": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "EnvelopeVersion"
+        },
+        "kdfSpec": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KdfSpec"
+        },
+        "logicalKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LogicalKey"
+        },
+        "mergedIntoLogicalKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "MergedIntoLogicalKey"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "CrmSealedRecord",
+            "objectTypeApiName": "CrmSealedRecord"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "objectType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObjectType"
+        },
+        "payloadSchemaVersion": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "PayloadSchemaVersion"
+        },
+        "recordId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RecordId"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Seq"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "CrmSealedRecord",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "logicalKey": {
+              "type": "parameterId",
+              "parameterId": "logicalKey"
+            },
+            "objectType": {
+              "type": "parameterId",
+              "parameterId": "objectType"
+            },
+            "recordId": {
+              "type": "parameterId",
+              "parameterId": "recordId"
+            },
+            "seq": {
+              "type": "parameterId",
+              "parameterId": "seq"
+            },
+            "envelopeVersion": {
+              "type": "parameterId",
+              "parameterId": "envelopeVersion"
+            },
+            "kdfSpec": {
+              "type": "parameterId",
+              "parameterId": "kdfSpec"
+            },
+            "ciphertextCid": {
+              "type": "parameterId",
+              "parameterId": "ciphertextCid"
+            },
+            "payloadSchemaVersion": {
+              "type": "parameterId",
+              "parameterId": "payloadSchemaVersion"
+            },
+            "classification": {
+              "type": "parameterId",
+              "parameterId": "classification"
+            },
+            "archived": {
+              "type": "parameterId",
+              "parameterId": "archived"
+            },
+            "mergedIntoLogicalKey": {
+              "type": "parameterId",
+              "parameterId": "mergedIntoLogicalKey"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

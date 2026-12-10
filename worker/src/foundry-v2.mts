@@ -1,10 +1,34 @@
 import { createLocalJWKSet, jwtVerify } from 'jose';
+import { androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
+import { StoreError } from '../../src/osdk/store.mts';
+import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
 import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAction, listAwaiPublicResources, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
 import uiPolicy from '../../ontology/awai-vm-ui.json' with { type: 'json' };
 import { forecastAwaiVm } from '../../src/awai-vm-forecast.mts';
+import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, SqlError } from '../../src/ontology-sql.mts';
+import { ARROW_IPC_MIME, encodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 
 export const FOUNDRY_ONTOLOGIES = '/api/v2/ontologies';
+export const FOUNDRY_SQL_QUERIES = '/api/v2/sqlQueries';
+const MAX_CACHED_SQL_QUERIES = 64;
+const WORKER_FOUNDRY_SQL_LIMITS = Object.freeze({
+  maxQueryBytes: 32 * 1024,
+  maxScanRows: 50_000,
+  maxResultRows: 10_000,
+  maxOutputBytes: 4 * 1024 * 1024,
+  timeoutMs: 15_000,
+});
+const sqlQueryCache = new Map();
+
+function storeSqlQueryResult(entry) {
+  while (sqlQueryCache.size >= MAX_CACHED_SQL_QUERIES) {
+    const oldest = sqlQueryCache.keys().next().value;
+    if (oldest === undefined) break;
+    sqlQueryCache.delete(oldest);
+  }
+  sqlQueryCache.set(entry.queryId, entry);
+}
 const issuer = 'https://auth.awai.network';
 const audience = 'https://yataverse.com';
 const readScope = 'api:ontologies-read';
@@ -45,10 +69,15 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
   const origin = request.headers.get('origin');
   const headers = new Headers({ vary: 'Origin', 'cache-control': 'no-store' });
   if (origin !== null) {
+    // Explicit allowlist: the configured https production origin, plus the
+    // loopback and Tauri WebView origins of local React UIs (src/osdk/cors.mts).
     const configured = URL.parse(env.FOUNDRY_BROWSER_ORIGIN ?? '');
-    if (configured?.protocol !== 'https:' || configured.origin !== env.FOUNDRY_BROWSER_ORIGIN || origin !== configured.origin) {
+    const configuredMatch = configured?.protocol === 'https:' && configured.origin === env.FOUNDRY_BROWSER_ORIGIN && origin === configured.origin;
+    if (!configuredMatch && !isAllowedOrigin(origin)) {
       return error(403, 'PERMISSION_DENIED', 'BrowserOriginNotAllowed', headers);
     }
+    // Browser pages stay read-only on the public Worker (AWAI-4238); Actions
+    // from a React UI go to the loopback server, which allows them.
     if (/\/actions\/[^/]+\/apply$/.test(url.pathname)) {
       return error(403, 'PERMISSION_DENIED', 'BrowserActionNotAllowed', headers);
     }
@@ -62,7 +91,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     if (origin === null || !['GET', 'POST'].includes(requested) || names.some(name => !browserHeaders.includes(name))) {
       return error(403, 'PERMISSION_DENIED', 'BrowserPreflightNotAllowed', headers);
     }
-    headers.set('access-control-allow-methods', requested);
+    headers.set('access-control-allow-methods', CORS_ALLOW_METHODS);
     headers.set('access-control-allow-headers', browserHeaders.join(', '));
     headers.set('access-control-max-age', '600');
     return new Response(null, { status: 204, headers });
@@ -74,6 +103,14 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
 }
 
 async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl) {
+  const sqlExecute = url.pathname === `${FOUNDRY_SQL_QUERIES}/execute`;
+  const sqlStatus = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getStatus$/.exec(url.pathname);
+  const sqlResults = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getResults$/.exec(url.pathname);
+  const sqlCancel = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/cancel$/.exec(url.pathname);
+  const isSqlRoute = sqlExecute || Boolean(sqlStatus) || Boolean(sqlResults) || Boolean(sqlCancel);
+
+  const androidOntology = androidOntologyPath(url.pathname);
+  const androidOntologyLoad = androidOntology?.parts.join('/') === 'objectSets/loadObjects';
   const detail = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
   const objects = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot(?:\/([a-z0-9]+))?$/.exec(url.pathname);
   const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
@@ -83,10 +120,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const queryType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queryTypes\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
   const load = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectSets\/loadObjects$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/OntologySnapshot\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !detail && !objects && !links && !load && !metadata && !query && !queryType && !action && !actionType) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !isSqlRoute && !androidOntology && !detail && !objects && !links && !load && !metadata && !query && !queryType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
-  const method = load || query || action ? 'POST' : 'GET';
+  const method = sqlExecute || sqlCancel || androidOntologyLoad || load || query || action ? 'POST' : 'GET';
   if (request.method !== method) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: method });
   }
@@ -120,6 +157,31 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope}"`,
     });
   }
+  if (isSqlRoute) {
+    return handleFoundrySqlRoute({
+      request,
+      url,
+      env,
+      readCapped,
+      loadSnapshot,
+      subject: claims.sub,
+      sqlExecute,
+      sqlStatus,
+      sqlResults,
+      sqlCancel,
+    });
+  }
+  if (androidOntology) {
+    try {
+      return reply(await readAndroidOntology(request, url, androidOntology, readCapped));
+    } catch (failure) {
+      if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName);
+      if (failure instanceof SyntaxError || failure instanceof URIError) {
+        return error(400, 'INVALID_ARGUMENT', 'InvalidRequest');
+      }
+      throw failure;
+    }
+  }
   const selector = (objects ?? links ?? load ?? metadata ?? query ?? queryType ?? action ?? actionType ?? detail)?.[1];
   if (selector && selector !== ontology.apiName && selector !== ontology.rid) {
     return error(404, 'NOT_FOUND', 'OntologyNotFound');
@@ -141,16 +203,28 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const functionName = (query ?? queryType)?.[2];
   if (functionName) {
     const definition = [countSnapshotQuads, forecastAwaiVmQuery, listAwaiPublicResources, getAwaiVmUiPolicy].find(item => item.apiName === functionName);
-    if (!definition) return error(404, 'NOT_FOUND', 'QueryTypeNotFound');
-    const versions = url.searchParams.getAll('version');
-    if (url.searchParams.size && (url.searchParams.size !== 1 || versions[0] !== definition.version)) {
-      return unsupportedQuery();
+    if (definition) {
+      const versions = url.searchParams.getAll('version');
+      if (url.searchParams.size && (url.searchParams.size !== 1 || versions[0] !== definition.version)) {
+        return unsupportedQuery();
+      }
+      if (queryType) return reply(definition);
+      if (definition === forecastAwaiVmQuery) return executeAwaiVmForecast(request, readCapped);
+      if (definition === listAwaiPublicResources) return executePublicResourceList(request, readCapped, fetchImpl);
+      if (definition === getAwaiVmUiPolicy) return reply({ value: JSON.stringify(uiPolicy) });
+      return executeSnapshotCount(request, env, readCapped, loadSnapshot);
     }
-    if (queryType) return reply(definition);
-    if (definition === forecastAwaiVmQuery) return executeAwaiVmForecast(request, readCapped);
-    if (definition === listAwaiPublicResources) return executePublicResourceList(request, readCapped, fetchImpl);
-    if (definition === getAwaiVmUiPolicy) return reply({ value: JSON.stringify(uiPolicy) });
-    return executeSnapshotCount(request, env, readCapped, loadSnapshot);
+    // Check published Ontology SQL Functions on the configured snapshot or env binding
+    const sqlFnRes = await handlePublishedSqlFunction({
+      request,
+      env,
+      readCapped,
+      loadSnapshot,
+      functionName,
+      isMetadata: Boolean(queryType),
+    });
+    if (sqlFnRes) return sqlFnRes;
+    return error(404, 'NOT_FOUND', 'QueryTypeNotFound');
   }
   if (metadata) {
     if (url.search && url.search !== '?preview=true') return unsupportedQuery();
@@ -404,4 +478,207 @@ async function applyImportCar(request, readCapped, importCar, subject) {
   if (mode === 'VALIDATE_ONLY') return reply({ validation });
   const { receiptCid } = await response.json();
   return reply({ validation }, 200, { 'yataverse-receipt-cid': receiptCid });
+}
+
+async function handleFoundrySqlRoute({
+  request,
+  url,
+  env,
+  readCapped,
+  loadSnapshot,
+  subject,
+  sqlExecute,
+  sqlStatus,
+  sqlResults,
+  sqlCancel,
+}) {
+  if (sqlExecute) {
+    let body;
+    try {
+      body = await readBoundedJson(request, readCapped, 64 * 1024);
+    } catch {
+      return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
+    }
+    if (!body || typeof body.query !== 'string' || !body.query.trim()) {
+      return error(400, 'INVALID_ARGUMENT', 'InvalidSqlQuery');
+    }
+    const cid = approvedSnapshot(env, body.basisCid ?? env.FOUNDRY_SNAPSHOT_CID);
+    if (!cid) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
+    let snapshot;
+    try {
+      snapshot = await loadSnapshot(cid);
+    } catch (failure) {
+      return snapshotError(failure);
+    }
+    const queryId = crypto.randomUUID();
+    try {
+      const res = executeSql(snapshot, body.query, {
+        dialect: body.dialect ?? 'palantir',
+        parameters: body.parameters,
+        objectSets: body.objectSets,
+        branch: body.branch,
+        fallbackBranchIds: body.fallbackBranchIds,
+        scenario: body.scenario,
+        hardLimits: WORKER_FOUNDRY_SQL_LIMITS,
+      });
+      storeSqlQueryResult({
+        queryId,
+        subject,
+        status: 'succeeded',
+        columns: res.columns,
+        rows: res.rows,
+        rowCount: res.rowCount,
+        basisCid: res.basisCid,
+        errorMessage: null,
+      });
+      return reply({
+        queryId,
+        type: 'succeeded',
+        status: { type: 'succeeded', queryId },
+        columns: res.columns,
+        rowCount: res.rowCount,
+        basisCid: res.basisCid,
+      });
+    } catch (err) {
+      if (err instanceof SqlError) {
+        storeSqlQueryResult({
+          queryId,
+          subject,
+          status: 'failed',
+          columns: [],
+          rows: [],
+          rowCount: 0,
+          basisCid: snapshot.basisCid,
+          errorMessage: err.message,
+        });
+        return reply({
+          queryId,
+          type: 'failed',
+          status: { type: 'failed', errorMessage: err.message },
+          errorMessage: err.message,
+          errorCode: 'INVALID_ARGUMENT',
+          errorName: err.code,
+          errorInstanceId: crypto.randomUUID(),
+          parameters: {},
+        }, 400);
+      }
+      throw err;
+    }
+  }
+
+  const queryId = (sqlStatus ?? sqlResults ?? sqlCancel)?.[1];
+  const entry = queryId ? sqlQueryCache.get(queryId) : null;
+  if (!entry || entry.subject !== subject) {
+    return error(404, 'NOT_FOUND', 'SqlQueryNotFound');
+  }
+
+  if (sqlStatus) {
+    return reply({
+      queryId,
+      type: entry.status,
+      status: entry.status === 'failed'
+        ? { type: 'failed', errorMessage: entry.errorMessage }
+        : { type: entry.status, queryId },
+    });
+  }
+
+  if (sqlCancel) {
+    entry.status = 'canceled';
+    entry.rows = [];
+    return reply({
+      queryId,
+      type: 'canceled',
+      status: { type: 'canceled' },
+    });
+  }
+
+  // getResults
+  if (entry.status === 'canceled') return error(400, 'INVALID_ARGUMENT', 'SqlQueryCanceled');
+  if (entry.status === 'failed') {
+    return reply({
+      queryId,
+      type: 'failed',
+      status: { type: 'failed', errorMessage: entry.errorMessage },
+      errorMessage: entry.errorMessage,
+    }, 400);
+  }
+  const accept = (request.headers.get('accept') ?? '').toLowerCase();
+  if (accept.includes(ARROW_IPC_MIME) || url.searchParams.get('format') === 'arrow') {
+    const ipc = encodeArrowIpcStream({ columns: entry.columns, rows: entry.rows });
+    return new Response(ipc, {
+      status: 200,
+      headers: {
+        'content-type': ARROW_IPC_MIME,
+        'cache-control': 'no-store',
+      },
+    });
+  }
+  return reply({
+    queryId,
+    columns: entry.columns,
+    rows: entry.rows,
+    data: entry.rows,
+    rowCount: entry.rowCount,
+    basisCid: entry.basisCid,
+  });
+}
+
+async function handlePublishedSqlFunction({ request, env, readCapped, loadSnapshot, functionName, isMetadata }) {
+  const cid = env.FOUNDRY_SNAPSHOT_CID ? approvedSnapshot(env, env.FOUNDRY_SNAPSHOT_CID) : undefined;
+  let configuredFns = [];
+  if (typeof env.FOUNDRY_SQL_FUNCTIONS === 'string' && env.FOUNDRY_SQL_FUNCTIONS.trim()) {
+    try {
+      const parsed = JSON.parse(env.FOUNDRY_SQL_FUNCTIONS);
+      if (Array.isArray(parsed)) configuredFns = parsed;
+    } catch { /* ignore malformed env */ }
+  }
+  let snapshot = null;
+  if (cid) {
+    try {
+      snapshot = await loadSnapshot(cid);
+    } catch (failure) {
+      return snapshotError(failure);
+    }
+  }
+  const allFns = [
+    ...configuredFns,
+    ...(Array.isArray(snapshot?.sqlFunctions) ? snapshot.sqlFunctions : Object.values(snapshot?.sqlFunctions ?? {})),
+  ];
+  const rawFn = allFns.find((f) => f?.apiName === functionName);
+  if (!rawFn) return null;
+  const fnDef = defineOntologySqlFunction(rawFn);
+  if (isMetadata) {
+    return reply({
+      apiName: fnDef.apiName,
+      rid: fnDef.rid,
+      version: fnDef.version,
+      description: fnDef.description,
+      parameters: fnDef.parameters,
+      output: fnDef.output,
+    });
+  }
+  if (!snapshot) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
+  let body = {};
+  try {
+    body = (await readBoundedJson(request, readCapped, 32 * 1024)) ?? {};
+  } catch {
+    return error(400, 'INVALID_ARGUMENT', 'InvalidQueryParameters');
+  }
+  try {
+    const res = executeOntologySqlFunction(snapshot, fnDef, body.parameters ?? {}, {
+      hardLimits: WORKER_FOUNDRY_SQL_LIMITS,
+    });
+    return reply({ value: res.rows, columns: res.columns, rowCount: res.rowCount, basisCid: res.basisCid });
+  } catch (err) {
+    if (err instanceof SqlError) {
+      return reply({
+        errorCode: 'INVALID_ARGUMENT',
+        errorName: err.code,
+        errorMessage: err.message,
+        errorInstanceId: crypto.randomUUID(),
+        parameters: {},
+      }, 400);
+    }
+    throw err;
+  }
 }

@@ -3,16 +3,26 @@
 // Binds 127.0.0.1 only, checks the Host header (DNS-rebinding guard) and a
 // bearer token on every request and WebSocket upgrade. The token lives in
 // memory only; it is never logged or written.
+//
+// Browser access (React / Tauri WebView UIs built on @osdk/react): only the
+// origins in isAllowedOrigin() (./cors.mts) get CORS headers. A preflight (OPTIONS) is
+// answered without the bearer token, but still behind the Host check. A
+// request or WebSocket upgrade that carries any other Origin is refused, so a
+// token that leaked into a page on another origin cannot be used from it.
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { ActionTypeModel, LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
+import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row } from './store.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
 import { operations, planEdits, validateAction } from './actions.mts';
 import { syntheticRows } from './seed.mts';
+import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
+import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
+import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, SqlError } from '../ontology-sql.mts';
+import { ARROW_IPC_MIME, encodeArrowIpcStream } from '../ontology-flight-sql.mts';
 
 type Json = Record<string, any>;
 
@@ -23,6 +33,23 @@ export interface OsdkServerOptions {
   port?: number;
   /** Seed an ontology with synthetic rows when its data directory has no snapshot. */
   seed?: boolean;
+  /**
+   * `resident` (the launchd service on 8788, one shared bearer token) serves
+   * each model that carries a resident profile only as far as that profile
+   * allows: unlisted object types and actions are 404, a `validate-only`
+   * action refuses every apply except VALIDATE_ONLY, and applyBatch is
+   * refused. Models without a profile are served in full, as before.
+   * `full` (default; stage and test servers on synthetic data) ignores profiles.
+   */
+  profile?: 'resident' | 'full';
+  /** Optional reusable Palantir Ontology SQL Functions served via /api/v2/ontologies/:ont/queries/:fn/execute. */
+  sqlFunctions?: Json[];
+  /** Optional M:N relations projected into /api/v2/sqlQueries. */
+  relations?: Json[];
+  /** Optional interfaces projected into /api/v2/sqlQueries. */
+  interfaces?: Json[];
+  /** Optional named branches (read-time overlays) for /api/v2/sqlQueries. */
+  branches?: Record<string, Json>;
   log?: (entry: Json) => void;
 }
 
@@ -36,7 +63,6 @@ export interface OsdkServer {
 const MAX_BODY_BYTES = 1024 * 1024;
 const LOOPBACK = '127.0.0.1';
 const API = '/api/v2/';
-const ICON = { type: 'blueprint', name: 'cube', color: '#2D72D2' };
 
 class HttpError extends StoreError {}
 
@@ -51,6 +77,12 @@ function bearer(request: IncomingMessage): string | undefined {
   const header = request.headers.authorization;
   const match = typeof header === 'string' ? /^Bearer (\S+)$/.exec(header) : null;
   return match?.[1];
+}
+
+function corsHeaders(origin: string | undefined): Record<string, string> {
+  const headers: Record<string, string> = { vary: 'Origin' };
+  if (origin !== undefined && isAllowedOrigin(origin)) headers['access-control-allow-origin'] = origin;
+  return headers;
 }
 
 function hostAllowed(request: IncomingMessage, port: number): boolean {
@@ -78,54 +110,6 @@ async function readJson(request: IncomingMessage): Promise<Json> {
 
 // ---------------------------------------------------------------- wire shapes
 
-function ontologyV2(model: OntologyModel): Json {
-  return { apiName: model.apiName, displayName: model.displayName, description: model.description, rid: model.rid };
-}
-
-function objectTypeV2(model: OntologyModel, type: ObjectTypeModel): Json {
-  const rid = `ri.ontology.yataverse.object-type.${model.id}.${type.apiName}`;
-  return {
-    apiName: type.apiName,
-    displayName: type.displayName,
-    pluralDisplayName: type.pluralDisplayName,
-    ...(type.description ? { description: type.description } : {}),
-    status: type.status,
-    primaryKey: type.primaryKey,
-    titleProperty: type.titleProperty,
-    properties: Object.fromEntries(Object.entries(type.properties).map(([name, prop]) => [name, {
-      dataType: prop.dataType,
-      rid: `${rid}.property.${name}`,
-      ...(prop.displayName ? { displayName: prop.displayName } : {}),
-      ...(prop.description ? { description: prop.description } : {}),
-    }])),
-    rid,
-    icon: ICON,
-    visibility: type.visibility,
-  };
-}
-
-function linkTypeSide(model: OntologyModel, link: LinkModel): Json {
-  return {
-    apiName: link.apiName,
-    displayName: link.displayName,
-    status: 'ACTIVE',
-    objectTypeApiName: link.targetType,
-    cardinality: link.cardinality,
-    ...(link.cardinality === 'ONE' ? { foreignKeyPropertyApiName: link.foreignKeyProperty } : {}),
-    linkTypeRid: `ri.ontology.yataverse.link-type.${model.id}.${link.linkTypeId}`,
-  };
-}
-
-function fullMetadata(model: OntologyModel, type: ObjectTypeModel): Json {
-  return {
-    objectType: objectTypeV2(model, type),
-    linkTypes: linksFrom(model, type.apiName).map((link) => linkTypeSide(model, link)),
-    implementsInterfaces: [],
-    implementsInterfaces2: {},
-    sharedPropertyTypeMapping: {},
-  };
-}
-
 function actionTypeV2(model: OntologyModel, action: ActionTypeModel): Json {
   return {
     apiName: action.apiName,
@@ -141,20 +125,6 @@ function actionTypeV2(model: OntologyModel, action: ActionTypeModel): Json {
     rid: `ri.actions.yataverse.action-type.${model.id}.${action.apiName}`,
     operations: operations(action),
   };
-}
-
-function wireObject(model: OntologyModel, typeName: string, row: Row, select: string[] | undefined, excludeRid: boolean): Json {
-  const type = model.objectTypes[typeName];
-  const pk = row[type.primaryKey] as PrimaryKey;
-  const props = select?.length ? select : Object.keys(type.properties);
-  const out: Json = { __apiName: typeName, __primaryKey: pk };
-  if (!excludeRid) out.__rid = objectRid(model, typeName, pk);
-  const title = row[type.titleProperty];
-  if (title !== undefined) out.__title = String(title);
-  for (const name of props) if (row[name] !== undefined) out[name] = row[name];
-  // The primary key property is always present.
-  out[type.primaryKey] = pk;
-  return out;
 }
 
 function selection(model: OntologyModel, types: Iterable<string>, body: Json): string[] | undefined {
@@ -203,10 +173,79 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
     stores.set(model.id, store);
   }
   const temporary = new Map<string, Json>();
+  const sqlFunctionsMap = new Map<string, Json>();
+  for (const fnDef of options.sqlFunctions ?? []) {
+    const validated = defineOntologySqlFunction(fnDef);
+    sqlFunctionsMap.set(validated.apiName, validated);
+  }
+  interface SqlQueryEntry {
+    queryId: string;
+    status: 'succeeded' | 'failed' | 'canceled';
+    columns: string[];
+    rows: Json[];
+    rowCount: number;
+    basisCid: string;
+    errorMessage: string | null;
+  }
+  const sqlQueries = new Map<string, SqlQueryEntry>();
+  const MAX_SQL_QUERIES = 128;
+  const saveSqlQuery = (entry: SqlQueryEntry) => {
+    while (sqlQueries.size >= MAX_SQL_QUERIES) {
+      const oldest = sqlQueries.keys().next().value;
+      if (oldest === undefined) break;
+      sqlQueries.delete(oldest);
+    }
+    sqlQueries.set(entry.queryId, entry);
+  };
+
+  // What each store serves. The store itself keeps the full model, so rows of
+  // object types a profile hides stay on disk untouched.
+  interface View { model: OntologyModel; modes?: Record<string, ResidentActionMode> }
+  const views = new Map<OntologyStore, View>();
+  for (const store of stores.values()) {
+    const profile = options.profile === 'resident' ? store.model.resident : undefined;
+    views.set(store, profile ? { model: projectResident(store.model, profile), modes: profile.actions } : { model: store.model });
+  }
+  const viewOf = (store: OntologyStore) => views.get(store)!;
+  const typeIn = (view: View, store: OntologyStore, name: string) => {
+    if (!view.model.objectTypes[name]) throw new HttpError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: name });
+    return store.type(name);
+  };
+  /** Refuse an object set that names an object type or link the profile hides (before evaluating it). */
+  const guardObjectSet = (view: View, objectSet: unknown) => {
+    if (!view.modes) return;
+    const visit = (node: unknown, depth: number) => {
+      if (depth > 64 || !node || typeof node !== 'object') return;
+      if (Array.isArray(node)) { for (const item of node) visit(item, depth + 1); return; }
+      const record = node as Json;
+      if (typeof record.objectType === 'string' && !view.model.objectTypes[record.objectType]) {
+        throw new HttpError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: record.objectType });
+      }
+      if (record.type === 'searchAround' && typeof record.link === 'string' && !view.model.links.some((link) => link.apiName === record.link)) {
+        throw new HttpError(404, 'NOT_FOUND', 'LinkTypeNotFound', { linkType: record.link });
+      }
+      if (record.type === 'static' || record.type === 'reference') {
+        // Static sets name objects by RID and saved sets are opaque; neither is served under a profile.
+        throw new HttpError(404, 'NOT_FOUND', 'ObjectSetNotFound', { type: record.type });
+      }
+      for (const value of Object.values(record)) visit(value, depth + 1);
+    };
+    visit(objectSet, 0);
+  };
+  const evaluate = (store: OntologyStore, objectSet: Json) => {
+    const view = viewOf(store);
+    guardObjectSet(view, objectSet);
+    const result = evaluateObjectSet(objectSet, ctxFor(store));
+    if (view.modes) {
+      for (const type of result.types) typeIn(view, store, type);
+    }
+    return result;
+  };
 
   const resolveStore = (name: string): OntologyStore => {
     for (const store of stores.values()) {
       if (store.model.apiName === name || store.model.rid === name) return store;
+      if (store.model.aliases?.some((alias) => alias === name || `ri.ontology.yataverse.ontology.${alias}` === name)) return store;
     }
     throw new HttpError(404, 'NOT_FOUND', 'OntologyNotFound', { ontology: name });
   };
@@ -214,14 +253,15 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
   const ctxFor = (store: OntologyStore): EvalContext => ({ store, temporary });
 
   const loadObjects = (store: OntologyStore, body: Json, multi: boolean, pathKey: string): Json => {
-    const { types, hits } = evaluateObjectSet(body.objectSet, ctxFor(store));
-    const select = selection(store.model, types, body);
-    const sorted = order(hits, store.model, body.orderBy);
+    const view = viewOf(store).model;
+    const { types, hits } = evaluate(store, body.objectSet);
+    const select = selection(view, types, body);
+    const sorted = order(hits, view, body.orderBy);
     const context = [pathKey, body.objectSet, body.orderBy ?? null, select ?? null, body.pageSize ?? null, store.model.id];
     const result = page(sorted, body.pageSize, body.pageToken, context);
     const excludeRid = body.excludeRid === true;
     const out: Json = {
-      data: result.data.map((hit) => wireObject(store.model, hit.type, hit.row, select, excludeRid)),
+      data: result.data.map((hit) => wireObject(view, hit.type, hit.row, select, excludeRid)),
       totalCount: String(sorted.length),
     };
     if (result.nextPageToken) out.nextPageToken = result.nextPageToken;
@@ -233,14 +273,15 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
   };
 
   const listFromHits = (store: OntologyStore, hits: Hit[], url: URL, typeNames: string[]) => {
+    const view = viewOf(store).model;
     const select = queryList(url, 'select');
-    if (select.length) selection(store.model, typeNames, { select });
+    if (select.length) selection(view, typeNames, { select });
     const orderBy = orderByFromQuery(url);
-    const sorted = order(hits, store.model, orderBy);
+    const sorted = order(hits, view, orderBy);
     const context = [url.pathname, select, orderBy ?? null, url.searchParams.get('pageSize'), store.model.id];
     const result = page(sorted, url.searchParams.get('pageSize') ?? undefined, url.searchParams.get('pageToken') ?? undefined, context);
     const excludeRid = url.searchParams.get('excludeRid') === 'true';
-    const out: Json = { data: result.data.map((hit) => wireObject(store.model, hit.type, hit.row, select, excludeRid)), totalCount: String(sorted.length) };
+    const out: Json = { data: result.data.map((hit) => wireObject(view, hit.type, hit.row, select, excludeRid)), totalCount: String(sorted.length) };
     if (result.nextPageToken) out.nextPageToken = result.nextPageToken;
     return out;
   };
@@ -263,6 +304,160 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
     };
   };
 
+  const buildSqlSnapshot = (selectedStore?: OntologyStore): Json => {
+    const targetStores = selectedStore ? [selectedStore] : [...stores.values()];
+    const tables = new Map<string, Json>();
+    const objectTypes: Json[] = [];
+    const facts: Json[] = [];
+
+    for (const st of targetStores) {
+      const vModel = viewOf(st).model;
+      for (const type of Object.values(vModel.objectTypes)) {
+        const typeRows = st.all(type.apiName);
+        const pkCol = type.primaryKey;
+        const pkIndex = new Map<string, Row>();
+        const colMap = new Map<string, string>();
+        const propNames = Object.keys(type.properties);
+        for (const p of propNames) colMap.set(p.toLowerCase(), p);
+        for (const r of typeRows) {
+          const pkVal = r[pkCol];
+          if (pkVal !== undefined && pkVal !== null) pkIndex.set(String(pkVal), r);
+          for (const k of Object.keys(r)) {
+            if (!colMap.has(k.toLowerCase())) colMap.set(k.toLowerCase(), k);
+          }
+          facts.push({
+            ...r,
+            id: String(r[pkCol] ?? ''),
+            'ontology/type': type.apiName,
+            'ontology/source': `osdk.${vModel.id}`,
+          });
+        }
+        const rid = objectTypeV2(vModel, type).rid;
+        objectTypes.push({
+          id: type.apiName,
+          name: type.displayName,
+          rid,
+          attributes: Object.fromEntries(propNames.map((p) => [p, type.properties[p].dataType.type])),
+          key: [pkCol],
+        });
+        const entry = {
+          name: type.apiName,
+          rows: typeRows,
+          pkColumn: pkCol,
+          pkIndex,
+          columnMap: colMap,
+          tableKind: 'ontology',
+          ontologyKind: 'objectType',
+          rid,
+          palantirDeclaredCols: Object.freeze(new Set(propNames)),
+        };
+        tables.set(type.apiName.toLowerCase(), entry);
+        tables.set(rid.toLowerCase(), entry);
+      }
+
+      // Project OSDK link types as Palantir relation tables
+      for (const link of vModel.links) {
+        const relRid = `ri.ontology.yataverse.link-type.${vModel.id}.${link.linkTypeId}`;
+        const colA = `${link.sourceType}_${link.apiName}`;
+        const colB = `${link.targetType}_source`;
+        const relRows: Json[] = [];
+        const srcRows = st.all(link.sourceType);
+        const srcPk = vModel.objectTypes[link.sourceType]?.primaryKey;
+        const tgtPk = vModel.objectTypes[link.targetType]?.primaryKey;
+        if (srcPk && tgtPk) {
+          for (const sr of srcRows) {
+            const targets = traverse(st, link, sr);
+            for (const tr of targets) {
+              relRows.push({ [colA]: tr[tgtPk], [colB]: sr[srcPk] });
+            }
+          }
+        }
+        const relEntry = {
+          name: relRid,
+          rows: relRows,
+          pkColumn: null,
+          pkIndex: null,
+          columnMap: new Map([[colA.toLowerCase(), colA], [colB.toLowerCase(), colB]]),
+          tableKind: 'ontology',
+          ontologyKind: 'relation',
+          rid: relRid,
+          palantirDeclaredCols: Object.freeze(new Set([colA, colB])),
+        };
+        tables.set(relRid.toLowerCase(), relEntry);
+      }
+    }
+
+    // Optional explicit relations & interfaces supplied in OsdkServerOptions
+    for (const rel of options.relations ?? []) {
+      const colA = `${rel.sourceObjectType}_${rel.sourceRelationApiName}`;
+      const colB = `${rel.targetObjectType}_${rel.targetRelationApiName}`;
+      const relRows = (rel.links ?? []).map((l: Json) => ({
+        [colA]: Object.hasOwn(l, colA) ? l[colA] : l.target,
+        [colB]: Object.hasOwn(l, colB) ? l[colB] : l.source,
+      }));
+      const rid = rel.rid ?? `ri.ontology.main.relation.${rel.apiName ?? colA}`;
+      const entry = {
+        name: rid,
+        rows: relRows,
+        pkColumn: null,
+        pkIndex: null,
+        columnMap: new Map([[colA.toLowerCase(), colA], [colB.toLowerCase(), colB]]),
+        tableKind: 'ontology',
+        ontologyKind: 'relation',
+        rid,
+        palantirDeclaredCols: Object.freeze(new Set([colA, colB])),
+      };
+      tables.set(rid.toLowerCase(), entry);
+      if (rel.apiName) tables.set(String(rel.apiName).toLowerCase(), entry);
+    }
+
+    for (const iface of options.interfaces ?? []) {
+      const propNames = Array.isArray(iface.properties) ? iface.properties : Object.keys(iface.properties ?? {});
+      const ifaceRows: Json[] = [];
+      for (const implType of iface.implementingTypes ?? []) {
+        const tbl = tables.get(String(implType).toLowerCase());
+        if (!tbl) continue;
+        for (const r of tbl.rows) {
+          const out: Json = {};
+          for (const p of propNames) out[p] = Object.hasOwn(r, p) ? r[p] : null;
+          ifaceRows.push(out);
+        }
+      }
+      const entry = {
+        name: iface.id,
+        rows: ifaceRows,
+        pkColumn: null,
+        pkIndex: null,
+        columnMap: new Map(propNames.map((p: string) => [p.toLowerCase(), p])),
+        tableKind: 'ontology',
+        ontologyKind: 'interface',
+        rid: iface.rid ?? null,
+        palantirDeclaredCols: Object.freeze(new Set(propNames)),
+      };
+      tables.set(String(iface.id).toLowerCase(), entry);
+      if (iface.rid) tables.set(String(iface.rid).toLowerCase(), entry);
+    }
+
+    const versionSig = targetStores.map((st) => `${st.model.id}:${st.version}`).join(',');
+    return {
+      basisCid: `osdk-live:${versionSig}`,
+      registry: {
+        objectTypes,
+        connectors: targetStores.flatMap((st) =>
+          Object.keys(viewOf(st).model.objectTypes).map((ot) => ({ id: `osdk.${st.model.id}`, objectType: ot })),
+        ),
+        relations: options.relations ?? [],
+        interfaces: options.interfaces ?? [],
+      },
+      facts,
+      quads: [],
+      joinMappings: [],
+      tables,
+      branches: options.branches ?? {},
+      sqlFunctions: [...sqlFunctionsMap.values()],
+    };
+  };
+
   async function route(request: IncomingMessage, url: URL): Promise<[number, Json]> {
     for (const name of ['branch', 'transactionId', 'scenarioRid']) {
       if (url.searchParams.get(name)) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: name });
@@ -271,13 +466,127 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
       try { return decodeURIComponent(part); } catch { throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidPath'); }
     });
     const method = request.method ?? 'GET';
+
+    // Foundry v2 SQL Query API: /api/v2/sqlQueries/...
+    if (parts[0] === 'sqlQueries') {
+      if (parts.length === 2 && parts[1] === 'execute') {
+        if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+        const body = await readJson(request);
+        if (typeof body.query !== 'string' || !body.query.trim()) {
+          throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidSqlQuery');
+        }
+        const selectedStore = typeof body.ontology === 'string' ? resolveStore(body.ontology) : undefined;
+        const sqlSnap = buildSqlSnapshot(selectedStore);
+        const queryId = randomUUID();
+        try {
+          const res = executeSql(sqlSnap, body.query, {
+            dialect: body.dialect ?? 'palantir',
+            parameters: body.parameters,
+            objectSets: body.objectSets,
+            branch: body.branch,
+            fallbackBranchIds: body.fallbackBranchIds,
+            scenario: body.scenario,
+          });
+          saveSqlQuery({
+            queryId,
+            status: 'succeeded',
+            columns: res.columns,
+            rows: res.rows,
+            rowCount: res.rowCount,
+            basisCid: res.basisCid,
+            errorMessage: null,
+          });
+          return [200, {
+            queryId,
+            type: 'succeeded',
+            status: { type: 'succeeded', queryId },
+            columns: res.columns,
+            rowCount: res.rowCount,
+            basisCid: res.basisCid,
+          }];
+        } catch (err) {
+          if (err instanceof SqlError) {
+            saveSqlQuery({
+              queryId,
+              status: 'failed',
+              columns: [],
+              rows: [],
+              rowCount: 0,
+              basisCid: sqlSnap.basisCid,
+              errorMessage: err.message,
+            });
+            return [400, {
+              queryId,
+              type: 'failed',
+              status: { type: 'failed', errorMessage: err.message },
+              errorMessage: err.message,
+              errorCode: 'INVALID_ARGUMENT',
+              errorName: err.code,
+              errorInstanceId: randomUUID(),
+              parameters: {},
+            }];
+          }
+          throw err;
+        }
+      }
+      if (parts.length === 3 && parts[1]) {
+        const queryId = parts[1];
+        const sub = parts[2];
+        const entry = sqlQueries.get(queryId);
+        if (!entry) throw new HttpError(404, 'NOT_FOUND', 'SqlQueryNotFound', { queryId });
+        if (sub === 'getStatus') {
+          if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+          return [200, {
+            queryId,
+            type: entry.status,
+            status: entry.status === 'failed'
+              ? { type: 'failed', errorMessage: entry.errorMessage }
+              : { type: entry.status, queryId },
+          }];
+        }
+        if (sub === 'cancel') {
+          if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+          entry.status = 'canceled';
+          entry.rows = [];
+          return [200, { queryId, type: 'canceled', status: { type: 'canceled' } }];
+        }
+        if (sub === 'getResults') {
+          if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+          if (entry.status === 'canceled') throw new HttpError(400, 'INVALID_ARGUMENT', 'SqlQueryCanceled', { queryId });
+          if (entry.status === 'failed') {
+            return [400, {
+              queryId,
+              type: 'failed',
+              status: { type: 'failed', errorMessage: entry.errorMessage },
+              errorMessage: entry.errorMessage,
+            }];
+          }
+          const accept = String(request.headers.accept ?? '').toLowerCase();
+          if (accept.includes(ARROW_IPC_MIME) || url.searchParams.get('format') === 'arrow') {
+            const ipc = encodeArrowIpcStream({ columns: entry.columns, rows: entry.rows });
+            return [200, { __rawBody: ipc, __contentType: ARROW_IPC_MIME }];
+          }
+          return [200, {
+            queryId,
+            columns: entry.columns,
+            rows: entry.rows,
+            data: entry.rows,
+            rowCount: entry.rowCount,
+            basisCid: entry.basisCid,
+          }];
+        }
+      }
+      throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
+    }
+
     if (parts[0] !== 'ontologies') throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
     if (parts.length === 1 || (parts.length === 2 && parts[1] === '')) {
       if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
-      return [200, { data: [...stores.values()].map((store) => ontologyV2(store.model)) }];
+      return [200, { data: [...stores.values()].map((store) => ontologyV2(viewOf(store).model)) }];
     }
     const store = resolveStore(parts[1]);
-    const model = store.model;
+    const view = viewOf(store);
+    const model = view.model;
     const [, , collection, a, b, c, d] = parts;
     const get = method === 'GET';
     const post = method === 'POST';
@@ -297,7 +606,7 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
     }
     if (collection === 'objectTypes' && get) {
       if (a === undefined) return pagedList(Object.values(model.objectTypes).map((type) => objectTypeV2(model, type)));
-      const type = store.type(a);
+      const type = typeIn(view, store, a);
       if (b === undefined) return [200, objectTypeV2(model, type)];
       if (b === 'fullMetadata' && c === undefined) return [200, fullMetadata(model, type)];
       if (b === 'outgoingLinkTypes') {
@@ -318,11 +627,50 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
         return [200, actionTypeV2(model, action)];
       }
     }
-    if ((collection === 'interfaceTypes' || collection === 'queryTypes' || collection === 'valueTypes') && get && a === undefined) {
+    if ((collection === 'interfaceTypes' || collection === 'valueTypes') && get && a === undefined) {
       return [200, { data: [] }];
     }
+    if (collection === 'queryTypes' && get) {
+      if (a === undefined) {
+        return [200, { data: [...sqlFunctionsMap.values()].map((f) => ({
+          apiName: f.apiName,
+          rid: f.rid,
+          version: f.version,
+          description: f.description,
+          parameters: f.parameters,
+          output: f.output,
+        })) }];
+      }
+      if (b === undefined) {
+        const f = sqlFunctionsMap.get(a);
+        if (!f) throw new HttpError(404, 'NOT_FOUND', 'QueryTypeNotFound', { queryType: a });
+        return [200, {
+          apiName: f.apiName,
+          rid: f.rid,
+          version: f.version,
+          description: f.description,
+          parameters: f.parameters,
+          output: f.output,
+        }];
+      }
+    }
+    if (collection === 'queries' && post && a !== undefined && b === 'execute' && c === undefined) {
+      const f = sqlFunctionsMap.get(a);
+      if (!f) throw new HttpError(404, 'NOT_FOUND', 'QueryTypeNotFound', { queryType: a });
+      const body = await readJson(request);
+      const sqlSnap = buildSqlSnapshot(store);
+      try {
+        const res = executeOntologySqlFunction(sqlSnap, f, body.parameters ?? {});
+        return [200, { value: res.rows, columns: res.columns, rowCount: res.rowCount, basisCid: res.basisCid }];
+      } catch (err) {
+        if (err instanceof SqlError) {
+          throw new HttpError(400, 'INVALID_ARGUMENT', err.code, { message: err.message });
+        }
+        throw err;
+      }
+    }
     if (collection === 'objects' && a !== undefined) {
-      const type = store.type(a);
+      const type = typeIn(view, store, a);
       if (post && c === undefined && b === 'search') {
         const body = await readJson(request);
         const objectSet = body.where ? { type: 'filter', objectSet: { type: 'base', objectType: a }, where: body.where } : { type: 'base', objectType: a };
@@ -331,7 +679,7 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
       if (post && c === undefined && b === 'aggregate') {
         const body = await readJson(request);
         const objectSet = body.where ? { type: 'filter', objectSet: { type: 'base', objectType: a }, where: body.where } : { type: 'base', objectType: a };
-        return [200, aggregate(evaluateObjectSet(objectSet, ctxFor(store)).hits, model, body)];
+        return [200, aggregate(evaluate(store, objectSet).hits, model, body)];
       }
       if (post && c === undefined && b === 'count') return [200, { count: store.all(a).length }];
       if (get && b === undefined) return [200, listFromHits(store, store.all(a).map((row) => ({ type: a, row })), url, [a])];
@@ -362,16 +710,16 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
         case 'loadObjects': return [200, loadObjects(store, body, false, url.pathname)];
         case 'loadObjectsMultipleObjectTypes': case 'loadObjectsOrInterfaces':
           return [200, loadObjects(store, body, true, url.pathname)];
-        case 'aggregate': return [200, aggregate(evaluateObjectSet(body.objectSet, ctxFor(store)).hits, model, body)];
+        case 'aggregate': return [200, aggregate(evaluate(store, body.objectSet).hits, model, body)];
         case 'createTemporary': {
-          evaluateObjectSet(body.objectSet, ctxFor(store)); // validate now
+          evaluate(store, body.objectSet); // validate now
           const rid = `ri.object-set.yataverse.temporary.${randomUUID()}`;
           temporary.set(rid, body.objectSet);
           if (temporary.size > 10_000) temporary.delete(temporary.keys().next().value!);
           return [200, { objectSetRid: rid }];
         }
         case 'loadLinks': {
-          const { hits } = evaluateObjectSet(body.objectSet, ctxFor(store));
+          const { hits } = evaluate(store, body.objectSet);
           const names: string[] = body.links ?? [];
           const data = hits.map((hit) => ({
             sourceObject: { __apiName: hit.type, __primaryKey: hit.row[model.objectTypes[hit.type].primaryKey], __rid: objectRid(model, hit.type, hit.row[model.objectTypes[hit.type].primaryKey] as PrimaryKey) },
@@ -391,8 +739,24 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
       const action = model.actionTypes[a];
       if (!action) throw new HttpError(404, 'NOT_FOUND', 'ActionTypeNotFound', { actionType: a });
       const body = await readJson(request);
+      const mode = view.modes?.[a];
+      if (mode === 'validate-only' && (b === 'applyBatch' || body.options?.mode !== 'VALIDATE_ONLY')) {
+        // Refused before validation, so nothing is planned or written.
+        throw new HttpError(400, 'INVALID_ARGUMENT', 'ActionNotPermitted', {
+          actionType: a,
+          profile: 'resident',
+          allowed: 'VALIDATE_ONLY',
+          reason: b === 'applyBatch' ? 'applyBatch is not served by the resident profile' : 'this action is validate-only on the resident server',
+        });
+      }
       if (b === 'apply') {
         const { validation, values } = validateAction(store, action, body.parameters ?? {});
+        // A value outside a closed oneOf set is refused with 400 when the
+        // caller asked to execute (Spec Gap #3); VALIDATE_ONLY still answers
+        // 200 INVALID so ActionForm can show the issue. Nothing is written.
+        if (body.options?.mode !== 'VALIDATE_ONLY' && Object.values(validation.parameters).some((p) => p.evaluatedConstraints.some((c) => c.type === 'oneOf'))) {
+          throw new HttpError(400, 'INVALID_ARGUMENT', 'ActionValidationFailed', { actionType: a, validation });
+        }
         if (validation.result === 'INVALID' || body.options?.mode === 'VALIDATE_ONLY') return [200, { validation }];
         const changes = store.commit(planEdits(store, action, values));
         const edits = editsResponse(changes, body.options?.returnEdits);
@@ -417,16 +781,39 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
     const started = Date.now();
     let status = 500;
     let pathname = '';
+    const origin = typeof request.headers.origin === 'string' ? request.headers.origin : undefined;
+    const cors = corsHeaders(origin);
     const send = (code: number, body: Json) => {
       status = code;
       const text = JSON.stringify(body);
-      response.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+      response.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...cors });
       response.end(text);
     };
     try {
       const url = new URL(request.url ?? '/', `http://${LOOPBACK}:${port}`);
       pathname = url.pathname;
       if (!hostAllowed(request, port)) { send(421, { errorCode: 'PERMISSION_DENIED', errorName: 'HostNotAllowed', parameters: {} }); return; }
+      if (origin !== undefined && !isAllowedOrigin(origin)) { send(403, { errorCode: 'PERMISSION_DENIED', errorName: 'OriginNotAllowed', parameters: {} }); return; }
+      if (request.method === 'OPTIONS') {
+        // CORS preflight: no bearer token is sent or required. Only allowed
+        // origins reach this point; without an Origin it is not a preflight.
+        if (origin === undefined) { send(405, { errorCode: 'METHOD_NOT_ALLOWED', errorName: 'MethodNotAllowed', parameters: {} }); return; }
+        status = 204;
+        const headers: Record<string, string> = {
+          ...cors,
+          vary: 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
+          'access-control-allow-methods': CORS_ALLOW_METHODS,
+          'access-control-allow-headers': CORS_ALLOW_HEADERS,
+          'access-control-max-age': '600',
+          'cache-control': 'no-store',
+        };
+        // Chrome Private Network Access: the allowed origins are themselves
+        // local, but answer the opt-in when a WebView asks for it.
+        if (request.headers['access-control-request-private-network'] === 'true') headers['access-control-allow-private-network'] = 'true';
+        response.writeHead(204, headers);
+        response.end();
+        return;
+      }
       if (url.pathname === '/healthz' && request.method === 'GET') {
         send(200, { ok: true, ontologies: [...stores.values()].map((store) => ({ apiName: store.model.apiName, objects: store.count(), version: store.version })) });
         return;
@@ -434,7 +821,19 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
       if (!tokenMatches(expected, bearer(request))) { send(401, { errorCode: 'UNAUTHORIZED', errorName: 'MissingCredentials', parameters: {} }); return; }
       if (!url.pathname.startsWith(API)) { send(404, { errorCode: 'NOT_FOUND', errorName: 'RouteNotFound', parameters: {} }); return; }
       const [code, body] = await route(request, url);
-      send(code, body);
+      if (body && body.__rawBody instanceof Uint8Array) {
+        status = code;
+        response.writeHead(code, {
+          'content-type': body.__contentType ?? 'application/octet-stream',
+          'content-length': String(body.__rawBody.byteLength),
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+          ...cors,
+        });
+        response.end(body.__rawBody);
+      } else {
+        send(code, body);
+      }
     } catch (error) {
       if (error instanceof StoreError) {
         send(error.status, { errorCode: error.errorCode, errorName: error.errorName, errorInstanceId: randomUUID(), parameters: error.parameters });
@@ -501,6 +900,10 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
       socket.end(`HTTP/1.1 ${code} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
     };
     if (!hostAllowed(request, port)) return reject(421, 'Misdirected Request');
+    // Browsers send Origin on every WebSocket handshake and CORS does not apply
+    // to it, so the allowlist is enforced here directly.
+    const origin = request.headers.origin;
+    if (origin !== undefined && !isAllowedOrigin(origin)) return reject(403, 'Forbidden');
     if (!tokenMatches(expected, presented)) return reject(401, 'Unauthorized');
     if (!store) return reject(404, 'Not Found');
     wss.handleUpgrade(request, socket, head, (ws) => {
@@ -517,7 +920,7 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
         const responses = message.requests.map((item: Json) => {
           try {
             const sub: Subscription = { id: randomUUID(), store: store!, objectSet: item.objectSet, propertySet: Array.isArray(item.propertySet) ? item.propertySet : [], members: new Map() };
-            sub.members = membership(sub);
+            sub.members = new Map(evaluate(sub.store, sub.objectSet).hits.map((hit) => [memberKey(sub.store, hit), hit]));
             subs.set(sub.id, sub);
             return { type: 'success', id: sub.id };
           } catch (error) {

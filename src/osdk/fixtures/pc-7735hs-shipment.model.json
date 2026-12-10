@@ -7,9 +7,9 @@
   "source": {
     "label": "kanji/pc-7735hs-shipment-ontology",
     "path": "kanji/pc-7735hs-shipment-ontology/ontology.mts",
-    "sha256": "611afff62433a7a8a076e616709ca23b9364c7dd9f3811f842051ec1b78e7274",
+    "sha256": "87b605491af83e1b09d237553442f4f002fba7055450642ad1ed76d83dff8c00",
     "makerVersion": "0.94.0",
-    "irSha256": "2e682578ce6dfe58e9bc20171b71f207f5a0672a40d0c73ef16096beb9c9f3b8",
+    "irSha256": "aab085f422413c5b272dd6efb49c10791e55d4e10d88c211506210c65b84528f",
     "matchesFolderIr": true
   },
   "objectTypes": {
@@ -2346,6 +2346,89 @@
         }
       }
     },
+    "DesktopShipmentToolEvaluation": {
+      "apiName": "DesktopShipmentToolEvaluation",
+      "displayName": "Shipment Tool Evaluation",
+      "pluralDisplayName": "Shipment Tool Evaluations",
+      "primaryKey": "evaluationId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "condition": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "evaluationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "priority": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Alternative"
+        },
+        "shipmentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "sourceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "use": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        },
+        "verification": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShipmentId"
+        }
+      }
+    },
     "DesktopShipmentWorkSlot": {
       "apiName": "DesktopShipmentWorkSlot",
       "displayName": "Shipment Work Slot",
@@ -3938,6 +4021,17 @@
       "foreignKeyProperty": "shipmentId"
     },
     {
+      "apiName": "toolEvaluations",
+      "displayName": "ToolEvaluations",
+      "linkTypeId": "desktop-shipment-tools",
+      "sourceType": "DesktopShipment",
+      "targetType": "DesktopShipmentToolEvaluation",
+      "cardinality": "MANY",
+      "sourceKey": "shipmentId",
+      "targetKey": "shipmentId",
+      "foreignKeyProperty": "shipmentId"
+    },
+    {
       "apiName": "workSlots",
       "displayName": "WorkSlots",
       "linkTypeId": "desktop-shipment-slots",
@@ -4860,6 +4954,17 @@
       "sourceKey": "resourceId",
       "targetKey": "resourceId",
       "foreignKeyProperty": "resourceId"
+    },
+    {
+      "apiName": "shipment",
+      "displayName": "Shipment",
+      "linkTypeId": "desktop-shipment-tools",
+      "sourceType": "DesktopShipmentToolEvaluation",
+      "targetType": "DesktopShipment",
+      "cardinality": "ONE",
+      "sourceKey": "shipmentId",
+      "targetKey": "shipmentId",
+      "foreignKeyProperty": "shipmentId"
     },
     {
       "apiName": "shipment",

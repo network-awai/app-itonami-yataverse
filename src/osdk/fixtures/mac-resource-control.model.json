@@ -1,0 +1,5921 @@
+{
+  "id": "mac-resource-control",
+  "apiName": "mac-resource-control",
+  "rid": "ri.ontology.yataverse.ontology.mac-resource-control",
+  "displayName": "AWAI 21mbp TOC Mac Resource & Process Control Ontology",
+  "description": "Theory of Constraints (TOC 5 Focusing Steps + Drum-Buffer-Rope + Andon) complete resource, MCP, disk, and process control ontology for 21mbp (AWAI/KOTOBA/JUN scope only).",
+  "source": {
+    "label": "kanji/mac-resource-control-ontology",
+    "path": "kanji/mac-resource-control-ontology/ontology.mts",
+    "sha256": "6a92a5b2ce9e0db439d2ddf6fa4bbea0f28fb7c6866fc35e81e714ccb2a4df9b",
+    "makerVersion": "0.94.0",
+    "irSha256": "a27cbf621f092447372899873d666d3a56886d0831b89a5937305b15abc69206",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "kanji.macresource.ControlExecutionReceipt": {
+      "apiName": "kanji.macresource.ControlExecutionReceipt",
+      "displayName": "Control Execution Receipt",
+      "pluralDisplayName": "Control Execution Receipts",
+      "description": "Immutable kinetic execution receipt linking process signals, renice throttling, and config disables to gate.mts audits.",
+      "primaryKey": "receiptId",
+      "titleProperty": "actionKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Action Kind"
+        },
+        "backupSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Backup SHA-256"
+        },
+        "constraintId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Constraint ID"
+        },
+        "dryRun": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Dry Run"
+        },
+        "executed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Executed"
+        },
+        "executedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Executed At"
+        },
+        "gateAdmissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Gate Admission ID"
+        },
+        "gateControlActionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Gate Control Action ID"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Outcome"
+        },
+        "protectedSkipped": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Protected PIDs Skipped"
+        },
+        "receiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Receipt ID"
+        },
+        "reclaimedRssMib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Reclaimed RSS (MiB)"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Snapshot ID"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Summary"
+        },
+        "targetCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Target Count"
+        },
+        "terminatedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Terminated Or Throttled Count"
+        }
+      }
+    },
+    "kanji.macresource.ControlLoopPolicy": {
+      "apiName": "kanji.macresource.ControlLoopPolicy",
+      "displayName": "Control Loop Policy",
+      "pluralDisplayName": "Control Loop Policies",
+      "description": "Closed-loop PID gains, anti-windup limits, hysteresis deadband, I/O rate ceiling, and self-overhead budget.",
+      "primaryKey": "policyId",
+      "titleProperty": "targetLoop",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "active": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Active"
+        },
+        "antiWindupMax": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Anti-Windup Max"
+        },
+        "antiWindupMin": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Anti-Windup Min"
+        },
+        "batchSleepMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Inter-Batch Backoff (ms)"
+        },
+        "cooldownSec": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Action Cooldown (s)"
+        },
+        "cpuSetpoint": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "CPU Setpoint r(t) (load/core)"
+        },
+        "hysteresisEnter": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Hysteresis Enter u(t)"
+        },
+        "hysteresisExit": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Hysteresis Exit u(t)"
+        },
+        "kd": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Derivative Gain Kd"
+        },
+        "ki": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Integral Gain Ki"
+        },
+        "kp": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Proportional Gain Kp"
+        },
+        "maxDeletesPerBatch": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Max Disk Deletes Per Batch"
+        },
+        "maxIoTps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Max Disk I/O Rate Ceiling (tps)"
+        },
+        "maxSelfOverheadPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Max Controller Self-Overhead %"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Policy ID"
+        },
+        "samplingPeriodSec": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Sampling Period Ts (s)"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Snapshot ID"
+        },
+        "targetLoop": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Target Control Loop"
+        }
+      }
+    },
+    "kanji.macresource.ControlLoopTelemetry": {
+      "apiName": "kanji.macresource.ControlLoopTelemetry",
+      "displayName": "Control Loop Telemetry",
+      "pluralDisplayName": "Control Loop Telemetries",
+      "description": "Real-time closed-loop state vector: setpoint r(t), plant y(t), error e(t), PID effort u(t), I/O tps, loop latency, and Nyquist disturbance check.",
+      "primaryKey": "loopTickId",
+      "titleProperty": "controllerMode",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "compressedGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Compressed RAM (GiB)"
+        },
+        "controlEffortU": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Control Effort u(t) (0-100)"
+        },
+        "controllerMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Controller Mode"
+        },
+        "cpuError": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "CPU Error e(t)"
+        },
+        "cpuLoadPerCore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Measured CPU y(t)"
+        },
+        "cpuSetpoint": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "CPU Setpoint r(t)"
+        },
+        "dTerm": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "PID D-Term"
+        },
+        "diskIoMbPerSec": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Disk0 Throughput (MB/s)"
+        },
+        "diskIoTps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Disk0 I/O TPS"
+        },
+        "disturbancePeriodEstSec": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Est. Disturbance Period Td (s)"
+        },
+        "dominantDisturbanceCmd": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Dominant Disturbance Command"
+        },
+        "dominantDisturbancePid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Dominant Disturbance PID"
+        },
+        "hysteresisState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Hysteresis State"
+        },
+        "iTerm": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "PID I-Term (Anti-Windup)"
+        },
+        "ioBackoffTriggered": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "I/O Backoff Triggered"
+        },
+        "loopExecutionMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Loop Execution Latency (ms)"
+        },
+        "loopTickId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Loop Tick ID"
+        },
+        "nyquistSatisfied": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Nyquist Condition Met"
+        },
+        "pTerm": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "PID P-Term"
+        },
+        "reniceCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Renice Actuated"
+        },
+        "rootFreeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Root Free (GiB)"
+        },
+        "runawayPidCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Runaway PID Count"
+        },
+        "samplingPeriodSec": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Sampling Period Ts (s)"
+        },
+        "selfOverheadPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Controller Self-Overhead %"
+        },
+        "sigtermCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "SIGTERM Actuated"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Snapshot ID"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Tick Summary"
+        },
+        "swapUsedGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Swap Used (GiB)"
+        },
+        "throttlePidCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Throttle PID Count"
+        },
+        "tickAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Tick Timestamp"
+        }
+      }
+    },
+    "kanji.macresource.DbrResourceBuffer": {
+      "apiName": "kanji.macresource.DbrResourceBuffer",
+      "displayName": "DBR Resource Buffer",
+      "pluralDisplayName": "DBR Resource Buffers",
+      "description": "Drum-Buffer-Rope buffer penetration gauge (Green / Yellow / Red) for each host resource pool.",
+      "primaryKey": "bufferId",
+      "titleProperty": "bufferKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "bufferId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Buffer ID"
+        },
+        "bufferKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Buffer Kind"
+        },
+        "currentValue": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Current Value"
+        },
+        "greenLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Green Limit"
+        },
+        "penetrationPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Buffer Penetration %"
+        },
+        "redLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Red Limit"
+        },
+        "ropeAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Rope Action"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Snapshot ID"
+        },
+        "unit": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Unit"
+        },
+        "zone": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Zone"
+        }
+      }
+    },
+    "kanji.macresource.DiskReclaimPlan": {
+      "apiName": "kanji.macresource.DiskReclaimPlan",
+      "displayName": "Disk Reclaim Plan",
+      "pluralDisplayName": "Disk Reclaim Plans",
+      "description": "TOC Exploit/Elevate disk reclaim candidate with strict safety-tier gate (L2 auto-cache vs L4 owner-only).",
+      "primaryKey": "planId",
+      "titleProperty": "targetPath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Control Action Kind"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Storage Category"
+        },
+        "executeAllowed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Autonomous Execution Allowed"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Notes"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Plan ID"
+        },
+        "reclaimSafetyTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Reclaim Safety Tier"
+        },
+        "reclaimedGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Reclaimed (GiB)"
+        },
+        "sizeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Measured Size (GiB)"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Snapshot ID"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "targetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Target Path"
+        }
+      }
+    },
+    "kanji.macresource.DiskSnapshotRecord": {
+      "apiName": "kanji.macresource.DiskSnapshotRecord",
+      "displayName": "Disk Snapshot Record",
+      "pluralDisplayName": "Disk Snapshot Records",
+      "description": "APFS local snapshot tracked for internal disk pressure and L4 owner-approval governance.",
+      "primaryKey": "diskSnapId",
+      "titleProperty": "snapshotName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "blocksReclaimRisk": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Pins Freed APFS Blocks"
+        },
+        "diskSnapId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Disk Snapshot Record ID"
+        },
+        "mountPoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Mount Point"
+        },
+        "ownerApprovalRequired": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Owner Approval Required"
+        },
+        "safeInspectCommand": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Safe Inspect Command"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Control Snapshot ID"
+        },
+        "snapshotKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Snapshot Kind"
+        },
+        "snapshotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "APFS Snapshot Name"
+        }
+      }
+    },
+    "kanji.macresource.DiskVolumePressure": {
+      "apiName": "kanji.macresource.DiskVolumePressure",
+      "displayName": "Disk Volume Pressure",
+      "pluralDisplayName": "Disk Volume Pressures",
+      "description": "Mounted volume free space, build floor compliance, APFS snapshot count, and placement policy.",
+      "primaryKey": "volumeRecordId",
+      "titleProperty": "mountPoint",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "apfsSnapshotCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "APFS Local Snapshot Count"
+        },
+        "bufferZone": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DBR Buffer Zone"
+        },
+        "device": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Device"
+        },
+        "floorGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Required Free Floor (GiB)"
+        },
+        "freeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Free (GiB)"
+        },
+        "mountPoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Mount Point"
+        },
+        "placementPolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Placement Policy"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Snapshot ID"
+        },
+        "totalGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Total (GiB)"
+        },
+        "usedGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Used (GiB)"
+        },
+        "usedPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Used %"
+        },
+        "volumeRecordId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Volume Record ID"
+        }
+      }
+    },
+    "kanji.macresource.McpServerRegistration": {
+      "apiName": "kanji.macresource.McpServerRegistration",
+      "displayName": "MCP Server Registration",
+      "pluralDisplayName": "MCP Server Registrations",
+      "description": "Discovered MCP server configuration across Codex, Claude, Cursor, and plugin manifests with SHA-256 backup lineage.",
+      "primaryKey": "registrationId",
+      "titleProperty": "serverName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "activePidCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Active PID Count"
+        },
+        "activeRssMib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Active RSS (MiB)"
+        },
+        "backupPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Backup Path"
+        },
+        "backupSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Backup SHA-256"
+        },
+        "commandPreview": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Command Preview"
+        },
+        "configPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Config File Path"
+        },
+        "enabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Enabled"
+        },
+        "essentialTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Essential Tier"
+        },
+        "registrationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Registration ID"
+        },
+        "respawnLoopDetected": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Respawn Loop Detected"
+        },
+        "restoreCommand": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Restore Command"
+        },
+        "serverName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Server Name"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Snapshot ID"
+        },
+        "sourceType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Config Source Type"
+        }
+      }
+    },
+    "kanji.macresource.OsProcessInstance": {
+      "apiName": "kanji.macresource.OsProcessInstance",
+      "displayName": "OS Process Instance",
+      "pluralDisplayName": "OS Process Instances",
+      "description": "Every live macOS process (100% host coverage) with user, state, nice priority, group, protection guard, and TOC disposition.",
+      "primaryKey": "processKey",
+      "titleProperty": "command",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "anomalyCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Anomaly Code"
+        },
+        "argsPreview": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Args Preview"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Category"
+        },
+        "command": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Command"
+        },
+        "controlActionsAllowed": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Allowed Control Actions"
+        },
+        "cpuPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "CPU %"
+        },
+        "elapsedSec": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Elapsed Seconds"
+        },
+        "isProtected": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Protected Process"
+        },
+        "memPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Memory %"
+        },
+        "nicePriority": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Nice Priority"
+        },
+        "pid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "PID"
+        },
+        "ppid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "PPID"
+        },
+        "processGroup": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Process Group"
+        },
+        "processKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Process Key"
+        },
+        "protectedReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Protected Reason"
+        },
+        "respawnLoopRisk": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Respawn Loop Risk"
+        },
+        "rssMib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RSS (MiB)"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Snapshot ID"
+        },
+        "stateCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OS State"
+        },
+        "tocDisposition": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TOC Disposition"
+        },
+        "userName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "User"
+        },
+        "vszMib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "VSZ (MiB)"
+        }
+      }
+    },
+    "kanji.macresource.ProcessCategoryBudget": {
+      "apiName": "kanji.macresource.ProcessCategoryBudget",
+      "displayName": "Process Category Budget",
+      "pluralDisplayName": "Process Category Budgets",
+      "description": "Exhaustive 12-category process count, cap, RSS, CPU, anomaly count, and DBR buffer status.",
+      "primaryKey": "budgetId",
+      "titleProperty": "category",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "anomalyCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Anomaly Count"
+        },
+        "budgetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Budget ID"
+        },
+        "bufferZone": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DBR Buffer Zone"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Process Category"
+        },
+        "drumCandidate": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "TOC Drum Candidate"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Host ID"
+        },
+        "maxCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Max Allowed Count"
+        },
+        "maxRssMib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Max RSS Cap (MiB)"
+        },
+        "processCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Process Count"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Snapshot ID"
+        },
+        "totalCpuPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Total CPU %"
+        },
+        "totalRssMib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Total RSS (MiB)"
+        },
+        "utilizationPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Utilization %"
+        }
+      }
+    },
+    "kanji.macresource.ProcessTreeGroup": {
+      "apiName": "kanji.macresource.ProcessTreeGroup",
+      "displayName": "Process Tree Group",
+      "pluralDisplayName": "Process Tree Groups",
+      "description": "Application/runtime family rollup covering 100% of host processes with RSS share, CPU, protection counts, and TOC role.",
+      "primaryKey": "groupId",
+      "titleProperty": "groupName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "bufferZone": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DBR Buffer Zone"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Primary Category"
+        },
+        "controllableCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Controllable Count"
+        },
+        "groupId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Group ID"
+        },
+        "groupName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Process Group Name"
+        },
+        "maxRssMib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Max Single Process RSS (MiB)"
+        },
+        "processCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Process Count"
+        },
+        "protectedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Protected Count"
+        },
+        "recommendedAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Recommended TOC Control Action"
+        },
+        "rssSharePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Host RSS Share %"
+        },
+        "sigtermCandidateCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "SIGTERM Candidate Count"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Snapshot ID"
+        },
+        "throttleCandidateCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Throttle/Renice Candidate Count"
+        },
+        "tocRole": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TOC Role"
+        },
+        "totalCpuPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Total CPU %"
+        },
+        "totalRssMib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Total RSS (MiB)"
+        },
+        "zombieCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Zombie Count"
+        }
+      }
+    },
+    "kanji.macresource.ResourceAndonSignal": {
+      "apiName": "kanji.macresource.ResourceAndonSignal",
+      "displayName": "Resource Andon Signal",
+      "pluralDisplayName": "Resource Andon Signals",
+      "description": "Real-time Andon stop/warn/ok signal triggered by DBR buffer breaches or runaway process loops.",
+      "primaryKey": "andonId",
+      "titleProperty": "signalCode",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "andonId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Andon ID"
+        },
+        "autoRemediable": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Auto-Remediable (L2/L3)"
+        },
+        "metricValue": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Metric Value"
+        },
+        "recommendedAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Recommended Action"
+        },
+        "resolved": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Resolved"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Severity"
+        },
+        "signalCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Signal Code"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Snapshot ID"
+        },
+        "threshold": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Threshold"
+        }
+      }
+    },
+    "kanji.macresource.ResourceControlSnapshot": {
+      "apiName": "kanji.macresource.ResourceControlSnapshot",
+      "displayName": "Resource Control Snapshot",
+      "pluralDisplayName": "Resource Control Snapshots",
+      "description": "100% full-process macOS host telemetry and Theory of Constraints (TOC) Drum diagnosis for 21mbp (AWAI/KOTOBA/JUN scope only).",
+      "primaryKey": "snapshotId",
+      "titleProperty": "snapshotId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "anomalyCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Process Anomaly Count"
+        },
+        "apfsSnapshotCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "APFS Local Snapshot Count"
+        },
+        "capturedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Captured At"
+        },
+        "compressedGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Compressed RAM (GiB)"
+        },
+        "controllableProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Controllable Process Count"
+        },
+        "coveragePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Process Coverage %"
+        },
+        "cpuCores": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CPU Cores"
+        },
+        "diskVolumeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Mounted Volume Count"
+        },
+        "extremeSsdFreeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Extreme SSD Free (GiB)"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Host ID"
+        },
+        "l2ReclaimableGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "L2 Safe-Cache Reclaimable (GiB)"
+        },
+        "l4ProtectedStorageGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "L4 Protected Storage (GiB)"
+        },
+        "load15m": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Load 15m"
+        },
+        "load1m": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Load 1m"
+        },
+        "load5m": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Load 5m"
+        },
+        "loadPerCore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Load Per Core"
+        },
+        "mcpCap": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MCP Server Cap"
+        },
+        "mcpCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MCP Server Process Count"
+        },
+        "memFreePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Memory Free %"
+        },
+        "observedProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Observed Process Count"
+        },
+        "overallHealth": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Overall Health"
+        },
+        "pageouts": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "VM Pageouts"
+        },
+        "primaryDrumKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Primary TOC Drum Kind"
+        },
+        "primaryDrumReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Primary TOC Drum Reason"
+        },
+        "protectedProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Protected Process Count"
+        },
+        "readbackVerified": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Readback Verified"
+        },
+        "rootFreeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Root Volume Free (GiB)"
+        },
+        "rootUsedPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Root Volume Used %"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Governance Scope"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Snapshot ID"
+        },
+        "summaryNote": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Summary Note"
+        },
+        "swapUsedGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Swap Used (GiB)"
+        },
+        "totalProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Total Process Count"
+        },
+        "zombieCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Zombie Process Count"
+        }
+      }
+    },
+    "kanji.macresource.StorageHotspot": {
+      "apiName": "kanji.macresource.StorageHotspot",
+      "displayName": "Storage Hotspot",
+      "pluralDisplayName": "Storage Hotspots",
+      "description": "Exhaustive internal/external storage directory census classified by TOC reclaim safety tier.",
+      "primaryKey": "hotspotId",
+      "titleProperty": "path",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "hotspotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Hotspot ID"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Notes"
+        },
+        "ownerApprovalRequired": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Owner Approval Required"
+        },
+        "path": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Directory Path"
+        },
+        "reclaimSafetyTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Reclaim Safety Tier"
+        },
+        "reclaimableKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Reclaimable Kind"
+        },
+        "sizeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Size (GiB)"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Snapshot ID"
+        }
+      }
+    },
+    "kanji.macresource.TocResourceConstraint": {
+      "apiName": "kanji.macresource.TocResourceConstraint",
+      "displayName": "TOC Resource Constraint",
+      "pluralDisplayName": "TOC Resource Constraints",
+      "description": "Theory of Constraints 5 Focusing Steps diagnosis and control plan for host resource bottlenecks.",
+      "primaryKey": "constraintId",
+      "titleProperty": "drumKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "authorityTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Authority Tier"
+        },
+        "constraintId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Constraint ID"
+        },
+        "drumKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TOC Drum Kind"
+        },
+        "rank": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority Rank"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Snapshot ID"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "step1Identify": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Step 1: Identify"
+        },
+        "step2Exploit": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Step 2: Exploit"
+        },
+        "step3SubordinateRope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Step 3: Subordinate (Rope)"
+        },
+        "step4Elevate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Step 4: Elevate"
+        },
+        "step5InertiaGuard": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Step 5: Prevent Inertia"
+        }
+      }
+    },
+    "kanji.macresource.TocRopePolicy": {
+      "apiName": "kanji.macresource.TocRopePolicy",
+      "displayName": "TOC Rope Policy",
+      "pluralDisplayName": "TOC Rope Policies",
+      "description": "Work-in-process (WIP) subordination rule gating non-bottleneck processes to protect the Drum.",
+      "primaryKey": "ropeId",
+      "titleProperty": "targetPool",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "active": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Active"
+        },
+        "holdCondition": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Hold Condition"
+        },
+        "maxConcurrency": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Max Concurrency"
+        },
+        "priorityQueueOrder": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Priority Queue Order"
+        },
+        "releaseTrigger": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Release Trigger"
+        },
+        "ropeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Rope ID"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Snapshot ID"
+        },
+        "targetPool": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Target Pool"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "constraint",
+      "displayName": "Constraint",
+      "linkTypeId": "constraint-control-receipts",
+      "sourceType": "kanji.macresource.ControlExecutionReceipt",
+      "targetType": "kanji.macresource.TocResourceConstraint",
+      "cardinality": "ONE",
+      "sourceKey": "constraintId",
+      "targetKey": "constraintId",
+      "foreignKeyProperty": "constraintId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-control-receipts",
+      "sourceType": "kanji.macresource.ControlExecutionReceipt",
+      "targetType": "kanji.macresource.ResourceControlSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-control-loop-policies",
+      "sourceType": "kanji.macresource.ControlLoopPolicy",
+      "targetType": "kanji.macresource.ResourceControlSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-control-loop-telemetries",
+      "sourceType": "kanji.macresource.ControlLoopTelemetry",
+      "targetType": "kanji.macresource.ResourceControlSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-dbr-buffers",
+      "sourceType": "kanji.macresource.DbrResourceBuffer",
+      "targetType": "kanji.macresource.ResourceControlSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-disk-reclaim-plans",
+      "sourceType": "kanji.macresource.DiskReclaimPlan",
+      "targetType": "kanji.macresource.ResourceControlSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-disk-snapshots",
+      "sourceType": "kanji.macresource.DiskSnapshotRecord",
+      "targetType": "kanji.macresource.ResourceControlSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-disk-volumes",
+      "sourceType": "kanji.macresource.DiskVolumePressure",
+      "targetType": "kanji.macresource.ResourceControlSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-mcp-registrations",
+      "sourceType": "kanji.macresource.McpServerRegistration",
+      "targetType": "kanji.macresource.ResourceControlSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-processes",
+      "sourceType": "kanji.macresource.OsProcessInstance",
+      "targetType": "kanji.macresource.ResourceControlSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-category-budgets",
+      "sourceType": "kanji.macresource.ProcessCategoryBudget",
+      "targetType": "kanji.macresource.ResourceControlSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-process-groups",
+      "sourceType": "kanji.macresource.ProcessTreeGroup",
+      "targetType": "kanji.macresource.ResourceControlSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-andon-signals",
+      "sourceType": "kanji.macresource.ResourceAndonSignal",
+      "targetType": "kanji.macresource.ResourceControlSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "andonSignals",
+      "displayName": "andonSignals",
+      "linkTypeId": "snapshot-andon-signals",
+      "sourceType": "kanji.macresource.ResourceControlSnapshot",
+      "targetType": "kanji.macresource.ResourceAndonSignal",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "categoryBudgets",
+      "displayName": "categoryBudgets",
+      "linkTypeId": "snapshot-category-budgets",
+      "sourceType": "kanji.macresource.ResourceControlSnapshot",
+      "targetType": "kanji.macresource.ProcessCategoryBudget",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "controlLoopPolicies",
+      "displayName": "controlLoopPolicies",
+      "linkTypeId": "snapshot-control-loop-policies",
+      "sourceType": "kanji.macresource.ResourceControlSnapshot",
+      "targetType": "kanji.macresource.ControlLoopPolicy",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "controlLoopTelemetries",
+      "displayName": "controlLoopTelemetries",
+      "linkTypeId": "snapshot-control-loop-telemetries",
+      "sourceType": "kanji.macresource.ResourceControlSnapshot",
+      "targetType": "kanji.macresource.ControlLoopTelemetry",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "controlReceipts",
+      "displayName": "controlReceipts",
+      "linkTypeId": "snapshot-control-receipts",
+      "sourceType": "kanji.macresource.ResourceControlSnapshot",
+      "targetType": "kanji.macresource.ControlExecutionReceipt",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "dbrBuffers",
+      "displayName": "dbrBuffers",
+      "linkTypeId": "snapshot-dbr-buffers",
+      "sourceType": "kanji.macresource.ResourceControlSnapshot",
+      "targetType": "kanji.macresource.DbrResourceBuffer",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "diskReclaimPlans",
+      "displayName": "diskReclaimPlans",
+      "linkTypeId": "snapshot-disk-reclaim-plans",
+      "sourceType": "kanji.macresource.ResourceControlSnapshot",
+      "targetType": "kanji.macresource.DiskReclaimPlan",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "diskSnapshots",
+      "displayName": "diskSnapshots",
+      "linkTypeId": "snapshot-disk-snapshots",
+      "sourceType": "kanji.macresource.ResourceControlSnapshot",
+      "targetType": "kanji.macresource.DiskSnapshotRecord",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "diskVolumes",
+      "displayName": "diskVolumes",
+      "linkTypeId": "snapshot-disk-volumes",
+      "sourceType": "kanji.macresource.ResourceControlSnapshot",
+      "targetType": "kanji.macresource.DiskVolumePressure",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "mcpRegistrations",
+      "displayName": "mcpRegistrations",
+      "linkTypeId": "snapshot-mcp-registrations",
+      "sourceType": "kanji.macresource.ResourceControlSnapshot",
+      "targetType": "kanji.macresource.McpServerRegistration",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "processGroups",
+      "displayName": "processGroups",
+      "linkTypeId": "snapshot-process-groups",
+      "sourceType": "kanji.macresource.ResourceControlSnapshot",
+      "targetType": "kanji.macresource.ProcessTreeGroup",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "processes",
+      "displayName": "processes",
+      "linkTypeId": "snapshot-processes",
+      "sourceType": "kanji.macresource.ResourceControlSnapshot",
+      "targetType": "kanji.macresource.OsProcessInstance",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "ropePolicies",
+      "displayName": "ropePolicies",
+      "linkTypeId": "snapshot-rope-policies",
+      "sourceType": "kanji.macresource.ResourceControlSnapshot",
+      "targetType": "kanji.macresource.TocRopePolicy",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "storageHotspots",
+      "displayName": "storageHotspots",
+      "linkTypeId": "snapshot-storage-hotspots",
+      "sourceType": "kanji.macresource.ResourceControlSnapshot",
+      "targetType": "kanji.macresource.StorageHotspot",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "tocConstraints",
+      "displayName": "tocConstraints",
+      "linkTypeId": "snapshot-toc-constraints",
+      "sourceType": "kanji.macresource.ResourceControlSnapshot",
+      "targetType": "kanji.macresource.TocResourceConstraint",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-storage-hotspots",
+      "sourceType": "kanji.macresource.StorageHotspot",
+      "targetType": "kanji.macresource.ResourceControlSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "receipts",
+      "displayName": "Receipts",
+      "linkTypeId": "constraint-control-receipts",
+      "sourceType": "kanji.macresource.TocResourceConstraint",
+      "targetType": "kanji.macresource.ControlExecutionReceipt",
+      "cardinality": "MANY",
+      "sourceKey": "constraintId",
+      "targetKey": "constraintId",
+      "foreignKeyProperty": "constraintId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-toc-constraints",
+      "sourceType": "kanji.macresource.TocResourceConstraint",
+      "targetType": "kanji.macresource.ResourceControlSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-rope-policies",
+      "sourceType": "kanji.macresource.TocRopePolicy",
+      "targetType": "kanji.macresource.ResourceControlSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    }
+  ],
+  "actionTypes": {
+    "kanji.macresource.create-control-execution-receipt": {
+      "apiName": "kanji.macresource.create-control-execution-receipt",
+      "displayName": "Create Control Execution Receipt",
+      "parameterOrdering": [
+        "receiptId",
+        "snapshotId",
+        "constraintId",
+        "actionKind",
+        "dryRun",
+        "executed",
+        "targetCount",
+        "terminatedCount",
+        "protectedSkipped",
+        "reclaimedRssMib",
+        "gateControlActionId",
+        "gateAdmissionId",
+        "backupSha256",
+        "outcome",
+        "summary",
+        "executedAt"
+      ],
+      "parameters": {
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Action Kind"
+        },
+        "backupSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Backup SHA-256"
+        },
+        "constraintId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Constraint ID"
+        },
+        "dryRun": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Dry Run"
+        },
+        "executed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Executed"
+        },
+        "executedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Executed At"
+        },
+        "gateAdmissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Gate Admission ID"
+        },
+        "gateControlActionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Gate Control Action ID"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Outcome"
+        },
+        "protectedSkipped": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Protected PIDs Skipped"
+        },
+        "receiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Receipt ID"
+        },
+        "reclaimedRssMib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Reclaimed RSS (MiB)"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Snapshot ID"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Summary"
+        },
+        "targetCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Target Count"
+        },
+        "terminatedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Terminated Or Throttled Count"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "kanji.macresource.ControlExecutionReceipt",
+          "propertyValues": {
+            "receiptId": {
+              "type": "parameterId",
+              "parameterId": "receiptId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "constraintId": {
+              "type": "parameterId",
+              "parameterId": "constraintId"
+            },
+            "actionKind": {
+              "type": "parameterId",
+              "parameterId": "actionKind"
+            },
+            "dryRun": {
+              "type": "parameterId",
+              "parameterId": "dryRun"
+            },
+            "executed": {
+              "type": "parameterId",
+              "parameterId": "executed"
+            },
+            "targetCount": {
+              "type": "parameterId",
+              "parameterId": "targetCount"
+            },
+            "terminatedCount": {
+              "type": "parameterId",
+              "parameterId": "terminatedCount"
+            },
+            "protectedSkipped": {
+              "type": "parameterId",
+              "parameterId": "protectedSkipped"
+            },
+            "reclaimedRssMib": {
+              "type": "parameterId",
+              "parameterId": "reclaimedRssMib"
+            },
+            "gateControlActionId": {
+              "type": "parameterId",
+              "parameterId": "gateControlActionId"
+            },
+            "gateAdmissionId": {
+              "type": "parameterId",
+              "parameterId": "gateAdmissionId"
+            },
+            "backupSha256": {
+              "type": "parameterId",
+              "parameterId": "backupSha256"
+            },
+            "outcome": {
+              "type": "parameterId",
+              "parameterId": "outcome"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "executedAt": {
+              "type": "parameterId",
+              "parameterId": "executedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.create-control-loop-policy": {
+      "apiName": "kanji.macresource.create-control-loop-policy",
+      "displayName": "Create Control Loop Policy",
+      "parameterOrdering": [
+        "policyId",
+        "snapshotId",
+        "targetLoop",
+        "samplingPeriodSec",
+        "cpuSetpoint",
+        "kp",
+        "ki",
+        "kd",
+        "antiWindupMin",
+        "antiWindupMax",
+        "hysteresisEnter",
+        "hysteresisExit",
+        "cooldownSec",
+        "maxIoTps",
+        "maxDeletesPerBatch",
+        "batchSleepMs",
+        "maxSelfOverheadPct",
+        "active"
+      ],
+      "parameters": {
+        "active": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Active"
+        },
+        "antiWindupMax": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Anti-Windup Max"
+        },
+        "antiWindupMin": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Anti-Windup Min"
+        },
+        "batchSleepMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Inter-Batch Backoff (ms)"
+        },
+        "cooldownSec": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Action Cooldown (s)"
+        },
+        "cpuSetpoint": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "CPU Setpoint r(t) (load/core)"
+        },
+        "hysteresisEnter": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Hysteresis Enter u(t)"
+        },
+        "hysteresisExit": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Hysteresis Exit u(t)"
+        },
+        "kd": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Derivative Gain Kd"
+        },
+        "ki": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Integral Gain Ki"
+        },
+        "kp": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Proportional Gain Kp"
+        },
+        "maxDeletesPerBatch": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Max Disk Deletes Per Batch"
+        },
+        "maxIoTps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Max Disk I/O Rate Ceiling (tps)"
+        },
+        "maxSelfOverheadPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Max Controller Self-Overhead %"
+        },
+        "policyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Policy ID"
+        },
+        "samplingPeriodSec": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Sampling Period Ts (s)"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Snapshot ID"
+        },
+        "targetLoop": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Target Control Loop"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "kanji.macresource.ControlLoopPolicy",
+          "propertyValues": {
+            "policyId": {
+              "type": "parameterId",
+              "parameterId": "policyId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "targetLoop": {
+              "type": "parameterId",
+              "parameterId": "targetLoop"
+            },
+            "samplingPeriodSec": {
+              "type": "parameterId",
+              "parameterId": "samplingPeriodSec"
+            },
+            "cpuSetpoint": {
+              "type": "parameterId",
+              "parameterId": "cpuSetpoint"
+            },
+            "kp": {
+              "type": "parameterId",
+              "parameterId": "kp"
+            },
+            "ki": {
+              "type": "parameterId",
+              "parameterId": "ki"
+            },
+            "kd": {
+              "type": "parameterId",
+              "parameterId": "kd"
+            },
+            "antiWindupMin": {
+              "type": "parameterId",
+              "parameterId": "antiWindupMin"
+            },
+            "antiWindupMax": {
+              "type": "parameterId",
+              "parameterId": "antiWindupMax"
+            },
+            "hysteresisEnter": {
+              "type": "parameterId",
+              "parameterId": "hysteresisEnter"
+            },
+            "hysteresisExit": {
+              "type": "parameterId",
+              "parameterId": "hysteresisExit"
+            },
+            "cooldownSec": {
+              "type": "parameterId",
+              "parameterId": "cooldownSec"
+            },
+            "maxIoTps": {
+              "type": "parameterId",
+              "parameterId": "maxIoTps"
+            },
+            "maxDeletesPerBatch": {
+              "type": "parameterId",
+              "parameterId": "maxDeletesPerBatch"
+            },
+            "batchSleepMs": {
+              "type": "parameterId",
+              "parameterId": "batchSleepMs"
+            },
+            "maxSelfOverheadPct": {
+              "type": "parameterId",
+              "parameterId": "maxSelfOverheadPct"
+            },
+            "active": {
+              "type": "parameterId",
+              "parameterId": "active"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.create-control-loop-telemetry": {
+      "apiName": "kanji.macresource.create-control-loop-telemetry",
+      "displayName": "Create Control Loop Telemetry",
+      "parameterOrdering": [
+        "loopTickId",
+        "snapshotId",
+        "tickAt",
+        "samplingPeriodSec",
+        "loopExecutionMs",
+        "selfOverheadPct",
+        "cpuSetpoint",
+        "cpuLoadPerCore",
+        "cpuError",
+        "diskIoTps",
+        "diskIoMbPerSec",
+        "swapUsedGib",
+        "compressedGib",
+        "rootFreeGib",
+        "runawayPidCount",
+        "throttlePidCount",
+        "pTerm",
+        "iTerm",
+        "dTerm",
+        "controlEffortU",
+        "hysteresisState",
+        "controllerMode",
+        "disturbancePeriodEstSec",
+        "nyquistSatisfied",
+        "dominantDisturbancePid",
+        "dominantDisturbanceCmd",
+        "sigtermCount",
+        "reniceCount",
+        "ioBackoffTriggered",
+        "summary"
+      ],
+      "parameters": {
+        "compressedGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Compressed RAM (GiB)"
+        },
+        "controlEffortU": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Control Effort u(t) (0-100)"
+        },
+        "controllerMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Controller Mode"
+        },
+        "cpuError": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "CPU Error e(t)"
+        },
+        "cpuLoadPerCore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Measured CPU y(t)"
+        },
+        "cpuSetpoint": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "CPU Setpoint r(t)"
+        },
+        "dTerm": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "PID D-Term"
+        },
+        "diskIoMbPerSec": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Disk0 Throughput (MB/s)"
+        },
+        "diskIoTps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Disk0 I/O TPS"
+        },
+        "disturbancePeriodEstSec": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Est. Disturbance Period Td (s)"
+        },
+        "dominantDisturbanceCmd": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Dominant Disturbance Command"
+        },
+        "dominantDisturbancePid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Dominant Disturbance PID"
+        },
+        "hysteresisState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Hysteresis State"
+        },
+        "iTerm": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "PID I-Term (Anti-Windup)"
+        },
+        "ioBackoffTriggered": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "I/O Backoff Triggered"
+        },
+        "loopExecutionMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Loop Execution Latency (ms)"
+        },
+        "loopTickId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Loop Tick ID"
+        },
+        "nyquistSatisfied": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Nyquist Condition Met"
+        },
+        "pTerm": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "PID P-Term"
+        },
+        "reniceCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Renice Actuated"
+        },
+        "rootFreeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Root Free (GiB)"
+        },
+        "runawayPidCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Runaway PID Count"
+        },
+        "samplingPeriodSec": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Sampling Period Ts (s)"
+        },
+        "selfOverheadPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Controller Self-Overhead %"
+        },
+        "sigtermCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "SIGTERM Actuated"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Snapshot ID"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Tick Summary"
+        },
+        "swapUsedGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Swap Used (GiB)"
+        },
+        "throttlePidCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Throttle PID Count"
+        },
+        "tickAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Tick Timestamp"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "kanji.macresource.ControlLoopTelemetry",
+          "propertyValues": {
+            "loopTickId": {
+              "type": "parameterId",
+              "parameterId": "loopTickId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "tickAt": {
+              "type": "parameterId",
+              "parameterId": "tickAt"
+            },
+            "samplingPeriodSec": {
+              "type": "parameterId",
+              "parameterId": "samplingPeriodSec"
+            },
+            "loopExecutionMs": {
+              "type": "parameterId",
+              "parameterId": "loopExecutionMs"
+            },
+            "selfOverheadPct": {
+              "type": "parameterId",
+              "parameterId": "selfOverheadPct"
+            },
+            "cpuSetpoint": {
+              "type": "parameterId",
+              "parameterId": "cpuSetpoint"
+            },
+            "cpuLoadPerCore": {
+              "type": "parameterId",
+              "parameterId": "cpuLoadPerCore"
+            },
+            "cpuError": {
+              "type": "parameterId",
+              "parameterId": "cpuError"
+            },
+            "diskIoTps": {
+              "type": "parameterId",
+              "parameterId": "diskIoTps"
+            },
+            "diskIoMbPerSec": {
+              "type": "parameterId",
+              "parameterId": "diskIoMbPerSec"
+            },
+            "swapUsedGib": {
+              "type": "parameterId",
+              "parameterId": "swapUsedGib"
+            },
+            "compressedGib": {
+              "type": "parameterId",
+              "parameterId": "compressedGib"
+            },
+            "rootFreeGib": {
+              "type": "parameterId",
+              "parameterId": "rootFreeGib"
+            },
+            "runawayPidCount": {
+              "type": "parameterId",
+              "parameterId": "runawayPidCount"
+            },
+            "throttlePidCount": {
+              "type": "parameterId",
+              "parameterId": "throttlePidCount"
+            },
+            "pTerm": {
+              "type": "parameterId",
+              "parameterId": "pTerm"
+            },
+            "iTerm": {
+              "type": "parameterId",
+              "parameterId": "iTerm"
+            },
+            "dTerm": {
+              "type": "parameterId",
+              "parameterId": "dTerm"
+            },
+            "controlEffortU": {
+              "type": "parameterId",
+              "parameterId": "controlEffortU"
+            },
+            "hysteresisState": {
+              "type": "parameterId",
+              "parameterId": "hysteresisState"
+            },
+            "controllerMode": {
+              "type": "parameterId",
+              "parameterId": "controllerMode"
+            },
+            "disturbancePeriodEstSec": {
+              "type": "parameterId",
+              "parameterId": "disturbancePeriodEstSec"
+            },
+            "nyquistSatisfied": {
+              "type": "parameterId",
+              "parameterId": "nyquistSatisfied"
+            },
+            "dominantDisturbancePid": {
+              "type": "parameterId",
+              "parameterId": "dominantDisturbancePid"
+            },
+            "dominantDisturbanceCmd": {
+              "type": "parameterId",
+              "parameterId": "dominantDisturbanceCmd"
+            },
+            "sigtermCount": {
+              "type": "parameterId",
+              "parameterId": "sigtermCount"
+            },
+            "reniceCount": {
+              "type": "parameterId",
+              "parameterId": "reniceCount"
+            },
+            "ioBackoffTriggered": {
+              "type": "parameterId",
+              "parameterId": "ioBackoffTriggered"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.create-dbr-resource-buffer": {
+      "apiName": "kanji.macresource.create-dbr-resource-buffer",
+      "displayName": "Create DBR Resource Buffer",
+      "parameterOrdering": [
+        "bufferId",
+        "snapshotId",
+        "bufferKind",
+        "unit",
+        "currentValue",
+        "greenLimit",
+        "redLimit",
+        "penetrationPct",
+        "zone",
+        "ropeAction"
+      ],
+      "parameters": {
+        "bufferId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Buffer ID"
+        },
+        "bufferKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Buffer Kind"
+        },
+        "currentValue": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Current Value"
+        },
+        "greenLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Green Limit"
+        },
+        "penetrationPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Buffer Penetration %"
+        },
+        "redLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Red Limit"
+        },
+        "ropeAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Rope Action"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Snapshot ID"
+        },
+        "unit": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Unit"
+        },
+        "zone": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Zone"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "kanji.macresource.DbrResourceBuffer",
+          "propertyValues": {
+            "bufferId": {
+              "type": "parameterId",
+              "parameterId": "bufferId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "bufferKind": {
+              "type": "parameterId",
+              "parameterId": "bufferKind"
+            },
+            "unit": {
+              "type": "parameterId",
+              "parameterId": "unit"
+            },
+            "currentValue": {
+              "type": "parameterId",
+              "parameterId": "currentValue"
+            },
+            "greenLimit": {
+              "type": "parameterId",
+              "parameterId": "greenLimit"
+            },
+            "redLimit": {
+              "type": "parameterId",
+              "parameterId": "redLimit"
+            },
+            "penetrationPct": {
+              "type": "parameterId",
+              "parameterId": "penetrationPct"
+            },
+            "zone": {
+              "type": "parameterId",
+              "parameterId": "zone"
+            },
+            "ropeAction": {
+              "type": "parameterId",
+              "parameterId": "ropeAction"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.create-disk-reclaim-plan": {
+      "apiName": "kanji.macresource.create-disk-reclaim-plan",
+      "displayName": "Create Disk Reclaim Plan",
+      "parameterOrdering": [
+        "planId",
+        "snapshotId",
+        "targetPath",
+        "category",
+        "sizeGib",
+        "reclaimSafetyTier",
+        "actionKind",
+        "executeAllowed",
+        "reclaimedGib",
+        "status",
+        "notes"
+      ],
+      "parameters": {
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Control Action Kind"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Storage Category"
+        },
+        "executeAllowed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Autonomous Execution Allowed"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Notes"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Plan ID"
+        },
+        "reclaimSafetyTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Reclaim Safety Tier"
+        },
+        "reclaimedGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Reclaimed (GiB)"
+        },
+        "sizeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Measured Size (GiB)"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Snapshot ID"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "targetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Target Path"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "kanji.macresource.DiskReclaimPlan",
+          "propertyValues": {
+            "planId": {
+              "type": "parameterId",
+              "parameterId": "planId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "targetPath": {
+              "type": "parameterId",
+              "parameterId": "targetPath"
+            },
+            "category": {
+              "type": "parameterId",
+              "parameterId": "category"
+            },
+            "sizeGib": {
+              "type": "parameterId",
+              "parameterId": "sizeGib"
+            },
+            "reclaimSafetyTier": {
+              "type": "parameterId",
+              "parameterId": "reclaimSafetyTier"
+            },
+            "actionKind": {
+              "type": "parameterId",
+              "parameterId": "actionKind"
+            },
+            "executeAllowed": {
+              "type": "parameterId",
+              "parameterId": "executeAllowed"
+            },
+            "reclaimedGib": {
+              "type": "parameterId",
+              "parameterId": "reclaimedGib"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "notes": {
+              "type": "parameterId",
+              "parameterId": "notes"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.create-disk-snapshot-record": {
+      "apiName": "kanji.macresource.create-disk-snapshot-record",
+      "displayName": "Create Disk Snapshot Record",
+      "parameterOrdering": [
+        "diskSnapId",
+        "snapshotId",
+        "mountPoint",
+        "snapshotName",
+        "snapshotKind",
+        "ownerApprovalRequired",
+        "blocksReclaimRisk",
+        "safeInspectCommand"
+      ],
+      "parameters": {
+        "blocksReclaimRisk": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Pins Freed APFS Blocks"
+        },
+        "diskSnapId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Disk Snapshot Record ID"
+        },
+        "mountPoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Mount Point"
+        },
+        "ownerApprovalRequired": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Owner Approval Required"
+        },
+        "safeInspectCommand": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Safe Inspect Command"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Control Snapshot ID"
+        },
+        "snapshotKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Snapshot Kind"
+        },
+        "snapshotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "APFS Snapshot Name"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "kanji.macresource.DiskSnapshotRecord",
+          "propertyValues": {
+            "diskSnapId": {
+              "type": "parameterId",
+              "parameterId": "diskSnapId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "mountPoint": {
+              "type": "parameterId",
+              "parameterId": "mountPoint"
+            },
+            "snapshotName": {
+              "type": "parameterId",
+              "parameterId": "snapshotName"
+            },
+            "snapshotKind": {
+              "type": "parameterId",
+              "parameterId": "snapshotKind"
+            },
+            "ownerApprovalRequired": {
+              "type": "parameterId",
+              "parameterId": "ownerApprovalRequired"
+            },
+            "blocksReclaimRisk": {
+              "type": "parameterId",
+              "parameterId": "blocksReclaimRisk"
+            },
+            "safeInspectCommand": {
+              "type": "parameterId",
+              "parameterId": "safeInspectCommand"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.create-disk-volume-pressure": {
+      "apiName": "kanji.macresource.create-disk-volume-pressure",
+      "displayName": "Create Disk Volume Pressure",
+      "parameterOrdering": [
+        "volumeRecordId",
+        "snapshotId",
+        "mountPoint",
+        "device",
+        "totalGib",
+        "usedGib",
+        "freeGib",
+        "usedPct",
+        "apfsSnapshotCount",
+        "floorGib",
+        "bufferZone",
+        "placementPolicy"
+      ],
+      "parameters": {
+        "apfsSnapshotCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "APFS Local Snapshot Count"
+        },
+        "bufferZone": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DBR Buffer Zone"
+        },
+        "device": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Device"
+        },
+        "floorGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Required Free Floor (GiB)"
+        },
+        "freeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Free (GiB)"
+        },
+        "mountPoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Mount Point"
+        },
+        "placementPolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Placement Policy"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Snapshot ID"
+        },
+        "totalGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Total (GiB)"
+        },
+        "usedGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Used (GiB)"
+        },
+        "usedPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Used %"
+        },
+        "volumeRecordId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Volume Record ID"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "kanji.macresource.DiskVolumePressure",
+          "propertyValues": {
+            "volumeRecordId": {
+              "type": "parameterId",
+              "parameterId": "volumeRecordId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "mountPoint": {
+              "type": "parameterId",
+              "parameterId": "mountPoint"
+            },
+            "device": {
+              "type": "parameterId",
+              "parameterId": "device"
+            },
+            "totalGib": {
+              "type": "parameterId",
+              "parameterId": "totalGib"
+            },
+            "usedGib": {
+              "type": "parameterId",
+              "parameterId": "usedGib"
+            },
+            "freeGib": {
+              "type": "parameterId",
+              "parameterId": "freeGib"
+            },
+            "usedPct": {
+              "type": "parameterId",
+              "parameterId": "usedPct"
+            },
+            "apfsSnapshotCount": {
+              "type": "parameterId",
+              "parameterId": "apfsSnapshotCount"
+            },
+            "floorGib": {
+              "type": "parameterId",
+              "parameterId": "floorGib"
+            },
+            "bufferZone": {
+              "type": "parameterId",
+              "parameterId": "bufferZone"
+            },
+            "placementPolicy": {
+              "type": "parameterId",
+              "parameterId": "placementPolicy"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.create-mcp-server-registration": {
+      "apiName": "kanji.macresource.create-mcp-server-registration",
+      "displayName": "Create MCP Server Registration",
+      "parameterOrdering": [
+        "registrationId",
+        "snapshotId",
+        "serverName",
+        "sourceType",
+        "configPath",
+        "commandPreview",
+        "enabled",
+        "activePidCount",
+        "activeRssMib",
+        "respawnLoopDetected",
+        "essentialTier",
+        "backupPath",
+        "backupSha256",
+        "restoreCommand"
+      ],
+      "parameters": {
+        "activePidCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Active PID Count"
+        },
+        "activeRssMib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Active RSS (MiB)"
+        },
+        "backupPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Backup Path"
+        },
+        "backupSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Backup SHA-256"
+        },
+        "commandPreview": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Command Preview"
+        },
+        "configPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Config File Path"
+        },
+        "enabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Enabled"
+        },
+        "essentialTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Essential Tier"
+        },
+        "registrationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Registration ID"
+        },
+        "respawnLoopDetected": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Respawn Loop Detected"
+        },
+        "restoreCommand": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Restore Command"
+        },
+        "serverName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Server Name"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Snapshot ID"
+        },
+        "sourceType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Config Source Type"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "kanji.macresource.McpServerRegistration",
+          "propertyValues": {
+            "registrationId": {
+              "type": "parameterId",
+              "parameterId": "registrationId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "serverName": {
+              "type": "parameterId",
+              "parameterId": "serverName"
+            },
+            "sourceType": {
+              "type": "parameterId",
+              "parameterId": "sourceType"
+            },
+            "configPath": {
+              "type": "parameterId",
+              "parameterId": "configPath"
+            },
+            "commandPreview": {
+              "type": "parameterId",
+              "parameterId": "commandPreview"
+            },
+            "enabled": {
+              "type": "parameterId",
+              "parameterId": "enabled"
+            },
+            "activePidCount": {
+              "type": "parameterId",
+              "parameterId": "activePidCount"
+            },
+            "activeRssMib": {
+              "type": "parameterId",
+              "parameterId": "activeRssMib"
+            },
+            "respawnLoopDetected": {
+              "type": "parameterId",
+              "parameterId": "respawnLoopDetected"
+            },
+            "essentialTier": {
+              "type": "parameterId",
+              "parameterId": "essentialTier"
+            },
+            "backupPath": {
+              "type": "parameterId",
+              "parameterId": "backupPath"
+            },
+            "backupSha256": {
+              "type": "parameterId",
+              "parameterId": "backupSha256"
+            },
+            "restoreCommand": {
+              "type": "parameterId",
+              "parameterId": "restoreCommand"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.create-os-process-instance": {
+      "apiName": "kanji.macresource.create-os-process-instance",
+      "displayName": "Create OS Process Instance",
+      "parameterOrdering": [
+        "processKey",
+        "snapshotId",
+        "pid",
+        "ppid",
+        "userName",
+        "stateCode",
+        "nicePriority",
+        "processGroup",
+        "category",
+        "command",
+        "argsPreview",
+        "cpuPct",
+        "memPct",
+        "rssMib",
+        "vszMib",
+        "elapsedSec",
+        "isProtected",
+        "protectedReason",
+        "controlActionsAllowed",
+        "anomalyCode",
+        "respawnLoopRisk",
+        "tocDisposition"
+      ],
+      "parameters": {
+        "anomalyCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Anomaly Code"
+        },
+        "argsPreview": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Args Preview"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Category"
+        },
+        "command": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Command"
+        },
+        "controlActionsAllowed": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Allowed Control Actions"
+        },
+        "cpuPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "CPU %"
+        },
+        "elapsedSec": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Elapsed Seconds"
+        },
+        "isProtected": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Protected Process"
+        },
+        "memPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Memory %"
+        },
+        "nicePriority": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Nice Priority"
+        },
+        "pid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "PID"
+        },
+        "ppid": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "PPID"
+        },
+        "processGroup": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Process Group"
+        },
+        "processKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Process Key"
+        },
+        "protectedReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Protected Reason"
+        },
+        "respawnLoopRisk": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Respawn Loop Risk"
+        },
+        "rssMib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RSS (MiB)"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Snapshot ID"
+        },
+        "stateCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OS State"
+        },
+        "tocDisposition": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TOC Disposition"
+        },
+        "userName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "User"
+        },
+        "vszMib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "VSZ (MiB)"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "kanji.macresource.OsProcessInstance",
+          "propertyValues": {
+            "processKey": {
+              "type": "parameterId",
+              "parameterId": "processKey"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "pid": {
+              "type": "parameterId",
+              "parameterId": "pid"
+            },
+            "ppid": {
+              "type": "parameterId",
+              "parameterId": "ppid"
+            },
+            "userName": {
+              "type": "parameterId",
+              "parameterId": "userName"
+            },
+            "stateCode": {
+              "type": "parameterId",
+              "parameterId": "stateCode"
+            },
+            "nicePriority": {
+              "type": "parameterId",
+              "parameterId": "nicePriority"
+            },
+            "processGroup": {
+              "type": "parameterId",
+              "parameterId": "processGroup"
+            },
+            "category": {
+              "type": "parameterId",
+              "parameterId": "category"
+            },
+            "command": {
+              "type": "parameterId",
+              "parameterId": "command"
+            },
+            "argsPreview": {
+              "type": "parameterId",
+              "parameterId": "argsPreview"
+            },
+            "cpuPct": {
+              "type": "parameterId",
+              "parameterId": "cpuPct"
+            },
+            "memPct": {
+              "type": "parameterId",
+              "parameterId": "memPct"
+            },
+            "rssMib": {
+              "type": "parameterId",
+              "parameterId": "rssMib"
+            },
+            "vszMib": {
+              "type": "parameterId",
+              "parameterId": "vszMib"
+            },
+            "elapsedSec": {
+              "type": "parameterId",
+              "parameterId": "elapsedSec"
+            },
+            "isProtected": {
+              "type": "parameterId",
+              "parameterId": "isProtected"
+            },
+            "protectedReason": {
+              "type": "parameterId",
+              "parameterId": "protectedReason"
+            },
+            "controlActionsAllowed": {
+              "type": "parameterId",
+              "parameterId": "controlActionsAllowed"
+            },
+            "anomalyCode": {
+              "type": "parameterId",
+              "parameterId": "anomalyCode"
+            },
+            "respawnLoopRisk": {
+              "type": "parameterId",
+              "parameterId": "respawnLoopRisk"
+            },
+            "tocDisposition": {
+              "type": "parameterId",
+              "parameterId": "tocDisposition"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.create-process-category-budget": {
+      "apiName": "kanji.macresource.create-process-category-budget",
+      "displayName": "Create Process Category Budget",
+      "parameterOrdering": [
+        "budgetId",
+        "snapshotId",
+        "hostId",
+        "category",
+        "processCount",
+        "maxCount",
+        "utilizationPct",
+        "totalRssMib",
+        "maxRssMib",
+        "totalCpuPct",
+        "anomalyCount",
+        "bufferZone",
+        "drumCandidate"
+      ],
+      "parameters": {
+        "anomalyCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Anomaly Count"
+        },
+        "budgetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Budget ID"
+        },
+        "bufferZone": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DBR Buffer Zone"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Process Category"
+        },
+        "drumCandidate": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "TOC Drum Candidate"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Host ID"
+        },
+        "maxCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Max Allowed Count"
+        },
+        "maxRssMib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Max RSS Cap (MiB)"
+        },
+        "processCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Process Count"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Snapshot ID"
+        },
+        "totalCpuPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Total CPU %"
+        },
+        "totalRssMib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Total RSS (MiB)"
+        },
+        "utilizationPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Utilization %"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "kanji.macresource.ProcessCategoryBudget",
+          "propertyValues": {
+            "budgetId": {
+              "type": "parameterId",
+              "parameterId": "budgetId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "category": {
+              "type": "parameterId",
+              "parameterId": "category"
+            },
+            "processCount": {
+              "type": "parameterId",
+              "parameterId": "processCount"
+            },
+            "maxCount": {
+              "type": "parameterId",
+              "parameterId": "maxCount"
+            },
+            "utilizationPct": {
+              "type": "parameterId",
+              "parameterId": "utilizationPct"
+            },
+            "totalRssMib": {
+              "type": "parameterId",
+              "parameterId": "totalRssMib"
+            },
+            "maxRssMib": {
+              "type": "parameterId",
+              "parameterId": "maxRssMib"
+            },
+            "totalCpuPct": {
+              "type": "parameterId",
+              "parameterId": "totalCpuPct"
+            },
+            "anomalyCount": {
+              "type": "parameterId",
+              "parameterId": "anomalyCount"
+            },
+            "bufferZone": {
+              "type": "parameterId",
+              "parameterId": "bufferZone"
+            },
+            "drumCandidate": {
+              "type": "parameterId",
+              "parameterId": "drumCandidate"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.create-process-tree-group": {
+      "apiName": "kanji.macresource.create-process-tree-group",
+      "displayName": "Create Process Tree Group",
+      "parameterOrdering": [
+        "groupId",
+        "snapshotId",
+        "groupName",
+        "category",
+        "processCount",
+        "protectedCount",
+        "controllableCount",
+        "zombieCount",
+        "sigtermCandidateCount",
+        "throttleCandidateCount",
+        "totalCpuPct",
+        "totalRssMib",
+        "rssSharePct",
+        "maxRssMib",
+        "tocRole",
+        "bufferZone",
+        "recommendedAction"
+      ],
+      "parameters": {
+        "bufferZone": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DBR Buffer Zone"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Primary Category"
+        },
+        "controllableCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Controllable Count"
+        },
+        "groupId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Group ID"
+        },
+        "groupName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Process Group Name"
+        },
+        "maxRssMib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Max Single Process RSS (MiB)"
+        },
+        "processCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Process Count"
+        },
+        "protectedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Protected Count"
+        },
+        "recommendedAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Recommended TOC Control Action"
+        },
+        "rssSharePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Host RSS Share %"
+        },
+        "sigtermCandidateCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "SIGTERM Candidate Count"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Snapshot ID"
+        },
+        "throttleCandidateCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Throttle/Renice Candidate Count"
+        },
+        "tocRole": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TOC Role"
+        },
+        "totalCpuPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Total CPU %"
+        },
+        "totalRssMib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Total RSS (MiB)"
+        },
+        "zombieCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Zombie Count"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "kanji.macresource.ProcessTreeGroup",
+          "propertyValues": {
+            "groupId": {
+              "type": "parameterId",
+              "parameterId": "groupId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "groupName": {
+              "type": "parameterId",
+              "parameterId": "groupName"
+            },
+            "category": {
+              "type": "parameterId",
+              "parameterId": "category"
+            },
+            "processCount": {
+              "type": "parameterId",
+              "parameterId": "processCount"
+            },
+            "protectedCount": {
+              "type": "parameterId",
+              "parameterId": "protectedCount"
+            },
+            "controllableCount": {
+              "type": "parameterId",
+              "parameterId": "controllableCount"
+            },
+            "zombieCount": {
+              "type": "parameterId",
+              "parameterId": "zombieCount"
+            },
+            "sigtermCandidateCount": {
+              "type": "parameterId",
+              "parameterId": "sigtermCandidateCount"
+            },
+            "throttleCandidateCount": {
+              "type": "parameterId",
+              "parameterId": "throttleCandidateCount"
+            },
+            "totalCpuPct": {
+              "type": "parameterId",
+              "parameterId": "totalCpuPct"
+            },
+            "totalRssMib": {
+              "type": "parameterId",
+              "parameterId": "totalRssMib"
+            },
+            "rssSharePct": {
+              "type": "parameterId",
+              "parameterId": "rssSharePct"
+            },
+            "maxRssMib": {
+              "type": "parameterId",
+              "parameterId": "maxRssMib"
+            },
+            "tocRole": {
+              "type": "parameterId",
+              "parameterId": "tocRole"
+            },
+            "bufferZone": {
+              "type": "parameterId",
+              "parameterId": "bufferZone"
+            },
+            "recommendedAction": {
+              "type": "parameterId",
+              "parameterId": "recommendedAction"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.create-resource-andon-signal": {
+      "apiName": "kanji.macresource.create-resource-andon-signal",
+      "displayName": "Create Resource Andon Signal",
+      "parameterOrdering": [
+        "andonId",
+        "snapshotId",
+        "severity",
+        "signalCode",
+        "metricValue",
+        "threshold",
+        "autoRemediable",
+        "recommendedAction",
+        "resolved"
+      ],
+      "parameters": {
+        "andonId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Andon ID"
+        },
+        "autoRemediable": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Auto-Remediable (L2/L3)"
+        },
+        "metricValue": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Metric Value"
+        },
+        "recommendedAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Recommended Action"
+        },
+        "resolved": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Resolved"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Severity"
+        },
+        "signalCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Signal Code"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Snapshot ID"
+        },
+        "threshold": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Threshold"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "kanji.macresource.ResourceAndonSignal",
+          "propertyValues": {
+            "andonId": {
+              "type": "parameterId",
+              "parameterId": "andonId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "signalCode": {
+              "type": "parameterId",
+              "parameterId": "signalCode"
+            },
+            "metricValue": {
+              "type": "parameterId",
+              "parameterId": "metricValue"
+            },
+            "threshold": {
+              "type": "parameterId",
+              "parameterId": "threshold"
+            },
+            "autoRemediable": {
+              "type": "parameterId",
+              "parameterId": "autoRemediable"
+            },
+            "recommendedAction": {
+              "type": "parameterId",
+              "parameterId": "recommendedAction"
+            },
+            "resolved": {
+              "type": "parameterId",
+              "parameterId": "resolved"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.create-resource-control-snapshot": {
+      "apiName": "kanji.macresource.create-resource-control-snapshot",
+      "displayName": "Create Resource Control Snapshot",
+      "parameterOrdering": [
+        "snapshotId",
+        "hostId",
+        "scope",
+        "capturedAt",
+        "cpuCores",
+        "load1m",
+        "load5m",
+        "load15m",
+        "loadPerCore",
+        "memFreePct",
+        "compressedGib",
+        "swapUsedGib",
+        "pageouts",
+        "rootFreeGib",
+        "rootUsedPct",
+        "extremeSsdFreeGib",
+        "diskVolumeCount",
+        "apfsSnapshotCount",
+        "l2ReclaimableGib",
+        "l4ProtectedStorageGib",
+        "totalProcessCount",
+        "observedProcessCount",
+        "coveragePct",
+        "protectedProcessCount",
+        "controllableProcessCount",
+        "zombieCount",
+        "anomalyCount",
+        "mcpCount",
+        "mcpCap",
+        "primaryDrumKind",
+        "primaryDrumReason",
+        "overallHealth",
+        "readbackVerified",
+        "summaryNote"
+      ],
+      "parameters": {
+        "anomalyCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Process Anomaly Count"
+        },
+        "apfsSnapshotCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "APFS Local Snapshot Count"
+        },
+        "capturedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Captured At"
+        },
+        "compressedGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Compressed RAM (GiB)"
+        },
+        "controllableProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Controllable Process Count"
+        },
+        "coveragePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Process Coverage %"
+        },
+        "cpuCores": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CPU Cores"
+        },
+        "diskVolumeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Mounted Volume Count"
+        },
+        "extremeSsdFreeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Extreme SSD Free (GiB)"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Host ID"
+        },
+        "l2ReclaimableGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "L2 Safe-Cache Reclaimable (GiB)"
+        },
+        "l4ProtectedStorageGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "L4 Protected Storage (GiB)"
+        },
+        "load15m": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Load 15m"
+        },
+        "load1m": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Load 1m"
+        },
+        "load5m": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Load 5m"
+        },
+        "loadPerCore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Load Per Core"
+        },
+        "mcpCap": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MCP Server Cap"
+        },
+        "mcpCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MCP Server Process Count"
+        },
+        "memFreePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Memory Free %"
+        },
+        "observedProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Observed Process Count"
+        },
+        "overallHealth": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Overall Health"
+        },
+        "pageouts": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "VM Pageouts"
+        },
+        "primaryDrumKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Primary TOC Drum Kind"
+        },
+        "primaryDrumReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Primary TOC Drum Reason"
+        },
+        "protectedProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Protected Process Count"
+        },
+        "readbackVerified": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Readback Verified"
+        },
+        "rootFreeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Root Volume Free (GiB)"
+        },
+        "rootUsedPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Root Volume Used %"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Governance Scope"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Snapshot ID"
+        },
+        "summaryNote": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Summary Note"
+        },
+        "swapUsedGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Swap Used (GiB)"
+        },
+        "totalProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Total Process Count"
+        },
+        "zombieCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Zombie Process Count"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "kanji.macresource.ResourceControlSnapshot",
+          "propertyValues": {
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "scope": {
+              "type": "parameterId",
+              "parameterId": "scope"
+            },
+            "capturedAt": {
+              "type": "parameterId",
+              "parameterId": "capturedAt"
+            },
+            "cpuCores": {
+              "type": "parameterId",
+              "parameterId": "cpuCores"
+            },
+            "load1m": {
+              "type": "parameterId",
+              "parameterId": "load1m"
+            },
+            "load5m": {
+              "type": "parameterId",
+              "parameterId": "load5m"
+            },
+            "load15m": {
+              "type": "parameterId",
+              "parameterId": "load15m"
+            },
+            "loadPerCore": {
+              "type": "parameterId",
+              "parameterId": "loadPerCore"
+            },
+            "memFreePct": {
+              "type": "parameterId",
+              "parameterId": "memFreePct"
+            },
+            "compressedGib": {
+              "type": "parameterId",
+              "parameterId": "compressedGib"
+            },
+            "swapUsedGib": {
+              "type": "parameterId",
+              "parameterId": "swapUsedGib"
+            },
+            "pageouts": {
+              "type": "parameterId",
+              "parameterId": "pageouts"
+            },
+            "rootFreeGib": {
+              "type": "parameterId",
+              "parameterId": "rootFreeGib"
+            },
+            "rootUsedPct": {
+              "type": "parameterId",
+              "parameterId": "rootUsedPct"
+            },
+            "extremeSsdFreeGib": {
+              "type": "parameterId",
+              "parameterId": "extremeSsdFreeGib"
+            },
+            "diskVolumeCount": {
+              "type": "parameterId",
+              "parameterId": "diskVolumeCount"
+            },
+            "apfsSnapshotCount": {
+              "type": "parameterId",
+              "parameterId": "apfsSnapshotCount"
+            },
+            "l2ReclaimableGib": {
+              "type": "parameterId",
+              "parameterId": "l2ReclaimableGib"
+            },
+            "l4ProtectedStorageGib": {
+              "type": "parameterId",
+              "parameterId": "l4ProtectedStorageGib"
+            },
+            "totalProcessCount": {
+              "type": "parameterId",
+              "parameterId": "totalProcessCount"
+            },
+            "observedProcessCount": {
+              "type": "parameterId",
+              "parameterId": "observedProcessCount"
+            },
+            "coveragePct": {
+              "type": "parameterId",
+              "parameterId": "coveragePct"
+            },
+            "protectedProcessCount": {
+              "type": "parameterId",
+              "parameterId": "protectedProcessCount"
+            },
+            "controllableProcessCount": {
+              "type": "parameterId",
+              "parameterId": "controllableProcessCount"
+            },
+            "zombieCount": {
+              "type": "parameterId",
+              "parameterId": "zombieCount"
+            },
+            "anomalyCount": {
+              "type": "parameterId",
+              "parameterId": "anomalyCount"
+            },
+            "mcpCount": {
+              "type": "parameterId",
+              "parameterId": "mcpCount"
+            },
+            "mcpCap": {
+              "type": "parameterId",
+              "parameterId": "mcpCap"
+            },
+            "primaryDrumKind": {
+              "type": "parameterId",
+              "parameterId": "primaryDrumKind"
+            },
+            "primaryDrumReason": {
+              "type": "parameterId",
+              "parameterId": "primaryDrumReason"
+            },
+            "overallHealth": {
+              "type": "parameterId",
+              "parameterId": "overallHealth"
+            },
+            "readbackVerified": {
+              "type": "parameterId",
+              "parameterId": "readbackVerified"
+            },
+            "summaryNote": {
+              "type": "parameterId",
+              "parameterId": "summaryNote"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "EQUALS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "scope"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": "awai-kotoba-jun"
+                }
+              }
+            }
+          },
+          "failureMessage": "Governance scope must be awai-kotoba-jun (AWAI/KOTOBA/JUN only).",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "kanji.macresource.create-storage-hotspot": {
+      "apiName": "kanji.macresource.create-storage-hotspot",
+      "displayName": "Create Storage Hotspot",
+      "parameterOrdering": [
+        "hotspotId",
+        "snapshotId",
+        "path",
+        "sizeGib",
+        "reclaimableKind",
+        "reclaimSafetyTier",
+        "ownerApprovalRequired",
+        "notes"
+      ],
+      "parameters": {
+        "hotspotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Hotspot ID"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Notes"
+        },
+        "ownerApprovalRequired": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Owner Approval Required"
+        },
+        "path": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Directory Path"
+        },
+        "reclaimSafetyTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Reclaim Safety Tier"
+        },
+        "reclaimableKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Reclaimable Kind"
+        },
+        "sizeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Size (GiB)"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Snapshot ID"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "kanji.macresource.StorageHotspot",
+          "propertyValues": {
+            "hotspotId": {
+              "type": "parameterId",
+              "parameterId": "hotspotId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "path": {
+              "type": "parameterId",
+              "parameterId": "path"
+            },
+            "sizeGib": {
+              "type": "parameterId",
+              "parameterId": "sizeGib"
+            },
+            "reclaimableKind": {
+              "type": "parameterId",
+              "parameterId": "reclaimableKind"
+            },
+            "reclaimSafetyTier": {
+              "type": "parameterId",
+              "parameterId": "reclaimSafetyTier"
+            },
+            "ownerApprovalRequired": {
+              "type": "parameterId",
+              "parameterId": "ownerApprovalRequired"
+            },
+            "notes": {
+              "type": "parameterId",
+              "parameterId": "notes"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.create-toc-resource-constraint": {
+      "apiName": "kanji.macresource.create-toc-resource-constraint",
+      "displayName": "Create TOC Resource Constraint",
+      "parameterOrdering": [
+        "constraintId",
+        "snapshotId",
+        "rank",
+        "drumKind",
+        "step1Identify",
+        "step2Exploit",
+        "step3SubordinateRope",
+        "step4Elevate",
+        "step5InertiaGuard",
+        "authorityTier",
+        "status"
+      ],
+      "parameters": {
+        "authorityTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Authority Tier"
+        },
+        "constraintId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Constraint ID"
+        },
+        "drumKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TOC Drum Kind"
+        },
+        "rank": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority Rank"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Snapshot ID"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "step1Identify": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Step 1: Identify"
+        },
+        "step2Exploit": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Step 2: Exploit"
+        },
+        "step3SubordinateRope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Step 3: Subordinate (Rope)"
+        },
+        "step4Elevate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Step 4: Elevate"
+        },
+        "step5InertiaGuard": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Step 5: Prevent Inertia"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "kanji.macresource.TocResourceConstraint",
+          "propertyValues": {
+            "constraintId": {
+              "type": "parameterId",
+              "parameterId": "constraintId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "rank": {
+              "type": "parameterId",
+              "parameterId": "rank"
+            },
+            "drumKind": {
+              "type": "parameterId",
+              "parameterId": "drumKind"
+            },
+            "step1Identify": {
+              "type": "parameterId",
+              "parameterId": "step1Identify"
+            },
+            "step2Exploit": {
+              "type": "parameterId",
+              "parameterId": "step2Exploit"
+            },
+            "step3SubordinateRope": {
+              "type": "parameterId",
+              "parameterId": "step3SubordinateRope"
+            },
+            "step4Elevate": {
+              "type": "parameterId",
+              "parameterId": "step4Elevate"
+            },
+            "step5InertiaGuard": {
+              "type": "parameterId",
+              "parameterId": "step5InertiaGuard"
+            },
+            "authorityTier": {
+              "type": "parameterId",
+              "parameterId": "authorityTier"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.create-toc-rope-policy": {
+      "apiName": "kanji.macresource.create-toc-rope-policy",
+      "displayName": "Create TOC Rope Policy",
+      "parameterOrdering": [
+        "ropeId",
+        "snapshotId",
+        "targetPool",
+        "maxConcurrency",
+        "releaseTrigger",
+        "holdCondition",
+        "priorityQueueOrder",
+        "active"
+      ],
+      "parameters": {
+        "active": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Active"
+        },
+        "holdCondition": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Hold Condition"
+        },
+        "maxConcurrency": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Max Concurrency"
+        },
+        "priorityQueueOrder": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Priority Queue Order"
+        },
+        "releaseTrigger": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Release Trigger"
+        },
+        "ropeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Rope ID"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Snapshot ID"
+        },
+        "targetPool": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Target Pool"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "kanji.macresource.TocRopePolicy",
+          "propertyValues": {
+            "ropeId": {
+              "type": "parameterId",
+              "parameterId": "ropeId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "targetPool": {
+              "type": "parameterId",
+              "parameterId": "targetPool"
+            },
+            "maxConcurrency": {
+              "type": "parameterId",
+              "parameterId": "maxConcurrency"
+            },
+            "releaseTrigger": {
+              "type": "parameterId",
+              "parameterId": "releaseTrigger"
+            },
+            "holdCondition": {
+              "type": "parameterId",
+              "parameterId": "holdCondition"
+            },
+            "priorityQueueOrder": {
+              "type": "parameterId",
+              "parameterId": "priorityQueueOrder"
+            },
+            "active": {
+              "type": "parameterId",
+              "parameterId": "active"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.update-disk-reclaim-plan": {
+      "apiName": "kanji.macresource.update-disk-reclaim-plan",
+      "displayName": "Update Disk Reclaim Plan",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "category",
+        "sizeGib",
+        "actionKind",
+        "executeAllowed",
+        "reclaimedGib",
+        "status",
+        "notes"
+      ],
+      "parameters": {
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Control Action Kind"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Storage Category"
+        },
+        "executeAllowed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Autonomous Execution Allowed"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Notes"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "kanji.macresource.DiskReclaimPlan",
+            "objectTypeApiName": "kanji.macresource.DiskReclaimPlan"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "reclaimedGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Reclaimed (GiB)"
+        },
+        "sizeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Measured Size (GiB)"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "kanji.macresource.DiskReclaimPlan",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "category": {
+              "type": "parameterId",
+              "parameterId": "category"
+            },
+            "sizeGib": {
+              "type": "parameterId",
+              "parameterId": "sizeGib"
+            },
+            "actionKind": {
+              "type": "parameterId",
+              "parameterId": "actionKind"
+            },
+            "executeAllowed": {
+              "type": "parameterId",
+              "parameterId": "executeAllowed"
+            },
+            "reclaimedGib": {
+              "type": "parameterId",
+              "parameterId": "reclaimedGib"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "notes": {
+              "type": "parameterId",
+              "parameterId": "notes"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.update-resource-andon-signal": {
+      "apiName": "kanji.macresource.update-resource-andon-signal",
+      "displayName": "Update Resource Andon Signal",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "severity",
+        "metricValue",
+        "threshold",
+        "autoRemediable",
+        "recommendedAction",
+        "resolved"
+      ],
+      "parameters": {
+        "autoRemediable": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Auto-Remediable (L2/L3)"
+        },
+        "metricValue": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Metric Value"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "kanji.macresource.ResourceAndonSignal",
+            "objectTypeApiName": "kanji.macresource.ResourceAndonSignal"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "recommendedAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Recommended Action"
+        },
+        "resolved": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Resolved"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Severity"
+        },
+        "threshold": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Threshold"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "kanji.macresource.ResourceAndonSignal",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "metricValue": {
+              "type": "parameterId",
+              "parameterId": "metricValue"
+            },
+            "threshold": {
+              "type": "parameterId",
+              "parameterId": "threshold"
+            },
+            "autoRemediable": {
+              "type": "parameterId",
+              "parameterId": "autoRemediable"
+            },
+            "recommendedAction": {
+              "type": "parameterId",
+              "parameterId": "recommendedAction"
+            },
+            "resolved": {
+              "type": "parameterId",
+              "parameterId": "resolved"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.update-resource-control-snapshot": {
+      "apiName": "kanji.macresource.update-resource-control-snapshot",
+      "displayName": "Update Resource Control Snapshot",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "cpuCores",
+        "load1m",
+        "load5m",
+        "load15m",
+        "loadPerCore",
+        "memFreePct",
+        "compressedGib",
+        "swapUsedGib",
+        "pageouts",
+        "rootFreeGib",
+        "rootUsedPct",
+        "extremeSsdFreeGib",
+        "diskVolumeCount",
+        "apfsSnapshotCount",
+        "l2ReclaimableGib",
+        "l4ProtectedStorageGib",
+        "totalProcessCount",
+        "observedProcessCount",
+        "coveragePct",
+        "protectedProcessCount",
+        "controllableProcessCount",
+        "zombieCount",
+        "anomalyCount",
+        "mcpCount",
+        "mcpCap",
+        "primaryDrumKind",
+        "primaryDrumReason",
+        "overallHealth",
+        "readbackVerified",
+        "summaryNote"
+      ],
+      "parameters": {
+        "anomalyCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Process Anomaly Count"
+        },
+        "apfsSnapshotCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "APFS Local Snapshot Count"
+        },
+        "compressedGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Compressed RAM (GiB)"
+        },
+        "controllableProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Controllable Process Count"
+        },
+        "coveragePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Process Coverage %"
+        },
+        "cpuCores": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CPU Cores"
+        },
+        "diskVolumeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Mounted Volume Count"
+        },
+        "extremeSsdFreeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Extreme SSD Free (GiB)"
+        },
+        "l2ReclaimableGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "L2 Safe-Cache Reclaimable (GiB)"
+        },
+        "l4ProtectedStorageGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "L4 Protected Storage (GiB)"
+        },
+        "load15m": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Load 15m"
+        },
+        "load1m": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Load 1m"
+        },
+        "load5m": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Load 5m"
+        },
+        "loadPerCore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Load Per Core"
+        },
+        "mcpCap": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MCP Server Cap"
+        },
+        "mcpCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MCP Server Process Count"
+        },
+        "memFreePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Memory Free %"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "kanji.macresource.ResourceControlSnapshot",
+            "objectTypeApiName": "kanji.macresource.ResourceControlSnapshot"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "observedProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Observed Process Count"
+        },
+        "overallHealth": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Overall Health"
+        },
+        "pageouts": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "VM Pageouts"
+        },
+        "primaryDrumKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Primary TOC Drum Kind"
+        },
+        "primaryDrumReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Primary TOC Drum Reason"
+        },
+        "protectedProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Protected Process Count"
+        },
+        "readbackVerified": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Readback Verified"
+        },
+        "rootFreeGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Root Volume Free (GiB)"
+        },
+        "rootUsedPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Root Volume Used %"
+        },
+        "summaryNote": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Summary Note"
+        },
+        "swapUsedGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Swap Used (GiB)"
+        },
+        "totalProcessCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Total Process Count"
+        },
+        "zombieCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Zombie Process Count"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "kanji.macresource.ResourceControlSnapshot",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "cpuCores": {
+              "type": "parameterId",
+              "parameterId": "cpuCores"
+            },
+            "load1m": {
+              "type": "parameterId",
+              "parameterId": "load1m"
+            },
+            "load5m": {
+              "type": "parameterId",
+              "parameterId": "load5m"
+            },
+            "load15m": {
+              "type": "parameterId",
+              "parameterId": "load15m"
+            },
+            "loadPerCore": {
+              "type": "parameterId",
+              "parameterId": "loadPerCore"
+            },
+            "memFreePct": {
+              "type": "parameterId",
+              "parameterId": "memFreePct"
+            },
+            "compressedGib": {
+              "type": "parameterId",
+              "parameterId": "compressedGib"
+            },
+            "swapUsedGib": {
+              "type": "parameterId",
+              "parameterId": "swapUsedGib"
+            },
+            "pageouts": {
+              "type": "parameterId",
+              "parameterId": "pageouts"
+            },
+            "rootFreeGib": {
+              "type": "parameterId",
+              "parameterId": "rootFreeGib"
+            },
+            "rootUsedPct": {
+              "type": "parameterId",
+              "parameterId": "rootUsedPct"
+            },
+            "extremeSsdFreeGib": {
+              "type": "parameterId",
+              "parameterId": "extremeSsdFreeGib"
+            },
+            "diskVolumeCount": {
+              "type": "parameterId",
+              "parameterId": "diskVolumeCount"
+            },
+            "apfsSnapshotCount": {
+              "type": "parameterId",
+              "parameterId": "apfsSnapshotCount"
+            },
+            "l2ReclaimableGib": {
+              "type": "parameterId",
+              "parameterId": "l2ReclaimableGib"
+            },
+            "l4ProtectedStorageGib": {
+              "type": "parameterId",
+              "parameterId": "l4ProtectedStorageGib"
+            },
+            "totalProcessCount": {
+              "type": "parameterId",
+              "parameterId": "totalProcessCount"
+            },
+            "observedProcessCount": {
+              "type": "parameterId",
+              "parameterId": "observedProcessCount"
+            },
+            "coveragePct": {
+              "type": "parameterId",
+              "parameterId": "coveragePct"
+            },
+            "protectedProcessCount": {
+              "type": "parameterId",
+              "parameterId": "protectedProcessCount"
+            },
+            "controllableProcessCount": {
+              "type": "parameterId",
+              "parameterId": "controllableProcessCount"
+            },
+            "zombieCount": {
+              "type": "parameterId",
+              "parameterId": "zombieCount"
+            },
+            "anomalyCount": {
+              "type": "parameterId",
+              "parameterId": "anomalyCount"
+            },
+            "mcpCount": {
+              "type": "parameterId",
+              "parameterId": "mcpCount"
+            },
+            "mcpCap": {
+              "type": "parameterId",
+              "parameterId": "mcpCap"
+            },
+            "primaryDrumKind": {
+              "type": "parameterId",
+              "parameterId": "primaryDrumKind"
+            },
+            "primaryDrumReason": {
+              "type": "parameterId",
+              "parameterId": "primaryDrumReason"
+            },
+            "overallHealth": {
+              "type": "parameterId",
+              "parameterId": "overallHealth"
+            },
+            "readbackVerified": {
+              "type": "parameterId",
+              "parameterId": "readbackVerified"
+            },
+            "summaryNote": {
+              "type": "parameterId",
+              "parameterId": "summaryNote"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "kanji.macresource.update-toc-resource-constraint": {
+      "apiName": "kanji.macresource.update-toc-resource-constraint",
+      "displayName": "Update TOC Resource Constraint",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "rank",
+        "step1Identify",
+        "step2Exploit",
+        "step3SubordinateRope",
+        "step4Elevate",
+        "step5InertiaGuard",
+        "authorityTier",
+        "status"
+      ],
+      "parameters": {
+        "authorityTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Authority Tier"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "kanji.macresource.TocResourceConstraint",
+            "objectTypeApiName": "kanji.macresource.TocResourceConstraint"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "rank": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority Rank"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "step1Identify": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Step 1: Identify"
+        },
+        "step2Exploit": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Step 2: Exploit"
+        },
+        "step3SubordinateRope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Step 3: Subordinate (Rope)"
+        },
+        "step4Elevate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Step 4: Elevate"
+        },
+        "step5InertiaGuard": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Step 5: Prevent Inertia"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "kanji.macresource.TocResourceConstraint",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "rank": {
+              "type": "parameterId",
+              "parameterId": "rank"
+            },
+            "step1Identify": {
+              "type": "parameterId",
+              "parameterId": "step1Identify"
+            },
+            "step2Exploit": {
+              "type": "parameterId",
+              "parameterId": "step2Exploit"
+            },
+            "step3SubordinateRope": {
+              "type": "parameterId",
+              "parameterId": "step3SubordinateRope"
+            },
+            "step4Elevate": {
+              "type": "parameterId",
+              "parameterId": "step4Elevate"
+            },
+            "step5InertiaGuard": {
+              "type": "parameterId",
+              "parameterId": "step5InertiaGuard"
+            },
+            "authorityTier": {
+              "type": "parameterId",
+              "parameterId": "authorityTier"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

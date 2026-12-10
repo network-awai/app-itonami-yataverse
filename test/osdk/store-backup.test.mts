@@ -328,10 +328,16 @@ test('a backup taken before storage-worktree v2 verifies and restores under the 
   }
 });
 
-test('the frozen legacy type lists cover every registered ontology', () => {
+test('the frozen legacy type lists cover every ontology registered before the freeze', () => {
   const lists = legacyDigestTypes.ontologies as Record<string, { objectTypes: string[] }[]>;
+  // Ontologies registered after the freeze (Yataverse 538 and later) never had
+  // version-1 manifests, so the frozen file does not grow for them.
+  const beforeFreeze = ['bot-execution', 'flow-needs-you', 'patrol-ontology', 'pc-7735hs-shipment', 'storage-worktree'];
+  assert.deepEqual(Object.keys(lists).sort(), beforeFreeze);
   for (const model of loadModels()) {
+    if (!beforeFreeze.includes(model.id)) continue;
     assert.ok(lists[model.id]?.length, `${model.id} has legacy type lists`);
     for (const entry of lists[model.id]) assert.deepEqual(entry.objectTypes, [...entry.objectTypes].sort());
   }
+  for (const id of beforeFreeze) assert.ok(loadModels([id]).length, `${id} is still registered`);
 });

@@ -1,0 +1,12 @@
+itonami.app	NS=everton.ns.cloudflare.com. vivienne.ns.cloudflare.com. 	A=	wildcard=172.67.176.101	RDAP=rdap n/a
+awai.network	NS=everton.ns.cloudflare.com. vivienne.ns.cloudflare.com. 	A=104.21.10.202 172.67.190.213 	wildcard=none	RDAP=rdap n/a
+x402.nexus	NS=everton.ns.cloudflare.com. vivienne.ns.cloudflare.com. 	A=172.67.129.212 104.21.2.241 	wildcard=none	RDAP=rdap n/a
+kotoba-lang.org	NS=everton.ns.cloudflare.com. vivienne.ns.cloudflare.com. 	A=104.21.34.187 172.67.163.188 	wildcard=none	RDAP=rdap n/a
+murakumo.cloud	NS=everton.ns.cloudflare.com. vivienne.ns.cloudflare.com. 	A=104.21.1.204 172.67.129.232 	wildcard=none	RDAP=rdap n/a
+isekai.network	NS=everton.ns.cloudflare.com. vivienne.ns.cloudflare.com. 	A=172.67.150.187 104.21.40.108 	wildcard=none	RDAP=rdap n/a
+aozora.app	NS=everton.ns.cloudflare.com. vivienne.ns.cloudflare.com. 	A=172.67.169.53 104.21.87.101 	wildcard=none	RDAP=rdap n/a
+etzhayyim.com	NS=everton.ns.cloudflare.com. vivienne.ns.cloudflare.com. 	A=104.21.51.111 172.67.179.128 	wildcard=none	RDAP=rdap n/a
+kotoba.cloud	NS=everton.ns.cloudflare.com. vivienne.ns.cloudflare.com. 	A=104.21.87.163 172.67.144.171 	wildcard=none	RDAP=rdap n/a
+itonami.network	NS=	A=	wildcard=none	RDAP=rdap n/a
+awai.app	NS=ns41.domaincontrol.com. ns42.domaincontrol.com. 	A=76.223.105.230 13.248.243.5 	wildcard=none	RDAP=rdap n/a
+yataverse.net	NS=	A=	wildcard=none	RDAP=rdap n/a

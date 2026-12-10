@@ -1,0 +1,14 @@
+{
+  "id": "itonami-mottai",
+  "upstream": {
+    "repo": "cloud-itonami/app-itonami-mottai",
+    "commit": "df4ffa09587b8a91572c36587dee91d8c6a18e55",
+    "path": "osdk/ontology.mts"
+  },
+  "sha256": "7dcc4493cd0d4481ebb0b7dd4d674859b0ca2db12f81521f369d7fe9bc302076",
+  "files": {
+    "osdk/ontology.mts": "7dcc4493cd0d4481ebb0b7dd4d674859b0ca2db12f81521f369d7fe9bc302076"
+  },
+  "acceptedAt": "2026-12-04T01:07:05.336Z",
+  "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
+}

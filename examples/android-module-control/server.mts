@@ -1,3 +1,4 @@
+import { launcherDemoCatalog } from './launcher-demo.mts';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { designReferences, products, productReferences, productRelationships } from './products.mts';
@@ -19,6 +20,7 @@ export async function startModuleControl(token: string) {
       AwaiTerm: terms,
       AndroidIntegrationQaItem: integrationQaItems,
       AndroidIntegrationQaEvidence: integrationQaEvidence,
+      ...launcherDemoCatalog,
       AwaiProductRelationship: productRelationships,
       AwaiDesignReference: designReferences,
       AwaiProductReference: productReferences,

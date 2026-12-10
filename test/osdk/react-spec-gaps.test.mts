@@ -1,0 +1,107 @@
+// Reproductions of the spec gaps listed in docs/osdk-react-spec-gaps.md
+// (Yataverse item 538). Each case pins today's behavior of the loopback
+// server for a request that @osdk/react or @osdk/react-components makes. When
+// one of them starts to pass through, close the gap in the document and turn
+// the case into a conformance test.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import WebSocket from 'ws';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { startOsdkServer } from '../../src/osdk/server.mts';
+import { loadModels } from '../../src/osdk/models.mts';
+import { handle } from '../../worker/src/index.mts';
+
+type Json = any;
+
+test('documented React spec gaps still reproduce (update docs/osdk-react-spec-gaps.md when one closes)', async () => {
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: loadModels(['itonami-ui']), token, seed: false });
+  server.stores.get('itonami-ui')!.replaceAll({ ItonamiReviewItem: [{ reviewId: 'r1', screenId: 's1', summary: 'one', recordedAt: '2026-12-03T00:00:00.000Z' }] });
+  const base = `${server.url}api/v2/ontologies/itonami-ui`;
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  const call = async (method: string, path: string, body?: Json) => {
+    const response = await fetch(path.startsWith('http') ? path : base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: response.status, body: await response.json().catch(() => undefined) as Json };
+  };
+  const set = { type: 'base', objectType: 'ItonamiReviewItem' };
+  try {
+    // G1 interfaces: metadata lists none; interface object sets are refused.
+    assert.deepEqual((await call('GET', '/interfaceTypes')).body, { data: [] });
+    assert.equal((await call('GET', '/interfaceTypes/Reviewable')).status, 404);
+    const iface = await call('POST', '/objectSets/loadObjects', { objectSet: { type: 'interfaceBase', interfaceType: 'Reviewable' } });
+    assert.equal(iface.body.errorName, 'UnsupportedObjectSetType');
+
+    // G2 queries (useOsdkFunction, ObjectTable function columns).
+    assert.deepEqual((await call('GET', '/queryTypes')).body, { data: [] });
+    assert.equal((await call('POST', '/queries/anyQuery/execute', { parameters: {} })).status, 404);
+
+    // G3 attachments and media (DocumentViewer, PdfViewer, ImageViewer, ...).
+    assert.equal((await call('POST', `${server.url}api/v2/ontologies/attachments/upload`)).status, 404);
+    assert.equal((await call('GET', '/objects/ItonamiReviewItem/r1/attachments/summary')).status, 404);
+    assert.equal((await call('GET', '/objects/ItonamiReviewItem/r1/media/summary/content')).status, 404);
+    assert.equal((await call('GET', `${server.url}api/v2/mediasets/x/items/y`)).status, 404);
+
+    // G4 derived properties (ObjectTable withProperties / function-backed columns).
+    const derived = await call('POST', '/objectSets/loadObjects', { objectSet: { type: 'withProperties', objectSet: set, derivedProperties: {} } });
+    assert.equal(derived.body.errorName, 'UnsupportedObjectSetType');
+
+    // G5 time-bucketed aggregation (FilterList TIMELINE / date histograms).
+    const duration = await call('POST', '/objectSets/aggregate', {
+      objectSet: set, aggregation: [{ type: 'count', name: 'count' }], groupBy: [{ type: 'duration', field: 'recordedAt', value: 1, unit: 'DAYS' }],
+    });
+    assert.equal(duration.body.errorName, 'UnsupportedGroupByType');
+    const interval = await call('POST', '/objectSets/loadObjects', { objectSet: { type: 'filter', objectSet: set, where: { type: 'interval', field: 'summary', rule: {} } } });
+    assert.equal(interval.body.errorName, 'UnsupportedFilterType');
+
+    // G6 link subscriptions (useLinks with streamUpdates).
+    const linkSocket = await new Promise<string>((resolve) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${server.port}/api/v2/ontologySubscriptions/ontologies/itonami-ui/linkTypeSubscriptions`, [`Bearer-${token}`]);
+      ws.on('open', () => { ws.close(); resolve('open'); });
+      ws.on('unexpected-response', (_request, response) => resolve(String(response.statusCode)));
+      ws.on('error', () => resolve('error'));
+    });
+    assert.equal(linkSocket, '404');
+
+    // G7 (closed): upstream now builds each property spec with a factory, so
+    // every property keeps its own display name. Kept here as a regression
+    // check for ObjectTable headers and ActionForm labels.
+    const meta = await call('GET', '/objectTypes/ItonamiReviewItem/fullMetadata');
+    assert.equal(meta.body.objectType.properties.summary.displayName, 'Summary');
+    assert.equal(meta.body.objectType.properties.recordedAt.displayName, 'RecordedAt');
+  } finally {
+    await server.close();
+  }
+});
+
+// G8: Actions from browser pages stay closed on the public Worker (AWAI-4238,
+// permanent common spec). From an allowed Origin, with a token that carries
+// the write scope, the Worker answers 403 BrowserActionNotAllowed to the
+// preflight, the actual POST and a VALIDATE_ONLY POST alike.
+test('G8: Worker actions/{a}/apply refuses browser preflight, POST and VALIDATE_ONLY with 403 BrowserActionNotAllowed', async () => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const env = {
+    FOUNDRY_ONTOLOGY_RID: 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713',
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'test' }] }),
+    FOUNDRY_BROWSER_ORIGIN: 'https://example.com',
+  };
+  const bearer = await new SignJWT({ scope: 'api:ontologies-read api:ontologies-write', client_id: 'test-user' })
+    .setProtectedHeader({ alg: 'ES256', kid: 'test', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com').setSubject('test-user')
+    .setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const url = 'https://yataverse.com/api/v2/ontologies/yataverse/actions/importCar/apply';
+  const body = (mode?: string) => JSON.stringify({ parameters: { carBase64: '' }, ...(mode ? { options: { mode } } : {}) });
+  for (const origin of ['https://example.com', 'http://127.0.0.1:5173', 'http://localhost:1420', 'tauri://localhost', 'http://tauri.localhost']) {
+    const requests = {
+      preflight: new Request(url, { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization, content-type' } }),
+      post: new Request(url, { method: 'POST', headers: { origin, authorization: `Bearer ${bearer}`, 'content-type': 'application/json' }, body: body() }),
+      validateOnly: new Request(url, { method: 'POST', headers: { origin, authorization: `Bearer ${bearer}`, 'content-type': 'application/json' }, body: body('VALIDATE_ONLY') }),
+    };
+    for (const [kind, request] of Object.entries(requests)) {
+      const response = await handle(request, env);
+      assert.equal(response.status, 403, `${origin} ${kind}`);
+      assert.equal((await response.json()).errorName, 'BrowserActionNotAllowed', `${origin} ${kind}`);
+      assert.equal(response.headers.get('access-control-allow-origin'), null, `${origin} ${kind}`);
+    }
+  }
+});

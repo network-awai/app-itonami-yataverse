@@ -1,0 +1,533 @@
+{
+  "id": "itonami-mottai",
+  "apiName": "itonami-mottai",
+  "rid": "ri.ontology.yataverse.ontology.itonami-mottai",
+  "displayName": "Mottai",
+  "description": "Mottai observation-only local device performance diagnostic OSDK ontology.",
+  "source": {
+    "label": "github.com/cloud-itonami/app-itonami-mottai/osdk",
+    "path": "github.com/cloud-itonami/app-itonami-mottai/osdk/ontology.mts",
+    "sha256": "7dcc4493cd0d4481ebb0b7dd4d674859b0ca2db12f81521f369d7fe9bc302076",
+    "makerVersion": "0.94.0",
+    "irSha256": "b45a3d2a0fc6de6cb11fa657be3950e03a2801126c6f5f00a84618f871d8ba47",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "BottleneckFinding": {
+      "apiName": "BottleneckFinding",
+      "displayName": "Bottleneck Finding",
+      "pluralDisplayName": "Bottleneck Findings",
+      "description": "Local diagnostic bottleneck assessment computed strictly inside the device.",
+      "primaryKey": "findingId",
+      "titleProperty": "summaryJa",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "deltaFromPrevious": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "DeltaFromPrevious"
+        },
+        "findingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FindingId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "RecordedAt"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Severity"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SnapshotId"
+        },
+        "summaryJa": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SummaryJa"
+        }
+      }
+    },
+    "DeviceSnapshot": {
+      "apiName": "DeviceSnapshot",
+      "displayName": "Device Snapshot",
+      "pluralDisplayName": "Device Snapshots",
+      "description": "Read-only local device load measurement snapshot with zero external network egress.",
+      "primaryKey": "snapshotId",
+      "titleProperty": "snapshotId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "capturedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "CapturedAt"
+        },
+        "cpuBusyPct": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuBusyPct"
+        },
+        "diskIoBusyPct": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "DiskIoBusyPct"
+        },
+        "externalEgressDisabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExternalEgressDisabled"
+        },
+        "isHeavy": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "IsHeavy"
+        },
+        "memoryPressurePct": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MemoryPressurePct"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SnapshotId"
+        }
+      }
+    },
+    "ResourceConsumer": {
+      "apiName": "ResourceConsumer",
+      "displayName": "Resource Consumer",
+      "pluralDisplayName": "Resource Consumers",
+      "description": "Observation-only process/category resource consumer without command arguments or environment variables.",
+      "primaryKey": "consumerId",
+      "titleProperty": "processName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "argvCollected": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ArgvCollected"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Category"
+        },
+        "confidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Confidence"
+        },
+        "consumerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ConsumerId"
+        },
+        "cpuPct": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CpuPct"
+        },
+        "memoryMb": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MemoryMb"
+        },
+        "processName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProcessName"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SnapshotId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-findings",
+      "sourceType": "BottleneckFinding",
+      "targetType": "DeviceSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "consumers",
+      "displayName": "Consumers",
+      "linkTypeId": "snapshot-consumers",
+      "sourceType": "DeviceSnapshot",
+      "targetType": "ResourceConsumer",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "findings",
+      "displayName": "Findings",
+      "linkTypeId": "snapshot-findings",
+      "sourceType": "DeviceSnapshot",
+      "targetType": "BottleneckFinding",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-consumers",
+      "sourceType": "ResourceConsumer",
+      "targetType": "DeviceSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    }
+  ],
+  "actionTypes": {
+    "record-bottleneck-finding": {
+      "apiName": "record-bottleneck-finding",
+      "displayName": "Record Bottleneck Finding",
+      "description": "Record a read-only local diagnostic finding without any process mutation capability.",
+      "parameterOrdering": [
+        "findingId",
+        "snapshotId",
+        "summaryJa",
+        "severity",
+        "deltaFromPrevious",
+        "recordedAt"
+      ],
+      "parameters": {
+        "deltaFromPrevious": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "DeltaFromPrevious"
+        },
+        "findingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FindingId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "RecordedAt"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Severity"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SnapshotId"
+        },
+        "summaryJa": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SummaryJa"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "BottleneckFinding",
+          "propertyValues": {
+            "findingId": {
+              "type": "parameterId",
+              "parameterId": "findingId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "summaryJa": {
+              "type": "parameterId",
+              "parameterId": "summaryJa"
+            },
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "deltaFromPrevious": {
+              "type": "parameterId",
+              "parameterId": "deltaFromPrevious"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-device-snapshot": {
+      "apiName": "record-device-snapshot",
+      "displayName": "Record Device Snapshot",
+      "description": "Record an observation-only local load snapshot (externalEgressDisabled must remain true).",
+      "parameterOrdering": [
+        "snapshotId",
+        "capturedAt",
+        "cpuBusyPct",
+        "memoryPressurePct",
+        "diskIoBusyPct",
+        "isHeavy",
+        "externalEgressDisabled"
+      ],
+      "parameters": {
+        "capturedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "CapturedAt"
+        },
+        "cpuBusyPct": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuBusyPct"
+        },
+        "diskIoBusyPct": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "DiskIoBusyPct"
+        },
+        "externalEgressDisabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "ExternalEgressDisabled"
+        },
+        "isHeavy": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsHeavy"
+        },
+        "memoryPressurePct": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MemoryPressurePct"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SnapshotId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "DeviceSnapshot",
+          "propertyValues": {
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "capturedAt": {
+              "type": "parameterId",
+              "parameterId": "capturedAt"
+            },
+            "cpuBusyPct": {
+              "type": "parameterId",
+              "parameterId": "cpuBusyPct"
+            },
+            "memoryPressurePct": {
+              "type": "parameterId",
+              "parameterId": "memoryPressurePct"
+            },
+            "diskIoBusyPct": {
+              "type": "parameterId",
+              "parameterId": "diskIoBusyPct"
+            },
+            "isHeavy": {
+              "type": "parameterId",
+              "parameterId": "isHeavy"
+            },
+            "externalEgressDisabled": {
+              "type": "parameterId",
+              "parameterId": "externalEgressDisabled"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-resource-consumer": {
+      "apiName": "record-resource-consumer",
+      "displayName": "Record Resource Consumer",
+      "description": "Record an observation-only resource consumer (argvCollected must be false).",
+      "parameterOrdering": [
+        "consumerId",
+        "snapshotId",
+        "processName",
+        "category",
+        "cpuPct",
+        "memoryMb",
+        "confidence",
+        "argvCollected"
+      ],
+      "parameters": {
+        "argvCollected": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "ArgvCollected"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Category"
+        },
+        "confidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Confidence"
+        },
+        "consumerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ConsumerId"
+        },
+        "cpuPct": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CpuPct"
+        },
+        "memoryMb": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MemoryMb"
+        },
+        "processName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProcessName"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SnapshotId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ResourceConsumer",
+          "propertyValues": {
+            "consumerId": {
+              "type": "parameterId",
+              "parameterId": "consumerId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "processName": {
+              "type": "parameterId",
+              "parameterId": "processName"
+            },
+            "category": {
+              "type": "parameterId",
+              "parameterId": "category"
+            },
+            "cpuPct": {
+              "type": "parameterId",
+              "parameterId": "cpuPct"
+            },
+            "memoryMb": {
+              "type": "parameterId",
+              "parameterId": "memoryMb"
+            },
+            "confidence": {
+              "type": "parameterId",
+              "parameterId": "confidence"
+            },
+            "argvCollected": {
+              "type": "parameterId",
+              "parameterId": "argvCollected"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

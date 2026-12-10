@@ -256,6 +256,7 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
   const deletes = Object.values(model.actionTypes).filter((action) => action.rules.length === 1 && action.rules[0].type === 'deleteObject');
   const create = creates.find((action) => overlay[action.apiName])
     ?? creates.find((action) => deletes.some((d) => d.rules[0].objectType === action.rules[0].objectType))
+    ?? creates.find((action) => Object.keys(action.parameters).length > 1) // prefer one with a parameter besides its key
     ?? creates[0];
   const existing = (typeName: string) => rows.get(typeName)?.[0]?.$primaryKey;
   const pkParam = (action: ActionTypeModel) => {
@@ -263,10 +264,23 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
     const source = rule.propertyValues[model.objectTypes[rule.objectType].primaryKey];
     return source?.type === 'parameterId' ? source.parameterId : undefined;
   };
+  // A parameter that an ontology criterion pins to a static string (EQUALS)
+  // or string list (INTERSECTS) gets the first value that criterion accepts,
+  // so the synthetic create satisfies ontology-defined submission criteria.
+  const criterionValue = (action: ActionTypeModel, name: string): string | undefined => {
+    for (const { condition, origin } of (action.criteria ?? []) as Json[]) {
+      if (origin !== 'ontology' || condition?.type !== 'comparison') continue;
+      const { operator, left, right } = condition.comparison;
+      if (left?.type !== 'parameterId' || left.parameterId !== name || right?.type !== 'staticValue') continue;
+      if (operator === 'EQUALS' && right.staticValue.type === 'string') return right.staticValue.string;
+      if (operator === 'INTERSECTS' && right.staticValue.type === 'stringList') return right.staticValue.stringList.strings[0];
+    }
+    return undefined;
+  };
   const paramsFor = (action: ActionTypeModel, pk: string) => {
     const params: Json = {};
     for (const [name, param] of Object.entries(action.parameters)) {
-      const value = sampleValue(param.dataType, name, existing);
+      const value = param.allowedValues?.length ? param.allowedValues[0] : criterionValue(action, name) ?? sampleValue(param.dataType, name, existing);
       if (value !== undefined) params[name] = value;
     }
     const key = pkParam(action);
@@ -379,7 +393,9 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
 
   await run('reject-params', async () => {
     if (!create) throw new Skip('no create action');
-    const [name, param] = Object.entries(create.parameters).find(([name]) => name !== pkParam(create))!;
+    const found = Object.entries(create.parameters).find(([name]) => name !== pkParam(create));
+    if (!found) throw new Skip(`${create.apiName} has no parameter besides its primary key`);
+    const [name, param] = found;
     await expectInvalid({ ...paramsFor(create, `${createdPk}-p`), [name]: wrongValue(param.dataType) }, (validation) => {
       assert.equal(validation.result, 'INVALID');
       assert.equal(validation.parameters[name].result, 'INVALID');

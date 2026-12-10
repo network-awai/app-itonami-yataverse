@@ -39,8 +39,8 @@ const dependencies = await concept.$link.outgoingRelationships.fetchPage({ $page
 生成コマンドが返す `carPath` と `basisCid` を使う。[queries.sql](queries.sql) の各 SELECT は個別に実行できる。
 
 ```sh
-node bin/yataverse.mjs ontology verify "$carPath" --basis "$basisCid"
-node bin/yataverse.mjs ontology sql "$carPath" --basis "$basisCid" \
+node bin/yataverse.mts ontology verify "$carPath" --basis "$basisCid"
+node bin/yataverse.mts ontology sql "$carPath" --basis "$basisCid" \
   --query "SELECT label, scope FROM android_requirement ORDER BY requirement_id"
 ```
 
@@ -98,3 +98,65 @@ The `7735hs-generic-awai-ab` target links to `AndroidSigningBaseline` through
 `signingBaselines`. The initial NVMe release records the owner decision, the
 APK/APEX, OTA and AVB signing roles, and the baseline for subsequent updates.
 Artifact, device and publication verification are tracked independently of approval.
+
+## 7735HS 出荷工程の計測
+
+`awai-7735hs-distribution` の `AndroidReleaseStage` は gad ビルドから
+NVMe 導入、OS OTA、F-Droid、PackageInstaller と AIDL の
+実機受入・公開までを定義する。`AndroidReleaseDependency` が前提工程を、
+`AndroidReleaseConfiguration` が実行場所、ストレージ、鍵の管理境界を持つ。
+工程ごとに試行を分け、同じ候補は `releaseId`、同一入力は SHA-256、
+試行と証跡は `AndroidReleaseAttempt` と `AndroidSource` で紐づける。
+
+工程をラップすると実行の経過時間を単調時計で収集できる。
+`AWAI_RELEASE_QUEUED_AT` を設定した場合はキューの待ち時間も記録する。
+工程に渡したコマンド、引数、標準出力、資格情報は計測 JSON に保存しない。
+各試行に固有のファイルと識別子を使用する。
+
+```sh
+mkdir -p .agent-output/release-metrics
+node examples/android-os/release-capture.mts \
+  .agent-output/release-metrics/transfer-readback-01.json transfer-readback-01 \
+  7735hs-1796262941 transfer host-extreme product product-target-files "$INPUT_SHA256" \
+  -- shasum -a 256 -c "$CHECKSUM_FILE"
+node examples/android-os/release-analysis.mts 7735hs-1796262941 \
+  .agent-output/release-metrics/transfer-readback-01.json
+```
+
+OSDK で追加試行を読めるようにするには、
+`loadReleaseCaptures(paths)` の結果を `startShipmentCatalog(directory, captures)` に渡す。
+BuildTarget → releaseStages → attempts → measurements で読み取れる。
+既存の出荷チェックポイントと、要求される実機証跡は同じオントロジー上にある。
+集計は入力、工程、計測対象と計測範囲が一致する完了サンプルのみを比較し、
+構成ごとの件数と中央値を返す。中断時は観測できた経過時間を保持する。
+未計測は測定行がない状態で表し、ゼロは実測した場合に限る。
+
+小さな書き込み試験で loop-ext4 は改善した一方、ブロック経由のバルク転送は遅かった。
+試験 APK の SignApk では RAM と共有 SSD の出力ハッシュが一致し、RAM が 97.175 秒、
+共有 SSD が 203.454 秒だった。各1回の比較。
+一時 APK のみをゲストの noswap tmpfs で処理し、バルク成果物を SSD に置く構成を
+次に製品入力で検証する。製品署名のジョブと実機 OTA の所要時間は未確定。
+
+### 7735HS 出荷高速化の採用計画
+
+`AndroidReleaseStage` から `optimizationPlans` をたどると、仮説、比較条件、
+測定単位、必要試行数、採用条件、署名・実機の合格条件、切り戻しが得られる。
+`prerequisites` は改善計画間の順序を示す。各計画の `observations` から試行、
+測定値と出典を確認できる。採用前の提案は `proposed` として扱う。
+
+| 優先順 | 並行で進める計画 |
+| --- | --- |
+| 1 | 署名工程の区間計測、gad 外付け NBD の読戻しと復旧検証、UEFI／TPM の信頼検証準備 |
+| 2 | SignApk の RAM 入出力と APEX 展開・再構築の一時領域比較、次版の増分ビルド検証、独立検証・非公開配信準備 |
+
+APEX 展開369秒と再構築75秒は各1プロセスの下限、準備125秒は重なる
+作業を含む壁時計時間。75観測点の Java 33、deapexer 20、その他22は観測窓内の
+件数で、正式署名全体の所要時間には外挿しない。RAM／virtiofs の SignApk
+比較は同一出力を得た試験 APK 1対。正式候補への採用には、記載した比較回数と
+同一性・実機の条件を満たす必要がある。公開前の必須依存は既存の出荷工程に従う。
+
+## Comet KVM と 7735HS 量産セットアップ
+
+[comet-kvm.mts](comet-kvm.mts) に、Comet KVM を CLI・MCP・ACP で操作する app（`network-awai/app-itonami-comet`）の設計を記録する。内容は、接続面、操作の区分、disruptive な操作の確認方法、Comet Q 実機での確認結果。
+
+あわせて、1 台 5 分を目標にした量産セットアップの工程を記録する。工程ごとに、実行する主体、人が要るか、目標時間と実測、閉じるゲート、止まっている理由を持つ。実測のない工程は、5 分で終わるとは扱わない（`fiveMinuteSetupProven`）。
