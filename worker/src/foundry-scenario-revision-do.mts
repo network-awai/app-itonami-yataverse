@@ -1,9 +1,11 @@
 import { DurableObject } from 'cloudflare:workers';
+import type { MainPublicationState, PublicationRevision } from './foundry-publication.mts';
 import {
   SCENARIO_REVISION_FEED_PATH, WORKER_MAIN_ENVELOPE_CAP, WORKER_PINNED_SCENARIO_ENVELOPE_CAP, type ScenarioRevision,
 } from './foundry-scenarios.mts';
 
 const revisionKey = 'revision';
+const publicationKey = 'publication';
 
 /** One SQLite-backed object per Scenario RID or main ontology. The Worker encrypts records before RPC. */
 export class FoundryScenarioRevision extends DurableObject {
@@ -24,7 +26,16 @@ export class FoundryScenarioRevision extends DurableObject {
     return (await this.ctx.storage.get(revisionKey)) ?? null;
   }
 
-  async compareAndSet(expected: string | null, next: ScenarioRevision): Promise<'committed' | 'conflict' | 'expired'> {
+  async getMainState(): Promise<MainPublicationState> {
+    const records = await this.ctx.storage.get([publicationKey, revisionKey]);
+    return {
+      publication: (records.get(publicationKey) as PublicationRevision | undefined) ?? null,
+      revision: (records.get(revisionKey) as ScenarioRevision | undefined) ?? null,
+    };
+  }
+
+  async compareAndSet(expected: string | null, next: ScenarioRevision, expectedPublication: string | null = null):
+    Promise<'committed' | 'conflict' | 'expired'> {
     const cap = next.expiresAt === null ? WORKER_MAIN_ENVELOPE_CAP : WORKER_PINNED_SCENARIO_ENVELOPE_CAP;
     if (typeof next.envelope !== 'string' || next.envelope.length === 0 || next.envelope.length > cap
         || typeof next.revision !== 'string' || (next.expiresAt !== null && !Number.isSafeInteger(next.expiresAt))) {
@@ -33,6 +44,10 @@ export class FoundryScenarioRevision extends DurableObject {
     const result = await this.ctx.storage.transaction(async txn => {
       const current = await txn.get(revisionKey) as ScenarioRevision | undefined;
       if ((current?.revision ?? null) !== expected) return 'conflict';
+      if (next.expiresAt === null) {
+        const publication = await txn.get(publicationKey) as PublicationRevision | undefined;
+        if ((publication?.revision ?? null) !== expectedPublication) return 'conflict';
+      }
       if (next.expiresAt !== null && next.expiresAt <= Date.now()) return 'expired';
       if (current && (next.expiresAt !== current.expiresAt || next.revision === current.revision)) {
         throw new Error('Invalid ontology revision transition');
@@ -41,12 +56,37 @@ export class FoundryScenarioRevision extends DurableObject {
       if (next.expiresAt !== null) await txn.setAlarm(next.expiresAt);
       return 'committed';
     });
-    if (result === 'committed') {
-      for (const socket of this.ctx.getWebSockets()) {
-        try { socket.send(next.revision); } catch { /* a disconnected observer cannot affect the commit */ }
-      }
-    }
+    if (result === 'committed') this.#notify(next.revision);
     return result;
+  }
+
+  /** A publication and an object/link edit both compare against the main view they validated. */
+  async compareAndSetPublication(expected: string | null, mainRevision: string | null, next: PublicationRevision):
+    Promise<'committed' | 'conflict' | 'unchanged'> {
+    if (typeof next.revision !== 'string' || !next.revision || typeof next.basisCid !== 'string'
+        || !next.basisCid || next.basisCid.length > 128
+        || (next.parentBasisCid !== undefined && (typeof next.parentBasisCid !== 'string' || next.parentBasisCid.length > 128))) {
+      throw new Error('Invalid publication revision');
+    }
+    const result = await this.ctx.storage.transaction(async txn => {
+      const records = await txn.get([publicationKey, revisionKey]);
+      const publication = records.get(publicationKey) as PublicationRevision | undefined;
+      const revision = records.get(revisionKey) as ScenarioRevision | undefined;
+      if ((publication?.revision ?? null) !== expected || (revision?.revision ?? null) !== mainRevision) return 'conflict';
+      if (revision && revision.expiresAt !== null) throw new Error('Publication requires a main revision coordinator');
+      if (publication?.basisCid === next.basisCid && publication.parentBasisCid === next.parentBasisCid) return 'unchanged';
+      if (publication?.revision === next.revision) throw new Error('Invalid publication revision transition');
+      await txn.put(publicationKey, next);
+      return 'committed';
+    });
+    if (result === 'committed') this.#notify(next.revision);
+    return result;
+  }
+
+  #notify(revision: string): void {
+    for (const socket of this.ctx.getWebSockets()) {
+      try { socket.send(revision); } catch { /* a disconnected observer cannot affect the commit */ }
+    }
   }
 
   async alarm(): Promise<void> {

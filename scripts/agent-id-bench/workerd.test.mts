@@ -900,6 +900,185 @@ test('official SDK persists Worker link Actions and merges an explicit Scenario 
   assert.deepEqual(await linked('Child/created/links/parents'), [2]);
 });
 
+test('authorized CAR publication updates live SDK object and link subscriptions without an Action', { timeout: 18000 }, async (t) => {
+  const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
+  await mkdir(output, { recursive: true });
+  const dir = await mkdtemp(join(output, 'main-publication-workerd-'));
+  const ontology = 'ri.ontology.main.ontology.2409efb4-57fd-458e-84ed-b570a4173236';
+  const child = { type: 'object', apiName: 'Child' } as const;
+  const parent = { type: 'object', apiName: 'Parent' } as const;
+  const edit = { type: 'action', apiName: 'rename-child' } as const;
+  const publisherId = 'publication-service';
+  const writerId = 'ontology-action-writer';
+  const endpoint = `https://yataverse.com/api/v2/ontologies/${ontology}/publications/main`;
+  const snapshot = (id: string, parentBasisCid?: string) => buildOntologySnapshot({
+    id: 'publication-workerd', basisCid: parentBasisCid,
+    objectTypes: [
+      { id: 'Parent', name: 'Parent', key: ['id'], attributes: { id: 'string' } },
+      { id: 'Child', name: 'Child', key: ['id'], attributes: { id: 'string', label: 'string' } },
+    ],
+    connectors: [{ id: 'parents', objectType: 'Parent' }, { id: 'children', objectType: 'Child' }],
+    facts: [
+      { connectorId: 'parents', id: 'p' },
+      { connectorId: 'children', id: 'common', label: 'unchanged' },
+      { connectorId: 'children', id, label: id },
+    ],
+    relations: [{
+      sourceObjectType: 'Parent', targetObjectType: 'Child', sourceRelationApiName: 'children', targetRelationApiName: 'parent',
+      links: [{ source: 'p', target: id }],
+    }],
+    actionTypes: { [edit.apiName]: {
+      apiName: edit.apiName, displayName: 'Rename child', parameterOrdering: ['object', 'label'], criteria: [],
+      parameters: {
+        object: { dataType: { type: 'object', objectTypeApiName: 'Child' }, required: true },
+        label: { dataType: { type: 'string' }, required: true },
+      },
+      rules: [{ type: 'modifyObject', objectType: 'Child', objectParameter: 'object',
+        propertyValues: { label: { type: 'parameterId', parameterId: 'label' } } }],
+    } },
+  });
+  const initial = snapshot('old');
+  const replacement = snapshot('new', initial.basisCid);
+  const denied = snapshot('denied');
+  const unapproved = snapshot('unapproved');
+  const incomplete = snapshot('incomplete');
+  const incompatible = buildOntologySnapshot({
+    id: 'publication-workerd-incompatible',
+    connectors: [{ id: 'parents', objectType: 'Parent' }],
+    objectTypes: [{ id: 'Parent', name: 'Parent', key: ['id'], attributes: { id: 'string' } }],
+    facts: [{ connectorId: 'parents', id: 'p' }],
+  });
+  const b2 = fakeB2();
+  for (const car of [initial, replacement, denied, unapproved, incompatible]) {
+    for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  }
+  b2.objects.set('/bucket/ipld/' + incomplete.basisCid, incomplete.blocks.get(incomplete.basisCid));
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (subject, clientId, scope) => new SignJWT({ scope, client_id: clientId })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'publication' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const readScope = 'api:ontologies-read api:sql-queries-execute';
+  const writeScope = `${readScope} api:ontologies-write`;
+  const read = await issue('reader', 'reader', readScope);
+  const write = await issue(writerId, writerId, writeScope);
+  const publish = await issue(publisherId, publisherId, writeScope);
+  const delegated = await issue('delegated-user', publisherId, writeScope);
+  const config = {
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'publication' }] }),
+    FOUNDRY_PUBLICATIONS_ENABLED: 'true',
+    FOUNDRY_PUBLICATION_CLIENT_ID: publisherId,
+    FOUNDRY_MAIN_WRITER_CLIENT_ID: writerId,
+    FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SNAPSHOT_CID: initial.basisCid,
+    FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: [replacement, denied, incomplete, incompatible].map(car => car.basisCid).join(','),
+    READ_DENY_CIDS: denied.blockCids.facts,
+  };
+  let { mf } = await start(config, b2, dir);
+  t.after(async () => { await mf.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const fetcher = (input, init) => mf.dispatchFetch(input, init);
+  const sdk = (token: string, base = 'https://yataverse.com') => createClient(base, ontology, async () => token, undefined, fetcher);
+  const put = (basisCid: string, expectedRevision: string | null, token = publish, origin?: string) => fetcher(endpoint, {
+    method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(origin ? { origin } : {}) },
+    body: JSON.stringify({ basisCid, expectedRevision }),
+  });
+  const active = () => fetcher(endpoint, { headers: { authorization: `Bearer ${read}` } }).then(r => r.json());
+  assert.deepEqual(await active(), { basisCid: initial.basisCid, revision: null });
+  for (const credential of [read, write, delegated]) assert.equal((await put(replacement.basisCid, null, credential)).status, 403);
+  assert.equal((await put(replacement.basisCid, null, publish, 'http://localhost:3000')).status, 403);
+  assert.equal((await put(unapproved.basisCid, null)).status, 404);
+  assert.equal((await put(denied.basisCid, null)).status, 451);
+  assert.equal((await put(incomplete.basisCid, null)).status, 503);
+  assert.deepEqual(await active(), { basisCid: initial.basisCid, revision: null });
+
+  const scenario = await createScenario(sdk(write));
+  const oldPage = await sdk(read)(child).fetchPage({ $pageSize: 1, $orderBy: { id: 'asc' } });
+  assert.ok(oldPage.nextPageToken);
+  const listeners = sdk(read, (await mf.ready).origin);
+  const objectReady = Promise.withResolvers<void>();
+  const linkReady = Promise.withResolvers<void>();
+  const objectChanged = Promise.withResolvers<void>();
+  const linkChanged = Promise.withResolvers<void>();
+  const objects: Array<[string, unknown]> = [];
+  const links: Array<[string, unknown]> = [];
+  let objectOpen = false;
+  let linkOpen = false;
+  const objectWatch = listeners(child).subscribe({
+    onSuccessfulSubscription() { objectOpen = true; objectReady.resolve(); },
+    onChange(event) { if (objects.push([event.state, event.object.$primaryKey]) === 2) objectChanged.resolve(); },
+    onError(error) { (objectOpen ? objectChanged : objectReady).reject(error); },
+  });
+  const linkWatch = listeners(__EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions).subscribeToLinks(parent, {
+    links: ['children'], objects: ['p'], listener: {
+      onSuccessfulSubscription() { linkOpen = true; linkReady.resolve(); },
+      onChange(event) { if (links.push([event.state, event.target.$primaryKey]) === 2) linkChanged.resolve(); },
+      onError({ error }) { (linkOpen ? linkChanged : linkReady).reject(error); },
+    },
+  });
+  let publication;
+  try {
+    await Promise.all([objectReady.promise, linkReady.promise]);
+    const attempts = await Promise.all([put(replacement.basisCid, null), put(replacement.basisCid, null)]);
+    assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
+    publication = await attempts.find(r => r.ok)!.json();
+    await Promise.all([objectChanged.promise, linkChanged.promise]);
+    assert.deepEqual(objects, [['REMOVED', 'old'], ['ADDED_OR_UPDATED', 'new']]);
+    assert.deepEqual(links, [['REMOVED', 'old'], ['ADDED', 'new']]);
+    assert.deepEqual(await put(replacement.basisCid, publication.revision).then(r => r.json()), publication);
+    assert.equal(publication.basisCid, replacement.basisCid);
+    assert.equal(objects.length, 2);
+    assert.equal(links.length, 2);
+  } finally {
+    await objectWatch.unsubscribe();
+    await linkWatch.unsubscribe();
+  }
+  assert.equal((await sdk(read)(child).fetchOne('new')).label, 'new');
+  const revisions = await mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
+  const coordinator = revisions.get(revisions.idFromName(`main:${ontology}`));
+  const mainState = await coordinator.getMainState();
+  assert.equal(mainState.revision, null);
+  assert.equal(await coordinator.compareAndSet(null, { revision: randomUUID(), envelope: 'stale', expiresAt: null }), 'conflict');
+  await assert.rejects(sdk(read)(child).fetchPage({
+    $pageSize: 1, $orderBy: { id: 'asc' }, $nextPageToken: oldPage.nextPageToken,
+  }), { errorName: 'InvalidPageToken' });
+  assert.equal((await scenario(child).fetchOne('old')).label, 'old');
+  await scenario.EXPERIMENTAL_DO_NOT_USE_rebase();
+  assert.equal((await scenario(child).fetchOne('new')).label, 'new');
+  const platform = createPlatformClient('https://yataverse.com', async () => read, undefined, fetcher);
+  const sql = await SqlQueries.executeOntology(platform, {
+    ontologyIdentifier: ontology, query: "SELECT label FROM Child WHERE id = 'new'",
+  }, { preview: true });
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await sql.arrayBuffer())).rows, [{ label: 'new' }]);
+  const ancestry = await fetcher(`https://yataverse.com/api/v2/ontologies/${ontology}/objects/OntologySnapshot/${replacement.basisCid}/links/parentSnapshot`,
+    { headers: { authorization: `Bearer ${read}` } });
+  assert.equal(ancestry.status, 200);
+  assert.deepEqual((await ancestry.json()).data.map(row => row.basisCid), [initial.basisCid]);
+  await sdk(write)(edit).applyAction({ object: 'common', label: 'retained' });
+  assert.equal(await coordinator.compareAndSetPublication(publication.revision, null, {
+    basisCid: initial.basisCid, revision: randomUUID(),
+  }), 'conflict');
+  assert.equal((await put(incompatible.basisCid, publication.revision)).status, 409);
+  assert.deepEqual(await active(), publication);
+
+  await mf.dispose();
+  ({ mf } = await start(config, b2, dir));
+  assert.deepEqual(await active(), publication);
+  assert.equal((await sdk(read)(child).fetchOne('common')).label, 'retained');
+
+  await mf.dispose();
+  ({ mf } = await start({ ...config, FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: '' }, b2, dir));
+  const revoked = await fetcher(endpoint, { headers: { authorization: `Bearer ${read}` } });
+  assert.equal(revoked.status, 503);
+  assert.equal((await revoked.json()).errorName, 'OntologyPublicationUnavailable');
+  const recovery = await put(initial.basisCid, publication.revision);
+  assert.equal(recovery.status, 200);
+  assert.equal((await recovery.json()).basisCid, initial.basisCid);
+  assert.equal((await sdk(read)(child).fetchOne('old')).label, 'old');
+  assert.equal((await sdk(read)(child).fetchOne('common')).label, 'retained');
+});
+
 test('concurrent nonce issuance: every nonce distinct, the service-wide cap exact', async () => {
   const w = await start();
   try {
