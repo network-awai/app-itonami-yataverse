@@ -2,8 +2,9 @@ import { createLocalJWKSet, jwtVerify } from 'jose';
 import { androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
-import { countSnapshotQuads, forecastAwaiVmQuery, importCarAction, listAwaiPublicResources, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
+import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAction, listAwaiPublicResources, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
+import uiPolicy from '../../ontology/awai-vm-ui.json' with { type: 'json' };
 import { forecastAwaiVm } from '../../src/awai-vm-forecast.mts';
 import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, SqlError } from '../../src/ontology-sql.mts';
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
@@ -201,7 +202,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   }
   const functionName = (query ?? queryType)?.[2];
   if (functionName) {
-    const definition = [countSnapshotQuads, forecastAwaiVmQuery, listAwaiPublicResources].find(item => item.apiName === functionName);
+    const definition = [countSnapshotQuads, forecastAwaiVmQuery, listAwaiPublicResources, getAwaiVmUiPolicy].find(item => item.apiName === functionName);
     if (definition) {
       const versions = url.searchParams.getAll('version');
       if (url.searchParams.size && (url.searchParams.size !== 1 || versions[0] !== definition.version)) {
@@ -210,6 +211,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       if (queryType) return reply(definition);
       if (definition === forecastAwaiVmQuery) return executeAwaiVmForecast(request, readCapped);
       if (definition === listAwaiPublicResources) return executePublicResourceList(request, readCapped, fetchImpl);
+      if (definition === getAwaiVmUiPolicy) return reply({ value: JSON.stringify(uiPolicy) });
       return executeSnapshotCount(request, env, readCapped, loadSnapshot);
     }
     // Check published Ontology SQL Functions on the configured snapshot or env binding

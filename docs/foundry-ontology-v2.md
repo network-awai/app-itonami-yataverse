@@ -78,7 +78,7 @@ outside these bindings is unavailable through the OAuth Foundry endpoint.
 
 ## Awai VM forecasts and public-site registry
 
-Both Functions use the existing OAuth read scope and generated Yataverse OSDK.
+These Functions use the existing OAuth read scope and generated Yataverse OSDK.
 They only return derived or already public data. They perform no storage,
 publishing, settlement, device enrollment, or job dispatch.
 
@@ -86,6 +86,7 @@ publishing, settlement, device enrollment, or job dispatch.
 | --- | --- | --- |
 | `forecastAwaiVm` | `scenarioJson` containing `awai.vm.forecast.v1` | Versioned JPY gross, fee, energy, net and resource contribution for 1, 24 and 720 hours. |
 | `listAwaiPublicResources` | `pathPrefix`, for example `/` or `/network/os/vm/` | Entries from the deployed awai.network manifest. Each entry describes a canonical route, purpose, allowed methods or artifact metadata. |
+| `getAwaiVmUiPolicy` | none | The versioned resource limits, headroom thresholds and earnings labels for the Awai VM screen, from `ontology/awai-vm-ui.json`. |
 
 Generate the client with `generateYataverseSdk`, then use
 `client(forecastAwaiVm).executeFunction({ scenarioJson })` or

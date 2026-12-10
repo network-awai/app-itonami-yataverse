@@ -156,7 +156,7 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
     platform: 'node',
     bundle: true,
   });
-  const { OntologySnapshot, countSnapshotQuads, forecastAwaiVm, importCar, listAwaiPublicResources } = await import(pathToFileURL(bundle).href);
+  const { OntologySnapshot, countSnapshotQuads, forecastAwaiVm, getAwaiVmUiPolicy, importCar, listAwaiPublicResources } = await import(pathToFileURL(bundle).href);
   const client = createClient('https://yataverse.com', rid, async () => bearer, undefined,
     async (input, init) => {
       const request = new Request(input, init);
@@ -193,6 +193,9 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
   const registry = JSON.parse(await client(listAwaiPublicResources).executeFunction({ pathPrefix: '/network/os/vm/' }));
   assert.deepEqual(registry.resources, [vmResource]);
   await assert.rejects(client(listAwaiPublicResources).executeFunction({ pathPrefix: 'https://example.net/' }));
+  const ui = JSON.parse(await client(getAwaiVmUiPolicy).executeFunction({}));
+  assert.equal(ui.headroom.criticalAtPercent, 95);
+  assert.equal(ui.earnings.loss.label, '赤字');
   const executeCount = (basisCid, configuration = bindings) => handle(new Request(base + '/yataverse/queries/countSnapshotQuads/execute', {
     method: 'POST',
     headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
