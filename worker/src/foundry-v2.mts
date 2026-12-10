@@ -1,12 +1,14 @@
 import { createLocalJWKSet, jwtVerify } from 'jose';
-import { androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
+import { androidOntologyByIdentifier, androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
 import { objectSetRead, queryObjectSet, readObjectSetRequest, resolveObjectSetReferences } from './foundry-object-sets.mts';
 import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
-import { workerSqlTableProviders } from './foundry-sql-table-providers.mts';
+import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql-table-providers.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
 import { admitWriteBytes, admitWriteRequest } from './write-limits.mts';
-import { readSnapshotObjectSet } from './foundry-snapshot-object-sets.mts';
+import { readSnapshotObjectSet, snapshotModel } from './foundry-snapshot-object-sets.mts';
 import { StoreError } from '../../src/osdk/store.mts';
+import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
+import { parseObjectRid } from '../../src/osdk/query.mts';
 import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
 import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAction, listAwaiPublicResources, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
@@ -502,6 +504,19 @@ async function applyImportCar(request, readCapped, importCar, subject) {
   return reply({ validation }, 200, { 'yataverse-receipt-cid': receiptCid });
 }
 
+function usesSnapshotMetadata(set, model, apiName) {
+  switch (set.type) {
+    case 'base': return set.objectType === apiName;
+    case 'static': return set.objects.some(rid => parseObjectRid(model, rid)?.type === apiName);
+    case 'asType': return set.entityType === apiName || usesSnapshotMetadata(set.objectSet, model, apiName);
+    case 'filter': case 'searchAround': case 'asBaseObjectTypes':
+      return usesSnapshotMetadata(set.objectSet, model, apiName);
+    case 'union': case 'intersect': case 'subtract':
+      return set.objectSets.some(child => usesSnapshotMetadata(child, model, apiName));
+    default: return false;
+  }
+}
+
 async function handleExecuteOntologySql({ request, url, env, ontology, readCapped, loadSnapshot, openStore, now, subject }) {
   try {
     requireOntologySqlPreview(url.searchParams);
@@ -513,21 +528,39 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
     }
     const sqlRequest = parseOntologySqlRequest(body);
     const identifier = sqlRequest.ontologyIdentifier;
-    if (identifier !== undefined && identifier !== ontology.apiName && identifier !== ontology.rid) {
+    const catalog = identifier ? androidOntologyByIdentifier(identifier) : undefined;
+    if (identifier !== undefined && !catalog && identifier !== ontology.apiName && identifier !== ontology.rid) {
       return error(404, 'NOT_FOUND', 'OntologyNotFound');
     }
-    const cid = approvedSnapshot(env);
-    if (!cid) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
+    const loadedSnapshots = new Map();
+    function loadBasis(cid) {
+      if (!loadedSnapshots.has(cid)) {
+        if (loadedSnapshots.size >= 8) throw new StoreError(400, 'INVALID_ARGUMENT', 'TooManyOntologySnapshots');
+        loadedSnapshots.set(cid, loadSnapshot(cid));
+      }
+      return loadedSnapshots.get(cid);
+    }
     let snapshot;
-    try {
-      snapshot = await loadSnapshot(cid);
-    } catch (failure) {
-      return snapshotError(failure);
+    if (catalog) {
+      const tables = new Map(Object.values(catalog.model.objectTypes).map(type => [
+        type.apiName.toLowerCase(), sqlTableFromObjectRows(type.apiName, type, catalog.store.all(type.apiName)),
+      ]));
+      snapshot = { basisCid: catalog.model.rid, tables };
+    } else {
+      const cid = approvedSnapshot(env);
+      if (!cid) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
+      try {
+        snapshot = await loadBasis(cid);
+      } catch (failure) {
+        return snapshotError(failure);
+      }
     }
     let providers;
     if (sqlRequest.tableProviders.size) {
       const definitions = new Map();
-      const sets = workerTemporaryObjectSets(openStore, env.FOUNDRY_TEMPORARY_OBJECT_SET_KEY, readCapped, subject, ontology.rid, now);
+      const fixedTables = new Map();
+      const sets = workerTemporaryObjectSets(openStore, env.FOUNDRY_TEMPORARY_OBJECT_SET_KEY, readCapped, subject,
+        catalog?.model.rid ?? ontology.rid, now);
       const cached = new Map();
       async function loadReference(rid) {
         if (!cached.has(rid)) {
@@ -536,10 +569,22 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
         }
         return cached.get(rid);
       }
+      const metadataModel = snapshotModel(ontology);
+      const metadataType = metadataModel.objectTypes[ontologySnapshot.apiName];
       for (const [name, definition] of sqlRequest.tableProviders) {
-        definitions.set(name, await resolveObjectSetReferences(definition, loadReference));
+        const resolved = await resolveObjectSetReferences(definition, loadReference, catalog ? undefined : metadataType.apiName);
+        if (!catalog && usesSnapshotMetadata(resolved, metadataModel, metadataType.apiName)) {
+          const select = Object.keys(metadataType.properties);
+          const result = await readSnapshotObjectSet(ontology, 'loadObjects', { objectSet: resolved, select, excludeRid: true },
+            url.pathname, approvedSnapshot(env), (cid) => approvedSnapshot(env, cid), (cid) => approvedParent(env, cid), loadBasis);
+          fixedTables.set(name, sqlTableFromObjectRows(name, metadataType, result.data));
+        } else {
+          definitions.set(name, resolved);
+        }
       }
-      providers = workerSqlTableProviders(ontology, snapshot.registry, definitions, WORKER_FOUNDRY_SQL_LIMITS.maxScanRows);
+      providers = catalog
+        ? catalogSqlTableProviders(catalog.model, definitions, WORKER_FOUNDRY_SQL_LIMITS.maxScanRows)
+        : workerSqlTableProviders(ontology, snapshot.registry, definitions, WORKER_FOUNDRY_SQL_LIMITS.maxScanRows, fixedTables);
     }
     const arrow = executeFoundryOntologySql(snapshot, sqlRequest, WORKER_FOUNDRY_SQL_LIMITS, providers);
     return new Response(arrow, {

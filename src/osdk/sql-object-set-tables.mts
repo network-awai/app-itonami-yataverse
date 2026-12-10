@@ -1,8 +1,8 @@
-import type { OntologyModel } from './model.mts';
+import type { ObjectTypeModel, OntologyModel } from './model.mts';
 import type { EvalContext, Hit } from './query.mts';
 import { OntologyStore, StoreError, pkKey, type Row } from './store.mts';
 
-type SqlTable = {
+export type SqlTable = {
   name: string;
   rows: Row[];
   columnMap: Map<string, string>;
@@ -18,6 +18,16 @@ type ObjectSetResult = { hits: Hit[]; types: Set<string> };
 
 export type MaterializeSqlProviders = (tables: SqlTables) => SqlTables;
 
+export function sqlTableFromObjectRows(name: string, type: ObjectTypeModel, rows: Row[]): SqlTable {
+  const pkColumn = type.primaryKey;
+  const columnNames = Object.keys(type.properties);
+  return {
+    name, rows, pkColumn, pkIndex: new Map(rows.map(row => [String(row[pkColumn]), row])),
+    columnMap: new Map(columnNames.map(column => [column.toLowerCase(), column])),
+    tableKind: 'ontology', ontologyKind: 'objectType', palantirDeclaredCols: new Set(columnNames),
+  };
+}
+
 export function sqlObjectSetView(
   model: OntologyModel, tables: SqlTables, temporary: EvalContext['temporary'] = new Map(),
 ): {
@@ -31,7 +41,7 @@ export function sqlObjectSetView(
   const sourceTable = (type: string) => {
     modelStore.type(type);
     const table = tables.get(type.toLowerCase());
-    if (table?.ontologyKind !== 'objectType') {
+    if (table?.ontologyKind !== 'objectType' || table.name !== type) {
       throw new StoreError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: type });
     }
     return table;
