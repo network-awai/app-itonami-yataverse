@@ -1,9 +1,11 @@
 import { DurableObject } from 'cloudflare:workers';
-import { SCENARIO_REVISION_FEED_PATH, WORKER_SCENARIO_ENVELOPE_CAP, type ScenarioRevision } from './foundry-scenarios.mts';
+import {
+  SCENARIO_REVISION_FEED_PATH, WORKER_MAIN_ENVELOPE_CAP, WORKER_PINNED_SCENARIO_ENVELOPE_CAP, type ScenarioRevision,
+} from './foundry-scenarios.mts';
 
 const revisionKey = 'revision';
 
-/** One SQLite-backed object per Scenario RID. The Worker encrypts the record before RPC. */
+/** One SQLite-backed object per Scenario RID or main ontology. The Worker encrypts records before RPC. */
 export class FoundryScenarioRevision extends DurableObject {
   fetch(request: Request): Response {
     if (new URL(request.url).pathname !== SCENARIO_REVISION_FEED_PATH) return new Response(null, { status: 404 });
@@ -23,19 +25,20 @@ export class FoundryScenarioRevision extends DurableObject {
   }
 
   async compareAndSet(expected: string | null, next: ScenarioRevision): Promise<'committed' | 'conflict' | 'expired'> {
-    if (typeof next.envelope !== 'string' || next.envelope.length === 0 || next.envelope.length > WORKER_SCENARIO_ENVELOPE_CAP
-        || typeof next.revision !== 'string' || !Number.isSafeInteger(next.expiresAt)) {
-      throw new Error('Invalid Scenario revision');
+    const cap = next.expiresAt === null ? WORKER_MAIN_ENVELOPE_CAP : WORKER_PINNED_SCENARIO_ENVELOPE_CAP;
+    if (typeof next.envelope !== 'string' || next.envelope.length === 0 || next.envelope.length > cap
+        || typeof next.revision !== 'string' || (next.expiresAt !== null && !Number.isSafeInteger(next.expiresAt))) {
+      throw new Error('Invalid ontology revision');
     }
     const result = await this.ctx.storage.transaction(async txn => {
       const current = await txn.get(revisionKey) as ScenarioRevision | undefined;
       if ((current?.revision ?? null) !== expected) return 'conflict';
-      if (next.expiresAt <= Date.now()) return 'expired';
+      if (next.expiresAt !== null && next.expiresAt <= Date.now()) return 'expired';
       if (current && (next.expiresAt !== current.expiresAt || next.revision === current.revision)) {
-        throw new Error('Invalid Scenario revision transition');
+        throw new Error('Invalid ontology revision transition');
       }
       await txn.put(revisionKey, next);
-      await txn.setAlarm(next.expiresAt);
+      if (next.expiresAt !== null) await txn.setAlarm(next.expiresAt);
       return 'committed';
     });
     if (result === 'committed') {
@@ -49,7 +52,7 @@ export class FoundryScenarioRevision extends DurableObject {
   async alarm(): Promise<void> {
     const expired = await this.ctx.storage.transaction(async txn => {
       const current = await txn.get(revisionKey) as ScenarioRevision | undefined;
-      if (!current) return false;
+      if (!current || current.expiresAt === null) return false;
       if (current.expiresAt > Date.now()) {
         await txn.setAlarm(current.expiresAt);
         return false;

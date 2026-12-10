@@ -70,9 +70,9 @@ export function planCarScenarioAction(base: ActionContext, name: string, body: J
     return { validation, values };
   });
   const validation = checked[0].validation;
-  if (options.mode === 'VALIDATE_ONLY' || validation.result === 'INVALID') return { output: { validation }, edits: [] };
+  if (options.mode === 'VALIDATE_ONLY' || validation.result === 'INVALID') return { output: { validation }, edits: [], changes: [] };
   const { changes, edits } = stageCarScenarioEdits(base, checked.flatMap(entry => [...actionEdits(action, entry.values)]));
   const output = batch ? {} : { validation };
   const details = editsResponse(changes, options.returnEdits);
-  return { output: details ? { ...output, edits: details } : output, edits };
+  return { output: details ? { ...output, edits: details } : output, edits, changes };
 }

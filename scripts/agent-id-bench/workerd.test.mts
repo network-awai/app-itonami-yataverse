@@ -53,7 +53,7 @@ test('Scenario revision has one winner under concurrency and its expiry alarm re
   assert.equal(await coordinator.compareAndSet(null, next), 'expired');
 });
 
-test('official SDK edits, subscribes to and rebases a Worker Scenario', { timeout: 15000 }, async () => {
+test('official SDK edits, subscribes to and rebases Worker Ontology views', { timeout: 25000 }, async (t) => {
   const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
   await mkdir(output, { recursive: true });
   const root = await mkdtemp(join(output, 'scenario-workerd-'));
@@ -62,7 +62,7 @@ test('official SDK edits, subscribes to and rebases a Worker Scenario', { timeou
   try {
     const identifier = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
     const { privateKey, publicKey } = await generateKeyPair('ES256');
-    const issue = (sub, scope) => new SignJWT({ scope })
+    const issue = (sub, scope, clientId?: string) => new SignJWT({ scope, client_id: clientId })
       .setProtectedHeader({ alg: 'ES256', kid: 'scenario-test', typ: 'at+jwt' })
       .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
       .setSubject(sub).setIssuedAt().setExpirationTime('5m').sign(privateKey);
@@ -89,7 +89,7 @@ test('official SDK edits, subscribes to and rebases a Worker Scenario', { timeou
       [removeDevice.apiName]: definition(removeDevice, { device: parameter('object', { objectTypeApiName: item.apiName }) },
         { type: 'deleteObject', objectType: item.apiName, objectParameter: 'device', propertyValues: {} }),
     };
-    const snapshot = (label: string, withBranch = true, overlappingCreate = false, actionTypes = actions) => buildOntologySnapshot({
+    const snapshot = (label: string, withBranch = true, overlappingCreate = false, actionTypes = actions, includeFirst = true) => buildOntologySnapshot({
       id: 'scenario-workerd',
       connectors: [{ id: 'devices', objectType: item.apiName }],
       objectTypes: [{
@@ -98,7 +98,7 @@ test('official SDK edits, subscribes to and rebases a Worker Scenario', { timeou
       }],
       interfaces: [{ id: 'VersionedDevice', properties: { revisionNumber: 'integer' } }],
       facts: [
-        { connectorId: 'devices', id: 'a', label, version: 0 },
+        ...(includeFirst ? [{ connectorId: 'devices', id: 'a', label, version: 0 }] : []),
         { connectorId: 'devices', id: 'b', label: 'second', version: 0 },
         ...(overlappingCreate ? [{ connectorId: 'devices', id: 'c', label: 'already present', version: 0 }] : []),
       ],
@@ -297,6 +297,110 @@ test('official SDK edits, subscribes to and rebases a Worker Scenario', { timeou
     await scoped(write).EXPERIMENTAL_DO_NOT_USE_rebase();
     const restarted = await running.mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
     assert.deepEqual(await readRevision(restarted.get(restarted.idFromName(rid))), record);
+
+    await t.test('main writeback uses service authorization and persists across CAR publication', async () => {
+      const writerId = 'workerd-main-writer';
+      const writeScopes = 'api:ontologies-read api:ontologies-write';
+      const writer = await issue(writerId, writeScopes, writerId);
+      const delegated = await issue('owner', writeScopes, writerId);
+      const limited = await issue(writerId, 'api:ontologies-read', writerId);
+      const configured = {
+        ...initial,
+        FOUNDRY_MAIN_WRITER_CLIENT_ID: writerId,
+        FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+      };
+      await use(configured);
+      const main = client(writer);
+      const readers = client(read);
+      const pinned = await createScenario(client(write), { expireAfter: expiresAt });
+      const preEdit = withScenario(client(write), pinned.getScenarioReference());
+      const previousPage = await readers(item).fetchPage(options);
+      assert.ok(previousPage.nextPageToken);
+      await assert.rejects(client(write)(setVersion).applyAction({ device: 'a', version: 20 }), { statusCode: 403 });
+      await assert.rejects(client(delegated)(setVersion).applyAction({ device: 'a', version: 20 }), { statusCode: 403 });
+      await assert.rejects(client(limited)(setVersion).applyAction({ device: 'a', version: 20 }), { statusCode: 403 });
+      await assert.rejects(client(writer, branch)(setVersion).applyAction({ device: 'a', version: 20 }),
+        { statusCode: 400, errorName: 'OntologyBranchWriteUnsupported' });
+      const browser = await fetcher(`https://yataverse.com/api/v2/ontologies/${identifier}/actions/add-device/apply`, {
+        method: 'POST', headers: { origin: 'http://localhost:3000', 'content-type': 'application/json', authorization: `Bearer ${writer}` },
+        body: JSON.stringify({ parameters: { id: 'browser', label: 'Browser' } }),
+      });
+      assert.equal((await browser.json()).errorName, 'BrowserActionNotAllowed');
+      assert.equal((await main(setVersion).applyAction({ device: 'a', version: 20 }, { $validateOnly: true })).result, 'VALID');
+      assert.equal((await readers(item).fetchOne('a')).version, 0);
+      const mainNamespace = await running.mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
+      const mainCoordinator = mainNamespace.get(mainNamespace.idFromName(`main:${identifier}`));
+      assert.equal(await mainCoordinator.getRevision(), null);
+
+      const origin = (await running.mf.ready).origin;
+      const listener = createClient(origin, identifier, async () => read, undefined, fetcher);
+      const subscribed = Promise.withResolvers<void>();
+      const received = Promise.withResolvers<unknown>();
+      let listening = false;
+      const watch = listener(item).where({ id: 'a' }).subscribe({
+        onSuccessfulSubscription: () => { listening = true; subscribed.resolve(); },
+        onError: failure => (listening ? received : subscribed).reject(failure),
+        onChange: ({ state, object }) => received.resolve([state, object.$primaryKey, object.version]),
+      });
+      try {
+        await subscribed.promise;
+        const [, event] = await Promise.all([main(setVersion).applyAction({ device: 'a', version: 20 }), received.promise]);
+        assert.deepEqual(event, ['ADDED_OR_UPDATED', 'a', 20]);
+      } finally {
+        await watch.unsubscribe();
+      }
+      await assert.rejects(readers(item).fetchPage({ ...options, $nextPageToken: previousPage.nextPageToken }),
+        { errorName: 'InvalidPageToken' });
+      const committed = await readRevision(mainCoordinator);
+      assert.equal(committed.expiresAt, null);
+      assert.match(committed.envelope, /^[A-Za-z0-9_-]+\.\.[A-Za-z0-9_-]+\./);
+      assert.equal(await mainCoordinator.compareAndSet(null, { ...committed, revision: randomUUID() }), 'conflict');
+      await assert.rejects(main(addDevice).applyAction([{ id: 'aborted', label: 'No' }, { id: 'a', label: 'Duplicate' }]), {
+        statusCode: 409, errorName: 'ObjectAlreadyExists',
+      });
+      assert.deepEqual(await readRevision(mainCoordinator), committed);
+      assert.deepEqual((await readers(item).where({ id: 'aborted' }).fetchPage()).data, []);
+      await main(addDevice).applyAction([{ id: 'c', label: 'User-created' }, { id: 'd', label: 'Other' }]);
+      await main(removeDevice).applyAction({ device: 'b' });
+      assert.equal((await preEdit(item).fetchOne('a')).version, 0);
+      assert.equal((await preEdit(item).fetchOne('b')).label, 'second');
+      assert.equal((await client(read, branch)(item).fetchOne('a')).version, 7);
+      const afterEdit = await createScenario(client(write), { expireAfter: expiresAt });
+      assert.equal((await afterEdit(item).fetchOne('a')).version, 20);
+      assert.deepEqual(await afterEdit.getEditedEntityTypes(), { objectTypes: [], linkTypes: [] });
+      await preEdit.EXPERIMENTAL_DO_NOT_USE_rebase();
+      assert.equal((await preEdit(item).fetchOne('a')).version, 20);
+      assert.deepEqual((await preEdit(item).where({ id: 'b' }).fetchPage()).data, []);
+      const rows = await SqlQueries.executeOntology(platform, {
+        ontologyIdentifier: identifier,
+        query: "SELECT label, version FROM chosen WHERE id = 'a'",
+        tableProviders: { chosen: { type: 'base', objectType: 'Device' } },
+      }, { preview: true });
+      assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await rows.arrayBuffer())).rows, [{ label: 'old', version: 20 }]);
+      const missing = snapshot('source missing', true, false, actions, false);
+      for (const [cid, bytes] of missing.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+      await use({ ...configured, FOUNDRY_SNAPSHOT_CID: missing.basisCid });
+      assert.equal((await readers(item).fetchOne('a')).label, 'old');
+      assert.equal((await readers(item).fetchOne('a')).version, 20);
+      const replacement = { ...configured, FOUNDRY_SNAPSHOT_CID: conflict.basisCid,
+        FOUNDRY_ADDITIONAL_SNAPSHOT_CID: original.basisCid };
+      await use(replacement);
+      assert.equal((await readers(item).fetchOne('a')).label, 'conflict');
+      assert.equal((await readers(item).fetchOne('a')).version, 20);
+      assert.equal((await readers(item).fetchOne('c')).label, 'User-created');
+      assert.deepEqual((await readers(item).where({ id: 'b' }).fetchPage()).data, []);
+      const direct = await fetcher(`https://yataverse.com/api/v2/ontologies/${identifier}/objects/Device/b`,
+        { headers: { authorization: `Bearer ${read}` } });
+      assert.equal(direct.status, 404);
+      assert.equal((await afterEdit(item).fetchOne('a')).label, 'old');
+      await main(addDevice).applyAction({ id: 'b', label: 'Recreated' });
+      assert.equal((await readers(item).fetchOne('b')).label, 'Recreated');
+      assert.equal((await readers(item).fetchOne('b')).version, undefined);
+      await use({ ...replacement, FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url') });
+      await assert.rejects(readers(item).fetchOne('a'), { statusCode: 503, errorName: 'OntologyWritebackUnavailable' });
+      await use({ ...replacement, FOUNDRY_MAIN_WRITER_CLIENT_ID: '' });
+      assert.equal((await readers(item).fetchOne('b')).label, 'Recreated');
+    });
   } finally {
     await running?.mf.dispose();
     await rm(root, { recursive: true, force: true });
