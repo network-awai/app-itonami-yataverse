@@ -1,7 +1,7 @@
 [
   {
     "nativeDesignBindingId": "launcher3-quickstep-rail",
-    "runId": "gad-20261204-launcher-home",
+    "runId": "buildhost-20261204-launcher-home",
     "buildSha256": "a26a54dd2031e250b4685afad3b10de566a746e477b6e3f6115c837cdbcdad0e",
     "observedOn": "2026-12-04",
     "theme": "yoru",
@@ -11,7 +11,7 @@
     "figmaUrl": "https://www.figma.com/design/umqCqP5KSjLWh9fhCI1HaN?node-id=946-9",
     "viewport": "1920x1080",
     "surface": "Launcher HOME",
-    "observationId": "gad-20261204-launcher-home-rail-accent",
+    "observationId": "buildhost-20261204-launcher-home-rail-accent",
     "name": "左レールの主要色",
     "tokenId": "accent",
     "expected": "#b5cfff",
@@ -22,7 +22,7 @@
   },
   {
     "nativeDesignBindingId": "launcher3-quickstep-rail",
-    "runId": "gad-20261204-launcher-home",
+    "runId": "buildhost-20261204-launcher-home",
     "buildSha256": "a26a54dd2031e250b4685afad3b10de566a746e477b6e3f6115c837cdbcdad0e",
     "observedOn": "2026-12-04",
     "theme": "yoru",
@@ -32,7 +32,7 @@
     "figmaUrl": "https://www.figma.com/design/umqCqP5KSjLWh9fhCI1HaN?node-id=946-9",
     "viewport": "1920x1080",
     "surface": "Launcher HOME",
-    "observationId": "gad-20261204-launcher-home-rail-panel",
+    "observationId": "buildhost-20261204-launcher-home-rail-panel",
     "name": "左レールの面色",
     "tokenId": "panel",
     "expected": "#272422",
@@ -43,7 +43,7 @@
   },
   {
     "nativeDesignBindingId": "launcher3-quickstep-rail",
-    "runId": "gad-20261204-launcher-home",
+    "runId": "buildhost-20261204-launcher-home",
     "buildSha256": "a26a54dd2031e250b4685afad3b10de566a746e477b6e3f6115c837cdbcdad0e",
     "observedOn": "2026-12-04",
     "theme": "yoru",
@@ -53,7 +53,7 @@
     "figmaUrl": "https://www.figma.com/design/umqCqP5KSjLWh9fhCI1HaN?node-id=946-9",
     "viewport": "1920x1080",
     "surface": "Launcher HOME",
-    "observationId": "gad-20261204-launcher-home-wallpaper",
+    "observationId": "buildhost-20261204-launcher-home-wallpaper",
     "name": "HOME の壁紙",
     "expected": "要承認 HOME 参照画像",
     "observed": "#1b161a, #363434, #281b15",

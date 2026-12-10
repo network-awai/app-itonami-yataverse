@@ -25,7 +25,7 @@ const checks = [
     'Generic_x86_64 で3ボタン RRO が存在する場合に表示を切り替え、Upstream の NAVIGATION_OPTION_KEY に保存。', wizardRevision],
 ] as const;
 
-const vmRunId = 'gad/awai-4244-native-N3A38x/vm-qa';
+const vmRunId = 'buildhost/awai-4244-native-N3A38x/vm-qa';
 const vmChecks: Record<(typeof checks)[number][0], { vmStatus: string; vmEvidence: string }> = {
   'left-taskbar': {
     vmStatus: 'pass',
@@ -56,14 +56,14 @@ export const nativeAcceptanceRecords = checks.map(
     observedOn: '2026-12-04 JST',
     vmRunId,
     vmEnvironment: revision === wizardRevision
-      ? 'gad QEMU/KVM、既存 VirtIO ベース、Generic_x86_64 を設定、候補 APK 2本を組み込み。'
-      : 'gad QEMU/KVM、既存 VirtIO ベース、Generic_x86_64 を設定、候補 Launcher とベース版 SetupWizard。',
+      ? 'ビルドホスト QEMU/KVM、既存 VirtIO ベース、Generic_x86_64 を設定、候補 APK 2本を組み込み。'
+      : 'ビルドホスト QEMU/KVM、既存 VirtIO ベース、Generic_x86_64 を設定、候補 Launcher とベース版 SetupWizard。',
     ...vmChecks[checkId],
     ...(node ? { figmaUrl: `${design}?node-id=${node}` } : {}),
     sourceEvidence: `${sourceEvidence} 固定ソース ${revision} に差分を適用し逆適用チェックを通過。SHA-256 ${revision === wizardRevision ? wizardPatchDigest : launcherSourceDigest}`,
     apkStatus: 'development-apk-verified',
     apkSha256: revision === wizardRevision ? wizardApkDigest : launcherApkDigest,
     physicalStatus: 'blocked',
-    blocker: '21mbp・gad の ADB に対象端末が未接続。稼働中のビルド指紋と APK の署名互換性が未確認。',
+    blocker: '署名ホストとビルドホストの ADB に対象端末が未接続。稼働中のビルド指紋と APK の署名互換性が未確認。',
   }),
 );

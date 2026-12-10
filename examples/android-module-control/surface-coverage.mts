@@ -128,7 +128,7 @@ const metrics = scopes.map(([moduleId, pages]) => {
     requiredOpen, exercised, evidenced, coveragePercent: rate(exercised, checks.length),
     passPercent: rate(passCount, passCount + failCount), evidencePercent: rate(evidenced, exercised),
     releaseGate: failCount || requiredOpen ? 'blocked' : 'eligible-for-device-validation',
-    scope: '2026-12-03 gad VM baseline; corrected candidate requires a new run',
+    scope: '2026-12-03 ビルドホスト VM baseline; corrected candidate requires a new run',
   };
 });
 

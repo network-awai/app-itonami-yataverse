@@ -102,7 +102,7 @@ Murakumo IPC の署名、Manimani 別 APK の4件。旧開発機の試験は
 上流のリビジョンは各 `AndroidModulePolicy.upstream` にある。
 比較の上流欄はソース上の仕様。上流と Awai を同じ装置で測った性能比較ではない。
 
-- Launcher の VM 記録は #623 の Quickstep APK を組み込んだ gad の隔離デモ。
+- Launcher の VM 記録は #623 の Quickstep APK を組み込んだ ビルドホスト の隔離デモ。
 - Wizard の記録はその VM が搭載していた APK の見え方。特に日本語の順序は
   Mainline Generic のパッチ記述と異なるため、そのパッチを焼き込んだ APK を
   特定して再試験するまで候補の合否は保留する。

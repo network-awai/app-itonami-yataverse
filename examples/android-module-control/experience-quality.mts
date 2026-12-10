@@ -1,4 +1,4 @@
-const demoScope = '2026-12-03 gad QEMU/KVM, 1920×1080';
+const demoScope = '2026-12-03 ビルドホスト QEMU/KVM, 1920×1080';
 type Verdict = 'pass' | 'fail' | 'partial' | 'blocked' | 'not-run';
 
 export const qualityEvidenceFiles = {
@@ -43,12 +43,12 @@ const rows = [
     'Screen lock 設定のような全幅の画面を開き、左端のタイトル、戻る、各項目名を確認する。',
     '左タスクバーが画面の操作領域を覆わず、タイトルと項目名を読める。',
     'fail', '実画面では左タスクバーが重なり、Screen lock のタイトル先頭と設定項目名が隠れた。ロック画面自体の観測は別の試験。',
-    '2026-12-03 gad VM の現行画面 / Screen lock 設定', ['ux-audit-current.png']],
+    '2026-12-03 ビルドホスト VM の現行画面 / Screen lock 設定', ['ux-audit-current.png']],
   ['qa-launcher-agent-context', 'launcher-rail', 'qa', '会話と作業の再開',
     'Orca のように左側から進行中・待機・要対応の作業を見つけ、同じ会話と作業画面に戻る。',
     '選択前に会話名と作業状態が分かり、別のアプリから戻った後も同じ作業を再開できる。',
     'not-run', 'Orca の現行画面では会話一覧・進行状態・作業詳細が同時に見える。Awai の観測画面は Manimani の起動ボタンまで。継続中の会話に戻る操作は未試験。',
-    '2026-12-03 Orca 現行ウィンドウと gad VM の表示比較', ['ux-audit-current.png']],
+    '2026-12-03 Orca 現行ウィンドウと ビルドホスト VM の表示比較', ['ux-audit-current.png']],
   ['qa-wizard-language', 'wizard-japanese', 'qa', '日本語の発見と選択',
     '検証対象の Wizard APK が収録された初期状態で Start を押し、日本語を選ぶ。',
     '日本語が先頭にあり、選択後の画面が日本語で進む。',

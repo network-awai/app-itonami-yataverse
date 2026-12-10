@@ -222,7 +222,7 @@ test('generated OSDK compares Launcher and SetupWizard with their pinned upstrea
     for (const evaluation of evaluations) {
       const linkedCheck = await evaluation.$link.maturityCheck.fetchOne();
       assert.equal(linkedCheck.checkId, check.checkId);
-      assert.match(evaluation.scope, /gad (?:QEMU\/KVM|VM)/);
+      assert.match(evaluation.scope, /ビルドホスト (?:QEMU\/KVM|VM)/);
       assert.ok(evaluation.procedure && evaluation.passCondition && evaluation.finding);
       if (evaluation.verdict === 'pass') assert.match(evaluation.evidence, /sha256:[0-9a-f]{64}/);
       totals[evaluation.verdict] = (totals[evaluation.verdict] ?? 0) + 1;
@@ -458,9 +458,9 @@ test('generated OSDK reads Android apps, glossary terms, and four QA items with 
     assert.equal(evidence.length, item.qaId === '7735hs-murakumo-ipc-signatures' ? 5 : 2);
     for (const row of evidence) {
       assert.ok(row.reference && row.finding && row.limitation);
-      if (row.scope === 'isolated-gad-vm-runtime') {
+      if (row.scope === 'isolated-buildhost-vm-runtime') {
         assert.match(row.artifactSha256, /^[a-f0-9]{64}$/);
-        assert.match(row.reference, /gad\//);
+        assert.match(row.reference, /buildhost\//);
       } else {
         assert.equal(new URL(row.sourceUrl).protocol, 'https:');
       }

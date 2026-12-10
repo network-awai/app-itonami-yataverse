@@ -354,7 +354,7 @@ test('generated OSDK reads the merged Android module QA catalog through the OAut
     });
   assert.equal(result.product, 'Itonami');
   assert.equal(result.qaIds.length, 4);
-  assert.equal(result.evidenceIds.length, 9);
+  assert.equal(result.evidenceIds.length, 11);
   assert.equal(result.demoCounts.AndroidDemoCase, 9);
   assert.equal(result.demoCounts.AndroidEmulatorSbom, 3);
   assert.equal(result.demoCounts.AndroidDemoPerformance, 13);

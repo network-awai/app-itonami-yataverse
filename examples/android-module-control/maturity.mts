@@ -1,6 +1,6 @@
 const launcherPatch = 'https://github.com/network-awai/awai-os/pull/623';
 const wizardPatch = 'https://github.com/network-awai/awai-os/blob/e982688c87c1b25fcbbc880ebed9eca493975526/android/desktop/mainline-generic/patches/setupwizard-awai-desktop-welcome.patch';
-const vm = 'gad x86_64 QEMU/KVM, 1920×1080, 2026-12-03 JST';
+const vm = 'ビルドホスト x86_64 QEMU/KVM, 1920×1080, 2026-12-03 JST';
 const rows = [
   ['launcher-rail', 'launcher3-quickstep', '左タスクバー', 'retain-and-extend',
     'Quickstep の下部タスクバーとアプリ一覧。',

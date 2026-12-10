@@ -168,17 +168,17 @@ const historicalQaEvidence = [
 export const integrationQaEvidence = [
   ...historicalQaEvidence,
   {
-    evidenceId: 'gad-20261204-itonami-launch-and-local-text', qaId: '7735hs-murakumo-ipc-signatures',
-    scope: 'isolated-gad-vm-runtime', recordedOn: '2026-12-04',
-    reference: 'gad/awai-4244-native-N3A38x/vm-qa/apps · 60-independent-apps.png · 71-inference-consent.png · 72-local-inference.png',
+    evidenceId: 'buildhost-20261204-itonami-launch-and-local-text', qaId: '7735hs-murakumo-ipc-signatures',
+    scope: 'isolated-buildhost-vm-runtime', recordedOn: '2026-12-04',
+    reference: 'buildhost/awai-4244-native-N3A38x/vm-qa/apps · 60-independent-apps.png · 71-inference-consent.png · 72-local-inference.png',
     artifactSha256: '9ae3ae5a1ecc07197927fa685b37f9d80f0fd05f89f1882bc8d5a7923a5e9771',
     finding: 'Itonami は独立 APK として起動。個別承認のダイアログから Murakumo にテキスト生成を要求し、応答 Hello! を会話画面で観察。両 APK の署名証明書 SHA-256 は 24cb740848c3fd946decb46f3d0b6b871b7d3ce097a30eb30f5ddcd5d81c67f4。',
     limitation: '検証 VM で手動ロードしたモデルを利用。Itonami を開き直すとロード状態を取得。Bot 実行にはウォレットまたはスマートフォンによる認証が必要。7735HS と出荷イメージは未検証。',
   },
   {
-    evidenceId: 'gad-20261204-murakumo-launch-and-model-load', qaId: '7735hs-murakumo-ipc-signatures',
-    scope: 'isolated-gad-vm-runtime', recordedOn: '2026-12-04',
-    reference: 'gad/awai-4244-native-N3A38x/vm-qa/apps · 62-murakumo-launch.png · 67-model-loaded.png',
+    evidenceId: 'buildhost-20261204-murakumo-launch-and-model-load', qaId: '7735hs-murakumo-ipc-signatures',
+    scope: 'isolated-buildhost-vm-runtime', recordedOn: '2026-12-04',
+    reference: 'buildhost/awai-4244-native-N3A38x/vm-qa/apps · 62-murakumo-launch.png · 67-model-loaded.png',
     artifactSha256: '92203413174d7a24aed93cf6471c468936e40d7759ea58e12cff7b3c610fcd36',
     finding: 'Murakumo は別アプリとして起動。SHA-256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031 の Qwen3 0.6B Q8_0 をファイルから取り込み、CPU エンジンでロードした。',
     limitation: 'モデルは検証 VM 上で明示的にインポート。Murakumo Net の引き渡し、異署名拒否、7735HS は未検証。',
