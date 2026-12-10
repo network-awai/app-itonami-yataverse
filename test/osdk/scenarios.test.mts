@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { OntologyScenarios } from '@osdk/foundry.ontologies';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
@@ -197,4 +202,166 @@ test('official OSDK subscriptions receive Scenario actions and rebase changes wi
   await rebased;
   assert.deepEqual(updates, [{ key: 'private', label: 'what-if' }, { key: 'live', label: 'main' }]);
   assert.equal((await rebasedLink).updates[0].linkedSide.primaryKey.itemId, 'live');
+});
+
+test('Scenario restart preserves the branch, rebased base, concurrent Actions and isolation', { timeout: 10000 }, async (t) => {
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), 'osdk-scenario-restart-'));
+  const model = modelForScenario();
+  const branchRid = 'ri.branch..branch.durable-beta';
+  const options = {
+    models: [model], dataDir, seed: false, token: randomBytes(32).toString('base64url'),
+    branches: { beta: { rid: branchRid, modifies: [
+      { objectType: item.apiName, primaryKey: 'a', properties: { label: 'branch' } },
+    ] } },
+  };
+  let server = await startOsdkServer(options);
+  t.after(async () => {
+    await server.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+  await assert.rejects(startOsdkServer(options), /already in use by a running server/);
+  const live = server.stores.get(model.id)!;
+  live.commit([{ type: 'addObject', objectType: 'ProbeItem', row: { itemId: 'a', label: 'main', weight: 1 } }]);
+  const client = createClient(server.url, model.rid, async () => options.token);
+  const { scenarioRid } = await OntologyScenarios.createScenario(createPlatformClient(server.url, async () => options.token),
+    model.rid, { base: { type: 'branch', branch: branchRid } });
+  const scenario = withScenario(client, scenarioRid);
+  await scenario(rename).applyAction({ objectToDeleteParameter: await scenario(item).fetchOne('a'), label: 'scenario' });
+  live.commit([{ type: 'modifyObject', objectType: 'ProbeItem', primaryKey: 'a', values: { weight: 2 } }]);
+  await Promise.all([
+    scenario.EXPERIMENTAL_DO_NOT_USE_rebase(),
+    scenario(createItem).applyAction({ itemId: 'one', label: 'concurrent' }),
+    scenario(createItem).applyAction({ itemId: 'two', label: 'concurrent' }),
+  ]);
+  const checkRows = async (platform: ReturnType<typeof createPlatformClient>) => {
+    const response = await SqlQueries.executeOntology(platform, {
+      scenarioRid, branch: branchRid, ontologyIdentifier: model.rid, query: 'SELECT itemId, label, weight FROM ProbeItem ORDER BY itemId',
+    }, { preview: true });
+    assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer())).rows, [
+      { itemId: 'a', label: 'scenario', weight: 2 },
+      { itemId: 'one', label: 'concurrent', weight: null },
+      { itemId: 'two', label: 'concurrent', weight: null },
+    ]);
+  };
+  await checkRows(createPlatformClient(server.url, async () => options.token));
+  const saved = path.join(dataDir, '.ontology-scenarios', 'full', `${scenarioRid}.json`);
+  assert.ok(!readFileSync(saved, 'utf8').includes(options.token));
+  await server.close();
+
+  // Restarting with a rotated bearer grants the same local authority, as for main.
+  const token = randomBytes(32).toString('base64url');
+  server = await startOsdkServer({ ...options, token });
+  const restarted = createClient(server.url, model.rid, async () => token);
+  const reopened = withScenario(restarted, scenarioRid);
+  assert.equal((await restarted(item).fetchOne('a')).label, 'main');
+  assert.equal((await restarted(item).fetchPage()).data.length, 1);
+  assert.deepEqual((await reopened.EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item)).data, []);
+  const edited = [];
+  for await (const locator of reopened.editedObjectsAsyncIter(item)) edited.push(locator.$primaryKey);
+  assert.deepEqual(edited.sort(), ['a', 'one', 'two']);
+  await checkRows(createPlatformClient(server.url, async () => token));
+  const oldToken = withScenario(createClient(server.url, model.rid, async () => options.token), scenarioRid);
+  await assert.rejects(oldToken(item).fetchPage(), error => error.statusCode === 401);
+
+  await server.close();
+  server = await startOsdkServer({ ...options, profile: 'resident', token });
+  await assert.rejects(withScenario(createClient(server.url, model.rid, async () => token), scenarioRid)(item).fetchPage(),
+    error => error.statusCode === 404 && error.errorName === 'OntologyScenarioNotFound');
+});
+
+test('failed Scenario Action and rebase writes do not change reads, conflicts or subscription events', { timeout: 10000 }, async (t) => {
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), 'osdk-scenario-failure-'));
+  const model = modelForScenario();
+  const options = { dataDir, models: [model], token: randomBytes(32).toString('base64url'), seed: false };
+  const server = await startOsdkServer(options);
+  t.after(async () => {
+    await server.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+  const live = server.stores.get(model.id)!;
+  live.commit([{ type: 'addObject', objectType: 'ProbeItem', row: { itemId: 'a', label: 'main', weight: 1 } }]);
+  const scenario = await createScenario(createClient(server.url, model.rid, async () => options.token));
+  const baseline = await scenario(item).fetchOne('a');
+  await scenario(rename).applyAction({ objectToDeleteParameter: baseline, label: 'persisted' });
+  live.commit([{ type: 'modifyObject', objectType: 'ProbeItem', primaryKey: 'a', values: { weight: 2 } }]);
+
+  const received: unknown[] = [];
+  let subscription: { unsubscribe(): void } | undefined;
+  let notify: (() => void) | undefined;
+  t.after(() => subscription?.unsubscribe());
+  await new Promise<void>((resolve, reject) => {
+    subscription = scenario(item).subscribe({
+      onSuccessfulSubscription: resolve,
+      onError: reject,
+      onChange: ({ object }) => { received.push([object.$primaryKey, object.weight]); notify?.(); },
+    });
+  });
+
+  const saved = path.join(dataDir, '.ontology-scenarios', 'full', `${scenario.getScenarioReference()}.json`);
+  const good = readFileSync(saved, 'utf8');
+  const previous = `${saved}.previous`;
+  renameSync(saved, previous);
+  mkdirSync(saved);
+  try {
+    const failed = (error: any) => error.statusCode === 500 && error.errorName === 'Internal';
+    await assert.rejects(scenario(rename).applyAction({ objectToDeleteParameter: baseline, label: 'must roll back' }), failed);
+    await assert.rejects(scenario.EXPERIMENTAL_DO_NOT_USE_rebase(), failed);
+    const row = await scenario(item).fetchOne('a');
+    assert.equal(row.label, 'persisted');
+    assert.equal(row.weight, 1);
+    assert.deepEqual((await scenario.EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item)).data,
+      [{ $apiName: item.apiName, $primaryKey: 'a' }]);
+    assert.equal(readFileSync(previous, 'utf8'), good);
+  } finally {
+    rmSync(saved, { recursive: true });
+    renameSync(previous, saved);
+  }
+  const event = new Promise<void>(resolve => { notify = resolve; });
+  await scenario.EXPERIMENTAL_DO_NOT_USE_rebase();
+  await event;
+  assert.deepEqual(received, [['a', 2]]);
+  assert.deepEqual((await scenario.EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item)).data, []);
+});
+
+test('a hard process stop leaves the acknowledged Scenario recoverable and preserves its expiry', { timeout: 10000 }, async (t) => {
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), 'osdk-scenario-crash-'));
+  const token = randomBytes(32).toString('base64url');
+  const child = spawn(process.execPath, ['--input-type=module', '--eval', `
+    import { readFileSync } from 'node:fs';
+    import { startOsdkServer } from './src/osdk/server.mts';
+    import { deleteProbe } from './test/osdk/load.mts';
+    const { token, dataDir } = JSON.parse(readFileSync(0, 'utf8'));
+    const server = await startOsdkServer({ token, dataDir, seed: false, models: [deleteProbe()] });
+    console.log(server.url);
+  `], { cwd: new URL('../..', import.meta.url), stdio: ['pipe', 'pipe', 'inherit'] });
+  const exited = once(child, 'exit');
+  let server: Awaited<ReturnType<typeof startOsdkServer>> | undefined;
+  t.after(async () => {
+    child.kill('SIGKILL');
+    await exited;
+    await server?.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+  child.stdin.end(JSON.stringify({ token, dataDir }));
+  const url = await Promise.race([
+    once(child.stdout, 'data').then(([data]) => String(data).trim()),
+    exited.then(([code]) => { throw new Error(`Scenario server stopped before listening: ${code}`); }),
+  ]);
+  const model = deleteProbe();
+  const expiresAt = Date.now() + 60_000;
+  const scenario = await createScenario(createClient(url, model.rid, async () => token), { expireAfter: new Date(expiresAt) });
+  const rid = scenario.getScenarioReference();
+  await scenario(createItem).applyAction({ itemId: 'after-kill', label: 'durable' });
+  child.kill('SIGKILL');
+  assert.deepEqual(await exited, [null, 'SIGKILL']);
+
+  server = await startOsdkServer({ token, dataDir, seed: false, models: [model] });
+  const reopened = withScenario(createClient(server.url, model.rid, async () => token), rid);
+  assert.equal((await reopened(item).fetchOne('after-kill')).label, 'durable');
+  t.mock.timers.enable({ apis: ['Date'], now: expiresAt });
+  await assert.rejects(reopened(item).fetchPage(), error => error.statusCode === 404 && error.errorName === 'OntologyScenarioNotFound');
+  const saved = path.join(dataDir, '.ontology-scenarios', 'full', `${rid}.json`);
+  await server.close();
+  server = await startOsdkServer({ token, dataDir, seed: false, models: [model] });
+  assert.throws(() => readFileSync(saved), { code: 'ENOENT' });
 });

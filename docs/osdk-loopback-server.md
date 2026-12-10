@@ -65,6 +65,24 @@ The default data directory is on the internal APFS volume, under `~/Library/Appl
 
 A fresh data directory starts empty. `--seed-synthetic` fills it instead with deterministic synthetic rows, 12 per type, with foreign keys that follow the links; use that only for conformance runs on a scratch directory. A running server takes rows through its Actions, which is how Kanji's `backfill` loads its history. `osdk:import` adds rows to a stopped store: it is add-only and idempotent, and any row that differs from a stored row with the same primary key aborts the whole import. `osdk:import-history` replaces a store with rows from the source workspaces' `history/` JSON files, read only. It matches rows to object types by schema and prints counts, never values. Imported host data stays in the data directory and is never committed.
 
+### Scenario state
+
+Unexpired [Ontology Scenarios](foundry-ontology-v2.md#loopback-ontology-scenarios)
+can be reopened by RID after restarting with the same data directory. The
+server writes the captured base and current rows in one flushed file under
+`.ontology-scenarios/<profile>/` and publishes it by rename. Each data
+directory supports one running server. An owner marker prevents two local
+servers from writing it concurrently. A restart can reclaim a marker when its
+local process has exited. The server refuses an owner from another host or an
+unrecognized marker.
+
+The Scenario files contain ontology rows and inherit the data directory's
+local access restrictions. They are separate from the model snapshots exported
+by `osdk:backup`. Copy Scenario files alongside the rest of the data directory
+with the server stopped when moving a local instance. The server ignores
+scenarios for a different ontology or visible object schema and removes expired
+files when loading them.
+
 ### Syncing a regenerated export: `pnpm osdk:sync:agent-dijkstra-planner`
 
 `agent-dijkstra-planner` (Yataverse item 930) is vendored from `shared/agent-dijkstra-planner-ontology/ontology.mts` together with Kanji's `yataverse-model.json` summary. `osdk:compile` refuses the model unless the summary pins the vendored source's sha256 and names exactly the compiled object, link and action types. Its rows are not vendored. The workspace rewrites `exports/yataverse-rows.jsonl` and `exports/manifest.json` (`yataverse.osdk-export.v1`) after every agent run, and the sync loads that snapshot into a stopped store:

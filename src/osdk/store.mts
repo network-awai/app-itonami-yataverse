@@ -15,6 +15,7 @@ import path from 'node:path';
 import type { ObjectTypeModel, OntologyModel, WireDataType } from './model.mts';
 
 export type Row = Record<string, unknown>;
+export type Rows = Record<string, Row[]>;
 export type PrimaryKey = string | number | boolean;
 
 export type Edit =
@@ -87,6 +88,13 @@ export function coerceValue(dataType: WireDataType, value: unknown): unknown {
 
 export function pkKey(value: unknown): string {
   return JSON.stringify(value);
+}
+
+function applyChanges(rows: Map<string, Row>, pending: Map<string, Row | undefined>): void {
+  for (const [key, row] of pending) {
+    if (row) rows.set(key, row);
+    else rows.delete(key);
+  }
 }
 
 export class OntologyStore {
@@ -170,7 +178,11 @@ export class OntologyStore {
   }
 
   /** Apply edits atomically. Returns the changes, in order. */
-  commit(edits: Edit[], { persist = true } = {}): Change[] {
+  commit(edits: Edit[], { persist = true, writeSnapshot }: {
+    persist?: boolean;
+    /** Replace the journal write with a snapshot of the staged rows. */
+    writeSnapshot?: (objects: Rows) => void;
+  } = {}): Change[] {
     const staged = new Map<string, Map<string, Row | undefined>>();
     const read = (typeName: string, key: string) => {
       const pending = staged.get(typeName);
@@ -216,16 +228,21 @@ export class OntologyStore {
       }
     }
     if (persist) {
-      if (this.dir) this.#appendJournal(this.#seq + 1, edits);
+      if (writeSnapshot) {
+        const objects = Object.fromEntries([...this.#rows].map(([type, rows]) => {
+          const pending = staged.get(type);
+          if (!pending) return [type, [...rows.values()]];
+          const next = new Map(rows);
+          applyChanges(next, pending);
+          return [type, [...next.values()]];
+        }));
+        writeSnapshot(objects);
+      } else if (this.dir) {
+        this.#appendJournal(this.#seq + 1, edits);
+      }
       this.#seq += 1;
     }
-    for (const [typeName, pending] of staged) {
-      const rows = this.#rows.get(typeName)!;
-      for (const [key, row] of pending) {
-        if (row) rows.set(key, row);
-        else rows.delete(key);
-      }
-    }
+    for (const [type, pending] of staged) applyChanges(this.#rows.get(type)!, pending);
     if (changes.length) {
       this.version += 1;
       for (const listener of this.#listeners) {
@@ -248,7 +265,7 @@ export class OntologyStore {
   }
 
   /** Replace all rows (seeding / import). Persists a fresh snapshot. */
-  replaceAll(rowsByType: Record<string, Row[]>): void {
+  replaceAll(rowsByType: Rows): void {
     for (const name of Object.keys(this.model.objectTypes)) this.#rows.set(name, new Map());
     for (const [typeName, rows] of Object.entries(rowsByType)) {
       const type = this.type(typeName);
@@ -263,7 +280,7 @@ export class OntologyStore {
     if (this.dir) this.snapshot();
   }
 
-  snapshotData(): Record<string, Row[]> {
+  snapshotData(): Rows {
     return Object.fromEntries([...this.#rows].map(([name, rows]) => [name, [...rows.values()]]));
   }
 
