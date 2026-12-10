@@ -1,0 +1,234 @@
+import { wireObject } from '../../src/osdk/object-wire.mts';
+import { record, supportsObjectSet } from '../../src/osdk/object-set-validation.mts';
+import type { ObjectSetResult } from '../../src/osdk/query.mts';
+import { isScenarioRid } from '../../src/osdk/scenario-wire.mts';
+import { pkKey, StoreError } from '../../src/osdk/store.mts';
+import { subscriptionKey, subscriptionSelection } from '../../src/osdk/subscription-wire.mts';
+import type { OntologyModel } from '../../src/osdk/model.mts';
+
+type Json = Record<string, any>;
+type Evaluate = (rid: string, branch: string | undefined, objectSet: Json) =>
+  Promise<{ model: OntologyModel; result: ObjectSetResult }>;
+type RevisionFeed = (rid: string) => Promise<WebSocket>;
+
+interface Member {
+  object: Json;
+  locator: Json;
+  signature: string;
+}
+interface Subscription {
+  id: string;
+  key: string;
+  rid: string;
+  branch?: string;
+  objectSet: Json;
+  properties: string[];
+  includeRids: boolean;
+  members: Map<string, Member>;
+}
+
+const MAX_REQUESTS = 16;
+const MAX_MEMBERS = 10_000;
+const MAX_FRAME_BYTES = 1024 * 1024;
+const encoder = new TextEncoder();
+const bad = (name: string) => new StoreError(400, 'INVALID_ARGUMENT', name);
+
+function snapshot({ model, result }: Awaited<ReturnType<Evaluate>>, properties: string[], includeRids: boolean) {
+  if (result.hits.length > MAX_MEMBERS) throw bad('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
+  const members = new Map<string, Member>();
+  let bytes = 0;
+  for (const { type, row } of result.hits) {
+    const pk = model.objectTypes[type].primaryKey;
+    const key = `${type}\0${pkKey(row[pk])}`;
+    const object = wireObject(model, type, row, subscriptionSelection(model, type, properties, result.scope), !includeRids);
+    const signature = subscriptionKey([row, object]);
+    bytes += encoder.encode(signature).byteLength;
+    if (bytes > MAX_FRAME_BYTES) throw bad('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
+    const locator = wireObject(model, type, row, [pk], !includeRids);
+    members.set(key, { object, locator, signature });
+  }
+  return members;
+}
+
+function diff(before: Map<string, Member>, after: Map<string, Member>) {
+  const changes: Json[] = [];
+  for (const [key, member] of before) {
+    if (!after.has(key)) changes.push({ type: 'object', state: 'REMOVED', object: member.locator });
+  }
+  for (const [key, member] of after) {
+    if (before.get(key)?.signature !== member.signature) {
+      changes.push({ type: 'object', state: 'ADDED_OR_UPDATED', object: member.object });
+    }
+  }
+  return changes;
+}
+
+export function serveScenarioSubscriptions({
+  protocol, urlScope, urlBranch, expiresAt, now, evaluate, connect,
+}: {
+  protocol?: string; urlScope: string | null; urlBranch: string | null;
+  expiresAt: number; now: () => Date; evaluate: Evaluate; connect: RevisionFeed;
+}): Response {
+  const { 0: client, 1: socket } = new WebSocketPair();
+  const feeds = new Map<string, WebSocket>();
+  const refreshing = new Set<string>();
+  let subscriptions: Subscription[] = [];
+  let queue = Promise.resolve();
+  let pendingRequests = 0;
+  let closed = false;
+
+  const expiry = setTimeout(() => close(1008, 'Access token expired'),
+    Math.max(0, Math.min(expiresAt - now().getTime(), 2_147_483_647)));
+
+  function disconnectFeed(rid: string, feed: WebSocket) {
+    feeds.delete(rid);
+    if (feed.readyState === 1) {
+      try { feed.close(1000, 'Subscription released'); } catch { /* feed closed concurrently */ }
+    }
+  }
+
+  function cleanup() {
+    closed = true;
+    clearTimeout(expiry);
+    subscriptions = [];
+    for (const [rid, feed] of feeds) disconnectFeed(rid, feed);
+  }
+
+  function close(code: number, reason: string) {
+    cleanup();
+    if (socket.readyState === 1) socket.close(code, reason);
+  }
+
+  function enqueue(work: () => Promise<void>) {
+    queue = queue.then(async () => {
+      if (closed) return;
+      if (now().getTime() >= expiresAt) {
+        close(1008, 'Access token expired');
+        return;
+      }
+      await work();
+    }).catch(() => close(1013, 'Subscription resynchronization required'));
+  }
+
+  function send(message: Json) {
+    if (closed || socket.readyState !== 1) return;
+    if (now().getTime() >= expiresAt) {
+      close(1008, 'Access token expired');
+      return;
+    }
+    const output = JSON.stringify(message);
+    if (encoder.encode(output).byteLength + (socket.bufferedAmount ?? 0) > MAX_FRAME_BYTES) {
+      close(1013, 'Subscription resynchronization required');
+      return;
+    }
+    socket.send(output);
+  }
+
+  function refreshSoon(rid: string) {
+    if (closed || refreshing.has(rid)) return;
+    refreshing.add(rid);
+    enqueue(async () => {
+      refreshing.delete(rid);
+      for (const sub of subscriptions) {
+        if (sub.rid !== rid || closed) continue;
+        const view = await evaluate(rid, sub.branch, sub.objectSet);
+        const after = snapshot(view, sub.properties, sub.includeRids);
+        const updates = diff(sub.members, after);
+        sub.members = after;
+        if (updates.length) send({ type: 'objectSetChanged', id: sub.id, updates });
+      }
+    });
+  }
+
+  async function ensureFeed(rid: string) {
+    if (feeds.has(rid)) return;
+    const feed = await connect(rid);
+    if (closed) {
+      feed.accept();
+      feed.close(1000, 'Subscription released');
+      throw bad('SubscriptionClosed');
+    }
+    feeds.set(rid, feed);
+    const gone = () => {
+      if (feeds.get(rid) === feed) close(1013, 'Revision feed closed');
+    };
+    feed.addEventListener('message', () => refreshSoon(rid));
+    feed.addEventListener('close', gone);
+    feed.addEventListener('error', gone);
+    feed.accept();
+    // Catch commits made in the gap between the initial snapshot and feed registration.
+    refreshSoon(rid);
+  }
+
+  async function reconcile(message: Json) {
+    const existing = Map.groupBy([...subscriptions].reverse(), sub => sub.key);
+    const next: Subscription[] = [];
+    const responses = [];
+    for (const request of message.requests) {
+      try {
+        if (!record(request) || !supportsObjectSet(request.objectSet)) throw bad('UnsupportedObjectSet');
+        const rid = request.scenarioRid ?? urlScope;
+        if (!isScenarioRid(rid) || (urlScope && rid !== urlScope)) throw bad('InvalidScenarioSubscription');
+        const branch = request.branch ?? urlBranch ?? undefined;
+        if (branch !== undefined && (typeof branch !== 'string' || !branch)) throw bad('InvalidScenarioSubscription');
+        const properties = request.propertySet ?? [];
+        if (!Array.isArray(properties) || !properties.every(name => typeof name === 'string')) throw bad('InvalidPropertySet');
+        if (request.referenceSet !== undefined && (!Array.isArray(request.referenceSet) || request.referenceSet.length)) {
+          throw bad('UnsupportedReferenceSet');
+        }
+        const includeRids = request.objectLoadingResponseOptions?.shouldLoadObjectRids === true;
+        const key = subscriptionKey([rid, branch, request.objectSet, [...new Set(properties)].sort(), includeRids]);
+        const view = await evaluate(rid, branch, request.objectSet);
+        const retained = existing.get(key)?.pop();
+        if (retained) {
+          next.push(retained);
+          responses.push({ type: 'success', id: retained.id });
+          continue;
+        }
+        const members = snapshot(view, properties, includeRids);
+        await ensureFeed(rid);
+        const id = crypto.randomUUID();
+        next.push({ id, key, rid, branch, objectSet: request.objectSet, properties, includeRids, members });
+        responses.push({ type: 'success', id });
+      } catch (failure) {
+        const name = failure instanceof StoreError ? failure.errorName : 'SubscriptionUnavailable';
+        responses.push({ type: 'error', errors: [{ error: name, args: [] }] });
+      }
+    }
+    if (closed) return;
+    const activeKeys = new Set(next.map(sub => sub.key));
+    const activeRids = new Set(next.map(sub => sub.rid));
+    const previous = subscriptions;
+    subscriptions = next;
+    for (const [rid, feed] of feeds) if (!activeRids.has(rid)) disconnectFeed(rid, feed);
+    send({ type: 'subscribeResponses', id: message.id, responses });
+    for (const sub of previous) {
+      if (!activeKeys.has(sub.key)) send({ type: 'subscriptionClosed', id: sub.id, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+    }
+  }
+
+  socket.addEventListener('message', ({ data }) => {
+    if (typeof data !== 'string' || encoder.encode(data).byteLength > 32 * 1024) {
+      close(1009, 'Subscription request too large');
+      return;
+    }
+    let value;
+    try { value = JSON.parse(data); } catch { close(1007, 'Invalid JSON'); return; }
+    if (!record(value) || typeof value.id !== 'string' || !Array.isArray(value.requests) || value.requests.length > MAX_REQUESTS) {
+      close(1008, 'Invalid subscription request');
+      return;
+    }
+    if (++pendingRequests > 8) { close(1013, 'Too many queued subscription requests'); return; }
+    enqueue(async () => {
+      try { await reconcile(value); } finally { pendingRequests--; }
+    });
+  });
+  socket.addEventListener('close', cleanup);
+  socket.addEventListener('error', cleanup);
+  socket.accept();
+  return new Response(null, {
+    status: 101,
+    headers: { 'cache-control': 'no-store', ...(protocol ? { 'sec-websocket-protocol': protocol } : {}) },
+    webSocket: client,
+  });
+}

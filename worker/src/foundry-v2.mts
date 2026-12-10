@@ -3,9 +3,10 @@ import { androidOntologyByIdentifier, androidOntologyPath, readAndroidOntology }
 import { carObjectSetSchema } from './foundry-car-object-sets.mts';
 import { objectSetRead, queryObjectSet, readObjectSetRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet } from './foundry-object-sets.mts';
 import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
-import { workerScenarios } from './foundry-scenarios.mts';
+import { SCENARIO_REVISION_FEED_PATH, workerScenarios } from './foundry-scenarios.mts';
+import { serveScenarioSubscriptions } from './foundry-scenario-subscriptions.mts';
 import { findCarAction, planCarScenarioAction, stageCarScenarioEdits } from './foundry-scenario-actions.mts';
-import { parseScenarioCreate, scenarioNotFound, scenarioQueryParameters } from '../../src/osdk/scenario-wire.mts';
+import { isScenarioRid, parseScenarioCreate, scenarioNotFound, scenarioQueryParameters } from '../../src/osdk/scenario-wire.mts';
 import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql-table-providers.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
 import { admitWriteBytes, admitWriteRequest } from './write-limits.mts';
@@ -31,6 +32,7 @@ import {
 } from '../../src/foundry-ontology-sql.mts';
 
 export const FOUNDRY_ONTOLOGIES = '/api/v2/ontologies';
+export const FOUNDRY_SUBSCRIPTIONS = '/api/v2/ontologySubscriptions';
 export const FOUNDRY_SQL_QUERIES = '/api/v2/sqlQueries';
 const MAX_CACHED_SQL_QUERIES = 64;
 const MAX_INTERFACE_SCAN_ROWS = 50_000;
@@ -119,12 +121,14 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     return new Response(null, { status: 204, headers });
   }
   const response = await serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now);
+  if (response.status === 101) return response;
   const responseHeaders = new Headers(response.headers);
   for (const [key, value] of headers) responseHeaders.set(key, value);
   return new Response(response.body, { status: response.status, headers: responseHeaders });
 }
 
 async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now) {
+  const stream = /^\/api\/v2\/ontologySubscriptions\/ontologies\/([a-zA-Z0-9_.-]+)\/streamSubscriptions$/.exec(url.pathname);
   const sqlExecute = url.pathname === `${FOUNDRY_SQL_QUERIES}/execute`;
   const sqlStatus = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getStatus$/.exec(url.pathname);
   const sqlResults = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getResults$/.exec(url.pathname);
@@ -154,14 +158,25 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const objectSetRoute = loadOperation || createTemporary || getTemporary;
   const interfaceTypes = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/interfaceTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(outgoingLinkTypes)(?:\/([a-zA-Z0-9_.-]+))?)?)?$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/([a-zA-Z0-9_.-]+)\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !metadata && !interfaceTypes && !query && !queryType && !action && !actionType) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !stream && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !metadata && !interfaceTypes && !query && !queryType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = sqlExecute || sqlExecuteOntology || sqlCancel || loadOperation || createTemporary || createScenario || rebaseScenario || query || action ? 'POST' : 'GET';
   if (request.method !== method) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: method });
   }
-  const authorization = request.headers.get('authorization') ?? '';
+  let authorization = request.headers.get('authorization') ?? '';
+  let protocol;
+  if (stream) {
+    const offered = (request.headers.get('sec-websocket-protocol') ?? '').split(',').map(value => value.trim());
+    const bearerProtocols = offered.filter(value => value.startsWith('Bearer-'));
+    protocol = bearerProtocols[0];
+    const wsAuthorization = protocol && `Bearer ${protocol.slice('Bearer-'.length)}`;
+    if (bearerProtocols.length > 1 || (authorization && wsAuthorization && authorization !== wsAuthorization)) {
+      return error(401, 'UNAUTHORIZED', 'Unauthorized', { 'www-authenticate': 'Bearer' });
+    }
+    authorization ||= wsAuthorization ?? '';
+  }
   if (authorization.length > 8192 || !/^Bearer [A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2}$/i.test(authorization)) {
     return error(401, 'UNAUTHORIZED', 'Unauthorized', { 'www-authenticate': 'Bearer' });
   }
@@ -189,6 +204,35 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   if (!scopes.includes(readScope)) {
     return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
       'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope}"`,
+    });
+  }
+  const subjectScenarios = () => workerScenarios(openStore, env.FOUNDRY_SCENARIO_KEY, readCapped,
+    claims.sub, ontology.rid, now, env.FOUNDRY_SCENARIO_REVISIONS);
+  if (stream) {
+    if (stream[1] !== ontology.apiName && stream[1] !== ontology.rid) return error(404, 'NOT_FOUND', 'OntologyNotFound');
+    if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return error(426, 'INVALID_ARGUMENT', 'WebSocketUpgradeRequired');
+    if (!supportsReadQuery(url, ['scenarioRid', 'branch']) || (scenarioRid !== null && !isScenarioRid(scenarioRid))) {
+      return error(400, 'INVALID_ARGUMENT', 'InvalidScenarioSubscription');
+    }
+    const revisions = env.FOUNDRY_SCENARIO_REVISIONS;
+    if (!revisions) return error(503, 'UNAVAILABLE', 'OntologyScenariosUnavailable');
+    const sets = workerTemporaryObjectSets(openStore, env.FOUNDRY_TEMPORARY_OBJECT_SET_KEY, readCapped, claims.sub, ontology.rid, now);
+    const scenarios = subjectScenarios();
+    return serveScenarioSubscriptions({
+      protocol, expiresAt: claims.exp * 1000, now, urlScope: scenarioRid, urlBranch: url.searchParams.get('branch'),
+      evaluate: async (rid, branch, objectSet) => {
+        const scope = await scopedScenario(rid, branch, env, scenarios, loadSnapshot);
+        const resolved = await resolveObjectSetReferences(objectSet, sets.get);
+        const { context } = carView(ontology, scope);
+        return { model: context.store.model, result: evaluateObjectSet(resolved, context) };
+      },
+      connect: async rid => {
+        const response = await revisions.getByName(rid).fetch(`https://scenario.invalid${SCENARIO_REVISION_FEED_PATH}`, {
+          headers: { upgrade: 'websocket' },
+        });
+        if (response.status !== 101 || !response.webSocket) throw new StoreError(503, 'UNAVAILABLE', 'SubscriptionUnavailable');
+        return response.webSocket;
+      },
     });
   }
   if (scenarioRid !== null && (!scenarioRid || url.searchParams.getAll('scenarioRid').length !== 1
@@ -221,8 +265,6 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   if (!androidOntology && selector && selector !== ontology.apiName && selector !== ontology.rid) {
     return error(404, 'NOT_FOUND', 'OntologyNotFound');
   }
-  const subjectScenarios = () => workerScenarios(openStore, env.FOUNDRY_SCENARIO_KEY, readCapped,
-    claims.sub, ontology.rid, now, env.FOUNDRY_SCENARIO_REVISIONS);
   if (scenarioRoute || carObject) {
     try {
       if (androidOntology) throw scenarioNotFound(scenarioRoute?.[2] ?? scenarioRid);

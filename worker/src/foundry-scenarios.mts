@@ -28,6 +28,7 @@ type ReadBody = (source: Response, limit: number) => Promise<Uint8Array | null>;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 export const WORKER_SCENARIO_ENVELOPE_CAP = 16 * 1024;
+export const SCENARIO_REVISION_FEED_PATH = '/revision-feed';
 const envelopeType = 'yataverse+foundry-scenario';
 
 const unavailable = () => new StoreError(503, 'UNAVAILABLE', 'OntologyScenariosUnavailable');

@@ -8,8 +8,10 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { on, once } from 'node:events';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
+import WebSocket from 'ws';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { buildOntologySnapshot } from '../../src/ontology.mts';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
@@ -51,7 +53,7 @@ test('Scenario revision has one winner under concurrency and its expiry alarm re
   assert.equal(await coordinator.compareAndSet(null, next), 'expired');
 });
 
-test('official SDK edits and rebases a Worker Scenario and reads it after a runtime restart', async () => {
+test('official SDK edits, subscribes to and rebases a Worker Scenario', { timeout: 15000 }, async () => {
   const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
   await mkdir(output, { recursive: true });
   const root = await mkdtemp(join(output, 'scenario-workerd-'));
@@ -90,7 +92,11 @@ test('official SDK edits and rebases a Worker Scenario and reads it after a runt
     const snapshot = (label: string, withBranch = true, overlappingCreate = false, actionTypes = actions) => buildOntologySnapshot({
       id: 'scenario-workerd',
       connectors: [{ id: 'devices', objectType: item.apiName }],
-      objectTypes: [{ id: item.apiName, name: 'Device', key: ['id'], attributes: { id: 'string', label: 'string', version: 'integer' } }],
+      objectTypes: [{
+        id: item.apiName, name: 'Device', key: ['id'], attributes: { id: 'string', label: 'string', version: 'integer' },
+        implements: ['VersionedDevice'], propertyMapping: { VersionedDevice: { revisionNumber: 'version' } },
+      }],
+      interfaces: [{ id: 'VersionedDevice', properties: { revisionNumber: 'integer' } }],
       facts: [
         { connectorId: 'devices', id: 'a', label, version: 0 },
         { connectorId: 'devices', id: 'b', label: 'second', version: 0 },
@@ -145,11 +151,97 @@ test('official SDK edits and rebases a Worker Scenario and reads it after a runt
     assert.equal((await browserBatch.json()).errorName, 'BrowserActionNotAllowed');
     assert.equal((await scoped(write)(setVersion).applyAction({ device: 'a', version: 17 }, { $validateOnly: true })).result, 'VALID');
     assert.equal((await scoped(read)(item).fetchOne('a')).version, 7);
-    await scoped(write)(setVersion).applyAction({ device: 'a', version: 17 }, { $returnEdits: true });
+    const listenOrigin = (await running.mf.ready).origin;
+    const listener = withScenario(createClient(listenOrigin, identifier, async () => read, undefined, fetcher), rid);
+    const ready = Promise.withResolvers<void>();
+    const edited = Promise.withResolvers<void>();
+    const departed = Promise.withResolvers<void>();
+    const observed: Array<[string, unknown, unknown]> = [];
+    let active = false;
+    const subscription = listener(item).where({ version: { $gte: 7 } }).subscribe({
+      onSuccessfulSubscription: () => { active = true; ready.resolve(); },
+      onError: failure => {
+        if (!active) ready.reject(failure);
+        else if (observed.length === 0) edited.reject(failure);
+        else if (observed.length === 1) departed.reject(failure);
+      },
+      onChange: ({ state, object }) => {
+        observed.push([state, object.$primaryKey, object.version]);
+        if (observed.length === 1) edited.resolve();
+        if (observed.length === 2) departed.resolve();
+      },
+    });
+    let interfaceSubscription;
+    try {
+      await ready.promise;
+      const interfaceReady = Promise.withResolvers<void>();
+      const interfaceChange = Promise.withResolvers<unknown>();
+      let interfaceActive = false;
+      interfaceSubscription = listener({ type: 'interface', apiName: 'VersionedDevice' }).subscribe({
+        onSuccessfulSubscription: () => { interfaceActive = true; interfaceReady.resolve(); },
+        onError: failure => (interfaceActive ? interfaceChange : interfaceReady).reject(failure),
+        onChange: ({ object }) => interfaceChange.resolve(object.revisionNumber),
+      }, { properties: ['revisionNumber'] });
+      const [, revision] = await Promise.all([edited.promise, interfaceChange.promise, interfaceReady.promise.then(() =>
+        scoped(write)(setVersion).applyAction({ device: 'a', version: 17 }, { $returnEdits: true }))]);
+      assert.equal(revision, 17);
+      await Promise.all([departed.promise, scoped(write)(setVersion).applyAction({ device: 'a', version: 2 })]);
+      assert.deepEqual(observed, [['ADDED_OR_UPDATED', 'a', 17], ['REMOVED', 'a', undefined]]);
+    } finally {
+      await interfaceSubscription?.unsubscribe();
+      await subscription.unsubscribe();
+    }
+
+    const wsEndpoint = `${listenOrigin.replace(/^http/, 'ws')}/api/v2/ontologySubscriptions/ontologies/${identifier}/streamSubscriptions`;
+    const raw = new WebSocket(wsEndpoint, [`Bearer-${read}`]);
+    const unauthorized = new WebSocket(wsEndpoint, [`Bearer-${other}`]);
+    const incoming = on(raw, 'message', { close: ['close'] });
+    const incomingOther = on(unauthorized, 'message', { close: ['close'] });
+    const next = async (messages) => JSON.parse(String((await messages.next()).value[0]));
+    const subscribe = (connection, id, requests) => connection.send(JSON.stringify({ id, requests }));
+    const request = { scenarioRid: rid, objectSet: { type: 'base', objectType: 'Device' }, propertySet: ['label'] };
+    const iface = {
+      scenarioRid: rid, objectSet: { type: 'interfaceBase', interfaceType: 'VersionedDevice' },
+      propertySet: ['revisionNumber'], objectLoadingResponseOptions: { shouldLoadObjectRids: true },
+    };
+    try {
+      await Promise.all([once(raw, 'open'), once(unauthorized, 'open')]);
+      subscribe(unauthorized, 'other', [request]);
+      assert.deepEqual((await next(incomingOther)).responses, [{ type: 'error', errors: [{ error: 'OntologyScenarioNotFound', args: [] }] }]);
+      subscribe(raw, 'first', [request, iface]);
+      const first = await next(incoming);
+      assert.equal(first.responses[0].type, 'success');
+      const subId = first.responses[0].id;
+      assert.equal(first.responses[1].type, 'success');
+      const interfaceId = first.responses[1].id;
+      subscribe(raw, 'retained', [request, iface]);
+      assert.deepEqual((await next(incoming)).responses, [{ type: 'success', id: subId }, { type: 'success', id: interfaceId }]);
+      await assert.rejects(scoped(write)(addDevice).applyAction([{ id: 'rolled-back', label: 'No' }, { id: 'a', label: 'Duplicate' }]),
+        { statusCode: 409, errorName: 'ObjectAlreadyExists' });
+      await scoped(write)(setVersion).applyAction({ device: 'a', version: 17 });
+      const update = await next(incoming);
+      assert.equal(update.id, subId);
+      assert.equal(update.type, 'objectSetChanged');
+      assert.deepEqual(update.updates.map(entry => [entry.state, entry.object.id, entry.object.__rid, entry.object.label]),
+        [['ADDED_OR_UPDATED', 'a', undefined, 'old']]);
+      const interfaceUpdate = await next(incoming);
+      assert.equal(interfaceUpdate.id, interfaceId);
+      assert.equal(interfaceUpdate.type, 'objectSetChanged');
+      assert.deepEqual(interfaceUpdate.updates.map(entry => [entry.object.__apiName, entry.object.id, entry.object.version,
+        entry.object.revisionNumber, entry.object.label, typeof entry.object.__rid]),
+      [['Device', 'a', 17, undefined, undefined, 'string']]);
+      subscribe(unauthorized, 'still-empty', []);
+      assert.deepEqual(await next(incomingOther), { type: 'subscribeResponses', id: 'still-empty', responses: [] });
+      subscribe(raw, 'empty', []);
+      assert.deepEqual((await next(incoming)).responses, []);
+      assert.deepEqual(await next(incoming), { type: 'subscriptionClosed', id: subId, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+      assert.deepEqual(await next(incoming), { type: 'subscriptionClosed', id: interfaceId, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+    } finally {
+      raw.terminate();
+      unauthorized.terminate();
+    }
     assert.equal((await scoped(read)(item).fetchOne('a')).version, 17);
     await assert.rejects(scoped(read)(item).fetchPage({ ...options, $nextPageToken: page.nextPageToken }), { errorName: 'InvalidPageToken' });
-    await assert.rejects(scoped(write)(addDevice).applyAction([{ id: 'rolled-back', label: 'No' }, { id: 'a', label: 'Duplicate' }]),
-      { statusCode: 409, errorName: 'ObjectAlreadyExists' });
     assert.deepEqual((await scoped(read)(item).where({ id: 'rolled-back' }).fetchPage()).data, []);
     await scoped(write)(addDevice).applyAction([{ id: 'c', label: 'Created' }, { id: 'd', label: 'Deleted' }], { $returnEdits: true });
     await scoped(write)(removeDevice).applyAction({ device: 'd' });
