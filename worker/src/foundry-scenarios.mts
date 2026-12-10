@@ -11,19 +11,31 @@ interface ScenarioStorage {
   getScenario: (id: string) => Promise<Response>;
   putScenario: (id: string, bytes: Uint8Array) => Promise<Response>;
 }
+export interface ScenarioRevision {
+  revision: string;
+  envelope: string;
+  expiresAt: number;
+}
+interface ScenarioRevisions {
+  getByName(rid: string): {
+    getRevision(): Promise<ScenarioRevision | null>;
+    compareAndSet(expected: string | null, next: ScenarioRevision): Promise<'committed' | 'conflict' | 'expired'>;
+  };
+}
 type ReadBody = (source: Response, limit: number) => Promise<Uint8Array | null>;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
-const maxBytes = 16 * 1024;
+export const WORKER_SCENARIO_ENVELOPE_CAP = 16 * 1024;
 const envelopeType = 'yataverse+foundry-scenario';
 
 const unavailable = () => new StoreError(503, 'UNAVAILABLE', 'OntologyScenariosUnavailable');
 
-/** Store the authenticated creation record once, under a server-generated random RID. */
+/** The encrypted creation record is immutable. Revisions live in the per-RID coordinator. */
 export function workerScenarios(
   openStore: () => ScenarioStorage | null, encodedKey: unknown, read: ReadBody,
   subject: string, ontology: string, now: () => Date,
+  revisions?: ScenarioRevisions,
 ) {
   function configuration() {
     if (typeof encodedKey !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(encodedKey)) throw unavailable();
@@ -37,18 +49,64 @@ export function workerScenarios(
     throw unavailable();
   }
 
+  async function encrypt(rid: string, basis: ScenarioBasis, key: Uint8Array): Promise<string> {
+    const value = { version: 1, rid, subject, ontology, ...basis };
+    const envelope = await new CompactEncrypt(encoder.encode(JSON.stringify(value)))
+      .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: envelopeType }).encrypt(key);
+    if (envelope.length > WORKER_SCENARIO_ENVELOPE_CAP) throw unavailable();
+    return envelope;
+  }
+
+  async function load(rid: unknown) {
+    if (!isScenarioRid(rid)) throw scenarioNotFound(rid);
+    const { store, key } = configuration();
+    let saved, version: ScenarioRevision | null | undefined;
+    try {
+      const coordinator = revisions?.getByName(rid);
+      version = coordinator ? await coordinator.getRevision() : null;
+      if (version !== null && (!version || typeof version.revision !== 'string' || typeof version.envelope !== 'string'
+          || version.envelope.length > WORKER_SCENARIO_ENVELOPE_CAP)) throw unavailable();
+      let envelope = version?.envelope;
+      if (version === null) {
+        const response = await store.getScenario(rid.slice(SCENARIO_RID_PREFIX.length));
+        if (!response.ok) {
+          await response.body?.cancel();
+          if (response.status !== 404) throw unavailable();
+        } else {
+          const bytes = await read(response, WORKER_SCENARIO_ENVELOPE_CAP);
+          if (!bytes) throw unavailable();
+          envelope = decoder.decode(bytes);
+        }
+      }
+      if (envelope !== undefined) {
+        const { plaintext, protectedHeader } = await compactDecrypt(envelope, key, {
+          keyManagementAlgorithms: ['dir'], contentEncryptionAlgorithms: ['A256GCM'],
+        });
+        if (protectedHeader.typ !== envelopeType) throw unavailable();
+        saved = JSON.parse(decoder.decode(plaintext));
+      }
+    } catch {
+      throw unavailable();
+    }
+    if (saved?.version !== 1 || saved.rid !== rid || saved.ontology !== ontology || saved.subject !== subject
+        || !Number.isSafeInteger(saved.expiresAt) || saved.expiresAt <= now().getTime()) {
+      throw scenarioNotFound(rid);
+    }
+    if (typeof saved.basisCid !== 'string' || (saved.branch !== undefined && typeof saved.branch !== 'string')
+        || (version && saved.expiresAt !== version.expiresAt)) {
+      throw unavailable();
+    }
+    const basis: ScenarioBasis = { basisCid: saved.basisCid, branch: saved.branch, expiresAt: saved.expiresAt };
+    return { key, basis, revision: version?.revision ?? null };
+  }
+
   return {
     async create(basis: ScenarioBasis): Promise<string> {
       const { store, key } = configuration();
       const id = crypto.randomUUID();
       const rid = SCENARIO_RID_PREFIX + id;
       try {
-        const value = { version: 1, rid, subject, ontology, ...basis };
-        const encrypted = await new CompactEncrypt(encoder.encode(JSON.stringify(value)))
-          .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: envelopeType }).encrypt(key);
-        const bytes = encoder.encode(encrypted);
-        if (bytes.byteLength > maxBytes) throw unavailable();
-        const response = await store.putScenario(id, bytes);
+        const response = await store.putScenario(id, encoder.encode(await encrypt(rid, basis, key)));
         await response.body?.cancel();
         if (!response.ok) throw unavailable();
         return rid;
@@ -58,34 +116,27 @@ export function workerScenarios(
     },
 
     async get(rid: unknown): Promise<ScenarioBasis> {
-      if (!isScenarioRid(rid)) throw scenarioNotFound(rid);
-      const { store, key } = configuration();
-      let saved;
+      return (await load(rid)).basis;
+    },
+
+    async rebase(rid: string, resolveBasis: (basis: ScenarioBasis) => Promise<string>): Promise<void> {
+      const { key, basis, revision } = await load(rid);
+      if (!revisions) throw unavailable();
+      const basisCid = await resolveBasis(basis);
+      if (basis.expiresAt <= now().getTime()) throw scenarioNotFound(rid);
+      if (basisCid === basis.basisCid) return;
+      let result;
       try {
-        const response = await store.getScenario(rid.slice(SCENARIO_RID_PREFIX.length));
-        if (!response.ok) {
-          await response.body?.cancel();
-          if (response.status !== 404) throw unavailable();
-        } else {
-          const bytes = await read(response, maxBytes);
-          if (!bytes) throw unavailable();
-          const { plaintext, protectedHeader } = await compactDecrypt(decoder.decode(bytes), key, {
-            keyManagementAlgorithms: ['dir'], contentEncryptionAlgorithms: ['A256GCM'],
-          });
-          if (protectedHeader.typ !== envelopeType) throw unavailable();
-          saved = JSON.parse(decoder.decode(plaintext));
-        }
+        const envelope = await encrypt(rid, { ...basis, basisCid }, key);
+        result = await revisions.getByName(rid).compareAndSet(revision, {
+          revision: crypto.randomUUID(), envelope, expiresAt: basis.expiresAt,
+        });
       } catch {
         throw unavailable();
       }
-      if (saved?.version !== 1 || saved.rid !== rid || saved.ontology !== ontology || saved.subject !== subject
-          || !Number.isSafeInteger(saved.expiresAt) || saved.expiresAt <= now().getTime()) {
-        throw scenarioNotFound(rid);
-      }
-      if (typeof saved.basisCid !== 'string' || (saved.branch !== undefined && typeof saved.branch !== 'string')) {
-        throw unavailable();
-      }
-      return { basisCid: saved.basisCid, branch: saved.branch, expiresAt: saved.expiresAt };
+      if (result === 'expired') throw scenarioNotFound(rid);
+      if (result === 'conflict') throw new StoreError(409, 'CONFLICT', 'OntologyScenarioRevisionConflict', { scenarioRid: rid });
+      if (result !== 'committed') throw unavailable();
     },
   };
 }

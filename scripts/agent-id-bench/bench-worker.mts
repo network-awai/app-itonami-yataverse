@@ -2,6 +2,7 @@
 // /bench/* talks to the ledger directly; everything else goes to the production handler.
 import entry from '../../worker/src/index.mts';
 import { AgentIdLedger as Ledger } from '../../worker/src/agent-id-ledger-do.mts';
+export { FoundryScenarioRevision } from '../../worker/src/foundry-scenario-revision-do.mts';
 
 /** The production class plus bench-only methods: run the alarm at a given time, bulk calls. */
 export class AgentIdLedger extends Ledger {
@@ -17,6 +18,7 @@ const stub = (env) => env.AGENT_ID_LEDGER.get(env.AGENT_ID_LEDGER.idFromName('ag
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (!url.pathname.startsWith('/bench/')) return entry.fetch(request, env, ctx);
     const body = request.method === 'POST' ? await request.json() : {};
     switch (url.pathname) {
       case '/bench/charge': return Response.json(await stub(env).charge(body));
