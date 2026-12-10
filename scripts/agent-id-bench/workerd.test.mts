@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { on, once } from 'node:events';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import WebSocket from 'ws';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
@@ -566,6 +567,198 @@ test('official SDK applies Worker Scenario edits atomically to main and another 
   assert.equal((await main(tag).fetchOne('audit')).$primaryKey, 'audit');
   assert.equal((await target(device).fetchOne('c')).label, 'created');
   assert.equal((await draft(tag).fetchOne('p')).label, 'inside only');
+});
+
+test('official SDK receives committed Worker link changes in both directions', { timeout: 18000 }, async (t) => {
+  const ontology = 'ri.ontology.main.ontology.2d9cbc35-3d13-4e8c-9253-cb2c859ac7e8';
+  const parent = { type: 'object', apiName: 'Parent' } as const;
+  const child = { type: 'object', apiName: 'Child' } as const;
+  const add = { type: 'action', apiName: 'add-assignment' } as const;
+  const move = { type: 'action', apiName: 'move-assignment' } as const;
+  const edit = { type: 'action', apiName: 'edit-assignment' } as const;
+  const drop = { type: 'action', apiName: 'drop-assignment' } as const;
+  const dropChild = { type: 'action', apiName: 'drop-child' } as const;
+  const parameter = (type: string, fields = {}) => ({ dataType: { type, ...fields }, required: true });
+  const source = (parameterId: string) => ({ type: 'parameterId', parameterId });
+  const objectParam = (type: string) => ({ object: parameter('object', { objectTypeApiName: type }) });
+  const action = (apiName: string, parameters, rule) => ({
+    apiName, displayName: apiName, parameters, parameterOrdering: Object.keys(parameters), rules: [rule], criteria: [],
+  });
+  const change = (property: string) => ({
+    type: 'modifyObject', objectType: 'Assignment', objectParameter: 'object', propertyValues: { [property]: source(property) },
+  });
+  const remove = (objectType: string) => ({ type: 'deleteObject', objectType, objectParameter: 'object', propertyValues: {} });
+  const car = buildOntologySnapshot({
+    id: 'worker-link-subscriptions',
+    objectTypes: [
+      { id: 'Parent', name: 'Parent', key: ['id'], attributes: { id: 'integer' } },
+      { id: 'Child', name: 'Child', key: ['id'], attributes: { id: 'string' } },
+      { id: 'Assignment', name: 'Assignment', key: ['id'], attributes: { id: 'string', parentId: 'integer', childId: 'string', note: 'string' } },
+    ],
+    connectors: [
+      { id: 'parents', objectType: 'Parent' }, { id: 'children', objectType: 'Child' },
+      { id: 'assignments', objectType: 'Assignment' },
+    ],
+    facts: [
+      { connectorId: 'parents', id: 1 }, { connectorId: 'parents', id: 2 },
+      { connectorId: 'children', id: 'c1' }, { connectorId: 'children', id: 'c2' },
+    ],
+    relations: [{
+      sourceObjectType: 'Parent', targetObjectType: 'Child', sourceRelationApiName: 'children', targetRelationApiName: 'parents',
+      backingObjectType: 'Assignment', sourceKeyColumn: 'parentId', targetKeyColumn: 'childId',
+    }],
+    actionTypes: {
+      [add.apiName]: action(add.apiName, { id: parameter('string'), parentId: parameter('integer'), childId: parameter('string'), note: parameter('string') },
+        { type: 'addObject', objectType: 'Assignment', propertyValues: { id: source('id'), parentId: source('parentId'), childId: source('childId'), note: source('note') } }),
+      [move.apiName]: action(move.apiName, { ...objectParam('Assignment'), parentId: parameter('integer') }, change('parentId')),
+      [edit.apiName]: action(edit.apiName, { ...objectParam('Assignment'), note: parameter('string') }, change('note')),
+      [drop.apiName]: action(drop.apiName, objectParam('Assignment'), remove('Assignment')),
+      [dropChild.apiName]: action(dropChild.apiName, objectParam('Child'), remove('Child')),
+    },
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const writer = 'link-test-writer';
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const token = (subject: string, scope: string) => new SignJWT({ scope, client_id: subject })
+    .setProtectedHeader({ alg: 'ES256', kid: 'link-test', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const write = await token(writer, 'api:ontologies-read api:ontologies-write');
+  const read = await token('reader', 'api:ontologies-read');
+  const unscoped = await token('reader', '');
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'link-test' }] }),
+    FOUNDRY_SNAPSHOT_CID: car.basisCid,
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_MAIN_WRITER_CLIENT_ID: writer,
+    FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+  }, b2);
+  t.after(() => mf.dispose());
+  const host = (await mf.ready).origin;
+  const fetcher = (input, init) => mf.dispatchFetch(input, init);
+  const main = createClient('https://yataverse.com', ontology, async () => write, undefined, fetcher);
+  const scenario = await createScenario(main);
+  const scopedUrl = `${host.replace(/^http/, 'ws')}/api/v2/ontologySubscriptions/ontologies/${ontology}/linkTypeSubscriptions?scenarioRid=${scenario.getScenarioReference()}`;
+  async function deniedUpgrade(credential: string, origin?: string) {
+    const ws = new WebSocket(scopedUrl, [`Bearer-${credential}`], { origin });
+    return new Promise<number | undefined>((resolve, reject) => {
+      ws.once('unexpected-response', (_request, response) => { response.resume(); resolve(response.statusCode); });
+      ws.once('error', reject);
+      ws.once('open', () => { ws.terminate(); reject(new Error('Unexpected link subscription upgrade')); });
+    });
+  }
+  assert.equal(await deniedUpgrade('invalid'), 401);
+  assert.equal(await deniedUpgrade(unscoped), 403);
+  assert.equal(await deniedUpgrade(write, 'https://denied.example'), 403);
+
+  const raw = new WebSocket(scopedUrl, [`Bearer-${write}`]);
+  const foreign = new WebSocket(scopedUrl, [`Bearer-${read}`]);
+  const raws = on(raw, 'message', { close: ['close'] });
+  const foreignMessages = on(foreign, 'message', { close: ['close'] });
+  t.after(() => { raw.terminate(); foreign.terminate(); });
+  const recv = async messages => JSON.parse(String((await messages.next()).value[0]));
+  const send = (ws, id: string, requests) => ws.send(JSON.stringify({ id, requests }));
+  const request = { selectedObjects: [{ objectType: 'Parent', primaryKey: { id: 1 } }, { objectType: 'Parent', primaryKey: { id: 2 } }],
+    linkTypes: ['children'] };
+  await Promise.all([once(raw, 'open'), once(foreign, 'open')]);
+  send(foreign, 'foreign', [request]);
+  assert.deepEqual((await recv(foreignMessages)).responses[0], {
+    type: 'error', errors: [{ error: 'OntologyScenarioNotFound', args: [] }],
+  });
+  send(raw, 'first', [request, { ...request, scenarioRid: null }, { ...request, linkTypes: ['unknown'] }, {
+    selectedObjects: [{ objectType: 'Parent', primaryKey: { id: 1, extra: 2 } }], linkTypes: ['children'],
+  }, {
+    selectedObjects: Array.from({ length: 101 }, (_, id) => ({ objectType: 'Parent', primaryKey: { id } })),
+    linkTypes: Array.from({ length: 100 }, (_, id) => `link-${id}`),
+  }]);
+  const ack = await recv(raws);
+  const linkId = ack.responses[0].id;
+  assert.ok(linkId);
+  assert.deepEqual(ack.responses.slice(1).map(row => row.errors[0].error), [
+    'InvalidScenarioSubscription', 'LinkTypeNotFound', 'InvalidLinkSubscription', 'SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED',
+  ]);
+
+  const listenerClient = createClient(host, ontology, async () => read, undefined, fetcher);
+  const { subscribeToLinks } = listenerClient(__EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions);
+  const bothReady = Promise.withResolvers<void>();
+  const events: any[] = [];
+  let wake: (() => void) | undefined;
+  let failure: unknown;
+  let ready = 0;
+  const listener = {
+    onSuccessfulSubscription() { if (++ready === 2) bothReady.resolve(); },
+    onChange(event) { events.push(event); wake?.(); },
+    onError(error) { failure = error.error; bothReady.reject(failure); wake?.(); },
+  };
+  const watches = [
+    subscribeToLinks(parent, { links: ['children'], objects: [1, 2], listener }),
+    subscribeToLinks(child, { links: ['parents'], objects: ['c1'], listener }),
+  ];
+  t.after(async () => { for (const watch of watches) await watch.unsubscribe(); });
+  async function awaitEvents(count: number) {
+    while (events.length < count && failure === undefined) await new Promise<void>(resolve => { wake = resolve; });
+    if (failure !== undefined) throw failure;
+  }
+  function rows() {
+    return events.map(event => [event.linkType, event.state, event.source.$primaryKey, event.target.$primaryKey]);
+  }
+  const forward = (state: string, id: number) => ({
+    selectedSide: { objectType: 'Parent', primaryKey: { id } }, linkedSide: { objectType: 'Child', primaryKey: { id: 'c1' } },
+    linkType: 'children', state,
+  });
+  await bothReady.promise;
+  await main(add).applyAction({ id: 'edge', parentId: 1, childId: 'c1', note: 'first' });
+  const REST = await fetcher(`https://yataverse.com/api/v2/ontologies/${ontology}/objects/Parent/1/links/children`, {
+    headers: { authorization: `Bearer ${read}` },
+  });
+  assert.equal(REST.status, 200);
+  assert.deepEqual((await REST.json()).data.map(row => row.__primaryKey), ['c1']);
+  await awaitEvents(2);
+  send(raw, 'retained', [request]);
+  assert.deepEqual(await recv(raws), { type: 'subscribeResponses', id: 'retained', responses: [{ type: 'success', id: linkId }] });
+  await scenario.EXPERIMENTAL_DO_NOT_USE_rebase();
+  assert.deepEqual(await recv(raws), { type: 'updates', id: linkId, updates: [forward('ADDED', 1)] });
+
+  await main(edit).applyAction({ object: 'edge', note: 'no change to links' });
+  await assert.rejects(main(add).applyAction([
+    { id: 'rolled-back', childId: 'c2', parentId: 1, note: 'temporary' },
+    { id: 'edge', childId: 'c2', parentId: 2, note: 'duplicate' },
+  ]), { statusCode: 409, errorName: 'ObjectAlreadyExists' });
+  await main(move).applyAction({ object: 'edge', parentId: 2 });
+  await awaitEvents(6);
+  await scenario(drop).applyAction({ object: 'edge' });
+  assert.deepEqual(await recv(raws), { type: 'updates', id: linkId, updates: [forward('REMOVED', 1)] });
+  send(raw, 'finish', []);
+  assert.deepEqual(await recv(raws), { type: 'subscribeResponses', id: 'finish', responses: [] });
+  assert.deepEqual(await recv(raws), { type: 'subscriptionClosed', id: linkId, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+
+  await main(dropChild).applyAction({ object: 'c1' });
+  await awaitEvents(8);
+  assert.deepEqual(rows().filter(row => row[0] === 'children'), [
+    ['children', 'ADDED', 1, 'c1'], ['children', 'REMOVED', 1, 'c1'],
+    ['children', 'ADDED', 2, 'c1'], ['children', 'REMOVED', 2, 'c1'],
+  ]);
+  assert.deepEqual(rows().filter(row => row[0] === 'parents'), [
+    ['parents', 'ADDED', 'c1', 1], ['parents', 'REMOVED', 'c1', 1],
+    ['parents', 'ADDED', 'c1', 2], ['parents', 'REMOVED', 'c1', 2],
+  ]);
+
+  const expiring = await createScenario(main, { expireAfter: new Date(Date.now() + 2000) });
+  const expirationURL = new URL(scopedUrl);
+  expirationURL.searchParams.set('scenarioRid', expiring.getScenarioReference());
+  const expiringSocket = new WebSocket(expirationURL, [`Bearer-${write}`]);
+  t.after(() => expiringSocket.terminate());
+  const expiringMessages = on(expiringSocket, 'message', { close: ['close'] });
+  const closed = once(expiringSocket, 'close');
+  await once(expiringSocket, 'open');
+  send(expiringSocket, 'expiring', [request]);
+  assert.equal((await recv(expiringMessages)).responses[0].type, 'success');
+  await expiring(edit).applyAction({ object: 'edge', note: 'creates a durable revision with an expiry alarm' });
+  const [closeCode, closeReason] = await closed;
+  assert.equal(closeCode, 1013);
+  assert.equal(String(closeReason), 'Revision feed closed');
 });
 
 test('concurrent nonce issuance: every nonce distinct, the service-wide cap exact', async () => {

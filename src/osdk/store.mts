@@ -155,7 +155,8 @@ export class OntologyStore {
     const type = this.type(typeName);
     const dataType = type.properties[type.primaryKey].dataType;
     try {
-      const value = coerceValue(dataType, typeof raw === 'string' && dataType.type === 'boolean' ? raw === 'true' : raw);
+      const key = dataType.type === 'boolean' && (raw === 'true' || raw === 'false') ? raw === 'true' : raw;
+      const value = coerceValue(dataType, key);
       if (value === undefined) throw new Error('missing');
       return value as PrimaryKey;
     } catch {

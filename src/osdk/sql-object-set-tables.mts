@@ -63,11 +63,14 @@ export function sqlObjectSetView(
     for (const row of table.rows) {
       const projected = Object.fromEntries(columns.flatMap(([key, column]) =>
         column && Object.hasOwn(row, column) && row[column] != null ? [[key, row[column]]] : []));
-      const key = projected[type.primaryKey];
+      // CAR fact identifiers are serialized as strings. Read the key in the declared OSDK type.
+      let key: unknown;
+      try { key = modelStore.primaryKey(typeName, projected[type.primaryKey]); } catch { /* invalid stored key */ }
       const id = pkKey(key);
       if (!['string', 'number', 'boolean'].includes(typeof key) || rows.has(id)) {
         throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidSqlObjectSetPrimaryKey', { objectType: typeName });
       }
+      projected[type.primaryKey] = key;
       rows.set(id, projected);
       originals.set(projected, row);
     }
