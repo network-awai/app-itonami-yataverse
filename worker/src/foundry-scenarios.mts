@@ -27,7 +27,8 @@ export interface ScenarioRevision {
 export interface ScenarioRevisions {
   getByName(rid: string): {
     getRevision(): Promise<ScenarioRevision | null>;
-    compareAndSet(expected: string | null, next: ScenarioRevision): Promise<'committed' | 'conflict' | 'expired'>;
+    compareAndSet(expected: string | null, next: ScenarioRevision, expectedPublication?: string | null):
+      Promise<'committed' | 'conflict' | 'expired'>;
   };
 }
 type ReadBody = (source: Response, limit: number) => Promise<Uint8Array | null>;

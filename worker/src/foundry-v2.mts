@@ -7,6 +7,10 @@ import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
 import { SCENARIO_REVISION_FEED_PATH, workerScenarios } from './foundry-scenarios.mts';
 import { serveScenarioSubscriptions } from './foundry-scenario-subscriptions.mts';
 import { isMainBranch, mainRevisionName, projectMainEdits, workerMainWriteback } from './foundry-main-writeback.mts';
+import {
+  approvedSnapshot, loadPublicationScope, mainPublicationPin, publicationCoordinator, publicationEnabled,
+  publicationScope, publicationUnavailable,
+} from './foundry-publication.mts';
 import { carScenarioChanges, findCarAction, planCarScenarioAction, stageCarScenarioEdits } from './foundry-scenario-actions.mts';
 import { isScenarioRid, parseScenarioCreate, scenarioNotFound, scenarioQueryParameters } from '../../src/osdk/scenario-wire.mts';
 import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql-table-providers.mts';
@@ -36,6 +40,7 @@ import {
 export const FOUNDRY_ONTOLOGIES = '/api/v2/ontologies';
 export const FOUNDRY_SUBSCRIPTIONS = '/api/v2/ontologySubscriptions';
 export const FOUNDRY_SQL_QUERIES = '/api/v2/sqlQueries';
+const MAIN_PUBLICATION = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/publications\/main$/;
 const MAX_CACHED_SQL_QUERIES = 64;
 const MAX_INTERFACE_SCAN_ROWS = 50_000;
 const WORKER_FOUNDRY_SQL_LIMITS = Object.freeze({
@@ -107,6 +112,9 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     if (/\/actions\/[^/]+\/apply(?:Batch)?$/.test(url.pathname)) {
       return error(403, 'PERMISSION_DENIED', 'BrowserActionNotAllowed', headers);
     }
+    if (request.method === 'PUT' && MAIN_PUBLICATION.test(url.pathname)) {
+      return error(403, 'PERMISSION_DENIED', 'BrowserPublicationNotAllowed', headers);
+    }
     headers.set('access-control-allow-origin', origin);
   }
   if (request.method === 'OPTIONS') {
@@ -131,6 +139,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
 
 async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now) {
   const stream = /^\/api\/v2\/ontologySubscriptions\/ontologies\/([a-zA-Z0-9_.-]+)\/(streamSubscriptions|linkTypeSubscriptions)$/.exec(url.pathname);
+  const publicationRoute = MAIN_PUBLICATION.exec(url.pathname);
   const sqlExecute = url.pathname === `${FOUNDRY_SQL_QUERIES}/execute`;
   const sqlStatus = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getStatus$/.exec(url.pathname);
   const sqlResults = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getResults$/.exec(url.pathname);
@@ -161,12 +170,13 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const objectSetRoute = loadOperation || createTemporary || getTemporary;
   const interfaceTypes = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/interfaceTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(outgoingLinkTypes)(?:\/([a-zA-Z0-9_.-]+))?)?)?$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/([a-zA-Z0-9_.-]+)\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !stream && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !metadata && !interfaceTypes && !query && !queryType && !action && !actionType) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !stream && !publicationRoute && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !metadata && !interfaceTypes && !query && !queryType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = sqlExecute || sqlExecuteOntology || sqlCancel || loadOperation || createTemporary || createScenario || rebaseScenario || query || action ? 'POST' : 'GET';
-  if (request.method !== method) {
-    return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: method });
+  const methods = publicationRoute ? ['GET', 'PUT'] : [method];
+  if (!methods.includes(request.method)) {
+    return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: methods.join(', ') });
   }
   let authorization = request.headers.get('authorization') ?? '';
   let protocol;
@@ -209,6 +219,22 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope}"`,
     });
   }
+  const publicationConfig = env;
+  const mainName = mainRevisionName(ontology.rid);
+  if (publicationRoute) {
+    if (!publicationEnabled(env)) return error(404, 'NOT_FOUND', 'EndpointNotFound');
+    if (publicationRoute[1] !== ontology.apiName && publicationRoute[1] !== ontology.rid) {
+      return error(404, 'NOT_FOUND', 'OntologyNotFound');
+    }
+    if (url.search) return unsupportedQuery();
+    return handlePublication(request, publicationConfig, ontology, claims, scopes, readCapped, loadSnapshot);
+  }
+  try {
+    env = await loadPublicationScope(publicationConfig, mainName);
+  } catch (failure) {
+    if (!(failure instanceof StoreError)) throw failure;
+    return error(failure.status, failure.errorCode, failure.errorName);
+  }
   const subjectScenarios = () => workerScenarios(openStore, env.FOUNDRY_SCENARIO_KEY, readCapped,
     claims.sub, ontology.rid, now, env.FOUNDRY_SCENARIO_REVISIONS);
   if (stream) {
@@ -223,11 +249,11 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     const scenarios = subjectScenarios();
     return serveScenarioSubscriptions({
       protocol, expiresAt: claims.exp * 1000, now, urlScope: scenarioRid, urlBranch: url.searchParams.get('branch'),
-      mainScope: mainRevisionName(ontology.rid), linkStream: stream[2] === 'linkTypeSubscriptions',
+      mainScope: mainName, linkStream: stream[2] === 'linkTypeSubscriptions',
       resolveObjectSet: objectSet => resolveObjectSetReferences(objectSet, sets.get),
       openContext: async (rid, branch) => {
-        const scope = rid === mainRevisionName(ontology.rid)
-          ? await publishedCarScope(env, branch, loadSnapshot, ontology)
+        const scope = rid === mainName
+          ? await publishedCarScope(await loadPublicationScope(publicationConfig, mainName), branch, loadSnapshot, ontology)
           : await scopedScenario(rid, branch, env, scenarios, loadSnapshot);
         return carView(ontology, scope).context;
       },
@@ -563,15 +589,6 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   return reply(ontology);
 }
 
-function approvedSnapshot(env, requested = env.FOUNDRY_SNAPSHOT_CID) {
-  if (!env.FOUNDRY_SNAPSHOT_CID) return undefined;
-  const additional = typeof env.FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS === 'string'
-    ? env.FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS.split(',').map(cid => cid.trim()).filter(Boolean)
-    : [];
-  return requested === env.FOUNDRY_SNAPSHOT_CID || requested === env.FOUNDRY_ADDITIONAL_SNAPSHOT_CID
-    || additional.includes(requested) ? requested : undefined;
-}
-
 function approvedParent(env, cid) {
   return cid === env.FOUNDRY_SNAPSHOT_CID ? env.FOUNDRY_PARENT_SNAPSHOT_CID : undefined;
 }
@@ -664,7 +681,83 @@ async function scenarioCarScope(rid, requestedBranch, env, saved, loadSnapshot) 
 
 function mainWriteback(env, ontology) {
   return workerMainWriteback(ontology.rid, env.FOUNDRY_MAIN_WRITE_KEY,
-    env.FOUNDRY_SCENARIO_REVISIONS, Boolean(env.FOUNDRY_MAIN_WRITER_CLIENT_ID));
+    env.FOUNDRY_SCENARIO_REVISIONS, Boolean(env.FOUNDRY_MAIN_WRITER_CLIENT_ID), env[mainPublicationPin]);
+}
+
+async function handlePublication(request, config, ontology, claims, scopes, readCapped, loadSnapshot) {
+  const write = request.method === 'PUT';
+  if (write && (!scopes.includes(writeScope) || !config.FOUNDRY_PUBLICATION_CLIENT_ID
+      || claims.client_id !== config.FOUNDRY_PUBLICATION_CLIENT_ID || claims.sub !== claims.client_id)) {
+    return error(403, 'PERMISSION_DENIED', 'PermissionDenied');
+  }
+  const writeLimited = ([status, , headers]) =>
+    error(status, status === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'OntologyPublicationWriteLimited', headers);
+  try {
+    let body;
+    if (write) {
+      const limited = await admitWriteRequest(request, config);
+      if (limited) return writeLimited(limited);
+      const bytes = await readCapped(request, 2048);
+      if (!bytes) return error(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
+      try {
+        body = await readBoundedJson(request, async () => bytes, 2048);
+      } catch {
+        return error(400, 'INVALID_ARGUMENT', 'InvalidOntologyPublicationRequest');
+      }
+      if (!body || typeof body.basisCid !== 'string' || !body.basisCid
+          || (body.expectedRevision !== null && (typeof body.expectedRevision !== 'string' || !body.expectedRevision))
+          || Object.keys(body).some(key => key !== 'basisCid' && key !== 'expectedRevision')) {
+        return error(400, 'INVALID_ARGUMENT', 'InvalidOntologyPublicationRequest');
+      }
+      const bytesLimited = await admitWriteBytes(request, config, bytes.byteLength);
+      if (bytesLimited) return writeLimited(bytesLimited);
+    }
+    const name = mainRevisionName(ontology.rid);
+    if (!write) {
+      const currentEnv = await loadPublicationScope(config, name);
+      return reply({ basisCid: currentEnv.FOUNDRY_SNAPSHOT_CID, revision: currentEnv[mainPublicationPin].publication?.revision ?? null });
+    }
+    if (!approvedSnapshot(config, body.basisCid)) return error(404, 'NOT_FOUND', 'OntologyPublicationSnapshotNotFound');
+    const coordinator = publicationCoordinator(config, name);
+    let state;
+    try {
+      state = await coordinator.getMainState();
+    } catch {
+      throw publicationUnavailable();
+    }
+    // The operator can recover a publication whose formerly approved CID was revoked.
+    const current = { basisCid: state.publication?.basisCid ?? config.FOUNDRY_SNAPSHOT_CID, revision: state.publication?.revision ?? null };
+    if (body.expectedRevision !== current.revision) return error(409, 'CONFLICT', 'OntologyPublicationRevisionConflict');
+
+    const snapshot = await loadApprovedCar(body.basisCid, loadSnapshot);
+    const next = {
+      basisCid: snapshot.basisCid, revision: crypto.randomUUID(),
+      ...(snapshot.parentBasisCid && approvedSnapshot(config, snapshot.parentBasisCid) ? { parentBasisCid: snapshot.parentBasisCid } : {}),
+    };
+    const candidateEnv = publicationScope(config, { ...state, publication: next });
+    try {
+      const scope = await publishedCarScope(candidateEnv, undefined, async () => snapshot, ontology);
+      carView(ontology, scope);
+    } catch (failure) {
+      if (!(failure instanceof StoreError) || failure.status >= 500) throw failure;
+      return error(409, 'CONFLICT', 'OntologyPublicationIncompatible', {}, { cause: failure.errorName });
+    }
+    let result;
+    try {
+      result = await coordinator.compareAndSetPublication(
+        current.revision, state.revision?.revision ?? null, next,
+      );
+    } catch {
+      throw publicationUnavailable();
+    }
+    if (result === 'conflict') return error(409, 'CONFLICT', 'OntologyPublicationRevisionConflict');
+    if (result === 'unchanged') return reply(current);
+    if (result !== 'committed') throw publicationUnavailable();
+    return reply({ basisCid: next.basisCid, revision: next.revision });
+  } catch (failure) {
+    if (!(failure instanceof StoreError)) throw failure;
+    return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+  }
 }
 
 function scenarioBase(scope) {

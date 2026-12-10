@@ -1,5 +1,6 @@
 import { base64url, CompactEncrypt, compactDecrypt } from 'jose';
 import type { EvalContext } from '../../src/osdk/query.mts';
+import type { MainPublicationState } from './foundry-publication.mts';
 import { pkKey, StoreError, type Change, type Edit, type PrimaryKey, type Row } from '../../src/osdk/store.mts';
 import { stageCarScenarioEdits } from './foundry-scenario-actions.mts';
 import { mergeCarLinkEdits, type CarLinkEdit } from './foundry-car-link-edits.mts';
@@ -77,6 +78,7 @@ export function workerMainWriteback(
   encodedKey: unknown,
   revisions: ScenarioRevisions | undefined,
   writerConfigured: boolean,
+  pin?: MainPublicationState,
 ) {
   function key(): Uint8Array {
     if (typeof encodedKey !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(encodedKey)) throw unavailable();
@@ -89,7 +91,7 @@ export function workerMainWriteback(
     async load(): Promise<MainRevision> {
       try {
         if (!revisions && (writerConfigured || encodedKey !== undefined)) throw unavailable();
-        const record = await revisions?.getByName(mainRevisionName(ontology)).getRevision();
+        const record = pin ? pin.revision : await revisions?.getByName(mainRevisionName(ontology)).getRevision();
         if (record == null) return { revision: null, edits: [] };
         if (record.expiresAt !== null || typeof record.revision !== 'string'
             || typeof record.envelope !== 'string' || record.envelope.length > WORKER_MAIN_ENVELOPE_CAP) throw unavailable();
@@ -127,7 +129,7 @@ export function workerMainWriteback(
       try {
         result = await revisions.getByName(mainRevisionName(ontology)).compareAndSet(saved.revision, {
           revision, envelope, expiresAt: null,
-        });
+        }, pin?.publication?.revision ?? null);
       } catch {
         throw unavailable();
       }
