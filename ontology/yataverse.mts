@@ -94,3 +94,14 @@ export const listAwaiPublicResources = {
   output: { type: 'string' },
   typeReferences: {},
 } as const;
+
+export const getAwaiVmUiPolicy = {
+  apiName: 'getAwaiVmUiPolicy',
+  displayName: 'Get Awai VM UI Policy',
+  description: 'Return the versioned limits, headroom thresholds, and earnings states for the Awai VM UI.',
+  rid: 'ri.function-registry.main.function.e5a832a5-e460-4981-8e10-1956424a07cf',
+  version: '1.0.0',
+  parameters: {},
+  output: { type: 'string' },
+  typeReferences: {},
+} as const;

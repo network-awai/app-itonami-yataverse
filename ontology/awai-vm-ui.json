@@ -1,0 +1,24 @@
+{
+  "schema": "awai.vm.ui.v1",
+  "figma": { "landing": "1:16", "launcher": "1:59" },
+  "resources": {
+    "cpu": { "label": "CPU", "unit": "vCPU", "min": 2, "max": 8, "step": 1 },
+    "ram": { "label": "ゲストメモリ", "unit": "MiB", "min": 2048, "max": 8192, "step": 512 },
+    "disk": { "label": "Android データ容量", "unit": "GiB", "min": 6, "max": 256, "step": 1 }
+  },
+  "headroom": {
+    "warningAtPercent": 80,
+    "criticalAtPercent": 95,
+    "states": {
+      "ok": { "label": "余裕あり", "color": "#146846" },
+      "warning": { "label": "余裕が少ない", "color": "#854D0E" },
+      "critical": { "label": "上限に近い", "color": "#B8213D" },
+      "unknown": { "label": "保存先の空き容量を未確認", "color": "#445569" }
+    }
+  },
+  "earnings": {
+    "gain": { "label": "黒字", "color": "#146846" },
+    "breakEven": { "label": "収支均衡", "color": "#445569" },
+    "loss": { "label": "赤字", "color": "#B8213D" }
+  }
+}
