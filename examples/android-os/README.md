@@ -39,8 +39,8 @@ const dependencies = await concept.$link.outgoingRelationships.fetchPage({ $page
 生成コマンドが返す `carPath` と `basisCid` を使う。[queries.sql](queries.sql) の各 SELECT は個別に実行できる。
 
 ```sh
-node bin/yataverse.mjs ontology verify "$carPath" --basis "$basisCid"
-node bin/yataverse.mjs ontology sql "$carPath" --basis "$basisCid" \
+node bin/yataverse.mts ontology verify "$carPath" --basis "$basisCid"
+node bin/yataverse.mts ontology sql "$carPath" --basis "$basisCid" \
   --query "SELECT label, scope FROM android_requirement ORDER BY requirement_id"
 ```
 
@@ -154,3 +154,9 @@ APEX 展開369秒と再構築75秒は各1プロセスの下限、準備125秒は
 件数で、正式署名全体の所要時間には外挿しない。RAM／virtiofs の SignApk
 比較は同一出力を得た試験 APK 1対。正式候補への採用には、記載した比較回数と
 同一性・実機の条件を満たす必要がある。公開前の必須依存は既存の出荷工程に従う。
+
+## Comet KVM と 7735HS 量産セットアップ
+
+[comet-kvm.mts](comet-kvm.mts) に、Comet KVM を CLI・MCP・ACP で操作する app（`network-awai/app-itonami-comet`）の設計を記録する。内容は、接続面、操作の区分、disruptive な操作の確認方法、Comet Q 実機での確認結果。
+
+あわせて、1 台 5 分を目標にした量産セットアップの工程を記録する。工程ごとに、実行する主体、人が要るか、目標時間と実測、閉じるゲート、止まっている理由を持つ。実測のない工程は、5 分で終わるとは扱わない（`fiveMinuteSetupProven`）。

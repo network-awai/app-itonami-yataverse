@@ -1,0 +1,420 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  encodeDagCbor,
+  decodeDagCbor,
+  decodeDagCborWithLinks,
+  linksIn,
+  validateDagCbor,
+  DagCborError,
+} from '../src/dag-cbor.mts';
+import { verifyWritableBlock, checkWritableBlock } from '../src/block.mts';
+import { cidFor, cidToBytes, cidFromBytes, CODEC_DAG_CBOR } from '../src/cid.mts';
+import {
+  buildOntologySnapshot,
+  verifyOntologySnapshot,
+  toDagCborSafe,
+  fromDagCborSafe,
+  isDenseNumericVector,
+  DEFAULT_LIMITS,
+  OntologyError,
+} from '../src/ontology.mts';
+import { executeSql, DEFAULT_SQL_LIMITS } from '../src/ontology-sql.mts';
+import { handle as workerHandle } from '../worker/src/index.mts';
+import {
+  WORKER_SNAPSHOT_LIMITS,
+  WORKER_SQL_LIMITS,
+  SNAPSHOT_CACHE_HEADER,
+  SNAPSHOT_CACHE_MAX_ENTRIES,
+  clearSnapshotCache,
+  getSnapshotCacheStats,
+} from '../worker/src/ontology.mts';
+import { ENV, NOW, fakeStore } from './worker-fixtures.mts';
+
+const h = (s) => Buffer.from(s.replace(/\s+/g, ''), 'hex');
+
+test('Wave 1A.1: growable Uint8Array DAG-CBOR encoder preserves exact canonical bytes, CIDs, and strict validation', () => {
+  const leafBytes = encodeDagCbor({ leaf: 'ok', count: 42 });
+  const leafCid = cidFor(leafBytes, CODEC_DAG_CBOR);
+  const leafCidBytes = cidToBytes(leafCid);
+
+  const sample = {
+    z: null,
+    a: true,
+    b: false,
+    aa: [0, 23, 24, 255, 256, 65535, 65536, 4294967295, 4294967296, Number.MAX_SAFE_INTEGER, -1, -24, -25, -100000, Number.MIN_SAFE_INTEGER],
+    big: 0xffffffffffffffffn,
+    negBig: -0x10000000000000000n,
+    utf8: '日本語🚀\uD800\uDC00\uE000',
+    bin: new Uint8Array([0, 1, 2, 255]),
+    link: { cid: leafCidBytes },
+    emptyMap: {},
+    singleKeyMap: { only: 1 },
+    nestedMap: new Map([['bb', 2], ['a', 1], ['\uE000', 3], ['\uD800\uDC00', 4]]),
+  };
+
+  const encoded = encodeDagCbor(sample);
+  assert.equal(validateDagCbor(encoded), null);
+  const { value, links } = decodeDagCborWithLinks(encoded);
+  assert.equal(links.length, 1);
+  assert.equal(cidFromBytes(links[0]), leafCid);
+  assert.deepEqual(links, linksIn(value));
+  assert.equal(value.get('utf8'), sample.utf8);
+  assert.equal(value.get('big'), 0xffffffffffffffffn);
+  assert.equal(value.get('negBig'), -0x10000000000000000n);
+  assert.deepEqual(value.get('aa'), sample.aa.map((n) => BigInt(n)));
+
+  // Exact canonical CID parity on twin-schema/spec-v2.json against published receipt
+  const twinSpec = JSON.parse(fs.readFileSync(path.resolve('examples/twin-schema/spec-v2.json'), 'utf8'));
+  const twinReceipt = JSON.parse(fs.readFileSync(path.resolve('examples/twin-schema/publish-receipt-v2.json'), 'utf8'));
+  const twinSnap = buildOntologySnapshot(twinSpec);
+  assert.equal(twinSnap.basisCid, twinReceipt.roots[0]);
+
+  // Inline strict rejections without needing post-encode decode
+  assert.throws(() => encodeDagCbor(1.5), (e) => e instanceof DagCborError && e.code === 'number-not-a-safe-integer');
+  assert.throws(() => encodeDagCbor(1n << 64n), (e) => e instanceof DagCborError && e.code === 'integer-out-of-range');
+  assert.throws(() => encodeDagCbor({ cid: new Uint8Array(0) }), (e) => e instanceof DagCborError);
+  assert.throws(() => encodeDagCbor({ cid: new Uint8Array([0x02, 0x71, 0x12, 0x20]) }), (e) => e instanceof DagCborError && e.code === 'cid-link-unsupported-version');
+  assert.throws(() => encodeDagCbor(new Map([[1, 'bad']])), (e) => e instanceof DagCborError && e.code === 'map-key-not-text');
+});
+
+test('Wave 1A.1: encodeDagCbor encodes 50,000 synthetic employees + 50,000 link facts under default V8 heap without OOM', () => {
+  const N = 50_000;
+  const employees = new Array(N);
+  const links = new Array(N);
+  for (let i = 0; i < N; i++) {
+    employees[i] = {
+      id: `emp-${i}`,
+      'ontology/type': 'employee',
+      'ontology/source': 'hr.core',
+      name: `Employee ${i}`,
+      dept_id: `dept-${i % 100}`,
+      salary: 80_000 + (i % 50_000),
+    };
+    links[i] = {
+      id: `link-${i}`,
+      'ontology/type': 'reports_to',
+      'ontology/source': 'hr.core',
+      from_id: `emp-${i}`,
+      to_id: `emp-${Math.floor(i / 2)}`,
+    };
+  }
+  const encoded = encodeDagCbor({
+    schema: 'yataverse.ontology.facts/v1',
+    version: 1,
+    facts: [...employees, ...links],
+  });
+  assert.ok(encoded instanceof Uint8Array);
+  assert.ok(encoded.byteLength > 5_000_000);
+  const cid = cidFor(encoded, CODEC_DAG_CBOR);
+  assert.equal(checkWritableBlock(cid, encoded), null);
+});
+
+test('Wave 1A.2: single-pass decodeDagCborWithLinks & verifyWritableBlock reject malformed CBOR and match linksIn', () => {
+  const childA = encodeDagCbor({ name: 'a' });
+  const childB = encodeDagCbor({ name: 'b' });
+  const cidA = cidFor(childA, CODEC_DAG_CBOR);
+  const cidB = cidFor(childB, CODEC_DAG_CBOR);
+  const parentBytes = encodeDagCbor({
+    first: { cid: cidToBytes(cidA) },
+    nested: [{ cid: cidToBytes(cidB) }, { cid: cidToBytes(cidA) }],
+  });
+  const parentCid = cidFor(parentBytes, CODEC_DAG_CBOR);
+
+  const singlePass = decodeDagCborWithLinks(parentBytes);
+  const legacy = decodeDagCbor(parentBytes);
+  assert.deepEqual(singlePass.links, linksIn(legacy.value));
+  assert.deepEqual(singlePass.links.map((b) => cidFromBytes(b)), [cidA, cidB, cidA]);
+
+  const verified = verifyWritableBlock(parentCid, parentBytes);
+  assert.equal(verified.error, null);
+  assert.equal(verified.codec, CODEC_DAG_CBOR);
+  assert.deepEqual(verified.links.map((b) => cidFromBytes(b)), [cidA, cidB, cidA]);
+
+  // Strict rejection of non-canonical / malformed DAG-CBOR
+  const malformedCases = {
+    '': 'empty',
+    '0101': 'trailing-bytes',
+    '1805': 'integer-not-minimal',
+    '9fff': 'indefinite-length',
+    'a2616201616102': 'map-keys-not-sorted',
+    'a2616101616102': 'map-key-duplicate',
+    'c100': 'tag-not-42',
+    'd82a01': 'cid-link-not-bytes',
+    'd82a4101': 'cid-link-missing-identity-prefix',
+    'fb7ff8000000000000': 'float-not-finite',
+  };
+  for (const [hex, code] of Object.entries(malformedCases)) {
+    assert.throws(
+      () => decodeDagCborWithLinks(h(hex)),
+      (e) => e instanceof DagCborError && e.code === code,
+      `decodeDagCborWithLinks should reject ${hex} with ${code}`,
+    );
+    const badBytes = h(hex);
+    const badCid = cidFor(badBytes, CODEC_DAG_CBOR);
+    const res = verifyWritableBlock(badCid, badBytes);
+    assert.equal(res.error, `not-canonical-dag-cbor:${code}`);
+  }
+});
+
+test('Wave 1A.3: Worker POST /ontology/sql succeeds (200) on twin-schema-v2 (1.51 MiB), hits LRU cache, and enforces READ_DENY_CIDS on cache hit', async () => {
+  clearSnapshotCache();
+  const twinSpec = JSON.parse(fs.readFileSync(path.resolve('examples/twin-schema/spec-v2.json'), 'utf8'));
+  const twinSnap = buildOntologySnapshot(twinSpec);
+  let totalBytes = 0;
+  for (const b of twinSnap.blocks.values()) totalBytes += b.length;
+  assert.ok(totalBytes > 1024 * 1024, 'twin-schema-v2 should exceed old 1 MiB cap');
+  assert.ok(totalBytes < WORKER_SNAPSHOT_LIMITS.maxBytes, 'twin-schema-v2 should fit under new 8 MiB cap');
+
+  const store = fakeStore();
+  let fetchCount = 0;
+  const countingFetch = async (url, init) => {
+    fetchCount += 1;
+    return store.fetchImpl(url, init);
+  };
+  for (const [cid, bytes] of twinSnap.blocks) {
+    store.objects.set(`ipld/${cid}`, bytes);
+  }
+  const deps = { fetchImpl: countingFetch, now: NOW };
+  const env = { ...ENV, MAX_BLOCK_BYTES: '16777216' };
+
+  // Request 1: cold miss -> 200 OK
+  const res1 = await workerHandle(
+    new Request('https://yataverse.com/ontology/sql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        basisCid: twinSnap.basisCid,
+        query: 'SELECT COUNT(*) AS cnt FROM ontology_facts',
+      }),
+    }),
+    env,
+    deps,
+  );
+  assert.equal(res1.status, 200);
+  assert.equal(res1.headers.get(SNAPSHOT_CACHE_HEADER), 'miss');
+  const body1 = await res1.json();
+  assert.equal(body1.ok, true);
+  assert.equal(body1.basisCid, twinSnap.basisCid);
+  assert.equal(body1.result.rows[0].cnt, twinSnap.facts.length);
+  const fetchesAfterCold = fetchCount;
+  assert.equal(fetchesAfterCold, 5);
+
+  // Request 2: warm hit -> 200 OK with zero store fetches
+  const res2 = await workerHandle(
+    new Request('https://yataverse.com/ontology/sql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        basisCid: twinSnap.basisCid,
+        query: 'SELECT COUNT(*) AS cnt FROM ontology_facts',
+      }),
+    }),
+    env,
+    deps,
+  );
+  assert.equal(res2.status, 200);
+  assert.equal(res2.headers.get(SNAPSHOT_CACHE_HEADER), 'hit');
+  assert.equal(fetchCount, fetchesAfterCold, 'warm LRU hit must not re-fetch blocks from store');
+  const stats = getSnapshotCacheStats();
+  assert.equal(stats.hits, 1);
+  assert.equal(stats.misses, 1);
+  assert.equal(stats.entries, 1);
+
+  // READ_DENY_CIDS on child block MUST still fail closed with 451 even on a warm cache hit
+  const deniedEnv = { ...env, READ_DENY_CIDS: twinSnap.blockCids.facts };
+  const resDenied = await workerHandle(
+    new Request('https://yataverse.com/ontology/sql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        basisCid: twinSnap.basisCid,
+        query: 'SELECT COUNT(*) AS cnt FROM ontology_facts',
+      }),
+    }),
+    deniedEnv,
+    deps,
+  );
+  assert.equal(resDenied.status, 451);
+
+  // Bounded LRU eviction when exceeding SNAPSHOT_CACHE_MAX_ENTRIES
+  for (let i = 0; i < SNAPSHOT_CACHE_MAX_ENTRIES + 2; i++) {
+    const small = buildOntologySnapshot({
+      id: `lru-snap-${i}`,
+      facts: [{ id: `f-${i}`, connectorId: 'jp.kkj', status: 'open' }],
+    });
+    for (const [cid, bytes] of small.blocks) store.objects.set(`ipld/${cid}`, bytes);
+    const r = await workerHandle(
+      new Request('https://yataverse.com/ontology/sql', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ basisCid: small.basisCid, query: 'SELECT id FROM tender' }),
+      }),
+      env,
+      deps,
+    );
+    assert.equal(r.status, 200);
+  }
+  assert.ok(getSnapshotCacheStats().entries <= SNAPSHOT_CACHE_MAX_ENTRIES);
+
+  // Verify default SQL limits raised to 10,000 rows
+  assert.equal(DEFAULT_SQL_LIMITS.maxResultRows, 10_000);
+  assert.equal(DEFAULT_SQL_LIMITS.maxOutputBytes, 8 * 1024 * 1024);
+  assert.equal(WORKER_SQL_LIMITS.maxResultRows, 10_000);
+  assert.equal(WORKER_SQL_LIMITS.maxOutputBytes, 4 * 1024 * 1024);
+});
+
+test('Wave 1A.4: 67-char Palantir UUID RIDs & compact float[1536] vector storage without quad explosion', () => {
+  const empRid = 'ri.ontology.main.object-type.4e27b225-0000-0000-0000-000000000000';
+  const deptRid = 'ri.ontology.main.object-type.9a12c334-1111-2222-3333-444444444444';
+  const relRid = 'ri.ontology.main.relation.7f88e110-aaaa-bbbb-cccc-dddddddddddd';
+  assert.equal(empRid.length, 65);
+  const full67Rid = 'ri.ontology.main.object-type.4e27b225-0000-0000-0000-000000000000ab';
+  assert.equal(full67Rid.length, 67);
+
+  // 67-char RID as objectType id and rid, plus relation RID on joinMapping
+  const ridSnap = buildOntologySnapshot({
+    id: 'palantir-rid-test',
+    includeDefaults: false,
+    objectTypes: [
+      { id: full67Rid, rid: full67Rid, name: 'Employee', attributes: { name: 'string', dept_id: 'string' }, key: ['id'] },
+      { id: deptRid, rid: deptRid, name: 'Department', attributes: { label: 'string' }, key: ['id'] },
+    ],
+    connectors: [
+      { id: 'hr.emp', objectType: full67Rid },
+      { id: 'hr.dept', objectType: deptRid },
+    ],
+    facts: [
+      { id: 'e-1', connectorId: 'hr.emp', name: 'Alice', dept_id: 'd-1' },
+      { id: 'd-1', connectorId: 'hr.dept', label: 'Engineering' },
+    ],
+    joinMappings: [
+      { name: relRid, rid: relRid, leftType: full67Rid, rightType: deptRid, leftKey: 'dept_id', rightKey: 'id', kind: 'inner' },
+    ],
+  });
+  const ridVerified = verifyOntologySnapshot(ridSnap.carBytes, { expectedBasisCid: ridSnap.basisCid });
+  assert.equal(ridVerified.registry.objectTypesById.get(full67Rid).rid, full67Rid);
+  assert.equal(ridVerified.joinMappings[0].rid, relRid);
+  assert.equal(ridVerified.joinMappings[0].name, relRid);
+
+  // Over 128-char ID still rejected
+  assert.throws(
+    () => buildOntologySnapshot({
+      objectTypes: [{ id: 'a' + 'x'.repeat(128), attributes: {} }],
+    }),
+    (e) => e instanceof OntologyError && e.code === 'invalid-object-type-id',
+  );
+
+  // Compact vector roundtrip: number[], Float64Array, Float32Array, -0 canonicalization, non-finite rejection
+  const vec1536 = Array.from({ length: 1536 }, (_, i) => (i === 0 ? -0 : Math.sin(i * 0.01) * 1.25));
+  assert.equal(isDenseNumericVector(vec1536), true);
+  assert.equal(isDenseNumericVector([1, 2, 3]), false);
+
+  const safeVec = toDagCborSafe(vec1536);
+  assert.equal(safeVec.$awaiType, 'vector-f64');
+  assert.ok(safeVec.bytes instanceof Uint8Array);
+  assert.equal(safeVec.bytes.byteLength, 1536 * 8);
+  const cborVec = encodeDagCbor(safeVec);
+  const roundtripVec = fromDagCborSafe(decodeDagCbor(cborVec).value);
+  assert.equal(roundtripVec.length, 1536);
+  assert.ok(Object.is(roundtripVec[0], 0), '-0 should canonicalize to +0');
+  for (let i = 1; i < 1536; i++) assert.equal(roundtripVec[i], vec1536[i]);
+
+  // Float32Array compact roundtrip
+  const f32 = new Float32Array([0.25, -1.5, 3.75, 0]);
+  const safeF32 = toDagCborSafe(f32);
+  assert.equal(safeF32.$awaiType, 'vector-f32');
+  assert.equal(safeF32.bytes.byteLength, 16);
+  assert.deepEqual(fromDagCborSafe(decodeDagCbor(encodeDagCbor(safeF32)).value), [0.25, -1.5, 3.75, 0]);
+
+  // Non-finite values inside vectors are refused
+  assert.throws(() => toDagCborSafe([...vec1536.slice(0, 15), Number.NaN]), (e) => e instanceof OntologyError && e.code === 'non-finite-number');
+  assert.throws(() => toDagCborSafe([...vec1536.slice(0, 15), Infinity]), (e) => e instanceof OntologyError && e.code === 'non-finite-number');
+
+  // Legacy decimal-wrapped array still decodes cleanly for backwards compatibility
+  const legacyWrapped = [
+    { $awaiType: 'decimal', value: '0.125' },
+    { $awaiType: 'decimal', value: '-2.5' },
+  ];
+  assert.deepEqual(fromDagCborSafe(decodeDagCbor(encodeDagCbor(legacyWrapped)).value), [0.125, -2.5]);
+
+  // 50 employees x float[1536]: < 1 MiB CAR and < 500 quads
+  const makeEmployees = (count) => Array.from({ length: count }, (_, i) => ({
+    id: `emp-${i}`,
+    connectorId: 'hr.vec',
+    name: `Emp ${i}`,
+    embedding: Array.from({ length: 1536 }, (_, j) => ((i + j) % 1000) / 1000.0 + 0.0001),
+  }));
+  const snap50 = buildOntologySnapshot({
+    id: 'vec-50',
+    includeDefaults: false,
+    objectTypes: [{ id: 'employee', name: 'Employee', attributes: { name: 'string' }, key: ['id'] }],
+    connectors: [{ id: 'hr.vec', objectType: 'employee' }],
+    facts: makeEmployees(50),
+  });
+  assert.ok(snap50.carBytes.length < 1024 * 1024, `expected < 1 MiB CAR, got ${snap50.carBytes.length}`);
+  assert.ok(snap50.quads.length < 500, `expected < 500 quads, got ${snap50.quads.length}`);
+  const ver50 = verifyOntologySnapshot(snap50.carBytes, { expectedBasisCid: snap50.basisCid });
+  assert.equal(ver50.facts[0].embedding.length, 1536);
+  assert.equal(ver50.facts[0].embedding[10], snap50.facts[0].embedding[10]);
+
+  // 1,000 employees x float[1536]: fits cleanly under DEFAULT_LIMITS (16 MiB / 100k quads)
+  const snap1000 = buildOntologySnapshot({
+    id: 'vec-1000',
+    includeDefaults: false,
+    objectTypes: [{ id: 'employee', name: 'Employee', attributes: { name: 'string' }, key: ['id'] }],
+    connectors: [{ id: 'hr.vec', objectType: 'employee' }],
+    facts: makeEmployees(1000),
+  });
+  assert.ok(snap1000.carBytes.length < DEFAULT_LIMITS.maxBytes, `expected < 16 MiB, got ${snap1000.carBytes.length}`);
+  assert.ok(snap1000.quads.length < 10_000, `expected < 10k quads, got ${snap1000.quads.length}`);
+});
+
+test('Wave 1A.5: projectTables builds pkColumn, pkIndex (when unique), and lowercase->canonical columnMap', () => {
+  const snap = buildOntologySnapshot({
+    id: 'pk-index-test',
+    objectTypes: [
+      { id: 'hr.employee', name: 'Employee', attributes: { employeeCode: 'string', fullName: 'string' }, key: ['employeeCode'] },
+      { id: 'note', name: 'Note', attributes: { body: 'string' }, key: [] },
+    ],
+    connectors: [
+      { id: 'hr.emp', objectType: 'hr.employee' },
+      { id: 'hr.note', objectType: 'note' },
+    ],
+    facts: [
+      { id: 'e1', connectorId: 'hr.emp', employeeCode: 'E-100', fullName: 'Alice' },
+      { id: 'e2', connectorId: 'hr.emp', employeeCode: 'E-200', fullName: 'Bob' },
+      { id: 'n1', connectorId: 'hr.note', body: 'Hello' },
+      // Default :tender declares key: ['status'] which has duplicate 'open' values
+      { id: 't1', connectorId: 'jp.kkj', status: 'open', title: 'One' },
+      { id: 't2', connectorId: 'jp.kkj', status: 'open', title: 'Two' },
+    ],
+  });
+
+  const empTable = snap.tables.get('hr.employee');
+  const empAlias = snap.tables.get('hr_employee');
+  assert.equal(empTable.pkColumn, 'employeeCode');
+  assert.ok(empTable.pkIndex instanceof Map);
+  assert.equal(empTable.pkIndex.size, 2);
+  assert.equal(empTable.pkIndex.get('E-100').fullName, 'Alice');
+  assert.equal(empTable.pkIndex.get('E-200').fullName, 'Bob');
+  assert.equal(empAlias.pkIndex, empTable.pkIndex);
+  assert.ok(empTable.columnMap instanceof Map);
+  assert.equal(empTable.columnMap.get('employeecode'), 'employeeCode');
+  assert.equal(empTable.columnMap.get('fullname'), 'fullName');
+  assert.equal(empTable.columnMap.get('id'), 'id');
+
+  const noteTable = snap.tables.get('note');
+  assert.equal(noteTable.pkColumn, null);
+  assert.equal(noteTable.pkIndex, null);
+  assert.equal(noteTable.columnMap.get('body'), 'body');
+
+  // Non-unique declared key disables pkIndex so SQL lookups never drop duplicate rows
+  const tenderTable = snap.tables.get('tender');
+  assert.equal(tenderTable.pkColumn, 'status');
+  assert.equal(tenderTable.pkIndex, null);
+  const sqlRes = executeSql(snap, "SELECT id FROM tender WHERE status = 'open' ORDER BY id ASC");
+  assert.deepEqual(sqlRes.rows, [{ id: 't1' }, { id: 't2' }]);
+});

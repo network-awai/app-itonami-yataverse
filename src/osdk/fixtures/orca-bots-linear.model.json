@@ -1,0 +1,5481 @@
+{
+  "id": "orca-bots-linear",
+  "apiName": "orca-bots-linear",
+  "rid": "ri.ontology.yataverse.ontology.orca-bots-linear",
+  "displayName": "Orca Bots Linear Initiative Orchestration Ontology",
+  "description": "Unified Palantir Foundry OSDK ontology for all 34 live 21mbp Orca bots operating organically around Linear Initiatives, Projects, and Issues.",
+  "source": {
+    "label": "orca-bots-linear-osdk",
+    "path": "/Users/junkawasaki/github/workspaces/shared/orca-bots-linear-osdk/ontology.mts",
+    "sha256": "2703b65753579e4e804a59bf8c0e6d1ca46acdfc8185c7a1d7eb9b230739cf06",
+    "makerVersion": "0.94.0",
+    "irSha256": "abf4bf6f773dc66fe23f2e58546e557ad6582426c3fdd18b08dbc9f4eef1c8e2",
+    "matchesFolderIr": true
+  },
+  "objectTypes": {
+    "BlockerNode": {
+      "apiName": "BlockerNode",
+      "displayName": "Blocker Node",
+      "pluralDisplayName": "Blocker Nodes",
+      "primaryKey": "blockerKey",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "blockedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "BlockedCount"
+        },
+        "blockerKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BlockerKey"
+        },
+        "downstreamBotsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DownstreamBotsCsv"
+        },
+        "isCrossBot": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "IsCrossBot"
+        },
+        "ownerBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OwnerBotId"
+        },
+        "ownerBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OwnerBotName"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Severity"
+        },
+        "stateType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StateType"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
+        }
+      }
+    },
+    "BotActivityReceipt": {
+      "apiName": "BotActivityReceipt",
+      "displayName": "Bot Activity Receipt",
+      "pluralDisplayName": "Bot Activity Receipts",
+      "primaryKey": "receiptId",
+      "titleProperty": "summary",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "afterState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AfterState"
+        },
+        "beforeState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BeforeState"
+        },
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BotId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BotName"
+        },
+        "dispatchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DispatchId"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceRef"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "IssueKey"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Outcome"
+        },
+        "receiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReceiptId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RecordedAt"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Summary"
+        }
+      }
+    },
+    "BotAutomation": {
+      "apiName": "BotAutomation",
+      "displayName": "Bot Automation",
+      "pluralDisplayName": "Bot Automations",
+      "primaryKey": "automationId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "automationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AutomationId"
+        },
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BotId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BotName"
+        },
+        "enabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Enabled"
+        },
+        "hasGatePrecheck": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasGatePrecheck"
+        },
+        "lastRunAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LastRunAt"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "nextRunAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "NextRunAt"
+        },
+        "rrule": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Rrule"
+        }
+      }
+    },
+    "BotDomainRoute": {
+      "apiName": "BotDomainRoute",
+      "displayName": "Bot Domain Route",
+      "pluralDisplayName": "Bot Domain Routes",
+      "primaryKey": "routeId",
+      "titleProperty": "domain",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "domain": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Domain"
+        },
+        "escalationBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EscalationBotName"
+        },
+        "initiativeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InitiativeId"
+        },
+        "matchRule": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "MatchRule"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Notes"
+        },
+        "primaryBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PrimaryBotId"
+        },
+        "primaryBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PrimaryBotName"
+        },
+        "routeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteId"
+        }
+      }
+    },
+    "CrossBotHandoff": {
+      "apiName": "CrossBotHandoff",
+      "displayName": "Cross Bot Handoff",
+      "pluralDisplayName": "Cross Bot Handoffs",
+      "primaryKey": "handoffId",
+      "titleProperty": "subject",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "blockerIssueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BlockerIssueKey"
+        },
+        "bodySummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BodySummary"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CreatedAt"
+        },
+        "fromBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FromBotId"
+        },
+        "fromBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FromBotName"
+        },
+        "handoffId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HandoffId"
+        },
+        "handoffKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HandoffKind"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "IssueKey"
+        },
+        "orcaMsgId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OrcaMsgId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "subject": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Subject"
+        },
+        "toBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ToBotId"
+        },
+        "toBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ToBotName"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "CycleRun": {
+      "apiName": "CycleRun",
+      "displayName": "Cycle Run",
+      "pluralDisplayName": "Cycle Runs",
+      "primaryKey": "runId",
+      "titleProperty": "runId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "activeHandoffsCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ActiveHandoffsCount"
+        },
+        "botCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "BotCount"
+        },
+        "errorsText": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ErrorsText"
+        },
+        "finishedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FinishedAt"
+        },
+        "host": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Host"
+        },
+        "issueCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "IssueCount"
+        },
+        "openGapsCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OpenGapsCount"
+        },
+        "proposedDispatchesCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ProposedDispatchesCount"
+        },
+        "rawSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RawSha256"
+        },
+        "relationFetchCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "RelationFetchCount"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "sourcesCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourcesCsv"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StartedAt"
+        }
+      }
+    },
+    "GovernanceCheck": {
+      "apiName": "GovernanceCheck",
+      "displayName": "Governance Check",
+      "pluralDisplayName": "Governance Checks",
+      "primaryKey": "checkId",
+      "titleProperty": "botName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BotId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BotName"
+        },
+        "checkId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CheckId"
+        },
+        "checkedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CheckedAt"
+        },
+        "crossHostClean": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "CrossHostClean"
+        },
+        "detail": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Detail"
+        },
+        "hasBrokenLink": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasBrokenLink"
+        },
+        "hasSkill": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasSkill"
+        },
+        "hasSoulProtocol": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasSoulProtocol"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        }
+      }
+    },
+    "InfoGap": {
+      "apiName": "InfoGap",
+      "displayName": "Information Gap",
+      "pluralDisplayName": "Information Gaps",
+      "primaryKey": "gapId",
+      "titleProperty": "gapKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "detail": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Detail"
+        },
+        "gapId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "GapId"
+        },
+        "gapKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "GapKind"
+        },
+        "initiativeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InitiativeId"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "IssueKey"
+        },
+        "ownerBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OwnerBotName"
+        },
+        "resolution": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Resolution"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Severity"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        }
+      }
+    },
+    "IssueRelation": {
+      "apiName": "IssueRelation",
+      "displayName": "Issue Relation",
+      "pluralDisplayName": "Issue Relations",
+      "primaryKey": "relationId",
+      "titleProperty": "relationship",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "fromKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FromKey"
+        },
+        "fromOwnerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FromOwnerBot"
+        },
+        "isCrossBot": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "IsCrossBot"
+        },
+        "relationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RelationId"
+        },
+        "relationship": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Relationship"
+        },
+        "toKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ToKey"
+        },
+        "toOwnerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ToOwnerBot"
+        },
+        "toStateType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ToStateType"
+        },
+        "toTitle": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ToTitle"
+        }
+      }
+    },
+    "KpiSnapshot": {
+      "apiName": "KpiSnapshot",
+      "displayName": "KPI Snapshot",
+      "pluralDisplayName": "KPI Snapshots",
+      "primaryKey": "snapshotId",
+      "titleProperty": "metric",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "metric": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Metric"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Note"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "scopeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScopeId"
+        },
+        "scopeKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScopeKind"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SnapshotId"
+        },
+        "unit": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Unit"
+        },
+        "value": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Value"
+        }
+      }
+    },
+    "LinearInitiative": {
+      "apiName": "LinearInitiative",
+      "displayName": "Linear Initiative",
+      "pluralDisplayName": "Linear Initiatives",
+      "primaryKey": "initiativeId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "blockedIssues": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "BlockedIssues"
+        },
+        "completed7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Completed7d"
+        },
+        "inProgressIssues": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "InProgressIssues"
+        },
+        "initiativeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InitiativeId"
+        },
+        "leadBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LeadBotId"
+        },
+        "leadBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LeadBotName"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "openIssues": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OpenIssues"
+        },
+        "staleIssues": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "StaleIssues"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Summary"
+        },
+        "url": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Url"
+        }
+      }
+    },
+    "LinearIssue": {
+      "apiName": "LinearIssue",
+      "displayName": "Linear Issue",
+      "pluralDisplayName": "Linear Issues",
+      "primaryKey": "issueKey",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "ageDays": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AgeDays"
+        },
+        "assignee": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Assignee"
+        },
+        "blockedByOpen": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "BlockedByOpen"
+        },
+        "blocksCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "BlocksCount"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CreatedAt"
+        },
+        "cycle": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Cycle"
+        },
+        "descriptionChars": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "DescriptionChars"
+        },
+        "domain": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Domain"
+        },
+        "dueDate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DueDate"
+        },
+        "escalationBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EscalationBotName"
+        },
+        "estimate": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Estimate"
+        },
+        "githubRefCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "GithubRefCount"
+        },
+        "hasAcceptance": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasAcceptance"
+        },
+        "idleDays": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "IdleDays"
+        },
+        "initiativeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InitiativeId"
+        },
+        "isOpen": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "IsOpen"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "IssueKey"
+        },
+        "labelsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LabelsCsv"
+        },
+        "lastRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LastRunId"
+        },
+        "ownerBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OwnerBotId"
+        },
+        "ownerBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OwnerBotName"
+        },
+        "parentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ParentKey"
+        },
+        "priority": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Priority"
+        },
+        "projectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProjectId"
+        },
+        "projectName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProjectName"
+        },
+        "readinessScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ReadinessScore"
+        },
+        "relationsFetched": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RelationsFetched"
+        },
+        "routingReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RoutingReason"
+        },
+        "stateName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StateName"
+        },
+        "stateType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StateType"
+        },
+        "teamKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TeamKey"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "urgencyScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "UrgencyScore"
+        },
+        "url": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Url"
+        }
+      }
+    },
+    "LinearProject": {
+      "apiName": "LinearProject",
+      "displayName": "Linear Project",
+      "pluralDisplayName": "Linear Projects",
+      "primaryKey": "projectId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "domain": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Domain"
+        },
+        "initiativeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InitiativeId"
+        },
+        "initiativeSource": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InitiativeSource"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "openIssueCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OpenIssueCount"
+        },
+        "ownerBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OwnerBotId"
+        },
+        "ownerBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OwnerBotName"
+        },
+        "projectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProjectId"
+        },
+        "repo": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Repo"
+        },
+        "teamsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TeamsCsv"
+        }
+      }
+    },
+    "OrcaBot": {
+      "apiName": "OrcaBot",
+      "displayName": "Orca Bot",
+      "pluralDisplayName": "Orca Bots",
+      "primaryKey": "botId",
+      "titleProperty": "botName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "agent": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Agent"
+        },
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BotId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BotName"
+        },
+        "crossHostClean": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "CrossHostClean"
+        },
+        "dirName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DirName"
+        },
+        "enabledAutomationsCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EnabledAutomationsCount"
+        },
+        "hasSkill": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasSkill"
+        },
+        "hasSoulProtocol": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasSoulProtocol"
+        },
+        "host": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Host"
+        },
+        "incomingHandoffsCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "IncomingHandoffsCount"
+        },
+        "needsYouItemsCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "NeedsYouItemsCount"
+        },
+        "openLinearIssuesCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OpenLinearIssuesCount"
+        },
+        "openOrcaItemsCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OpenOrcaItemsCount"
+        },
+        "ownedDomainsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OwnedDomainsCsv"
+        },
+        "primaryInitiatives": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PrimaryInitiatives"
+        },
+        "purpose": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Purpose"
+        },
+        "readyDispatchesCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ReadyDispatchesCount"
+        },
+        "roleCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RoleCategory"
+        },
+        "wipLimit": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "WipLimit"
+        }
+      }
+    },
+    "OrcaItemRecord": {
+      "apiName": "OrcaItemRecord",
+      "displayName": "Orca Item Record",
+      "pluralDisplayName": "Orca Item Records",
+      "primaryKey": "itemRecordId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BotId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BotName"
+        },
+        "itemNumber": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ItemNumber"
+        },
+        "itemRecordId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ItemRecordId"
+        },
+        "linkedIssueKeys": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LinkedIssueKeys"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "waitNote": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaitNote"
+        }
+      }
+    },
+    "WorkDispatch": {
+      "apiName": "WorkDispatch",
+      "displayName": "Work Dispatch",
+      "pluralDisplayName": "Work Dispatches",
+      "primaryKey": "dispatchId",
+      "titleProperty": "summary",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "acceptanceCheck": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AcceptanceCheck"
+        },
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActionKind"
+        },
+        "authorityLevel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AuthorityLevel"
+        },
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BotId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BotName"
+        },
+        "dispatchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DispatchId"
+        },
+        "initiativeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InitiativeId"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "IssueKey"
+        },
+        "orcaMsgId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OrcaMsgId"
+        },
+        "priorityScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "PriorityScore"
+        },
+        "rationale": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Rationale"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "stopCondition": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StopCondition"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Summary"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "bot",
+      "displayName": "Bot",
+      "linkTypeId": "bot-receipts",
+      "sourceType": "BotActivityReceipt",
+      "targetType": "OrcaBot",
+      "cardinality": "ONE",
+      "sourceKey": "botId",
+      "targetKey": "botId",
+      "foreignKeyProperty": "botId"
+    },
+    {
+      "apiName": "bot",
+      "displayName": "Bot",
+      "linkTypeId": "bot-automations",
+      "sourceType": "BotAutomation",
+      "targetType": "OrcaBot",
+      "cardinality": "ONE",
+      "sourceKey": "botId",
+      "targetKey": "botId",
+      "foreignKeyProperty": "botId"
+    },
+    {
+      "apiName": "fromBot",
+      "displayName": "FromBot",
+      "linkTypeId": "bot-outgoing-handoffs",
+      "sourceType": "CrossBotHandoff",
+      "targetType": "OrcaBot",
+      "cardinality": "ONE",
+      "sourceKey": "fromBotId",
+      "targetKey": "botId",
+      "foreignKeyProperty": "fromBotId"
+    },
+    {
+      "apiName": "toBot",
+      "displayName": "ToBot",
+      "linkTypeId": "bot-incoming-handoffs",
+      "sourceType": "CrossBotHandoff",
+      "targetType": "OrcaBot",
+      "cardinality": "ONE",
+      "sourceKey": "toBotId",
+      "targetKey": "botId",
+      "foreignKeyProperty": "toBotId"
+    },
+    {
+      "apiName": "dispatches",
+      "displayName": "Dispatches",
+      "linkTypeId": "run-dispatches",
+      "sourceType": "CycleRun",
+      "targetType": "WorkDispatch",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "kpis",
+      "displayName": "Kpis",
+      "linkTypeId": "run-kpis",
+      "sourceType": "CycleRun",
+      "targetType": "KpiSnapshot",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "bot",
+      "displayName": "Bot",
+      "linkTypeId": "bot-governance-checks",
+      "sourceType": "GovernanceCheck",
+      "targetType": "OrcaBot",
+      "cardinality": "ONE",
+      "sourceKey": "botId",
+      "targetKey": "botId",
+      "foreignKeyProperty": "botId"
+    },
+    {
+      "apiName": "issue",
+      "displayName": "Issue",
+      "linkTypeId": "issue-gaps",
+      "sourceType": "InfoGap",
+      "targetType": "LinearIssue",
+      "cardinality": "ONE",
+      "sourceKey": "issueKey",
+      "targetKey": "issueKey",
+      "foreignKeyProperty": "issueKey"
+    },
+    {
+      "apiName": "fromIssue",
+      "displayName": "FromIssue",
+      "linkTypeId": "issue-relations",
+      "sourceType": "IssueRelation",
+      "targetType": "LinearIssue",
+      "cardinality": "ONE",
+      "sourceKey": "fromKey",
+      "targetKey": "issueKey",
+      "foreignKeyProperty": "fromKey"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "run-kpis",
+      "sourceType": "KpiSnapshot",
+      "targetType": "CycleRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "dispatches",
+      "displayName": "Dispatches",
+      "linkTypeId": "initiative-dispatches",
+      "sourceType": "LinearInitiative",
+      "targetType": "WorkDispatch",
+      "cardinality": "MANY",
+      "sourceKey": "initiativeId",
+      "targetKey": "initiativeId",
+      "foreignKeyProperty": "initiativeId"
+    },
+    {
+      "apiName": "issues",
+      "displayName": "Issues",
+      "linkTypeId": "initiative-issues",
+      "sourceType": "LinearInitiative",
+      "targetType": "LinearIssue",
+      "cardinality": "MANY",
+      "sourceKey": "initiativeId",
+      "targetKey": "initiativeId",
+      "foreignKeyProperty": "initiativeId"
+    },
+    {
+      "apiName": "projects",
+      "displayName": "Projects",
+      "linkTypeId": "initiative-projects",
+      "sourceType": "LinearInitiative",
+      "targetType": "LinearProject",
+      "cardinality": "MANY",
+      "sourceKey": "initiativeId",
+      "targetKey": "initiativeId",
+      "foreignKeyProperty": "initiativeId"
+    },
+    {
+      "apiName": "dispatches",
+      "displayName": "Dispatches",
+      "linkTypeId": "issue-dispatches",
+      "sourceType": "LinearIssue",
+      "targetType": "WorkDispatch",
+      "cardinality": "MANY",
+      "sourceKey": "issueKey",
+      "targetKey": "issueKey",
+      "foreignKeyProperty": "issueKey"
+    },
+    {
+      "apiName": "gaps",
+      "displayName": "Gaps",
+      "linkTypeId": "issue-gaps",
+      "sourceType": "LinearIssue",
+      "targetType": "InfoGap",
+      "cardinality": "MANY",
+      "sourceKey": "issueKey",
+      "targetKey": "issueKey",
+      "foreignKeyProperty": "issueKey"
+    },
+    {
+      "apiName": "initiative",
+      "displayName": "Initiative",
+      "linkTypeId": "initiative-issues",
+      "sourceType": "LinearIssue",
+      "targetType": "LinearInitiative",
+      "cardinality": "ONE",
+      "sourceKey": "initiativeId",
+      "targetKey": "initiativeId",
+      "foreignKeyProperty": "initiativeId"
+    },
+    {
+      "apiName": "ownerBot",
+      "displayName": "OwnerBot",
+      "linkTypeId": "bot-issues",
+      "sourceType": "LinearIssue",
+      "targetType": "OrcaBot",
+      "cardinality": "ONE",
+      "sourceKey": "ownerBotId",
+      "targetKey": "botId",
+      "foreignKeyProperty": "ownerBotId"
+    },
+    {
+      "apiName": "project",
+      "displayName": "Project",
+      "linkTypeId": "project-issues",
+      "sourceType": "LinearIssue",
+      "targetType": "LinearProject",
+      "cardinality": "ONE",
+      "sourceKey": "projectId",
+      "targetKey": "projectId",
+      "foreignKeyProperty": "projectId"
+    },
+    {
+      "apiName": "relations",
+      "displayName": "Relations",
+      "linkTypeId": "issue-relations",
+      "sourceType": "LinearIssue",
+      "targetType": "IssueRelation",
+      "cardinality": "MANY",
+      "sourceKey": "issueKey",
+      "targetKey": "fromKey",
+      "foreignKeyProperty": "fromKey"
+    },
+    {
+      "apiName": "initiative",
+      "displayName": "Initiative",
+      "linkTypeId": "initiative-projects",
+      "sourceType": "LinearProject",
+      "targetType": "LinearInitiative",
+      "cardinality": "ONE",
+      "sourceKey": "initiativeId",
+      "targetKey": "initiativeId",
+      "foreignKeyProperty": "initiativeId"
+    },
+    {
+      "apiName": "issues",
+      "displayName": "Issues",
+      "linkTypeId": "project-issues",
+      "sourceType": "LinearProject",
+      "targetType": "LinearIssue",
+      "cardinality": "MANY",
+      "sourceKey": "projectId",
+      "targetKey": "projectId",
+      "foreignKeyProperty": "projectId"
+    },
+    {
+      "apiName": "automations",
+      "displayName": "Automations",
+      "linkTypeId": "bot-automations",
+      "sourceType": "OrcaBot",
+      "targetType": "BotAutomation",
+      "cardinality": "MANY",
+      "sourceKey": "botId",
+      "targetKey": "botId",
+      "foreignKeyProperty": "botId"
+    },
+    {
+      "apiName": "dispatches",
+      "displayName": "Dispatches",
+      "linkTypeId": "bot-dispatches",
+      "sourceType": "OrcaBot",
+      "targetType": "WorkDispatch",
+      "cardinality": "MANY",
+      "sourceKey": "botId",
+      "targetKey": "botId",
+      "foreignKeyProperty": "botId"
+    },
+    {
+      "apiName": "governanceChecks",
+      "displayName": "GovernanceChecks",
+      "linkTypeId": "bot-governance-checks",
+      "sourceType": "OrcaBot",
+      "targetType": "GovernanceCheck",
+      "cardinality": "MANY",
+      "sourceKey": "botId",
+      "targetKey": "botId",
+      "foreignKeyProperty": "botId"
+    },
+    {
+      "apiName": "incomingHandoffs",
+      "displayName": "IncomingHandoffs",
+      "linkTypeId": "bot-incoming-handoffs",
+      "sourceType": "OrcaBot",
+      "targetType": "CrossBotHandoff",
+      "cardinality": "MANY",
+      "sourceKey": "botId",
+      "targetKey": "toBotId",
+      "foreignKeyProperty": "toBotId"
+    },
+    {
+      "apiName": "issues",
+      "displayName": "Issues",
+      "linkTypeId": "bot-issues",
+      "sourceType": "OrcaBot",
+      "targetType": "LinearIssue",
+      "cardinality": "MANY",
+      "sourceKey": "botId",
+      "targetKey": "ownerBotId",
+      "foreignKeyProperty": "ownerBotId"
+    },
+    {
+      "apiName": "items",
+      "displayName": "Items",
+      "linkTypeId": "bot-items",
+      "sourceType": "OrcaBot",
+      "targetType": "OrcaItemRecord",
+      "cardinality": "MANY",
+      "sourceKey": "botId",
+      "targetKey": "botId",
+      "foreignKeyProperty": "botId"
+    },
+    {
+      "apiName": "outgoingHandoffs",
+      "displayName": "OutgoingHandoffs",
+      "linkTypeId": "bot-outgoing-handoffs",
+      "sourceType": "OrcaBot",
+      "targetType": "CrossBotHandoff",
+      "cardinality": "MANY",
+      "sourceKey": "botId",
+      "targetKey": "fromBotId",
+      "foreignKeyProperty": "fromBotId"
+    },
+    {
+      "apiName": "receipts",
+      "displayName": "Receipts",
+      "linkTypeId": "bot-receipts",
+      "sourceType": "OrcaBot",
+      "targetType": "BotActivityReceipt",
+      "cardinality": "MANY",
+      "sourceKey": "botId",
+      "targetKey": "botId",
+      "foreignKeyProperty": "botId"
+    },
+    {
+      "apiName": "bot",
+      "displayName": "Bot",
+      "linkTypeId": "bot-items",
+      "sourceType": "OrcaItemRecord",
+      "targetType": "OrcaBot",
+      "cardinality": "ONE",
+      "sourceKey": "botId",
+      "targetKey": "botId",
+      "foreignKeyProperty": "botId"
+    },
+    {
+      "apiName": "bot",
+      "displayName": "Bot",
+      "linkTypeId": "bot-dispatches",
+      "sourceType": "WorkDispatch",
+      "targetType": "OrcaBot",
+      "cardinality": "ONE",
+      "sourceKey": "botId",
+      "targetKey": "botId",
+      "foreignKeyProperty": "botId"
+    },
+    {
+      "apiName": "initiative",
+      "displayName": "Initiative",
+      "linkTypeId": "initiative-dispatches",
+      "sourceType": "WorkDispatch",
+      "targetType": "LinearInitiative",
+      "cardinality": "ONE",
+      "sourceKey": "initiativeId",
+      "targetKey": "initiativeId",
+      "foreignKeyProperty": "initiativeId"
+    },
+    {
+      "apiName": "issue",
+      "displayName": "Issue",
+      "linkTypeId": "issue-dispatches",
+      "sourceType": "WorkDispatch",
+      "targetType": "LinearIssue",
+      "cardinality": "ONE",
+      "sourceKey": "issueKey",
+      "targetKey": "issueKey",
+      "foreignKeyProperty": "issueKey"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Run",
+      "linkTypeId": "run-dispatches",
+      "sourceType": "WorkDispatch",
+      "targetType": "CycleRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    }
+  ],
+  "actionTypes": {
+    "create-cross-bot-handoff": {
+      "apiName": "create-cross-bot-handoff",
+      "displayName": "Create Cross Bot Handoff",
+      "description": "bot 間の依存解除・仕様エスカレーション・QA・判断依頼を登録する。",
+      "parameterOrdering": [
+        "handoffId",
+        "fromBotId",
+        "fromBotName",
+        "toBotId",
+        "toBotName",
+        "issueKey",
+        "blockerIssueKey",
+        "handoffKind",
+        "subject",
+        "bodySummary",
+        "status",
+        "orcaMsgId",
+        "createdAt",
+        "updatedAt"
+      ],
+      "parameters": {
+        "blockerIssueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BlockerIssueKey"
+        },
+        "bodySummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BodySummary"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "fromBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FromBotId"
+        },
+        "fromBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FromBotName"
+        },
+        "handoffId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HandoffId"
+        },
+        "handoffKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HandoffKind"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IssueKey"
+        },
+        "orcaMsgId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OrcaMsgId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "subject": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Subject"
+        },
+        "toBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ToBotId"
+        },
+        "toBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ToBotName"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CrossBotHandoff",
+          "propertyValues": {
+            "handoffId": {
+              "type": "parameterId",
+              "parameterId": "handoffId"
+            },
+            "fromBotId": {
+              "type": "parameterId",
+              "parameterId": "fromBotId"
+            },
+            "fromBotName": {
+              "type": "parameterId",
+              "parameterId": "fromBotName"
+            },
+            "toBotId": {
+              "type": "parameterId",
+              "parameterId": "toBotId"
+            },
+            "toBotName": {
+              "type": "parameterId",
+              "parameterId": "toBotName"
+            },
+            "issueKey": {
+              "type": "parameterId",
+              "parameterId": "issueKey"
+            },
+            "blockerIssueKey": {
+              "type": "parameterId",
+              "parameterId": "blockerIssueKey"
+            },
+            "handoffKind": {
+              "type": "parameterId",
+              "parameterId": "handoffKind"
+            },
+            "subject": {
+              "type": "parameterId",
+              "parameterId": "subject"
+            },
+            "bodySummary": {
+              "type": "parameterId",
+              "parameterId": "bodySummary"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "orcaMsgId": {
+              "type": "parameterId",
+              "parameterId": "orcaMsgId"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "propose-work-dispatch": {
+      "apiName": "propose-work-dispatch",
+      "displayName": "Propose Work Dispatch",
+      "description": "担当 bot へ割り当てる次の一手 WorkDispatch を起票する。",
+      "parameterOrdering": [
+        "dispatchId",
+        "runId",
+        "issueKey",
+        "initiativeId",
+        "botId",
+        "botName",
+        "actionKind",
+        "authorityLevel",
+        "priorityScore",
+        "summary",
+        "rationale",
+        "acceptanceCheck",
+        "stopCondition",
+        "status",
+        "orcaMsgId",
+        "updatedAt"
+      ],
+      "parameters": {
+        "acceptanceCheck": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AcceptanceCheck"
+        },
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActionKind"
+        },
+        "authorityLevel": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AuthorityLevel"
+        },
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BotId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BotName"
+        },
+        "dispatchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DispatchId"
+        },
+        "initiativeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InitiativeId"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IssueKey"
+        },
+        "orcaMsgId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OrcaMsgId"
+        },
+        "priorityScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "PriorityScore"
+        },
+        "rationale": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Rationale"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "stopCondition": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StopCondition"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Summary"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "WorkDispatch",
+          "propertyValues": {
+            "dispatchId": {
+              "type": "parameterId",
+              "parameterId": "dispatchId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "issueKey": {
+              "type": "parameterId",
+              "parameterId": "issueKey"
+            },
+            "initiativeId": {
+              "type": "parameterId",
+              "parameterId": "initiativeId"
+            },
+            "botId": {
+              "type": "parameterId",
+              "parameterId": "botId"
+            },
+            "botName": {
+              "type": "parameterId",
+              "parameterId": "botName"
+            },
+            "actionKind": {
+              "type": "parameterId",
+              "parameterId": "actionKind"
+            },
+            "authorityLevel": {
+              "type": "parameterId",
+              "parameterId": "authorityLevel"
+            },
+            "priorityScore": {
+              "type": "parameterId",
+              "parameterId": "priorityScore"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "rationale": {
+              "type": "parameterId",
+              "parameterId": "rationale"
+            },
+            "acceptanceCheck": {
+              "type": "parameterId",
+              "parameterId": "acceptanceCheck"
+            },
+            "stopCondition": {
+              "type": "parameterId",
+              "parameterId": "stopCondition"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "orcaMsgId": {
+              "type": "parameterId",
+              "parameterId": "orcaMsgId"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-bot-activity-receipt": {
+      "apiName": "record-bot-activity-receipt",
+      "displayName": "Record Bot Activity Receipt",
+      "description": "bot / worker の実績（before→after・一次証跡）を記録する。",
+      "parameterOrdering": [
+        "receiptId",
+        "botId",
+        "botName",
+        "issueKey",
+        "dispatchId",
+        "outcome",
+        "beforeState",
+        "afterState",
+        "evidenceRef",
+        "summary",
+        "recordedAt"
+      ],
+      "parameters": {
+        "afterState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AfterState"
+        },
+        "beforeState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BeforeState"
+        },
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BotId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BotName"
+        },
+        "dispatchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DispatchId"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceRef"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IssueKey"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Outcome"
+        },
+        "receiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReceiptId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RecordedAt"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Summary"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "BotActivityReceipt",
+          "propertyValues": {
+            "receiptId": {
+              "type": "parameterId",
+              "parameterId": "receiptId"
+            },
+            "botId": {
+              "type": "parameterId",
+              "parameterId": "botId"
+            },
+            "botName": {
+              "type": "parameterId",
+              "parameterId": "botName"
+            },
+            "issueKey": {
+              "type": "parameterId",
+              "parameterId": "issueKey"
+            },
+            "dispatchId": {
+              "type": "parameterId",
+              "parameterId": "dispatchId"
+            },
+            "outcome": {
+              "type": "parameterId",
+              "parameterId": "outcome"
+            },
+            "beforeState": {
+              "type": "parameterId",
+              "parameterId": "beforeState"
+            },
+            "afterState": {
+              "type": "parameterId",
+              "parameterId": "afterState"
+            },
+            "evidenceRef": {
+              "type": "parameterId",
+              "parameterId": "evidenceRef"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-cycle-run": {
+      "apiName": "record-cycle-run",
+      "displayName": "Record Cycle Run",
+      "description": "同期サイクルの実行結果と証跡 SHA-256 を記録する。",
+      "parameterOrdering": [
+        "runId",
+        "startedAt",
+        "finishedAt",
+        "host",
+        "sourcesCsv",
+        "rawSha256",
+        "botCount",
+        "issueCount",
+        "relationFetchCount",
+        "openGapsCount",
+        "proposedDispatchesCount",
+        "activeHandoffsCount",
+        "errorsText"
+      ],
+      "parameters": {
+        "activeHandoffsCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ActiveHandoffsCount"
+        },
+        "botCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "BotCount"
+        },
+        "errorsText": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ErrorsText"
+        },
+        "finishedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FinishedAt"
+        },
+        "host": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Host"
+        },
+        "issueCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "IssueCount"
+        },
+        "openGapsCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OpenGapsCount"
+        },
+        "proposedDispatchesCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ProposedDispatchesCount"
+        },
+        "rawSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RawSha256"
+        },
+        "relationFetchCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "RelationFetchCount"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "sourcesCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourcesCsv"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StartedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CycleRun",
+          "propertyValues": {
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "startedAt": {
+              "type": "parameterId",
+              "parameterId": "startedAt"
+            },
+            "finishedAt": {
+              "type": "parameterId",
+              "parameterId": "finishedAt"
+            },
+            "host": {
+              "type": "parameterId",
+              "parameterId": "host"
+            },
+            "sourcesCsv": {
+              "type": "parameterId",
+              "parameterId": "sourcesCsv"
+            },
+            "rawSha256": {
+              "type": "parameterId",
+              "parameterId": "rawSha256"
+            },
+            "botCount": {
+              "type": "parameterId",
+              "parameterId": "botCount"
+            },
+            "issueCount": {
+              "type": "parameterId",
+              "parameterId": "issueCount"
+            },
+            "relationFetchCount": {
+              "type": "parameterId",
+              "parameterId": "relationFetchCount"
+            },
+            "openGapsCount": {
+              "type": "parameterId",
+              "parameterId": "openGapsCount"
+            },
+            "proposedDispatchesCount": {
+              "type": "parameterId",
+              "parameterId": "proposedDispatchesCount"
+            },
+            "activeHandoffsCount": {
+              "type": "parameterId",
+              "parameterId": "activeHandoffsCount"
+            },
+            "errorsText": {
+              "type": "parameterId",
+              "parameterId": "errorsText"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-governance-check": {
+      "apiName": "record-governance-check",
+      "displayName": "Record Governance Check",
+      "description": "各 bot の OSDK スキル・SOUL 規約・単一ホスト準拠チェックを記録する。",
+      "parameterOrdering": [
+        "checkId",
+        "botId",
+        "botName",
+        "hasSkill",
+        "hasSoulProtocol",
+        "crossHostClean",
+        "hasBrokenLink",
+        "status",
+        "detail",
+        "checkedAt"
+      ],
+      "parameters": {
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BotId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BotName"
+        },
+        "checkId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CheckId"
+        },
+        "checkedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CheckedAt"
+        },
+        "crossHostClean": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "CrossHostClean"
+        },
+        "detail": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Detail"
+        },
+        "hasBrokenLink": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasBrokenLink"
+        },
+        "hasSkill": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasSkill"
+        },
+        "hasSoulProtocol": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasSoulProtocol"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "GovernanceCheck",
+          "propertyValues": {
+            "checkId": {
+              "type": "parameterId",
+              "parameterId": "checkId"
+            },
+            "botId": {
+              "type": "parameterId",
+              "parameterId": "botId"
+            },
+            "botName": {
+              "type": "parameterId",
+              "parameterId": "botName"
+            },
+            "hasSkill": {
+              "type": "parameterId",
+              "parameterId": "hasSkill"
+            },
+            "hasSoulProtocol": {
+              "type": "parameterId",
+              "parameterId": "hasSoulProtocol"
+            },
+            "crossHostClean": {
+              "type": "parameterId",
+              "parameterId": "crossHostClean"
+            },
+            "hasBrokenLink": {
+              "type": "parameterId",
+              "parameterId": "hasBrokenLink"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "detail": {
+              "type": "parameterId",
+              "parameterId": "detail"
+            },
+            "checkedAt": {
+              "type": "parameterId",
+              "parameterId": "checkedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-info-gap": {
+      "apiName": "record-info-gap",
+      "displayName": "Record Information Gap",
+      "description": "推進を阻害する情報の欠落（停滞・依存・完了条件・未割当）を記録する。",
+      "parameterOrdering": [
+        "gapId",
+        "issueKey",
+        "initiativeId",
+        "ownerBotName",
+        "gapKind",
+        "severity",
+        "detail",
+        "resolution",
+        "status",
+        "runId"
+      ],
+      "parameters": {
+        "detail": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Detail"
+        },
+        "gapId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GapId"
+        },
+        "gapKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GapKind"
+        },
+        "initiativeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InitiativeId"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IssueKey"
+        },
+        "ownerBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OwnerBotName"
+        },
+        "resolution": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Resolution"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Severity"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "InfoGap",
+          "propertyValues": {
+            "gapId": {
+              "type": "parameterId",
+              "parameterId": "gapId"
+            },
+            "issueKey": {
+              "type": "parameterId",
+              "parameterId": "issueKey"
+            },
+            "initiativeId": {
+              "type": "parameterId",
+              "parameterId": "initiativeId"
+            },
+            "ownerBotName": {
+              "type": "parameterId",
+              "parameterId": "ownerBotName"
+            },
+            "gapKind": {
+              "type": "parameterId",
+              "parameterId": "gapKind"
+            },
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "detail": {
+              "type": "parameterId",
+              "parameterId": "detail"
+            },
+            "resolution": {
+              "type": "parameterId",
+              "parameterId": "resolution"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-kpi-snapshot": {
+      "apiName": "record-kpi-snapshot",
+      "displayName": "Record KPI Snapshot",
+      "description": "Initiative / Team / Bot 別の数値 KPI スナップショットを記録する。",
+      "parameterOrdering": [
+        "snapshotId",
+        "runId",
+        "scopeKind",
+        "scopeId",
+        "metric",
+        "value",
+        "unit",
+        "note"
+      ],
+      "parameters": {
+        "metric": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Metric"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Note"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "scopeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScopeId"
+        },
+        "scopeKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScopeKind"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SnapshotId"
+        },
+        "unit": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Unit"
+        },
+        "value": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Value"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KpiSnapshot",
+          "propertyValues": {
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "scopeKind": {
+              "type": "parameterId",
+              "parameterId": "scopeKind"
+            },
+            "scopeId": {
+              "type": "parameterId",
+              "parameterId": "scopeId"
+            },
+            "metric": {
+              "type": "parameterId",
+              "parameterId": "metric"
+            },
+            "value": {
+              "type": "parameterId",
+              "parameterId": "value"
+            },
+            "unit": {
+              "type": "parameterId",
+              "parameterId": "unit"
+            },
+            "note": {
+              "type": "parameterId",
+              "parameterId": "note"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-relation": {
+      "apiName": "record-relation",
+      "displayName": "Record Relation",
+      "description": "Issue 間の blockedBy / blocks 依存関係を記録する。",
+      "parameterOrdering": [
+        "relationId",
+        "fromKey",
+        "toKey",
+        "toTitle",
+        "relationship",
+        "toStateType",
+        "fromOwnerBot",
+        "toOwnerBot",
+        "isCrossBot"
+      ],
+      "parameters": {
+        "fromKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FromKey"
+        },
+        "fromOwnerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FromOwnerBot"
+        },
+        "isCrossBot": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsCrossBot"
+        },
+        "relationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RelationId"
+        },
+        "relationship": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Relationship"
+        },
+        "toKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ToKey"
+        },
+        "toOwnerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ToOwnerBot"
+        },
+        "toStateType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ToStateType"
+        },
+        "toTitle": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ToTitle"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "IssueRelation",
+          "propertyValues": {
+            "relationId": {
+              "type": "parameterId",
+              "parameterId": "relationId"
+            },
+            "fromKey": {
+              "type": "parameterId",
+              "parameterId": "fromKey"
+            },
+            "toKey": {
+              "type": "parameterId",
+              "parameterId": "toKey"
+            },
+            "toTitle": {
+              "type": "parameterId",
+              "parameterId": "toTitle"
+            },
+            "relationship": {
+              "type": "parameterId",
+              "parameterId": "relationship"
+            },
+            "toStateType": {
+              "type": "parameterId",
+              "parameterId": "toStateType"
+            },
+            "fromOwnerBot": {
+              "type": "parameterId",
+              "parameterId": "fromOwnerBot"
+            },
+            "toOwnerBot": {
+              "type": "parameterId",
+              "parameterId": "toOwnerBot"
+            },
+            "isCrossBot": {
+              "type": "parameterId",
+              "parameterId": "isCrossBot"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "resolve-info-gap": {
+      "apiName": "resolve-info-gap",
+      "displayName": "Resolve Information Gap",
+      "description": "情報欠落の解消・失効を更新する。",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "issueKey",
+        "initiativeId",
+        "ownerBotName",
+        "gapKind",
+        "severity",
+        "detail",
+        "resolution",
+        "status",
+        "runId"
+      ],
+      "parameters": {
+        "detail": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Detail"
+        },
+        "gapKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GapKind"
+        },
+        "initiativeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InitiativeId"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IssueKey"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "InfoGap",
+            "objectTypeApiName": "InfoGap"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "ownerBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OwnerBotName"
+        },
+        "resolution": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Resolution"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Severity"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "InfoGap",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "issueKey": {
+              "type": "parameterId",
+              "parameterId": "issueKey"
+            },
+            "initiativeId": {
+              "type": "parameterId",
+              "parameterId": "initiativeId"
+            },
+            "ownerBotName": {
+              "type": "parameterId",
+              "parameterId": "ownerBotName"
+            },
+            "gapKind": {
+              "type": "parameterId",
+              "parameterId": "gapKind"
+            },
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "detail": {
+              "type": "parameterId",
+              "parameterId": "detail"
+            },
+            "resolution": {
+              "type": "parameterId",
+              "parameterId": "resolution"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-cross-bot-handoff": {
+      "apiName": "update-cross-bot-handoff",
+      "displayName": "Update Cross Bot Handoff",
+      "description": "CrossBotHandoff の送信・受領・完了状態を更新する。",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "fromBotId",
+        "fromBotName",
+        "toBotId",
+        "toBotName",
+        "issueKey",
+        "blockerIssueKey",
+        "handoffKind",
+        "subject",
+        "bodySummary",
+        "status",
+        "orcaMsgId",
+        "createdAt",
+        "updatedAt"
+      ],
+      "parameters": {
+        "blockerIssueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BlockerIssueKey"
+        },
+        "bodySummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BodySummary"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "fromBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FromBotId"
+        },
+        "fromBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FromBotName"
+        },
+        "handoffKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HandoffKind"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IssueKey"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "CrossBotHandoff",
+            "objectTypeApiName": "CrossBotHandoff"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "orcaMsgId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OrcaMsgId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "subject": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Subject"
+        },
+        "toBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ToBotId"
+        },
+        "toBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ToBotName"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "CrossBotHandoff",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "fromBotId": {
+              "type": "parameterId",
+              "parameterId": "fromBotId"
+            },
+            "fromBotName": {
+              "type": "parameterId",
+              "parameterId": "fromBotName"
+            },
+            "toBotId": {
+              "type": "parameterId",
+              "parameterId": "toBotId"
+            },
+            "toBotName": {
+              "type": "parameterId",
+              "parameterId": "toBotName"
+            },
+            "issueKey": {
+              "type": "parameterId",
+              "parameterId": "issueKey"
+            },
+            "blockerIssueKey": {
+              "type": "parameterId",
+              "parameterId": "blockerIssueKey"
+            },
+            "handoffKind": {
+              "type": "parameterId",
+              "parameterId": "handoffKind"
+            },
+            "subject": {
+              "type": "parameterId",
+              "parameterId": "subject"
+            },
+            "bodySummary": {
+              "type": "parameterId",
+              "parameterId": "bodySummary"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "orcaMsgId": {
+              "type": "parameterId",
+              "parameterId": "orcaMsgId"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-issue-routing": {
+      "apiName": "update-issue-routing",
+      "displayName": "Update Issue Routing",
+      "description": "Linear Issue の担当 bot・エスカレーション先・ドメインを再割当する。",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "title",
+        "url",
+        "teamKey",
+        "projectId",
+        "projectName",
+        "initiativeId",
+        "domain",
+        "stateName",
+        "stateType",
+        "isOpen",
+        "priority",
+        "estimate",
+        "dueDate",
+        "cycle",
+        "assignee",
+        "labelsCsv",
+        "parentKey",
+        "descriptionChars",
+        "hasAcceptance",
+        "githubRefCount",
+        "blockedByOpen",
+        "blocksCount",
+        "relationsFetched",
+        "createdAt",
+        "updatedAt",
+        "ageDays",
+        "idleDays",
+        "readinessScore",
+        "urgencyScore",
+        "ownerBotId",
+        "ownerBotName",
+        "escalationBotName",
+        "routingReason",
+        "lastRunId"
+      ],
+      "parameters": {
+        "ageDays": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AgeDays"
+        },
+        "assignee": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Assignee"
+        },
+        "blockedByOpen": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "BlockedByOpen"
+        },
+        "blocksCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "BlocksCount"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "cycle": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Cycle"
+        },
+        "descriptionChars": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "DescriptionChars"
+        },
+        "domain": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Domain"
+        },
+        "dueDate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DueDate"
+        },
+        "escalationBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EscalationBotName"
+        },
+        "estimate": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Estimate"
+        },
+        "githubRefCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "GithubRefCount"
+        },
+        "hasAcceptance": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasAcceptance"
+        },
+        "idleDays": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "IdleDays"
+        },
+        "initiativeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InitiativeId"
+        },
+        "isOpen": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsOpen"
+        },
+        "labelsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LabelsCsv"
+        },
+        "lastRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LastRunId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "LinearIssue",
+            "objectTypeApiName": "LinearIssue"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "ownerBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OwnerBotId"
+        },
+        "ownerBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OwnerBotName"
+        },
+        "parentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ParentKey"
+        },
+        "priority": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "projectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProjectId"
+        },
+        "projectName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProjectName"
+        },
+        "readinessScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ReadinessScore"
+        },
+        "relationsFetched": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RelationsFetched"
+        },
+        "routingReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RoutingReason"
+        },
+        "stateName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StateName"
+        },
+        "stateType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StateType"
+        },
+        "teamKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TeamKey"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "urgencyScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "UrgencyScore"
+        },
+        "url": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Url"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "LinearIssue",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "url": {
+              "type": "parameterId",
+              "parameterId": "url"
+            },
+            "teamKey": {
+              "type": "parameterId",
+              "parameterId": "teamKey"
+            },
+            "projectId": {
+              "type": "parameterId",
+              "parameterId": "projectId"
+            },
+            "projectName": {
+              "type": "parameterId",
+              "parameterId": "projectName"
+            },
+            "initiativeId": {
+              "type": "parameterId",
+              "parameterId": "initiativeId"
+            },
+            "domain": {
+              "type": "parameterId",
+              "parameterId": "domain"
+            },
+            "stateName": {
+              "type": "parameterId",
+              "parameterId": "stateName"
+            },
+            "stateType": {
+              "type": "parameterId",
+              "parameterId": "stateType"
+            },
+            "isOpen": {
+              "type": "parameterId",
+              "parameterId": "isOpen"
+            },
+            "priority": {
+              "type": "parameterId",
+              "parameterId": "priority"
+            },
+            "estimate": {
+              "type": "parameterId",
+              "parameterId": "estimate"
+            },
+            "dueDate": {
+              "type": "parameterId",
+              "parameterId": "dueDate"
+            },
+            "cycle": {
+              "type": "parameterId",
+              "parameterId": "cycle"
+            },
+            "assignee": {
+              "type": "parameterId",
+              "parameterId": "assignee"
+            },
+            "labelsCsv": {
+              "type": "parameterId",
+              "parameterId": "labelsCsv"
+            },
+            "parentKey": {
+              "type": "parameterId",
+              "parameterId": "parentKey"
+            },
+            "descriptionChars": {
+              "type": "parameterId",
+              "parameterId": "descriptionChars"
+            },
+            "hasAcceptance": {
+              "type": "parameterId",
+              "parameterId": "hasAcceptance"
+            },
+            "githubRefCount": {
+              "type": "parameterId",
+              "parameterId": "githubRefCount"
+            },
+            "blockedByOpen": {
+              "type": "parameterId",
+              "parameterId": "blockedByOpen"
+            },
+            "blocksCount": {
+              "type": "parameterId",
+              "parameterId": "blocksCount"
+            },
+            "relationsFetched": {
+              "type": "parameterId",
+              "parameterId": "relationsFetched"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            },
+            "ageDays": {
+              "type": "parameterId",
+              "parameterId": "ageDays"
+            },
+            "idleDays": {
+              "type": "parameterId",
+              "parameterId": "idleDays"
+            },
+            "readinessScore": {
+              "type": "parameterId",
+              "parameterId": "readinessScore"
+            },
+            "urgencyScore": {
+              "type": "parameterId",
+              "parameterId": "urgencyScore"
+            },
+            "ownerBotId": {
+              "type": "parameterId",
+              "parameterId": "ownerBotId"
+            },
+            "ownerBotName": {
+              "type": "parameterId",
+              "parameterId": "ownerBotName"
+            },
+            "escalationBotName": {
+              "type": "parameterId",
+              "parameterId": "escalationBotName"
+            },
+            "routingReason": {
+              "type": "parameterId",
+              "parameterId": "routingReason"
+            },
+            "lastRunId": {
+              "type": "parameterId",
+              "parameterId": "lastRunId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-work-dispatch": {
+      "apiName": "update-work-dispatch",
+      "displayName": "Update Work Dispatch",
+      "description": "WorkDispatch の状態（proposed→dispatched→accepted→completed）を更新する。",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "runId",
+        "issueKey",
+        "initiativeId",
+        "botId",
+        "botName",
+        "actionKind",
+        "authorityLevel",
+        "priorityScore",
+        "summary",
+        "rationale",
+        "acceptanceCheck",
+        "stopCondition",
+        "status",
+        "orcaMsgId",
+        "updatedAt"
+      ],
+      "parameters": {
+        "acceptanceCheck": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AcceptanceCheck"
+        },
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActionKind"
+        },
+        "authorityLevel": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AuthorityLevel"
+        },
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BotId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BotName"
+        },
+        "initiativeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InitiativeId"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IssueKey"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "WorkDispatch",
+            "objectTypeApiName": "WorkDispatch"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "orcaMsgId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OrcaMsgId"
+        },
+        "priorityScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "PriorityScore"
+        },
+        "rationale": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Rationale"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "stopCondition": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StopCondition"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Summary"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "WorkDispatch",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "issueKey": {
+              "type": "parameterId",
+              "parameterId": "issueKey"
+            },
+            "initiativeId": {
+              "type": "parameterId",
+              "parameterId": "initiativeId"
+            },
+            "botId": {
+              "type": "parameterId",
+              "parameterId": "botId"
+            },
+            "botName": {
+              "type": "parameterId",
+              "parameterId": "botName"
+            },
+            "actionKind": {
+              "type": "parameterId",
+              "parameterId": "actionKind"
+            },
+            "authorityLevel": {
+              "type": "parameterId",
+              "parameterId": "authorityLevel"
+            },
+            "priorityScore": {
+              "type": "parameterId",
+              "parameterId": "priorityScore"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "rationale": {
+              "type": "parameterId",
+              "parameterId": "rationale"
+            },
+            "acceptanceCheck": {
+              "type": "parameterId",
+              "parameterId": "acceptanceCheck"
+            },
+            "stopCondition": {
+              "type": "parameterId",
+              "parameterId": "stopCondition"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "orcaMsgId": {
+              "type": "parameterId",
+              "parameterId": "orcaMsgId"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-automation": {
+      "apiName": "upsert-automation",
+      "displayName": "Upsert Automation",
+      "description": "Orca 定期実行・待機 Automation の構成を記録する。",
+      "parameterOrdering": [
+        "automationId",
+        "botId",
+        "botName",
+        "name",
+        "rrule",
+        "enabled",
+        "hasGatePrecheck",
+        "lastRunAt",
+        "nextRunAt"
+      ],
+      "parameters": {
+        "automationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AutomationId"
+        },
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BotId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BotName"
+        },
+        "enabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Enabled"
+        },
+        "hasGatePrecheck": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasGatePrecheck"
+        },
+        "lastRunAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LastRunAt"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "nextRunAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "NextRunAt"
+        },
+        "rrule": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Rrule"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "BotAutomation",
+          "propertyValues": {
+            "automationId": {
+              "type": "parameterId",
+              "parameterId": "automationId"
+            },
+            "botId": {
+              "type": "parameterId",
+              "parameterId": "botId"
+            },
+            "botName": {
+              "type": "parameterId",
+              "parameterId": "botName"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "rrule": {
+              "type": "parameterId",
+              "parameterId": "rrule"
+            },
+            "enabled": {
+              "type": "parameterId",
+              "parameterId": "enabled"
+            },
+            "hasGatePrecheck": {
+              "type": "parameterId",
+              "parameterId": "hasGatePrecheck"
+            },
+            "lastRunAt": {
+              "type": "parameterId",
+              "parameterId": "lastRunAt"
+            },
+            "nextRunAt": {
+              "type": "parameterId",
+              "parameterId": "nextRunAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-blocker-node": {
+      "apiName": "upsert-blocker-node",
+      "displayName": "Upsert Blocker Node",
+      "description": "他 Issue / 他 Bot を停止させている起点ブロッカーを記録する。",
+      "parameterOrdering": [
+        "blockerKey",
+        "title",
+        "stateType",
+        "ownerBotId",
+        "ownerBotName",
+        "blockedCount",
+        "downstreamBotsCsv",
+        "isCrossBot",
+        "severity",
+        "runId"
+      ],
+      "parameters": {
+        "blockedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "BlockedCount"
+        },
+        "blockerKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BlockerKey"
+        },
+        "downstreamBotsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DownstreamBotsCsv"
+        },
+        "isCrossBot": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsCrossBot"
+        },
+        "ownerBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OwnerBotId"
+        },
+        "ownerBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OwnerBotName"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Severity"
+        },
+        "stateType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StateType"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "BlockerNode",
+          "propertyValues": {
+            "blockerKey": {
+              "type": "parameterId",
+              "parameterId": "blockerKey"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "stateType": {
+              "type": "parameterId",
+              "parameterId": "stateType"
+            },
+            "ownerBotId": {
+              "type": "parameterId",
+              "parameterId": "ownerBotId"
+            },
+            "ownerBotName": {
+              "type": "parameterId",
+              "parameterId": "ownerBotName"
+            },
+            "blockedCount": {
+              "type": "parameterId",
+              "parameterId": "blockedCount"
+            },
+            "downstreamBotsCsv": {
+              "type": "parameterId",
+              "parameterId": "downstreamBotsCsv"
+            },
+            "isCrossBot": {
+              "type": "parameterId",
+              "parameterId": "isCrossBot"
+            },
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-domain-route": {
+      "apiName": "upsert-domain-route",
+      "displayName": "Upsert Domain Route",
+      "description": "ドメイン・Initiative から担当 bot へのルーティング規則を記録する。",
+      "parameterOrdering": [
+        "routeId",
+        "domain",
+        "initiativeId",
+        "primaryBotId",
+        "primaryBotName",
+        "escalationBotName",
+        "matchRule",
+        "notes"
+      ],
+      "parameters": {
+        "domain": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Domain"
+        },
+        "escalationBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EscalationBotName"
+        },
+        "initiativeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InitiativeId"
+        },
+        "matchRule": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "MatchRule"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Notes"
+        },
+        "primaryBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PrimaryBotId"
+        },
+        "primaryBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PrimaryBotName"
+        },
+        "routeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "BotDomainRoute",
+          "propertyValues": {
+            "routeId": {
+              "type": "parameterId",
+              "parameterId": "routeId"
+            },
+            "domain": {
+              "type": "parameterId",
+              "parameterId": "domain"
+            },
+            "initiativeId": {
+              "type": "parameterId",
+              "parameterId": "initiativeId"
+            },
+            "primaryBotId": {
+              "type": "parameterId",
+              "parameterId": "primaryBotId"
+            },
+            "primaryBotName": {
+              "type": "parameterId",
+              "parameterId": "primaryBotName"
+            },
+            "escalationBotName": {
+              "type": "parameterId",
+              "parameterId": "escalationBotName"
+            },
+            "matchRule": {
+              "type": "parameterId",
+              "parameterId": "matchRule"
+            },
+            "notes": {
+              "type": "parameterId",
+              "parameterId": "notes"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-initiative": {
+      "apiName": "upsert-initiative",
+      "displayName": "Upsert Initiative",
+      "description": "Linear Initiative とKPI集計を記録・更新する。",
+      "parameterOrdering": [
+        "initiativeId",
+        "name",
+        "status",
+        "summary",
+        "url",
+        "leadBotId",
+        "leadBotName",
+        "openIssues",
+        "inProgressIssues",
+        "staleIssues",
+        "blockedIssues",
+        "completed7d"
+      ],
+      "parameters": {
+        "blockedIssues": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "BlockedIssues"
+        },
+        "completed7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Completed7d"
+        },
+        "inProgressIssues": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "InProgressIssues"
+        },
+        "initiativeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InitiativeId"
+        },
+        "leadBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LeadBotId"
+        },
+        "leadBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LeadBotName"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "openIssues": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OpenIssues"
+        },
+        "staleIssues": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "StaleIssues"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Summary"
+        },
+        "url": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Url"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "LinearInitiative",
+          "propertyValues": {
+            "initiativeId": {
+              "type": "parameterId",
+              "parameterId": "initiativeId"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "url": {
+              "type": "parameterId",
+              "parameterId": "url"
+            },
+            "leadBotId": {
+              "type": "parameterId",
+              "parameterId": "leadBotId"
+            },
+            "leadBotName": {
+              "type": "parameterId",
+              "parameterId": "leadBotName"
+            },
+            "openIssues": {
+              "type": "parameterId",
+              "parameterId": "openIssues"
+            },
+            "inProgressIssues": {
+              "type": "parameterId",
+              "parameterId": "inProgressIssues"
+            },
+            "staleIssues": {
+              "type": "parameterId",
+              "parameterId": "staleIssues"
+            },
+            "blockedIssues": {
+              "type": "parameterId",
+              "parameterId": "blockedIssues"
+            },
+            "completed7d": {
+              "type": "parameterId",
+              "parameterId": "completed7d"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-issue": {
+      "apiName": "upsert-issue",
+      "displayName": "Upsert Issue",
+      "description": "Linear Issue の実測状態・スコア・担当 bot を記録する。",
+      "parameterOrdering": [
+        "issueKey",
+        "title",
+        "url",
+        "teamKey",
+        "projectId",
+        "projectName",
+        "initiativeId",
+        "domain",
+        "stateName",
+        "stateType",
+        "isOpen",
+        "priority",
+        "estimate",
+        "dueDate",
+        "cycle",
+        "assignee",
+        "labelsCsv",
+        "parentKey",
+        "descriptionChars",
+        "hasAcceptance",
+        "githubRefCount",
+        "blockedByOpen",
+        "blocksCount",
+        "relationsFetched",
+        "createdAt",
+        "updatedAt",
+        "ageDays",
+        "idleDays",
+        "readinessScore",
+        "urgencyScore",
+        "ownerBotId",
+        "ownerBotName",
+        "escalationBotName",
+        "routingReason",
+        "lastRunId"
+      ],
+      "parameters": {
+        "ageDays": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AgeDays"
+        },
+        "assignee": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Assignee"
+        },
+        "blockedByOpen": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "BlockedByOpen"
+        },
+        "blocksCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "BlocksCount"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "cycle": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Cycle"
+        },
+        "descriptionChars": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "DescriptionChars"
+        },
+        "domain": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Domain"
+        },
+        "dueDate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DueDate"
+        },
+        "escalationBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EscalationBotName"
+        },
+        "estimate": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Estimate"
+        },
+        "githubRefCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "GithubRefCount"
+        },
+        "hasAcceptance": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasAcceptance"
+        },
+        "idleDays": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "IdleDays"
+        },
+        "initiativeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InitiativeId"
+        },
+        "isOpen": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsOpen"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IssueKey"
+        },
+        "labelsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LabelsCsv"
+        },
+        "lastRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LastRunId"
+        },
+        "ownerBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OwnerBotId"
+        },
+        "ownerBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OwnerBotName"
+        },
+        "parentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ParentKey"
+        },
+        "priority": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Priority"
+        },
+        "projectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProjectId"
+        },
+        "projectName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProjectName"
+        },
+        "readinessScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ReadinessScore"
+        },
+        "relationsFetched": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RelationsFetched"
+        },
+        "routingReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RoutingReason"
+        },
+        "stateName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StateName"
+        },
+        "stateType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StateType"
+        },
+        "teamKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TeamKey"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "urgencyScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "UrgencyScore"
+        },
+        "url": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Url"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "LinearIssue",
+          "propertyValues": {
+            "issueKey": {
+              "type": "parameterId",
+              "parameterId": "issueKey"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "url": {
+              "type": "parameterId",
+              "parameterId": "url"
+            },
+            "teamKey": {
+              "type": "parameterId",
+              "parameterId": "teamKey"
+            },
+            "projectId": {
+              "type": "parameterId",
+              "parameterId": "projectId"
+            },
+            "projectName": {
+              "type": "parameterId",
+              "parameterId": "projectName"
+            },
+            "initiativeId": {
+              "type": "parameterId",
+              "parameterId": "initiativeId"
+            },
+            "domain": {
+              "type": "parameterId",
+              "parameterId": "domain"
+            },
+            "stateName": {
+              "type": "parameterId",
+              "parameterId": "stateName"
+            },
+            "stateType": {
+              "type": "parameterId",
+              "parameterId": "stateType"
+            },
+            "isOpen": {
+              "type": "parameterId",
+              "parameterId": "isOpen"
+            },
+            "priority": {
+              "type": "parameterId",
+              "parameterId": "priority"
+            },
+            "estimate": {
+              "type": "parameterId",
+              "parameterId": "estimate"
+            },
+            "dueDate": {
+              "type": "parameterId",
+              "parameterId": "dueDate"
+            },
+            "cycle": {
+              "type": "parameterId",
+              "parameterId": "cycle"
+            },
+            "assignee": {
+              "type": "parameterId",
+              "parameterId": "assignee"
+            },
+            "labelsCsv": {
+              "type": "parameterId",
+              "parameterId": "labelsCsv"
+            },
+            "parentKey": {
+              "type": "parameterId",
+              "parameterId": "parentKey"
+            },
+            "descriptionChars": {
+              "type": "parameterId",
+              "parameterId": "descriptionChars"
+            },
+            "hasAcceptance": {
+              "type": "parameterId",
+              "parameterId": "hasAcceptance"
+            },
+            "githubRefCount": {
+              "type": "parameterId",
+              "parameterId": "githubRefCount"
+            },
+            "blockedByOpen": {
+              "type": "parameterId",
+              "parameterId": "blockedByOpen"
+            },
+            "blocksCount": {
+              "type": "parameterId",
+              "parameterId": "blocksCount"
+            },
+            "relationsFetched": {
+              "type": "parameterId",
+              "parameterId": "relationsFetched"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            },
+            "ageDays": {
+              "type": "parameterId",
+              "parameterId": "ageDays"
+            },
+            "idleDays": {
+              "type": "parameterId",
+              "parameterId": "idleDays"
+            },
+            "readinessScore": {
+              "type": "parameterId",
+              "parameterId": "readinessScore"
+            },
+            "urgencyScore": {
+              "type": "parameterId",
+              "parameterId": "urgencyScore"
+            },
+            "ownerBotId": {
+              "type": "parameterId",
+              "parameterId": "ownerBotId"
+            },
+            "ownerBotName": {
+              "type": "parameterId",
+              "parameterId": "ownerBotName"
+            },
+            "escalationBotName": {
+              "type": "parameterId",
+              "parameterId": "escalationBotName"
+            },
+            "routingReason": {
+              "type": "parameterId",
+              "parameterId": "routingReason"
+            },
+            "lastRunId": {
+              "type": "parameterId",
+              "parameterId": "lastRunId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-orca-bot": {
+      "apiName": "upsert-orca-bot",
+      "displayName": "Upsert Orca Bot",
+      "description": "21mbp ローカル Orca Bot の役割・稼働負荷・ガバナンス状態を記録する。",
+      "parameterOrdering": [
+        "botId",
+        "botName",
+        "dirName",
+        "agent",
+        "host",
+        "roleCategory",
+        "primaryInitiatives",
+        "ownedDomainsCsv",
+        "wipLimit",
+        "openLinearIssuesCount",
+        "readyDispatchesCount",
+        "incomingHandoffsCount",
+        "openOrcaItemsCount",
+        "needsYouItemsCount",
+        "enabledAutomationsCount",
+        "hasSkill",
+        "hasSoulProtocol",
+        "crossHostClean",
+        "purpose"
+      ],
+      "parameters": {
+        "agent": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Agent"
+        },
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BotId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BotName"
+        },
+        "crossHostClean": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "CrossHostClean"
+        },
+        "dirName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DirName"
+        },
+        "enabledAutomationsCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "EnabledAutomationsCount"
+        },
+        "hasSkill": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasSkill"
+        },
+        "hasSoulProtocol": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasSoulProtocol"
+        },
+        "host": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Host"
+        },
+        "incomingHandoffsCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "IncomingHandoffsCount"
+        },
+        "needsYouItemsCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "NeedsYouItemsCount"
+        },
+        "openLinearIssuesCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OpenLinearIssuesCount"
+        },
+        "openOrcaItemsCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OpenOrcaItemsCount"
+        },
+        "ownedDomainsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OwnedDomainsCsv"
+        },
+        "primaryInitiatives": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PrimaryInitiatives"
+        },
+        "purpose": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Purpose"
+        },
+        "readyDispatchesCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ReadyDispatchesCount"
+        },
+        "roleCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RoleCategory"
+        },
+        "wipLimit": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "WipLimit"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "OrcaBot",
+          "propertyValues": {
+            "botId": {
+              "type": "parameterId",
+              "parameterId": "botId"
+            },
+            "botName": {
+              "type": "parameterId",
+              "parameterId": "botName"
+            },
+            "dirName": {
+              "type": "parameterId",
+              "parameterId": "dirName"
+            },
+            "agent": {
+              "type": "parameterId",
+              "parameterId": "agent"
+            },
+            "host": {
+              "type": "parameterId",
+              "parameterId": "host"
+            },
+            "roleCategory": {
+              "type": "parameterId",
+              "parameterId": "roleCategory"
+            },
+            "primaryInitiatives": {
+              "type": "parameterId",
+              "parameterId": "primaryInitiatives"
+            },
+            "ownedDomainsCsv": {
+              "type": "parameterId",
+              "parameterId": "ownedDomainsCsv"
+            },
+            "wipLimit": {
+              "type": "parameterId",
+              "parameterId": "wipLimit"
+            },
+            "openLinearIssuesCount": {
+              "type": "parameterId",
+              "parameterId": "openLinearIssuesCount"
+            },
+            "readyDispatchesCount": {
+              "type": "parameterId",
+              "parameterId": "readyDispatchesCount"
+            },
+            "incomingHandoffsCount": {
+              "type": "parameterId",
+              "parameterId": "incomingHandoffsCount"
+            },
+            "openOrcaItemsCount": {
+              "type": "parameterId",
+              "parameterId": "openOrcaItemsCount"
+            },
+            "needsYouItemsCount": {
+              "type": "parameterId",
+              "parameterId": "needsYouItemsCount"
+            },
+            "enabledAutomationsCount": {
+              "type": "parameterId",
+              "parameterId": "enabledAutomationsCount"
+            },
+            "hasSkill": {
+              "type": "parameterId",
+              "parameterId": "hasSkill"
+            },
+            "hasSoulProtocol": {
+              "type": "parameterId",
+              "parameterId": "hasSoulProtocol"
+            },
+            "crossHostClean": {
+              "type": "parameterId",
+              "parameterId": "crossHostClean"
+            },
+            "purpose": {
+              "type": "parameterId",
+              "parameterId": "purpose"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-orca-item": {
+      "apiName": "upsert-orca-item",
+      "displayName": "Upsert Orca Item",
+      "description": "各 bot が保有する Orca Item の状態と Linear 紐付けを記録する。",
+      "parameterOrdering": [
+        "itemRecordId",
+        "itemNumber",
+        "botId",
+        "botName",
+        "status",
+        "title",
+        "waitNote",
+        "linkedIssueKeys",
+        "updatedAt"
+      ],
+      "parameters": {
+        "botId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BotId"
+        },
+        "botName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BotName"
+        },
+        "itemNumber": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ItemNumber"
+        },
+        "itemRecordId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ItemRecordId"
+        },
+        "linkedIssueKeys": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LinkedIssueKeys"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "waitNote": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaitNote"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "OrcaItemRecord",
+          "propertyValues": {
+            "itemRecordId": {
+              "type": "parameterId",
+              "parameterId": "itemRecordId"
+            },
+            "itemNumber": {
+              "type": "parameterId",
+              "parameterId": "itemNumber"
+            },
+            "botId": {
+              "type": "parameterId",
+              "parameterId": "botId"
+            },
+            "botName": {
+              "type": "parameterId",
+              "parameterId": "botName"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "waitNote": {
+              "type": "parameterId",
+              "parameterId": "waitNote"
+            },
+            "linkedIssueKeys": {
+              "type": "parameterId",
+              "parameterId": "linkedIssueKeys"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-project": {
+      "apiName": "upsert-project",
+      "displayName": "Upsert Project",
+      "description": "Linear Project と Initiative・担当 bot の対応を記録する。",
+      "parameterOrdering": [
+        "projectId",
+        "name",
+        "teamsCsv",
+        "initiativeId",
+        "initiativeSource",
+        "domain",
+        "ownerBotId",
+        "ownerBotName",
+        "repo",
+        "openIssueCount"
+      ],
+      "parameters": {
+        "domain": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Domain"
+        },
+        "initiativeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InitiativeId"
+        },
+        "initiativeSource": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InitiativeSource"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "openIssueCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OpenIssueCount"
+        },
+        "ownerBotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OwnerBotId"
+        },
+        "ownerBotName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OwnerBotName"
+        },
+        "projectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProjectId"
+        },
+        "repo": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Repo"
+        },
+        "teamsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TeamsCsv"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "LinearProject",
+          "propertyValues": {
+            "projectId": {
+              "type": "parameterId",
+              "parameterId": "projectId"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "teamsCsv": {
+              "type": "parameterId",
+              "parameterId": "teamsCsv"
+            },
+            "initiativeId": {
+              "type": "parameterId",
+              "parameterId": "initiativeId"
+            },
+            "initiativeSource": {
+              "type": "parameterId",
+              "parameterId": "initiativeSource"
+            },
+            "domain": {
+              "type": "parameterId",
+              "parameterId": "domain"
+            },
+            "ownerBotId": {
+              "type": "parameterId",
+              "parameterId": "ownerBotId"
+            },
+            "ownerBotName": {
+              "type": "parameterId",
+              "parameterId": "ownerBotName"
+            },
+            "repo": {
+              "type": "parameterId",
+              "parameterId": "repo"
+            },
+            "openIssueCount": {
+              "type": "parameterId",
+              "parameterId": "openIssueCount"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

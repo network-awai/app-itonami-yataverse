@@ -1,5 +1,5 @@
 {
-  "$comment": "Ontologies the loopback OSDK server serves. Each entry names an @osdk/maker source under YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces). To add one: append an entry, run `pnpm osdk:compile <id>` in a task worktree, commit src/osdk/fixtures/<id>.model.json through a PR, then move the resident checkout to the merged commit and reload. The id is the ontology apiName; the RID is ri.ontology.yataverse.ontology.<id>. A new ontology starts with an empty store.",
+  "$comment": "Ontologies the loopback OSDK server serves. Each entry names an @osdk/maker source under YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces). To add one: append an entry, run `pnpm osdk:compile <id>` in a task worktree, commit src/osdk/fixtures/<id>.model.json through a PR, then move the resident checkout to the merged commit and reload. The id is the ontology apiName; the RID is ri.ontology.yataverse.ontology.<id>. A new ontology starts with an empty store. An entry with \"vendored\" (a repository-relative folder) is compiled from the committed copy there, so CI reproduces it without other workspaces; refresh the copy with `pnpm osdk:vendor <id>` and check drift with `pnpm osdk:vendor:check`. \"aliases\" lists former apiNames that still resolve to the same ontology and store (kanji-itonami-p0-dapps was itonami-p0-dapp in #132, the itonami-osdk-react-kit default RID). An entry with \"upstream\" is pinned to a git commit and is staged with `pnpm osdk:accept stage` (docs/osdk-ontology-acceptance.md). \"resident\" ({objectTypes:[...], actions:{<action>:\"validate-only\"}}) limits what the resident server (serve.mts --profile resident, the default) serves of that ontology; unlisted object types and actions are 404 there, and a validate-only action refuses every apply except VALIDATE_ONLY. Entries without it are served in full; a new cloud-itonami entry must have one.",
   "ontologies": [
     {
       "id": "pc-7735hs-shipment",
@@ -30,6 +30,260 @@
       "source": "junkai-kantoku/patrol-ontology",
       "displayName": "Junkai-kantoku patrol",
       "description": "Bot patrol snapshots, stall incidents and recovery dispatches"
+    },
+    {
+      "id": "kanji-itonami-p0-dapps",
+      "source": "kanji/itonami-p0-dapp-ontology",
+      "vendored": "ontology/vendor/kanji-itonami-p0-dapps",
+      "aliases": [
+        "itonami-p0-dapp"
+      ],
+      "displayName": "Itonami DApp P0",
+      "description": "Itonami DApp P0 implementation, QA and design-quality loop with OSDK semantic UI tracks"
+    },
+    {
+      "id": "itonami-ui",
+      "source": "shared/itonami-osdk-react-kit/ontology",
+      "vendored": "ontology/vendor/itonami-ui",
+      "displayName": "Itonami UI review",
+      "description": "Itonami app screens and human or AI-agent UI/UX review items from the OSDK React kit"
+    },
+    {
+      "id": "itonami-browser",
+      "source": "github.com/cloud-itonami/app-itonami-browser/ontology",
+      "vendored": "ontology/vendor/itonami-browser",
+      "entry": "ontology/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-browser",
+        "commit": "54626d9befea9a4921f47d82e15ca89e3f3a8e3c",
+        "path": "ontology/ontology.mts"
+      },
+      "displayName": "Awai Browser",
+      "description": "Awai Browser tabs, navigation, bookmarks, site permissions, downloads, approval cards, CDP sessions and plugin bindings, with validate-only browser operations (cloud-itonami/app-itonami-browser)"
+    },
+    {
+      "id": "itonami-cloud-itonami-app",
+      "source": "github.com/cloud-itonami/app-itonami-cloud-itonami-app/osdk",
+      "vendored": "ontology/vendor/itonami-cloud-itonami-app",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-cloud-itonami-app",
+        "commit": "f11d8cd892ade96238aed677f1e07541afcee4bb",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Itonami App",
+      "description": "Itonami sessions, human-only external operation approvals, and Manimani recordings (cloud-itonami/app-itonami-cloud-itonami-app)"
+    },
+    {
+      "id": "awai-kagitaba",
+      "source": "github.com/network-awai/app-kagitaba/osdk",
+      "vendored": "ontology/vendor/awai-kagitaba",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "network-awai/app-kagitaba",
+        "commit": "d1a63a3a689243f8f60fb631463073b31745b1ad",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Awai Kagitaba",
+      "description": "Kagitaba vault item metadata, scoped secret lease requests, and hash-chained audit ledger (network-awai/app-kagitaba)"
+    },
+    {
+      "id": "awai-kekkai",
+      "source": "github.com/network-awai/app-kekkai/osdk",
+      "vendored": "ontology/vendor/awai-kekkai",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "network-awai/app-kekkai",
+        "commit": "2a8bbd8b5baad355721746d7a48084f00bb8443c",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Awai Kekkai",
+      "description": "Kekkai tailnet nodes, pinned-SPKI netmap snapshots, and pending enrollment requests (network-awai/app-kekkai)"
+    },
+    {
+      "id": "awai-gaka",
+      "source": "github.com/network-awai/app-gaka/osdk",
+      "vendored": "ontology/vendor/awai-gaka",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "network-awai/app-gaka",
+        "commit": "c8faeaa044dfece255f5f1aed78c6f9fb13d6501",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Awai Gaka",
+      "description": "Gaka local Murakumo readiness, 512x512 image generation jobs, and readback-verified saved assets (network-awai/app-gaka)"
+    },
+    {
+      "id": "itonami-yotei",
+      "source": "github.com/network-awai/app-yotei/osdk",
+      "vendored": "ontology/vendor/itonami-yotei",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "network-awai/app-yotei",
+        "commit": "1d3feb043dfcf940ae6d693994f3cd88a814a4ff",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Itonami Yotei",
+      "description": "Yotei local calendar events, human-confirmed schedule proposals, and reminder rules (network-awai/app-yotei)"
+    },
+    {
+      "id": "itonami-kaikei",
+      "source": "github.com/cloud-itonami/app-itonami-kaikei/osdk",
+      "vendored": "ontology/vendor/itonami-kaikei",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-kaikei",
+        "commit": "3340685572706b28338ea4ae28f50424a1fe3f6f",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Itonami Kaikei",
+      "description": "Kaikei append-only accounting ledgers, journal entries, invoices, tax drafts, approvals, and statutory exports (cloud-itonami/app-itonami-kaikei)"
+    },
+    {
+      "id": "itonami-kaisha",
+      "source": "github.com/cloud-itonami/app-itonami-kaisha/osdk",
+      "vendored": "ontology/vendor/itonami-kaisha",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-kaisha",
+        "commit": "8e29f84b621ca9c9cb2d8c55a099c52e4065062b",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Kaisha",
+      "description": "Kaisha corporate resolution, Ringi approval, and balanced trial balance OSDK ontology."
+    },
+    {
+      "id": "itonami-kokyaku",
+      "source": "github.com/cloud-itonami/app-itonami-kokyaku/osdk",
+      "vendored": "ontology/vendor/itonami-kokyaku",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-kokyaku",
+        "commit": "0a2aae91bebd6a37674f199cbbf47bb180819f5b",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Kokyaku",
+      "description": "Kokyaku sealed-only E2EE CRM OSDK ontology."
+    },
+    {
+      "id": "itonami-mottai",
+      "source": "github.com/cloud-itonami/app-itonami-mottai/osdk",
+      "vendored": "ontology/vendor/itonami-mottai",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-mottai",
+        "commit": "df4ffa09587b8a91572c36587dee91d8c6a18e55",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Mottai",
+      "description": "Mottai observation-only local device performance diagnostic OSDK ontology."
+    },
+    {
+      "id": "itonami-kumade",
+      "source": "github.com/cloud-itonami/app-itonami-kumade/osdk",
+      "vendored": "ontology/vendor/itonami-kumade",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-kumade",
+        "commit": "c1387615e7e8d26326521289f73e4c6d404ee922",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Kumade",
+      "description": "Kumade bounded crawl approval, content-addressed snapshot, and SafeSearch index OSDK ontology."
+    },
+    {
+      "id": "awai-murakumo",
+      "source": "github.com/network-awai/cloud-murakumo/osdk",
+      "vendored": "ontology/vendor/awai-murakumo",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "network-awai/cloud-murakumo",
+        "commit": "dd350b474d40019938686c0af274d6a9b06b717e",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Murakumo",
+      "description": "Murakumo DID-addressed compute supply offer, bounded quote, and non-custodial execution receipt OSDK ontology."
+    },
+    {
+      "id": "awai-fs",
+      "source": "github.com/network-awai/awai-fs/osdk",
+      "vendored": "ontology/vendor/awai-fs",
+      "entry": "osdk/ontology.mts",
+      "upstream": {
+        "repo": "network-awai/awai-fs",
+        "commit": "aaca455102e33b745703cf420da5410727126a87",
+        "path": "osdk/ontology.mts"
+      },
+      "displayName": "Awai FS",
+      "description": "Awai FS WNFS 0.3.0 private forest root, CARv1 ciphertext pack, and custody envelope OSDK ontology."
+    },
+    {
+      "id": "itonami-torihiki",
+      "source": "github.com/cloud-itonami/app-itonami-torihiki/app/osdk",
+      "vendored": "ontology/vendor/itonami-torihiki",
+      "entry": "app/osdk/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-torihiki",
+        "commit": "d0775a7d3f64f8707dd004224ab37b22cc2f78b1",
+        "path": "app/osdk/ontology.mts"
+      },
+      "resident": {
+        "objectTypes": [],
+        "actions": {
+          "preview-order-draft": "validate-only"
+        }
+      },
+      "displayName": "Torihiki",
+      "description": "Torihiki order drafts and positions; the resident server serves only the validate-only order preview (cloud-itonami/app-itonami-torihiki)"
+    },
+    {
+      "id": "antigravity-agent-task",
+      "source": "antigravity/agent-task-osdk",
+      "vendored": "ontology/vendor/antigravity-agent-task",
+      "displayName": "Antigravity Agent Task Ledger",
+      "description": "Self-recording, bottleneck analysis, and continuous improvement OSDK ontology for Antigravity agent tasks."
+    },
+    {
+      "id": "orca-bots-linear",
+      "source": "orca-bots-linear-osdk",
+      "displayName": "Orca Bots Linear Initiative Orchestration Ontology",
+      "description": "Orca bots operating around Linear Initiatives, Projects and Issues (schema only; Kanji fixed input 847-registry-inputs-20261207, Yataverse item 847)."
+    },
+    {
+      "id": "awai-toc-tps",
+      "source": "kanji/awai-toc-tps-ontology",
+      "vendored": "ontology/vendor/awai-toc-tps",
+      "displayName": "AWAI TOC & TPS Flow Governance Ontology",
+      "description": "Theory of Constraints (The Goal) and Toyota Production System (TPS) telemetry, bottleneck diagnosis, DBR buffer management, 7-wastes quantification, Andon signals, and Kanban/Kaizen ontology for AWAI (AWAI/KOTOBA/JUN only)."
+    },
+    {
+      "id": "mac-resource-control",
+      "source": "kanji/mac-resource-control-ontology",
+      "vendored": "ontology/vendor/mac-resource-control",
+      "displayName": "AWAI 21mbp TOC Mac Resource & Process Control Ontology",
+      "description": "Theory of Constraints (TOC 5 Focusing Steps + Drum-Buffer-Rope + Andon) complete resource, MCP, disk, and process control ontology for 21mbp (AWAI/KOTOBA/JUN scope only)."
+    },
+    {
+      "id": "edn-to-osdk-mts",
+      "source": "kanji/edn-to-osdk-mts-ontology",
+      "vendored": "ontology/vendor/edn-to-osdk-mts",
+      "displayName": "EDN-to-Palantir-OSDK (.mts) Unified Catalog & Parity Ontology",
+      "description": "Unified Palantir OSDK / Yataverse meta-ontology cataloging EDN schema/data artifacts, generated .mts OSDK ontologies and data modules, dual-run parity verification records, and migration rollout waves across cloud-itonami, kotoba-lang/network-awai, and com-junkawasaki (Kanji Item #655)."
+    },
+    {
+      "id": "itonami-agent-core",
+      "source": "kanji/itonami-agent-sform-osdk",
+      "vendored": "ontology/vendor/itonami-agent-core",
+      "entry": "exports/yataverse-model.json",
+      "displayName": "Itonami Agent Core (S-formed OaC)",
+      "description": "Itonami agent loop as S-formed Ontology-as-Code: sessions, turns, model steps, tool-call proposal, admission and enactment, context compaction, plan items, execution receipts and formal invariant checks (Kanji fixed input, Yataverse item 889)."
+    },
+    {
+      "id": "agent-dijkstra-planner",
+      "source": "shared/agent-dijkstra-planner-ontology",
+      "vendored": "ontology/vendor/agent-dijkstra-planner",
+      "displayName": "AWAI Agent Dijkstra Planner & Outcome Ontology",
+      "description": "Codebase and knowledge graph of the local repositories and notes, Dijkstra shortest-path agent work plans, and the ontologized outcome of every agent run (runs, artifacts, findings, edge cost observations, loop feedback) (Kanji handoff, Yataverse item 930)."
     }
   ]
 }

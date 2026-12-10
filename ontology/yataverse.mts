@@ -68,3 +68,29 @@ export const importCarAction: ActionTypeV2 = {
   },
   operations: [],
 };
+
+export const forecastAwaiVmQuery = {
+  apiName: 'forecastAwaiVm',
+  displayName: 'Forecast Awai VM Revenue',
+  description: 'Estimate JPY revenue from explicitly supplied resource quantities, rates, demand and energy costs.',
+  rid: 'ri.function-registry.main.function.1b0bc94e-efd7-4de5-adf8-99b1f8c34236',
+  version: '1.0.0',
+  parameters: {
+    scenarioJson: { dataType: { type: 'string' }, required: true },
+  },
+  output: { type: 'string' },
+  typeReferences: {},
+} as const;
+
+export const listAwaiPublicResources = {
+  apiName: 'listAwaiPublicResources',
+  displayName: 'List Awai Public Resources',
+  description: 'Read the release resource registry of awai.network by canonical path prefix.',
+  rid: 'ri.function-registry.main.function.039451ab-7a78-417a-9a04-81b16675c0f2',
+  version: '1.0.0',
+  parameters: {
+    pathPrefix: { dataType: { type: 'string' }, required: true },
+  },
+  output: { type: 'string' },
+  typeReferences: {},
+} as const;

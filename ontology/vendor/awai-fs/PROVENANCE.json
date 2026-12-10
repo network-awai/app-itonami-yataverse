@@ -1,0 +1,14 @@
+{
+  "id": "awai-fs",
+  "upstream": {
+    "repo": "network-awai/awai-fs",
+    "commit": "aaca455102e33b745703cf420da5410727126a87",
+    "path": "osdk/ontology.mts"
+  },
+  "sha256": "bbec9fb1ce20de827f0afa5a37e0b9de97ac33da203103fb953e6df90a80c800",
+  "files": {
+    "osdk/ontology.mts": "bbec9fb1ce20de827f0afa5a37e0b9de97ac33da203103fb953e6df90a80c800"
+  },
+  "acceptedAt": "2026-12-04T01:07:20.381Z",
+  "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
+}

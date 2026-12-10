@@ -1,0 +1,686 @@
+{
+  "id": "awai-signing-custody",
+  "apiName": "awai-signing-custody",
+  "rid": "ri.ontology.yataverse.ontology.awai-signing-custody",
+  "displayName": "Awai signing key custody",
+  "description": "Signing keys, the stores that hold them, what each key may sign, and the signatures made",
+  "source": {
+    "label": "examples/android-os/signing-ontology",
+    "path": "examples/android-os/signing-ontology/ontology.mts",
+    "sha256": "fb5a53496870b0ae5f5fc33cf7e5f1f02ecc7b2107a3c2ec1d44418102dd389a",
+    "makerVersion": "0.94.0",
+    "irSha256": "e57bc7ad5b96769a592d30c290ccd49ea01aa2e474f477f954af5f37f641732a",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "AwaiKeyStore": {
+      "apiName": "AwaiKeyStore",
+      "displayName": "Key store",
+      "pluralDisplayName": "Key stores",
+      "primaryKey": "storeId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "access": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "decidedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "displayName": "DecidedOn"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "policy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "storeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        }
+      }
+    },
+    "AwaiSigningKey": {
+      "apiName": "AwaiSigningKey",
+      "displayName": "Signing key",
+      "pluralDisplayName": "Signing keys",
+      "primaryKey": "keyId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "algorithm": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "approval": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "issuedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "displayName": "DecidedOn"
+        },
+        "keyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "publicFingerprint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "storeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "tracker": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        }
+      }
+    },
+    "AwaiSigningRecord": {
+      "apiName": "AwaiSigningRecord",
+      "displayName": "Signing record",
+      "pluralDisplayName": "Signing records",
+      "primaryKey": "recordId",
+      "titleProperty": "recordId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "approval": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "artifactSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "build": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "issue": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "keyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "ledgerEntry": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "recordId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "signedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "displayName": "DecidedOn"
+        },
+        "useId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        }
+      }
+    },
+    "AwaiSigningUse": {
+      "apiName": "AwaiSigningUse",
+      "displayName": "Signing use",
+      "pluralDisplayName": "Signing uses",
+      "primaryKey": "useId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "artifactKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "keyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "onDevice": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "tool": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "useId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        },
+        "verifiedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StoreId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "signingKeys",
+      "displayName": "SigningKeys",
+      "linkTypeId": "key-store-signing-keys",
+      "sourceType": "AwaiKeyStore",
+      "targetType": "AwaiSigningKey",
+      "cardinality": "MANY",
+      "sourceKey": "storeId",
+      "targetKey": "storeId",
+      "foreignKeyProperty": "storeId"
+    },
+    {
+      "apiName": "records",
+      "displayName": "Records",
+      "linkTypeId": "signing-key-records",
+      "sourceType": "AwaiSigningKey",
+      "targetType": "AwaiSigningRecord",
+      "cardinality": "MANY",
+      "sourceKey": "keyId",
+      "targetKey": "keyId",
+      "foreignKeyProperty": "keyId"
+    },
+    {
+      "apiName": "store",
+      "displayName": "Store",
+      "linkTypeId": "key-store-signing-keys",
+      "sourceType": "AwaiSigningKey",
+      "targetType": "AwaiKeyStore",
+      "cardinality": "ONE",
+      "sourceKey": "storeId",
+      "targetKey": "storeId",
+      "foreignKeyProperty": "storeId"
+    },
+    {
+      "apiName": "uses",
+      "displayName": "Uses",
+      "linkTypeId": "signing-key-uses",
+      "sourceType": "AwaiSigningKey",
+      "targetType": "AwaiSigningUse",
+      "cardinality": "MANY",
+      "sourceKey": "keyId",
+      "targetKey": "keyId",
+      "foreignKeyProperty": "keyId"
+    },
+    {
+      "apiName": "key",
+      "displayName": "Key",
+      "linkTypeId": "signing-key-records",
+      "sourceType": "AwaiSigningRecord",
+      "targetType": "AwaiSigningKey",
+      "cardinality": "ONE",
+      "sourceKey": "keyId",
+      "targetKey": "keyId",
+      "foreignKeyProperty": "keyId"
+    },
+    {
+      "apiName": "use",
+      "displayName": "Use",
+      "linkTypeId": "signing-use-records",
+      "sourceType": "AwaiSigningRecord",
+      "targetType": "AwaiSigningUse",
+      "cardinality": "ONE",
+      "sourceKey": "useId",
+      "targetKey": "useId",
+      "foreignKeyProperty": "useId"
+    },
+    {
+      "apiName": "key",
+      "displayName": "Key",
+      "linkTypeId": "signing-key-uses",
+      "sourceType": "AwaiSigningUse",
+      "targetType": "AwaiSigningKey",
+      "cardinality": "ONE",
+      "sourceKey": "keyId",
+      "targetKey": "keyId",
+      "foreignKeyProperty": "keyId"
+    },
+    {
+      "apiName": "records",
+      "displayName": "Records",
+      "linkTypeId": "signing-use-records",
+      "sourceType": "AwaiSigningUse",
+      "targetType": "AwaiSigningRecord",
+      "cardinality": "MANY",
+      "sourceKey": "useId",
+      "targetKey": "useId",
+      "foreignKeyProperty": "useId"
+    }
+  ],
+  "actionTypes": {
+    "issue-signing-key": {
+      "apiName": "issue-signing-key",
+      "displayName": "Create Signing key",
+      "parameterOrdering": [
+        "approval",
+        "status",
+        "algorithm",
+        "keyId",
+        "label",
+        "storeId",
+        "publicFingerprint",
+        "issuedOn",
+        "tracker",
+        "note"
+      ],
+      "parameters": {
+        "algorithm": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "ed25519",
+            "rsa-4096",
+            "ecdsa-p256"
+          ],
+          "displayName": "StoreId"
+        },
+        "approval": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "owner-each-time",
+            "delegated"
+          ],
+          "displayName": "StoreId"
+        },
+        "issuedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "required": false,
+          "displayName": "DecidedOn"
+        },
+        "keyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StoreId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StoreId"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StoreId"
+        },
+        "publicFingerprint": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StoreId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "planned",
+            "active"
+          ],
+          "displayName": "StoreId"
+        },
+        "storeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StoreId"
+        },
+        "tracker": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StoreId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiSigningKey",
+          "propertyValues": {
+            "keyId": {
+              "type": "parameterId",
+              "parameterId": "keyId"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "storeId": {
+              "type": "parameterId",
+              "parameterId": "storeId"
+            },
+            "algorithm": {
+              "type": "parameterId",
+              "parameterId": "algorithm"
+            },
+            "approval": {
+              "type": "parameterId",
+              "parameterId": "approval"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "publicFingerprint": {
+              "type": "parameterId",
+              "parameterId": "publicFingerprint"
+            },
+            "issuedOn": {
+              "type": "parameterId",
+              "parameterId": "issuedOn"
+            },
+            "tracker": {
+              "type": "parameterId",
+              "parameterId": "tracker"
+            },
+            "note": {
+              "type": "parameterId",
+              "parameterId": "note"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-signature": {
+      "apiName": "record-signature",
+      "displayName": "Create Signing record",
+      "parameterOrdering": [
+        "approval",
+        "recordId",
+        "keyId",
+        "useId",
+        "build",
+        "artifactSha256",
+        "issue",
+        "signedOn",
+        "ledgerEntry"
+      ],
+      "parameters": {
+        "approval": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "owner-prompt",
+            "delegated-ledger"
+          ],
+          "displayName": "StoreId"
+        },
+        "artifactSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StoreId"
+        },
+        "build": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StoreId"
+        },
+        "issue": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StoreId"
+        },
+        "keyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StoreId"
+        },
+        "ledgerEntry": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StoreId"
+        },
+        "recordId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StoreId"
+        },
+        "signedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "required": false,
+          "displayName": "DecidedOn"
+        },
+        "useId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StoreId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiSigningRecord",
+          "propertyValues": {
+            "recordId": {
+              "type": "parameterId",
+              "parameterId": "recordId"
+            },
+            "keyId": {
+              "type": "parameterId",
+              "parameterId": "keyId"
+            },
+            "useId": {
+              "type": "parameterId",
+              "parameterId": "useId"
+            },
+            "build": {
+              "type": "parameterId",
+              "parameterId": "build"
+            },
+            "artifactSha256": {
+              "type": "parameterId",
+              "parameterId": "artifactSha256"
+            },
+            "issue": {
+              "type": "parameterId",
+              "parameterId": "issue"
+            },
+            "signedOn": {
+              "type": "parameterId",
+              "parameterId": "signedOn"
+            },
+            "approval": {
+              "type": "parameterId",
+              "parameterId": "approval"
+            },
+            "ledgerEntry": {
+              "type": "parameterId",
+              "parameterId": "ledgerEntry"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "retire-signing-key": {
+      "apiName": "retire-signing-key",
+      "displayName": "Modify Signing key",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "status",
+        "note"
+      ],
+      "parameters": {
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StoreId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiSigningKey",
+            "objectTypeApiName": "AwaiSigningKey"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "retired",
+            "lost"
+          ],
+          "displayName": "StoreId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiSigningKey",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "note": {
+              "type": "parameterId",
+              "parameterId": "note"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

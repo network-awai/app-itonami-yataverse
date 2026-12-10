@@ -1,0 +1,57 @@
+// item 876: the Worker and the ledger Durable Object in local workerd (miniflare). No Cloudflare
+// account is used. Keys are generated in memory for one run.
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { Miniflare } from 'miniflare';
+import { RECEIPT_KEY } from '../../test/worker-fixtures.mts';
+import { TERMS, POLICY } from '../../test/agent-identity-fixtures.mts';
+
+const here = fileURLToPath(new URL('.', import.meta.url));
+let script = null;
+export async function workerScript() {
+  if (script) return script;
+  const out = await build({ entryPoints: [`${here}bench-worker.mts`], bundle: true, write: false, format: 'esm',
+    platform: 'neutral', target: 'es2022', mainFields: ['module', 'main'], conditions: ['workerd', 'worker', 'import'],
+    external: ['cloudflare:workers', 'node:*'], loader: { '.mts': 'ts' }, logLevel: 'error',
+    banner: { js: "import { Buffer } from 'node:buffer'; globalThis.Buffer ??= Buffer;" },
+    alias: { crypto: 'node:crypto', buffer: 'node:buffer' } });
+  return (script = out.outputFiles[0].text);
+}
+
+/** An in-memory B2 for the Worker's outbound requests; anything else is refused. */
+export function fakeB2() {
+  const objects = new Map(); const calls = { put: 0, get: 0, head: 0 };
+  async function outbound(req) {
+    const u = new URL(req.url);
+    if (u.host !== 's3.us-west-004.backblazeb2.com') return new Response('blocked', { status: 599 });
+    if (req.method === 'PUT') { calls.put++; objects.set(u.pathname, new Uint8Array(await req.arrayBuffer())); return new Response(null, { status: 200 }); }
+    const b = objects.get(u.pathname);
+    if (req.method === 'HEAD') { calls.head++; return new Response(null, { status: b ? 200 : 404 }); }
+    calls.get++; return b ? new Response(b) : new Response(null, { status: 404 });
+  }
+  return { objects, calls, outbound };
+}
+
+export async function start(extra = {}, b2 = fakeB2()) {
+  const mf = new Miniflare({
+    modules: true, script: await workerScript(),
+    compatibilityDate: '2026-08-06' /* newest this workerd supports; production uses 2026-11-01 */,
+    compatibilityFlags: ['nodejs_compat'],
+    durableObjects: { AGENT_ID_LEDGER: { className: 'AgentIdLedger', useSQLite: true } },
+    ratelimits: { WRITE_REQUEST_LIMITER: { namespace_id: '9000001', simple: { limit: 1e9, period: 60 } },
+                  WRITE_MIB_LIMITER: { namespace_id: '9000002', simple: { limit: 1e9, period: 60 } } },
+    outboundService: b2.outbound,
+    bindings: {
+      AGENT_IDENTITY_EVAL: 'on', AGENT_ID_PEPPER: crypto.randomBytes(32).toString('base64url'),
+      AGENT_ID_DOMAIN: 'yataverse.com', AGENT_ID_URI: 'https://yataverse.com', AGENT_ID_TERMS_URL: TERMS, AGENT_ID_POLICY_URL: POLICY,
+      AGENT_ID_ERASURE_READY: 'on', AGENT_ID_OPERATOR_TOKEN_SHA256: crypto.createHash('sha256').update(crypto.randomBytes(24)).digest('hex'),
+      RECEIPT_SIGNING_KEY: JSON.stringify(RECEIPT_KEY.jwk), RECEIPT_PUBLIC_KEYS: RECEIPT_KEY.keys, SOURCE_COMMIT: 'bench',
+      B2_ENDPOINT: 'https://s3.us-west-004.backblazeb2.com', B2_BUCKET: 'bucket', B2_KEY_ID: 'kid', B2_APP_KEY: 'secret', B2_PREFIX: 'ipld/',
+      MAX_BLOCK_BYTES: String(1 << 20), ...extra,
+    },
+  });
+  const post = async (path, body) => (await mf.dispatchFetch(`http://bench${path}`, { method: 'POST', body: JSON.stringify(body) })).json();
+  const get = async (path) => (await mf.dispatchFetch(`http://bench${path}`)).json();
+  return { mf, b2, post, get };
+}

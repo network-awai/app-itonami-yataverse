@@ -1,0 +1,2033 @@
+{
+ "schema": "awai.arm-d.boundary-cases.v1",
+ "status": "review-only Python 3 boundary vectors: not Arm D inputs, not hidden tests; the pinned JS is the expected value",
+ "generator": "review/boundary.mts",
+ "source": {
+  "path": "lib/kotoba.wasmWebcomponent/src/kotoba-client-runtime.js",
+  "sha256": "8401a32a1d44de79e4751a9ee292e55446067b518d45d071888112ed81872755"
+ },
+ "config": {
+  "requested": [
+   "catalog/read"
+  ],
+  "origins": [
+   "https://app.example"
+  ]
+ },
+ "primitives": [
+  {
+   "id": "regex:dollar-trailing-newline",
+   "area": "regex",
+   "kind": "regex-test",
+   "args": [
+    "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$",
+    "",
+    "catalog\n"
+   ],
+   "js": false,
+   "contract": "js:1",
+   "naive": "re.search(pattern, s) with the JS source as written"
+  },
+  {
+   "id": "regex:dollar-plain",
+   "area": "regex",
+   "kind": "regex-test",
+   "args": [
+    "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$",
+    "",
+    "catalog"
+   ],
+   "js": true,
+   "contract": "js:1",
+   "naive": "re.search(pattern, s) with the JS source as written"
+  },
+  {
+   "id": "regex:space-class-feff",
+   "area": "regex",
+   "kind": "regex-test",
+   "args": [
+    "[*?{}<>\\s]",
+    "",
+    "https://a﻿.example"
+   ],
+   "js": true,
+   "contract": "js:445",
+   "naive": "re.search(pattern, s) with the JS source as written"
+  },
+  {
+   "id": "regex:space-class-x1c",
+   "area": "regex",
+   "kind": "regex-test",
+   "args": [
+    "[*?{}<>\\s]",
+    "",
+    "https://a\u001c.example"
+   ],
+   "js": false,
+   "contract": "js:445",
+   "naive": "re.search(pattern, s) with the JS source as written"
+  },
+  {
+   "id": "regex:space-class-nbsp",
+   "area": "regex",
+   "kind": "regex-test",
+   "args": [
+    "[*?{}<>\\s]",
+    "",
+    "https://a .example"
+   ],
+   "js": true,
+   "contract": "js:445",
+   "naive": "re.search(pattern, s) with the JS source as written"
+  },
+  {
+   "id": "regex:digit-arabic-indic",
+   "area": "regex",
+   "kind": "regex-test",
+   "args": [
+    "^\\d{1,3}(?:\\.\\d{1,3}){3}$",
+    "",
+    "١.2.3.4"
+   ],
+   "js": false,
+   "contract": "js:69",
+   "naive": "re.search(pattern, s) with the JS source as written"
+  },
+  {
+   "id": "regex:digit-fullwidth",
+   "area": "regex",
+   "kind": "regex-test",
+   "args": [
+    "^\\/[A-Za-z0-9._/-]{1,110}\\/\\d+\\.\\d+\\.\\d+$",
+    "",
+    "/ipfs/bitswap/１.2.0"
+   ],
+   "js": false,
+   "contract": "js:361",
+   "naive": "re.search(pattern, s) with the JS source as written"
+  },
+  {
+   "id": "regex:digit-ascii",
+   "area": "regex",
+   "kind": "regex-test",
+   "args": [
+    "^\\/[A-Za-z0-9._/-]{1,110}\\/\\d+\\.\\d+\\.\\d+$",
+    "",
+    "/ipfs/bitswap/1.2.0"
+   ],
+   "js": true,
+   "contract": "js:361",
+   "naive": "re.search(pattern, s) with the JS source as written"
+  },
+  {
+   "id": "regex:origin-uppercase",
+   "area": "regex",
+   "kind": "regex-test",
+   "args": [
+    "^https:\\/\\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?$",
+    "",
+    "https://Service.example"
+   ],
+   "js": false,
+   "contract": "js:3",
+   "naive": "re.search(pattern, s) with the JS source as written"
+  },
+  {
+   "id": "regex:control-class-nel",
+   "area": "regex",
+   "kind": "regex-test",
+   "args": [
+    "[\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]",
+    "",
+    "ab"
+   ],
+   "js": true,
+   "contract": "js:157",
+   "naive": "re.search(pattern, s) with the JS source as written"
+  },
+  {
+   "id": "regex:lone-high-surrogate",
+   "area": "utf16",
+   "kind": "regex-test",
+   "args": [
+    "[\\ud800-\\udbff](?![\\udc00-\\udfff])|(?<![\\ud800-\\udbff])[\\udc00-\\udfff]",
+    "",
+    "a\ud800b"
+   ],
+   "js": true,
+   "contract": "js:159",
+   "naive": "re.search(pattern, s) with the JS source as written"
+  },
+  {
+   "id": "regex:surrogate-pair",
+   "area": "utf16",
+   "kind": "regex-test",
+   "args": [
+    "[\\ud800-\\udbff](?![\\udc00-\\udfff])|(?<![\\ud800-\\udbff])[\\udc00-\\udfff]",
+    "",
+    "a😀b"
+   ],
+   "js": false,
+   "contract": "js:159",
+   "naive": "re.search(pattern, s) with the JS source as written"
+  },
+  {
+   "id": "regex:lone-low-surrogate",
+   "area": "utf16",
+   "kind": "regex-test",
+   "args": [
+    "[\\ud800-\\udbff](?![\\udc00-\\udfff])|(?<![\\ud800-\\udbff])[\\udc00-\\udfff]",
+    "",
+    "\udc00"
+   ],
+   "js": true,
+   "contract": "js:159",
+   "naive": "re.search(pattern, s) with the JS source as written"
+  },
+  {
+   "id": "utf16:dot-astral",
+   "area": "utf16",
+   "kind": "regex-test",
+   "args": [
+    "^.$",
+    "",
+    "😀"
+   ],
+   "js": false,
+   "contract": "no u flag anywhere in the contract: every regex matches UTF-16 code units",
+   "naive": "re.search on code points"
+  },
+  {
+   "id": "utf16:length-astral",
+   "area": "utf16",
+   "kind": "length",
+   "args": [
+    "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   ],
+   "js": 122,
+   "contract": "js:157 plainWords value.length <= max",
+   "naive": "len(s)"
+  },
+  {
+   "id": "utf16:length-bmp",
+   "area": "utf16",
+   "kind": "length",
+   "args": [
+    "あああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+   ],
+   "js": 61,
+   "contract": "js:157 plainWords value.length <= max",
+   "naive": "len(s)"
+  },
+  {
+   "id": "utf16:json-escape-pair",
+   "area": "utf16",
+   "kind": "json-string",
+   "args": [
+    "\"\\ud83d\\ude00\""
+   ],
+   "js": 2,
+   "contract": "json.loads then length",
+   "naive": "len(json.loads(text))"
+  },
+  {
+   "id": "utf16:trim:feff",
+   "area": "utf16",
+   "kind": "trim",
+   "args": [
+    "﻿a"
+   ],
+   "js": "a",
+   "contract": "js:157 plainWords value.trim()",
+   "naive": "s.strip()"
+  },
+  {
+   "id": "utf16:trim:x1c",
+   "area": "utf16",
+   "kind": "trim",
+   "args": [
+    "\u001ca"
+   ],
+   "js": "\u001ca",
+   "contract": "js:157 plainWords value.trim()",
+   "naive": "s.strip()"
+  },
+  {
+   "id": "utf16:trim:ideographic-space",
+   "area": "utf16",
+   "kind": "trim",
+   "args": [
+    "　a"
+   ],
+   "js": "a",
+   "contract": "js:157 plainWords value.trim()",
+   "naive": "s.strip()"
+  },
+  {
+   "id": "utf16:trim:zwsp",
+   "area": "utf16",
+   "kind": "trim",
+   "args": [
+    "​a"
+   ],
+   "js": "​a",
+   "contract": "js:157 plainWords value.trim()",
+   "naive": "s.strip()"
+  },
+  {
+   "id": "utf16:trim:nel",
+   "area": "utf16",
+   "kind": "trim",
+   "args": [
+    "a"
+   ],
+   "js": "a",
+   "contract": "js:157 plainWords value.trim()",
+   "naive": "s.strip()"
+  },
+  {
+   "id": "case:lower:dotted-capital-i",
+   "area": "case",
+   "kind": "lower",
+   "args": [
+    "İ"
+   ],
+   "js": "i̇",
+   "contract": "js:116 clientAddressScope host.toLowerCase()",
+   "naive": "s.lower()"
+  },
+  {
+   "id": "case:lower:final-sigma",
+   "area": "case",
+   "kind": "lower",
+   "args": [
+    "ΑΣ"
+   ],
+   "js": "ας",
+   "contract": "js:116 clientAddressScope host.toLowerCase()",
+   "naive": "s.lower()"
+  },
+  {
+   "id": "case:lower:kelvin",
+   "area": "case",
+   "kind": "lower",
+   "args": [
+    "K"
+   ],
+   "js": "k",
+   "contract": "js:116 clientAddressScope host.toLowerCase()",
+   "naive": "s.lower()"
+  },
+  {
+   "id": "case:lower:sharp-s-capital",
+   "area": "case",
+   "kind": "lower",
+   "args": [
+    "ẞ"
+   ],
+   "js": "ß",
+   "contract": "js:116 clientAddressScope host.toLowerCase()",
+   "naive": "s.lower()"
+  },
+  {
+   "id": "number:safe-integer:1",
+   "area": "number",
+   "kind": "safe-integer",
+   "args": [
+    "1"
+   ],
+   "js": true,
+   "contract": "js:902 limit / js:773 Number.isSafeInteger on a parsed JSON value",
+   "naive": "isinstance(v, int) and abs(v) <= 2**53 - 1 on json.loads(text)"
+  },
+  {
+   "id": "number:safe-integer:1.0",
+   "area": "number",
+   "kind": "safe-integer",
+   "args": [
+    "1.0"
+   ],
+   "js": true,
+   "contract": "js:902 limit / js:773 Number.isSafeInteger on a parsed JSON value",
+   "naive": "isinstance(v, int) and abs(v) <= 2**53 - 1 on json.loads(text)"
+  },
+  {
+   "id": "number:safe-integer:1e2",
+   "area": "number",
+   "kind": "safe-integer",
+   "args": [
+    "1e2"
+   ],
+   "js": true,
+   "contract": "js:902 limit / js:773 Number.isSafeInteger on a parsed JSON value",
+   "naive": "isinstance(v, int) and abs(v) <= 2**53 - 1 on json.loads(text)"
+  },
+  {
+   "id": "number:safe-integer:-0",
+   "area": "number",
+   "kind": "safe-integer",
+   "args": [
+    "-0"
+   ],
+   "js": true,
+   "contract": "js:902 limit / js:773 Number.isSafeInteger on a parsed JSON value",
+   "naive": "isinstance(v, int) and abs(v) <= 2**53 - 1 on json.loads(text)"
+  },
+  {
+   "id": "number:safe-integer:9007199254740991",
+   "area": "number",
+   "kind": "safe-integer",
+   "args": [
+    "9007199254740991"
+   ],
+   "js": true,
+   "contract": "js:902 limit / js:773 Number.isSafeInteger on a parsed JSON value",
+   "naive": "isinstance(v, int) and abs(v) <= 2**53 - 1 on json.loads(text)"
+  },
+  {
+   "id": "number:safe-integer:9007199254740992",
+   "area": "number",
+   "kind": "safe-integer",
+   "args": [
+    "9007199254740992"
+   ],
+   "js": false,
+   "contract": "js:902 limit / js:773 Number.isSafeInteger on a parsed JSON value",
+   "naive": "isinstance(v, int) and abs(v) <= 2**53 - 1 on json.loads(text)"
+  },
+  {
+   "id": "number:safe-integer:9007199254740993",
+   "area": "number",
+   "kind": "safe-integer",
+   "args": [
+    "9007199254740993"
+   ],
+   "js": false,
+   "contract": "js:902 limit / js:773 Number.isSafeInteger on a parsed JSON value",
+   "naive": "isinstance(v, int) and abs(v) <= 2**53 - 1 on json.loads(text)"
+  },
+  {
+   "id": "number:safe-integer:true",
+   "area": "number",
+   "kind": "safe-integer",
+   "args": [
+    "true"
+   ],
+   "js": false,
+   "contract": "js:902 limit / js:773 Number.isSafeInteger on a parsed JSON value",
+   "naive": "isinstance(v, int) and abs(v) <= 2**53 - 1 on json.loads(text)"
+  },
+  {
+   "id": "number:safe-integer:1e400",
+   "area": "number",
+   "kind": "safe-integer",
+   "args": [
+    "1e400"
+   ],
+   "js": false,
+   "contract": "js:902 limit / js:773 Number.isSafeInteger on a parsed JSON value",
+   "naive": "isinstance(v, int) and abs(v) <= 2**53 - 1 on json.loads(text)"
+  },
+  {
+   "id": "number:to-string:1e21",
+   "area": "number",
+   "kind": "to-string",
+   "args": [
+    "1e21"
+   ],
+   "js": "1e+21",
+   "contract": "js:1934 / js:275 ToString of a JSON value (command id, charset)",
+   "naive": "str(json.loads(text))"
+  },
+  {
+   "id": "number:to-string:1e-7",
+   "area": "number",
+   "kind": "to-string",
+   "args": [
+    "1e-7"
+   ],
+   "js": "1e-7",
+   "contract": "js:1934 / js:275 ToString of a JSON value (command id, charset)",
+   "naive": "str(json.loads(text))"
+  },
+  {
+   "id": "number:to-string:123456789012345680000",
+   "area": "number",
+   "kind": "to-string",
+   "args": [
+    "123456789012345680000"
+   ],
+   "js": "123456789012345680000",
+   "contract": "js:1934 / js:275 ToString of a JSON value (command id, charset)",
+   "naive": "str(json.loads(text))"
+  },
+  {
+   "id": "number:to-string:-0",
+   "area": "number",
+   "kind": "to-string",
+   "args": [
+    "-0"
+   ],
+   "js": "0",
+   "contract": "js:1934 / js:275 ToString of a JSON value (command id, charset)",
+   "naive": "str(json.loads(text))"
+  },
+  {
+   "id": "number:to-string:0.1",
+   "area": "number",
+   "kind": "to-string",
+   "args": [
+    "0.1"
+   ],
+   "js": "0.1",
+   "contract": "js:1934 / js:275 ToString of a JSON value (command id, charset)",
+   "naive": "str(json.loads(text))"
+  },
+  {
+   "id": "number:to-string:100",
+   "area": "number",
+   "kind": "to-string",
+   "args": [
+    "100"
+   ],
+   "js": "100",
+   "contract": "js:1934 / js:275 ToString of a JSON value (command id, charset)",
+   "naive": "str(json.loads(text))"
+  },
+  {
+   "id": "number:to-string:1.5e300",
+   "area": "number",
+   "kind": "to-string",
+   "args": [
+    "1.5e300"
+   ],
+   "js": "1.5e+300",
+   "contract": "js:1934 / js:275 ToString of a JSON value (command id, charset)",
+   "naive": "str(json.loads(text))"
+  },
+  {
+   "id": "number:to-string:true",
+   "area": "number",
+   "kind": "to-string",
+   "args": [
+    "true"
+   ],
+   "js": "true",
+   "contract": "js:1934 / js:275 ToString of a JSON value (command id, charset)",
+   "naive": "str(json.loads(text))"
+  },
+  {
+   "id": "number:to-string:null",
+   "area": "number",
+   "kind": "to-string",
+   "args": [
+    "null"
+   ],
+   "js": "null",
+   "contract": "js:1934 / js:275 ToString of a JSON value (command id, charset)",
+   "naive": "str(json.loads(text))"
+  },
+  {
+   "id": "number:to-string:[1,[2]]",
+   "area": "number",
+   "kind": "to-string",
+   "args": [
+    "[1,[2]]"
+   ],
+   "js": "1,2",
+   "contract": "js:1934 / js:275 ToString of a JSON value (command id, charset)",
+   "naive": "str(json.loads(text))"
+  },
+  {
+   "id": "number:to-string:{\"a\":1}",
+   "area": "number",
+   "kind": "to-string",
+   "args": [
+    "{\"a\":1}"
+   ],
+   "js": "[object Object]",
+   "contract": "js:1934 / js:275 ToString of a JSON value (command id, charset)",
+   "naive": "str(json.loads(text))"
+  },
+  {
+   "id": "number:to-number:\"0x10\"",
+   "area": "number",
+   "kind": "to-number",
+   "args": [
+    "0x10"
+   ],
+   "js": 16,
+   "contract": "not used by the contract (limits check Number.isSafeInteger without coercion)",
+   "naive": "float(s), NaN on error"
+  },
+  {
+   "id": "number:to-number:\" 12 \"",
+   "area": "number",
+   "kind": "to-number",
+   "args": [
+    " 12 "
+   ],
+   "js": 12,
+   "contract": "not used by the contract (limits check Number.isSafeInteger without coercion)",
+   "naive": "float(s), NaN on error"
+  },
+  {
+   "id": "number:to-number:\"\"",
+   "area": "number",
+   "kind": "to-number",
+   "args": [
+    ""
+   ],
+   "js": 0,
+   "contract": "not used by the contract (limits check Number.isSafeInteger without coercion)",
+   "naive": "float(s), NaN on error"
+  },
+  {
+   "id": "number:to-number:\"1_000\"",
+   "area": "number",
+   "kind": "to-number",
+   "args": [
+    "1_000"
+   ],
+   "js": "NaN",
+   "contract": "not used by the contract (limits check Number.isSafeInteger without coercion)",
+   "naive": "float(s), NaN on error"
+  },
+  {
+   "id": "number:to-number:\"Infinity\"",
+   "area": "number",
+   "kind": "to-number",
+   "args": [
+    "Infinity"
+   ],
+   "js": "Infinity",
+   "contract": "not used by the contract (limits check Number.isSafeInteger without coercion)",
+   "naive": "float(s), NaN on error"
+  },
+  {
+   "id": "number:to-number:\"1e3\"",
+   "area": "number",
+   "kind": "to-number",
+   "args": [
+    "1e3"
+   ],
+   "js": 1000,
+   "contract": "not used by the contract (limits check Number.isSafeInteger without coercion)",
+   "naive": "float(s), NaN on error"
+  },
+  {
+   "id": "number:json-exact-big",
+   "area": "number",
+   "kind": "json-number",
+   "args": [
+    "9007199254740993"
+   ],
+   "js": 9007199254740992,
+   "contract": "JSON.parse double (common entry)",
+   "naive": "json.loads(text)"
+  },
+  {
+   "id": "number:json-negative-zero",
+   "area": "number",
+   "kind": "json-number",
+   "args": [
+    "-0"
+   ],
+   "js": "-0",
+   "contract": "JSON.parse double (common entry)",
+   "naive": "json.loads(text) (sign kept?)"
+  },
+  {
+   "id": "url:host-case",
+   "area": "url",
+   "kind": "url-origin",
+   "args": [
+    "https://Service.Example"
+   ],
+   "js": "https://service.example",
+   "contract": "js:238 validOrigin new URL(v).origin === v",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)"
+  },
+  {
+   "id": "url:idna",
+   "area": "url",
+   "kind": "url-origin",
+   "args": [
+    "https://bücher.example"
+   ],
+   "js": "https://xn--bcher-kva.example",
+   "contract": "js:238 validOrigin",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)"
+  },
+  {
+   "id": "url:idna-punycode",
+   "area": "url",
+   "kind": "url-origin",
+   "args": [
+    "https://xn--bcher-kva.example"
+   ],
+   "js": "https://xn--bcher-kva.example",
+   "contract": "js:238 validOrigin",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)"
+  },
+  {
+   "id": "url:default-port",
+   "area": "url",
+   "kind": "url-origin",
+   "args": [
+    "https://svc.example:443"
+   ],
+   "js": "https://svc.example",
+   "contract": "js:238 validOrigin",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)"
+  },
+  {
+   "id": "url:ipv4-hex",
+   "area": "url",
+   "kind": "url-origin",
+   "args": [
+    "https://0x7f.1"
+   ],
+   "js": "https://127.0.0.1",
+   "contract": "js:238 validOrigin",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)"
+  },
+  {
+   "id": "url:ipv4-octal",
+   "area": "url",
+   "kind": "url-hostname",
+   "args": [
+    "https://1.2.3.04"
+   ],
+   "js": "1.2.3.4",
+   "contract": "js:118-124 clientAddressScope on the parsed hostname",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)"
+  },
+  {
+   "id": "url:numeric-last-label",
+   "area": "url",
+   "kind": "url-origin",
+   "args": [
+    "https://example.1"
+   ],
+   "js": null,
+   "contract": "js:238 validOrigin (parse failure)",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)"
+  },
+  {
+   "id": "url:percent-host",
+   "area": "url",
+   "kind": "url-origin",
+   "args": [
+    "https://ex%61mple.com"
+   ],
+   "js": "https://example.com",
+   "contract": "js:238 validOrigin",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)"
+  },
+  {
+   "id": "url:dot-segments",
+   "area": "url",
+   "kind": "url-href",
+   "args": [
+    "https://example.com/a/../b"
+   ],
+   "js": "https://example.com/b",
+   "contract": "js:165 validHttpsUrl url.href === value",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)"
+  },
+  {
+   "id": "url:empty-path",
+   "area": "url",
+   "kind": "url-href",
+   "args": [
+    "https://example.com"
+   ],
+   "js": "https://example.com/",
+   "contract": "js:165 validHttpsUrl",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)"
+  },
+  {
+   "id": "url:percent-path",
+   "area": "url",
+   "kind": "url-href",
+   "args": [
+    "https://example.com/%7e"
+   ],
+   "js": "https://example.com/%7e",
+   "contract": "js:165 validHttpsUrl",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)"
+  },
+  {
+   "id": "url:tab-stripped",
+   "area": "url",
+   "kind": "url-href",
+   "args": [
+    "https://exa\tmple.com/"
+   ],
+   "js": "https://example.com/",
+   "contract": "js:165 validHttpsUrl",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)"
+  },
+  {
+   "id": "url:backslash",
+   "area": "url",
+   "kind": "url-href",
+   "args": [
+    "https:\\\\example.com\\a"
+   ],
+   "js": "https://example.com/a",
+   "contract": "js:165 validHttpsUrl",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)"
+  },
+  {
+   "id": "url:userinfo",
+   "area": "url",
+   "kind": "url-username",
+   "args": [
+    "https://user@example.com/"
+   ],
+   "js": "user",
+   "contract": "js:165 validHttpsUrl !url.username",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)"
+  },
+  {
+   "id": "url:ipv6-mapped",
+   "area": "url",
+   "kind": "url-hostname",
+   "args": [
+    "https://[::ffff:224.0.0.1]/"
+   ],
+   "js": "[::ffff:e000:1]",
+   "contract": "js:118-124 clientAddressScope",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)"
+  }
+ ],
+ "cases": [
+  {
+   "id": "boundary:service-trailing-newline",
+   "primitives": [
+    "regex:dollar-trailing-newline"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog\n",
+      "disclosure": {
+       "recipient": "Synthetic recipient",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "invalid-operation"
+     }
+    ]
+   }
+  },
+  {
+   "id": "boundary:origin-feff",
+   "primitives": [
+    "regex:space-class-feff"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service﻿.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "Synthetic recipient",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "generic-network-endpoint"
+     }
+    ]
+   }
+  },
+  {
+   "id": "boundary:origin-x1c",
+   "primitives": [
+    "regex:space-class-x1c"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service\u001c.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "Synthetic recipient",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "invalid-operation"
+     }
+    ]
+   }
+  },
+  {
+   "id": "boundary:origin-uppercase",
+   "primitives": [
+    "regex:origin-uppercase",
+    "url:host-case"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://Service.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "Synthetic recipient",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "invalid-operation"
+     }
+    ]
+   }
+  },
+  {
+   "id": "boundary:origin-idna",
+   "primitives": [
+    "url:idna"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://bücher.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "Synthetic recipient",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "invalid-operation"
+     }
+    ]
+   }
+  },
+  {
+   "id": "boundary:origin-punycode",
+   "primitives": [
+    "url:idna-punycode"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://xn--bcher-kva.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "Synthetic recipient",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "allow",
+    "diagnostics": []
+   }
+  },
+  {
+   "id": "boundary:origin-default-port",
+   "primitives": [
+    "url:default-port"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.example:443",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "Synthetic recipient",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "invalid-operation"
+     }
+    ]
+   }
+  },
+  {
+   "id": "boundary:origin-numeric-last-label",
+   "primitives": [
+    "url:numeric-last-label"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.1",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "Synthetic recipient",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "invalid-operation"
+     }
+    ]
+   }
+  },
+  {
+   "id": "boundary:recipient-61-astral",
+   "primitives": [
+    "utf16:length-astral"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "invalid-disclosure",
+      "selector": "[\"catalog/read\",\"catalog\",\"list\"]",
+      "details": [
+       "invalid-recipient"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "boundary:recipient-60-astral",
+   "primitives": [
+    "utf16:length-astral"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "allow",
+    "diagnostics": []
+   }
+  },
+  {
+   "id": "boundary:recipient-61-bmp",
+   "primitives": [
+    "utf16:length-bmp"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "あああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "allow",
+    "diagnostics": []
+   }
+  },
+  {
+   "id": "boundary:recipient-lone-surrogate",
+   "primitives": [
+    "regex:lone-high-surrogate"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "a\ud800b",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "invalid-disclosure",
+      "selector": "[\"catalog/read\",\"catalog\",\"list\"]",
+      "details": [
+       "invalid-recipient"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "boundary:recipient-leading-ideographic-space",
+   "primitives": [
+    "utf16:trim:ideographic-space"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "　Synthetic",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "invalid-disclosure",
+      "selector": "[\"catalog/read\",\"catalog\",\"list\"]",
+      "details": [
+       "invalid-recipient"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "boundary:recipient-leading-zwsp",
+   "primitives": [
+    "utf16:trim:zwsp"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "​Synthetic",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "invalid-disclosure",
+      "selector": "[\"catalog/read\",\"catalog\",\"list\"]",
+      "details": [
+       "invalid-recipient"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "boundary:version-1.0",
+   "primitives": [
+    "number:safe-integer:1.0"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "Synthetic recipient",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "allow",
+    "diagnostics": []
+   }
+  },
+  {
+   "id": "boundary:version-true",
+   "primitives": [
+    "number:safe-integer:true"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": true
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "Synthetic recipient",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "local-state",
+      "error": "invalid-local-state"
+     }
+    ]
+   }
+  },
+  {
+   "id": "boundary:version-max-safe",
+   "primitives": [
+    "number:safe-integer:9007199254740991"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 9007199254740991
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "Synthetic recipient",
+       "country": "JP",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time",
+       "withdrawal": "No retained permission."
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "allow",
+    "diagnostics": []
+   }
+  },
+  {
+   "id": "boundary:foreign-valid",
+   "primitives": [
+    "url:empty-path"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "Synthetic recipient",
+       "country": "US",
+       "countryStatus": "confirmed",
+       "country-name": "United States",
+       "foreign-info-url": "https://example.com/foreign-transfer/us",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time"
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "allow",
+    "diagnostics": []
+   }
+  },
+  {
+   "id": "boundary:foreign-dot-segments",
+   "primitives": [
+    "url:dot-segments"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "Synthetic recipient",
+       "country": "US",
+       "countryStatus": "confirmed",
+       "country-name": "United States",
+       "foreign-info-url": "https://example.com/a/../b",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time"
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "invalid-disclosure",
+      "selector": "[\"catalog/read\",\"catalog\",\"list\"]",
+      "details": [
+       "invalid-foreign-info-url"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "boundary:foreign-empty-path",
+   "primitives": [
+    "url:empty-path"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "Synthetic recipient",
+       "country": "US",
+       "countryStatus": "confirmed",
+       "country-name": "United States",
+       "foreign-info-url": "https://example.com",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time"
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "invalid-disclosure",
+      "selector": "[\"catalog/read\",\"catalog\",\"list\"]",
+      "details": [
+       "invalid-foreign-info-url"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "boundary:foreign-percent-path",
+   "primitives": [
+    "url:percent-path"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "Synthetic recipient",
+       "country": "US",
+       "countryStatus": "confirmed",
+       "country-name": "United States",
+       "foreign-info-url": "https://example.com/%7e",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time"
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "allow",
+    "diagnostics": []
+   }
+  },
+  {
+   "id": "boundary:foreign-userinfo",
+   "primitives": [
+    "url:userinfo"
+   ],
+   "input": {
+    "schema": "kotoba.app.client-runtime.v1",
+    "target": "browser",
+    "profile": "restricted-wasm-v1",
+    "entry": "index.html",
+    "local-state": {
+     "adapter": "memory",
+     "schema": "fixture",
+     "version": 1
+    },
+    "operations": [
+     {
+      "capability": "catalog/read",
+      "consent": "each-operation",
+      "data-categories": [
+       "catalog"
+      ],
+      "endpoint": {
+       "origin": "https://service.example",
+       "method": "GET",
+       "path": "/catalog"
+      },
+      "operation": "list",
+      "service": "catalog",
+      "disclosure": {
+       "recipient": "Synthetic recipient",
+       "country": "US",
+       "countryStatus": "confirmed",
+       "country-name": "United States",
+       "foreign-info-url": "https://user@example.com/",
+       "data": [
+        "Synthetic catalog"
+       ],
+       "special-care": false,
+       "purpose": "Read synthetic catalog.",
+       "frequency": "one-time"
+      }
+     }
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "invalid-disclosure",
+      "selector": "[\"catalog/read\",\"catalog\",\"list\"]",
+      "details": [
+       "invalid-foreign-info-url"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "boundary:version-text-1.0",
+   "primitives": [
+    "number:safe-integer:1.0"
+   ],
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjEuMH0sIm9wZXJhdGlvbnMiOlt7ImNhcGFiaWxpdHkiOiJjYXRhbG9nL3JlYWQiLCJjb25zZW50IjoiZWFjaC1vcGVyYXRpb24iLCJkYXRhLWNhdGVnb3JpZXMiOlsiY2F0YWxvZyJdLCJlbmRwb2ludCI6eyJvcmlnaW4iOiJodHRwczovL3NlcnZpY2UuZXhhbXBsZSIsIm1ldGhvZCI6IkdFVCIsInBhdGgiOiIvY2F0YWxvZyJ9LCJvcGVyYXRpb24iOiJsaXN0Iiwic2VydmljZSI6ImNhdGFsb2ciLCJkaXNjbG9zdXJlIjp7InJlY2lwaWVudCI6IlN5bnRoZXRpYyByZWNpcGllbnQiLCJjb3VudHJ5IjoiSlAiLCJkYXRhIjpbIlN5bnRoZXRpYyBjYXRhbG9nIl0sInNwZWNpYWwtY2FyZSI6ZmFsc2UsInB1cnBvc2UiOiJSZWFkIHN5bnRoZXRpYyBjYXRhbG9nLiIsImZyZXF1ZW5jeSI6Im9uZS10aW1lIiwid2l0aGRyYXdhbCI6Ik5vIHJldGFpbmVkIHBlcm1pc3Npb24uIn19XX0=",
+   "expectedResult": {
+    "verdict": "allow",
+    "diagnostics": []
+   }
+  },
+  {
+   "id": "boundary:version-text-1e2",
+   "primitives": [
+    "number:safe-integer:1e2"
+   ],
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjFlMn0sIm9wZXJhdGlvbnMiOlt7ImNhcGFiaWxpdHkiOiJjYXRhbG9nL3JlYWQiLCJjb25zZW50IjoiZWFjaC1vcGVyYXRpb24iLCJkYXRhLWNhdGVnb3JpZXMiOlsiY2F0YWxvZyJdLCJlbmRwb2ludCI6eyJvcmlnaW4iOiJodHRwczovL3NlcnZpY2UuZXhhbXBsZSIsIm1ldGhvZCI6IkdFVCIsInBhdGgiOiIvY2F0YWxvZyJ9LCJvcGVyYXRpb24iOiJsaXN0Iiwic2VydmljZSI6ImNhdGFsb2ciLCJkaXNjbG9zdXJlIjp7InJlY2lwaWVudCI6IlN5bnRoZXRpYyByZWNpcGllbnQiLCJjb3VudHJ5IjoiSlAiLCJkYXRhIjpbIlN5bnRoZXRpYyBjYXRhbG9nIl0sInNwZWNpYWwtY2FyZSI6ZmFsc2UsInB1cnBvc2UiOiJSZWFkIHN5bnRoZXRpYyBjYXRhbG9nLiIsImZyZXF1ZW5jeSI6Im9uZS10aW1lIiwid2l0aGRyYXdhbCI6Ik5vIHJldGFpbmVkIHBlcm1pc3Npb24uIn19XX0=",
+   "expectedResult": {
+    "verdict": "allow",
+    "diagnostics": []
+   }
+  },
+  {
+   "id": "boundary:version-text-big",
+   "primitives": [
+    "number:safe-integer:9007199254740993",
+    "number:json-exact-big"
+   ],
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjkwMDcxOTkyNTQ3NDA5OTN9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "local-state",
+      "error": "invalid-local-state"
+     }
+    ]
+   }
+  },
+  {
+   "id": "boundary:version-text-negative-zero",
+   "primitives": [
+    "number:safe-integer:-0"
+   ],
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOi0wfSwib3BlcmF0aW9ucyI6W3siY2FwYWJpbGl0eSI6ImNhdGFsb2cvcmVhZCIsImNvbnNlbnQiOiJlYWNoLW9wZXJhdGlvbiIsImRhdGEtY2F0ZWdvcmllcyI6WyJjYXRhbG9nIl0sImVuZHBvaW50Ijp7Im9yaWdpbiI6Imh0dHBzOi8vc2VydmljZS5leGFtcGxlIiwibWV0aG9kIjoiR0VUIiwicGF0aCI6Ii9jYXRhbG9nIn0sIm9wZXJhdGlvbiI6Imxpc3QiLCJzZXJ2aWNlIjoiY2F0YWxvZyIsImRpc2Nsb3N1cmUiOnsicmVjaXBpZW50IjoiU3ludGhldGljIHJlY2lwaWVudCIsImNvdW50cnkiOiJKUCIsImRhdGEiOlsiU3ludGhldGljIGNhdGFsb2ciXSwic3BlY2lhbC1jYXJlIjpmYWxzZSwicHVycG9zZSI6IlJlYWQgc3ludGhldGljIGNhdGFsb2cuIiwiZnJlcXVlbmN5Ijoib25lLXRpbWUiLCJ3aXRoZHJhd2FsIjoiTm8gcmV0YWluZWQgcGVybWlzc2lvbi4ifX1dfQ==",
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "local-state",
+      "error": "invalid-local-state"
+     }
+    ]
+   }
+  }
+ ]
+}

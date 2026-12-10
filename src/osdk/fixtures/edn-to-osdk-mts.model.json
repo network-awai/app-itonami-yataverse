@@ -1,0 +1,2982 @@
+{
+  "id": "edn-to-osdk-mts",
+  "apiName": "edn-to-osdk-mts",
+  "rid": "ri.ontology.yataverse.ontology.edn-to-osdk-mts",
+  "displayName": "EDN-to-Palantir-OSDK (.mts) Unified Catalog & Parity Ontology",
+  "description": "Unified Palantir OSDK / Yataverse meta-ontology cataloging EDN schema/data artifacts, generated .mts OSDK ontologies and data modules, dual-run parity verification records, and migration rollout waves across cloud-itonami, kotoba-lang/network-awai, and com-junkawasaki (Kanji Item #655).",
+  "source": {
+    "label": "kanji/edn-to-osdk-mts-ontology",
+    "path": "kanji/edn-to-osdk-mts-ontology/ontology.mts",
+    "sha256": "8cc4663473c3d02716c7b0411bbebdaa0dd22b495fe958821b33c0f9ff8d9ce2",
+    "makerVersion": "0.94.0",
+    "irSha256": "749478d34d396e34947a019ee4c2bf62d1b46ec75cf01f6cd6fda23fd5aff9aa",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "EdnDataArtifact": {
+      "apiName": "EdnDataArtifact",
+      "displayName": "EDN Data Artifact",
+      "pluralDisplayName": "EDN Data Artifacts",
+      "primaryKey": "artifactId",
+      "titleProperty": "relativePath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "absolutePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "artifactKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "fileName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "formCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "format": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "keyCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "namespacedMapCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "pairedFilesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "parseMessage": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "parseStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "relativePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "rolloutWaveId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "schemaFamily": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "sizeBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "taggedLiteralCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "topLevelKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        }
+      }
+    },
+    "EdnSchemaModel": {
+      "apiName": "EdnSchemaModel",
+      "displayName": "EDN Schema Model",
+      "pluralDisplayName": "EDN Schema Models",
+      "primaryKey": "schemaModelId",
+      "titleProperty": "modelName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "attributeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "canonicalKeysJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "entityNamespacesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "inferredLinkCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "inferredObjectCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "modelName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "schemaKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "schemaModelId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "sourceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        }
+      }
+    },
+    "OsdkDataModule": {
+      "apiName": "OsdkDataModule",
+      "displayName": "OSDK Data Module",
+      "pluralDisplayName": "OSDK Data Modules",
+      "primaryKey": "moduleId",
+      "titleProperty": "targetPath",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "dualMaintenanceMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "exportName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "generatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "keyMappingCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "moduleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "moduleSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "ontologyPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "recordCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "schemaModelId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "sourceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "taggedValueCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "targetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        }
+      }
+    },
+    "OsdkObjectSpec": {
+      "apiName": "OsdkObjectSpec",
+      "displayName": "OSDK Object Spec",
+      "pluralDisplayName": "OSDK Object Specs",
+      "primaryKey": "objectSpecId",
+      "titleProperty": "apiName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "apiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "displayName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "generatedOntologyPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "makerCompiled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasMirrors"
+        },
+        "objectSpecId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "primaryKeyProperty": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "propertiesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "propertyCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "schemaModelId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "sourceNamespace": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "titleProperty": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        }
+      }
+    },
+    "ParityCheckRecord": {
+      "apiName": "ParityCheckRecord",
+      "displayName": "Parity Check Record",
+      "pluralDisplayName": "Parity Check Records",
+      "primaryKey": "checkId",
+      "titleProperty": "status",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "canonicalExportHash": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "canonicalSourceHash": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "checkId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "checkedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "diffCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "diffSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "durationMs": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "DurationMs"
+        },
+        "moduleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "moduleSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "passed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasMirrors"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "sourceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        }
+      }
+    },
+    "RepoMigrationPr": {
+      "apiName": "RepoMigrationPr",
+      "displayName": "Repo Migration PR",
+      "pluralDisplayName": "Repo Migration PRs",
+      "primaryKey": "prId",
+      "titleProperty": "branchName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "branchName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "dualRunVerified": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasMirrors"
+        },
+        "ednRetained": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasMirrors"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "prId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "prUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "waveId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        }
+      }
+    },
+    "RolloutWave": {
+      "apiName": "RolloutWave",
+      "displayName": "Rollout Wave",
+      "pluralDisplayName": "Rollout Waves",
+      "primaryKey": "waveId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "artifactCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "exitCriteria": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "orderIndex": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "ownerBotsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "pilotRepoIdsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "repoCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "scopeGroup": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "waveId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        }
+      }
+    },
+    "SourceRepository": {
+      "apiName": "SourceRepository",
+      "displayName": "Source Repository",
+      "pluralDisplayName": "Source Repositories",
+      "primaryKey": "repoId",
+      "titleProperty": "repoId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "canonicalPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "ednDataCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "ednExcludedSensitiveCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "ednExcludedToolchainCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "hasMirrors": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasMirrors"
+        },
+        "migrationStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "mirrorPathsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "orgId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "pairedNonEdnCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        },
+        "pilotSelected": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasMirrors"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "rolloutWaveId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "scopeGroup": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WaveId"
+        },
+        "totalEdnBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OrderIndex"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "dataModules",
+      "displayName": "DataModules",
+      "linkTypeId": "artifact-data-modules",
+      "sourceType": "EdnDataArtifact",
+      "targetType": "OsdkDataModule",
+      "cardinality": "MANY",
+      "sourceKey": "artifactId",
+      "targetKey": "artifactId",
+      "foreignKeyProperty": "artifactId"
+    },
+    {
+      "apiName": "parityChecks",
+      "displayName": "ParityChecks",
+      "linkTypeId": "artifact-parity-checks",
+      "sourceType": "EdnDataArtifact",
+      "targetType": "ParityCheckRecord",
+      "cardinality": "MANY",
+      "sourceKey": "artifactId",
+      "targetKey": "artifactId",
+      "foreignKeyProperty": "artifactId"
+    },
+    {
+      "apiName": "repository",
+      "displayName": "Repository",
+      "linkTypeId": "repo-artifacts",
+      "sourceType": "EdnDataArtifact",
+      "targetType": "SourceRepository",
+      "cardinality": "ONE",
+      "sourceKey": "repoId",
+      "targetKey": "repoId",
+      "foreignKeyProperty": "repoId"
+    },
+    {
+      "apiName": "rolloutWave",
+      "displayName": "RolloutWave",
+      "linkTypeId": "wave-artifacts",
+      "sourceType": "EdnDataArtifact",
+      "targetType": "RolloutWave",
+      "cardinality": "ONE",
+      "sourceKey": "rolloutWaveId",
+      "targetKey": "waveId",
+      "foreignKeyProperty": "rolloutWaveId"
+    },
+    {
+      "apiName": "schemaModels",
+      "displayName": "SchemaModels",
+      "linkTypeId": "artifact-schema-models",
+      "sourceType": "EdnDataArtifact",
+      "targetType": "EdnSchemaModel",
+      "cardinality": "MANY",
+      "sourceKey": "artifactId",
+      "targetKey": "artifactId",
+      "foreignKeyProperty": "artifactId"
+    },
+    {
+      "apiName": "artifact",
+      "displayName": "Artifact",
+      "linkTypeId": "artifact-schema-models",
+      "sourceType": "EdnSchemaModel",
+      "targetType": "EdnDataArtifact",
+      "cardinality": "ONE",
+      "sourceKey": "artifactId",
+      "targetKey": "artifactId",
+      "foreignKeyProperty": "artifactId"
+    },
+    {
+      "apiName": "objectSpecs",
+      "displayName": "ObjectSpecs",
+      "linkTypeId": "schema-object-specs",
+      "sourceType": "EdnSchemaModel",
+      "targetType": "OsdkObjectSpec",
+      "cardinality": "MANY",
+      "sourceKey": "schemaModelId",
+      "targetKey": "schemaModelId",
+      "foreignKeyProperty": "schemaModelId"
+    },
+    {
+      "apiName": "repository",
+      "displayName": "Repository",
+      "linkTypeId": "repo-schema-models",
+      "sourceType": "EdnSchemaModel",
+      "targetType": "SourceRepository",
+      "cardinality": "ONE",
+      "sourceKey": "repoId",
+      "targetKey": "repoId",
+      "foreignKeyProperty": "repoId"
+    },
+    {
+      "apiName": "artifact",
+      "displayName": "Artifact",
+      "linkTypeId": "artifact-data-modules",
+      "sourceType": "OsdkDataModule",
+      "targetType": "EdnDataArtifact",
+      "cardinality": "ONE",
+      "sourceKey": "artifactId",
+      "targetKey": "artifactId",
+      "foreignKeyProperty": "artifactId"
+    },
+    {
+      "apiName": "parityChecks",
+      "displayName": "ParityChecks",
+      "linkTypeId": "module-parity-checks",
+      "sourceType": "OsdkDataModule",
+      "targetType": "ParityCheckRecord",
+      "cardinality": "MANY",
+      "sourceKey": "moduleId",
+      "targetKey": "moduleId",
+      "foreignKeyProperty": "moduleId"
+    },
+    {
+      "apiName": "repository",
+      "displayName": "Repository",
+      "linkTypeId": "repo-data-modules",
+      "sourceType": "OsdkDataModule",
+      "targetType": "SourceRepository",
+      "cardinality": "ONE",
+      "sourceKey": "repoId",
+      "targetKey": "repoId",
+      "foreignKeyProperty": "repoId"
+    },
+    {
+      "apiName": "repository",
+      "displayName": "Repository",
+      "linkTypeId": "repo-object-specs",
+      "sourceType": "OsdkObjectSpec",
+      "targetType": "SourceRepository",
+      "cardinality": "ONE",
+      "sourceKey": "repoId",
+      "targetKey": "repoId",
+      "foreignKeyProperty": "repoId"
+    },
+    {
+      "apiName": "schemaModel",
+      "displayName": "SchemaModel",
+      "linkTypeId": "schema-object-specs",
+      "sourceType": "OsdkObjectSpec",
+      "targetType": "EdnSchemaModel",
+      "cardinality": "ONE",
+      "sourceKey": "schemaModelId",
+      "targetKey": "schemaModelId",
+      "foreignKeyProperty": "schemaModelId"
+    },
+    {
+      "apiName": "artifact",
+      "displayName": "Artifact",
+      "linkTypeId": "artifact-parity-checks",
+      "sourceType": "ParityCheckRecord",
+      "targetType": "EdnDataArtifact",
+      "cardinality": "ONE",
+      "sourceKey": "artifactId",
+      "targetKey": "artifactId",
+      "foreignKeyProperty": "artifactId"
+    },
+    {
+      "apiName": "dataModule",
+      "displayName": "DataModule",
+      "linkTypeId": "module-parity-checks",
+      "sourceType": "ParityCheckRecord",
+      "targetType": "OsdkDataModule",
+      "cardinality": "ONE",
+      "sourceKey": "moduleId",
+      "targetKey": "moduleId",
+      "foreignKeyProperty": "moduleId"
+    },
+    {
+      "apiName": "repository",
+      "displayName": "Repository",
+      "linkTypeId": "repo-parity-checks",
+      "sourceType": "ParityCheckRecord",
+      "targetType": "SourceRepository",
+      "cardinality": "ONE",
+      "sourceKey": "repoId",
+      "targetKey": "repoId",
+      "foreignKeyProperty": "repoId"
+    },
+    {
+      "apiName": "repository",
+      "displayName": "Repository",
+      "linkTypeId": "repo-migration-prs",
+      "sourceType": "RepoMigrationPr",
+      "targetType": "SourceRepository",
+      "cardinality": "ONE",
+      "sourceKey": "repoId",
+      "targetKey": "repoId",
+      "foreignKeyProperty": "repoId"
+    },
+    {
+      "apiName": "rolloutWave",
+      "displayName": "RolloutWave",
+      "linkTypeId": "wave-migration-prs",
+      "sourceType": "RepoMigrationPr",
+      "targetType": "RolloutWave",
+      "cardinality": "ONE",
+      "sourceKey": "waveId",
+      "targetKey": "waveId",
+      "foreignKeyProperty": "waveId"
+    },
+    {
+      "apiName": "artifacts",
+      "displayName": "Artifacts",
+      "linkTypeId": "wave-artifacts",
+      "sourceType": "RolloutWave",
+      "targetType": "EdnDataArtifact",
+      "cardinality": "MANY",
+      "sourceKey": "waveId",
+      "targetKey": "rolloutWaveId",
+      "foreignKeyProperty": "rolloutWaveId"
+    },
+    {
+      "apiName": "migrationPrs",
+      "displayName": "MigrationPrs",
+      "linkTypeId": "wave-migration-prs",
+      "sourceType": "RolloutWave",
+      "targetType": "RepoMigrationPr",
+      "cardinality": "MANY",
+      "sourceKey": "waveId",
+      "targetKey": "waveId",
+      "foreignKeyProperty": "waveId"
+    },
+    {
+      "apiName": "repositories",
+      "displayName": "Repositories",
+      "linkTypeId": "wave-repos",
+      "sourceType": "RolloutWave",
+      "targetType": "SourceRepository",
+      "cardinality": "MANY",
+      "sourceKey": "waveId",
+      "targetKey": "rolloutWaveId",
+      "foreignKeyProperty": "rolloutWaveId"
+    },
+    {
+      "apiName": "artifacts",
+      "displayName": "Artifacts",
+      "linkTypeId": "repo-artifacts",
+      "sourceType": "SourceRepository",
+      "targetType": "EdnDataArtifact",
+      "cardinality": "MANY",
+      "sourceKey": "repoId",
+      "targetKey": "repoId",
+      "foreignKeyProperty": "repoId"
+    },
+    {
+      "apiName": "dataModules",
+      "displayName": "DataModules",
+      "linkTypeId": "repo-data-modules",
+      "sourceType": "SourceRepository",
+      "targetType": "OsdkDataModule",
+      "cardinality": "MANY",
+      "sourceKey": "repoId",
+      "targetKey": "repoId",
+      "foreignKeyProperty": "repoId"
+    },
+    {
+      "apiName": "migrationPrs",
+      "displayName": "MigrationPrs",
+      "linkTypeId": "repo-migration-prs",
+      "sourceType": "SourceRepository",
+      "targetType": "RepoMigrationPr",
+      "cardinality": "MANY",
+      "sourceKey": "repoId",
+      "targetKey": "repoId",
+      "foreignKeyProperty": "repoId"
+    },
+    {
+      "apiName": "objectSpecs",
+      "displayName": "ObjectSpecs",
+      "linkTypeId": "repo-object-specs",
+      "sourceType": "SourceRepository",
+      "targetType": "OsdkObjectSpec",
+      "cardinality": "MANY",
+      "sourceKey": "repoId",
+      "targetKey": "repoId",
+      "foreignKeyProperty": "repoId"
+    },
+    {
+      "apiName": "parityChecks",
+      "displayName": "ParityChecks",
+      "linkTypeId": "repo-parity-checks",
+      "sourceType": "SourceRepository",
+      "targetType": "ParityCheckRecord",
+      "cardinality": "MANY",
+      "sourceKey": "repoId",
+      "targetKey": "repoId",
+      "foreignKeyProperty": "repoId"
+    },
+    {
+      "apiName": "rolloutWave",
+      "displayName": "RolloutWave",
+      "linkTypeId": "wave-repos",
+      "sourceType": "SourceRepository",
+      "targetType": "RolloutWave",
+      "cardinality": "ONE",
+      "sourceKey": "rolloutWaveId",
+      "targetKey": "waveId",
+      "foreignKeyProperty": "rolloutWaveId"
+    },
+    {
+      "apiName": "schemaModels",
+      "displayName": "SchemaModels",
+      "linkTypeId": "repo-schema-models",
+      "sourceType": "SourceRepository",
+      "targetType": "EdnSchemaModel",
+      "cardinality": "MANY",
+      "sourceKey": "repoId",
+      "targetKey": "repoId",
+      "foreignKeyProperty": "repoId"
+    }
+  ],
+  "actionTypes": {
+    "define-rollout-wave": {
+      "apiName": "define-rollout-wave",
+      "displayName": "Define Rollout Wave",
+      "description": "Register or update an EDN-to-OSDK migration rollout wave.",
+      "parameterOrdering": [
+        "waveId",
+        "name",
+        "scopeGroup",
+        "orderIndex",
+        "status",
+        "repoCount",
+        "artifactCount",
+        "pilotRepoIdsJson",
+        "exitCriteria",
+        "ownerBotsCsv"
+      ],
+      "parameters": {
+        "artifactCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "exitCriteria": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "orderIndex": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "ownerBotsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "pilotRepoIdsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "repoCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "scopeGroup": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "waveId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "RolloutWave",
+          "propertyValues": {
+            "waveId": {
+              "type": "parameterId",
+              "parameterId": "waveId"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "scopeGroup": {
+              "type": "parameterId",
+              "parameterId": "scopeGroup"
+            },
+            "orderIndex": {
+              "type": "parameterId",
+              "parameterId": "orderIndex"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "repoCount": {
+              "type": "parameterId",
+              "parameterId": "repoCount"
+            },
+            "artifactCount": {
+              "type": "parameterId",
+              "parameterId": "artifactCount"
+            },
+            "pilotRepoIdsJson": {
+              "type": "parameterId",
+              "parameterId": "pilotRepoIdsJson"
+            },
+            "exitCriteria": {
+              "type": "parameterId",
+              "parameterId": "exitCriteria"
+            },
+            "ownerBotsCsv": {
+              "type": "parameterId",
+              "parameterId": "ownerBotsCsv"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "plan-repo-migration-pr": {
+      "apiName": "plan-repo-migration-pr",
+      "displayName": "Plan Repo Migration PR",
+      "description": "Create a planned migration PR tracking entry for a repository.",
+      "parameterOrdering": [
+        "prId",
+        "repoId",
+        "waveId",
+        "branchName",
+        "prUrl",
+        "state",
+        "dualRunVerified",
+        "ednRetained",
+        "ownerBot",
+        "notes"
+      ],
+      "parameters": {
+        "branchName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "dualRunVerified": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasMirrors"
+        },
+        "ednRetained": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasMirrors"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "prId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "prUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "waveId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "RepoMigrationPr",
+          "propertyValues": {
+            "prId": {
+              "type": "parameterId",
+              "parameterId": "prId"
+            },
+            "repoId": {
+              "type": "parameterId",
+              "parameterId": "repoId"
+            },
+            "waveId": {
+              "type": "parameterId",
+              "parameterId": "waveId"
+            },
+            "branchName": {
+              "type": "parameterId",
+              "parameterId": "branchName"
+            },
+            "prUrl": {
+              "type": "parameterId",
+              "parameterId": "prUrl"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "dualRunVerified": {
+              "type": "parameterId",
+              "parameterId": "dualRunVerified"
+            },
+            "ednRetained": {
+              "type": "parameterId",
+              "parameterId": "ednRetained"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "notes": {
+              "type": "parameterId",
+              "parameterId": "notes"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-edn-data-artifact": {
+      "apiName": "record-edn-data-artifact",
+      "displayName": "Record EDN Data Artifact",
+      "description": "Record a discovered EDN data/schema artifact or paired structured definition.",
+      "parameterOrdering": [
+        "artifactId",
+        "repoId",
+        "relativePath",
+        "absolutePath",
+        "fileName",
+        "artifactKind",
+        "format",
+        "sizeBytes",
+        "sha256",
+        "parseStatus",
+        "parseMessage",
+        "formCount",
+        "topLevelKind",
+        "namespacedMapCount",
+        "taggedLiteralCount",
+        "keyCount",
+        "schemaFamily",
+        "pairedFilesJson",
+        "rolloutWaveId"
+      ],
+      "parameters": {
+        "absolutePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "artifactKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "fileName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "formCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "format": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "keyCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "namespacedMapCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "pairedFilesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "parseMessage": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "parseStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "relativePath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "rolloutWaveId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "schemaFamily": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "sizeBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "taggedLiteralCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "topLevelKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "EdnDataArtifact",
+          "propertyValues": {
+            "artifactId": {
+              "type": "parameterId",
+              "parameterId": "artifactId"
+            },
+            "repoId": {
+              "type": "parameterId",
+              "parameterId": "repoId"
+            },
+            "relativePath": {
+              "type": "parameterId",
+              "parameterId": "relativePath"
+            },
+            "absolutePath": {
+              "type": "parameterId",
+              "parameterId": "absolutePath"
+            },
+            "fileName": {
+              "type": "parameterId",
+              "parameterId": "fileName"
+            },
+            "artifactKind": {
+              "type": "parameterId",
+              "parameterId": "artifactKind"
+            },
+            "format": {
+              "type": "parameterId",
+              "parameterId": "format"
+            },
+            "sizeBytes": {
+              "type": "parameterId",
+              "parameterId": "sizeBytes"
+            },
+            "sha256": {
+              "type": "parameterId",
+              "parameterId": "sha256"
+            },
+            "parseStatus": {
+              "type": "parameterId",
+              "parameterId": "parseStatus"
+            },
+            "parseMessage": {
+              "type": "parameterId",
+              "parameterId": "parseMessage"
+            },
+            "formCount": {
+              "type": "parameterId",
+              "parameterId": "formCount"
+            },
+            "topLevelKind": {
+              "type": "parameterId",
+              "parameterId": "topLevelKind"
+            },
+            "namespacedMapCount": {
+              "type": "parameterId",
+              "parameterId": "namespacedMapCount"
+            },
+            "taggedLiteralCount": {
+              "type": "parameterId",
+              "parameterId": "taggedLiteralCount"
+            },
+            "keyCount": {
+              "type": "parameterId",
+              "parameterId": "keyCount"
+            },
+            "schemaFamily": {
+              "type": "parameterId",
+              "parameterId": "schemaFamily"
+            },
+            "pairedFilesJson": {
+              "type": "parameterId",
+              "parameterId": "pairedFilesJson"
+            },
+            "rolloutWaveId": {
+              "type": "parameterId",
+              "parameterId": "rolloutWaveId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-edn-schema-model": {
+      "apiName": "record-edn-schema-model",
+      "displayName": "Record EDN Schema Model",
+      "description": "Record an inferred EDN schema model extracted from an artifact.",
+      "parameterOrdering": [
+        "schemaModelId",
+        "repoId",
+        "artifactId",
+        "modelName",
+        "schemaKind",
+        "entityNamespacesJson",
+        "attributeCount",
+        "inferredObjectCount",
+        "inferredLinkCount",
+        "canonicalKeysJson",
+        "sourceSha256"
+      ],
+      "parameters": {
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "attributeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "canonicalKeysJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "entityNamespacesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "inferredLinkCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "inferredObjectCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "modelName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "schemaKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "schemaModelId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "sourceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "EdnSchemaModel",
+          "propertyValues": {
+            "schemaModelId": {
+              "type": "parameterId",
+              "parameterId": "schemaModelId"
+            },
+            "repoId": {
+              "type": "parameterId",
+              "parameterId": "repoId"
+            },
+            "artifactId": {
+              "type": "parameterId",
+              "parameterId": "artifactId"
+            },
+            "modelName": {
+              "type": "parameterId",
+              "parameterId": "modelName"
+            },
+            "schemaKind": {
+              "type": "parameterId",
+              "parameterId": "schemaKind"
+            },
+            "entityNamespacesJson": {
+              "type": "parameterId",
+              "parameterId": "entityNamespacesJson"
+            },
+            "attributeCount": {
+              "type": "parameterId",
+              "parameterId": "attributeCount"
+            },
+            "inferredObjectCount": {
+              "type": "parameterId",
+              "parameterId": "inferredObjectCount"
+            },
+            "inferredLinkCount": {
+              "type": "parameterId",
+              "parameterId": "inferredLinkCount"
+            },
+            "canonicalKeysJson": {
+              "type": "parameterId",
+              "parameterId": "canonicalKeysJson"
+            },
+            "sourceSha256": {
+              "type": "parameterId",
+              "parameterId": "sourceSha256"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-osdk-data-module": {
+      "apiName": "record-osdk-data-module",
+      "displayName": "Record OSDK Data Module",
+      "description": "Record a generated typed .osdk.mts data module.",
+      "parameterOrdering": [
+        "moduleId",
+        "repoId",
+        "artifactId",
+        "schemaModelId",
+        "targetPath",
+        "ontologyPath",
+        "exportName",
+        "recordCount",
+        "keyMappingCount",
+        "taggedValueCount",
+        "moduleSha256",
+        "sourceSha256",
+        "dualMaintenanceMode",
+        "generatedAt"
+      ],
+      "parameters": {
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "dualMaintenanceMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "exportName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "generatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "keyMappingCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "moduleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "moduleSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "ontologyPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "recordCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "schemaModelId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "sourceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "taggedValueCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "targetPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "OsdkDataModule",
+          "propertyValues": {
+            "moduleId": {
+              "type": "parameterId",
+              "parameterId": "moduleId"
+            },
+            "repoId": {
+              "type": "parameterId",
+              "parameterId": "repoId"
+            },
+            "artifactId": {
+              "type": "parameterId",
+              "parameterId": "artifactId"
+            },
+            "schemaModelId": {
+              "type": "parameterId",
+              "parameterId": "schemaModelId"
+            },
+            "targetPath": {
+              "type": "parameterId",
+              "parameterId": "targetPath"
+            },
+            "ontologyPath": {
+              "type": "parameterId",
+              "parameterId": "ontologyPath"
+            },
+            "exportName": {
+              "type": "parameterId",
+              "parameterId": "exportName"
+            },
+            "recordCount": {
+              "type": "parameterId",
+              "parameterId": "recordCount"
+            },
+            "keyMappingCount": {
+              "type": "parameterId",
+              "parameterId": "keyMappingCount"
+            },
+            "taggedValueCount": {
+              "type": "parameterId",
+              "parameterId": "taggedValueCount"
+            },
+            "moduleSha256": {
+              "type": "parameterId",
+              "parameterId": "moduleSha256"
+            },
+            "sourceSha256": {
+              "type": "parameterId",
+              "parameterId": "sourceSha256"
+            },
+            "dualMaintenanceMode": {
+              "type": "parameterId",
+              "parameterId": "dualMaintenanceMode"
+            },
+            "generatedAt": {
+              "type": "parameterId",
+              "parameterId": "generatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-osdk-object-spec": {
+      "apiName": "record-osdk-object-spec",
+      "displayName": "Record OSDK Object Spec",
+      "description": "Record a generated @osdk/maker object type specification.",
+      "parameterOrdering": [
+        "objectSpecId",
+        "schemaModelId",
+        "repoId",
+        "apiName",
+        "displayName",
+        "primaryKeyProperty",
+        "titleProperty",
+        "propertyCount",
+        "propertiesJson",
+        "sourceNamespace",
+        "generatedOntologyPath",
+        "makerCompiled"
+      ],
+      "parameters": {
+        "apiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "displayName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "generatedOntologyPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "makerCompiled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasMirrors"
+        },
+        "objectSpecId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "primaryKeyProperty": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "propertiesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "propertyCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "schemaModelId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "sourceNamespace": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "titleProperty": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "OsdkObjectSpec",
+          "propertyValues": {
+            "objectSpecId": {
+              "type": "parameterId",
+              "parameterId": "objectSpecId"
+            },
+            "schemaModelId": {
+              "type": "parameterId",
+              "parameterId": "schemaModelId"
+            },
+            "repoId": {
+              "type": "parameterId",
+              "parameterId": "repoId"
+            },
+            "apiName": {
+              "type": "parameterId",
+              "parameterId": "apiName"
+            },
+            "displayName": {
+              "type": "parameterId",
+              "parameterId": "displayName"
+            },
+            "primaryKeyProperty": {
+              "type": "parameterId",
+              "parameterId": "primaryKeyProperty"
+            },
+            "titleProperty": {
+              "type": "parameterId",
+              "parameterId": "titleProperty"
+            },
+            "propertyCount": {
+              "type": "parameterId",
+              "parameterId": "propertyCount"
+            },
+            "propertiesJson": {
+              "type": "parameterId",
+              "parameterId": "propertiesJson"
+            },
+            "sourceNamespace": {
+              "type": "parameterId",
+              "parameterId": "sourceNamespace"
+            },
+            "generatedOntologyPath": {
+              "type": "parameterId",
+              "parameterId": "generatedOntologyPath"
+            },
+            "makerCompiled": {
+              "type": "parameterId",
+              "parameterId": "makerCompiled"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-parity-check": {
+      "apiName": "record-parity-check",
+      "displayName": "Record Parity Check",
+      "description": "Record a dual-run lossless parity verification result.",
+      "parameterOrdering": [
+        "checkId",
+        "moduleId",
+        "artifactId",
+        "repoId",
+        "checkedAt",
+        "passed",
+        "status",
+        "sourceSha256",
+        "moduleSha256",
+        "canonicalSourceHash",
+        "canonicalExportHash",
+        "diffCount",
+        "diffSummary",
+        "durationMs"
+      ],
+      "parameters": {
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "canonicalExportHash": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "canonicalSourceHash": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "checkId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "checkedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "diffCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "diffSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "durationMs": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "DurationMs"
+        },
+        "moduleId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "moduleSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "passed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasMirrors"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "sourceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ParityCheckRecord",
+          "propertyValues": {
+            "checkId": {
+              "type": "parameterId",
+              "parameterId": "checkId"
+            },
+            "moduleId": {
+              "type": "parameterId",
+              "parameterId": "moduleId"
+            },
+            "artifactId": {
+              "type": "parameterId",
+              "parameterId": "artifactId"
+            },
+            "repoId": {
+              "type": "parameterId",
+              "parameterId": "repoId"
+            },
+            "checkedAt": {
+              "type": "parameterId",
+              "parameterId": "checkedAt"
+            },
+            "passed": {
+              "type": "parameterId",
+              "parameterId": "passed"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "sourceSha256": {
+              "type": "parameterId",
+              "parameterId": "sourceSha256"
+            },
+            "moduleSha256": {
+              "type": "parameterId",
+              "parameterId": "moduleSha256"
+            },
+            "canonicalSourceHash": {
+              "type": "parameterId",
+              "parameterId": "canonicalSourceHash"
+            },
+            "canonicalExportHash": {
+              "type": "parameterId",
+              "parameterId": "canonicalExportHash"
+            },
+            "diffCount": {
+              "type": "parameterId",
+              "parameterId": "diffCount"
+            },
+            "diffSummary": {
+              "type": "parameterId",
+              "parameterId": "diffSummary"
+            },
+            "durationMs": {
+              "type": "parameterId",
+              "parameterId": "durationMs"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "register-source-repository": {
+      "apiName": "register-source-repository",
+      "displayName": "Register Source Repository",
+      "description": "Register a canonical local repository and its deduplicated mirrors.",
+      "parameterOrdering": [
+        "repoId",
+        "orgId",
+        "scopeGroup",
+        "name",
+        "canonicalPath",
+        "mirrorPathsJson",
+        "hasMirrors",
+        "ednDataCount",
+        "ednExcludedToolchainCount",
+        "ednExcludedSensitiveCount",
+        "pairedNonEdnCount",
+        "totalEdnBytes",
+        "pilotSelected",
+        "migrationStatus",
+        "rolloutWaveId",
+        "ownerBot",
+        "notes"
+      ],
+      "parameters": {
+        "canonicalPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "ednDataCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "ednExcludedSensitiveCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "ednExcludedToolchainCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "hasMirrors": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasMirrors"
+        },
+        "migrationStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "mirrorPathsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "orgId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "pairedNonEdnCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "pilotSelected": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasMirrors"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "rolloutWaveId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "scopeGroup": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "totalEdnBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "SourceRepository",
+          "propertyValues": {
+            "repoId": {
+              "type": "parameterId",
+              "parameterId": "repoId"
+            },
+            "orgId": {
+              "type": "parameterId",
+              "parameterId": "orgId"
+            },
+            "scopeGroup": {
+              "type": "parameterId",
+              "parameterId": "scopeGroup"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "canonicalPath": {
+              "type": "parameterId",
+              "parameterId": "canonicalPath"
+            },
+            "mirrorPathsJson": {
+              "type": "parameterId",
+              "parameterId": "mirrorPathsJson"
+            },
+            "hasMirrors": {
+              "type": "parameterId",
+              "parameterId": "hasMirrors"
+            },
+            "ednDataCount": {
+              "type": "parameterId",
+              "parameterId": "ednDataCount"
+            },
+            "ednExcludedToolchainCount": {
+              "type": "parameterId",
+              "parameterId": "ednExcludedToolchainCount"
+            },
+            "ednExcludedSensitiveCount": {
+              "type": "parameterId",
+              "parameterId": "ednExcludedSensitiveCount"
+            },
+            "pairedNonEdnCount": {
+              "type": "parameterId",
+              "parameterId": "pairedNonEdnCount"
+            },
+            "totalEdnBytes": {
+              "type": "parameterId",
+              "parameterId": "totalEdnBytes"
+            },
+            "pilotSelected": {
+              "type": "parameterId",
+              "parameterId": "pilotSelected"
+            },
+            "migrationStatus": {
+              "type": "parameterId",
+              "parameterId": "migrationStatus"
+            },
+            "rolloutWaveId": {
+              "type": "parameterId",
+              "parameterId": "rolloutWaveId"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "notes": {
+              "type": "parameterId",
+              "parameterId": "notes"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-repo-migration-pr": {
+      "apiName": "update-repo-migration-pr",
+      "displayName": "Update Repo Migration PR",
+      "description": "Update migration PR state and dual-run verification flags.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "repoId",
+        "waveId",
+        "branchName",
+        "prUrl",
+        "state",
+        "dualRunVerified",
+        "ednRetained",
+        "ownerBot",
+        "notes"
+      ],
+      "parameters": {
+        "branchName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "dualRunVerified": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasMirrors"
+        },
+        "ednRetained": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasMirrors"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "RepoMigrationPr",
+            "objectTypeApiName": "RepoMigrationPr"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "prUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "repoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "waveId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "RepoMigrationPr",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "repoId": {
+              "type": "parameterId",
+              "parameterId": "repoId"
+            },
+            "waveId": {
+              "type": "parameterId",
+              "parameterId": "waveId"
+            },
+            "branchName": {
+              "type": "parameterId",
+              "parameterId": "branchName"
+            },
+            "prUrl": {
+              "type": "parameterId",
+              "parameterId": "prUrl"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "dualRunVerified": {
+              "type": "parameterId",
+              "parameterId": "dualRunVerified"
+            },
+            "ednRetained": {
+              "type": "parameterId",
+              "parameterId": "ednRetained"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "notes": {
+              "type": "parameterId",
+              "parameterId": "notes"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-rollout-wave": {
+      "apiName": "update-rollout-wave",
+      "displayName": "Update Rollout Wave",
+      "description": "Update rollout wave status and progress counters.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "name",
+        "scopeGroup",
+        "orderIndex",
+        "status",
+        "repoCount",
+        "artifactCount",
+        "pilotRepoIdsJson",
+        "exitCriteria",
+        "ownerBotsCsv"
+      ],
+      "parameters": {
+        "artifactCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "exitCriteria": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "RolloutWave",
+            "objectTypeApiName": "RolloutWave"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "orderIndex": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "ownerBotsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "pilotRepoIdsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "repoCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "scopeGroup": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "RolloutWave",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "scopeGroup": {
+              "type": "parameterId",
+              "parameterId": "scopeGroup"
+            },
+            "orderIndex": {
+              "type": "parameterId",
+              "parameterId": "orderIndex"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "repoCount": {
+              "type": "parameterId",
+              "parameterId": "repoCount"
+            },
+            "artifactCount": {
+              "type": "parameterId",
+              "parameterId": "artifactCount"
+            },
+            "pilotRepoIdsJson": {
+              "type": "parameterId",
+              "parameterId": "pilotRepoIdsJson"
+            },
+            "exitCriteria": {
+              "type": "parameterId",
+              "parameterId": "exitCriteria"
+            },
+            "ownerBotsCsv": {
+              "type": "parameterId",
+              "parameterId": "ownerBotsCsv"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-source-repository": {
+      "apiName": "update-source-repository",
+      "displayName": "Update Source Repository",
+      "description": "Update repository pilot/parity/migration status.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "orgId",
+        "scopeGroup",
+        "name",
+        "canonicalPath",
+        "mirrorPathsJson",
+        "hasMirrors",
+        "ednDataCount",
+        "ednExcludedToolchainCount",
+        "ednExcludedSensitiveCount",
+        "pairedNonEdnCount",
+        "totalEdnBytes",
+        "pilotSelected",
+        "migrationStatus",
+        "rolloutWaveId",
+        "ownerBot",
+        "notes"
+      ],
+      "parameters": {
+        "canonicalPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "ednDataCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "ednExcludedSensitiveCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "ednExcludedToolchainCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "hasMirrors": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasMirrors"
+        },
+        "migrationStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "mirrorPathsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "SourceRepository",
+            "objectTypeApiName": "SourceRepository"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "orgId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "pairedNonEdnCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        },
+        "pilotSelected": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasMirrors"
+        },
+        "rolloutWaveId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "scopeGroup": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WaveId"
+        },
+        "totalEdnBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OrderIndex"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "SourceRepository",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "orgId": {
+              "type": "parameterId",
+              "parameterId": "orgId"
+            },
+            "scopeGroup": {
+              "type": "parameterId",
+              "parameterId": "scopeGroup"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "canonicalPath": {
+              "type": "parameterId",
+              "parameterId": "canonicalPath"
+            },
+            "mirrorPathsJson": {
+              "type": "parameterId",
+              "parameterId": "mirrorPathsJson"
+            },
+            "hasMirrors": {
+              "type": "parameterId",
+              "parameterId": "hasMirrors"
+            },
+            "ednDataCount": {
+              "type": "parameterId",
+              "parameterId": "ednDataCount"
+            },
+            "ednExcludedToolchainCount": {
+              "type": "parameterId",
+              "parameterId": "ednExcludedToolchainCount"
+            },
+            "ednExcludedSensitiveCount": {
+              "type": "parameterId",
+              "parameterId": "ednExcludedSensitiveCount"
+            },
+            "pairedNonEdnCount": {
+              "type": "parameterId",
+              "parameterId": "pairedNonEdnCount"
+            },
+            "totalEdnBytes": {
+              "type": "parameterId",
+              "parameterId": "totalEdnBytes"
+            },
+            "pilotSelected": {
+              "type": "parameterId",
+              "parameterId": "pilotSelected"
+            },
+            "migrationStatus": {
+              "type": "parameterId",
+              "parameterId": "migrationStatus"
+            },
+            "rolloutWaveId": {
+              "type": "parameterId",
+              "parameterId": "rolloutWaveId"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "notes": {
+              "type": "parameterId",
+              "parameterId": "notes"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}
