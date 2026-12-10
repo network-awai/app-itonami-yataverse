@@ -1,4 +1,5 @@
-import { containsSqlMap, type ScalarArrowType, type SqlArrowType } from './ontology-sql-types.mts';
+import { castDecimal } from './ontology-sql-decimal.mts';
+import { needsSqlValueDecoding, type ScalarArrowType, type SqlArrowType } from './ontology-sql-types.mts';
 
 // SQL Map keys must survive JSON transport without conversion to property names.
 export type SqlMapKey = string | number | boolean | bigint;
@@ -53,22 +54,27 @@ export function checkSqlMapKey(key: unknown, type: ScalarArrowType, Error: Error
   if (!valid) throw new Error('sql-invalid-map-key', `result key does not match ${type}`);
 }
 
-/** Restore Maps lazily when reading a declared column from stored JSON. */
-export function readTypedMaps(value: unknown, type: SqlArrowType | undefined, Error: ErrorCtor): unknown {
+/** Restore typed values lazily when reading a declared column from stored JSON. */
+export function readTypedSqlValue(value: unknown, type: SqlArrowType | undefined, Error: ErrorCtor): unknown {
   if (value == null || typeof type !== 'object') return value;
+  if (type.kind === 'Decimal') {
+    const decimal = castDecimal(value, type);
+    if (!decimal) throw new Error('sql-invalid-decimal', 'stored value does not fit the declared Decimal type');
+    return decimal;
+  }
   if (type.kind === 'Map') {
     if (value instanceof SqlMap) return value;
     const entries = Array.from(sqlMapEntries(value, Error), ([key, entry]) => {
       checkSqlMapKey(key, type.key, Error);
-      return [key, readTypedMaps(entry, type.value, Error)] as const;
+      return [key, readTypedSqlValue(entry, type.value, Error)] as const;
     });
     return makeSqlMap(entries, Error);
   }
-  if (type.kind === 'List') return Array.isArray(value) && containsSqlMap(type.element)
-    ? value.map(item => readTypedMaps(item, type.element, Error)) : value;
+  if (type.kind === 'List') return Array.isArray(value) && needsSqlValueDecoding(type.element)
+    ? value.map(item => readTypedSqlValue(item, type.element, Error)) : value;
   if (typeof value !== 'object' || Array.isArray(value)) return value;
-  const mapped = type.fields.filter(field => containsSqlMap(field.type) && Object.hasOwn(value, field.name));
+  const mapped = type.fields.filter(field => needsSqlValueDecoding(field.type) && Object.hasOwn(value, field.name));
   if (!mapped.length) return value;
   return { ...value, ...Object.fromEntries(mapped.map(field =>
-    [field.name, readTypedMaps((value as Record<string, unknown>)[field.name], field.type, Error)])) };
+    [field.name, readTypedSqlValue((value as Record<string, unknown>)[field.name], field.type, Error)])) };
 }

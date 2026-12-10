@@ -3,6 +3,7 @@
 //
 // Zero external dependencies. Fail-closed on ReDoS-prone regex patterns and invalid casts.
 
+import { castDecimal, parseDecimalType, SqlDecimal } from './ontology-sql-decimal.mts';
 import { ontologyTypeName, parseOntologyType, validStructFieldNames } from './ontology-sql-types.mts';
 import { makeSqlMap } from './ontology-sql-map.mts';
 
@@ -297,6 +298,8 @@ export function castValue(val, targetType, tryCast, ErrorCtor) {
     throw new ErrorCtor('sql-cast-error', `cannot CAST ${JSON.stringify(val)} AS ${t}${detail ? `: ${detail}` : ''}`);
   };
 
+  const decimal = parseDecimalType(t);
+  if (decimal) return castDecimal(val, decimal) ?? fail('invalid decimal or precision exceeded');
   if (t.startsWith('ARRAY<') && t.endsWith('>')) {
     if (!Array.isArray(val)) return fail('expected an array');
     const element = t.slice(6, -1);
@@ -322,6 +325,7 @@ export function castValue(val, targetType, tryCast, ErrorCtor) {
     case 'VARCHAR':
     case 'CHAR':
     case 'TEXT':
+      if (val instanceof SqlDecimal) return val.toString();
       if (typeof val === 'object') return JSON.stringify(val);
       return String(val);
 
@@ -332,7 +336,8 @@ export function castValue(val, targetType, tryCast, ErrorCtor) {
     case 'BIGINT':
     case 'LONG': {
       let n;
-      if (typeof val === 'boolean') n = Number(val);
+      if (val instanceof SqlDecimal) n = Number(val.coefficient / (10n ** BigInt(val.type.scale)));
+      else if (typeof val === 'boolean') n = Number(val);
       else if (typeof val === 'number') n = Math.trunc(val);
       else if (typeof val === 'string' && /^[+-]?\d+(?:\.\d+)?$/.test(val.trim())) n = Math.trunc(Number(val));
       else return fail('invalid integer literal');
@@ -344,9 +349,8 @@ export function castValue(val, targetType, tryCast, ErrorCtor) {
 
     case 'DOUBLE':
     case 'FLOAT':
-    case 'REAL':
-    case 'DECIMAL':
-    case 'NUMERIC': {
+    case 'REAL': {
+      if (val instanceof SqlDecimal) return Number(val.toString());
       if (typeof val === 'boolean') return val ? 1 : 0;
       if (typeof val === 'number') return Number.isFinite(val) ? val : fail('non-finite number');
       if (typeof val === 'string') {
@@ -361,6 +365,7 @@ export function castValue(val, targetType, tryCast, ErrorCtor) {
 
     case 'BOOLEAN':
     case 'BOOL': {
+      if (val instanceof SqlDecimal) return val.coefficient !== 0n;
       if (typeof val === 'boolean') return val;
       if (typeof val === 'number') return val !== 0;
       if (typeof val === 'string') {
@@ -733,6 +738,10 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor) {
 
     // --- Math functions ---
     case 'ABS': {
+      if (args[0] instanceof SqlDecimal) {
+        const { coefficient, type } = args[0];
+        return new SqlDecimal(coefficient < 0n ? -coefficient : coefficient, type);
+      }
       const v = toFiniteNumber(args[0]);
       return Number.isFinite(v) ? Math.abs(v) : null;
     }

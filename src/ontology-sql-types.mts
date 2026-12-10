@@ -1,10 +1,12 @@
 // SQL result types encoded natively by the Arrow transport.
+import { decimalAggregateType, decimalArithmeticType, decimalType, isDecimalType, SqlDecimal, type DecimalType } from './ontology-sql-decimal.mts';
+
 export type ScalarArrowType = 'Null' | 'Utf8' | 'Bool' | 'Int8' | 'Int16' | 'Int32' | 'Int64'
   | 'Float32' | 'Float64' | 'Date32' | 'TimestampMicrosecond';
 
 type TypedField = { name: string; type: SqlArrowType };
 type MapArrowType = { kind: 'Map'; key: ScalarArrowType; value: SqlArrowType };
-export type SqlArrowType = ScalarArrowType | { kind: 'List'; element: SqlArrowType } | { kind: 'Struct'; fields: TypedField[] } | MapArrowType;
+export type SqlArrowType = ScalarArrowType | DecimalType | { kind: 'List'; element: SqlArrowType } | { kind: 'Struct'; fields: TypedField[] } | MapArrowType;
 export const MAX_ARROW_NESTING = 32;
 
 const names = new Map<string, ScalarArrowType>([
@@ -17,7 +19,7 @@ const names = new Map<string, ScalarArrowType>([
 ]);
 
 type WireStructField = { apiName: string; dataType: unknown; rid?: string; typeClasses?: unknown[] };
-type WireType = { type: string; subType?: unknown; structFieldTypes?: WireStructField[]; keyType?: WireType; valueType?: WireType };
+type WireType = { type: string; subType?: unknown; structFieldTypes?: WireStructField[]; keyType?: WireType; valueType?: WireType; precision?: number; scale?: number };
 
 export function validStructFieldNames(names: unknown[]): names is string[] {
   const keys = new Set<string>();
@@ -52,6 +54,11 @@ export function parseOntologyType(name: string): WireType {
     if (depth > MAX_ARROW_NESTING) return undefined;
     const type = consume(identifier);
     if (!type) return undefined;
+    if (['decimal', 'numeric'].includes(type.toLowerCase()) && consume(/\(/y)) {
+      const precision = Number(consume(/[0-9]+/y));
+      const scale = consume(/,/y) ? Number(consume(/[0-9]+/y)) : 0;
+      return decimalType(precision, scale) && consume(/\)/y) ? { type: 'decimal', precision, scale } : undefined;
+    }
     if (type.toLowerCase() === 'array' && consume(/</y)) {
       const subType = parse(depth + 1);
       return subType && consume(/>/y) ? { type: 'array', subType } : undefined;
@@ -91,6 +98,9 @@ function isWireType(value: unknown): value is WireType {
 /** Preserve a loopback WireDataType in a registry's string type representation. */
 export function ontologyTypeName(value: WireType, depth = 0): string {
   if (depth >= MAX_ARROW_NESTING) return value.type;
+  if (value.type.toLowerCase() === 'decimal' && value.precision !== undefined) {
+    return `decimal(${value.precision},${value.scale ?? 0})`;
+  }
   if (value.type === 'array' && isWireType(value.subType)) {
     return `array<${ontologyTypeName(value.subType, depth + 1)}>`;
   }
@@ -119,7 +129,19 @@ export function containsSqlMap(type: SqlArrowType | undefined): boolean {
   if (typeof type !== 'object') return false;
   if (type.kind === 'Map') return true;
   if (type.kind === 'List') return containsSqlMap(type.element);
-  return type.fields.some(field => containsSqlMap(field.type));
+  return type.kind === 'Struct' && type.fields.some(field => containsSqlMap(field.type));
+}
+
+export function containsSqlDecimal(type: SqlArrowType | undefined): boolean {
+  if (typeof type !== 'object') return false;
+  if (type.kind === 'Decimal') return true;
+  if (type.kind === 'Map') return containsSqlDecimal(type.value);
+  if (type.kind === 'List') return containsSqlDecimal(type.element);
+  return type.fields.some(field => containsSqlDecimal(field.type));
+}
+
+export function needsSqlValueDecoding(type: SqlArrowType | undefined): boolean {
+  return containsSqlMap(type) || containsSqlDecimal(type);
 }
 
 export function nativeSqlType(value: unknown, depth = 0): SqlArrowType | undefined {
@@ -132,6 +154,9 @@ export function nativeSqlType(value: unknown, depth = 0): SqlArrowType | undefin
     return structOf(spec.structFieldTypes.map(field => ({
       name: field.apiName, type: nativeSqlType(field.dataType, depth + 1),
     })));
+  }
+  if (['decimal', 'numeric'].includes(spec.type.toLowerCase()) && spec.precision !== undefined) {
+    return decimalType(spec.precision, spec.scale ?? 0);
   }
   return names.get(spec.type.toLowerCase());
 }
@@ -165,6 +190,10 @@ export function commonSqlType(left?: SqlArrowType, right?: SqlArrowType): SqlArr
   if (left === 'Null') return right;
   if (right === 'Null') return left;
   if (typeof left === 'object' && typeof right === 'object') {
+    if (isDecimalType(left) && isDecimalType(right)) {
+      const scale = Math.max(left.scale, right.scale);
+      return decimalType(Math.min(38, Math.max(left.precision - left.scale, right.precision - right.scale) + scale), scale);
+    }
     if (left.kind === 'List' && right.kind === 'List') return listOf(commonSqlType(left.element, right.element));
     if (left.kind === 'Map' && right.kind === 'Map') return mapOf(commonSqlType(left.key, right.key), commonSqlType(left.value, right.value));
     if (left.kind === 'Struct' && right.kind === 'Struct' && left.fields.length === right.fields.length
@@ -189,8 +218,9 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
   const typeOf = child => expressionSqlType(child, sources);
   switch (expr.kind) {
     case 'col_null': return 'Null';
-    case 'col_single': return sources[0]?.table.columnTypes?.get(expr.key);
-    case 'col_slot': return sources[expr.slot]?.table.columnTypes?.get(expr.key);
+    case 'col_single': return expr.valueType ?? sources[0]?.table.columnTypes?.get(expr.key);
+    case 'col_slot': return expr.valueType ?? sources[expr.slot]?.table.columnTypes?.get(expr.key);
+    case 'col_outer': return expr.valueType;
     case 'field_access': return structFieldType(typeOf(expr.expr), expr.field, true);
     case 'index_access': {
       const parent = typeOf(expr.expr);
@@ -201,6 +231,7 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
     case 'literal': {
       const value = expr.value;
       if (value === null) return 'Null';
+      if (value instanceof SqlDecimal) return value.type;
       if (typeof value === 'string') return 'Utf8';
       if (typeof value === 'boolean') return 'Bool';
       // Precision-qualified and other unresolved numerical literal types still use value inference.
@@ -211,12 +242,13 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
     case 'like': case 'rlike': case 'between': return 'Bool';
     case 'binary':
       if (['=', '!=', '<>', '<', '>', '<=', '>=', 'AND', 'OR', '<=>'].includes(expr.op)) return 'Bool';
-      return undefined;
+      return expr.arithmeticType ?? decimalArithmeticType(expr.op, typeOf(expr.left), typeOf(expr.right));
     case 'agg': {
       if (expr.fn === 'COUNT') return 'Int64';
       const arg = typeOf(expr.arg);
       if (expr.fn === 'COLLECT_LIST' || expr.fn === 'COLLECT_SET') return listOf(arg);
       if (expr.fn === 'MIN' || expr.fn === 'MAX') return arg;
+      if (isDecimalType(arg)) return decimalAggregateType(expr.fn, arg);
       if (expr.fn === 'AVG' && numeric.some(type => type === arg)) return 'Float64';
       if (expr.fn === 'SUM' && numeric.some(type => type === arg)) {
         return arg === 'Float32' || arg === 'Float64' ? 'Float64' : 'Int64';
@@ -227,6 +259,10 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
       ...expr.branches.map(branch => typeOf(branch.then)), expr.elseExpr ? typeOf(expr.elseExpr) : 'Null',
     ].reduce(commonSqlType, 'Null');
     case 'call':
+      if (expr.fn === 'ABS') {
+        const input = typeOf(expr.args[0]);
+        if (isDecimalType(input)) return input;
+      }
       if (expr.fn === 'MAP') {
         if (expr.args.length % 2 !== 0) return undefined;
         let key: SqlArrowType | undefined = 'Null';

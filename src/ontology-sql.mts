@@ -22,7 +22,8 @@
 // identifiers, caller limit escalation, timeouts, and scans/results exceeding bounds.
 
 import { commonSqlType, containsSqlMap, expressionSqlType, listElementType, MAX_ARROW_NESTING, type SqlArrowType } from './ontology-sql-types.mts';
-import { readTypedMaps } from './ontology-sql-map.mts';
+import { readTypedSqlValue } from './ontology-sql-map.mts';
+import { calculateDecimal, calculateDecimalAggregate, castDecimal, decimalType, isDecimalType, numericLiteralText, SqlDecimal } from './ontology-sql-decimal.mts';
 import {
   buildVisibilityFilter,
   resolveBoundedLimits,
@@ -232,7 +233,7 @@ function tokenize(sql) {
       const arrowType = /^[0-9]+$/.test(raw) && Number.isSafeInteger(num)
         ? num <= 0x7fffffff ? 'Int32' : 'Int64'
         : /e/i.test(raw) ? 'Float64' : undefined;
-      tokens.push({ type: 'number', value: num, arrowType });
+      tokens.push({ type: 'number', value: num, raw, arrowType });
       continue;
     }
     const two = sql.slice(i, i + 2);
@@ -344,7 +345,27 @@ function parseSqlUncached(sql) {
       bad('sql-unsupported-type', `unsupported SQL type "${t.value}"`);
     }
     next();
-    // Optional precision/scale e.g. DECIMAL(10, 2) or VARCHAR(64)
+    if (typeName === 'DECIMAL' || typeName === 'NUMERIC') {
+      let precision = 10;
+      let scale = 0;
+      const readInteger = () => {
+        const token = next();
+        if (token.type !== 'number' || !/^\d+$/.test(token.raw)) bad('sql-syntax-error', 'expected an integer in DECIMAL type');
+        return token.value;
+      };
+      if (isPunc('(')) {
+        next();
+        precision = readInteger();
+        if (isPunc(',')) {
+          next();
+          scale = readInteger();
+        }
+        expectPunc(')');
+      }
+      if (!decimalType(precision, scale)) bad('sql-syntax-error', 'DECIMAL requires 1 <= precision <= 38 and 0 <= scale <= precision');
+      return `DECIMAL(${precision},${scale})`;
+    }
+    // Optional width e.g. VARCHAR(64).
     if (isPunc('(')) {
       next();
       if (peek().type !== 'number') bad('sql-syntax-error', 'expected numeric type precision');
@@ -422,7 +443,7 @@ function parseSqlUncached(sql) {
     checkDepth(depth);
     const t = peek();
 
-    if (t.type === 'number') { next(); return { kind: 'literal', value: t.value, arrowType: t.arrowType }; }
+    if (t.type === 'number') { next(); return { kind: 'literal', value: t.value, raw: t.raw, arrowType: t.arrowType }; }
     if (t.type === 'string') { next(); return { kind: 'literal', value: t.value }; }
     if (t.type === 'var') { next(); return { kind: 'var', name: t.value }; }
     if (t.type === 'word' && t.upper === 'TRUE') { next(); return { kind: 'literal', value: true }; }
@@ -1274,7 +1295,9 @@ function resolveDeclaresAndBindings(ast, tablesMap, opts) {
         if (paramMap.has(low)) {
           val = paramMap.get(low);
         } else if (decl.defaultExpr) {
-          val = evalConstAstExpr(decl.defaultExpr);
+          val = decl.dataType?.startsWith('DECIMAL(')
+            ? numericLiteralText(decl.defaultExpr) ?? evalConstAstExpr(decl.defaultExpr)
+            : evalConstAstExpr(decl.defaultExpr);
         } else {
           val = null;
         }
@@ -1319,13 +1342,13 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       return expr.value;
     case 'col_single': {
       const v = rowOrTuple[expr.key];
-      return readTypedMaps(v ?? null, expr.mapType, SqlError);
+      return readTypedSqlValue(v ?? null, expr.valueType, SqlError);
     }
     case 'col_slot': {
       const tObj = rowOrTuple[expr.slot];
       if (!tObj) return null;
       const v = tObj[expr.key];
-      return readTypedMaps(v ?? null, expr.mapType, SqlError);
+      return readTypedSqlValue(v ?? null, expr.valueType, SqlError);
     }
     case 'col_outer': {
       const ob = ctx?.outerBindings;
@@ -1333,7 +1356,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       const tObj = expr.outerIsSingle ? ob.rowOrTuple : ob.rowOrTuple[expr.slot];
       if (!tObj) return null;
       const v = tObj[expr.key];
-      return readTypedMaps(v ?? null, expr.mapType, SqlError);
+      return readTypedSqlValue(v ?? null, expr.valueType, SqlError);
     }
     case 'col_null':
       return null;
@@ -1350,7 +1373,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
         if (tObj && Object.hasOwn(tObj, c.key)) {
           if (found) bad('sql-ambiguous-column', expr.column);
           found = true;
-          value = readTypedMaps(tObj[c.key], c.mapType, SqlError);
+          value = readTypedSqlValue(tObj[c.key], c.valueType, SqlError);
         }
       }
       return value === undefined ? null : value;
@@ -1421,7 +1444,8 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
         : null;
     }
     case 'cast': {
-      const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      const literal = expr.targetType.startsWith('DECIMAL(') ? numericLiteralText(expr.expr) : undefined;
+      const v = literal ?? evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
       return castValue(v, expr.targetType, expr.tryCast, SqlError);
     }
     case 'extract': {
@@ -1431,7 +1455,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
     case 'unary': {
       const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
       if (v === null || v === undefined) return null;
-      return -Number(v);
+      return v instanceof SqlDecimal ? new SqlDecimal(-v.coefficient, v.type) : -Number(v);
     }
     case 'not': {
       const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
@@ -1559,6 +1583,27 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       const arg = expr.arg;
       const fn = expr.fn;
 
+      if (expr.decimalInput && expr.decimalOutput) {
+        let total = 0n;
+        let count = 0;
+        const seen = expr.distinct ? new Set<bigint>() : undefined;
+        for (let i = 0; i < n; i++) {
+          checkTimeout();
+          const value = evalCompiled(arg, groupRows[i], null, null, checkTimeout, depth + 1, ctx);
+          if (value == null) continue;
+          const decimal = castDecimal(value, expr.decimalInput);
+          if (!decimal) bad('sql-decimal-overflow', 'aggregate input exceeds its DECIMAL precision');
+          if (seen?.has(decimal.coefficient)) continue;
+          seen?.add(decimal.coefficient);
+          total += decimal.coefficient;
+          count++;
+        }
+        if (!count) return null;
+        const decimal = calculateDecimalAggregate(total, expr.decimalInput.scale, fn === 'AVG' ? count : 1, expr.decimalOutput);
+        if (!decimal) bad('sql-decimal-overflow', `${fn} exceeds its DECIMAL precision`);
+        return decimal;
+      }
+
       // Extended Spark SQL aggregates
       if (fn !== 'COUNT' && fn !== 'SUM' && fn !== 'AVG' && fn !== 'MIN' && fn !== 'MAX') {
         const vals = new Array(n);
@@ -1679,6 +1724,12 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       }
       if (op === '+' || op === '-' || op === '*' || op === '/' || op === '%') {
         if (l === null || r === null || l === undefined || r === undefined) return null;
+        if (isDecimalType(expr.arithmeticType)) {
+          if ((op === '/' || op === '%') && (r instanceof SqlDecimal ? r.coefficient === 0n : r === 0)) return null;
+          const result = calculateDecimal(op, l, r, expr.arithmeticType);
+          if (!result) bad('sql-decimal-overflow', `operator ${op} exceeds its DECIMAL precision`);
+          return result;
+        }
         const ln = typeof l === 'number' ? l : Number(l);
         const rn = typeof r === 'number' ? r : Number(r);
         if (!Number.isFinite(ln) || !Number.isFinite(rn)) return null;

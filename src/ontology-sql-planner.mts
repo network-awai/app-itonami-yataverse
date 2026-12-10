@@ -6,7 +6,8 @@
 // and sort strategy planning (index-order / top-n-heap / full-sort) from execution.
 
 import { compareCodeUnits, FORBIDDEN_OBJECT_KEYS } from './ontology.mts';
-import { containsSqlMap } from './ontology-sql-types.mts';
+import { containsSqlDecimal, expressionSqlType, needsSqlValueDecoding } from './ontology-sql-types.mts';
+import { compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, isDecimalType, SqlDecimal } from './ontology-sql-decimal.mts';
 
 export const SQL_AST_CACHE_MAX_ENTRIES = 256;
 export const MAX_SECONDARY_INDEXES_PER_TABLE = 16;
@@ -61,6 +62,10 @@ export function compareValues(a, b) {
   if (a === b) return 0;
   if (a === null || a === undefined) return -1;
   if (b === null || b === undefined) return 1;
+  if (a instanceof SqlDecimal || b instanceof SqlDecimal) {
+    const comparison = compareDecimals(a, b);
+    if (comparison !== undefined) return comparison;
+  }
   if (typeof a === 'number' && typeof b === 'number') return a - b;
   if (typeof a === 'boolean' && typeof b === 'boolean') return (a ? 1 : 0) - (b ? 1 : 0);
   const na = typeof a === 'number' ? a : (typeof a === 'string' && NUMERIC_STRING_RE.test(a.trim()) ? Number(a) : NaN);
@@ -666,9 +671,9 @@ function collectReferencedSlots(
 
 // --- Zero-Allocation Expression Compiler ---
 
-function bindMapColumn(column, tableScope) {
-  const mapType = tableScope.table.columnTypes?.get(column.key);
-  return containsSqlMap(mapType) ? { ...column, mapType } : column;
+function bindTypedColumn(column, tableScope) {
+  const valueType = tableScope.table.columnTypes?.get(column.key);
+  return needsSqlValueDecoding(valueType) ? { ...column, valueType } : column;
 }
 
 export function compileExpr(expr, scope, ErrorCtor, {
@@ -692,9 +697,9 @@ export function compileExpr(expr, scope, ErrorCtor, {
           const canonical = scope.tables[slot].columnMap.get(expr.column.toLowerCase()) ?? null;
           if (!canonical) return { kind: 'col_null' };
           if (singleTableSlot !== null) {
-            return bindMapColumn({ kind: 'col_single', key: canonical }, scope.tables[slot]);
+            return bindTypedColumn({ kind: 'col_single', key: canonical }, scope.tables[slot]);
           }
-          return bindMapColumn({ kind: 'col_slot', slot, key: canonical }, scope.tables[slot]);
+          return bindTypedColumn({ kind: 'col_slot', slot, key: canonical }, scope.tables[slot]);
         }
         // Struct dot-field traversal: `meta.level` where `meta` is a column in scope
         const structMatches = resolveUnqualifiedInScope(tblLower, scope);
@@ -702,12 +707,12 @@ export function compileExpr(expr, scope, ErrorCtor, {
           let baseExpr;
           if (singleTableSlot !== null) {
             const canonical = scope.tables[singleTableSlot].columnMap.get(tblLower) ?? null;
-            baseExpr = canonical ? bindMapColumn({ kind: 'col_single', key: canonical }, scope.tables[singleTableSlot]) : { kind: 'col_null' };
+            baseExpr = canonical ? bindTypedColumn({ kind: 'col_single', key: canonical }, scope.tables[singleTableSlot]) : { kind: 'col_null' };
           } else if (structMatches.length === 1) {
             const match = structMatches[0];
-            baseExpr = bindMapColumn({ kind: 'col_slot', ...match }, scope.tables[match.slot]);
+            baseExpr = bindTypedColumn({ kind: 'col_slot', ...match }, scope.tables[match.slot]);
           } else {
-            baseExpr = { kind: 'col_ambiguous', column: expr.table, candidates: structMatches.map(match => bindMapColumn(match, scope.tables[match.slot])) };
+            baseExpr = { kind: 'col_ambiguous', column: expr.table, candidates: structMatches.map(match => bindTypedColumn(match, scope.tables[match.slot])) };
           }
           return { kind: 'field_access', expr: baseExpr, field: expr.column };
         }
@@ -717,13 +722,13 @@ export function compileExpr(expr, scope, ErrorCtor, {
           if (outerSlot !== undefined) {
             const canonical = outerScope.tables[outerSlot].columnMap.get(expr.column.toLowerCase()) ?? null;
             if (!canonical) return { kind: 'col_null' };
-            return bindMapColumn({ kind: 'col_outer', slot: outerSlot, key: canonical, outerIsSingle: outerScope.isSingleTable }, outerScope.tables[outerSlot]);
+            return bindTypedColumn({ kind: 'col_outer', slot: outerSlot, key: canonical, outerIsSingle: outerScope.isSingleTable }, outerScope.tables[outerSlot]);
           }
           const outerStruct = resolveUnqualifiedInScope(tblLower, outerScope);
           if (outerStruct.length === 1) {
             return {
               kind: 'field_access',
-              expr: bindMapColumn({ kind: 'col_outer', ...outerStruct[0], outerIsSingle: outerScope.isSingleTable }, outerScope.tables[outerStruct[0].slot]),
+              expr: bindTypedColumn({ kind: 'col_outer', ...outerStruct[0], outerIsSingle: outerScope.isSingleTable }, outerScope.tables[outerStruct[0].slot]),
               field: expr.column,
             };
           }
@@ -741,11 +746,11 @@ export function compileExpr(expr, scope, ErrorCtor, {
       if (singleTableSlot !== null) {
         const canonical = scope.tables[singleTableSlot].columnMap.get(colLower) ?? null;
         if (canonical) {
-          resolvedBase = bindMapColumn({ kind: 'col_single', key: canonical }, scope.tables[singleTableSlot]);
+          resolvedBase = bindTypedColumn({ kind: 'col_single', key: canonical }, scope.tables[singleTableSlot]);
         } else if (outerScope) {
           const om = resolveUnqualifiedInScope(colLower, outerScope);
           if (om.length === 1) {
-            resolvedBase = bindMapColumn({ kind: 'col_outer', ...om[0], outerIsSingle: outerScope.isSingleTable }, outerScope.tables[om[0].slot]);
+            resolvedBase = bindTypedColumn({ kind: 'col_outer', ...om[0], outerIsSingle: outerScope.isSingleTable }, outerScope.tables[om[0].slot]);
           } else {
             resolvedBase = { kind: 'col_null' };
           }
@@ -758,7 +763,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
           if (outerScope) {
             const om = resolveUnqualifiedInScope(colLower, outerScope);
             if (om.length === 1) {
-              resolvedBase = bindMapColumn({ kind: 'col_outer', ...om[0], outerIsSingle: outerScope.isSingleTable }, outerScope.tables[om[0].slot]);
+              resolvedBase = bindTypedColumn({ kind: 'col_outer', ...om[0], outerIsSingle: outerScope.isSingleTable }, outerScope.tables[om[0].slot]);
             } else {
               resolvedBase = { kind: 'col_null' };
             }
@@ -767,9 +772,9 @@ export function compileExpr(expr, scope, ErrorCtor, {
           }
         } else if (candidates.length === 1) {
           const match = candidates[0];
-          resolvedBase = bindMapColumn({ kind: 'col_slot', ...match }, scope.tables[match.slot]);
+          resolvedBase = bindTypedColumn({ kind: 'col_slot', ...match }, scope.tables[match.slot]);
         } else {
-          resolvedBase = { kind: 'col_ambiguous', column: expr.column, candidates: candidates.map(match => bindMapColumn(match, scope.tables[match.slot])) };
+          resolvedBase = { kind: 'col_ambiguous', column: expr.column, candidates: candidates.map(match => bindTypedColumn(match, scope.tables[match.slot])) };
         }
       }
 
@@ -850,7 +855,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
         else if (constType !== vt) constType = 'mixed';
         constVals.push(c.value);
       }
-      if (allConst && !constHasNull && constType !== 'mixed' && constType !== null && constVals.length >= 2) {
+      if (allConst && !constHasNull && constType !== 'mixed' && constType !== 'object' && constType !== null && constVals.length >= 2) {
         constSet = new Set(constVals);
       }
       return {
@@ -916,14 +921,21 @@ export function compileExpr(expr, scope, ErrorCtor, {
         fn: expr.fn,
         args: expr.args.map((a) => compileExpr(a, scope, ErrorCtor, subOpts)),
       };
-    case 'agg':
+    case 'agg': {
+      const innerOpts = { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope };
+      const arg = compileExpr(expr.arg, scope, ErrorCtor, innerOpts);
+      const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+      const decimalInput = expressionSqlType(arg, sources);
       return {
         kind: 'agg',
         fn: expr.fn,
         distinct: expr.distinct,
-        arg: compileExpr(expr.arg, scope, ErrorCtor, { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope }),
-        extraArgs: (expr.extraArgs ?? []).map((a) => compileExpr(a, scope, ErrorCtor, { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope })),
+        arg,
+        decimalInput,
+        decimalOutput: decimalAggregateType(expr.fn, decimalInput),
+        extraArgs: (expr.extraArgs ?? []).map(a => compileExpr(a, scope, ErrorCtor, innerOpts)),
       };
+    }
     case 'window': {
       const innerOpts = { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope };
       const spec = {
@@ -942,13 +954,26 @@ export function compileExpr(expr, scope, ErrorCtor, {
       if (windowSpecs) windowSpecs.push(spec);
       return { kind: 'window', winId: spec.winId, spec };
     }
-    case 'binary':
+    case 'binary': {
+      let left = compileExpr(expr.left, scope, ErrorCtor, subOpts);
+      let right = compileExpr(expr.right, scope, ErrorCtor, subOpts);
+      const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+      let leftType = expressionSqlType(left, sources);
+      let rightType = expressionSqlType(right, sources);
+      // Preserve fractional and wide integer tokens when the other operand has a Decimal type.
+      if (isDecimalType(leftType) && rightType === undefined) {
+        const value = decimalFromLiteral(right);
+        if (value) { right = { kind: 'literal', value }; rightType = value.type; }
+      }
+      if (isDecimalType(rightType) && leftType === undefined) {
+        const value = decimalFromLiteral(left);
+        if (value) { left = { kind: 'literal', value }; leftType = value.type; }
+      }
       return {
-        kind: 'binary',
-        op: expr.op,
-        left: compileExpr(expr.left, scope, ErrorCtor, subOpts),
-        right: compileExpr(expr.right, scope, ErrorCtor, subOpts),
+        kind: 'binary', op: expr.op, left, right,
+        arithmeticType: decimalArithmeticType(expr.op, leftType, rightType),
       };
+    }
     default:
       return expr;
   }
@@ -960,7 +985,8 @@ function resolveSingleTableColumn(expr, tableEntry, aliasLower) {
   if (!expr || expr.kind !== 'column') return null;
   if (expr.table && expr.table.toLowerCase() !== aliasLower) return null;
   const canonical = tableEntry.columnMap.get(expr.column.toLowerCase()) ?? null;
-  return canonical;
+  // Raw JSON indexes compare storage values. Decimal predicates need typed evaluation.
+  return canonical && !containsSqlDecimal(tableEntry.table.columnTypes?.get(canonical)) ? canonical : null;
 }
 
 const FLIP_CMP_OP = Object.freeze({
@@ -1267,27 +1293,21 @@ function extractEquiKeysAndResidual(predAsts, leftSlotsSet, rightSlot, scope, Er
         && [...rRef.slots].every((s) => leftSlotsSet.has(s));
       const lOnlyRight = !lRef.hasAmbiguous && lRef.slots.size === 1 && lRef.slots.has(rightSlot);
 
-      if (lOnlyLeft && rOnlyRight) {
-        const rightColumn = resolveSingleTableColumn(p.right, rightEntry, rightEntry.aliasLower);
-        equiKeys.push({
-          leftAst: p.left,
-          rightAst: p.right,
-          leftCompiled: compileExpr(p.left, scope, ErrorCtor),
-          rightCompiled: compileExpr(p.right, scope, ErrorCtor, { singleTableSlot: rightSlot }),
-          rightColumn,
-        });
-        continue;
-      }
-      if (rOnlyLeft && lOnlyRight) {
-        const rightColumn = resolveSingleTableColumn(p.left, rightEntry, rightEntry.aliasLower);
-        equiKeys.push({
-          leftAst: p.right,
-          rightAst: p.left,
-          leftCompiled: compileExpr(p.right, scope, ErrorCtor),
-          rightCompiled: compileExpr(p.left, scope, ErrorCtor, { singleTableSlot: rightSlot }),
-          rightColumn,
-        });
-        continue;
+      if ((lOnlyLeft && rOnlyRight) || (rOnlyLeft && lOnlyRight)) {
+        const leftAst = lOnlyLeft ? p.left : p.right;
+        const rightAst = lOnlyLeft ? p.right : p.left;
+        const leftCompiled = compileExpr(leftAst, scope, ErrorCtor);
+        const rightCompiled = compileExpr(rightAst, scope, ErrorCtor, { singleTableSlot: rightSlot });
+        const leftType = expressionSqlType(leftCompiled, scope.tables);
+        const rightType = expressionSqlType(rightCompiled, [rightEntry]);
+        // The raw-value hash index cannot compare differently scaled Decimal keys.
+        if (!containsSqlDecimal(leftType) && !containsSqlDecimal(rightType)) {
+          equiKeys.push({
+            leftAst, rightAst, leftCompiled, rightCompiled,
+            rightColumn: resolveSingleTableColumn(rightAst, rightEntry, rightEntry.aliasLower),
+          });
+          continue;
+        }
       }
     }
     residualAsts.push(p);
@@ -1818,7 +1838,7 @@ export function compileQueryPlan(
       && ast.limit !== null
     ) {
       const ordExpr = compiledOrderBy[0].expr;
-      if (ordExpr.kind === 'col_single') {
+      if (ordExpr.kind === 'col_single' && !containsSqlDecimal(ordExpr.valueType)) {
         const existingRange = getExistingRangeIndex(baseScan.table, ordExpr.key);
         if (existingRange && existingRange.valueType !== 'mixed') {
           sortStrategy = 'index-order';
