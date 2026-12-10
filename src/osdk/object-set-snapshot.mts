@@ -1,0 +1,116 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { page } from './query.mts';
+import { StoreError } from './store.mts';
+
+type Json = Record<string, any>;
+type SnapshotResult = Json & { data: Json[] };
+export type PageSnapshot = {
+  id: string;
+  nonce: string;
+  requestKey: string;
+  expiresAt: number;
+  cids: string[];
+  result: SnapshotResult;
+};
+export type PageSnapshotStore = {
+  get: (id: string) => Promise<PageSnapshot | undefined>;
+  save: (entry: PageSnapshot) => Promise<void>;
+};
+type SnapshotOptions = {
+  body: Json;
+  scope: readonly unknown[];
+  now: () => number;
+  store: PageSnapshotStore;
+  materialize: () => Promise<{ result: SnapshotResult; cids: string[] }> | { result: SnapshotResult; cids: string[] };
+  authorize?: (cids: string[]) => Promise<void>;
+};
+
+const snapshotToken = /^ys1\.([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.(y1\.\d{1,9}\.[\w-]{32})$/;
+export const SNAPSHOT_PAGE_TTL_MS = 10 * 60 * 1000;
+export const MAX_SNAPSHOT_PAGE_BYTES = 4 * 1024 * 1024;
+const MAX_LOCAL_PAGE_BYTES = 8 * MAX_SNAPSHOT_PAGE_BYTES;
+const MAX_LOCAL_PAGES = 128;
+
+export function staleSnapshot() {
+  return new StoreError(409, 'CONFLICT', 'ConsistentSnapshotError');
+}
+
+export function wantsSnapshotPage(body: Json): boolean {
+  if (body.snapshot !== undefined && typeof body.snapshot !== 'boolean') {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidSnapshotOption');
+  }
+  return body.snapshot === true || (typeof body.pageToken === 'string' && body.pageToken.startsWith('ys1.'));
+}
+
+function requestKey(scope: readonly unknown[], body: Json): string {
+  const { pageToken, snapshot, ...query } = body;
+  const canonical = JSON.stringify([scope, query], (_key, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
+  return createHash('sha256').update(canonical).digest('base64url');
+}
+
+function snapshotPage(entry: PageSnapshot, pageSize: unknown, cursor?: string): SnapshotResult {
+  const result = page(entry.result.data, pageSize, cursor, [entry.id, entry.nonce, entry.requestKey]);
+  return {
+    ...entry.result, data: result.data,
+    ...(result.nextPageToken ? { nextPageToken: `ys1.${entry.id}.${result.nextPageToken}` } : {}),
+  };
+}
+
+export async function readSnapshotPage({ body, scope, now, store, materialize, authorize }: SnapshotOptions): Promise<SnapshotResult> {
+  const key = requestKey(scope, body);
+  if (body.pageToken !== undefined && body.pageToken !== null && body.pageToken !== '') {
+    const match = typeof body.pageToken === 'string' && snapshotToken.exec(body.pageToken);
+    if (!match || body.snapshot === false) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageToken');
+    const [, id, cursor] = match;
+    const entry = await store.get(id);
+    if (!entry || entry.id !== id || entry.expiresAt <= now()) throw staleSnapshot();
+    if (entry.requestKey !== key) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageToken');
+    const response = snapshotPage(entry, body.pageSize, cursor);
+    await authorize?.(entry.cids);
+    return response;
+  }
+  const { cids, result } = await materialize();
+  const entry = {
+    id: randomUUID(), nonce: randomUUID(), requestKey: key, expiresAt: now() + SNAPSHOT_PAGE_TTL_MS, cids, result,
+  };
+  const response = snapshotPage(entry, body.pageSize);
+  if (response.nextPageToken) await store.save(entry);
+  return response;
+}
+
+/** Local snapshots last at most the process lifetime. Store wire JSON to detach it from mutable rows. */
+export function localSnapshotPages(now = Date.now): PageSnapshotStore {
+  const records = new Map<string, { json: string; bytes: number; expiresAt: number }>();
+  let used = 0;
+  function remove(id: string) {
+    const existing = records.get(id);
+    if (!existing) return;
+    records.delete(id);
+    used -= existing.bytes;
+  }
+  return {
+    async get(id) {
+      const entry = records.get(id);
+      if (!entry) return undefined;
+      if (entry.expiresAt > now()) return JSON.parse(entry.json);
+      remove(id);
+      return undefined;
+    },
+    async save(entry) {
+      const json = JSON.stringify(entry);
+      const bytes = Buffer.byteLength(json);
+      if (bytes > MAX_SNAPSHOT_PAGE_BYTES) throw staleSnapshot();
+      for (const [id, record] of records) {
+        if (record.expiresAt > now()) break;
+        remove(id);
+      }
+      while (records.size >= MAX_LOCAL_PAGES || used + bytes > MAX_LOCAL_PAGE_BYTES) {
+        remove(records.keys().next().value!);
+      }
+      records.set(entry.id, { json, bytes, expiresAt: entry.expiresAt });
+      used += bytes;
+    },
+  };
+}

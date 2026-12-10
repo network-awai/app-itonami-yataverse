@@ -39,7 +39,7 @@ function supportsLoadOptions(body: Json): boolean {
     && (body.orderBy === undefined || (record(body.orderBy) && Array.isArray(body.orderBy.fields)
       && body.orderBy.fields.every((entry: unknown) => record(entry) && typeof entry.field === 'string'
         && (entry.direction === undefined || ['ASC', 'DESC', 'asc', 'desc'].includes(entry.direction)))))
-    && (body.snapshot === undefined || body.snapshot === false)
+    && (body.snapshot === undefined || typeof body.snapshot === 'boolean')
     && (body.loadPropertySecurities === undefined || body.loadPropertySecurities === false)
     && body.defaultLoadLevel === undefined;
 }
@@ -94,11 +94,11 @@ export async function readObjectSetRequest(request: Request, url: URL, operation
   return body;
 }
 
-export function queryObjectSet(store: OntologyStore, operation: ObjectSetRead, body: Json, path: string): Json {
+export function queryObjectSet(store: OntologyStore, operation: ObjectSetRead, body: Json, path: string, materialize = false): Json {
   const result = evaluateObjectSet(body.objectSet, { store, temporary: new Map() });
   if (operation === 'aggregate') return aggregate(result, store.model, body);
   if (operation === 'loadLinks') return loadObjectLinksPage(store.model, store, result.hits, body, path);
-  return loadObjectsPage(store.model, result, body, path, operation);
+  return loadObjectsPage(store.model, result, body, path, operation, materialize);
 }
 
 export async function resolveObjectSetReferences(
