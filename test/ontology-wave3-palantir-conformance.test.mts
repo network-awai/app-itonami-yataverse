@@ -922,6 +922,9 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
     models: [model],
     token: osdkToken,
     seed: false,
+    branches: { 'raise-on-branch': { modifies: [
+      { objectType: 'Employee', primaryKey: 'e2', properties: { salary: 120000 } },
+    ] } },
     sqlFunctions: [
       defineOntologySqlFunction({
         apiName: 'topEarners',
@@ -993,6 +996,32 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   }, { preview: true });
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await positional.arrayBuffer())).rows, [{ employeeId: 'e2' }]);
 
+  const localProviders = {
+    ontologyIdentifier: model.apiName,
+    tableProviders: {
+      TopEmployees: {
+        type: 'filter',
+        objectSet: { type: 'base', objectType: 'Employee' },
+        where: { type: 'gte', field: 'salary', value: 100000 },
+      },
+      EmptyEmployees: {
+        type: 'filter',
+        objectSet: { type: 'base', objectType: 'Employee' },
+        where: { type: 'eq', field: 'employeeId', value: 'missing' },
+      },
+    },
+  } as const;
+  const providerSql = async (query: string, extra = {}) => {
+    const response = await SqlQueries.executeOntology(localSql, { ...localProviders, query, ...extra }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+  const join = 'SELECT t.employeeId, e.name FROM TopEmployees t JOIN Employee e ON t.employeeId = e.employeeId ORDER BY t.employeeId';
+  assert.deepEqual((await providerSql(join)).rows, [{ employeeId: 'e1', name: 'Alice' }]);
+  assert.deepEqual((await providerSql(join, { branch: 'raise-on-branch' })).rows,
+    [{ employeeId: 'e1', name: 'Alice' }, { employeeId: 'e2', name: 'Bob' }]);
+  assert.deepEqual((await providerSql('SELECT employeeId FROM EmptyEmployees')).rows, []);
+  assert.equal((await providerSql(join, { dryRun: true })).rowCount, 0);
+
   const dry = await SqlQueries.executeOntology(localSql, {
     query: 'SELECT employeeId FROM Employee', dryRun: true,
   }, { preview: true });
@@ -1003,6 +1032,17 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
     ['executeOntology?preview=true', { query: 'SELECT employeeId FROM Employee', scenarioRid: 'unknown' }, 'UnsupportedParameter'],
     ['executeOntology?preview=true', { query: 'SELECT employeeId FROM Employee', rowLimit: -1 }, 'InvalidSqlQueryParameter'],
     ['executeOntology?preview=true', { query: 'SELECT employeeId FROM Employee', ontologyIdentifier: 'unknown' }, 'OntologyNotFound'],
+    ['executeOntology?preview=true', { query: join, tableProviders: localProviders.tableProviders }, 'InvalidSqlQueryParameter'],
+    ['executeOntology?preview=true', { ...localProviders, query: join, tableProviders: { TopEmployees: { type: 'union' } } }, 'InvalidSqlQueryParameter'],
+    ['executeOntology?preview=true', { ...localProviders, query: join, tableProviders: {
+      TopEmployees: localProviders.tableProviders.TopEmployees, topemployees: localProviders.tableProviders.TopEmployees,
+    } }, 'InvalidSqlQueryParameter'],
+    ['executeOntology?preview=true', { ...localProviders, query: join, tableProviders: {
+      Employee: localProviders.tableProviders.TopEmployees,
+    } }, 'SqlTableProviderNameConflict'],
+    ['executeOntology?preview=true', { ...localProviders, query: join, tableProviders: {
+      TopEmployees: { type: 'base', objectType: 'Hidden' },
+    } }, 'ObjectTypeNotFound'],
   ]) {
     const response = await fetch(`${srv.url}api/v2/sqlQueries/${path}`, {
       method: 'POST', headers: authH, body: JSON.stringify(body),

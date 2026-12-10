@@ -3561,7 +3561,7 @@ function resolveTablesForQuery(snapshot, opts) {
     }
   }
 
-  return tables;
+  return opts.materializeTableProviders ? opts.materializeTableProviders(tables) : tables;
 }
 
 function containsNestedSqlQuery(node, root = true) {

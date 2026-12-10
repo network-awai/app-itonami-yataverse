@@ -1,6 +1,8 @@
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from './ontology-flight-sql.mts';
 import { DEFAULT_SQL_LIMITS, executeSql, explainSql, PALANTIR_MAX_RESULT_ROWS, SqlError } from './ontology-sql.mts';
 import { StoreError } from './osdk/store.mts';
+import { supportsObjectSet } from './osdk/object-set-validation.mts';
+import type { MaterializeSqlProviders } from './osdk/sql-object-set-tables.mts';
 
 export const ONTOLOGY_SQL_CONTENT_TYPE = ARROW_IPC_MIME;
 export const ONTOLOGY_SQL_EXECUTE_SCOPE = 'api:sql-queries-execute';
@@ -98,23 +100,39 @@ export function parseOntologySqlRequest(body: unknown) {
   if (dryRun !== undefined && typeof dryRun !== 'boolean') invalid('dryRun');
   if (rowLimit !== undefined && (typeof rowLimit !== 'number' || !Number.isSafeInteger(rowLimit) || rowLimit < 0)) invalid('rowLimit');
 
-  for (const parameter of ['scenarioRid', 'tableProviders']) {
-    if (body[parameter] !== undefined) {
-      throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter });
+  if (body.scenarioRid !== undefined) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'scenarioRid' });
+  }
+  const tableProviders = new Map<string, Record<string, any>>();
+  if (body.tableProviders !== undefined) {
+    if (ontologyIdentifier === undefined) invalid('ontologyIdentifier');
+    if (!object(body.tableProviders) || Object.keys(body.tableProviders).length > 32) invalid('tableProviders');
+    for (const [name, objectSet] of Object.entries(body.tableProviders)) {
+      const normalized = name.toLowerCase();
+      if (!name.trim() || name !== name.trim() || name.length > 256 || /[\u0000-\u001F\u007F]/.test(name)
+          || normalized === '__dual' || tableProviders.has(normalized) || !supportsObjectSet(objectSet)) {
+        invalid('tableProviders');
+      }
+      tableProviders.set(normalized, objectSet as Record<string, any>);
     }
   }
-  return { query, ontologyIdentifier, branch, dryRun, rowLimit, parameters: decodeParameters(body.parameters) };
+  return { query, ontologyIdentifier, branch, dryRun, rowLimit, tableProviders, parameters: decodeParameters(body.parameters) };
 }
 
 export function executeFoundryOntologySql(
   snapshot: Snapshot, request: ReturnType<typeof parseOntologySqlRequest>, hardLimits?: SqlLimits,
+  materializeTableProviders?: MaterializeSqlProviders,
 ): Uint8Array {
+  if (request.tableProviders.size && !materializeTableProviders) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'tableProviders' });
+  }
   const options = {
     dialect: 'palantir',
     parameters: request.parameters,
     branch: request.branch,
     resultRowLimit: request.rowLimit ?? PALANTIR_MAX_RESULT_ROWS,
     hardLimits,
+    materializeTableProviders,
   };
   try {
     if (request.dryRun) {

@@ -23,11 +23,12 @@ import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
 import { selection, loadObjectsPage, loadObjectLinksPage } from './object-set-reads.mts';
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
+import { addSqlProviderTables, sqlObjectSetTable, sqlObjectSetView, type MaterializeSqlProviders } from './sql-object-set-tables.mts';
 import {
   isTemporaryObjectSetRid, objectSetNotFound, TEMPORARY_OBJECT_SET_RID_PREFIX,
   TEMPORARY_OBJECT_SET_TTL_MS, validateTemporaryObjectSetQuery,
 } from './temporary-object-set.mts';
-import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, SqlError } from '../ontology-sql.mts';
+import { DEFAULT_SQL_LIMITS, executeSql, executeOntologySqlFunction, defineOntologySqlFunction, SqlError } from '../ontology-sql.mts';
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from '../ontology-flight-sql.mts';
 import {
   executeFoundryOntologySql, ONTOLOGY_SQL_CONTENT_TYPE, parseOntologySqlRequest, requireOntologySqlPreview,
@@ -464,7 +465,20 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
         requireOntologySqlPreview(url.searchParams);
         const sqlRequest = parseOntologySqlRequest(await readJson(request));
         const store = sqlRequest.ontologyIdentifier ? resolveStore(sqlRequest.ontologyIdentifier) : undefined;
-        const arrow = executeFoundryOntologySql(buildSqlSnapshot(store), sqlRequest);
+        const providers: MaterializeSqlProviders | undefined = store && sqlRequest.tableProviders.size
+          ? (tables) => {
+            const visible = viewOf(store);
+            const sqlView = sqlObjectSetView(visible.model, tables, ctxFor(store).temporary);
+            function* evaluateProviders() {
+              for (const [name, definition] of sqlRequest.tableProviders) {
+                guardObjectSet(visible, definition);
+                yield [name, sqlObjectSetTable(name, evaluateObjectSet(definition, sqlView.context), sqlView)] as const;
+              }
+            }
+            return addSqlProviderTables(tables, evaluateProviders(), DEFAULT_SQL_LIMITS.maxScanRows);
+          }
+          : undefined;
+        const arrow = executeFoundryOntologySql(buildSqlSnapshot(store), sqlRequest, undefined, providers);
         return [200, { __rawBody: arrow, __contentType: ONTOLOGY_SQL_CONTENT_TYPE }];
       }
       if (parts.length === 2 && parts[1] === 'execute') {
