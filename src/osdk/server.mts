@@ -652,7 +652,7 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
       if (post && c === undefined && b === 'search') {
         const body = await readJson(request);
         const objectSet = body.where ? { type: 'filter', objectSet: { type: 'base', objectType: a }, where: body.where } : { type: 'base', objectType: a };
-        return [200, loadObjects(store, { ...body, objectSet }, false, url.pathname)];
+        return [200, loadObjectsPage(model, evaluate(store, objectSet), { ...body, objectSet }, url.pathname, 'loadObjects')];
       }
       if (post && c === undefined && b === 'aggregate') {
         const body = await readJson(request);

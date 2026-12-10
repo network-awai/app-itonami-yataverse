@@ -182,6 +182,44 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
   const linked = await child.$link.parentSnapshot.fetchOne();
   assert.equal(linked.basisCid, parent.basisCid);
   assert.equal(linked.factCount, parent.stats.facts);
+  const snapshotLinks = [];
+  for await (const link of client(OntologySnapshot).experimental_asyncIterLinks(['parentSnapshot'])) snapshotLinks.push(link);
+  assert.deepEqual(snapshotLinks, [{
+    linkType: 'parentSnapshot',
+    source: { $apiName: 'OntologySnapshot', $primaryKey: snapshot.basisCid },
+    target: { $apiName: 'OntologySnapshot', $primaryKey: parent.basisCid },
+  }]);
+  const snapshotObjectSetRequest = (operation, body) => new Request(base + '/yataverse/objectSets/' + operation, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const baseObjectSet = { type: 'base', objectType: 'OntologySnapshot' };
+  const parentSet = { type: 'searchAround', objectSet: baseObjectSet, link: 'parentSnapshot' };
+  const linksBody = { objectSet: baseObjectSet, links: ['parentSnapshot'] };
+  const deniedCatalogLink = await handle(snapshotObjectSetRequest('loadLinks', linksBody),
+    { ...bindings, READ_DENY_CIDS: parent.blockCids.facts }, deps);
+  assert.equal(deniedCatalogLink.status, 451);
+  const deniedRoot = await handle(snapshotObjectSetRequest('aggregate', { objectSet: baseObjectSet, aggregation: [{ type: 'count' }] }),
+    { ...bindings, READ_DENY_CIDS: snapshot.blockCids.facts }, deps);
+  assert.equal(deniedRoot.status, 451);
+  // Loading the parent for traversal must not make it a published root in the same request.
+  const parentOnly = await handle(snapshotObjectSetRequest('loadObjects', {
+    objectSet: { type: 'subtract', objectSets: [parentSet, baseObjectSet] },
+  }), bindings, deps);
+  assert.equal(parentOnly.status, 200);
+  assert.deepEqual((await parentOnly.json()).data.map(row => row.basisCid), [parent.basisCid]);
+  const rootOnly = await handle(snapshotObjectSetRequest('loadObjects', {
+    objectSet: { type: 'subtract', objectSets: [baseObjectSet, parentSet] },
+  }), bindings, deps);
+  assert.equal(rootOnly.status, 200);
+  assert.deepEqual((await rootOnly.json()).data.map(row => row.basisCid), [snapshot.basisCid]);
+  const directParent = await handle(snapshotObjectSetRequest('loadObjects', {
+    objectSet: { type: 'filter', objectSet: baseObjectSet, where: { type: 'eq', field: 'basisCid', value: parent.basisCid } },
+  }), bindings, deps);
+  assert.equal(directParent.status, 200);
+  assert.deepEqual((await directParent.json()).data, []);
+
 
   assert.equal(await client(countSnapshotQuads).executeFunction({ basisCid: child.basisCid }), snapshot.stats.quads);
   const scenarioJson = await readFile(new URL('../examples/awai-vm-forecast.json', import.meta.url), 'utf8');
@@ -327,6 +365,22 @@ test('approved catalogs are readable by exact CID without changing the primary F
   }), bindings, deps);
   assert.equal(filtered.status, 200);
   assert.deepEqual((await filtered.json()).data.map(row => row.basisCid), [snapshot.basisCid]);
+  const client = createClient('https://yataverse.com', rid, async () => bearer, undefined,
+    (input, init) => handle(new Request(input, init), bindings, deps));
+  const snapshotType = { type: 'object', apiName: 'OntologySnapshot' } as any;
+  const keys = [primary.basisCid, snapshot.basisCid, architecture.basisCid].sort();
+  const unpublished = rawCid(new TextEncoder().encode('not approved for the Foundry catalog'));
+  const selected = client(snapshotType).where({ basisCid: { $in: [...keys, unpublished] } });
+  const projection = { $select: ['basisCid'] as const, $orderBy: { basisCid: 'asc' as const }, $pageSize: 2 as const };
+  const page1 = await selected.fetchPage(projection);
+  assert.ok(page1.nextPageToken);
+  const page2 = await selected.fetchPage({ ...projection, $nextPageToken: page1.nextPageToken });
+  assert.equal(page2.nextPageToken, undefined);
+  assert.deepEqual([...page1.data, ...page2.data].map(row => row.basisCid), keys);
+  assert.equal(page1.data[0].factCount, undefined);
+  assert.equal((await selected.aggregate({ $select: { $count: 'unordered' } })).$count, keys.length);
+  assert.deepEqual((await client(snapshotType).fetchPage()).data.map(row => row.basisCid), [primary.basisCid]);
+
 
   const sql = await handle(new Request('https://yataverse.com/ontology/sql', {
     method: 'POST',
