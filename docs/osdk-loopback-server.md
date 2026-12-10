@@ -150,13 +150,30 @@ Invalid submissions return HTTP 200 with `validation.result = "INVALID"`, which 
 3. **Optional primary keys.** Maker emits create-action primary-key parameters as `notRequired`. The server reports a missing primary key as an invalid parameter rather than creating a keyless object.
 4. **Invalid submissions.** These return 200 with an `INVALID` validation. This matches what the client checks, but the HTTP status a Foundry stack uses for `VALIDATE_AND_EXECUTE` failures has not been compared. `applyBatch` returns 400 `ActionValidationFailed`. One exception: a value outside a closed `oneOf` set (maker `allowedValues`, `otherValueAllowed: false`) returns 400 `ActionValidationFailed` when executed, and 200 `INVALID` with a `oneOf` evaluated constraint under `VALIDATE_ONLY`; neither writes anything ([Spec Gap #3](osdk-react-spec-gaps.md#spec-gap-3-allowedvalues--oneof-enforced-server-side)).
 5. **Storage model.** Objects live in a JSON snapshot plus edit journal. They are not content-addressed in the Yataverse IPLD ontology store (#83). The Worker's CID read-deny policy does not apply to them, and edits are neither signed nor CID-addressed. Pages use offsets with no snapshot isolation, so concurrent writes can shift later pages.
-6. **Not implemented.** Branches, scenarios and transactions (`branch`, `scenarioRid`, `transactionId` return 400). Interfaces, queries, value types, attachments, media, time series, ciphertext and `editsHistory`. Object sets `interfaceBase`, `methodInput`, `withProperties`, `nearestNeighbors`, `text` and `vector`. Group-by `duration`. Geo and `interval` filters. Many-to-many and object-backed links. Link edits; the ontologies define no link rules.
+6. **Unsupported operations.** Transactions (`transactionId` returns 400). Value types, media, time series, ciphertext and `editsHistory`. Object sets `methodInput`, `withProperties`, `nearestNeighbors`, `text` and `vector`. Group-by `duration`. Geo and `interval` filters. Many-to-many and object-backed links. Link edits.
 7. **Search semantics.** Term filters tokenize and match exactly, with no fuzzy or phonetic analyzers. `approximateDistinct` is exact and `approximatePercentile` uses nearest rank.
 8. **Subscriptions.** The local server serves object-set and link-type subscriptions. Link subscriptions send the membership changes (`ADDED` and `REMOVED`) of registered links for selected primary keys after a commit. Both link endpoints must be visible to the resident profile. Reference-property updates, `refreshObjectSet` and `qos` are outside this implementation.
 9. **Identity.** There is one bearer token per start, with no users, OAuth scopes, markings or property security. RIDs are gateway-local and are not Foundry RIDs. The WebSocket handshake echoes the selected `Bearer-<token>` subprotocol, as the client protocol requires, over loopback only.
 10. **History import.** Rows are matched heuristically by schema. Types with no matching history rows stay empty after an import.
 11. **Worker route overlap (resolved).** On `main`, #92 serves an OAuth-protected `/api/v2/ontologies` from `worker/src/foundry-v2.mts`. It shadowed the public device-app read routes from #89. #89 now merges `main` and routes the shared prefix by credentials and selector: anonymous non-browser reads of the catalog or of a device-app ontology go to the public handler, and every request with `Authorization` or `Origin` goes to the OAuth handler ([routing](foundry-ontology-v2.md#routing)). This branch merges that #89, so it now carries #92 as well. The loopback server does not depend on either Worker route.
 12. **Kanji #512 gaps 12(a)–(d) (resolved in the ontology sources).** Until 2026-12-02 the three models had no transition guards, no modify action for `KanjiJob` or `CapacityRecoveryJob`, only `evidenceSha256` as transition evidence, and no way to record `ExecutionRequest` or `releasedBy`. Kanji closed all four in the `.mts` sources; the compiled models and what the server enforces are described in [Guarded job transitions](#guarded-job-transitions). Two limits of the evaluator remain, so these checks stay local: a rule value cannot be `objectParameterPropertyValue` (the guarded actions take `jobId` as a string and a criterion checks it equals `job.jobId`), and there is no arithmetic, so `seq > lastTransitionSeq` stands in for `seq == lastTransitionSeq + 1`. The server does not check that `evidenceJson` hashes to `evidenceSha256`.
+
+## Local attachment uploads
+
+Pass a `File` or a value returned by `createAttachmentUpload` to a TypeScript
+OSDK Action with an attachment parameter. The SDK uploads each file before
+passing its RID to the Action. Attachment properties return metadata and
+content through the SDK. Action validation and unsuccessful batches leave
+their uploads pending for one hour. A pending file is accessible to the same
+loopback bearer. Once a file is attached, reads follow the server's current
+object and Scenario visibility.
+
+Use a data directory to keep bytes across restarts. Files and metadata stay
+under its private `.osdk-attachments` directory. The server removes expired
+pending files and retains unlinked files for two weeks after observing them
+without references. Preserve `.osdk-attachments` when moving the data
+directory. The ontology snapshot backup command covers object rows and
+journals. Foundry's ten-object lifetime limit for a reused attachment is open.
 
 ## Guarded job transitions
 

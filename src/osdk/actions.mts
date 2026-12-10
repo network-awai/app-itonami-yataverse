@@ -4,6 +4,7 @@
 import { isLinkActionRule, type ActionTypeModel, type ApplyScenarioRuleModel, type IrCondition,
   type LinkActionRuleModel, type OntologyModel, type WireDataType } from './model.mts';
 import { type OntologyStore, StoreError, coerceValue, type Change, type Edit, type PrimaryKey, type Row } from './store.mts';
+import { attachmentCardinality, isAttachmentRid } from './attachment-values.mts';
 import { parseObjectRid } from './query.mts';
 import { isScenarioRid } from './scenario-wire.mts';
 
@@ -23,13 +24,17 @@ export interface ValidationResult {
 }
 
 /** Turn a wire parameter value into its stored form; throws a message on mismatch. */
-function parameterValue(store: ActionReadStore, dataType: WireDataType, value: unknown): unknown {
+function parameterValue(store: ActionReadStore, dataType: WireDataType, value: unknown, attachmentAllowed?: (rid: string) => boolean): unknown {
   if (value === null || value === undefined) return undefined;
   if (dataType.type === 'scenarioReference') {
     if (!isScenarioRid(value)) {
       throw new Error('expected a Scenario RID');
     }
     return value;
+  }
+  if (dataType.type === 'attachment') {
+    if (!isAttachmentRid(value) || !attachmentAllowed?.(value)) throw new Error('attachment not found');
+    return { rid: value };
   }
   if (dataType.type === 'object') {
     const typeName = String(dataType.objectTypeApiName);
@@ -55,7 +60,8 @@ function parameterValue(store: ActionReadStore, dataType: WireDataType, value: u
   }
   if (dataType.type === 'array') {
     if (!Array.isArray(value)) throw new Error('expected an array');
-    return value.map((item) => parameterValue(store, dataType.subType as WireDataType, item));
+    if (attachmentCardinality(dataType) === 'multiple' && !value.every(isAttachmentRid)) throw new Error('expected attachment RIDs');
+    return value.map((item) => parameterValue(store, dataType.subType as WireDataType, item, attachmentAllowed));
   }
   return coerceValue(dataType, value);
 }
@@ -125,7 +131,8 @@ export function evaluateCondition(condition: IrCondition, values: Record<string,
   }
 }
 
-export function validateAction(store: ActionReadStore, action: ActionTypeModel, raw: Record<string, unknown>): { validation: ValidationResult; values: Record<string, unknown> } {
+export function validateAction(store: ActionReadStore, action: ActionTypeModel, raw: Record<string, unknown>,
+  attachmentAllowed?: (rid: string) => boolean): { validation: ValidationResult; values: Record<string, unknown> } {
   const parameters: Record<string, ParameterResult> = {};
   const values: Record<string, unknown> = {};
   let valid = true;
@@ -138,7 +145,7 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     const constraints: Json[] = [];
     let ok = true;
     try {
-      values[name] = parameterValue(store, param.dataType, raw[name]);
+      values[name] = parameterValue(store, param.dataType, raw[name], attachmentAllowed);
     } catch (error) {
       ok = false;
       constraints.push({ type: 'parameterType', reason: (error as Error).message ?? 'invalid' });

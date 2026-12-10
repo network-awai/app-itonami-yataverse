@@ -1,4 +1,4 @@
-import type { WireDataType } from './model.mts';
+import type { ObjectTypeModel, WireDataType } from './model.mts';
 
 type AttachmentReference = { rid: string };
 
@@ -14,7 +14,7 @@ export function attachmentCardinality(dataType: WireDataType): 'single' | 'multi
   }
 }
 
-function isAttachmentReference(value: unknown): value is AttachmentReference {
+export function isAttachmentReference(value: unknown): value is AttachmentReference {
   return Boolean(value && typeof value === 'object' && Object.keys(value).length === 1
     && 'rid' in value && isAttachmentRid(value.rid));
 }
@@ -23,4 +23,11 @@ export function attachmentReferences(cardinality: 'single' | 'multiple', value: 
   if (value == null) return [];
   if (cardinality === 'single') return isAttachmentReference(value) ? [value] : undefined;
   return Array.isArray(value) && value.every(isAttachmentReference) ? value : undefined;
+}
+
+export function rowAttachmentRids(type: ObjectTypeModel, row: Record<string, unknown>): string[] {
+  return Object.entries(type.properties).flatMap(([name, { dataType }]) => {
+    const cardinality = attachmentCardinality(dataType);
+    return cardinality ? (attachmentReferences(cardinality, row[name]) ?? []).map(reference => reference.rid) : [];
+  });
 }

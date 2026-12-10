@@ -141,6 +141,11 @@ export class OntologyScenarios {
     return entry;
   }
 
+  activeStores(): OntologyStore[] {
+    const now = Date.now();
+    return [...this.#entries.values()].filter(entry => entry.expiresAt > now).map(entry => entry.store);
+  }
+
   rebase(scenario: Scenario, readBase: ReadBase): void {
     const candidate = new OntologyStore(scenario.store.model);
     candidate.replaceAll(readBase(scenario.owner, scenario.branch));

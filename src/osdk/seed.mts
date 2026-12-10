@@ -6,6 +6,7 @@
 // Foreign keys follow the model's links so every link direction has matches.
 import type { OntologyModel, WireDataType } from './model.mts';
 import { coerceValue, type Row } from './store.mts';
+import { attachmentCardinality } from './attachment-values.mts';
 
 const BASE_TIME = Date.UTC(2026, 11, 1, 0, 0, 0);
 
@@ -17,7 +18,8 @@ function syntheticValue(dataType: WireDataType, prop: string, i: number): unknow
     case 'boolean': return i % 2 === 0;
     case 'timestamp': return new Date(BASE_TIME + i * 3_600_000).toISOString();
     case 'date': return new Date(BASE_TIME + i * 86_400_000).toISOString().slice(0, 10);
-    case 'array': return [syntheticValue(dataType.subType as WireDataType, prop, i)];
+    case 'array': return attachmentCardinality(dataType) === 'multiple'
+      ? [] : [syntheticValue(dataType.subType as WireDataType, prop, i)];
     case 'struct': return dataType.structFieldTypes && Object.fromEntries(dataType.structFieldTypes.map(field =>
       [field.apiName, syntheticValue(field.dataType, field.apiName, i) ?? null]));
     default: return undefined;

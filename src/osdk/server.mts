@@ -28,6 +28,8 @@ import { createLinkSubscription, type LinkSubscription } from './link-subscripti
 import { subscriptionKey, subscriptionSelection } from './subscription-wire.mts';
 import { OntologyScenarios, scenarioChanges, scenarioMergeEdits } from './scenarios.mts';
 import { scenarioQueryParameters } from './scenario-wire.mts';
+import { attachmentCardinality, attachmentReferences, rowAttachmentRids } from './attachment-values.mts';
+import { ATTACHMENT_UPLOAD_LIMIT, LocalAttachments, attachmentMissing, inactiveAttachmentReferences, localAttachmentMetadata } from './local-attachments.mts';
 import { applyOverlayToTables, findOntologyBranch } from '../ontology.mts';
 import { addSqlProviderTables, sqlInterfaceTable, sqlObjectSetTable, sqlObjectSetView, type MaterializeSqlProviders } from './sql-object-set-tables.mts';
 import {
@@ -146,6 +148,8 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
 
 async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyScenarios): Promise<OsdkServer> {
   const expected = digest(options.token);
+  const attachmentOwner = expected.toString('hex');
+  const attachments = new LocalAttachments(options.dataDir);
   const log = options.log ?? (() => {});
   const stores = new Map<string, OntologyStore>();
   for (const model of options.models) {
@@ -197,13 +201,69 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   const viewOf = (store: OntologyStore) => views.get(store)!;
   function registerScenario(scenario: ReturnType<OntologyScenarios['get']>): void {
     views.set(scenario.store, { ...viewOf(scenario.owner), scenarioRid: scenario.rid });
-    scenario.store.onChange(changes => broadcastChanges(scenario.store, changes));
+    scenario.store.onChange(changes => notifyChanges(scenario.store, changes));
   }
   for (const scenario of scenarios.restore(stores, owner => viewOf(owner).model)) registerScenario(scenario);
   const typeIn = (view: View, store: OntologyStore, name: string) => {
     if (!view.model.objectTypes[name]) throw new HttpError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: name });
     return store.type(name);
   };
+
+  function* attachmentRids(visibleOnly: boolean) {
+    for (const store of [...stores.values(), ...scenarios.activeStores()]) {
+      const model = visibleOnly ? viewOf(store).model : store.model;
+      for (const type of Object.values(model.objectTypes)) {
+        if (Object.values(type.properties).some(property => attachmentCardinality(property.dataType))) {
+          for (const row of store.all(type.apiName)) yield* rowAttachmentRids(type, row);
+        }
+      }
+    }
+  }
+
+  function canReadAttachment(rid: string): boolean {
+    const file = attachments.get(rid);
+    if (!file) return false;
+    for (const reference of attachmentRids(true)) if (reference === rid) return true;
+    if (!attachments.pending(file, attachmentOwner, Date.now())) return false;
+    for (const reference of attachmentRids(false)) if (reference === rid) return false;
+    return true;
+  }
+
+  function rememberFiles(rids: Iterable<string>): void {
+    try { attachments.markLinked(rids); }
+    catch { log({ level: 'error', message: 'OSDK attachment metadata update failed' }); }
+  }
+
+  function notifyChanges(store: OntologyStore, changes: Change[]): void {
+    if (attachments.size) {
+      rememberFiles(changes.flatMap(({ objectType, primaryKey }) => {
+        const committed = store.get(objectType, primaryKey);
+        return committed ? rowAttachmentRids(store.type(objectType), committed) : [];
+      }));
+    }
+    broadcastChanges(store, changes);
+  }
+
+  let lastAttachmentSweep = -Infinity;
+  function sweepAttachments(): void {
+    const now = Date.now();
+    if (!attachments.size || now - lastAttachmentSweep < 60_000) return;
+    const references = new Set(attachmentRids(false));
+    if (options.dataDir) {
+      for (const rid of inactiveAttachmentReferences(options.dataDir, new Set(stores.keys()), now)) references.add(rid);
+    }
+    attachments.sweep(references, now);
+    lastAttachmentSweep = now;
+  }
+  sweepAttachments();
+
+  function attachmentOutput(rid: string, content: boolean, propertyProof = false): [number, Json] {
+    const file = attachments.get(rid);
+    if (!file || (!propertyProof && !canReadAttachment(rid))) throw attachmentMissing(rid);
+    return [200, content ? {
+      __rawBody: attachments.bytes(file), __contentType: file.mediaType, __download: true,
+    } : localAttachmentMetadata(file)];
+  }
   /** Refuse an object set that names an object type or link the profile hides (before evaluating it). */
   const guardObjectSet = (view: View, objectSet: unknown) => {
     if (!view.modes) return;
@@ -604,6 +664,29 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
 
     if (parts[0] !== 'ontologies') throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
+    if (parts[1] === 'attachments') {
+      const [, , rid, suffix] = parts;
+      const upload = rid === 'upload' && parts.length === 3;
+      const allowed = new Set(upload ? ['filename', 'sdkPackageRid', 'sdkVersion'] : ['sdkPackageRid', 'sdkVersion']);
+      if ([...url.searchParams].some(([name, value]) => !allowed.has(name) || !value || url.searchParams.getAll(name).length !== 1)) {
+        throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
+      }
+      if (upload && method === 'POST') {
+        const filename = url.searchParams.get('filename');
+        if (!filename) throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidAttachmentFilename');
+        if (Number(request.headers['content-length']) > ATTACHMENT_UPLOAD_LIMIT) {
+          throw new HttpError(413, 'REQUEST_ENTITY_TOO_LARGE', 'AttachmentTooLarge');
+        }
+        sweepAttachments();
+        const file = await attachments.upload(filename, request.headers['content-type'],
+          request.iterator({ destroyOnReturn: false }), attachmentOwner, Date.now);
+        return [200, localAttachmentMetadata(file)];
+      }
+      if (method === 'GET' && rid && (parts.length === 3 || (parts.length === 4 && suffix === 'content'))) {
+        return attachmentOutput(rid, suffix === 'content');
+      }
+      throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+    }
     if (parts.length === 1 || (parts.length === 2 && parts[1] === '')) {
       if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
       if (scenarioQuery) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'scenarioRid' });
@@ -781,6 +864,22 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           if (select.length) selection(model, [a], { select });
           return [200, wireObject(model, a, row, select, url.searchParams.get('excludeRid') === 'true')];
         }
+        if (c === 'attachments' && d !== undefined && parts.length <= 9 && (f === undefined || f === 'content')) {
+          const schema = Object.hasOwn(type.properties, d) ? type.properties[d] : undefined;
+          const cardinality = schema && attachmentCardinality(schema.dataType);
+          if (!cardinality) throw new HttpError(404, 'NOT_FOUND', 'PropertyNotFound', { objectType: a, property: d });
+          const refs = attachmentReferences(cardinality, row[d]) ?? [];
+          const specificRid = e === 'content' && f === undefined ? undefined : e;
+          const content = e === 'content' || f === 'content';
+          if (!specificRid && cardinality === 'multiple') {
+            if (content) throw new HttpError(400, 'INVALID_ARGUMENT', 'AttachmentRidRequired', { property: d });
+            return [200, { type: 'multiple', data: refs.map(({ rid }) => attachmentOutput(rid, false, true)[1]) }];
+          }
+          const reference = specificRid ? refs.find(ref => ref.rid === specificRid) : refs[0];
+          if (!reference) throw attachmentMissing(specificRid);
+          const output = attachmentOutput(reference.rid, content, true);
+          return content || specificRid ? output : [200, { type: 'single', ...output[1] }];
+        }
         if (c === 'links' && d !== undefined) {
           const link = findLink(model, type.apiName, d);
           const targets = traverse(store, link, row).map((target) => ({ type: link.targetType, row: target }));
@@ -852,20 +951,36 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
       const executeActions = (requests: Record<string, unknown>[], validateOnly = false) => {
         const plan: EditPlanner = function* (read) {
+          const existingRids = new Set<string>();
           for (const values of requests) {
-            yield* actionEdits(action, values, (rule, rid) => {
+            const edits = actionEdits(action, values, (rule, rid) => {
               const source = scenarios.get(rid, owner);
               if (!rule.objectTypes.length || rule.objectTypes.some(type => !Object.hasOwn(model.objectTypes, type))) {
                 throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioMergeScope', { actionType: a });
               }
               return scenarioMergeEdits(source, rule.objectTypes, read);
             });
+            for (const edit of edits) {
+              const type = store.type(edit.objectType);
+              const properties = edit.type === 'addObject' ? edit.row : edit.type === 'modifyObject' ? edit.values : {};
+              for (const rid of rowAttachmentRids(type, properties)) {
+                if (!canReadAttachment(rid)) throw attachmentMissing(rid);
+              }
+              if (!validateOnly && attachments.size && edit.type !== 'addObject') {
+                const before = store.get(edit.objectType, edit.primaryKey);
+                if (before) for (const rid of rowAttachmentRids(type, before)) existingRids.add(rid);
+              }
+              yield edit;
+            }
           }
+          // Remember only files bound by an earlier transaction. If this commit
+          // fails, their existing object references still govern access.
+          if (existingRids.size) attachments.markLinked(existingRids);
         };
         return scenario && !validateOnly ? scenarios.commit(scenario, plan) : store.commit(plan, { validateOnly });
       };
       if (b === 'apply') {
-        const { validation, values } = validateAction(store, action, body.parameters ?? {});
+        const { validation, values } = validateAction(store, action, body.parameters ?? {}, canReadAttachment);
         // A value outside a closed oneOf set is refused with 400 when the
         // caller asked to execute (Spec Gap #3); VALIDATE_ONLY still answers
         // 200 INVALID so ActionForm can show the issue. Nothing is written.
@@ -884,7 +999,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const requests: Json[] = Array.isArray(body.requests) ? body.requests : [];
       if (!requests.length || requests.length > 20) throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidBatchSize');
       const validated = requests.map((item, index) => {
-        const { validation, values } = validateAction(store, action, item.parameters ?? {});
+        const { validation, values } = validateAction(store, action, item.parameters ?? {}, canReadAttachment);
         if (validation.result === 'INVALID') throw new HttpError(400, 'INVALID_ARGUMENT', 'ActionValidationFailed', { actionType: a, requestIndex: index, validation });
         return values;
       });
@@ -947,6 +1062,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           'content-length': String(body.__rawBody.byteLength),
           'cache-control': 'no-store',
           'x-content-type-options': 'nosniff',
+          ...(body.__download ? { 'content-disposition': 'attachment', 'content-security-policy': 'sandbox' } : {}),
           ...cors,
         });
         response.end(body.__rawBody);
@@ -1046,7 +1162,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
   }
 
-  const unsubscribeStore = [...stores.values()].map(store => store.onChange(changes => broadcastChanges(store, changes)));
+  const unsubscribeStore = [...stores.values()].map(store => store.onChange(changes => notifyChanges(store, changes)));
 
   server.on('upgrade', (request, socket, head) => {
     const url = new URL(request.url ?? '/', `http://${LOOPBACK}:${port}`);
@@ -1150,10 +1266,15 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
 
   server.listen(options.port ?? 0, LOOPBACK);
   await once(server, 'listening');
+  const attachmentSweep = setInterval(() => {
+    try { sweepAttachments(); }
+    catch { log({ level: 'error', message: 'OSDK attachment cleanup failed' }); }
+  }, 60_000).unref();
   port = (server.address() as AddressInfo).port;
   let closed: Promise<void> | undefined;
   const close = async () => {
     try {
+      clearInterval(attachmentSweep);
       for (const unsubscribe of unsubscribeStore) unsubscribe();
       for (const ws of sockets.keys()) ws.terminate();
       wss.close();
