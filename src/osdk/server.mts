@@ -25,7 +25,8 @@ import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
 import { selection, loadObjectsPage, loadObjectLinksPage } from './object-set-reads.mts';
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
-import { OntologyScenarios, scenarioChanges, scenarioMergeEdits, scenarioQueryParameters } from './scenarios.mts';
+import { OntologyScenarios, scenarioChanges, scenarioMergeEdits } from './scenarios.mts';
+import { scenarioQueryParameters } from './scenario-wire.mts';
 import { applyOverlayToTables, findOntologyBranch } from '../ontology.mts';
 import { addSqlProviderTables, sqlInterfaceTable, sqlObjectSetTable, sqlObjectSetView, type MaterializeSqlProviders } from './sql-object-set-tables.mts';
 import {
