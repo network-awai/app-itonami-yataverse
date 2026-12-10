@@ -1023,10 +1023,23 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   type Subscription = ObjectSubscription | LinkSubscription;
   const sockets = new Map<WebSocket, Map<string, Subscription>>();
 
-  const memberKey = (store: OntologyStore, hit: Hit) => `${hit.type}\0${pkKey(hit.row[store.model.objectTypes[hit.type].primaryKey])}`;
-  const membership = (sub: ObjectSubscription) => new Map(evaluateObjectSet(sub.objectSet, ctxFor(sub.store)).hits.map((hit) => [memberKey(sub.store, hit), hit]));
+  const memberKey = (type: string, pk: PrimaryKey) => `${type}\0${pkKey(pk)}`;
+  const membership = (model: OntologyModel, hits: Hit[]) =>
+    new Map(hits.map(hit => [memberKey(hit.type, hit.row[model.objectTypes[hit.type].primaryKey] as PrimaryKey), hit]));
+
+  function subscriptionSelection(model: OntologyModel, type: string, properties: string[], scope?: InterfaceScope) {
+    if (!scope) return properties;
+    const mapping = scope.mappings.get(type) ?? {};
+    const requested = properties.length ? properties : Object.keys(scope.type.properties);
+    const selected = requested.flatMap(name => Object.hasOwn(mapping, name) ? [mapping[name]] : []);
+    // An empty selection in wireObject means all properties, even if this
+    // concrete type implements none of the requested interface properties.
+    return selected.length ? selected : [model.objectTypes[type].primaryKey];
+  }
 
   function broadcastChanges(store: OntologyStore, changes: Change[]): void {
+    const model = viewOf(store).model;
+    const changedKeys = new Set(changes.map(change => memberKey(change.objectType, change.primaryKey)));
     for (const [socket, subs] of sockets) {
       for (const sub of subs.values()) {
         if (sub.store !== store || socket.readyState !== 1) continue;
@@ -1043,21 +1056,37 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           }
           continue;
         }
-        let next: Map<string, Hit>;
-        try { next = membership(sub); } catch { continue; }
+        let result: ReturnType<typeof evaluate>;
+        try {
+          result = evaluate(store, sub.objectSet);
+        } catch {
+          socket.close(1013, 'Object subscription requires resynchronization');
+          continue;
+        }
+        const next = membership(model, result.hits);
         const updates: Json[] = [];
-        for (const change of changes) {
-          const key = `${change.objectType}\0${pkKey(change.primaryKey)}`;
-          const now = next.get(key);
-          if (now) {
-            updates.push({ type: 'object', state: 'ADDED_OR_UPDATED', object: wireObject(store.model, now.type, now.row, sub.propertySet.length ? sub.propertySet : undefined, false) });
-          } else if (sub.members.has(key)) {
-            const before = sub.members.get(key)!;
-            updates.push({ type: 'object', state: 'REMOVED', object: wireObject(store.model, before.type, before.row, [store.model.objectTypes[before.type].primaryKey], false) });
+        // Edits to a filter or link source can change membership without
+        // editing any of the subscribed objects themselves.
+        for (const [key, before] of sub.members) {
+          if (!next.has(key)) {
+            const object = wireObject(model, before.type, before.row, [model.objectTypes[before.type].primaryKey], false);
+            updates.push({ type: 'object', state: 'REMOVED', object });
           }
         }
+        for (const [key, hit] of next) {
+          if (sub.members.has(key) && !changedKeys.has(key)) continue;
+          const select = subscriptionSelection(model, hit.type, sub.propertySet, result.scope);
+          const object = wireObject(model, hit.type, hit.row, select, false);
+          updates.push({ type: 'object', state: 'ADDED_OR_UPDATED', object });
+        }
         sub.members = next;
-        if (updates.length && socket.readyState === 1) socket.send(JSON.stringify({ type: 'objectSetChanged', id: sub.id, updates }));
+        if (!updates.length) continue;
+        const message = JSON.stringify({ type: 'objectSetChanged', id: sub.id, updates });
+        if (Buffer.byteLength(message) + socket.bufferedAmount > MAX_BODY_BYTES) {
+          socket.close(1013, 'Object subscription requires resynchronization');
+        } else {
+          socket.send(message);
+        }
       }
     }
   }
@@ -1117,11 +1146,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
               const sub = createLinkSubscription(id, scopedStore, viewOf(scopedStore).model, item);
               subs.set(id, sub);
             } else {
-              const sub: ObjectSubscription = { kind: 'objects', id, store: scopedStore, objectSet: item.objectSet, propertySet: Array.isArray(item.propertySet) ? item.propertySet : [], members: new Map() };
-              const result = evaluate(sub.store, sub.objectSet);
-              if (result.scope) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
-              sub.members = new Map(result.hits.map((hit) => [memberKey(sub.store, hit), hit]));
-              subs.set(id, sub);
+              const result = evaluate(scopedStore, item.objectSet);
+              subs.set(id, {
+                kind: 'objects', id, store: scopedStore, objectSet: item.objectSet,
+                propertySet: Array.isArray(item.propertySet) ? item.propertySet : [],
+                members: membership(viewOf(scopedStore).model, result.hits),
+              });
             }
             return { type: 'success', id };
           } catch (error) {

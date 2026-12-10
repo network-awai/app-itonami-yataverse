@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import test from 'node:test';
+import WebSocket from 'ws';
 import { createClient, createPlatformClient, createScenario } from '@osdk/client';
 import * as OntologyInterface from '@osdk/foundry.ontologies/OntologyInterface';
 import { OntologyObjectSets } from '@osdk/foundry.ontologies';
@@ -177,4 +179,94 @@ test('official OSDK pivots through mapped Interface links on loopback', async (t
   await assert.rejects(OntologyObjectSets.loadObjectsOrInterfaces(platform, model.rid, {
     objectSet: { type: 'interfaceLinkSearchAround', interfaceLink: 'missing', objectSet: interfaceBase }, select: [], selectV2: [],
   }, { preview: true }), error => error.errorName === 'InterfaceLinkTypeNotFound');
+});
+
+test('official OSDK subscriptions track changes to pivot targets outside the edited rows', { timeout: 5000 }, async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const model = deleteProbe();
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const store = server.stores.get(model.id)!;
+  store.replaceAll({
+    ProbeItem: [{ ...rows.ProbeItem[0], parentId: 'p' }],
+    ProbeParent: [...rows.ProbeParent, { parentId: 'q', label: 'Second' }],
+  });
+  const client = createClient(server.url, model.rid, async () => token);
+  const parents = client({ type: 'object', apiName: 'ProbeItem' }).pivotTo('parent');
+  assert.deepEqual((await parents.fetchPage()).data.map(row => row.$primaryKey), ['p']);
+
+  const subscribed = Promise.withResolvers<void>();
+  const changed = Promise.withResolvers<void>();
+  const updates: Array<[string, unknown, unknown]> = [];
+  let ready = false;
+  const subscription = parents.subscribe({
+    onSuccessfulSubscription: () => {
+      ready = true;
+      subscribed.resolve();
+    },
+    onChange: ({ state, object }) => {
+      updates.push([state, object.$primaryKey, object.label]);
+      if (updates.length >= 2) changed.resolve();
+    },
+    onError: ({ error }) => (ready ? changed : subscribed).reject(error),
+  });
+  t.after(() => subscription.unsubscribe());
+  await Promise.all([changed.promise, subscribed.promise.then(() => {
+    store.commit([{ type: 'modifyObject', objectType: 'ProbeItem', primaryKey: 'i', values: { parentId: 'q' } }]);
+  })]);
+  assert.deepEqual(updates.sort(), [['ADDED_OR_UPDATED', 'q', 'Second'], ['REMOVED', 'p', undefined]]);
+});
+
+test('Interface subscriptions use concrete payloads and the official OSDK maps properties', { timeout: 5000 }, async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const model = deleteProbe();
+  const server = await startOsdkServer({ models: [model], token, seed: false, interfaces: declarations });
+  t.after(() => server.close());
+  const store = server.stores.get(model.id)!;
+  store.replaceAll(rows);
+  const socket = new WebSocket(`ws://127.0.0.1:${server.port}/api/v2/ontologySubscriptions/ontologies/${model.rid}/streamSubscriptions`, [`Bearer-${token}`]);
+  t.after(() => socket.terminate());
+  await once(socket, 'open');
+  const response = once(socket, 'message');
+  socket.send(JSON.stringify({ id: 'interface-subscription', requests: [{ objectSet: interfaceBase, propertySet: ['quantity'] }] }));
+  const acknowledgement = JSON.parse(String((await response)[0]));
+  assert.equal(acknowledgement.type, 'subscribeResponses');
+  assert.equal(acknowledgement.responses[0].type, 'success');
+  const wire = once(socket, 'message');
+
+  const client = createClient(server.url, model.rid, async () => token);
+  const subscribed = Promise.withResolvers<void>();
+  const changed = Promise.withResolvers<void>();
+  const updates: Array<[string, unknown, unknown, unknown]> = [];
+  let ready = false;
+  const subscription = client(component).subscribe({
+    onSuccessfulSubscription: () => {
+      ready = true;
+      subscribed.resolve();
+    },
+    onChange: ({ state, object }) => {
+      updates.push([state, object.$apiName, object.$primaryKey, object.quantity]);
+      if (updates.length >= 2) changed.resolve();
+    },
+    onError: ({ error }) => (ready ? changed : subscribed).reject(error),
+  }, { properties: ['quantity'] });
+  t.after(() => subscription.unsubscribe());
+  const [[message]] = await Promise.all([wire, changed.promise, subscribed.promise.then(() => {
+    store.commit([
+      { type: 'modifyObject', objectType: 'ProbeItem', primaryKey: 'i', values: { weight: 5 } },
+      { type: 'modifyObject', objectType: 'ProbeItem', primaryKey: 'i', values: { weight: 7 } },
+      { type: 'modifyObject', objectType: 'ProbeParent', primaryKey: 'p', values: { label: 'Other' } },
+    ]);
+  })]);
+  const update = JSON.parse(String(message));
+  assert.equal(update.type, 'objectSetChanged');
+  assert.equal(update.id, acknowledgement.responses[0].id);
+  assert.deepEqual(update.updates.map(({ object }) => [object.__apiName, object.__primaryKey, object.weight, object.quantity, object.label]), [
+    ['ProbeItem', 'i', 7, undefined, undefined],
+    ['ProbeParent', 'p', undefined, undefined, undefined],
+  ]);
+  assert.deepEqual(updates, [
+    ['ADDED_OR_UPDATED', 'Component', 'i', 7],
+    ['ADDED_OR_UPDATED', 'Component', 'p', undefined],
+  ]);
 });
