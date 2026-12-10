@@ -197,11 +197,10 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
   return { validation: { result: valid ? 'VALID' : 'INVALID', submissionCriteria, parameters }, values };
 }
 
-type PlanScenarioEdits = (rule: ApplyScenarioRuleModel, scenarioRid: string) => Iterable<Edit>;
-
-export function* actionEdits(
-  action: ActionTypeModel, values: Record<string, unknown>, planScenario?: PlanScenarioEdits,
-): Iterable<Edit> {
+export function* actionEdits<ScenarioEdits = Edit>(
+  action: ActionTypeModel, values: Record<string, unknown>,
+  planScenario?: (rule: ApplyScenarioRuleModel, scenarioRid: string) => Iterable<ScenarioEdits>,
+): Iterable<Edit | ScenarioEdits> {
   const resolve = (source: { type: string; parameterId?: string; value?: unknown }) =>
     source.type === 'parameterId' ? values[source.parameterId!] : source.value;
   for (const rule of action.rules) {

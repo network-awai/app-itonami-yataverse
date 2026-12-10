@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { OntologyModel } from './model.mts';
 import { ScenarioFiles } from './scenario-files.mts';
 import { parseScenarioCreate, SCENARIO_RID_PREFIX, scenarioNotFound } from './scenario-wire.mts';
+import { editForScenarioChange, mergeScenarioChanges } from './scenario-merge.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type Edit, type EditPlanner, type PrimaryKey, type ReadStagedRow, type Row, type Rows } from './store.mts';
 
 type ReadBase = (owner: OntologyStore, branch: string | undefined) => Rows;
@@ -54,42 +55,10 @@ export function scenarioChanges(scenario: Scenario, objectType?: string): Change
   return changesFrom(scenario.base, scenario.store, objectType);
 }
 
-function editForChange({ objectType, primaryKey, before, after }: Change): Edit {
-  if (!after) return { type: 'deleteObject', objectType, primaryKey };
-  if (!before) return { type: 'addObject', objectType, row: after };
-  const values = Object.fromEntries([...new Set([...Object.keys(before), ...Object.keys(after)])]
-    .filter(key => !isDeepStrictEqual(before[key], after[key]))
-    .map(key => [key, Object.hasOwn(after, key) ? after[key] : null]));
-  return { type: 'modifyObject', objectType, primaryKey, values };
-}
-
-function mergeConflict(scenario: Scenario, change: Change, property?: string): StoreError {
-  return new StoreError(409, 'CONFLICT', 'OntologyScenarioMergeConflict', {
-    scenarioRid: scenario.rid, objectType: change.objectType, primaryKey: change.primaryKey,
-    ...(property === undefined ? {} : { property }),
-  });
-}
-
 /** Apply only properties edited in the source. A conflicting target aborts the whole transaction. */
 export function* scenarioMergeEdits(scenario: Scenario, objectTypes: string[], read: ReadStagedRow): Iterable<Edit> {
   for (const objectType of new Set(objectTypes)) {
-    for (const change of scenarioChanges(scenario, objectType)) {
-      const target = read(objectType, change.primaryKey);
-      if (isDeepStrictEqual(target, change.after)) continue;
-      const edit = editForChange(change);
-      if (edit.type !== 'modifyObject') {
-        if (!isDeepStrictEqual(target, change.before)) throw mergeConflict(scenario, change);
-        yield edit;
-        continue;
-      }
-      if (!target) throw mergeConflict(scenario, change);
-      const values = Object.fromEntries(Object.entries(edit.values).filter(([name]) => {
-        if (isDeepStrictEqual(target[name], change.after![name])) return false;
-        if (!isDeepStrictEqual(target[name], change.before![name])) throw mergeConflict(scenario, change, name);
-        return true;
-      }));
-      if (Object.keys(values).length) yield { ...edit, values };
-    }
+    yield* mergeScenarioChanges(scenario.rid, scenarioChanges(scenario, objectType), read);
   }
 }
 
@@ -188,7 +157,7 @@ export class OntologyScenarios {
     // Validate the complete overlay before changing the live scenario view.
     const next = new OntologyStore(scenario.store.model);
     next.replaceAll(Object.fromEntries(Object.entries(indexes).map(([name, index]) => [name, [...index.values()]])));
-    const edits = changesFrom(scenario.store.snapshotData(), next).map(editForChange);
+    const edits = changesFrom(scenario.store.snapshotData(), next).map(editForScenarioChange);
     if (this.#files) {
       scenario.store.commit(edits, { writeSnapshot: (objects) => {
         this.#write(scenario, rebased, objects);

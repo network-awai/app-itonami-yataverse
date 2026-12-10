@@ -407,6 +407,167 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
   }
 });
 
+test('official SDK applies Worker Scenario edits atomically to main and another Scenario', { timeout: 20000 }, async (t) => {
+  const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
+  await mkdir(output, { recursive: true });
+  const root = await mkdtemp(join(output, 'apply-scenario-workerd-'));
+  const b2 = fakeB2();
+  let running;
+  t.after(async () => {
+    await running?.mf.dispose();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const ontology = 'ri.ontology.main.ontology.887fb49a-71ff-4583-8606-2f25476f540a';
+  const device = { type: 'object', apiName: 'Device' } as const;
+  const tag = { type: 'object', apiName: 'Tag' } as const;
+  const add = { type: 'action', apiName: 'add-device' } as const;
+  const remove = { type: 'action', apiName: 'remove-device' } as const;
+  const rename = { type: 'action', apiName: 'rename-device' } as const;
+  const version = { type: 'action', apiName: 'bump-device' } as const;
+  const renameTag = { type: 'action', apiName: 'rename-tag' } as const;
+  const merge = { type: 'action', apiName: 'merge-scenario' } as const;
+  const mergeWithAudit = { type: 'action', apiName: 'merge-and-audit' } as const;
+  const parameter = (type: string, fields = {}) => ({ dataType: { type, ...fields }, required: true });
+  const source = (parameterId: string) => ({ type: 'parameterId', parameterId });
+  const action = (apiName: string, parameters, ...rules) => ({
+    apiName, displayName: apiName, parameters, parameterOrdering: Object.keys(parameters), rules, criteria: [],
+  });
+  const modify = (objectType: string, property: string) => ({
+    type: 'modifyObject', objectType, objectParameter: 'item', propertyValues: { [property]: source(property) },
+  });
+  const deviceParameter = parameter('object', { objectTypeApiName: device.apiName });
+  const removeRule = { type: 'deleteObject', objectType: device.apiName, objectParameter: 'item', propertyValues: {} };
+  const mergeRule = { type: 'applyScenario', scenarioParameter: 'scenario', objectTypes: [device.apiName] };
+  const mergeParams = { scenario: parameter('scenarioReference') };
+  const actions = {
+    [add.apiName]: action(add.apiName, { id: parameter('string'), label: parameter('string') }, {
+      type: 'addObject', objectType: device.apiName, propertyValues: { id: source('id'), label: source('label') },
+    }),
+    [remove.apiName]: action(remove.apiName, { item: deviceParameter }, removeRule),
+    [rename.apiName]: action(rename.apiName, { item: deviceParameter, label: parameter('string') }, modify(device.apiName, 'label')),
+    [version.apiName]: action(version.apiName, { item: deviceParameter, version: parameter('integer') }, modify(device.apiName, 'version')),
+    [renameTag.apiName]: action(renameTag.apiName, { item: parameter('object', { objectTypeApiName: tag.apiName }), label: parameter('string') },
+      modify(tag.apiName, 'label')),
+    [merge.apiName]: action(merge.apiName, mergeParams, mergeRule),
+    [mergeWithAudit.apiName]: action(mergeWithAudit.apiName, { item: deviceParameter, ...mergeParams, audit: parameter('string') },
+      removeRule, mergeRule, { type: 'addObject', objectType: tag.apiName, propertyValues: { id: source('audit') } }),
+  };
+  const snapshot = (actionTypes = actions) => buildOntologySnapshot({
+    id: 'scenario-merge-workerd',
+    connectors: [{ id: 'devices', objectType: device.apiName }, { id: 'tags', objectType: tag.apiName }],
+    objectTypes: [
+      { id: device.apiName, name: 'Device', key: ['id'], attributes: { id: 'string', label: 'string', version: 'integer' } },
+      { id: tag.apiName, name: 'Tag', key: ['id'], attributes: { id: 'string', label: 'string' } },
+    ],
+    facts: [
+      { connectorId: 'devices', id: 'a', label: 'baseline', version: 1 },
+      { connectorId: 'devices', id: 'b', label: 'remove', version: 2 },
+      { connectorId: 'tags', id: 'p', label: 'outside' },
+    ],
+    actionTypes,
+  });
+  for (const invalid of [{ objectTypes: [] }, { objectTypes: ['Unknown'] }, { linkTypes: ['unsupported'] }]) {
+    assert.throws(() => snapshot({ ...actions, [merge.apiName]: action(merge.apiName, mergeParams, { ...mergeRule, ...invalid }) }),
+      { code: 'invalid-action-types' });
+  }
+  assert.throws(() => snapshot({ ...actions, [merge.apiName]: action(merge.apiName, { scenario: parameter('string') }, mergeRule) }),
+    { code: 'invalid-action-types' });
+  const car = snapshot();
+  for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const writer = 'scenario-merge-writer';
+  const token = (subject: string) => new SignJWT({ scope: 'api:ontologies-read api:ontologies-write', client_id: subject })
+    .setProtectedHeader({ alg: 'ES256', kid: 'scenario-merge', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const bindings = {
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'scenario-merge' }] }),
+    FOUNDRY_SNAPSHOT_CID: car.basisCid,
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_MAIN_WRITER_CLIENT_ID: writer,
+    FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+  };
+  running = await start(bindings, b2, root);
+  const fetcher = (input, init) => running.mf.dispatchFetch(input, init);
+  const mainToken = await token(writer);
+  const outsiderToken = await token('another-owner');
+  const main = createClient('https://yataverse.com', ontology, async () => mainToken, undefined, fetcher);
+  const outsider = createClient('https://yataverse.com', ontology, async () => outsiderToken, undefined, fetcher);
+  const response = await fetcher(`https://yataverse.com/api/v2/ontologies/${ontology}/actionTypes/${merge.apiName}`,
+    { headers: { authorization: `Bearer ${mainToken}` } });
+  assert.equal(response.status, 200);
+  const metadata = await response.json();
+  assert.equal(metadata.parameters.scenario.dataType.type, 'scenarioReference');
+  assert.deepEqual(metadata.operations, [{ type: 'applyScenario', scenarioParameter: 'scenario', objectTypeApiNames: ['Device'], linkTypes: [] }]);
+
+  const expires = Date.now() + 2000;
+  const shortLived = await createScenario(main, { expireAfter: new Date(expires) });
+  const outsiderScenario = await createScenario(outsider);
+  const target = await createScenario(main);
+  await main(version).applyAction({ item: 'a', version: 9 });
+  const draft = await createScenario(main);
+  const conflict = await createScenario(main);
+  await draft(rename).applyAction({ item: 'a', label: 'merged' });
+  await draft(remove).applyAction({ item: 'b' });
+  await draft(add).applyAction({ id: 'c', label: 'created' });
+  await draft(renameTag).applyAction({ item: 'p', label: 'inside only' });
+  await draft(add).applyAction({ id: 'net-zero', label: 'temporary' });
+  await draft(remove).applyAction({ item: 'net-zero' });
+  await conflict(rename).applyAction({ item: 'a', label: 'overlap' });
+  await main(version).applyAction({ item: 'a', version: 10 });
+  await main(add).applyAction({ id: 'net-zero', label: 'main only' });
+  const namespace = await running.mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
+  const coordinator = namespace.get(namespace.idFromName(`main:${ontology}`));
+  const baseline = await readRevision(coordinator);
+
+  await assert.rejects(main(merge).applyAction({ scenario: outsiderScenario }), { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+  await assert.rejects(withScenario(main, outsiderScenario.getScenarioReference())(merge).applyAction({ scenario: draft }),
+    { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+  await assert.rejects(draft(merge).applyAction({ scenario: draft }), { statusCode: 400, errorName: 'InvalidOntologyScenarioMerge' });
+  await delay(Math.max(0, expires - Date.now() + 25));
+  await assert.rejects(main(merge).applyAction({ scenario: shortLived }, { $validateOnly: true }),
+    { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+  const preview = await main(mergeWithAudit).applyAction({ item: 'b', scenario: draft, audit: 'audit' }, { $validateOnly: true });
+  assert.equal(preview.result, 'VALID');
+  assert.deepEqual(await readRevision(coordinator), baseline);
+
+  await target(merge).applyAction({ scenario: draft });
+  assert.equal((await target(device).fetchOne('a')).label, 'merged');
+  assert.equal((await target(device).fetchOne('a')).version, 1);
+  assert.equal((await target(tag).fetchOne('p')).label, 'outside');
+  assert.equal((await main(device).fetchOne('a')).label, 'baseline');
+  await assert.rejects(main(merge).applyAction([{ scenario: draft }, { scenario: conflict }]),
+    { statusCode: 409, errorName: 'OntologyScenarioMergeConflict' });
+  await assert.rejects(main(mergeWithAudit).applyAction({ item: 'b', scenario: draft, audit: 'p' }),
+    { statusCode: 409, errorName: 'ObjectAlreadyExists' });
+  assert.deepEqual(await readRevision(coordinator), baseline);
+  assert.equal((await main(device).fetchOne('b')).label, 'remove');
+  assert.deepEqual((await main(device).where({ id: 'c' }).fetchPage()).data, []);
+
+  const committed = await main(mergeWithAudit).applyAction({ item: 'b', scenario: draft, audit: 'audit' }, { $returnEdits: true });
+  assert.equal(committed.type, 'edits');
+  assert.equal(committed.deletedObjectsCount, 1);
+  const merged = await readRevision(coordinator);
+  assert.notEqual(merged.revision, baseline.revision);
+  await main(merge).applyAction({ scenario: draft });
+  await assert.rejects(main(merge).applyAction({ scenario: conflict }, { $validateOnly: true }),
+    { statusCode: 409, errorName: 'OntologyScenarioMergeConflict' });
+  assert.deepEqual(await readRevision(coordinator), merged);
+  await running.mf.dispose();
+  running = await start(bindings, b2, root);
+  const live = await main(device).fetchOne('a');
+  assert.deepEqual([live.label, live.version], ['merged', 10]);
+  assert.deepEqual((await main(device).where({ id: 'b' }).fetchPage()).data, []);
+  assert.equal((await main(device).fetchOne('c')).label, 'created');
+  assert.equal((await main(device).fetchOne('net-zero')).label, 'main only');
+  assert.equal((await main(tag).fetchOne('p')).label, 'outside');
+  assert.equal((await main(tag).fetchOne('audit')).$primaryKey, 'audit');
+  assert.equal((await target(device).fetchOne('c')).label, 'created');
+  assert.equal((await draft(tag).fetchOne('p')).label, 'inside only');
+});
+
 test('concurrent nonce issuance: every nonce distinct, the service-wide cap exact', async () => {
   const w = await start();
   try {
