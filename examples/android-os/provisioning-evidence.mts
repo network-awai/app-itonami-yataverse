@@ -12,6 +12,11 @@ export const provisioningSources = [
   { sourceId: '7735hs-tpm-uninitialized', label: '実機 TPM の未初期化状態と読み取り専用診断', url: boot + '8dfaaecb-93b9-4433-9857-0dc5828986c8' },
   { sourceId: '7735hs-commission-trace', label: '製品 EFI 内の TPM コマンド・応答トレース', url: boot + 'eb88cd2d-45ea-47aa-8de3-674099304cc0' },
   { sourceId: '7735hs-ota-transport-readback', label: 'OTA ZIP の公開検証アセットの匿名・Range 読戻し', url: ota + '0c0ada85-e8e6-4f3d-9c58-236c22bd2209' },
+  { sourceId: '7735hs-product-efi-kernel-handoff', label: 'Secure Boot と内蔵 NVMe のカーネル引き渡し', url: boot + '2a95c69a-e909-408a-beb6-e70e256e6b3e' },
+  { sourceId: '7735hs-repacked-pair-avb', label: '新しい候補2版の AVB、署名済み APK・APEX、並行再構成', url: ota + '9d758066-9db2-4cc4-93d9-e8d57854e9f2' },
+  { sourceId: '7735hs-repacked-display-boot', label: '新規候補の隔離 VM と実機適用の状態', url: boot + '9706526c-83af-470d-a9dd-ff106575785d' },
+  { sourceId: '7735hs-repacked-recovery-v2', label: '製品 Recovery と新初回版の内蔵 NVMe 読戻し', url: boot + '305d7662-b6a8-4509-b71c-3604f0eceffd' },
+  { sourceId: '7735hs-repacked-ota-signed', label: '新規 OTA の製品署名、検証と工程計測', url: ota + '712bf3fd-eefc-46ff-a23e-c6c090e96f6e' },
 ].map(source => ({ ...source, publisher: 'Awai Network', revision: 'release-evidence' }));
 
 type Observation = readonly [
@@ -62,6 +67,24 @@ const observations: readonly Observation[] = [
   ['ota-ab-pending', 'apply-ota', '7735hs-ota-transport-readback', 'shipment-device', 'unverified',
     'この証拠セットに同一出荷機の 1796339153 A → 1796339154 B の適用記録はない。',
     'slot B、AVB、起動成功、merge 完了、テスト用 userdata の一致を実機で記録。'],
+  ['old-factory-kernel-handoff', 'cold-boot-nvme', '7735hs-product-efi-kernel-handoff', 'shipment-device', 'observed',
+    '1796339153。正規の内蔵 EFI から locked・AVB green・カーネルハンドオフまで。Welcome と有線 ADB は確認できない。',
+    'Android 起動後の表示と有線ネットワークを別々に再試験する。'],
+  ['repacked-pair-avb', 'assemble-nvme', '7735hs-repacked-pair-avb', 'artifact', 'observed',
+    '初回候補 1796368467、更新候補 1796368468。GAD で product target-files を並行再構成。製品 AVB 鍵で6パーティションを各版検証し、APK・APEX は各197件が元と同一。',
+    '初回版の独立 Recovery と exact NVMe 書込みを実機で検証する。'],
+  ['repacked-vm-display-abort', 'cold-boot-nvme', '7735hs-repacked-display-boot', 'isolated-vm', 'blocked',
+    '1796368467 の AVB green と Android 初期化を確認。mapper/fb の SELinux 拒否は解消したが、SurfaceFlinger の SIGABRT が反復した。',
+    'フレームレート制約を除去した対照でも停止。virtio_gpu の DRM 情報取得 -19 と、実機 AMD を別に検証する。'],
+  ['repacked-recovery-signed', 'prepare-recovery', '7735hs-repacked-recovery-v2', 'artifact', 'observed',
+    '初期2回は SMBIOS UUID と NVMe EUI のバイト順で書込み停止。固定識別と範囲を維持した署名済み v3 で導入。',
+    'v3 の ISO SHA-256 と実機読戻しは出典。'],
+  ['repacked-factory-written', 'install-nvme', '7735hs-repacked-recovery-v2', 'shipment-device', 'observed',
+    '1796368467 の super、vbmeta A/B、起動状態を実機照合。取得開始から読戻し完了まで37秒。ESP と userdata を保持。',
+    '実機 Welcome、1796368468 への A→B、merge、userdata 保持は未確認。'],
+  ['repacked-ota-signed', 'package-ota', '7735hs-repacked-ota-signed', 'artifact', 'observed',
+    '1796368468 の payload・streaming 検証済み。生成約7分31秒、payload 署名書込み約2秒。ZIP ダイジェストは出典。',
+    'A→B の実機受入後に顧客向けフィードを公開する。'],
 ];
 
 export const provisioningEvidence = observations.map(
