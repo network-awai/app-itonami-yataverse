@@ -195,6 +195,25 @@ defineLink({
   manyForeignKeyProperty: 'sourceId',
 });
 
+const signingSession = defineObject({
+  apiName: 'AndroidSigningSession',
+  displayName: 'Android signing session', pluralDisplayName: 'Android signing sessions',
+  primaryKeyPropertyApiName: 'sessionId', titlePropertyApiName: 'sessionId',
+  properties: {
+    sessionId: string, baselineId: string, inputSha256: string, scope: string, state: string,
+    credentialAuthorizationId: string,
+    authenticationObservedAt: { type: 'timestamp' }, observedAt: { type: 'timestamp' },
+    maximumRuntimeSeconds: { type: 'integer' },
+  },
+});
+
+defineLink({
+  apiName: 'baseline-signing-sessions',
+  one: { object: signingBaseline, metadata: { apiName: 'signingSessions' } },
+  toMany: { object: signingSession, metadata: { apiName: 'baseline' } },
+  manyForeignKeyProperty: 'baselineId',
+});
+
 const appPublisherSigning = defineObject({
   apiName: 'AndroidAppPublisherSigning', displayName: 'Android app publisher signing',
   pluralDisplayName: 'Android app publisher signing records',
@@ -231,63 +250,6 @@ const stageDependency = defineObject({
   pluralDisplayName: 'Android release dependencies', primaryKeyPropertyApiName: 'dependencyId', titlePropertyApiName: 'dependencyId',
   properties: { dependencyId: string, stageId: string, prerequisiteId: string },
 });
-
-const procedureStep = defineObject({
-  apiName: 'AndroidReleaseProcedureStep', displayName: 'Android release procedure step',
-  pluralDisplayName: 'Android release procedure steps', primaryKeyPropertyApiName: 'stepId', titlePropertyApiName: 'label',
-  properties: {
-    stepId: string, stageId: string, sourceId: string, label: string, evidenceScope: string,
-    procedure: string, passEvidence: string, onFailure: string,
-  },
-});
-
-const procedureObservation = defineObject({
-  apiName: 'AndroidReleaseProcedureObservation', displayName: 'Android release procedure observation',
-  pluralDisplayName: 'Android release procedure observations',
-  primaryKeyPropertyApiName: 'observationId', titlePropertyApiName: 'observationId',
-  properties: {
-    observationId: string, stepId: string, sourceId: string, scope: string, outcome: string,
-    evidence: string, resume: string, observedOn: { type: 'date' },
-  },
-});
-
-defineLink({ apiName: 'release-procedure-observations',
-  one: { object: procedureStep, metadata: { apiName: 'observations' } },
-  toMany: { object: procedureObservation, metadata: { apiName: 'step' } }, manyForeignKeyProperty: 'stepId' });
-defineLink({ apiName: 'source-release-procedure-observations',
-  one: { object: androidSource, metadata: { apiName: 'procedureObservations' } },
-  toMany: { object: procedureObservation, metadata: { apiName: 'source' } }, manyForeignKeyProperty: 'sourceId' });
-
-const bootScenario = defineObject({
-  apiName: 'AndroidBootDiagnosticScenario', displayName: 'Android boot diagnostic scenario',
-  pluralDisplayName: 'Android boot diagnostic scenarios', primaryKeyPropertyApiName: 'scenarioId',
-  titlePropertyApiName: 'hypothesis',
-  properties: { scenarioId: string, observationId: string, layer: string, assessment: string,
-    hypothesis: string, reasoning: string, nextObservation: string },
-});
-defineLink({ apiName: 'boot-diagnostic-scenarios',
-  one: { object: procedureObservation, metadata: { apiName: 'diagnosticScenarios' } },
-  toMany: { object: bootScenario, metadata: { apiName: 'observation' } }, manyForeignKeyProperty: 'observationId' });
-
-const procedureDependency = defineObject({
-  apiName: 'AndroidReleaseProcedureDependency', displayName: 'Android release procedure dependency',
-  pluralDisplayName: 'Android release procedure dependencies',
-  primaryKeyPropertyApiName: 'dependencyId', titlePropertyApiName: 'dependencyId',
-  properties: { dependencyId: string, stepId: string, prerequisiteId: string },
-});
-
-defineLink({ apiName: 'release-stage-procedure-steps',
-  one: { object: releaseStage, metadata: { apiName: 'procedureSteps' } },
-  toMany: { object: procedureStep, metadata: { apiName: 'stage' } }, manyForeignKeyProperty: 'stageId' });
-defineLink({ apiName: 'source-release-procedure-steps',
-  one: { object: androidSource, metadata: { apiName: 'procedureSteps' } },
-  toMany: { object: procedureStep, metadata: { apiName: 'reference' } }, manyForeignKeyProperty: 'sourceId' });
-defineLink({ apiName: 'release-procedure-dependencies',
-  one: { object: procedureStep, metadata: { apiName: 'prerequisites' } },
-  toMany: { object: procedureDependency, metadata: { apiName: 'step' } }, manyForeignKeyProperty: 'stepId' });
-defineLink({ apiName: 'release-procedure-prerequisites',
-  one: { object: procedureStep, metadata: { apiName: 'requiredBy' } },
-  toMany: { object: procedureDependency, metadata: { apiName: 'prerequisite' } }, manyForeignKeyProperty: 'prerequisiteId' });
 
 const releaseConfiguration = defineObject({
   apiName: 'AndroidReleaseConfiguration', displayName: 'Android release configuration',
@@ -353,6 +315,29 @@ defineLink({ apiName: 'source-release-attempts',
 defineLink({ apiName: 'release-attempt-measurements',
   one: { object: releaseAttempt, metadata: { apiName: 'measurements' } },
   toMany: { object: releaseMeasurement, metadata: { apiName: 'attempt' } }, manyForeignKeyProperty: 'attemptId' });
+
+const minutes = { type: 'integer' } as const;
+const shipmentScheduleScenario = defineObject({
+  apiName: 'AndroidShipmentScheduleScenario', displayName: 'Android shipment schedule scenario',
+  pluralDisplayName: 'Android shipment schedule scenarios', primaryKeyPropertyApiName: 'scenarioId', titlePropertyApiName: 'label',
+  properties: { scenarioId: string, label: string, status: string, sourceId: string, assumption: string,
+    staffing: string, basis: string, start: string, stop: string, schedule: string,
+    minMinutes: minutes, maxMinutes: minutes, targetMaxMinutes: minutes },
+});
+const shipmentScheduleTask = defineObject({
+  apiName: 'AndroidShipmentScheduleTask', displayName: 'Android shipment schedule task',
+  pluralDisplayName: 'Android shipment schedule tasks', primaryKeyPropertyApiName: 'taskId', titlePropertyApiName: 'label',
+  properties: { taskId: string, sourceId: string, stageId: string, label: string, lane: string, evidence: string },
+});
+defineLink({ apiName: 'source-shipment-schedule-scenarios',
+  one: { object: androidSource, metadata: { apiName: 'shipmentScheduleScenarios' } },
+  toMany: { object: shipmentScheduleScenario, metadata: { apiName: 'planSource' } }, manyForeignKeyProperty: 'sourceId' });
+defineLink({ apiName: 'source-shipment-schedule-tasks',
+  one: { object: androidSource, metadata: { apiName: 'shipmentScheduleTasks' } },
+  toMany: { object: shipmentScheduleTask, metadata: { apiName: 'planSource' } }, manyForeignKeyProperty: 'sourceId' });
+defineLink({ apiName: 'release-stage-shipment-schedule-tasks',
+  one: { object: releaseStage, metadata: { apiName: 'shipmentScheduleTasks' } },
+  toMany: { object: shipmentScheduleTask, metadata: { apiName: 'stage' } }, manyForeignKeyProperty: 'stageId' });
 
 const optimizationPlan = defineObject({
   apiName: 'AndroidReleaseOptimizationPlan',

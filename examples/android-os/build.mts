@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { generateClientSdkVersionTwoPointZero, type WireOntologyDefinition } from '@osdk/generator';
-import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mjs';
+import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
 import type { OntologyModel } from '../../src/osdk/model.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { OntologyStore, type Row } from '../../src/osdk/store.mts';

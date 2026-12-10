@@ -138,6 +138,71 @@ function single(hits: Hit[], label: string): string | undefined {
   return [...types][0];
 }
 
+function extractPkEqValue(where: Json | undefined, type: ObjectTypeModel): { found: boolean; value?: unknown } {
+  if (!where || typeof where !== 'object') return { found: false };
+  if (where.type === 'eq') {
+    if (fieldOf(where, type) === type.primaryKey) {
+      return { found: true, value: where.value };
+    }
+    return { found: false };
+  }
+  if (where.type === 'and' && Array.isArray(where.value)) {
+    for (const item of where.value as Json[]) {
+      const res = extractPkEqValue(item, type);
+      if (res.found) return res;
+    }
+  }
+  return { found: false };
+}
+
+function tryPkFastPath(
+  store: OntologyStore,
+  typeName: string,
+  where: Json | undefined,
+): { types: Set<string>; hits: Hit[] } | null {
+  const type = store.type(typeName);
+  const extracted = extractPkEqValue(where, type);
+  if (!extracted.found) return null;
+  const rawVal = extracted.value;
+  if (rawVal === undefined) return { types: new Set([typeName]), hits: [] };
+  const pkProp = type.properties[type.primaryKey];
+  const pkKind = pkProp?.dataType?.type;
+  let row: Row | undefined;
+  if (pkKind === 'string') {
+    const strVal = String(rawVal);
+    // Date-like strings undergo Date.parse comparison in `comparable()`, so fall back on miss.
+    if (/^\d{4}-\d{2}-\d{2}/.test(strVal)) {
+      row = store.get(typeName, strVal);
+      if (!row) return null;
+    } else {
+      row = store.get(typeName, strVal);
+    }
+  } else if (pkKind === 'integer' || pkKind === 'short' || pkKind === 'byte' || pkKind === 'long') {
+    const num = typeof rawVal === 'number'
+      ? rawVal
+      : (typeof rawVal === 'string' && /^-?\d+$/.test(rawVal) ? Number(rawVal) : Number.NaN);
+    if (!Number.isSafeInteger(num)) return { types: new Set([typeName]), hits: [] };
+    row = store.get(typeName, num);
+  } else if (pkKind === 'boolean') {
+    if (typeof rawVal === 'boolean') row = store.get(typeName, rawVal);
+    else if (rawVal === 'true' || rawVal === 'false') row = store.get(typeName, rawVal === 'true');
+    else return { types: new Set([typeName]), hits: [] };
+  } else {
+    // timestamp / date or other coercible PK types: try normalized lookup, fall back on error/miss.
+    try {
+      row = store.get(typeName, store.primaryKey(typeName, rawVal));
+    } catch {
+      return null;
+    }
+    if (!row) return null;
+  }
+  if (!row) return { types: new Set([typeName]), hits: [] };
+  return {
+    types: new Set([typeName]),
+    hits: matches(where, row, type) ? [{ type: typeName, row }] : [],
+  };
+}
+
 export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0): { types: Set<string>; hits: Hit[] } {
   if (depth > 32) throw bad('ObjectSetTooDeep');
   const { store } = ctx;
@@ -164,6 +229,10 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
       return evaluateObjectSet(saved, ctx, depth + 1);
     }
     case 'filter': {
+      if (objectSet.objectSet?.type === 'base' && typeof objectSet.objectSet.objectType === 'string') {
+        const fast = tryPkFastPath(store, objectSet.objectSet.objectType, objectSet.where);
+        if (fast) return fast;
+      }
       const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
       return { types: inner.types, hits: inner.hits.filter((hit) => matches(objectSet.where, hit.row, store.model.objectTypes[hit.type])) };
     }

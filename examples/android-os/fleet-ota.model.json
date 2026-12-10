@@ -1,0 +1,2746 @@
+{
+  "id": "awai-fleet-ota",
+  "apiName": "awai-fleet-ota",
+  "rid": "ri.ontology.yataverse.ontology.awai-fleet-ota",
+  "displayName": "Awai 7735HS fleet setup and OTA debug",
+  "description": "Units, image, installer, hosts, services, KVM operations, stages, reports, measurements, blockers, owner decisions and observations",
+  "source": {
+    "label": "examples/android-os/fleet-ota-ontology",
+    "path": "examples/android-os/fleet-ota-ontology/ontology.mts",
+    "sha256": "ec8300702256fd38bb7e9204aa8ad4f2f3f6509dec979667d8ae90120ffa44cf",
+    "makerVersion": "0.94.0",
+    "irSha256": "513bc28bbe5c83835aa00c744797893423de9647bb01ad7f91da7ffc5611982d",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "AwaiFleet": {
+      "apiName": "AwaiFleet",
+      "displayName": "Fleet",
+      "pluralDisplayName": "Fleets",
+      "primaryKey": "fleetId",
+      "titleProperty": "fleetId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "fleetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FleetId"
+        },
+        "idPrefix": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "IdPrefix"
+        },
+        "imageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ImageId"
+        },
+        "lanPool": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LanPool"
+        },
+        "plannedUnits": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlannedUnits"
+        },
+        "plannedUnitsBasis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlannedUnitsBasis"
+        },
+        "probePool": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProbePool"
+        },
+        "reference": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Reference"
+        },
+        "serviceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ServiceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AwaiFleetBlocker": {
+      "apiName": "AwaiFleetBlocker",
+      "displayName": "Blocker",
+      "pluralDisplayName": "Blockers",
+      "primaryKey": "blockerId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "blockerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BlockerId"
+        },
+        "decisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DecisionId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Note"
+        },
+        "resolution": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Resolution"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        },
+        "tracker": {
+          "dataType": {
+            "type": "array",
+            "subType": {
+              "type": "string"
+            }
+          },
+          "displayName": "Tracker"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        }
+      }
+    },
+    "AwaiFleetDecision": {
+      "apiName": "AwaiFleetDecision",
+      "displayName": "Owner decision",
+      "pluralDisplayName": "Owner decisions",
+      "primaryKey": "decisionId",
+      "titleProperty": "question",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "choice": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Choice"
+        },
+        "decidedOn": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DecidedOn"
+        },
+        "decisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DecisionId"
+        },
+        "options": {
+          "dataType": {
+            "type": "array",
+            "subType": {
+              "type": "string"
+            }
+          },
+          "displayName": "Options"
+        },
+        "question": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Question"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        },
+        "tracker": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Tracker"
+        }
+      }
+    },
+    "AwaiFleetHardwareModel": {
+      "apiName": "AwaiFleetHardwareModel",
+      "displayName": "Hardware model",
+      "pluralDisplayName": "Hardware models",
+      "primaryKey": "modelId",
+      "titleProperty": "cpu",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "bios": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Bios"
+        },
+        "cpu": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Cpu"
+        },
+        "modelId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModelId"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Note"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AwaiFleetHost": {
+      "apiName": "AwaiFleetHost",
+      "displayName": "Host",
+      "pluralDisplayName": "Hosts",
+      "primaryKey": "hostId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "address": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Address"
+        },
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "firmware": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Firmware"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Note"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AwaiFleetImage": {
+      "apiName": "AwaiFleetImage",
+      "displayName": "Factory image",
+      "pluralDisplayName": "Factory images",
+      "primaryKey": "imageId",
+      "titleProperty": "fileName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "build": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Build"
+        },
+        "diskGuid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DiskGuid"
+        },
+        "fileName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FileName"
+        },
+        "imageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ImageId"
+        },
+        "osLine": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OsLine"
+        },
+        "osLineBasis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OsLineBasis"
+        },
+        "partitionCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "PartitionCount"
+        },
+        "rawBytes": {
+          "dataType": {
+            "type": "long"
+          },
+          "displayName": "RawBytes"
+        },
+        "rawSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RawSha256"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "zstSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ZstSha256"
+        }
+      }
+    },
+    "AwaiFleetInstaller": {
+      "apiName": "AwaiFleetInstaller",
+      "displayName": "Installer",
+      "pluralDisplayName": "Installers",
+      "primaryKey": "installerId",
+      "titleProperty": "fileName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "builtOn": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BuiltOn"
+        },
+        "builtWith": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BuiltWith"
+        },
+        "bytes": {
+          "dataType": {
+            "type": "long"
+          },
+          "displayName": "Bytes"
+        },
+        "fileName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FileName"
+        },
+        "fleetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FleetId"
+        },
+        "installerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InstallerId"
+        },
+        "location": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Location"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Sha256"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "verifiedIn": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VerifiedIn"
+        }
+      }
+    },
+    "AwaiFleetInstallerReport": {
+      "apiName": "AwaiFleetInstallerReport",
+      "displayName": "Installer report",
+      "pluralDisplayName": "Installer reports",
+      "primaryKey": "reportId",
+      "titleProperty": "reportId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "environment": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Environment"
+        },
+        "receivedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReceivedAt"
+        },
+        "reportId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReportId"
+        },
+        "sender": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Sender"
+        },
+        "serviceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ServiceId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StepId"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        }
+      }
+    },
+    "AwaiFleetInstallerStep": {
+      "apiName": "AwaiFleetInstallerStep",
+      "displayName": "Installer step",
+      "pluralDisplayName": "Installer steps",
+      "primaryKey": "stepId",
+      "titleProperty": "stepId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "codeRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CodeRef"
+        },
+        "meaning": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Meaning"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Outcome"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StageId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StepId"
+        }
+      }
+    },
+    "AwaiFleetKvmOperation": {
+      "apiName": "AwaiFleetKvmOperation",
+      "displayName": "KVM operation",
+      "pluralDisplayName": "KVM operations",
+      "primaryKey": "operationId",
+      "titleProperty": "operationId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "kvmdApi": {
+          "dataType": {
+            "type": "array",
+            "subType": {
+              "type": "string"
+            }
+          },
+          "displayName": "KvmdApi"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Note"
+        },
+        "operationClass": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OperationClass"
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OperationId"
+        },
+        "purpose": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Purpose"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        }
+      }
+    },
+    "AwaiFleetObservation": {
+      "apiName": "AwaiFleetObservation",
+      "displayName": "Observation",
+      "pluralDisplayName": "Observations",
+      "primaryKey": "observationId",
+      "titleProperty": "fact",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "fact": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Fact"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "method": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Method"
+        },
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObservationId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObservedAt"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "subjectKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SubjectKind"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        }
+      }
+    },
+    "AwaiFleetService": {
+      "apiName": "AwaiFleetService",
+      "displayName": "Service",
+      "pluralDisplayName": "Services",
+      "primaryKey": "serviceId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "code": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Code"
+        },
+        "endpoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Endpoint"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObservedAt"
+        },
+        "serviceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ServiceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        }
+      }
+    },
+    "AwaiFleetSource": {
+      "apiName": "AwaiFleetSource",
+      "displayName": "Source",
+      "pluralDisplayName": "Sources",
+      "primaryKey": "sourceId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "recordedOn": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RecordedOn"
+        },
+        "ref": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Ref"
+        },
+        "revision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Revision"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AwaiFleetStage": {
+      "apiName": "AwaiFleetStage",
+      "displayName": "Setup stage",
+      "pluralDisplayName": "Setup stages",
+      "primaryKey": "stageId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Actor"
+        },
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "gate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Gate"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HostId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "needsPerson": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "NeedsPerson"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Note"
+        },
+        "order": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Order"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StageId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        },
+        "targetSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "TargetSeconds"
+        }
+      }
+    },
+    "AwaiFleetStageBlock": {
+      "apiName": "AwaiFleetStageBlock",
+      "displayName": "Stage block",
+      "pluralDisplayName": "Stage blocks",
+      "primaryKey": "blockId",
+      "titleProperty": "blockId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "blockId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BlockId"
+        },
+        "blockerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BlockerId"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StageId"
+        }
+      }
+    },
+    "AwaiFleetStageRun": {
+      "apiName": "AwaiFleetStageRun",
+      "displayName": "Stage measurement",
+      "pluralDisplayName": "Stage measurements",
+      "primaryKey": "runId",
+      "titleProperty": "runId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "environment": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Environment"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Note"
+        },
+        "observedOn": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObservedOn"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "seconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Seconds"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StageId"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        }
+      }
+    },
+    "AwaiFleetUnit": {
+      "apiName": "AwaiFleetUnit",
+      "displayName": "Unit",
+      "pluralDisplayName": "Units",
+      "primaryKey": "unitId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "currentOs": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CurrentOs"
+        },
+        "diskBytes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DiskBytes"
+        },
+        "fleetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FleetId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "lanMac": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LanMac"
+        },
+        "modelId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModelId"
+        },
+        "network": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Network"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Note"
+        },
+        "smbiosUuid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SmbiosUuid"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "image",
+      "displayName": "Image",
+      "linkTypeId": "fleet-image-fleets",
+      "sourceType": "AwaiFleet",
+      "targetType": "AwaiFleetImage",
+      "cardinality": "ONE",
+      "sourceKey": "imageId",
+      "targetKey": "imageId",
+      "foreignKeyProperty": "imageId"
+    },
+    {
+      "apiName": "installers",
+      "displayName": "Installers",
+      "linkTypeId": "fleet-installers",
+      "sourceType": "AwaiFleet",
+      "targetType": "AwaiFleetInstaller",
+      "cardinality": "MANY",
+      "sourceKey": "fleetId",
+      "targetKey": "fleetId",
+      "foreignKeyProperty": "fleetId"
+    },
+    {
+      "apiName": "server",
+      "displayName": "Server",
+      "linkTypeId": "fleet-service-fleets",
+      "sourceType": "AwaiFleet",
+      "targetType": "AwaiFleetService",
+      "cardinality": "ONE",
+      "sourceKey": "serviceId",
+      "targetKey": "serviceId",
+      "foreignKeyProperty": "serviceId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "fleet-source-fleets",
+      "sourceType": "AwaiFleet",
+      "targetType": "AwaiFleetSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "units",
+      "displayName": "Units",
+      "linkTypeId": "fleet-units",
+      "sourceType": "AwaiFleet",
+      "targetType": "AwaiFleetUnit",
+      "cardinality": "MANY",
+      "sourceKey": "fleetId",
+      "targetKey": "fleetId",
+      "foreignKeyProperty": "fleetId"
+    },
+    {
+      "apiName": "blocks",
+      "displayName": "Blocks",
+      "linkTypeId": "fleet-blocker-blocks",
+      "sourceType": "AwaiFleetBlocker",
+      "targetType": "AwaiFleetStageBlock",
+      "cardinality": "MANY",
+      "sourceKey": "blockerId",
+      "targetKey": "blockerId",
+      "foreignKeyProperty": "blockerId"
+    },
+    {
+      "apiName": "decision",
+      "displayName": "Decision",
+      "linkTypeId": "fleet-decision-blockers",
+      "sourceType": "AwaiFleetBlocker",
+      "targetType": "AwaiFleetDecision",
+      "cardinality": "ONE",
+      "sourceKey": "decisionId",
+      "targetKey": "decisionId",
+      "foreignKeyProperty": "decisionId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "fleet-source-blockers",
+      "sourceType": "AwaiFleetBlocker",
+      "targetType": "AwaiFleetSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "unit",
+      "displayName": "Unit",
+      "linkTypeId": "fleet-unit-blockers",
+      "sourceType": "AwaiFleetBlocker",
+      "targetType": "AwaiFleetUnit",
+      "cardinality": "ONE",
+      "sourceKey": "unitId",
+      "targetKey": "unitId",
+      "foreignKeyProperty": "unitId"
+    },
+    {
+      "apiName": "blockers",
+      "displayName": "Blockers",
+      "linkTypeId": "fleet-decision-blockers",
+      "sourceType": "AwaiFleetDecision",
+      "targetType": "AwaiFleetBlocker",
+      "cardinality": "MANY",
+      "sourceKey": "decisionId",
+      "targetKey": "decisionId",
+      "foreignKeyProperty": "decisionId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "fleet-source-decisions",
+      "sourceType": "AwaiFleetDecision",
+      "targetType": "AwaiFleetSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "fleet-source-models",
+      "sourceType": "AwaiFleetHardwareModel",
+      "targetType": "AwaiFleetSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "units",
+      "displayName": "Units",
+      "linkTypeId": "fleet-model-units",
+      "sourceType": "AwaiFleetHardwareModel",
+      "targetType": "AwaiFleetUnit",
+      "cardinality": "MANY",
+      "sourceKey": "modelId",
+      "targetKey": "modelId",
+      "foreignKeyProperty": "modelId"
+    },
+    {
+      "apiName": "kvmOperations",
+      "displayName": "KvmOperations",
+      "linkTypeId": "fleet-host-kvm-operations",
+      "sourceType": "AwaiFleetHost",
+      "targetType": "AwaiFleetKvmOperation",
+      "cardinality": "MANY",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "observations",
+      "displayName": "Observations",
+      "linkTypeId": "fleet-host-observations",
+      "sourceType": "AwaiFleetHost",
+      "targetType": "AwaiFleetObservation",
+      "cardinality": "MANY",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "services",
+      "displayName": "Services",
+      "linkTypeId": "fleet-host-services",
+      "sourceType": "AwaiFleetHost",
+      "targetType": "AwaiFleetService",
+      "cardinality": "MANY",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "fleet-source-hosts",
+      "sourceType": "AwaiFleetHost",
+      "targetType": "AwaiFleetSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "stages",
+      "displayName": "Stages",
+      "linkTypeId": "fleet-host-stages",
+      "sourceType": "AwaiFleetHost",
+      "targetType": "AwaiFleetStage",
+      "cardinality": "MANY",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "fleets",
+      "displayName": "Fleets",
+      "linkTypeId": "fleet-image-fleets",
+      "sourceType": "AwaiFleetImage",
+      "targetType": "AwaiFleet",
+      "cardinality": "MANY",
+      "sourceKey": "imageId",
+      "targetKey": "imageId",
+      "foreignKeyProperty": "imageId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "fleet-source-images",
+      "sourceType": "AwaiFleetImage",
+      "targetType": "AwaiFleetSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "fleet",
+      "displayName": "Fleet",
+      "linkTypeId": "fleet-installers",
+      "sourceType": "AwaiFleetInstaller",
+      "targetType": "AwaiFleet",
+      "cardinality": "ONE",
+      "sourceKey": "fleetId",
+      "targetKey": "fleetId",
+      "foreignKeyProperty": "fleetId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "fleet-source-installers",
+      "sourceType": "AwaiFleetInstaller",
+      "targetType": "AwaiFleetSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "receiver",
+      "displayName": "Receiver",
+      "linkTypeId": "fleet-service-reports",
+      "sourceType": "AwaiFleetInstallerReport",
+      "targetType": "AwaiFleetService",
+      "cardinality": "ONE",
+      "sourceKey": "serviceId",
+      "targetKey": "serviceId",
+      "foreignKeyProperty": "serviceId"
+    },
+    {
+      "apiName": "step",
+      "displayName": "Step",
+      "linkTypeId": "fleet-step-reports",
+      "sourceType": "AwaiFleetInstallerReport",
+      "targetType": "AwaiFleetInstallerStep",
+      "cardinality": "ONE",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "unit",
+      "displayName": "Unit",
+      "linkTypeId": "fleet-unit-reports",
+      "sourceType": "AwaiFleetInstallerReport",
+      "targetType": "AwaiFleetUnit",
+      "cardinality": "ONE",
+      "sourceKey": "unitId",
+      "targetKey": "unitId",
+      "foreignKeyProperty": "unitId"
+    },
+    {
+      "apiName": "reports",
+      "displayName": "Reports",
+      "linkTypeId": "fleet-step-reports",
+      "sourceType": "AwaiFleetInstallerStep",
+      "targetType": "AwaiFleetInstallerReport",
+      "cardinality": "MANY",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "stage",
+      "displayName": "Stage",
+      "linkTypeId": "fleet-stage-steps",
+      "sourceType": "AwaiFleetInstallerStep",
+      "targetType": "AwaiFleetStage",
+      "cardinality": "ONE",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
+      "apiName": "kvm",
+      "displayName": "Kvm",
+      "linkTypeId": "fleet-host-kvm-operations",
+      "sourceType": "AwaiFleetKvmOperation",
+      "targetType": "AwaiFleetHost",
+      "cardinality": "ONE",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "host",
+      "displayName": "Host",
+      "linkTypeId": "fleet-host-observations",
+      "sourceType": "AwaiFleetObservation",
+      "targetType": "AwaiFleetHost",
+      "cardinality": "ONE",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "fleet-source-observations",
+      "sourceType": "AwaiFleetObservation",
+      "targetType": "AwaiFleetSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "unit",
+      "displayName": "Unit",
+      "linkTypeId": "fleet-unit-observations",
+      "sourceType": "AwaiFleetObservation",
+      "targetType": "AwaiFleetUnit",
+      "cardinality": "ONE",
+      "sourceKey": "unitId",
+      "targetKey": "unitId",
+      "foreignKeyProperty": "unitId"
+    },
+    {
+      "apiName": "fleets",
+      "displayName": "Fleets",
+      "linkTypeId": "fleet-service-fleets",
+      "sourceType": "AwaiFleetService",
+      "targetType": "AwaiFleet",
+      "cardinality": "MANY",
+      "sourceKey": "serviceId",
+      "targetKey": "serviceId",
+      "foreignKeyProperty": "serviceId"
+    },
+    {
+      "apiName": "host",
+      "displayName": "Host",
+      "linkTypeId": "fleet-host-services",
+      "sourceType": "AwaiFleetService",
+      "targetType": "AwaiFleetHost",
+      "cardinality": "ONE",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "reports",
+      "displayName": "Reports",
+      "linkTypeId": "fleet-service-reports",
+      "sourceType": "AwaiFleetService",
+      "targetType": "AwaiFleetInstallerReport",
+      "cardinality": "MANY",
+      "sourceKey": "serviceId",
+      "targetKey": "serviceId",
+      "foreignKeyProperty": "serviceId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "fleet-source-services",
+      "sourceType": "AwaiFleetService",
+      "targetType": "AwaiFleetSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "blockers",
+      "displayName": "Blockers",
+      "linkTypeId": "fleet-source-blockers",
+      "sourceType": "AwaiFleetSource",
+      "targetType": "AwaiFleetBlocker",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "decisions",
+      "displayName": "Decisions",
+      "linkTypeId": "fleet-source-decisions",
+      "sourceType": "AwaiFleetSource",
+      "targetType": "AwaiFleetDecision",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "fleets",
+      "displayName": "Fleets",
+      "linkTypeId": "fleet-source-fleets",
+      "sourceType": "AwaiFleetSource",
+      "targetType": "AwaiFleet",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "hosts",
+      "displayName": "Hosts",
+      "linkTypeId": "fleet-source-hosts",
+      "sourceType": "AwaiFleetSource",
+      "targetType": "AwaiFleetHost",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "images",
+      "displayName": "Images",
+      "linkTypeId": "fleet-source-images",
+      "sourceType": "AwaiFleetSource",
+      "targetType": "AwaiFleetImage",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "installers",
+      "displayName": "Installers",
+      "linkTypeId": "fleet-source-installers",
+      "sourceType": "AwaiFleetSource",
+      "targetType": "AwaiFleetInstaller",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "models",
+      "displayName": "Models",
+      "linkTypeId": "fleet-source-models",
+      "sourceType": "AwaiFleetSource",
+      "targetType": "AwaiFleetHardwareModel",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "observations",
+      "displayName": "Observations",
+      "linkTypeId": "fleet-source-observations",
+      "sourceType": "AwaiFleetSource",
+      "targetType": "AwaiFleetObservation",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "runs",
+      "displayName": "Runs",
+      "linkTypeId": "fleet-source-runs",
+      "sourceType": "AwaiFleetSource",
+      "targetType": "AwaiFleetStageRun",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "services",
+      "displayName": "Services",
+      "linkTypeId": "fleet-source-services",
+      "sourceType": "AwaiFleetSource",
+      "targetType": "AwaiFleetService",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "units",
+      "displayName": "Units",
+      "linkTypeId": "fleet-source-units",
+      "sourceType": "AwaiFleetSource",
+      "targetType": "AwaiFleetUnit",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "blocks",
+      "displayName": "Blocks",
+      "linkTypeId": "fleet-stage-blocks",
+      "sourceType": "AwaiFleetStage",
+      "targetType": "AwaiFleetStageBlock",
+      "cardinality": "MANY",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
+      "apiName": "host",
+      "displayName": "Host",
+      "linkTypeId": "fleet-host-stages",
+      "sourceType": "AwaiFleetStage",
+      "targetType": "AwaiFleetHost",
+      "cardinality": "ONE",
+      "sourceKey": "hostId",
+      "targetKey": "hostId",
+      "foreignKeyProperty": "hostId"
+    },
+    {
+      "apiName": "installerSteps",
+      "displayName": "InstallerSteps",
+      "linkTypeId": "fleet-stage-steps",
+      "sourceType": "AwaiFleetStage",
+      "targetType": "AwaiFleetInstallerStep",
+      "cardinality": "MANY",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
+      "apiName": "runs",
+      "displayName": "Runs",
+      "linkTypeId": "fleet-stage-runs",
+      "sourceType": "AwaiFleetStage",
+      "targetType": "AwaiFleetStageRun",
+      "cardinality": "MANY",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
+      "apiName": "blocker",
+      "displayName": "Blocker",
+      "linkTypeId": "fleet-blocker-blocks",
+      "sourceType": "AwaiFleetStageBlock",
+      "targetType": "AwaiFleetBlocker",
+      "cardinality": "ONE",
+      "sourceKey": "blockerId",
+      "targetKey": "blockerId",
+      "foreignKeyProperty": "blockerId"
+    },
+    {
+      "apiName": "stage",
+      "displayName": "Stage",
+      "linkTypeId": "fleet-stage-blocks",
+      "sourceType": "AwaiFleetStageBlock",
+      "targetType": "AwaiFleetStage",
+      "cardinality": "ONE",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "fleet-source-runs",
+      "sourceType": "AwaiFleetStageRun",
+      "targetType": "AwaiFleetSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "stage",
+      "displayName": "Stage",
+      "linkTypeId": "fleet-stage-runs",
+      "sourceType": "AwaiFleetStageRun",
+      "targetType": "AwaiFleetStage",
+      "cardinality": "ONE",
+      "sourceKey": "stageId",
+      "targetKey": "stageId",
+      "foreignKeyProperty": "stageId"
+    },
+    {
+      "apiName": "unit",
+      "displayName": "Unit",
+      "linkTypeId": "fleet-unit-runs",
+      "sourceType": "AwaiFleetStageRun",
+      "targetType": "AwaiFleetUnit",
+      "cardinality": "ONE",
+      "sourceKey": "unitId",
+      "targetKey": "unitId",
+      "foreignKeyProperty": "unitId"
+    },
+    {
+      "apiName": "blockers",
+      "displayName": "Blockers",
+      "linkTypeId": "fleet-unit-blockers",
+      "sourceType": "AwaiFleetUnit",
+      "targetType": "AwaiFleetBlocker",
+      "cardinality": "MANY",
+      "sourceKey": "unitId",
+      "targetKey": "unitId",
+      "foreignKeyProperty": "unitId"
+    },
+    {
+      "apiName": "fleet",
+      "displayName": "Fleet",
+      "linkTypeId": "fleet-units",
+      "sourceType": "AwaiFleetUnit",
+      "targetType": "AwaiFleet",
+      "cardinality": "ONE",
+      "sourceKey": "fleetId",
+      "targetKey": "fleetId",
+      "foreignKeyProperty": "fleetId"
+    },
+    {
+      "apiName": "hardwareModel",
+      "displayName": "HardwareModel",
+      "linkTypeId": "fleet-model-units",
+      "sourceType": "AwaiFleetUnit",
+      "targetType": "AwaiFleetHardwareModel",
+      "cardinality": "ONE",
+      "sourceKey": "modelId",
+      "targetKey": "modelId",
+      "foreignKeyProperty": "modelId"
+    },
+    {
+      "apiName": "installerReports",
+      "displayName": "InstallerReports",
+      "linkTypeId": "fleet-unit-reports",
+      "sourceType": "AwaiFleetUnit",
+      "targetType": "AwaiFleetInstallerReport",
+      "cardinality": "MANY",
+      "sourceKey": "unitId",
+      "targetKey": "unitId",
+      "foreignKeyProperty": "unitId"
+    },
+    {
+      "apiName": "observations",
+      "displayName": "Observations",
+      "linkTypeId": "fleet-unit-observations",
+      "sourceType": "AwaiFleetUnit",
+      "targetType": "AwaiFleetObservation",
+      "cardinality": "MANY",
+      "sourceKey": "unitId",
+      "targetKey": "unitId",
+      "foreignKeyProperty": "unitId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "fleet-source-units",
+      "sourceType": "AwaiFleetUnit",
+      "targetType": "AwaiFleetSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "stageRuns",
+      "displayName": "StageRuns",
+      "linkTypeId": "fleet-unit-runs",
+      "sourceType": "AwaiFleetUnit",
+      "targetType": "AwaiFleetStageRun",
+      "cardinality": "MANY",
+      "sourceKey": "unitId",
+      "targetKey": "unitId",
+      "foreignKeyProperty": "unitId"
+    }
+  ],
+  "actionTypes": {
+    "open-fleet-blocker": {
+      "apiName": "open-fleet-blocker",
+      "displayName": "Create Blocker",
+      "parameterOrdering": [
+        "state",
+        "blockerId",
+        "label",
+        "decisionId",
+        "unitId",
+        "tracker",
+        "resolution",
+        "sourceId",
+        "note"
+      ],
+      "parameters": {
+        "blockerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BlockerId"
+        },
+        "decisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DecisionId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Label"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Note"
+        },
+        "resolution": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Resolution"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "open"
+          ],
+          "displayName": "State"
+        },
+        "tracker": {
+          "dataType": {
+            "type": "array",
+            "subType": {
+              "type": "string"
+            }
+          },
+          "required": false,
+          "displayName": "Tracker"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiFleetBlocker",
+          "propertyValues": {
+            "blockerId": {
+              "type": "parameterId",
+              "parameterId": "blockerId"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "decisionId": {
+              "type": "parameterId",
+              "parameterId": "decisionId"
+            },
+            "unitId": {
+              "type": "parameterId",
+              "parameterId": "unitId"
+            },
+            "tracker": {
+              "type": "parameterId",
+              "parameterId": "tracker"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "resolution": {
+              "type": "parameterId",
+              "parameterId": "resolution"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "note": {
+              "type": "parameterId",
+              "parameterId": "note"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-fleet-observation": {
+      "apiName": "record-fleet-observation",
+      "displayName": "Create Observation",
+      "parameterOrdering": [
+        "basis",
+        "subjectKind",
+        "observationId",
+        "unitId",
+        "hostId",
+        "fact",
+        "method",
+        "observedAt",
+        "sourceId"
+      ],
+      "parameters": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed-device",
+            "observed-vm",
+            "observed-host",
+            "read-from-code",
+            "owner-statement",
+            "unknown"
+          ],
+          "displayName": "Basis"
+        },
+        "fact": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Fact"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HostId"
+        },
+        "method": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Method"
+        },
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObservationId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObservedAt"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "subjectKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "unit",
+            "host"
+          ],
+          "displayName": "SubjectKind"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiFleetObservation",
+          "propertyValues": {
+            "observationId": {
+              "type": "parameterId",
+              "parameterId": "observationId"
+            },
+            "subjectKind": {
+              "type": "parameterId",
+              "parameterId": "subjectKind"
+            },
+            "unitId": {
+              "type": "parameterId",
+              "parameterId": "unitId"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "fact": {
+              "type": "parameterId",
+              "parameterId": "fact"
+            },
+            "method": {
+              "type": "parameterId",
+              "parameterId": "method"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-installer-report": {
+      "apiName": "record-installer-report",
+      "displayName": "Create Installer report",
+      "parameterOrdering": [
+        "environment",
+        "reportId",
+        "unitId",
+        "stepId",
+        "sender",
+        "receivedAt",
+        "serviceId"
+      ],
+      "parameters": {
+        "environment": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "device",
+            "vm"
+          ],
+          "displayName": "Environment"
+        },
+        "receivedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReceivedAt"
+        },
+        "reportId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReportId"
+        },
+        "sender": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Sender"
+        },
+        "serviceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ServiceId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StepId"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiFleetInstallerReport",
+          "propertyValues": {
+            "reportId": {
+              "type": "parameterId",
+              "parameterId": "reportId"
+            },
+            "unitId": {
+              "type": "parameterId",
+              "parameterId": "unitId"
+            },
+            "stepId": {
+              "type": "parameterId",
+              "parameterId": "stepId"
+            },
+            "sender": {
+              "type": "parameterId",
+              "parameterId": "sender"
+            },
+            "receivedAt": {
+              "type": "parameterId",
+              "parameterId": "receivedAt"
+            },
+            "environment": {
+              "type": "parameterId",
+              "parameterId": "environment"
+            },
+            "serviceId": {
+              "type": "parameterId",
+              "parameterId": "serviceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-owner-decision": {
+      "apiName": "record-owner-decision",
+      "displayName": "Modify Owner decision",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "state",
+        "choice",
+        "decidedOn",
+        "sourceId"
+      ],
+      "parameters": {
+        "choice": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Choice"
+        },
+        "decidedOn": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DecidedOn"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiFleetDecision",
+            "objectTypeApiName": "AwaiFleetDecision"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "decided"
+          ],
+          "displayName": "State"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiFleetDecision",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "choice": {
+              "type": "parameterId",
+              "parameterId": "choice"
+            },
+            "decidedOn": {
+              "type": "parameterId",
+              "parameterId": "decidedOn"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-stage-run": {
+      "apiName": "record-stage-run",
+      "displayName": "Create Stage measurement",
+      "parameterOrdering": [
+        "environment",
+        "runId",
+        "stageId",
+        "unitId",
+        "seconds",
+        "observedOn",
+        "sourceId",
+        "note"
+      ],
+      "parameters": {
+        "environment": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "device",
+            "vm"
+          ],
+          "displayName": "Environment"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Note"
+        },
+        "observedOn": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObservedOn"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "seconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Seconds"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StageId"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiFleetStageRun",
+          "propertyValues": {
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "stageId": {
+              "type": "parameterId",
+              "parameterId": "stageId"
+            },
+            "unitId": {
+              "type": "parameterId",
+              "parameterId": "unitId"
+            },
+            "environment": {
+              "type": "parameterId",
+              "parameterId": "environment"
+            },
+            "seconds": {
+              "type": "parameterId",
+              "parameterId": "seconds"
+            },
+            "observedOn": {
+              "type": "parameterId",
+              "parameterId": "observedOn"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "note": {
+              "type": "parameterId",
+              "parameterId": "note"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "register-fleet-unit": {
+      "apiName": "register-fleet-unit",
+      "displayName": "Create Unit",
+      "parameterOrdering": [
+        "state",
+        "basis",
+        "unitId",
+        "label",
+        "modelId",
+        "fleetId",
+        "lanMac",
+        "smbiosUuid",
+        "diskBytes",
+        "currentOs",
+        "network",
+        "sourceId",
+        "note"
+      ],
+      "parameters": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed-device"
+          ],
+          "displayName": "Basis"
+        },
+        "currentOs": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CurrentOs"
+        },
+        "diskBytes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DiskBytes"
+        },
+        "fleetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FleetId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Label"
+        },
+        "lanMac": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LanMac"
+        },
+        "modelId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ModelId"
+        },
+        "network": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Network"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Note"
+        },
+        "smbiosUuid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SmbiosUuid"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "registered"
+          ],
+          "displayName": "State"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiFleetUnit",
+          "propertyValues": {
+            "unitId": {
+              "type": "parameterId",
+              "parameterId": "unitId"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "modelId": {
+              "type": "parameterId",
+              "parameterId": "modelId"
+            },
+            "fleetId": {
+              "type": "parameterId",
+              "parameterId": "fleetId"
+            },
+            "lanMac": {
+              "type": "parameterId",
+              "parameterId": "lanMac"
+            },
+            "smbiosUuid": {
+              "type": "parameterId",
+              "parameterId": "smbiosUuid"
+            },
+            "diskBytes": {
+              "type": "parameterId",
+              "parameterId": "diskBytes"
+            },
+            "currentOs": {
+              "type": "parameterId",
+              "parameterId": "currentOs"
+            },
+            "network": {
+              "type": "parameterId",
+              "parameterId": "network"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "note": {
+              "type": "parameterId",
+              "parameterId": "note"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "resolve-fleet-blocker": {
+      "apiName": "resolve-fleet-blocker",
+      "displayName": "Modify Blocker",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "state",
+        "resolution",
+        "sourceId"
+      ],
+      "parameters": {
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiFleetBlocker",
+            "objectTypeApiName": "AwaiFleetBlocker"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "resolution": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Resolution"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "resolved"
+          ],
+          "displayName": "State"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiFleetBlocker",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "resolution": {
+              "type": "parameterId",
+              "parameterId": "resolution"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "set-fleet-stage-state": {
+      "apiName": "set-fleet-stage-state",
+      "displayName": "Modify Setup stage",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "state",
+        "basis",
+        "note"
+      ],
+      "parameters": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Basis"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Note"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiFleetStage",
+            "objectTypeApiName": "AwaiFleetStage"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "ready",
+            "needs-build",
+            "blocked"
+          ],
+          "displayName": "State"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiFleetStage",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "note": {
+              "type": "parameterId",
+              "parameterId": "note"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "set-fleet-unit-state": {
+      "apiName": "set-fleet-unit-state",
+      "displayName": "Modify Unit",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "state",
+        "basis",
+        "currentOs",
+        "network",
+        "sourceId",
+        "note"
+      ],
+      "parameters": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed-device",
+            "observed-vm",
+            "observed-host",
+            "read-from-code",
+            "owner-statement",
+            "unknown"
+          ],
+          "displayName": "Basis"
+        },
+        "currentOs": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CurrentOs"
+        },
+        "network": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Network"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Note"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiFleetUnit",
+            "objectTypeApiName": "AwaiFleetUnit"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "seen-on-lan",
+            "awaiting-owner-decision",
+            "registered",
+            "refused",
+            "written",
+            "accepted",
+            "shipped"
+          ],
+          "displayName": "State"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiFleetUnit",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "currentOs": {
+              "type": "parameterId",
+              "parameterId": "currentOs"
+            },
+            "network": {
+              "type": "parameterId",
+              "parameterId": "network"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "note": {
+              "type": "parameterId",
+              "parameterId": "note"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

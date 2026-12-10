@@ -5,10 +5,10 @@
   "type": "module",
   "license": "Apache-2.0",
   "bin": {
-    "yataverse": "bin/yataverse.mjs"
+    "yataverse": "bin/yataverse.mts"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.18"
   },
   "files": [
     "bin",
@@ -17,7 +17,9 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/*.test.mjs test/*.test.mts test/osdk/*.test.mts",
+    "test": "node --test test/*.test.mts test/osdk/*.test.mts",
+    "agent-docs": "node scripts/gen-agent-docs.mts",
+    "agent-docs:check": "node scripts/gen-agent-docs.mts --check",
     "test:osdk": "node --import ./scripts/osdk/deps-fallback.mts --test test/osdk/*.test.mts",
     "osdk:compile": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts",
     "osdk:compile:check": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts --check",
@@ -36,8 +38,17 @@
     "osdk:verify-backup": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/backup.mts verify",
     "osdk:restore": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/restore.mts",
     "osdk:import": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/import.mts",
+    "osdk:sync:agent-dijkstra-planner": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/sync-export.mts --ontology agent-dijkstra-planner",
     "osdk:migrate:last-transition-seq": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/migrate-last-transition-seq.mts",
-    "osdk:resident": "ops/launchd/osdk-resident.sh"
+    "osdk:resident": "ops/launchd/osdk-resident.sh",
+    "armd:client-runtime:derive": "node ontology/arm-d/awai-client-runtime/derive-lists.mts",
+    "armd:client-runtime:export": "node ontology/arm-d/awai-client-runtime/export.mts",
+    "armd:client-runtime:verify": "node ontology/arm-d/awai-client-runtime/verify.mts",
+    "armd:client-runtime:synthetic": "node ontology/arm-d/awai-client-runtime/verify.mts --cases review/synthetic-cases.json",
+    "armd:client-runtime:ledger": "node ontology/arm-d/awai-client-runtime/review/ledger.mts",
+    "armd:client-runtime:entry": "node ontology/arm-d/awai-client-runtime/verify.mts --cases review/entry-cases.json",
+    "armd:client-runtime:boundary": "node ontology/arm-d/awai-client-runtime/verify.mts --cases review/boundary-cases.json",
+    "armd:client-runtime:manifest": "node ontology/arm-d/awai-client-runtime/manifest.mts"
   },
   "repository": {
     "type": "git",
@@ -45,6 +56,7 @@
   },
   "dependencies": {
     "@noble/curves": "1.9.7",
+    "@noble/hashes": "1.8.0",
     "jose": "6.2.19",
     "stripe": "23.2.0"
   },

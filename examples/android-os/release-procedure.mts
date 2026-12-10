@@ -52,7 +52,7 @@ const procedures: readonly Procedure[] = [
     '機器プロファイル、kernel／vendor_dlkm の版とハッシュ、ドライバー、ローダーが要求する相対パス、固定ソースの版と期待 SHA-256。固定条件が同じ機器に限って再利用できる。',
     '未知の SKU・ドライバー・要求パスは出荷候補の検査前に調査。VirtIO と Mainline Generic のファイル集合は個別に解決する。', ['preflight-device-binding']],
   ['prepare-target-files', 'build', '署名前入力とツールを準備', ota, 'artifact',
-    'gad の target-files・otatools を固定する。既存出力を利用するときはリビジョンと出力の整合性を検証する。',
+    'ビルドホストの target-files・otatools を固定する。既存出力を利用するときはリビジョンと出力の整合性を検証する。',
     '生成または再利用に使った構成と ZIP・ツールの SHA-256。',
     '欠落・不整合のある出力を差し戻し、影響範囲を再生成する。', ['pin-release']],
   ['check-firmware-before-signing', 'build', '署名前に初回版と OTA 更新先のファームウェアを読戻す', firmware, 'artifact',

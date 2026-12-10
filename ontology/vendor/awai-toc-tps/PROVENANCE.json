@@ -1,0 +1,7 @@
+{
+  "id": "awai-toc-tps",
+  "upstream": "kanji/awai-toc-tps-ontology/ontology.mts",
+  "upstreamRoot": "YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces)",
+  "sha256": "0ef463e8636c2e5ef310059ea20af49f93fe902e604b484585352f09b9865ca0",
+  "note": "Byte-for-byte copy. Do not edit here; change upstream and run pnpm osdk:vendor <id>, then pnpm osdk:compile <id>."
+}

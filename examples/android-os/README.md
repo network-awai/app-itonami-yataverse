@@ -39,8 +39,8 @@ const dependencies = await concept.$link.outgoingRelationships.fetchPage({ $page
 生成コマンドが返す `carPath` と `basisCid` を使う。[queries.sql](queries.sql) の各 SELECT は個別に実行できる。
 
 ```sh
-node bin/yataverse.mjs ontology verify "$carPath" --basis "$basisCid"
-node bin/yataverse.mjs ontology sql "$carPath" --basis "$basisCid" \
+node bin/yataverse.mts ontology verify "$carPath" --basis "$basisCid"
+node bin/yataverse.mts ontology sql "$carPath" --basis "$basisCid" \
   --query "SELECT label, scope FROM android_requirement ORDER BY requirement_id"
 ```
 
@@ -137,29 +137,11 @@ BuildTarget → releaseStages → attempts → measurements で読み取れる�
 一時 APK のみをゲストの noswap tmpfs で処理し、バルク成果物を SSD に置く構成を
 次に製品入力で検証する。製品署名のジョブと実機 OTA の所要時間は未確定。
 
-### 7735HS 製品 EFI・NVMe・OTA の手順
-
-`AndroidReleaseStage → procedureSteps` に、入力固定から正式 OTA の実機受入と公開後読戻しまでの手順を登録している。
-各手順で `prerequisites → prerequisite`、`reference`、必要な証跡、失敗時の対応を参照できる。
-証跡の要求範囲は成果物、隔離 VM、出荷実機、公開 HTTPS の4種類。手順の進行状況と所要時間は、
-既存のチェックポイント、ステージ試行、計測で読む。設計や証跡の出典へのリンクだけで手順の合格を判定しない。
-
-| 工程 | 成果物・受入 |
-| --- | --- |
-| 入力固定・Android 署名 | 初回版と更新先の固定、転送照合、鍵の公開指紋、APK/APEX・AVB の独立検証 |
-| 製品 EFI・Secure Boot・TPM | x64 EFI の Authenticode 署名、登録キットと拒否対照、実機の PK/KEK/db/dbx と Secure Boot、TPM NV のポリシーと永続性 |
-| NVMe の初回導入・Recovery | 対象機と内蔵 NVMe の照合、製品 A/B と保護状態の配置、冷間起動、セットアップ、内蔵・外部 Recovery |
-| OTA 生成・限定配信 | 署名済みフル OTA、全パーティションの一致、限定フィードから同じバイト列を取得 |
-| OTA 実機受入 | スロット切替、再起動、userdata 保持、中断復旧、旧スロット復帰、成功確定後に禁止される旧版の拒否。増分を配布する場合は別試行 |
-| 公開と読戻し | 承認後に同じ SHA-256 を公開し、公開 HTTPS と対象端末のオファーを検証。誤配信時はオファーを取り下げる |
-
-2026-12-04 JST 時点の既存証跡では、初回 Android 版 `1796339153` の製品署名と
-フル OTA `1796339154` の成果物検証が記録されている。製品署名済み Recovery UKI の隔離 UEFI 起動も
-別の証跡で確認されている。製品 EFI を含む NVMe 冷間起動、出荷機の OTA 受入、製品 OTA の公開には
-それぞれ対応する証跡が必要。製品 EFI の実機冷間起動が通った後、残る OTA 受入と公開の目安は
-120〜180 分。現時点からの半日〜1営業日は計画用の概算で、実測や完了時刻として扱わない。
-
 ### 7735HS 出荷高速化の採用計画
+
+開発用 OTA の署名と適用（`ota-dev-sign`、`ota-dev-test`）は、対象の開発機が信頼する鍵で進め、製品署名を待たない。
+製品 OTA には正式 OS の検証と専用 OTA 署名が、公開には同じリリースの製品実機受入が必要。
+`release-analysis.mts` の `osOtaSigningGates` に、リリースごとの前提工程の充足状況が出る。
 
 `AndroidReleaseStage` から `optimizationPlans` をたどると、仮説、比較条件、
 測定単位、必要試行数、採用条件、署名・実機の合格条件、切り戻しが得られる。
@@ -177,19 +159,40 @@ APEX 展開369秒と再構築75秒は各1プロセスの下限、準備125秒は
 比較は同一出力を得た試験 APK 1対。正式候補への採用には、記載した比較回数と
 同一性・実機の条件を満たす必要がある。公開前の必須依存は既存の出荷工程に従う。
 
-### 初回出荷の事前確認と再開
+## 7735HS 初回出荷の記録（2026-12-03〜05）
 
-- 書込み前に、実機の画面・HID・UEFI 再起動と現地復旧の条件、
-  NVMe の照合と EFI I/O、TPM の読み取り専用インベントリーを準備する。
-  出荷用ディスクを書き込み・照合した試行を再開するときは、その証跡を読み戻す。
-- 測定された起動の識別には、機体、EFI の**署名後**ハッシュ、製品 db の公開指紋、
-  ファームウェア・起動経路、PCR バンクと値を使う。そのいずれかが変わる場合は、
-  新旧プロファイルと既存 TPM NV への影響を再評価する。
-- NV 定義、初期値、AVB ハンドオフ、Android、A/B OTA、公開は各証拠を採る。
-  初回版 1796339153 と更新先 1796339154 の記録は
-  `AndroidReleaseProcedureStep.observations` から参照できる。
-  `observed` は記載した範囲の観測であり、ステップ全体の合格は `passEvidence` を確認する。
-  `blocked` と `unverified` も残し、新しい試行の観測を別記録として追加する。
-- 試行ごとに対象、成果物、環境、担当、開始・終了、待ち理由、ブロック解除証拠を
-  関連付ける。実行時間、承認待ち、再試行を区別し、それぞれの未計測値を推定で埋めない。
-  署名要求は無署名成果物と試験鍵の検証後にまとめる。OTA の配送検査は物理起動と並行できる。
+[release-history.mts](release-history.mts) に、初回の製品 EFI・NVMe 導入・OTA 準備の手順、日付つきの観測、起動診断の仮説を記録する。
+スキーマの正本は [release-history-ontology.mts](release-history-ontology.mts)、派生モデルは [release-history.model.json](release-history.model.json)。
+観測は観測日時点の事実で、その後の状態は `shipment-data.mts`、`device-debug-access.mts`、`fleet-ota.mts`、`secure-boot.mts` を読む。
+この記録は Worker が配信するカタログに含めない。
+
+`ReleaseProcedureStep → observations → diagnosticScenarios` の順にたどれる。
+`observed` は記載した範囲の観測、`blocked` と `unverified` も残す。ステップの合格は `passEvidence` で確認する。
+
+| 工程 | 成果物・受入 |
+| --- | --- |
+| 入力固定・Android 署名 | 初回版と更新先の固定、転送照合、鍵の公開指紋、APK/APEX・AVB の独立検証 |
+| 製品 EFI・Secure Boot・TPM | x64 EFI の Authenticode 署名、登録キットと拒否対照、実機の PK/KEK/db/dbx と Secure Boot、TPM NV のポリシーと永続性 |
+| NVMe の初回導入・Recovery | 対象機と内蔵 NVMe の照合、製品 A/B と保護状態の配置、冷間起動、セットアップ、内蔵・外部 Recovery |
+| OTA 生成・限定配信 | 署名済みフル OTA、全パーティションの一致、限定フィードから同じバイト列を取得 |
+| OTA 実機受入 | スロット切替、再起動、userdata 保持、中断復旧、旧スロット復帰、成功確定後に禁止される旧版の拒否。増分を配布する場合は別試行 |
+| 公開と読戻し | 承認後に同じ SHA-256 を公開し、公開 HTTPS と対象端末のオファーを検証。誤配信時はオファーを取り下げる |
+
+### OTA の事前検査
+
+`OtaPreflightScenario` は署名前・実機更新前・公開前に必要な証跡の一覧。不足、不一致、失敗があると終了コードは 1。
+
+```sh
+python3 examples/android-os/check-ota-userdata.py "$TARGET_FILES" --source-id "$EVIDENCE_SOURCE_ID" > "$RECEIPT"
+node examples/android-os/ota-preflight.mts "$RECEIPT" signingReady
+```
+
+検査は target-files と OTA のダイジェスト、実機の観測では端末と更新元ビルドも照合する。
+収録物にマウント定義がある場合も、init の実効経路と userdata の対応は別に確認する。
+receipt の作成者の認証、署名、実機への書き込み、公開は行わない。
+
+## Comet KVM と 7735HS 量産セットアップ
+
+[comet-kvm.mts](comet-kvm.mts) に、Comet KVM を CLI・MCP・ACP で操作する app（`network-awai/app-itonami-comet`）の設計を記録する。内容は、接続面、操作の区分、disruptive な操作の確認方法、Comet Q 実機での確認結果。
+
+あわせて、1 台 5 分を目標にした量産セットアップの工程を記録する。工程ごとに、実行する主体、人が要るか、目標時間と実測、閉じるゲート、止まっている理由を持つ。実測のない工程は、5 分で終わるとは扱わない（`fiveMinuteSetupProven`）。

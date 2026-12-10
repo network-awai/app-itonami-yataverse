@@ -1,0 +1,1973 @@
+// Yataverse SQL Logical & Physical Query Planner, AST LRU Cache,
+// Zero-Allocation Expression Compiler, and Lazy Secondary Auto-Indexes.
+//
+// Decouples parsing/caching, predicate pushdown, cardinality-aware join planning,
+// access-path selection (PK index / secondary hash / secondary range / table scan),
+// and sort strategy planning (index-order / top-n-heap / full-sort) from execution.
+
+import { compareCodeUnits, FORBIDDEN_OBJECT_KEYS } from './ontology.mts';
+
+export const SQL_AST_CACHE_MAX_ENTRIES = 256;
+export const MAX_SECONDARY_INDEXES_PER_TABLE = 16;
+export const TOP_N_HEAP_MIN_ROWS = 16;
+
+const NUMERIC_STRING_RE = /^-?\d+(\.\d+)?$/;
+
+// --- Bounded LRU Cache for Parsed SQL ASTs ---
+
+const astCache = new Map();
+let astCacheHits = 0;
+let astCacheMisses = 0;
+
+export function clearSqlAstCache() {
+  astCache.clear();
+  astCacheHits = 0;
+  astCacheMisses = 0;
+}
+
+export function getSqlAstCacheStats() {
+  return {
+    entries: astCache.size,
+    maxEntries: SQL_AST_CACHE_MAX_ENTRIES,
+    hits: astCacheHits,
+    misses: astCacheMisses,
+  };
+}
+
+export function getCachedAst(sql, parseFn) {
+  const key = sql.trim();
+  const hit = astCache.get(key);
+  if (hit !== undefined) {
+    // Refresh LRU recency
+    astCache.delete(key);
+    astCache.set(key, hit);
+    astCacheHits += 1;
+    return hit;
+  }
+  const ast = parseFn(sql);
+  astCacheMisses += 1;
+  if (astCache.size >= SQL_AST_CACHE_MAX_ENTRIES) {
+    const oldestKey = astCache.keys().next().value;
+    if (oldestKey !== undefined) astCache.delete(oldestKey);
+  }
+  astCache.set(key, ast);
+  return ast;
+}
+
+// --- Shared Canonical SQL Value Comparator ---
+
+export function compareValues(a, b) {
+  if (a === b) return 0;
+  if (a === null || a === undefined) return -1;
+  if (b === null || b === undefined) return 1;
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  if (typeof a === 'boolean' && typeof b === 'boolean') return (a ? 1 : 0) - (b ? 1 : 0);
+  const na = typeof a === 'number' ? a : (typeof a === 'string' && NUMERIC_STRING_RE.test(a.trim()) ? Number(a) : NaN);
+  const nb = typeof b === 'number' ? b : (typeof b === 'string' && NUMERIC_STRING_RE.test(b.trim()) ? Number(b) : NaN);
+  if (Number.isFinite(na) && Number.isFinite(nb) && typeof a !== typeof b) return na - nb;
+  return compareCodeUnits(a, b);
+}
+
+// --- Lazy Secondary Auto-Indexes (WeakMap keyed by immutable table.rows) ---
+
+const tableIndexStores = new WeakMap();
+
+function getIndexStore(table) {
+  let store = tableIndexStores.get(table.rows);
+  if (!store) {
+    // Single combined LRU map keyed by "hash:<col>" or "range:<col>", capped at MAX_SECONDARY_INDEXES_PER_TABLE
+    store = new Map();
+    tableIndexStores.set(table.rows, store);
+  }
+  return store;
+}
+
+function lruGetIndex(store, key) {
+  const entry = store.get(key);
+  if (entry === undefined) return null;
+  store.delete(key);
+  store.set(key, entry);
+  return entry;
+}
+
+function lruSetIndex(store, key, entry) {
+  if (store.has(key)) store.delete(key);
+  while (store.size >= MAX_SECONDARY_INDEXES_PER_TABLE) {
+    const oldest = store.keys().next().value;
+    if (oldest === undefined) break;
+    store.delete(oldest);
+  }
+  store.set(key, entry);
+}
+
+export function getTableIndexStats(table) {
+  const store = table?.rows ? tableIndexStores.get(table.rows) : null;
+  if (!store) {
+    return {
+      total: 0,
+      maxPerTable: MAX_SECONDARY_INDEXES_PER_TABLE,
+      hashColumns: [],
+      rangeColumns: [],
+    };
+  }
+  const hashColumns = [];
+  const rangeColumns = [];
+  for (const k of store.keys()) {
+    if (k.startsWith('hash:')) hashColumns.push(k.slice(5));
+    else if (k.startsWith('range:')) rangeColumns.push(k.slice(6));
+  }
+  return {
+    total: store.size,
+    maxPerTable: MAX_SECONDARY_INDEXES_PER_TABLE,
+    hashColumns,
+    rangeColumns,
+  };
+}
+
+export function getExistingHashIndex(table, canonicalCol) {
+  const store = tableIndexStores.get(table.rows);
+  if (!store) return null;
+  return lruGetIndex(store, `hash:${canonicalCol}`);
+}
+
+export function getExistingRangeIndex(table, canonicalCol) {
+  const store = tableIndexStores.get(table.rows);
+  if (!store) return null;
+  return lruGetIndex(store, `range:${canonicalCol}`);
+}
+
+export function getOrBuildHashIndex(table, canonicalCol) {
+  const store = getIndexStore(table);
+  const cacheKey = `hash:${canonicalCol}`;
+  const existing = lruGetIndex(store, cacheKey);
+  if (existing) return existing;
+
+  const map = new Map();
+  let hasNumbers = false;
+  let hasStrings = false;
+  let hasNonCanonicalNumericStrings = false;
+  const rows = table.rows;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const v = row[canonicalCol];
+    if (v === null || v === undefined) continue;
+    let key = v;
+    if (typeof v === 'number') {
+      hasNumbers = true;
+      if (v === 0) key = 0;
+    } else if (typeof v === 'string') {
+      hasStrings = true;
+      if (!hasNonCanonicalNumericStrings && NUMERIC_STRING_RE.test(v.trim())) {
+        const num = Number(v);
+        if (Number.isFinite(num) && String(num) !== v) {
+          hasNonCanonicalNumericStrings = true;
+        }
+      }
+    }
+    let bucket = map.get(key);
+    if (!bucket) {
+      bucket = [row];
+      map.set(key, bucket);
+    } else {
+      bucket.push(row);
+    }
+  }
+  const index = {
+    kind: 'hash',
+    column: canonicalCol,
+    map,
+    hasNumbers,
+    hasStrings,
+    hasNonCanonicalNumericStrings,
+  };
+  lruSetIndex(store, cacheKey, index);
+  return index;
+}
+
+/**
+ * Probe a secondary hash index for rows matching `litVal` under `compareValues === 0`.
+ * Returns `null` only in the rare mixed-type case (numeric lookup against non-canonical numeric strings)
+ * to signal a safe fallback to table scan.
+ */
+export function probeHashIndex(index, litVal) {
+  if (litVal === null || litVal === undefined) return [];
+  const t = typeof litVal;
+  if (t === 'number') {
+    if (index.hasNonCanonicalNumericStrings) return null;
+    const norm = litVal === 0 ? 0 : litVal;
+    const direct = index.map.get(norm);
+    if (!index.hasStrings) return direct ?? [];
+    const asStr = index.map.get(String(norm));
+    if (!direct) return asStr ?? [];
+    if (!asStr) return direct;
+    return [...direct, ...asStr];
+  }
+  if (t === 'string') {
+    const direct = index.map.get(litVal);
+    if (!index.hasNumbers) return direct ?? [];
+    if (!NUMERIC_STRING_RE.test(litVal.trim())) return direct ?? [];
+    const asNum = Number(litVal);
+    if (!Number.isFinite(asNum)) return direct ?? [];
+    const numBucket = index.map.get(asNum === 0 ? 0 : asNum);
+    if (!direct) return numBucket ?? [];
+    if (!numBucket) return direct;
+    return [...direct, ...numBucket];
+  }
+  return index.map.get(litVal) ?? [];
+}
+
+export function getOrBuildRangeIndex(table, canonicalCol) {
+  const store = getIndexStore(table);
+  const cacheKey = `range:${canonicalCol}`;
+  const existing = lruGetIndex(store, cacheKey);
+  if (existing) return existing;
+
+  const rows = table.rows;
+  const entries = [];
+  const nullRows = [];
+  let valueType = 'empty';
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const v = row[canonicalCol];
+    if (v === null || v === undefined) {
+      nullRows.push(row);
+      continue;
+    }
+    const vt = typeof v;
+    if (valueType === 'empty') valueType = vt;
+    else if (valueType !== vt) valueType = 'mixed';
+    entries.push({ value: v, row });
+  }
+
+  if (valueType === 'number') {
+    entries.sort((a, b) => a.value - b.value);
+  } else if (valueType === 'string') {
+    entries.sort((a, b) => (a.value < b.value ? -1 : a.value > b.value ? 1 : 0));
+  } else if (valueType === 'boolean') {
+    entries.sort((a, b) => (a.value ? 1 : 0) - (b.value ? 1 : 0));
+  } else if (valueType === 'mixed') {
+    entries.sort((a, b) => compareValues(a.value, b.value));
+  }
+
+  const index = {
+    kind: 'range',
+    column: canonicalCol,
+    entries,
+    nullRows,
+    valueType,
+  };
+  lruSetIndex(store, cacheKey, index);
+  return index;
+}
+
+function coerceRangeBound(val, valueType) {
+  if (valueType === 'empty') return { ok: true, value: val };
+  if (valueType === 'mixed') return { ok: false, value: null };
+  if (typeof val === valueType) return { ok: true, value: val };
+  if (valueType === 'number' && typeof val === 'string' && NUMERIC_STRING_RE.test(val.trim())) {
+    const n = Number(val);
+    if (Number.isFinite(n)) return { ok: true, value: n };
+  }
+  // Cross-type range on string/boolean index (e.g. string col >= number) uses numeric comparison
+  // in compareValues which disagrees with lexicographical index order -> safe fallback to scan.
+  return { ok: false, value: null };
+}
+
+function lowerBoundNum(entries, target, inclusive) {
+  let lo = 0;
+  let hi = entries.length;
+  if (inclusive) {
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (entries[mid].value < target) lo = mid + 1;
+      else hi = mid;
+    }
+  } else {
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (entries[mid].value <= target) lo = mid + 1;
+      else hi = mid;
+    }
+  }
+  return lo;
+}
+
+function upperBoundNum(entries, target, inclusive) {
+  let lo = 0;
+  let hi = entries.length;
+  if (inclusive) {
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (entries[mid].value <= target) lo = mid + 1;
+      else hi = mid;
+    }
+  } else {
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (entries[mid].value < target) lo = mid + 1;
+      else hi = mid;
+    }
+  }
+  return lo;
+}
+
+/**
+ * Binary-search a sorted range index for `{ lower, lowerInclusive, upper, upperInclusive }`.
+ * Returns `{ entries, start, end }` or `null` if types are incompatible (caller falls back to table scan).
+ */
+export function probeRangeIndex(index, rangeSpec) {
+  const { entries, valueType } = index;
+  if (entries.length === 0) return { entries, start: 0, end: 0 };
+  if (valueType === 'mixed') return null;
+
+  let start = 0;
+  let end = entries.length;
+  if (rangeSpec.hasLower) {
+    const c = coerceRangeBound(rangeSpec.lower, valueType);
+    if (!c.ok) return null;
+    start = lowerBoundNum(entries, c.value, rangeSpec.lowerInclusive);
+  }
+  if (rangeSpec.hasUpper) {
+    const c = coerceRangeBound(rangeSpec.upper, valueType);
+    if (!c.ok) return null;
+    end = upperBoundNum(entries, c.value, rangeSpec.upperInclusive);
+  }
+  if (end < start) end = start;
+  return { entries, start, end };
+}
+
+// --- AST Analysis & Formatting Helpers ---
+
+export function hasAggregate(expr, maxDepth = 64, ErrorCtor = Error, depth = 0) {
+  if (!expr) return false;
+  if (depth > maxDepth) throw new ErrorCtor('sql-expression-too-deep', `exceeded max nesting depth ${maxDepth}`);
+  if (expr.kind === 'agg') return true;
+  if (expr.kind === 'window') {
+    return (expr.args ?? []).some((a) => hasAggregate(a, maxDepth, ErrorCtor, depth + 1))
+      || (expr.partitionBy ?? []).some((a) => hasAggregate(a, maxDepth, ErrorCtor, depth + 1))
+      || (expr.orderBy ?? []).some((o) => hasAggregate(o.expr, maxDepth, ErrorCtor, depth + 1));
+  }
+  if (expr.kind === 'binary') {
+    return hasAggregate(expr.left, maxDepth, ErrorCtor, depth + 1)
+      || hasAggregate(expr.right, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'explode') return hasAggregate(expr.arg, maxDepth, ErrorCtor, depth + 1);
+  if (expr.kind === 'unary' || expr.kind === 'not' || expr.kind === 'is_null' || expr.kind === 'cast' || expr.kind === 'extract' || expr.kind === 'field_access') {
+    return hasAggregate(expr.expr, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'index_access') {
+    return hasAggregate(expr.expr, maxDepth, ErrorCtor, depth + 1)
+      || hasAggregate(expr.index, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'case') {
+    return hasAggregate(expr.subject, maxDepth, ErrorCtor, depth + 1)
+      || expr.branches.some((b) => hasAggregate(b.when, maxDepth, ErrorCtor, depth + 1) || hasAggregate(b.then, maxDepth, ErrorCtor, depth + 1))
+      || hasAggregate(expr.elseExpr, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'call') return expr.args.some((a) => hasAggregate(a, maxDepth, ErrorCtor, depth + 1));
+  if (expr.kind === 'in') {
+    return hasAggregate(expr.expr, maxDepth, ErrorCtor, depth + 1)
+      || expr.items.some((a) => hasAggregate(a, maxDepth, ErrorCtor, depth + 1));
+  }
+  if (expr.kind === 'in_subquery') {
+    return hasAggregate(expr.expr, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'like' || expr.kind === 'rlike') {
+    return hasAggregate(expr.expr, maxDepth, ErrorCtor, depth + 1)
+      || hasAggregate(expr.pattern, maxDepth, ErrorCtor, depth + 1)
+      || hasAggregate(expr.escape, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'between') {
+    return hasAggregate(expr.expr, maxDepth, ErrorCtor, depth + 1)
+      || hasAggregate(expr.low, maxDepth, ErrorCtor, depth + 1)
+      || hasAggregate(expr.high, maxDepth, ErrorCtor, depth + 1);
+  }
+  return false;
+}
+
+export function hasWindow(expr, maxDepth = 64, ErrorCtor = Error, depth = 0) {
+  if (!expr) return false;
+  if (depth > maxDepth) throw new ErrorCtor('sql-expression-too-deep', `exceeded max nesting depth ${maxDepth}`);
+  if (expr.kind === 'window') return true;
+  if (expr.kind === 'binary') {
+    return hasWindow(expr.left, maxDepth, ErrorCtor, depth + 1)
+      || hasWindow(expr.right, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'explode') return hasWindow(expr.arg, maxDepth, ErrorCtor, depth + 1);
+  if (expr.kind === 'unary' || expr.kind === 'not' || expr.kind === 'is_null' || expr.kind === 'cast' || expr.kind === 'extract' || expr.kind === 'field_access') {
+    return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'index_access') {
+    return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1)
+      || hasWindow(expr.index, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'case') {
+    return hasWindow(expr.subject, maxDepth, ErrorCtor, depth + 1)
+      || expr.branches.some((b) => hasWindow(b.when, maxDepth, ErrorCtor, depth + 1) || hasWindow(b.then, maxDepth, ErrorCtor, depth + 1))
+      || hasWindow(expr.elseExpr, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'call') return expr.args.some((a) => hasWindow(a, maxDepth, ErrorCtor, depth + 1));
+  if (expr.kind === 'in') {
+    return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1)
+      || expr.items.some((a) => hasWindow(a, maxDepth, ErrorCtor, depth + 1));
+  }
+  if (expr.kind === 'like' || expr.kind === 'rlike') {
+    return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1)
+      || hasWindow(expr.pattern, maxDepth, ErrorCtor, depth + 1);
+  }
+  if (expr.kind === 'between') {
+    return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1)
+      || hasWindow(expr.low, maxDepth, ErrorCtor, depth + 1)
+      || hasWindow(expr.high, maxDepth, ErrorCtor, depth + 1);
+  }
+  return false;
+}
+
+export function splitConjuncts(expr, out = []) {
+  if (!expr) return out;
+  if (expr.kind === 'binary' && expr.op === 'AND') {
+    splitConjuncts(expr.left, out);
+    splitConjuncts(expr.right, out);
+  } else {
+    out.push(expr);
+  }
+  return out;
+}
+
+export function extractConstant(expr) {
+  if (!expr) return { ok: false, value: null };
+  if (expr.kind === 'literal') return { ok: true, value: expr.value };
+  if (expr.kind === 'unary' && expr.op === '-') {
+    const inner = extractConstant(expr.expr);
+    if (!inner.ok) return { ok: false, value: null };
+    if (inner.value === null || inner.value === undefined) return { ok: true, value: null };
+    const n = -Number(inner.value);
+    return Number.isFinite(n) ? { ok: true, value: n } : { ok: false, value: null };
+  }
+  if (expr.kind === 'binary' && (expr.op === '+' || expr.op === '-' || expr.op === '*' || expr.op === '/' || expr.op === '%')) {
+    const l = extractConstant(expr.left);
+    if (!l.ok) return { ok: false, value: null };
+    const r = extractConstant(expr.right);
+    if (!r.ok) return { ok: false, value: null };
+    if (l.value === null || r.value === null) return { ok: true, value: null };
+    const ln = Number(l.value);
+    const rn = Number(r.value);
+    if (!Number.isFinite(ln) || !Number.isFinite(rn)) return { ok: true, value: null };
+    if (expr.op === '+') return { ok: true, value: ln + rn };
+    if (expr.op === '-') return { ok: true, value: ln - rn };
+    if (expr.op === '*') return { ok: true, value: ln * rn };
+    if (expr.op === '%') return { ok: true, value: rn === 0 ? null : ln % rn };
+    return { ok: true, value: rn === 0 ? null : ln / rn };
+  }
+  return { ok: false, value: null };
+}
+
+export function formatExpr(expr) {
+  if (!expr) return '';
+  switch (expr.kind) {
+    case 'literal':
+      if (expr.value === null) return 'NULL';
+      if (typeof expr.value === 'string') return `'${expr.value.replace(/'/g, "''")}'`;
+      return String(expr.value);
+    case 'column':
+      return expr.table ? `${expr.table}.${expr.column}` : expr.column;
+    case 'star':
+      return expr.table ? `${expr.table}.*` : '*';
+    case 'unary':
+      return `${expr.op}${formatExpr(expr.expr)}`;
+    case 'not':
+      return `NOT (${formatExpr(expr.expr)})`;
+    case 'is_null':
+      return `${formatExpr(expr.expr)} IS ${expr.negated ? 'NOT ' : ''}NULL`;
+    case 'in':
+      return `${formatExpr(expr.expr)} ${expr.negated ? 'NOT ' : ''}IN (${expr.items.map(formatExpr).join(', ')})`;
+    case 'like':
+      return `${formatExpr(expr.expr)} ${expr.negated ? 'NOT ' : ''}${expr.caseInsensitive ? 'ILIKE' : 'LIKE'} ${formatExpr(expr.pattern)}${expr.escape ? ` ESCAPE ${formatExpr(expr.escape)}` : ''}`;
+    case 'rlike':
+      return `${formatExpr(expr.expr)} ${expr.negated ? 'NOT ' : ''}RLIKE ${formatExpr(expr.pattern)}`;
+    case 'between':
+      return `${formatExpr(expr.expr)} ${expr.negated ? 'NOT ' : ''}BETWEEN ${formatExpr(expr.low)} AND ${formatExpr(expr.high)}`;
+    case 'call':
+      return `${expr.fn}(${expr.args.map(formatExpr).join(', ')})`;
+    case 'agg': {
+      const extras = expr.extraArgs?.length ? `, ${expr.extraArgs.map(formatExpr).join(', ')}` : '';
+      return `${expr.fn}(${expr.distinct ? 'DISTINCT ' : ''}${formatExpr(expr.arg)}${extras})`;
+    }
+    case 'window':
+      return `${expr.fn}(${(expr.args ?? []).map(formatExpr).join(', ')}) OVER (...)`;
+    case 'case':
+      return `CASE ${expr.subject ? `${formatExpr(expr.subject)} ` : ''}${expr.branches.map((b) => `WHEN ${formatExpr(b.when)} THEN ${formatExpr(b.then)}`).join(' ')}${expr.elseExpr ? ` ELSE ${formatExpr(expr.elseExpr)}` : ''} END`;
+    case 'explode':
+      return `${expr.fn}(${formatExpr(expr.arg)})`;
+    case 'cast':
+      return `${expr.tryCast ? 'TRY_CAST' : 'CAST'}(${formatExpr(expr.expr)} AS ${expr.targetType})`;
+    case 'extract':
+      return `EXTRACT(${expr.field} FROM ${formatExpr(expr.expr)})`;
+    case 'field_access':
+      return `${formatExpr(expr.expr)}.${expr.field}`;
+    case 'index_access':
+      return `${formatExpr(expr.expr)}[${formatExpr(expr.index)}]`;
+    case 'var':
+      return `@${expr.name}`;
+    case 'subquery_scalar':
+      return '(SELECT ...)';
+    case 'in_subquery':
+      return `${formatExpr(expr.expr)} ${expr.negated ? 'NOT ' : ''}IN (SELECT ...)`;
+    case 'exists':
+      return `${expr.negated ? 'NOT ' : ''}EXISTS (SELECT ...)`;
+    case 'binary':
+      return `${formatExpr(expr.left)} ${expr.op} ${formatExpr(expr.right)}`;
+    default:
+      return String(expr.kind);
+  }
+}
+
+function ensureColumnMap(table) {
+  if (table.columnMap instanceof Map) return table.columnMap;
+  const map = new Map();
+  const rows = table.rows ?? [];
+  for (let i = 0; i < rows.length; i++) {
+    const keys = Object.keys(rows[i]);
+    for (let j = 0; j < keys.length; j++) {
+      const k = keys[j];
+      const low = k.toLowerCase();
+      if (!map.has(low)) map.set(low, k);
+    }
+  }
+  return map;
+}
+
+function resolveUnqualifiedInScope(colLower, scope) {
+  const matches = [];
+  for (let i = 0; i < scope.tables.length; i++) {
+    const canonical = scope.tables[i].columnMap.get(colLower);
+    if (canonical) matches.push({ slot: i, key: canonical });
+  }
+  return matches;
+}
+
+/**
+ * Collect referenced table slots for an AST expression.
+ * Returns `{ slots: Set<number>, hasAmbiguous: boolean, hasSubquery: boolean, hasOuterRef: boolean }`.
+ */
+function collectReferencedSlots(
+  expr,
+  scope,
+  ErrorCtor,
+  result = { slots: new Set(), hasAmbiguous: false, hasSubquery: false, hasOuterRef: false },
+  outerScope = null,
+) {
+  if (!expr) return result;
+  switch (expr.kind) {
+    case 'column': {
+      if (expr.table) {
+        const slot = scope.aliasToSlot.get(expr.table.toLowerCase());
+        if (slot !== undefined) {
+          result.slots.add(slot);
+          return result;
+        }
+        // Check struct dot-field traversal: left side may be a column name (e.g. `meta.level`)
+        const structMatches = resolveUnqualifiedInScope(expr.table.toLowerCase(), scope);
+        if (structMatches.length === 1) {
+          result.slots.add(structMatches[0].slot);
+          return result;
+        }
+        if (structMatches.length > 1) {
+          result.hasAmbiguous = true;
+          for (const m of structMatches) result.slots.add(m.slot);
+          return result;
+        }
+        // Correlated subquery outer alias check
+        if (outerScope && (outerScope.aliasToSlot.has(expr.table.toLowerCase()) || resolveUnqualifiedInScope(expr.table.toLowerCase(), outerScope).length > 0)) {
+          result.hasOuterRef = true;
+          return result;
+        }
+        throw new ErrorCtor('sql-unknown-table-alias', expr.table);
+      } else {
+        const colLower = expr.column.toLowerCase();
+        const matches = resolveUnqualifiedInScope(colLower, scope);
+        if (matches.length === 1) result.slots.add(matches[0].slot);
+        else if (matches.length > 1) {
+          result.hasAmbiguous = true;
+          for (const m of matches) result.slots.add(m.slot);
+        } else if (outerScope && resolveUnqualifiedInScope(colLower, outerScope).length > 0) {
+          result.hasOuterRef = true;
+        }
+      }
+      return result;
+    }
+    case 'binary':
+      collectReferencedSlots(expr.left, scope, ErrorCtor, result, outerScope);
+      collectReferencedSlots(expr.right, scope, ErrorCtor, result, outerScope);
+      return result;
+    case 'unary':
+    case 'not':
+    case 'is_null':
+    case 'cast':
+    case 'extract':
+    case 'field_access':
+      return collectReferencedSlots(expr.expr, scope, ErrorCtor, result, outerScope);
+    case 'index_access':
+      collectReferencedSlots(expr.expr, scope, ErrorCtor, result, outerScope);
+      collectReferencedSlots(expr.index, scope, ErrorCtor, result, outerScope);
+      return result;
+    case 'case':
+      collectReferencedSlots(expr.subject, scope, ErrorCtor, result, outerScope);
+      for (const b of expr.branches) {
+        collectReferencedSlots(b.when, scope, ErrorCtor, result, outerScope);
+        collectReferencedSlots(b.then, scope, ErrorCtor, result, outerScope);
+      }
+      collectReferencedSlots(expr.elseExpr, scope, ErrorCtor, result, outerScope);
+      return result;
+    case 'explode':
+      return collectReferencedSlots(expr.arg, scope, ErrorCtor, result, outerScope);
+    case 'call':
+      for (const a of expr.args) collectReferencedSlots(a, scope, ErrorCtor, result, outerScope);
+      return result;
+    case 'agg':
+      collectReferencedSlots(expr.arg, scope, ErrorCtor, result, outerScope);
+      if (expr.extraArgs) {
+        for (const a of expr.extraArgs) collectReferencedSlots(a, scope, ErrorCtor, result, outerScope);
+      }
+      return result;
+    case 'window':
+      for (const a of (expr.args ?? [])) collectReferencedSlots(a, scope, ErrorCtor, result, outerScope);
+      for (const p of (expr.partitionBy ?? [])) collectReferencedSlots(p, scope, ErrorCtor, result, outerScope);
+      for (const o of (expr.orderBy ?? [])) collectReferencedSlots(o.expr, scope, ErrorCtor, result, outerScope);
+      return result;
+    case 'in':
+      collectReferencedSlots(expr.expr, scope, ErrorCtor, result, outerScope);
+      for (const item of expr.items) collectReferencedSlots(item, scope, ErrorCtor, result, outerScope);
+      return result;
+    case 'in_subquery':
+      collectReferencedSlots(expr.expr, scope, ErrorCtor, result, outerScope);
+      result.hasSubquery = true;
+      return result;
+    case 'subquery_scalar':
+    case 'exists':
+      result.hasSubquery = true;
+      return result;
+    case 'like':
+    case 'rlike':
+      collectReferencedSlots(expr.expr, scope, ErrorCtor, result, outerScope);
+      collectReferencedSlots(expr.pattern, scope, ErrorCtor, result, outerScope);
+      if (expr.escape) collectReferencedSlots(expr.escape, scope, ErrorCtor, result, outerScope);
+      return result;
+    case 'between':
+      collectReferencedSlots(expr.expr, scope, ErrorCtor, result, outerScope);
+      collectReferencedSlots(expr.low, scope, ErrorCtor, result, outerScope);
+      collectReferencedSlots(expr.high, scope, ErrorCtor, result, outerScope);
+      return result;
+    default:
+      return result;
+  }
+}
+
+// --- Zero-Allocation Expression Compiler ---
+
+export function compileExpr(expr, scope, ErrorCtor, {
+  singleTableSlot = null,
+  projectedAliases = null,
+  inlineAliasExprs = null,
+  outerScope = null,
+  windowSpecs = null,
+} = {}) {
+  if (!expr) return null;
+  const subOpts = { singleTableSlot, projectedAliases, inlineAliasExprs, outerScope, windowSpecs };
+  switch (expr.kind) {
+    case 'literal':
+    case 'star':
+      return expr;
+    case 'column': {
+      if (expr.table) {
+        const tblLower = expr.table.toLowerCase();
+        const slot = scope.aliasToSlot.get(tblLower);
+        if (slot !== undefined) {
+          const canonical = scope.tables[slot].columnMap.get(expr.column.toLowerCase()) ?? null;
+          if (!canonical) return { kind: 'col_null' };
+          if (singleTableSlot !== null) {
+            return { kind: 'col_single', key: canonical };
+          }
+          return { kind: 'col_slot', slot, key: canonical };
+        }
+        // Struct dot-field traversal: `meta.level` where `meta` is a column in scope
+        const structMatches = resolveUnqualifiedInScope(tblLower, scope);
+        if (structMatches.length > 0) {
+          let baseExpr;
+          if (singleTableSlot !== null) {
+            const canonical = scope.tables[singleTableSlot].columnMap.get(tblLower) ?? null;
+            baseExpr = canonical ? { kind: 'col_single', key: canonical } : { kind: 'col_null' };
+          } else if (structMatches.length === 1) {
+            baseExpr = { kind: 'col_slot', slot: structMatches[0].slot, key: structMatches[0].key };
+          } else {
+            baseExpr = { kind: 'col_ambiguous', column: expr.table, candidates: structMatches };
+          }
+          return { kind: 'field_access', expr: baseExpr, field: expr.column };
+        }
+        // Correlated subquery outer alias
+        if (outerScope) {
+          const outerSlot = outerScope.aliasToSlot.get(tblLower);
+          if (outerSlot !== undefined) {
+            const canonical = outerScope.tables[outerSlot].columnMap.get(expr.column.toLowerCase()) ?? null;
+            if (!canonical) return { kind: 'col_null' };
+            return { kind: 'col_outer', slot: outerSlot, key: canonical, outerIsSingle: outerScope.isSingleTable };
+          }
+          const outerStruct = resolveUnqualifiedInScope(tblLower, outerScope);
+          if (outerStruct.length === 1) {
+            return {
+              kind: 'field_access',
+              expr: { kind: 'col_outer', slot: outerStruct[0].slot, key: outerStruct[0].key, outerIsSingle: outerScope.isSingleTable },
+              field: expr.column,
+            };
+          }
+        }
+        throw new ErrorCtor('sql-unknown-table-alias', expr.table);
+      }
+
+      // Unqualified column: check projected alias (e.g. ORDER BY total DESC)
+      if (inlineAliasExprs && inlineAliasExprs.has(expr.column)) {
+        return inlineAliasExprs.get(expr.column);
+      }
+
+      const colLower = expr.column.toLowerCase();
+      let resolvedBase;
+      if (singleTableSlot !== null) {
+        const canonical = scope.tables[singleTableSlot].columnMap.get(colLower) ?? null;
+        if (canonical) {
+          resolvedBase = { kind: 'col_single', key: canonical };
+        } else if (outerScope) {
+          const om = resolveUnqualifiedInScope(colLower, outerScope);
+          if (om.length === 1) {
+            resolvedBase = { kind: 'col_outer', slot: om[0].slot, key: om[0].key, outerIsSingle: outerScope.isSingleTable };
+          } else {
+            resolvedBase = { kind: 'col_null' };
+          }
+        } else {
+          resolvedBase = { kind: 'col_null' };
+        }
+      } else {
+        const candidates = resolveUnqualifiedInScope(colLower, scope);
+        if (candidates.length === 0) {
+          if (outerScope) {
+            const om = resolveUnqualifiedInScope(colLower, outerScope);
+            if (om.length === 1) {
+              resolvedBase = { kind: 'col_outer', slot: om[0].slot, key: om[0].key, outerIsSingle: outerScope.isSingleTable };
+            } else {
+              resolvedBase = { kind: 'col_null' };
+            }
+          } else {
+            resolvedBase = { kind: 'col_null' };
+          }
+        } else if (candidates.length === 1) {
+          resolvedBase = { kind: 'col_slot', slot: candidates[0].slot, key: candidates[0].key };
+        } else {
+          resolvedBase = { kind: 'col_ambiguous', column: expr.column, candidates };
+        }
+      }
+
+      if (projectedAliases && projectedAliases.has(expr.column)) {
+        return { kind: 'col_projected', name: expr.column, fallback: resolvedBase };
+      }
+      return resolvedBase;
+    }
+    case 'field_access':
+      return {
+        kind: 'field_access',
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        field: expr.field,
+      };
+    case 'index_access':
+      return {
+        kind: 'index_access',
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        index: compileExpr(expr.index, scope, ErrorCtor, subOpts),
+      };
+    case 'case':
+      return {
+        kind: 'case',
+        subject: expr.subject ? compileExpr(expr.subject, scope, ErrorCtor, subOpts) : null,
+        branches: expr.branches.map((b) => ({
+          when: compileExpr(b.when, scope, ErrorCtor, subOpts),
+          then: compileExpr(b.then, scope, ErrorCtor, subOpts),
+        })),
+        elseExpr: expr.elseExpr ? compileExpr(expr.elseExpr, scope, ErrorCtor, subOpts) : null,
+      };
+    case 'cast':
+      return {
+        kind: 'cast',
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        targetType: expr.targetType,
+        tryCast: Boolean(expr.tryCast),
+      };
+    case 'extract':
+      return {
+        kind: 'extract',
+        field: expr.field,
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+      };
+    case 'unary':
+      return {
+        kind: 'unary',
+        op: expr.op,
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+      };
+    case 'not':
+      return {
+        kind: 'not',
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+      };
+    case 'is_null':
+      return {
+        kind: 'is_null',
+        negated: expr.negated,
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+      };
+    case 'in': {
+      const compiledExpr = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
+      const compiledItems = expr.items.map((it) => compileExpr(it, scope, ErrorCtor, subOpts));
+      let constSet = null;
+      let constHasNull = false;
+      let constType = null;
+      let allConst = compiledItems.length > 0;
+      const constVals = [];
+      for (let i = 0; i < compiledItems.length; i++) {
+        const c = extractConstant(compiledItems[i]);
+        if (!c.ok) { allConst = false; break; }
+        if (c.value === null || c.value === undefined) {
+          constHasNull = true;
+          continue;
+        }
+        const vt = typeof c.value;
+        if (constType === null) constType = vt;
+        else if (constType !== vt) constType = 'mixed';
+        constVals.push(c.value);
+      }
+      if (allConst && !constHasNull && constType !== 'mixed' && constType !== null && constVals.length >= 2) {
+        constSet = new Set(constVals);
+      }
+      return {
+        kind: 'in',
+        negated: expr.negated,
+        expr: compiledExpr,
+        items: compiledItems,
+        constSet,
+        constType,
+        constHasNull,
+      };
+    }
+    case 'in_subquery':
+      return {
+        kind: 'in_subquery',
+        negated: expr.negated,
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        query: expr.query,
+        scope,
+      };
+    case 'subquery_scalar':
+      return {
+        kind: 'subquery_scalar',
+        query: expr.query,
+        scope,
+      };
+    case 'exists':
+      return {
+        kind: 'exists',
+        negated: expr.negated,
+        query: expr.query,
+        scope,
+      };
+    case 'like':
+      return {
+        kind: 'like',
+        negated: expr.negated,
+        caseInsensitive: Boolean(expr.caseInsensitive),
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        pattern: compileExpr(expr.pattern, scope, ErrorCtor, subOpts),
+        escape: expr.escape ? compileExpr(expr.escape, scope, ErrorCtor, subOpts) : null,
+      };
+    case 'rlike':
+      return {
+        kind: 'rlike',
+        negated: expr.negated,
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        pattern: compileExpr(expr.pattern, scope, ErrorCtor, subOpts),
+      };
+    case 'between':
+      return {
+        kind: 'between',
+        negated: expr.negated,
+        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        low: compileExpr(expr.low, scope, ErrorCtor, subOpts),
+        high: compileExpr(expr.high, scope, ErrorCtor, subOpts),
+      };
+    case 'explode':
+      throw new ErrorCtor('sql-unsupported-construct', `${expr.fn}() is only allowed as a top-level SELECT expression`);
+    case 'call':
+      return {
+        kind: 'call',
+        fn: expr.fn,
+        args: expr.args.map((a) => compileExpr(a, scope, ErrorCtor, subOpts)),
+      };
+    case 'agg':
+      return {
+        kind: 'agg',
+        fn: expr.fn,
+        distinct: expr.distinct,
+        arg: compileExpr(expr.arg, scope, ErrorCtor, { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope }),
+        extraArgs: (expr.extraArgs ?? []).map((a) => compileExpr(a, scope, ErrorCtor, { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope })),
+      };
+    case 'window': {
+      const innerOpts = { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope };
+      const spec = {
+        winId: windowSpecs ? windowSpecs.length : 0,
+        fn: expr.fn,
+        distinct: Boolean(expr.distinct),
+        args: (expr.args ?? []).map((a) => compileExpr(a, scope, ErrorCtor, innerOpts)),
+        partitionBy: (expr.partitionBy ?? []).map((p) => compileExpr(p, scope, ErrorCtor, innerOpts)),
+        orderBy: (expr.orderBy ?? []).map((o) => ({
+          dir: o.dir,
+          nulls: o.nulls ?? null,
+          expr: compileExpr(o.expr, scope, ErrorCtor, innerOpts),
+        })),
+        frame: expr.frame ?? null,
+      };
+      if (windowSpecs) windowSpecs.push(spec);
+      return { kind: 'window', winId: spec.winId, spec };
+    }
+    case 'binary':
+      return {
+        kind: 'binary',
+        op: expr.op,
+        left: compileExpr(expr.left, scope, ErrorCtor, subOpts),
+        right: compileExpr(expr.right, scope, ErrorCtor, subOpts),
+      };
+    default:
+      return expr;
+  }
+}
+
+// --- Sargable Predicate Analysis & Access Path Planning ---
+
+function resolveSingleTableColumn(expr, tableEntry, aliasLower) {
+  if (!expr || expr.kind !== 'column') return null;
+  if (expr.table && expr.table.toLowerCase() !== aliasLower) return null;
+  const canonical = tableEntry.columnMap.get(expr.column.toLowerCase()) ?? null;
+  return canonical;
+}
+
+const FLIP_CMP_OP = Object.freeze({
+  '=': '=',
+  '<': '>',
+  '<=': '>=',
+  '>': '<',
+  '>=': '<=',
+});
+
+/**
+ * Analyze pushed single-table predicates for a table and produce a physical `AccessPath`.
+ * Priority: empty-contradiction > pk-index > secondary-hash-index > secondary-range-index > table-scan.
+ */
+function planTableAccessPath(tableEntry, pushedAstPreds, scope, ErrorCtor) {
+  const { table, alias, aliasLower, slot } = tableEntry;
+  const totalRows = table.rows.length;
+
+  // Classify each pushed predicate for sargability
+  const eqCandidates = []; // { predIdx, col, values: any[], isPk, isIn, isEmpty }
+  const rangeByCol = new Map(); // col -> { predIdxs: number[], hasLower, lower, lowerInclusive, hasUpper, upper, upperInclusive, isEmpty }
+
+  const getOrInitRange = (col) => {
+    let r = rangeByCol.get(col);
+    if (!r) {
+      r = {
+        col,
+        predIdxs: [],
+        hasLower: false,
+        lower: null,
+        lowerInclusive: false,
+        hasUpper: false,
+        upper: null,
+        upperInclusive: false,
+        isEmpty: false,
+      };
+      rangeByCol.set(col, r);
+    }
+    return r;
+  };
+
+  const tightenLower = (r, val, inclusive) => {
+    if (val === null || val === undefined) { r.isEmpty = true; return; }
+    if (!r.hasLower) {
+      r.hasLower = true;
+      r.lower = val;
+      r.lowerInclusive = inclusive;
+      return;
+    }
+    const c = compareValues(val, r.lower);
+    if (c > 0) {
+      r.lower = val;
+      r.lowerInclusive = inclusive;
+    } else if (c === 0 && !inclusive) {
+      r.lowerInclusive = false;
+    }
+  };
+
+  const tightenUpper = (r, val, inclusive) => {
+    if (val === null || val === undefined) { r.isEmpty = true; return; }
+    if (!r.hasUpper) {
+      r.hasUpper = true;
+      r.upper = val;
+      r.upperInclusive = inclusive;
+      return;
+    }
+    const c = compareValues(val, r.upper);
+    if (c < 0) {
+      r.upper = val;
+      r.upperInclusive = inclusive;
+    } else if (c === 0 && !inclusive) {
+      r.upperInclusive = false;
+    }
+  };
+
+  for (let i = 0; i < pushedAstPreds.length; i++) {
+    const pred = pushedAstPreds[i];
+    if (pred.kind === 'binary') {
+      const op = pred.op;
+      if (op === '=' || op === '<' || op === '<=' || op === '>' || op === '>=') {
+        let col = resolveSingleTableColumn(pred.left, tableEntry, aliasLower);
+        let constSide = pred.right;
+        let normOp = op;
+        if (!col) {
+          col = resolveSingleTableColumn(pred.right, tableEntry, aliasLower);
+          constSide = pred.left;
+          normOp = FLIP_CMP_OP[op];
+        }
+        if (col) {
+          const c = extractConstant(constSide);
+          if (c.ok) {
+            if (normOp === '=') {
+              const isEmpty = c.value === null || c.value === undefined;
+              const isPk = Boolean(table.pkIndex && table.pkColumn === col);
+              eqCandidates.push({
+                predIdx: i,
+                col,
+                values: isEmpty ? [] : [c.value],
+                isPk,
+                isIn: false,
+                isEmpty,
+              });
+            } else {
+              const r = getOrInitRange(col);
+              r.predIdxs.push(i);
+              if (normOp === '>') tightenLower(r, c.value, false);
+              else if (normOp === '>=') tightenLower(r, c.value, true);
+              else if (normOp === '<') tightenUpper(r, c.value, false);
+              else if (normOp === '<=') tightenUpper(r, c.value, true);
+            }
+          }
+        }
+      }
+    } else if (pred.kind === 'in' && !pred.negated) {
+      const col = resolveSingleTableColumn(pred.expr, tableEntry, aliasLower);
+      if (col) {
+        let allConst = true;
+        const vals = [];
+        for (let j = 0; j < pred.items.length; j++) {
+          const c = extractConstant(pred.items[j]);
+          if (!c.ok) { allConst = false; break; }
+          if (c.value !== null && c.value !== undefined) vals.push(c.value);
+        }
+        if (allConst) {
+          const isPk = Boolean(table.pkIndex && table.pkColumn === col);
+          eqCandidates.push({
+            predIdx: i,
+            col,
+            values: vals,
+            isPk,
+            isIn: true,
+            isEmpty: vals.length === 0,
+          });
+        }
+      }
+    } else if (pred.kind === 'between' && !pred.negated) {
+      const col = resolveSingleTableColumn(pred.expr, tableEntry, aliasLower);
+      if (col) {
+        const lo = extractConstant(pred.low);
+        const hi = extractConstant(pred.high);
+        if (lo.ok && hi.ok) {
+          const r = getOrInitRange(col);
+          r.predIdxs.push(i);
+          tightenLower(r, lo.value, true);
+          tightenUpper(r, hi.value, true);
+        }
+      }
+    }
+  }
+
+  // Finalize range emptiness check
+  for (const r of rangeByCol.values()) {
+    if (!r.isEmpty && r.hasLower && r.hasUpper) {
+      const c = compareValues(r.lower, r.upper);
+      if (c > 0 || (c === 0 && (!r.lowerInclusive || !r.upperInclusive))) {
+        r.isEmpty = true;
+      }
+    }
+  }
+
+  // Compile all pushed predicates for single-table row evaluation
+  const compiledPushed = pushedAstPreds.map((p) => compileExpr(p, scope, ErrorCtor, { singleTableSlot: slot }));
+
+  // Check for empty-contradiction first (e.g., col = NULL or col BETWEEN 10 AND 5)
+  const emptyEq = eqCandidates.find((c) => c.isEmpty);
+  const emptyRange = [...rangeByCol.values()].find((r) => r.isEmpty);
+
+  let accessPath = 'table-scan';
+  let indexColumn = null;
+  let lookupValues = null;
+  let rangeSpec = null;
+  let consumedPredIdxs = new Set();
+  let emptyResult = false;
+  let estimatedRows = totalRows;
+
+  // 1. Primary-key index candidate
+  const pkCand = eqCandidates.find((c) => c.isPk && !c.isIn) ?? eqCandidates.find((c) => c.isPk);
+  if (pkCand) {
+    accessPath = 'pk-index';
+    indexColumn = pkCand.col;
+    lookupValues = pkCand.values;
+    emptyResult = pkCand.isEmpty;
+    consumedPredIdxs.add(pkCand.predIdx);
+    estimatedRows = pkCand.isEmpty ? 0 : Math.min(totalRows, pkCand.values.length);
+  } else if (eqCandidates.length > 0) {
+    // 2. Secondary hash index: prefer exact `=` over `IN`, and prefer already-cached index
+    eqCandidates.sort((a, b) => {
+      if (a.isEmpty !== b.isEmpty) return a.isEmpty ? -1 : 1;
+      if (a.isIn !== b.isIn) return a.isIn ? 1 : -1;
+      const aCached = getExistingHashIndex(table, a.col) ? 0 : 1;
+      const bCached = getExistingHashIndex(table, b.col) ? 0 : 1;
+      return aCached - bCached;
+    });
+    const best = eqCandidates[0];
+    accessPath = 'secondary-hash-index';
+    indexColumn = best.col;
+    lookupValues = best.values;
+    emptyResult = best.isEmpty;
+    consumedPredIdxs.add(best.predIdx);
+    if (best.isEmpty) {
+      estimatedRows = 0;
+    } else {
+      const existing = getExistingHashIndex(table, best.col);
+      if (existing) {
+        let sum = 0;
+        for (const v of best.values) {
+          const b = probeHashIndex(existing, v);
+          sum += b ? b.length : Math.ceil(totalRows / 10);
+        }
+        estimatedRows = Math.min(totalRows, sum);
+      } else {
+        estimatedRows = Math.max(1, Math.min(totalRows, Math.ceil((totalRows / 20) * best.values.length)));
+      }
+    }
+  } else if (rangeByCol.size > 0) {
+    // 3. Secondary sorted range index: prefer bounded [lo, hi], then already-cached index
+    const ranges = [...rangeByCol.values()];
+    ranges.sort((a, b) => {
+      if (a.isEmpty !== b.isEmpty) return a.isEmpty ? -1 : 1;
+      const aBounded = a.hasLower && a.hasUpper ? 0 : 1;
+      const bBounded = b.hasLower && b.hasUpper ? 0 : 1;
+      if (aBounded !== bBounded) return aBounded - bBounded;
+      const aCached = getExistingRangeIndex(table, a.col) ? 0 : 1;
+      const bCached = getExistingRangeIndex(table, b.col) ? 0 : 1;
+      return aCached - bCached;
+    });
+    const best = ranges[0];
+    accessPath = 'secondary-range-index';
+    indexColumn = best.col;
+    rangeSpec = {
+      hasLower: best.hasLower,
+      lower: best.lower,
+      lowerInclusive: best.lowerInclusive,
+      hasUpper: best.hasUpper,
+      upper: best.upper,
+      upperInclusive: best.upperInclusive,
+    };
+    emptyResult = best.isEmpty;
+    for (const idx of best.predIdxs) consumedPredIdxs.add(idx);
+    if (best.isEmpty) {
+      estimatedRows = 0;
+    } else {
+      const existing = getExistingRangeIndex(table, best.col);
+      if (existing) {
+        const probed = probeRangeIndex(existing, rangeSpec);
+        estimatedRows = probed ? (probed.end - probed.start) : Math.ceil(totalRows / 4);
+      } else {
+        estimatedRows = Math.max(1, Math.ceil(totalRows / 4));
+      }
+    }
+  } else {
+    // 4. Table scan
+    if (pushedAstPreds.length > 0) {
+      estimatedRows = Math.max(1, Math.ceil(totalRows * 0.5));
+    }
+  }
+
+  if (emptyEq || emptyRange) {
+    emptyResult = true;
+    estimatedRows = 0;
+  }
+
+  const residualFilters = [];
+  for (let i = 0; i < compiledPushed.length; i++) {
+    if (!consumedPredIdxs.has(i)) residualFilters.push(compiledPushed[i]);
+  }
+
+  return {
+    slot,
+    tableName: table.name,
+    alias,
+    aliasLower,
+    table,
+    accessPath,
+    indexColumn,
+    lookupValues,
+    rangeSpec,
+    emptyResult,
+    pushedAstPreds,
+    allCompiledPushed: compiledPushed,
+    residualFilters,
+    estimatedRows,
+  };
+}
+
+// --- Equi-Join Key Extraction ---
+
+function extractEquiKeysAndResidual(predAsts, leftSlotsSet, rightSlot, scope, ErrorCtor) {
+  const rightEntry = scope.tables[rightSlot];
+  const equiKeys = [];
+  const residualAsts = [];
+
+  for (let i = 0; i < predAsts.length; i++) {
+    const p = predAsts[i];
+    if (p.kind === 'binary' && p.op === '=') {
+      const lRef = collectReferencedSlots(p.left, scope, ErrorCtor);
+      const rRef = collectReferencedSlots(p.right, scope, ErrorCtor);
+      const lOnlyLeft = !lRef.hasAmbiguous && lRef.slots.size > 0
+        && !lRef.slots.has(rightSlot)
+        && [...lRef.slots].every((s) => leftSlotsSet.has(s));
+      const rOnlyRight = !rRef.hasAmbiguous && rRef.slots.size === 1 && rRef.slots.has(rightSlot);
+      const rOnlyLeft = !rRef.hasAmbiguous && rRef.slots.size > 0
+        && !rRef.slots.has(rightSlot)
+        && [...rRef.slots].every((s) => leftSlotsSet.has(s));
+      const lOnlyRight = !lRef.hasAmbiguous && lRef.slots.size === 1 && lRef.slots.has(rightSlot);
+
+      if (lOnlyLeft && rOnlyRight) {
+        const rightColumn = resolveSingleTableColumn(p.right, rightEntry, rightEntry.aliasLower);
+        equiKeys.push({
+          leftAst: p.left,
+          rightAst: p.right,
+          leftCompiled: compileExpr(p.left, scope, ErrorCtor),
+          rightCompiled: compileExpr(p.right, scope, ErrorCtor, { singleTableSlot: rightSlot }),
+          rightColumn,
+        });
+        continue;
+      }
+      if (rOnlyLeft && lOnlyRight) {
+        const rightColumn = resolveSingleTableColumn(p.left, rightEntry, rightEntry.aliasLower);
+        equiKeys.push({
+          leftAst: p.right,
+          rightAst: p.left,
+          leftCompiled: compileExpr(p.right, scope, ErrorCtor),
+          rightCompiled: compileExpr(p.left, scope, ErrorCtor, { singleTableSlot: rightSlot }),
+          rightColumn,
+        });
+        continue;
+      }
+    }
+    residualAsts.push(p);
+  }
+
+  return {
+    equiKeys,
+    residualAsts,
+    residualCompiled: residualAsts.map((p) => compileExpr(p, scope, ErrorCtor)),
+  };
+}
+
+function hasEquiEdgeBetween(predAsts, placedSet, candidateSlot, scope, ErrorCtor) {
+  for (let i = 0; i < predAsts.length; i++) {
+    const p = predAsts[i];
+    if (p.kind !== 'binary' || p.op !== '=') continue;
+    const lRef = collectReferencedSlots(p.left, scope, ErrorCtor);
+    const rRef = collectReferencedSlots(p.right, scope, ErrorCtor);
+    const lInPlaced = !lRef.hasAmbiguous && lRef.slots.size > 0 && !lRef.slots.has(candidateSlot)
+      && [...lRef.slots].every((s) => placedSet.has(s));
+    const rIsCand = !rRef.hasAmbiguous && rRef.slots.size === 1 && rRef.slots.has(candidateSlot);
+    if (lInPlaced && rIsCand) {
+      const rightEntry = scope.tables[candidateSlot];
+      const rightCol = resolveSingleTableColumn(p.right, rightEntry, rightEntry.aliasLower);
+      return { connected: true, hitsPk: Boolean(rightCol && rightEntry.table.pkIndex && rightEntry.table.pkColumn === rightCol) };
+    }
+    const rInPlaced = !rRef.hasAmbiguous && rRef.slots.size > 0 && !rRef.slots.has(candidateSlot)
+      && [...rRef.slots].every((s) => placedSet.has(s));
+    const lIsCand = !lRef.hasAmbiguous && lRef.slots.size === 1 && lRef.slots.has(candidateSlot);
+    if (rInPlaced && lIsCand) {
+      const rightEntry = scope.tables[candidateSlot];
+      const rightCol = resolveSingleTableColumn(p.left, rightEntry, rightEntry.aliasLower);
+      return { connected: true, hitsPk: Boolean(rightCol && rightEntry.table.pkIndex && rightEntry.table.pkColumn === rightCol) };
+    }
+  }
+  return { connected: false, hitsPk: false };
+}
+
+// --- Default Column Name Helper ---
+
+export function defaultColName(expr, index, ErrorCtor = Error) {
+  if (expr.kind === 'column') {
+    if (typeof expr.column !== 'string' || !expr.column || FORBIDDEN_OBJECT_KEYS.has(expr.column)) {
+      throw new ErrorCtor('sql-forbidden-identifier', String(expr.column));
+    }
+    return expr.column;
+  }
+  if (expr.kind === 'agg') {
+    const inner = expr.arg.kind === 'star' ? 'all' : (expr.arg.kind === 'column' ? expr.arg.column : `expr${index}`);
+    return `${expr.fn.toLowerCase()}_${inner}`;
+  }
+  if (expr.kind === 'explode') {
+    return 'col';
+  }
+  return `col_${index + 1}`;
+}
+
+// --- Main Logical & Physical Query Plan Compiler ---
+
+export function compileQueryPlan(
+  snapshot,
+  ast,
+  ErrorCtor,
+  { virtualTables = null, outerScope = null, dialect = 'yataverse', tablesMap = null } = {},
+) {
+  const baseTables = tablesMap ?? snapshot.tables;
+  const loadTable = (tableName) => {
+    const low = tableName.toLowerCase();
+    const vt = virtualTables?.get(low);
+    if (vt) return vt;
+    const t = baseTables.get(low);
+    if (!t) {
+      const avail = new Set([...baseTables.keys(), ...(virtualTables ? virtualTables.keys() : [])]);
+      throw new ErrorCtor(
+        'sql-unknown-table',
+        `${tableName} (available: ${[...avail].join(', ')})`,
+      );
+    }
+    return t;
+  };
+
+  // 1. Resolve FROM + JOIN tables into fixed slots 0..K-1
+  const tables = [];
+  const aliasToSlot = new Map();
+  let hasOntologyTable = false;
+  let hasDatasetTable = false;
+
+  const registerTable = (tableName, alias, joinKind) => {
+    const aliasLower = alias.toLowerCase();
+    if (aliasToSlot.has(aliasLower)) {
+      throw new ErrorCtor('sql-duplicate-table-alias', alias);
+    }
+    const table = loadTable(tableName);
+    if (table.tableKind === 'ontology') hasOntologyTable = true;
+    else if (table.tableKind === 'dataset') hasDatasetTable = true;
+    const slot = tables.length;
+    const entry = {
+      slot,
+      tableName,
+      alias,
+      aliasLower,
+      joinKind, // 'base' | 'inner' | 'left' | 'right' | 'full' | 'cross'
+      table,
+      columnMap: ensureColumnMap(table),
+    };
+    tables.push(entry);
+    aliasToSlot.set(aliasLower, slot);
+    return entry;
+  };
+
+  registerTable(ast.from.table, ast.from.alias, 'base');
+  for (let i = 0; i < ast.joins.length; i++) {
+    registerTable(ast.joins[i].table, ast.joins[i].alias, ast.joins[i].kind);
+  }
+
+  if (dialect === 'palantir' && hasOntologyTable && hasDatasetTable) {
+    throw new ErrorCtor(
+      'sql-mixed-table-sources',
+      'cannot mix ontology object types with non-ontology dataset tables in Palantir dialect',
+    );
+  }
+
+  const scope = {
+    tables,
+    aliasToSlot,
+    isSingleTable: tables.length === 1,
+    hasOntologyTable,
+    hasDatasetTable,
+  };
+
+  // Identify leading contiguous INNER JOIN prefix (slot 0 .. innerPrefixEnd inclusive)
+  let innerPrefixEnd = 0;
+  while (innerPrefixEnd + 1 < tables.length && tables[innerPrefixEnd + 1].joinKind === 'inner') {
+    innerPrefixEnd += 1;
+  }
+
+  // Nullable slots: never push WHERE predicates onto nullable sides of OUTER joins
+  const nullableSlots = new Set();
+  for (let s = 1; s < tables.length; s++) {
+    const jk = tables[s].joinKind;
+    if (jk === 'left') {
+      nullableSlots.add(s);
+    } else if (jk === 'right') {
+      for (let p = 0; p < s; p++) nullableSlots.add(p);
+    } else if (jk === 'full') {
+      for (let p = 0; p <= s; p++) nullableSlots.add(p);
+    }
+  }
+
+  // 2. Predicate Pushdown: split WHERE into top-level AND conjuncts
+  const pushedPredsBySlot = Array.from({ length: tables.length }, () => []);
+  const innerPrefixPredPool = [];
+  const residualWhereAsts = [];
+
+  const whereConjuncts = splitConjuncts(ast.where);
+  for (let i = 0; i < whereConjuncts.length; i++) {
+    const pred = whereConjuncts[i];
+    const ref = collectReferencedSlots(pred, scope, ErrorCtor, undefined, outerScope);
+    if (!ref.hasSubquery && !ref.hasOuterRef && !ref.hasAmbiguous && ref.slots.size === 1) {
+      const targetSlot = ref.slots.values().next().value;
+      // NEVER push WHERE predicates onto a nullable side of an OUTER JOIN
+      if (!nullableSlots.has(targetSlot)) {
+        pushedPredsBySlot[targetSlot].push(pred);
+        continue;
+      }
+    }
+    // Multi-table equi-join predicates inside the leading INNER JOIN prefix can assist join planning
+    if (
+      !ref.hasSubquery
+      && !ref.hasOuterRef
+      && !ref.hasAmbiguous
+      && ref.slots.size >= 2
+      && pIsEquiCandidate(pred)
+      && [...ref.slots].every((s) => s <= innerPrefixEnd)
+    ) {
+      innerPrefixPredPool.push(pred);
+      continue;
+    }
+    residualWhereAsts.push(pred);
+  }
+
+  // 3. Process JOIN ON clauses
+  // Leading INNER JOIN ON clauses: push single-table predicates; pool multi-table predicates
+  for (let j = 0; j < innerPrefixEnd; j++) {
+    const onConjuncts = splitConjuncts(ast.joins[j].on);
+    for (let k = 0; k < onConjuncts.length; k++) {
+      const pred = onConjuncts[k];
+      const ref = collectReferencedSlots(pred, scope, ErrorCtor, undefined, outerScope);
+      if (!ref.hasSubquery && !ref.hasOuterRef && !ref.hasAmbiguous && ref.slots.size === 1) {
+        const targetSlot = ref.slots.values().next().value;
+        if (targetSlot <= innerPrefixEnd) {
+          pushedPredsBySlot[targetSlot].push(pred);
+          continue;
+        }
+      }
+      innerPrefixPredPool.push(pred);
+    }
+  }
+
+  // Subsequent joins (starting at first non-INNER join): preserve exact order & ANSI OUTER/CROSS semantics
+  const postPrefixJoinOnConjuncts = new Map(); // slot -> remaining ON conjuncts
+  for (let j = innerPrefixEnd; j < ast.joins.length; j++) {
+    const rightSlot = j + 1;
+    const joinKind = ast.joins[j].kind;
+    if (joinKind === 'cross') {
+      postPrefixJoinOnConjuncts.set(rightSlot, []);
+      continue;
+    }
+    const onConjuncts = splitConjuncts(ast.joins[j].on);
+    const keptOn = [];
+    for (let k = 0; k < onConjuncts.length; k++) {
+      const pred = onConjuncts[k];
+      const ref = collectReferencedSlots(pred, scope, ErrorCtor, undefined, outerScope);
+      // Push single-table ON predicates referencing ONLY rightSlot onto rightSlot's scan
+      // ONLY for INNER / LEFT joins (NEVER for RIGHT / FULL joins, where unmatched right rows must be emitted!)
+      if (
+        (joinKind === 'inner' || joinKind === 'left')
+        && !ref.hasSubquery
+        && !ref.hasOuterRef
+        && !ref.hasAmbiguous
+        && ref.slots.size === 1
+        && ref.slots.has(rightSlot)
+      ) {
+        pushedPredsBySlot[rightSlot].push(pred);
+      } else {
+        keptOn.push(pred);
+      }
+    }
+    postPrefixJoinOnConjuncts.set(rightSlot, keptOn);
+  }
+
+  // 4. Plan AccessPath for every table
+  const scanBySlot = tables.map((entry, s) => planTableAccessPath(entry, pushedPredsBySlot[s], scope, ErrorCtor));
+
+  // 5. Cardinality-Aware Join Ordering for leading INNER JOIN prefix
+  let baseSlot = 0;
+  const joinSteps = [];
+  let reordered = false;
+
+  if (innerPrefixEnd > 0) {
+    const prefixCount = innerPrefixEnd + 1;
+    // Decide whether to reorder the leading INNER JOIN prefix:
+    // Reorder if prefix has >= 3 tables, OR if a later table has a much smaller pushed-filter estimate
+    // (e.g., selective PK/hash/range lookup on a joined table).
+    const baseEst = scanBySlot[0].estimatedRows;
+    let shouldConsiderReorder = prefixCount >= 3;
+    if (!shouldConsiderReorder && prefixCount === 2) {
+      const s1 = scanBySlot[1];
+      if (s1.pushedAstPreds.length > 0 && s1.estimatedRows * 4 < baseEst) {
+        shouldConsiderReorder = true;
+      }
+    }
+
+    const order = [];
+    if (shouldConsiderReorder) {
+      const remaining = new Set();
+      for (let s = 0; s < prefixCount; s++) remaining.add(s);
+
+      // Pick starting table with smallest estimatedRows (tie-break by original SQL order)
+      let firstSlot = 0;
+      for (const s of remaining) {
+        if (scanBySlot[s].estimatedRows < scanBySlot[firstSlot].estimatedRows) {
+          firstSlot = s;
+        }
+      }
+      order.push(firstSlot);
+      remaining.delete(firstSlot);
+
+      const placed = new Set([firstSlot]);
+      while (remaining.size > 0) {
+        let bestSlot = -1;
+        let bestConnected = false;
+        let bestHitsPk = false;
+        let bestEst = Infinity;
+
+        for (const cand of remaining) {
+          const edge = hasEquiEdgeBetween(innerPrefixPredPool, placed, cand, scope, ErrorCtor);
+          const est = scanBySlot[cand].estimatedRows;
+          if (bestSlot === -1) {
+            bestSlot = cand;
+            bestConnected = edge.connected;
+            bestHitsPk = edge.hitsPk;
+            bestEst = est;
+            continue;
+          }
+          // Strongly prefer connected tables (avoid Cartesian product)
+          if (edge.connected !== bestConnected) {
+            if (edge.connected) {
+              bestSlot = cand;
+              bestConnected = true;
+              bestHitsPk = edge.hitsPk;
+              bestEst = est;
+            }
+            continue;
+          }
+          // Among connected tables: prefer selective pushed access paths first, then PK probe, then smallest est
+          const candHasFilter = scanBySlot[cand].pushedAstPreds.length > 0;
+          const bestHasFilter = scanBySlot[bestSlot].pushedAstPreds.length > 0;
+          if (candHasFilter && !bestHasFilter && est < bestEst) {
+            bestSlot = cand; bestHitsPk = edge.hitsPk; bestEst = est; continue;
+          }
+          if (!candHasFilter && bestHasFilter && bestEst < est) {
+            continue;
+          }
+          if (edge.hitsPk !== bestHitsPk && !candHasFilter && !bestHasFilter) {
+            if (edge.hitsPk) {
+              bestSlot = cand; bestHitsPk = true; bestEst = est;
+            }
+            continue;
+          }
+          if (est < bestEst) {
+            bestSlot = cand; bestHitsPk = edge.hitsPk; bestEst = est;
+          }
+        }
+        order.push(bestSlot);
+        placed.add(bestSlot);
+        remaining.delete(bestSlot);
+      }
+
+      for (let i = 0; i < order.length; i++) {
+        if (order[i] !== i) { reordered = true; break; }
+      }
+    } else {
+      for (let s = 0; s < prefixCount; s++) order.push(s);
+    }
+
+    baseSlot = order[0];
+    const placed = new Set([baseSlot]);
+    const unusedPreds = [...innerPrefixPredPool];
+
+    for (let i = 1; i < order.length; i++) {
+      const rightSlot = order[i];
+      const nextPlaced = new Set(placed);
+      nextPlaced.add(rightSlot);
+
+      // Partition unusedPreds: those whose slots are now a subset of nextPlaced attach here
+      const stepPreds = [];
+      const stillUnused = [];
+      for (let k = 0; k < unusedPreds.length; k++) {
+        const p = unusedPreds[k];
+        const ref = collectReferencedSlots(p, scope, ErrorCtor);
+        const allPlaced = [...ref.slots].every((s) => nextPlaced.has(s));
+        if (allPlaced) stepPreds.push(p);
+        else stillUnused.push(p);
+      }
+      unusedPreds.length = 0;
+      unusedPreds.push(...stillUnused);
+
+      const { equiKeys, residualAsts, residualCompiled } = extractEquiKeysAndResidual(
+        stepPreds,
+        placed,
+        rightSlot,
+        scope,
+        ErrorCtor,
+      );
+      joinSteps.push({
+        kind: 'inner',
+        rightSlot,
+        rightScan: scanBySlot[rightSlot],
+        equiKeys,
+        residualOnAsts: residualAsts,
+        residualOnCompiled: residualCompiled,
+        strategy: equiKeys.length > 0 ? 'hash-join' : 'nested-loop',
+        reordered,
+      });
+      placed.add(rightSlot);
+    }
+
+    // Any leftover predicates (e.g., 0-table constants or ambiguous refs) go to residualWhere
+    for (const p of unusedPreds) residualWhereAsts.push(p);
+  }
+
+  // Add post-prefix joins (LEFT / RIGHT / FULL / CROSS and any joins after them) in exact original order
+  const placedSoFar = new Set();
+  for (let s = 0; s <= innerPrefixEnd; s++) placedSoFar.add(s);
+  for (let j = innerPrefixEnd; j < ast.joins.length; j++) {
+    const rightSlot = j + 1;
+    const joinKind = ast.joins[j].kind;
+    const onPreds = postPrefixJoinOnConjuncts.get(rightSlot) ?? [];
+    if (joinKind === 'cross') {
+      joinSteps.push({
+        kind: 'cross',
+        rightSlot,
+        rightScan: scanBySlot[rightSlot],
+        equiKeys: [],
+        residualOnAsts: [],
+        residualOnCompiled: [],
+        strategy: 'cross-join',
+        reordered: false,
+      });
+    } else {
+      const { equiKeys, residualAsts, residualCompiled } = extractEquiKeysAndResidual(
+        onPreds,
+        placedSoFar,
+        rightSlot,
+        scope,
+        ErrorCtor,
+      );
+      joinSteps.push({
+        kind: joinKind,
+        rightSlot,
+        rightScan: scanBySlot[rightSlot],
+        equiKeys,
+        residualOnAsts: residualAsts,
+        residualOnCompiled: residualCompiled,
+        strategy: equiKeys.length > 0 ? 'hash-join' : 'nested-loop',
+        reordered: false,
+      });
+    }
+    placedSoFar.add(rightSlot);
+  }
+
+  // 6. Compile residual WHERE, SELECT, GROUP BY, HAVING, ORDER BY
+  const singleSlotArg = scope.isSingleTable ? 0 : null;
+  const residualWhereCompiled = residualWhereAsts.map((p) =>
+    compileExpr(p, scope, ErrorCtor, { singleTableSlot: singleSlotArg, outerScope }));
+
+  const isAggregate = Boolean(ast.groupBy)
+    || ast.select.some((s) => hasAggregate(s.expr, 64, ErrorCtor))
+    || hasAggregate(ast.having, 64, ErrorCtor);
+
+  const hasStarSelect = ast.select.some((s) => s.expr.kind === 'star');
+  if (isAggregate && hasStarSelect) {
+    throw new ErrorCtor('sql-syntax-error', 'SELECT * cannot be combined with GROUP BY / aggregates');
+  }
+
+  const windowSpecs = [];
+  let explodePlan = null;
+  const compiledSelect = ast.select.map((item, idx) => {
+    if (item.expr.kind === 'star') {
+      let starSlot = null;
+      if (item.expr.table) {
+        starSlot = scope.aliasToSlot.get(item.expr.table.toLowerCase());
+        if (starSlot === undefined) throw new ErrorCtor('sql-unknown-table-alias', item.expr.table);
+      }
+      return { isStar: true, starSlot, starTable: item.expr.table, alias: null, colName: null, expr: item.expr };
+    }
+    const colName = item.alias ?? defaultColName(item.expr, idx, ErrorCtor);
+    if (item.expr.kind === 'explode') {
+      if (explodePlan !== null) {
+        throw new ErrorCtor('sql-unsupported-construct', 'at most one EXPLODE / EXPLODE_OUTER generator is allowed per SELECT');
+      }
+      if (isAggregate) {
+        throw new ErrorCtor('sql-unsupported-construct', `${item.expr.fn}() cannot be combined with GROUP BY / aggregates in the same SELECT (use a CTE or subquery)`);
+      }
+      explodePlan = {
+        fn: item.expr.fn,
+        outer: Boolean(item.expr.outer),
+        colName,
+        arg: compileExpr(item.expr.arg, scope, ErrorCtor, { singleTableSlot: singleSlotArg, outerScope }),
+      };
+      return {
+        isStar: false,
+        colName,
+        alias: item.alias,
+        expr: { kind: 'explode_val' },
+        rawExpr: item.expr,
+      };
+    }
+    return {
+      isStar: false,
+      colName,
+      alias: item.alias,
+      expr: compileExpr(item.expr, scope, ErrorCtor, { singleTableSlot: singleSlotArg, outerScope, windowSpecs }),
+      rawExpr: item.expr,
+    };
+  });
+  const hasWindows = windowSpecs.length > 0;
+  const hasExplode = explodePlan !== null;
+  if (hasExplode && hasWindows) {
+    throw new ErrorCtor('sql-unsupported-construct', 'EXPLODE / EXPLODE_OUTER cannot be combined with window functions in the same SELECT (use a CTE or subquery)');
+  }
+
+  // Track projected column names for ORDER BY alias resolution
+  const projectedAliases = new Set();
+  const inlineAliasExprs = new Map();
+  for (let i = 0; i < compiledSelect.length; i++) {
+    const item = compiledSelect[i];
+    if (!item.isStar) {
+      projectedAliases.add(item.colName);
+      inlineAliasExprs.set(item.colName, item.expr);
+    }
+  }
+
+  const compiledGroupBy = ast.groupBy
+    ? ast.groupBy.map((g) => compileExpr(g, scope, ErrorCtor, { singleTableSlot: singleSlotArg, outerScope }))
+    : null;
+
+  const compiledHaving = ast.having
+    ? compileExpr(ast.having, scope, ErrorCtor, { singleTableSlot: singleSlotArg, outerScope })
+    : null;
+
+  // Can we sort/Top-N BEFORE projecting?
+  // Yes when !isAggregate && !hasWindows && !hasExplode && !ast.distinct && orderBy exists!
+  const canSortBeforeProject = Boolean(!isAggregate && !hasWindows && !hasExplode && !ast.distinct && ast.orderBy && ast.orderBy.length > 0);
+
+  const compiledOrderBy = ast.orderBy
+    ? ast.orderBy.map((spec) => ({
+      dir: spec.dir,
+      nulls: spec.nulls ?? null,
+      rawExpr: spec.expr,
+      expr: compileExpr(spec.expr, scope, ErrorCtor, {
+        singleTableSlot: singleSlotArg,
+        projectedAliases: canSortBeforeProject ? null : projectedAliases,
+        inlineAliasExprs: canSortBeforeProject ? inlineAliasExprs : null,
+        outerScope,
+      }),
+    }))
+    : null;
+
+  // 7. Determine SortPlan & Index-Order eligibility
+  const baseScan = scanBySlot[baseSlot];
+  let sortStrategy = 'none';
+  let indexOrderColumn = null;
+  let indexOrderDir = null;
+
+  if (compiledOrderBy && compiledOrderBy.length > 0) {
+    if (
+      scope.isSingleTable
+      && !isAggregate
+      && !hasWindows
+      && !hasExplode
+      && !ast.distinct
+      && baseScan.pushedAstPreds.length === 0
+      && residualWhereCompiled.length === 0
+      && compiledOrderBy.length === 1
+      && !compiledOrderBy[0].nulls
+      && ast.limit !== null
+    ) {
+      const ordExpr = compiledOrderBy[0].expr;
+      if (ordExpr.kind === 'col_single') {
+        const existingRange = getExistingRangeIndex(baseScan.table, ordExpr.key);
+        if (existingRange && existingRange.valueType !== 'mixed') {
+          sortStrategy = 'index-order';
+          indexOrderColumn = ordExpr.key;
+          indexOrderDir = compiledOrderBy[0].dir;
+        }
+      }
+    }
+
+    if (sortStrategy === 'none') {
+      const k = ast.limit !== null ? (ast.limit + ast.offset) : null;
+      const estInput = scope.isSingleTable ? baseScan.estimatedRows : Math.max(baseScan.estimatedRows, 1);
+      if (k !== null && k >= 0 && (estInput > TOP_N_HEAP_MIN_ROWS && k < estInput / 2)) {
+        sortStrategy = 'top-n-heap';
+      } else {
+        sortStrategy = 'full-sort';
+      }
+    }
+  }
+
+  // Build EXPLAIN metadata
+  const explain = buildExplainSummary({
+    baseScan,
+    joinSteps,
+    residualWhereAsts,
+    ast,
+    isAggregate,
+    hasWindows,
+    sortStrategy,
+    indexOrderColumn,
+    indexOrderDir,
+  });
+
+  return {
+    ast,
+    scope,
+    dialect,
+    isSingleTable: scope.isSingleTable,
+    slotCount: tables.length,
+    baseSlot,
+    baseScan,
+    scanBySlot,
+    joins: joinSteps,
+    residualWhere: residualWhereCompiled,
+    isAggregate,
+    hasWindows,
+    hasExplode,
+    explode: explodePlan,
+    windowSpecs,
+    hasStarSelect,
+    select: compiledSelect,
+    groupBy: compiledGroupBy,
+    having: compiledHaving,
+    orderBy: compiledOrderBy,
+    canSortBeforeProject,
+    distinct: ast.distinct,
+    limit: ast.limit,
+    offset: ast.offset,
+    sort: {
+      strategy: sortStrategy,
+      indexOrderColumn,
+      indexOrderDir,
+    },
+    explain,
+  };
+}
+
+function pIsEquiCandidate(pred) {
+  return pred && pred.kind === 'binary' && pred.op === '=';
+}
+
+function buildExplainSummary({
+  baseScan,
+  joinSteps,
+  residualWhereAsts,
+  ast,
+  isAggregate,
+  hasWindows = false,
+  sortStrategy,
+  indexOrderColumn,
+  indexOrderDir,
+}) {
+  const formatScan = (scan) => ({
+    table: scan.tableName,
+    alias: scan.alias,
+    accessPath: scan.accessPath,
+    indexColumn: scan.indexColumn,
+    pushedPredicates: scan.pushedAstPreds.map(formatExpr),
+    estimatedRows: scan.estimatedRows,
+  });
+
+  const baseScanSummary = formatScan(baseScan);
+  const scans = [baseScanSummary];
+  const joins = [];
+
+  for (let i = 0; i < joinSteps.length; i++) {
+    const j = joinSteps[i];
+    const rightSummary = formatScan(j.rightScan);
+    scans.push(rightSummary);
+
+    let probeMode = j.strategy === 'cross-join' ? 'cross-join' : 'nested-loop';
+    if (j.strategy === 'hash-join') {
+      if (j.kind === 'right' || j.kind === 'full') {
+        probeMode = 'build-left';
+      } else {
+        const canPkProbe = j.equiKeys.length === 1
+          && Boolean(j.equiKeys[0].rightColumn)
+          && Boolean(j.rightScan.table.pkIndex && j.rightScan.table.pkColumn === j.equiKeys[0].rightColumn)
+          && baseScan.estimatedRows * 2 < j.rightScan.table.rows.length;
+        const canSecProbe = !canPkProbe
+          && j.equiKeys.length === 1
+          && Boolean(j.equiKeys[0].rightColumn)
+          && j.rightScan.accessPath === 'table-scan'
+          && baseScan.estimatedRows <= 256
+          && baseScan.estimatedRows * 8 < j.rightScan.table.rows.length
+          && j.rightScan.table.rows.length >= 64;
+        if (canPkProbe || canSecProbe) probeMode = 'index-probe';
+        else if (j.kind === 'left') probeMode = 'build-right';
+        else probeMode = j.rightScan.estimatedRows <= baseScan.estimatedRows ? 'build-right' : 'build-left';
+      }
+    }
+
+    joins.push({
+      kind: j.kind,
+      table: j.rightScan.tableName,
+      alias: j.rightScan.alias,
+      strategy: j.strategy,
+      probeMode,
+      equiKeys: j.equiKeys.map((k) => ({
+        left: formatExpr(k.leftAst),
+        right: formatExpr(k.rightAst),
+      })),
+      pushedRightPredicates: j.rightScan.pushedAstPreds.map(formatExpr),
+      residualOnPredicates: j.residualOnAsts.map(formatExpr),
+      reordered: j.reordered,
+    });
+  }
+
+  return {
+    baseScan: baseScanSummary,
+    scans,
+    joins,
+    residualWhere: residualWhereAsts.map(formatExpr),
+    aggregate: {
+      enabled: isAggregate,
+      groupBy: ast.groupBy ? ast.groupBy.map(formatExpr) : [],
+      hasHaving: Boolean(ast.having),
+    },
+    distinct: ast.distinct,
+    sort: {
+      enabled: Boolean(ast.orderBy && ast.orderBy.length > 0),
+      strategy: sortStrategy,
+      indexOrderColumn,
+      indexOrderDir,
+      keys: ast.orderBy ? ast.orderBy.map((o) => ({ expr: formatExpr(o.expr), dir: o.dir })) : [],
+      limit: ast.limit,
+      offset: ast.offset,
+    },
+  };
+}

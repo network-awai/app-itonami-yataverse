@@ -191,7 +191,9 @@ for (const [id, expected] of Object.entries(EXPECTED)) {
           const out: Json = await client({ type: 'action', apiName: name } as any).applyAction({ ...params, [param]: 'outside-the-list' }, { $validateOnly: true });
           assert.equal(out.result, 'INVALID', `${name}.${param}`);
           assert.equal(out.parameters[param].evaluatedConstraints[0].type, 'oneOf', `${name}.${param}`);
-          await assert.rejects(client({ type: 'action', apiName: name } as any).applyAction({ ...params, [param]: 'outside-the-list' }), ActionValidationError);
+          // Execute refuses a closed-set violation with HTTP 400, which OSDK 2.95 surfaces as an API error.
+          await assert.rejects(client({ type: 'action', apiName: name } as any).applyAction({ ...params, [param]: 'outside-the-list' }),
+            { name: 'PalantirApiError', message: /400 Bad Request/ });
           assert.equal(store.version, before, `${name}.${param}`);
         }
       }

@@ -1,0 +1,25 @@
+{
+  "id": "itonami-agent-core",
+  "upstream": "kanji/itonami-agent-sform-osdk/exports/yataverse-model.json",
+  "upstreamRoot": "YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces)",
+  "sha256": "298c54ccf323e89a9e03319c2c72ec6987b528671bc705ef285c88a914c1f247",
+  "files": {
+    "exports/yataverse-model.json": "298c54ccf323e89a9e03319c2c72ec6987b528671bc705ef285c88a914c1f247",
+    "exports/yataverse-rows.jsonl": "360215d4106bf251c1b30043dbf61634579847eb15dc8ce404a4b6d478b3af56"
+  },
+  "ontologyRid": "ri.ontology.yataverse.ontology.itonami-agent-core",
+  "apiName": "itonami-agent-core",
+  "formalProfile": "ripo-kinetic-v1",
+  "vocabularyConstraint": "kotoba-oac-unconstrained",
+  "sourceBlockCids": {
+    "ontology": "cidv1-sha256-5beffccfd26a930f0f0377cff478ac6855a5f88bfbdd0d2fe48776c1ee5817fb",
+    "loopRules": "cidv1-sha256-e8ac0440cc8d7605d5e1edc717d93ff6e3f568715677a4467a3b4a0dfe6a4b66",
+    "agentLoop": "cidv1-sha256-51c8d7207500a694e07723a7092185ba2a9a95b4d858f531de303d0ac5052d02"
+  },
+  "counts": {
+    "objectTypes": 10,
+    "directedLinks": 20,
+    "actionTypes": 11
+  },
+  "note": "Byte-for-byte copy. Do not edit here; change upstream and run pnpm osdk:vendor <id>, then pnpm osdk:compile <id>."
+}

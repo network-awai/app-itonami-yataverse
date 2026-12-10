@@ -6,14 +6,14 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { generateYataverseSdk } from '../ontology/generate-sdk.mts';
-import { encodeCarV1 } from '../src/car.mjs';
-import { rawCid } from '../src/cid.mjs';
-import { blockSetDigest, envelopeFromDagCbor, envelopeToDagCbor, KIND, rootsCommitment, verifyReceipt } from '../src/receipt.mjs';
-import { buildOntologySnapshot } from '../src/ontology.mjs';
-import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mjs';
+import { encodeCarV1 } from '../src/car.mts';
+import { rawCid } from '../src/cid.mts';
+import { blockSetDigest, envelopeFromDagCbor, envelopeToDagCbor, KIND, rootsCommitment, verifyReceipt } from '../src/receipt.mts';
+import { buildOntologySnapshot } from '../src/ontology.mts';
+import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mts';
 import { createClient, createPlatformClient } from '@osdk/client';
 import { OntologiesV2 } from '@osdk/foundry.ontologies';
-import { handle } from '../worker/src/index.mjs';
+import { handle } from '../worker/src/index.mts';
 
 const base = 'https://yataverse.com/api/v2/ontologies';
 const browserOrigin = 'https://example.com';
@@ -128,10 +128,20 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
     FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_PARENT_SNAPSHOT_CID: parent.basisCid,
     FOUNDRY_BROWSER_ORIGIN: browserOrigin,
   };
-  const deps = { fetchImpl: store.fetchImpl, now: NOW };
+  const vmResource = { path: '/network/os/vm/', kind: 'page', lang: 'ja' };
+  const deps = { now: NOW, fetchImpl: (url, init) => {
+    if (url === 'https://awai.network/network/public-resources.json') {
+      assert.equal(init.redirect, 'error');
+      return Response.json({
+        schema: 'awai.public.site.manifest.v1', origin: 'https://awai.network',
+        resources: [vmResource, { path: '/network/os/', kind: 'page' }],
+      });
+    }
+    return store.fetchImpl(url, init);
+  } };
   const publicGraph = await handle(new Request('https://yataverse.com/ontology/graph?cid=' + snapshot.basisCid), bindings, deps);
-  assert.equal(publicGraph.status, 422);
-  assert.equal((await publicGraph.json()).error, 'limit-exceeded');
+  assert.equal(publicGraph.status, 200);
+  assert.equal((await publicGraph.json()).basisCid, snapshot.basisCid);
   const bearer = await token();
   const output = join(import.meta.dirname, '..', '.agent-output');
   await mkdir(output, { recursive: true });
@@ -146,7 +156,7 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
     platform: 'node',
     bundle: true,
   });
-  const { OntologySnapshot, countSnapshotQuads, importCar } = await import(pathToFileURL(bundle).href);
+  const { OntologySnapshot, countSnapshotQuads, forecastAwaiVm, importCar, listAwaiPublicResources } = await import(pathToFileURL(bundle).href);
   const client = createClient('https://yataverse.com', rid, async () => bearer, undefined,
     async (input, init) => {
       const request = new Request(input, init);
@@ -174,6 +184,15 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
   assert.equal(linked.factCount, parent.stats.facts);
 
   assert.equal(await client(countSnapshotQuads).executeFunction({ basisCid: child.basisCid }), snapshot.stats.quads);
+  const scenarioJson = await readFile(new URL('../examples/awai-vm-forecast.json', import.meta.url), 'utf8');
+  const estimate = JSON.parse(await client(forecastAwaiVm).executeFunction({ scenarioJson }));
+  assert.equal(estimate.currency, 'JPY');
+  assert.equal(estimate.periods['1month'].hours, 720);
+  assert.equal(estimate.periods['1month'].net.toFixed(2), '683.47');
+  await assert.rejects(client(forecastAwaiVm).executeFunction({ scenarioJson: '{}' }));
+  const registry = JSON.parse(await client(listAwaiPublicResources).executeFunction({ pathPrefix: '/network/os/vm/' }));
+  assert.deepEqual(registry.resources, [vmResource]);
+  await assert.rejects(client(listAwaiPublicResources).executeFunction({ pathPrefix: 'https://example.net/' }));
   const executeCount = (basisCid, configuration = bindings) => handle(new Request(base + '/yataverse/queries/countSnapshotQuads/execute', {
     method: 'POST',
     headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },

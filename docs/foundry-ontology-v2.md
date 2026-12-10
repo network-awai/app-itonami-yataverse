@@ -60,7 +60,7 @@ pnpm test
 mkdir -p .agent-output/maker
 printf '%s\n' '{"private":true,"type":"module","dependencies":{"@osdk/maker":"0.94.0"}}' > .agent-output/maker/package.json
 pnpm -C .agent-output/maker install --no-lockfile
-node test/foundry/run-sdk.mjs .agent-output/foundry-http .agent-output/maker
+node test/foundry/run-sdk.mts .agent-output/foundry-http .agent-output/maker
 ```
 
 For separate storage, add `--store-dir <package-store> --package-import-method=copy` to the pnpm installs and pass the external output directory as the first argument to `run-sdk.mjs`.
@@ -75,6 +75,27 @@ Use the CID with `fetchOne`, an exact `basisCid` object-set filter, or
 `countSnapshotQuads`. Unfiltered listings retain the configured primary
 snapshot. The configured parent applies to the primary snapshot. A stored CID
 outside these bindings is unavailable through the OAuth Foundry endpoint.
+
+## Awai VM forecasts and public-site registry
+
+Both Functions use the existing OAuth read scope and generated Yataverse OSDK.
+They only return derived or already public data. They perform no storage,
+publishing, settlement, device enrollment, or job dispatch.
+
+| Function | Parameter | Result |
+| --- | --- | --- |
+| `forecastAwaiVm` | `scenarioJson` containing `awai.vm.forecast.v1` | Versioned JPY gross, fee, energy, net and resource contribution for 1, 24 and 720 hours. |
+| `listAwaiPublicResources` | `pathPrefix`, for example `/` or `/network/os/vm/` | Entries from the deployed awai.network manifest. Each entry describes a canonical route, purpose, allowed methods or artifact metadata. |
+
+Generate the client with `generateYataverseSdk`, then use
+`client(forecastAwaiVm).executeFunction({ scenarioJson })` or
+`client(listAwaiPublicResources).executeFunction({ pathPrefix })`. Parse the
+returned strings as JSON. The forecast scenario in
+[`examples/awai-vm-forecast.json`](../examples/awai-vm-forecast.json) uses
+illustrative rates. The unit basis is JPY/vCPU-hour, JPY/GiB-hour for memory
+and disk, JPY/GPU-hour for GPU and JPY/GB for outbound bytes; for the latter,
+capacity means GB transferred per billable active hour. The example gives
+unknown GPU and outbound delivery capacity a zero billable quantity.
 
 ## 7735HS Android integration QA catalog
 

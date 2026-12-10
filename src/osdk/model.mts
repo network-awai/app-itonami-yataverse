@@ -98,6 +98,8 @@ export interface OntologyModel {
   displayName: string;
   description: string;
   source?: OntologySourceReceipt;
+  /** Resident profile from the registry entry (attached at load time, never compiled into the model file). */
+  resident?: ResidentProfile;
   objectTypes: Record<string, ObjectTypeModel>;
   links: LinkModel[];
   actionTypes: Record<string, ActionTypeModel>;
@@ -297,4 +299,61 @@ export function withCriteriaOverlay(model: OntologyModel, overlay: Record<string
     };
   }
   return { ...model, actionTypes };
+}
+
+// ---------------------------------------------------------------- resident profile
+
+/** How the resident (shared-bearer) server may run an action. Only side-effect-free dry runs are allowed. */
+export const RESIDENT_ACTION_MODES = ['validate-only'] as const;
+export type ResidentActionMode = typeof RESIDENT_ACTION_MODES[number];
+
+/**
+ * What the resident server on 127.0.0.1:8788 serves of one ontology
+ * (Yataverse item 757, AWAI-4003). Its single bearer token has no user or
+ * scope, so it may only carry data cleared for sharing and previews without
+ * side effects. Object types and actions not listed here are 404 on the
+ * resident server; a `validate-only` action refuses every apply except
+ * VALIDATE_ONLY, and applyBatch is refused.
+ */
+export interface ResidentProfile {
+  objectTypes: string[];
+  actions: Record<string, ResidentActionMode>;
+}
+
+/** Parse a registry `resident` block. Throws with `where` in the message. */
+export function parseResidentProfile(value: unknown, where: string): ResidentProfile {
+  const block = value as Record<string, unknown>;
+  if (!block || typeof block !== 'object' || Array.isArray(block)) throw new Error(`${where}: resident must be an object { objectTypes, actions }`);
+  const extra = Object.keys(block).filter((key) => key !== 'objectTypes' && key !== 'actions');
+  if (extra.length) throw new Error(`${where}: resident has unknown keys ${extra.join(', ')}`);
+  const types = block.objectTypes;
+  if (!Array.isArray(types) || !types.every((name) => typeof name === 'string' && name)) throw new Error(`${where}: resident.objectTypes must be a list of object type apiNames`);
+  if (new Set(types).size !== types.length) throw new Error(`${where}: resident.objectTypes has duplicates`);
+  const actions = block.actions;
+  if (!actions || typeof actions !== 'object' || Array.isArray(actions)) throw new Error(`${where}: resident.actions must be an object { <action apiName>: "validate-only" }`);
+  for (const [name, mode] of Object.entries(actions)) {
+    if (!(RESIDENT_ACTION_MODES as readonly unknown[]).includes(mode)) throw new Error(`${where}: resident.actions.${name} must be one of ${RESIDENT_ACTION_MODES.join(', ')}`);
+  }
+  return { objectTypes: [...types] as string[], actions: { ...(actions as Record<string, ResidentActionMode>) } };
+}
+
+/**
+ * The part of `model` the resident server serves under `profile`: the listed
+ * object types, the links whose two ends are both listed, and the listed
+ * actions. Unknown names throw, so a profile cannot silently drift from the
+ * model it was written for.
+ */
+export function projectResident(model: OntologyModel, profile: ResidentProfile): OntologyModel {
+  const missingTypes = profile.objectTypes.filter((name) => !model.objectTypes[name]);
+  if (missingTypes.length) throw new Error(`${model.id}: resident profile names unknown object types ${missingTypes.join(', ')}`);
+  const missingActions = Object.keys(profile.actions).filter((name) => !model.actionTypes[name]);
+  if (missingActions.length) throw new Error(`${model.id}: resident profile names unknown actions ${missingActions.join(', ')}`);
+  const keep = new Set(profile.objectTypes);
+  return {
+    ...model,
+    resident: profile,
+    objectTypes: Object.fromEntries(Object.entries(model.objectTypes).filter(([name]) => keep.has(name))),
+    links: model.links.filter((link) => keep.has(link.sourceType) && keep.has(link.targetType)),
+    actionTypes: Object.fromEntries(Object.entries(model.actionTypes).filter(([name]) => name in profile.actions)),
+  };
 }

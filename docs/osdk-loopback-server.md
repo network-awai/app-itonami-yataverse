@@ -29,7 +29,7 @@ pnpm osdk:status       # pid, /healthz, authenticated probe, volume and file-sys
 pnpm osdk:logs -- --lines 200 [--follow]
 pnpm osdk:stop         # SIGTERM to the recorded pid if, and only if, it runs serve.mts for this port
 pnpm osdk:plist        # print a launchd template; it is never loaded by these scripts
-pnpm osdk:import -- --ontology <id> --file <rows.json|jsonl>   # add-only row import into a stopped store
+pnpm osdk:import -- --ontology <id> --file <rows.json|jsonl>   # add-only row import into a stopped store; lines are {objectType, row} or {objectType, properties}
 pnpm osdk:import-history   # replace a store with rows matched from each source's history/ (server stopped; --replace if it holds rows)
 pnpm osdk:backup [-- --out <dir>]           # consistent copy while the server runs, with a sha256 manifest
 pnpm osdk:verify-backup -- --from <dir>     # check a backup against its manifest
@@ -61,9 +61,24 @@ The default data directory is on the internal APFS volume, under `~/Library/Appl
 - A `/Volumes/...` path whose volume is not mounted. It would otherwise resolve to the internal Data volume.
 - Another path on the internal disk, outside `~/Library/Application Support/yataverse/`, unless you pass `--allow-internal-disk`.
 - A path on a disk image, such as a sparsebundle.
-- `import`, `import-history` and `restore` also refuse while a server is listening on the port.
+- `import`, `import-history`, `restore` and `sync` also refuse while a server is listening on the port.
 
 A fresh data directory starts empty. `--seed-synthetic` fills it instead with deterministic synthetic rows, 12 per type, with foreign keys that follow the links; use that only for conformance runs on a scratch directory. A running server takes rows through its Actions, which is how Kanji's `backfill` loads its history. `osdk:import` adds rows to a stopped store: it is add-only and idempotent, and any row that differs from a stored row with the same primary key aborts the whole import. `osdk:import-history` replaces a store with rows from the source workspaces' `history/` JSON files, read only. It matches rows to object types by schema and prints counts, never values. Imported host data stays in the data directory and is never committed.
+
+### Syncing a regenerated export: `pnpm osdk:sync:agent-dijkstra-planner`
+
+`agent-dijkstra-planner` (Yataverse item 930) is vendored from `shared/agent-dijkstra-planner-ontology/ontology.mts` together with Kanji's `yataverse-model.json` summary. `osdk:compile` refuses the model unless the summary pins the vendored source's sha256 and names exactly the compiled object, link and action types. Its rows are not vendored. The workspace rewrites `exports/yataverse-rows.jsonl` and `exports/manifest.json` (`yataverse.osdk-export.v1`) after every agent run, and the sync loads that snapshot into a stopped store:
+
+```sh
+pnpm osdk:sync:agent-dijkstra-planner -- --data-dir <dir> --port <port> [--manifest <manifest.json>] [--apply] [--prune] [--resident]
+```
+
+- `--data-dir` and `--port` are required. Port 8788 or the default data directory needs `--resident`. Like `osdk:import`, the sync refuses while a server answers on `--port`.
+- It is a dry run unless you pass `--apply`. `--apply` commits all edits as one snapshot rename.
+- It refuses the snapshot unless the rows' sha256, total count and per-type counts equal the manifest, the file ends with a newline, the manifest did not change during the read, every line carries the model's RID, `primaryKey` equals the row's key property, and no key repeats. Every row must also be valid for the model, with no extra coercion: booleans must be `true`/`false`.
+- Rows are upserted by primary key. A new key is added. A changed row is replaced whole, so a property the export drops is cleared. An identical row is left alone, so a second run of the same snapshot makes no edits and leaves `objects.json` byte-identical.
+- Deletion: a stored row whose key the snapshot no longer has is reported as `stale` and kept. `--prune` deletes stale rows. Stale rows are kept by default because the ontology's 14 actions can also create rows that the export never carried. Use `--prune` when the store is fed only by the export.
+- It prints counts, timing and peak memory, never row values. On 21mbp the full snapshot of 14,022 rows (9.6 MB) reads, checks and commits in about 0.65 s with a peak RSS of about 230 MiB. That is well inside the server's limits: pages of up to 10,000, and no row cap.
 
 ### Authentication
 
@@ -99,7 +114,7 @@ const leases = await client({ type: "object", apiName: "WorkspaceLease" } as any
 | Aggregation | Metrics `count`, `min`, `max`, `sum`, `avg`, `exactDistinct`, `approximateDistinct` and `approximatePercentile`. Group by `exact` (with `maxGroupCount`, `includeNullValues` and `defaultValue`), `fixedWidth` or `ranges`. |
 | Links | `GET objects/{t}/{pk}/links/{l}[/{pk2}]` and `searchAround`, in both directions of every one-to-many link. The ONE side reports `foreignKeyPropertyApiName`. |
 | Pagination | Offset tokens bound to the path or object set, select, order and page size. A forged or mismatched token returns 400 `InvalidPageToken`. Page size is 1 to 10,000, default 1,000. Lists include `totalCount`. |
-| Actions | `POST actions/{a}/apply` with `VALIDATE_ONLY` or `VALIDATE_AND_EXECUTE` and `returnEdits`, and `POST actions/{a}/applyBatch` (up to 20, atomic). Parameters are checked against their types, `required` and object-reference existence. A created object must have a primary key. Submission criteria come from the IR plus an optional overlay. Rules: `addObject`, `modifyObject` (an omitted optional parameter leaves the property unchanged) and `deleteObject`. Edits commit atomically. A duplicate primary key returns 409 `ObjectAlreadyExists`. |
+| Actions | `POST actions/{a}/apply` with `VALIDATE_ONLY` or `VALIDATE_AND_EXECUTE` and `returnEdits`, and `POST actions/{a}/applyBatch` (up to 20, atomic). Parameters are checked against their types, `required`, closed `allowedValues` (`oneOf`) sets and object-reference existence. A created object must have a primary key. Submission criteria come from the IR plus an optional overlay. Rules: `addObject`, `modifyObject` (an omitted optional parameter leaves the property unchanged) and `deleteObject`. Edits commit atomically. A duplicate primary key returns 409 `ObjectAlreadyExists`. |
 | Subscriptions | WebSocket `ontologySubscriptions/ontologies/{o}/streamSubscriptions` using the client's protocol. A subscribe message replaces the connection's subscription set and gets `subscribeResponses`. Each commit sends `objectSetChanged` with `ADDED_OR_UPDATED` for objects in the set and `REMOVED` for objects that left it or were deleted. |
 
 Invalid submissions return HTTP 200 with `validation.result = "INVALID"`, which `@osdk/client` turns into `ActionValidationError`. Other errors use the Foundry error body (`errorCode`, `errorName`, `errorInstanceId`, `parameters`).
@@ -115,7 +130,7 @@ Invalid submissions return HTTP 200 with `validation.result = "INVALID"`, which 
 1. **Submission criteria.** Before Kanji #512 none of the three ontologies defined any; the guarded job transitions now do (item 12). The server evaluates IR conditions `true`, `false`, `and`, `or`, `not` and `comparison` (`EQUALS`, `NOT_EQUALS`, `GREATER_THAN[_OR_EQUALS]`, `LESS_THAN[_OR_EQUALS]`, `INTERSECTS`, `MATCHES`) over parameters and static values. It also evaluates `objectParameterPropertyValue`, which reads the current stored value of an object parameter's property, so an ontology can state a transition guard such as `job.state == fromState`. Any other operand, including user, group and marking operands, fails closed. The conformance rejection case runs against a loopback overlay, `test/osdk/criteria-overlay.json`, in the IR condition shape.
 2. **Modify and delete actions.** Each ontology has modify actions now (`release-workspace-lease`, `update-kanji-job`, `update-capacity-job-release`, and the modify rule of the guarded transitions). None of the three has a delete action. A test-only maker ontology, `test/osdk/fixtures/delete-probe`, covers `deleteObject` and the `REMOVED` subscription event.
 3. **Optional primary keys.** Maker emits create-action primary-key parameters as `notRequired`. The server reports a missing primary key as an invalid parameter rather than creating a keyless object.
-4. **Invalid submissions.** These return 200 with an `INVALID` validation. This matches what the client checks, but the HTTP status a Foundry stack uses for `VALIDATE_AND_EXECUTE` failures has not been compared. `applyBatch` returns 400 `ActionValidationFailed`.
+4. **Invalid submissions.** These return 200 with an `INVALID` validation. This matches what the client checks, but the HTTP status a Foundry stack uses for `VALIDATE_AND_EXECUTE` failures has not been compared. `applyBatch` returns 400 `ActionValidationFailed`. One exception: a value outside a closed `oneOf` set (maker `allowedValues`, `otherValueAllowed: false`) returns 400 `ActionValidationFailed` when executed, and 200 `INVALID` with a `oneOf` evaluated constraint under `VALIDATE_ONLY`; neither writes anything ([Spec Gap #3](osdk-react-spec-gaps.md#spec-gap-3-allowedvalues--oneof-enforced-server-side)).
 5. **Storage model.** Objects live in a JSON snapshot plus edit journal. They are not content-addressed in the Yataverse IPLD ontology store (#83). The Worker's CID read-deny policy does not apply to them, and edits are neither signed nor CID-addressed. Pages use offsets with no snapshot isolation, so concurrent writes can shift later pages.
 6. **Not implemented.** Branches, scenarios and transactions (`branch`, `scenarioRid`, `transactionId` return 400). Interfaces, queries, value types, attachments, media, time series, ciphertext and `editsHistory`. Object sets `interfaceBase`, `methodInput`, `withProperties`, `nearestNeighbors`, `text` and `vector`. Group-by `duration`. Geo and `interval` filters. Many-to-many and object-backed links. Link edits; the ontologies define no link rules.
 7. **Search semantics.** Term filters tokenize and match exactly, with no fuzzy or phonetic analyzers. `approximateDistinct` is exact and `approximatePercentile` uses nearest rank.

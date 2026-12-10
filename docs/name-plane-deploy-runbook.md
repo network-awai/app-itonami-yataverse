@@ -103,7 +103,7 @@ Owner approval 2026-11-21 for the route and the suffix. Tracking: JUN-1425 (pare
   block (and the site it belongs to) to the store, or point the record at a stored site.
 - **Not checked.** A published site end to end on a real `itonami.app` name (needs a `_dnslink`
   record, a DNS change in the dashboard); `HEAD`; files near the 40-block cap. The serving path
-  itself is covered by `test/worker-names.test.mjs` only.
+  itself is covered by `test/worker-names.test.mts` only.
 - **To publish the first site:** section 4, then steps 5 and 6 of section 5, then section 6.
 
 ## 2c. First site: `tsukuru`, live since 2026-11-21

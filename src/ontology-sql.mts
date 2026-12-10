@@ -1,0 +1,3800 @@
+// Bounded, read-only, basis-pinned Palantir Foundry / Spark SQL parser, planner, and evaluator
+// over an OntologySnapshot.
+//
+// Supports full Palantir Ontology SQL parity:
+//   - Optional single leading DECLARE (scalar & Palantir Object Set variables)
+//   - Backtick-quoted identifiers & RIDs (`ri.ontology.main.object-type.<uuid>`, `ri.ontology.main.relation.<rid>`, `@var`)
+//   - Non-recursive CTEs (WITH ... AS (...))
+//   - Derived tables, scalar / IN / EXISTS subqueries (including correlated subqueries)
+//   - Set operations (UNION, UNION ALL, INTERSECT, EXCEPT)
+//   - INNER, LEFT [OUTER], RIGHT [OUTER], FULL [OUTER], and CROSS JOINs (with Wave 2 O(N+M) Equi-Hash Join)
+//   - Window functions (ROW_NUMBER, RANK, DENSE_RANK, NTILE, LAG, LEAD, FIRST_VALUE, LAST_VALUE, windowed aggregates)
+//   - CASE, CAST / TRY_CAST, %, boolean projections, 3-valued NULL semantics, LIKE ESCAPE / ILIKE / RLIKE
+//   - Struct dot-field traversal (meta.level, e.meta.level) and array indexing (tags[0])
+//   - Spark SQL standard function library (aggregation, string, date/time, math, array)
+//   - Palantir dialect mode (SELECT * declared properties, OFFSET+LIMIT<=10000, mixed-table refusal)
+//   - Branching, Scenarios, Derived Properties, and reusable Ontology SQL Functions
+//   - Wave 2 optimizer speedups (pk-index, secondary-hash/range-index, hash-join, predicate pushdown, top-n-heap, EXPLAIN)
+//
+// Refuses: INSERT, UPDATE, DELETE, DROP, ALTER, CREATE, TRUNCATE, REPLACE, MERGE,
+// GRANT, REVOKE, PRAGMA, ATTACH, EXEC, SET, recursive CTEs, multiple statements,
+// non-leading or duplicate DECLARE, unallowlisted functions, deep nesting, prototype-polluting
+// identifiers, caller limit escalation, timeouts, and scans/results exceeding bounds.
+
+import {
+  buildVisibilityFilter,
+  resolveBoundedLimits,
+  clampLimit,
+  FORBIDDEN_OBJECT_KEYS,
+  SYNTHETIC_PROVENANCE_COLUMNS,
+  ROW_AUTO_ID,
+  registerDerivedPropertyEvaluator,
+  applyOverlayToTables,
+} from './ontology.mts';
+import {
+  getCachedAst,
+  clearSqlAstCache,
+  getSqlAstCacheStats,
+  compareValues,
+  compileQueryPlan,
+  getOrBuildHashIndex,
+  getExistingHashIndex,
+  probeHashIndex,
+  getOrBuildRangeIndex,
+  getExistingRangeIndex,
+  probeRangeIndex,
+  TOP_N_HEAP_MIN_ROWS,
+  extractConstant,
+} from './ontology-sql-planner.mts';
+import {
+  AGGREGATE_FUNC_NAMES,
+  WINDOW_ONLY_FUNC_NAMES,
+  WINDOW_AGGREGATE_FUNC_NAMES,
+  GENERATOR_FUNC_NAMES,
+  SCALAR_FUNC_NAMES,
+  CAST_TYPE_NAMES,
+  likeMatch,
+  compileBoundedRegex,
+  castValue,
+  extractDateField,
+  evalScalarFunction,
+  evalExtendedAggregate,
+} from './ontology-sql-functions.mts';
+
+export { clearSqlAstCache, getSqlAstCacheStats };
+
+export const DEFAULT_SQL_LIMITS = Object.freeze({
+  maxQueryBytes: 32 * 1024,
+  maxScanRows: 50_000,
+  maxResultRows: 10_000,
+  maxOutputBytes: 8 * 1024 * 1024,
+  timeoutMs: 20_000,
+});
+
+export const PALANTIR_MAX_RESULT_ROWS = 10_000;
+
+const CALLER_SQL_LIMIT_KEYS = Object.freeze(['maxScanRows', 'maxResultRows', 'maxOutputBytes', 'timeoutMs']);
+const MAX_AST_DEPTH = 64;
+const EMPTY_ROW = Object.freeze({});
+const NUMERIC_STRING_RE = /^-?\d+(\.\d+)?$/;
+const VAR_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+const DUAL_TABLE = Object.freeze({
+  name: '__dual',
+  rows: Object.freeze([Object.freeze({})]),
+  pkColumn: null,
+  pkIndex: null,
+  columnMap: new Map(),
+  tableKind: 'virtual',
+  isVirtual: true,
+});
+
+const WRITE_OR_DDL_KEYWORDS = new Set([
+  'INSERT', 'UPDATE', 'DELETE', 'DROP', 'ALTER', 'CREATE', 'TRUNCATE', 'REPLACE',
+  'MERGE', 'GRANT', 'REVOKE', 'EXEC', 'EXECUTE', 'ATTACH', 'DETACH', 'PRAGMA',
+  'COPY', 'CALL', 'VACUUM', 'REINDEX', 'BEGIN', 'COMMIT', 'ROLLBACK', 'SAVEPOINT',
+]);
+
+const UNSUPPORTED_CLAUSE_KEYWORDS = new Set([
+  'INTO', 'FOR', 'FETCH', 'SET', 'PIVOT', 'UNPIVOT', 'LATERAL',
+]);
+
+const DECLARE_SCALAR_TYPES = new Set([
+  ...CAST_TYPE_NAMES,
+  'SHORT', 'BYTE', 'BINARY', 'TIMESTAMP_NTZ',
+]);
+
+export class SqlError extends Error {
+  constructor(code, detail) {
+    super(detail ? `${code}: ${detail}` : code);
+    this.name = 'SqlError';
+    this.code = code;
+    this.detail = detail ?? null;
+  }
+}
+
+const bad = (code, detail) => { throw new SqlError(code, detail); };
+
+function assertSafeSqlIdent(name) {
+  if (typeof name !== 'string' || !name || FORBIDDEN_OBJECT_KEYS.has(name)) {
+    bad('sql-forbidden-identifier', String(name));
+  }
+  return name;
+}
+
+// --- Tokenizer ---
+
+function tokenize(sql) {
+  const tokens = [];
+  let i = 0;
+  const n = sql.length;
+
+  while (i < n) {
+    const ch = sql[i];
+    if (/\s/.test(ch)) { i += 1; continue; }
+    if (ch === '-' && sql[i + 1] === '-') {
+      while (i < n && sql[i] !== '\n') i += 1;
+      continue;
+    }
+    if (ch === '/' && sql[i + 1] === '*') {
+      const end = sql.indexOf('*/', i + 2);
+      if (end < 0) bad('sql-syntax-error', 'unterminated block comment');
+      i = end + 2;
+      continue;
+    }
+    if (ch === "'") {
+      let val = '';
+      i += 1;
+      let closed = false;
+      while (i < n) {
+        if (sql[i] === "'") {
+          if (sql[i + 1] === "'") { val += "'"; i += 2; continue; }
+          i += 1; closed = true; break;
+        }
+        val += sql[i++];
+      }
+      if (!closed) bad('sql-syntax-error', 'unterminated string literal');
+      tokens.push({ type: 'string', value: val });
+      continue;
+    }
+    if (ch === '"') {
+      let val = '';
+      i += 1;
+      let closed = false;
+      while (i < n) {
+        if (sql[i] === '"') {
+          if (sql[i + 1] === '"') { val += '"'; i += 2; continue; }
+          i += 1; closed = true; break;
+        }
+        val += sql[i++];
+      }
+      if (!closed || !val) bad('sql-syntax-error', 'invalid quoted identifier');
+      tokens.push({ type: 'ident', value: val, quoted: true, quoteStyle: '"' });
+      continue;
+    }
+    if (ch === '`') {
+      let val = '';
+      i += 1;
+      let closed = false;
+      while (i < n) {
+        if (sql[i] === '`') {
+          if (sql[i + 1] === '`') { val += '`'; i += 2; continue; }
+          i += 1; closed = true; break;
+        }
+        val += sql[i++];
+      }
+      if (!closed || !val) bad('sql-syntax-error', 'invalid backtick-quoted identifier');
+      tokens.push({ type: 'ident', value: val, quoted: true, quoteStyle: '`' });
+      continue;
+    }
+    if (ch === '@') {
+      const start = i + 1;
+      i += 1;
+      if (i >= n || !/[a-zA-Z_]/.test(sql[i])) {
+        bad('sql-syntax-error', `invalid variable name at position ${start - 1}`);
+      }
+      while (i < n && /[a-zA-Z0-9_]/.test(sql[i])) i += 1;
+      const name = sql.slice(start, i);
+      if (!VAR_NAME_RE.test(name)) bad('sql-syntax-error', `invalid variable name "@${name}"`);
+      assertSafeSqlIdent(name);
+      tokens.push({ type: 'var', value: name });
+      continue;
+    }
+    if (/[0-9]/.test(ch) || (ch === '.' && /[0-9]/.test(sql[i + 1] ?? ''))) {
+      const start = i;
+      let sawDot = false;
+      while (i < n && (/[0-9]/.test(sql[i]) || (!sawDot && sql[i] === '.'))) {
+        if (sql[i] === '.') sawDot = true;
+        i += 1;
+      }
+      if (i < n && (sql[i] === 'e' || sql[i] === 'E')) {
+        const expStart = i;
+        i += 1;
+        if (i < n && (sql[i] === '+' || sql[i] === '-')) i += 1;
+        if (i < n && /[0-9]/.test(sql[i])) {
+          while (i < n && /[0-9]/.test(sql[i])) i += 1;
+        } else {
+          i = expStart;
+        }
+      }
+      const raw = sql.slice(start, i);
+      const num = Number(raw);
+      if (!Number.isFinite(num)) bad('sql-syntax-error', `bad number ${raw}`);
+      tokens.push({ type: 'number', value: num });
+      continue;
+    }
+    const two = sql.slice(i, i + 2);
+    if (two === '!=' || two === '<>' || two === '<=' || two === '>=' || two === '==' || two === '||' || two === '::') {
+      const norm = two === '<>' ? '!=' : (two === '==' ? '=' : two);
+      tokens.push({ type: 'op', value: norm });
+      i += 2;
+      continue;
+    }
+    if ('=<>+-*/%()[],.;'.includes(ch)) {
+      tokens.push({ type: 'punc', value: ch });
+      i += 1;
+      continue;
+    }
+    if (/[a-zA-Z_]/.test(ch)) {
+      const start = i;
+      while (i < n && /[a-zA-Z0-9_]/.test(sql[i])) i += 1;
+      const word = sql.slice(start, i);
+      tokens.push({ type: 'word', value: word, upper: word.toUpperCase() });
+      continue;
+    }
+    bad('sql-syntax-error', `unexpected character "${ch}" at position ${i}`);
+  }
+  tokens.push({ type: 'eof', value: null });
+  return tokens;
+}
+
+// --- Parser (with bounded recursion depth + LRU AST Cache) ---
+
+const RESERVED_ALIAS = new Set([
+  'FROM', 'WHERE', 'JOIN', 'INNER', 'LEFT', 'RIGHT', 'FULL', 'CROSS', 'OUTER',
+  'ON', 'GROUP', 'HAVING', 'ORDER', 'LIMIT', 'OFFSET', 'ASC', 'DESC', 'UNION',
+  'INTERSECT', 'EXCEPT', 'INTO', 'SET', 'VALUES', 'EXPLAIN', 'DECLARE', 'WITH',
+  'WHEN', 'THEN', 'ELSE', 'END', 'OVER', 'PARTITION', 'ROWS', 'RANGE', 'BETWEEN',
+  'AND', 'OR', 'NOT', 'IN', 'IS', 'LIKE', 'ILIKE', 'RLIKE', 'REGEXP', 'ESCAPE',
+  'NULLS', 'FIRST', 'LAST', 'FOR', 'FETCH', 'SELECT',
+]);
+
+function parseSqlUncached(sql) {
+  const tokens = tokenize(sql);
+  let pos = 0;
+
+  const peek = (offset = 0) => tokens[pos + offset] ?? { type: 'eof', value: null };
+  const next = () => tokens[pos++];
+  const isWord = (kw, offset = 0) => {
+    const t = peek(offset);
+    return t.type === 'word' && t.upper === kw;
+  };
+  const isPunc = (ch, offset = 0) => {
+    const t = peek(offset);
+    return (t.type === 'punc' || t.type === 'op') && t.value === ch;
+  };
+  const eatWord = (kw) => { if (isWord(kw)) { next(); return true; } return false; };
+  const expectWord = (kw) => {
+    if (!isWord(kw)) bad('sql-syntax-error', `expected ${kw}, got ${peek().value ?? 'EOF'}`);
+    return next();
+  };
+  const expectPunc = (ch) => {
+    if (!isPunc(ch)) bad('sql-syntax-error', `expected "${ch}", got ${peek().value ?? 'EOF'}`);
+    return next();
+  };
+
+  function checkDepth(depth) {
+    if (depth > MAX_AST_DEPTH) bad('sql-expression-too-deep', `exceeded max nesting depth ${MAX_AST_DEPTH}`);
+  }
+
+  function parseIdent() {
+    const t = peek();
+    if (t.type === 'ident' || t.type === 'word') { next(); return assertSafeSqlIdent(t.value); }
+    bad('sql-syntax-error', `expected identifier, got ${t.value ?? 'EOF'}`);
+  }
+
+  function parseTableRefIdent() {
+    const t = peek();
+    if (t.type === 'var') {
+      next();
+      return assertSafeSqlIdent(`@${t.value}`);
+    }
+    return parseIdent();
+  }
+
+  function parseOptionalAlias() {
+    if (eatWord('AS')) return parseIdent();
+    const t = peek();
+    if (t.type === 'ident') { next(); return assertSafeSqlIdent(t.value); }
+    if (t.type === 'word' && !RESERVED_ALIAS.has(t.upper)) { next(); return assertSafeSqlIdent(t.value); }
+    return null;
+  }
+
+  function parseTypeSpec() {
+    const t = peek();
+    if (t.type !== 'word') bad('sql-syntax-error', `expected type name, got ${t.value ?? 'EOF'}`);
+    const typeName = t.upper;
+    if (!DECLARE_SCALAR_TYPES.has(typeName)) {
+      bad('sql-unsupported-type', `unsupported SQL type "${t.value}"`);
+    }
+    next();
+    // Optional precision/scale e.g. DECIMAL(10, 2) or VARCHAR(64)
+    if (isPunc('(')) {
+      next();
+      if (peek().type !== 'number') bad('sql-syntax-error', 'expected numeric type precision');
+      next();
+      if (isPunc(',')) {
+        next();
+        if (peek().type !== 'number') bad('sql-syntax-error', 'expected numeric type scale');
+        next();
+      }
+      expectPunc(')');
+    }
+    return typeName;
+  }
+
+  function parseWindowSpec(depth) {
+    expectPunc('(');
+    const partitionBy = [];
+    if (eatWord('PARTITION')) {
+      expectWord('BY');
+      do { partitionBy.push(parseOr(depth + 1)); } while (isPunc(',') && next());
+    }
+    const orderBy = [];
+    if (eatWord('ORDER')) {
+      expectWord('BY');
+      do {
+        const expr = parseOr(depth + 1);
+        let dir = 'ASC';
+        if (eatWord('DESC')) dir = 'DESC';
+        else eatWord('ASC');
+        let nulls = null;
+        if (eatWord('NULLS')) {
+          if (eatWord('FIRST')) nulls = 'FIRST';
+          else if (eatWord('LAST')) nulls = 'LAST';
+          else bad('sql-syntax-error', 'expected FIRST or LAST after NULLS');
+        }
+        orderBy.push({ expr, dir, nulls });
+      } while (isPunc(',') && next());
+    }
+    let frame = null;
+    if (isWord('ROWS') || isWord('RANGE')) {
+      const mode = next().upper;
+      const parseBound = () => {
+        if (eatWord('UNBOUNDED')) {
+          if (eatWord('PRECEDING')) return { kind: 'unbounded_preceding' };
+          if (eatWord('FOLLOWING')) return { kind: 'unbounded_following' };
+          bad('sql-syntax-error', 'expected PRECEDING or FOLLOWING after UNBOUNDED');
+        }
+        if (eatWord('CURRENT')) {
+          expectWord('ROW');
+          return { kind: 'current_row' };
+        }
+        const nTok = next();
+        if (nTok.type !== 'number' || !Number.isInteger(nTok.value) || nTok.value < 0) {
+          bad('sql-syntax-error', 'window frame offset must be a non-negative integer');
+        }
+        if (eatWord('PRECEDING')) return { kind: 'preceding', offset: nTok.value };
+        if (eatWord('FOLLOWING')) return { kind: 'following', offset: nTok.value };
+        bad('sql-syntax-error', 'expected PRECEDING or FOLLOWING in window frame');
+      };
+      if (eatWord('BETWEEN')) {
+        const start = parseBound();
+        expectWord('AND');
+        const end = parseBound();
+        frame = { mode, start, end };
+      } else {
+        const start = parseBound();
+        frame = { mode, start, end: { kind: 'current_row' } };
+      }
+    }
+    expectPunc(')');
+    return { partitionBy, orderBy, frame };
+  }
+
+  function parsePrimary(depth) {
+    checkDepth(depth);
+    const t = peek();
+
+    if (t.type === 'number') { next(); return { kind: 'literal', value: t.value }; }
+    if (t.type === 'string') { next(); return { kind: 'literal', value: t.value }; }
+    if (t.type === 'var') { next(); return { kind: 'var', name: t.value }; }
+    if (t.type === 'word' && t.upper === 'TRUE') { next(); return { kind: 'literal', value: true }; }
+    if (t.type === 'word' && t.upper === 'FALSE') { next(); return { kind: 'literal', value: false }; }
+    if (t.type === 'word' && t.upper === 'NULL') { next(); return { kind: 'literal', value: null }; }
+
+    // Zero-arg SQL date/time keywords without parentheses
+    if (t.type === 'word' && (t.upper === 'CURRENT_DATE' || t.upper === 'CURRENT_TIMESTAMP') && !isPunc('(', 1)) {
+      next();
+      return { kind: 'call', fn: t.upper, args: [] };
+    }
+
+    // EXISTS (SELECT ...)
+    if (t.type === 'word' && t.upper === 'EXISTS' && isPunc('(', 1)) {
+      next();
+      expectPunc('(');
+      const query = parseQueryBody(depth + 1);
+      expectPunc(')');
+      return { kind: 'exists', query, negated: false };
+    }
+
+    // CASE [subject] WHEN ... THEN ... [ELSE ...] END
+    if (t.type === 'word' && t.upper === 'CASE') {
+      next();
+      let subject = null;
+      if (!isWord('WHEN')) {
+        subject = parseOr(depth + 1);
+      }
+      const branches = [];
+      while (eatWord('WHEN')) {
+        const when = parseOr(depth + 1);
+        expectWord('THEN');
+        const then = parseOr(depth + 1);
+        branches.push({ when, then });
+      }
+      if (branches.length === 0) bad('sql-syntax-error', 'CASE requires at least one WHEN clause');
+      let elseExpr = null;
+      if (eatWord('ELSE')) elseExpr = parseOr(depth + 1);
+      expectWord('END');
+      return { kind: 'case', subject, branches, elseExpr };
+    }
+
+    // CAST(expr AS type) / TRY_CAST(expr AS type)
+    if (t.type === 'word' && (t.upper === 'CAST' || t.upper === 'TRY_CAST') && isPunc('(', 1)) {
+      const tryCast = t.upper === 'TRY_CAST';
+      next();
+      expectPunc('(');
+      const expr = parseOr(depth + 1);
+      expectWord('AS');
+      const targetType = parseTypeSpec();
+      expectPunc(')');
+      return { kind: 'cast', expr, targetType, tryCast };
+    }
+
+    // EXTRACT(field FROM expr)
+    if (t.type === 'word' && t.upper === 'EXTRACT' && isPunc('(', 1)) {
+      next();
+      expectPunc('(');
+      const fTok = peek();
+      if (fTok.type !== 'word') bad('sql-syntax-error', 'EXTRACT requires a date/time field');
+      const field = fTok.upper;
+      next();
+      expectWord('FROM');
+      const expr = parseOr(depth + 1);
+      expectPunc(')');
+      return { kind: 'extract', field, expr };
+    }
+
+    // Parenthesized expression or scalar subquery
+    if (isPunc('(')) {
+      next();
+      if (isWord('SELECT') || isWord('WITH')) {
+        const query = parseQueryWithOptionalCtes(depth + 1);
+        expectPunc(')');
+        return { kind: 'subquery_scalar', query };
+      }
+      const e = parseOr(depth + 1);
+      expectPunc(')');
+      return e;
+    }
+
+    if (isPunc('*')) { next(); return { kind: 'star', table: null }; }
+
+    if (t.type === 'word' || t.type === 'ident') {
+      // Function call (only unquoted words can be SQL function calls)
+      if (t.type === 'word' && isPunc('(', 1)) {
+        const fn = t.upper;
+        next();
+        expectPunc('(');
+
+        const isWinOnly = WINDOW_ONLY_FUNC_NAMES.has(fn);
+        const isAgg = AGGREGATE_FUNC_NAMES.has(fn);
+        const isGen = GENERATOR_FUNC_NAMES.has(fn);
+        const isScalar = SCALAR_FUNC_NAMES.has(fn);
+
+        if (isGen) {
+          const args = [];
+          if (!isPunc(')')) {
+            do { args.push(parseOr(depth + 1)); } while (isPunc(',') && next());
+          }
+          expectPunc(')');
+          if (args.length !== 1) bad('sql-syntax-error', `${fn}() requires exactly 1 argument`);
+          return { kind: 'explode', fn, outer: fn === 'EXPLODE_OUTER', arg: args[0] };
+        }
+
+        if (isWinOnly) {
+          const args = [];
+          if (!isPunc(')')) {
+            do { args.push(parseOr(depth + 1)); } while (isPunc(',') && next());
+          }
+          expectPunc(')');
+          if (!eatWord('OVER')) bad('sql-syntax-error', `window function ${fn}() requires an OVER (...) clause`);
+          const win = parseWindowSpec(depth + 1);
+          return { kind: 'window', fn, distinct: false, args, ...win };
+        }
+
+        if (isAgg) {
+          const distinct = eatWord('DISTINCT');
+          let arg;
+          const extraArgs = [];
+          if (isPunc('*')) {
+            if (fn !== 'COUNT') bad('sql-syntax-error', `${fn}(*) is not valid`);
+            next();
+            arg = { kind: 'star', table: null };
+          } else {
+            arg = parseOr(depth + 1);
+            while (isPunc(',')) {
+              next();
+              extraArgs.push(parseOr(depth + 1));
+            }
+          }
+          expectPunc(')');
+          if (eatWord('OVER')) {
+            if (!WINDOW_AGGREGATE_FUNC_NAMES.has(fn)) {
+              bad('sql-unsupported-construct', `${fn}() is not supported as a window function`);
+            }
+            const win = parseWindowSpec(depth + 1);
+            return { kind: 'window', fn, distinct, args: [arg, ...extraArgs], ...win };
+          }
+          return { kind: 'agg', fn, distinct, arg, ...(extraArgs.length ? { extraArgs } : {}) };
+        }
+
+        if (isScalar) {
+          const args = [];
+          if (!isPunc(')')) {
+            do { args.push(parseOr(depth + 1)); } while (isPunc(',') && next());
+          }
+          expectPunc(')');
+          return { kind: 'call', fn, args };
+        }
+
+        bad('sql-unsupported-function', `function "${t.value}" is not allowlisted`);
+      }
+
+      const firstPart = parseIdent();
+      if (isPunc('.')) {
+        next();
+        if (isPunc('*')) { next(); return { kind: 'star', table: firstPart }; }
+        const col = parseIdent();
+        return { kind: 'column', table: firstPart, column: col };
+      }
+      return { kind: 'column', table: null, column: firstPart };
+    }
+
+    bad('sql-syntax-error', `unexpected token "${t.value ?? 'EOF'}" in expression`);
+  }
+
+  function parsePostfix(depth) {
+    let expr = parsePrimary(depth);
+    while (expr.kind !== 'star') {
+      if (isPunc('.')) {
+        next();
+        const field = parseIdent();
+        expr = { kind: 'field_access', expr, field };
+      } else if (isPunc('[')) {
+        next();
+        const index = parseOr(depth + 1);
+        expectPunc(']');
+        expr = { kind: 'index_access', expr, index };
+      } else if (isPunc('::')) {
+        next();
+        const targetType = parseTypeSpec();
+        expr = { kind: 'cast', expr, targetType, tryCast: false };
+      } else {
+        break;
+      }
+    }
+    return expr;
+  }
+
+  function parseUnary(depth) {
+    checkDepth(depth);
+    if (isPunc('-')) { next(); return { kind: 'unary', op: '-', expr: parseUnary(depth + 1) }; }
+    if (isPunc('+')) { next(); return parseUnary(depth + 1); }
+    return parsePostfix(depth);
+  }
+
+  function parseMulDiv(depth) {
+    let left = parseUnary(depth);
+    while (isPunc('*') || isPunc('/') || isPunc('%')) {
+      const op = next().value;
+      left = { kind: 'binary', op, left, right: parseUnary(depth + 1) };
+    }
+    return left;
+  }
+
+  function parseAddSub(depth) {
+    let left = parseMulDiv(depth);
+    while (isPunc('+') || isPunc('-') || isPunc('||')) {
+      const op = next().value;
+      left = { kind: 'binary', op, left, right: parseMulDiv(depth + 1) };
+    }
+    return left;
+  }
+
+  function parseComparison(depth) {
+    const left = parseAddSub(depth);
+    if (eatWord('IS')) {
+      const negated = eatWord('NOT');
+      if (eatWord('NULL')) return { kind: 'is_null', expr: left, negated };
+      if (eatWord('TRUE')) return { kind: 'binary', op: negated ? '!=' : '=', left, right: { kind: 'literal', value: true } };
+      if (eatWord('FALSE')) return { kind: 'binary', op: negated ? '!=' : '=', left, right: { kind: 'literal', value: false } };
+      bad('sql-syntax-error', `expected NULL, TRUE, or FALSE after IS, got ${peek().value ?? 'EOF'}`);
+    }
+    const negated = eatWord('NOT');
+    if (eatWord('IN')) {
+      expectPunc('(');
+      if (isWord('SELECT') || isWord('WITH')) {
+        const query = parseQueryWithOptionalCtes(depth + 1);
+        expectPunc(')');
+        return { kind: 'in_subquery', expr: left, query, negated };
+      }
+      const items = [];
+      do { items.push(parseOr(depth + 1)); } while (isPunc(',') && next());
+      expectPunc(')');
+      return { kind: 'in', expr: left, items, negated };
+    }
+    if (isWord('LIKE') || isWord('ILIKE')) {
+      const caseInsensitive = next().upper === 'ILIKE';
+      const pattern = parseAddSub(depth + 1);
+      let escape = null;
+      if (eatWord('ESCAPE')) {
+        escape = parseAddSub(depth + 1);
+      }
+      return { kind: 'like', expr: left, pattern, escape, negated, caseInsensitive };
+    }
+    if (eatWord('RLIKE') || eatWord('REGEXP')) {
+      const pattern = parseAddSub(depth + 1);
+      return { kind: 'rlike', expr: left, pattern, negated };
+    }
+    if (eatWord('BETWEEN')) {
+      const low = parseAddSub(depth + 1);
+      expectWord('AND');
+      const high = parseAddSub(depth + 1);
+      return { kind: 'between', expr: left, low, high, negated };
+    }
+    if (negated) bad('sql-syntax-error', 'unexpected NOT after expression');
+
+    const t = peek();
+    if ((t.type === 'punc' && (t.value === '=' || t.value === '<' || t.value === '>')) || (t.type === 'op' && t.value !== '||')) {
+      const op = next().value;
+      return { kind: 'binary', op, left, right: parseAddSub(depth + 1) };
+    }
+    return left;
+  }
+
+  function parseNot(depth) {
+    checkDepth(depth);
+    if (eatWord('NOT')) {
+      if (isWord('EXISTS') && isPunc('(', 1)) {
+        next();
+        expectPunc('(');
+        const query = parseQueryBody(depth + 1);
+        expectPunc(')');
+        return { kind: 'exists', query, negated: true };
+      }
+      return { kind: 'not', expr: parseNot(depth + 1) };
+    }
+    return parseComparison(depth);
+  }
+
+  function parseAnd(depth) {
+    let left = parseNot(depth);
+    while (eatWord('AND')) left = { kind: 'binary', op: 'AND', left, right: parseNot(depth + 1) };
+    return left;
+  }
+
+  function parseOr(depth) {
+    checkDepth(depth);
+    let left = parseAnd(depth);
+    while (eatWord('OR')) left = { kind: 'binary', op: 'OR', left, right: parseAnd(depth + 1) };
+    return left;
+  }
+
+  function parseOrderByClause(depth) {
+    if (!eatWord('ORDER')) return null;
+    expectWord('BY');
+    const orderBy = [];
+    do {
+      const expr = parseOr(depth);
+      let dir = 'ASC';
+      if (eatWord('DESC')) dir = 'DESC';
+      else eatWord('ASC');
+      let nulls = null;
+      if (eatWord('NULLS')) {
+        if (eatWord('FIRST')) nulls = 'FIRST';
+        else if (eatWord('LAST')) nulls = 'LAST';
+        else bad('sql-syntax-error', 'expected FIRST or LAST after NULLS');
+      }
+      orderBy.push({ expr, dir, nulls });
+    } while (isPunc(',') && next());
+    return orderBy;
+  }
+
+  function parseLimitOffsetClause() {
+    let limit = null;
+    let offset = 0;
+    const parseIntOrVar = (label) => {
+      const tok = next();
+      if (tok.type === 'var') return { kind: 'var', name: tok.value };
+      if (tok.type !== 'number' || !Number.isInteger(tok.value) || tok.value < 0) {
+        bad('sql-syntax-error', `${label} requires a non-negative integer`);
+      }
+      return tok.value;
+    };
+    if (eatWord('LIMIT')) {
+      limit = parseIntOrVar('LIMIT');
+      if (eatWord('OFFSET')) offset = parseIntOrVar('OFFSET');
+    } else if (eatWord('OFFSET')) {
+      offset = parseIntOrVar('OFFSET');
+      if (eatWord('LIMIT')) limit = parseIntOrVar('LIMIT');
+    }
+    return { limit, offset };
+  }
+
+  let subqCounter = 0;
+
+  function parseTableSource(depth) {
+    if (isPunc('(')) {
+      next();
+      const subquery = parseQueryWithOptionalCtes(depth + 1);
+      expectPunc(')');
+      const alias = parseOptionalAlias() ?? `__subq_${++subqCounter}`;
+      return { table: null, subquery, alias };
+    }
+    const table = parseTableRefIdent();
+    const alias = parseOptionalAlias() ?? table;
+    return { table, subquery: null, alias };
+  }
+
+  function parseSelectCore(depth, allowTrailingClauses = true) {
+    checkDepth(depth);
+    expectWord('SELECT');
+    const distinct = eatWord('DISTINCT');
+
+    const select = [];
+    do {
+      const expr = parseOr(depth);
+      if (expr.kind === 'star') {
+        select.push({ expr, alias: null });
+      } else {
+        const alias = parseOptionalAlias();
+        select.push({ expr, alias });
+      }
+    } while (isPunc(',') && next());
+
+    if (isWord('INTO')) bad('sql-write-refused', 'SELECT INTO is forbidden');
+
+    let from;
+    const joins = [];
+    if (eatWord('FROM')) {
+      from = parseTableSource(depth);
+      for (;;) {
+        let joinKind = null;
+        if (eatWord('JOIN')) joinKind = 'inner';
+        else if (eatWord('INNER')) { expectWord('JOIN'); joinKind = 'inner'; }
+        else if (eatWord('LEFT')) { eatWord('OUTER'); expectWord('JOIN'); joinKind = 'left'; }
+        else if (eatWord('RIGHT')) { eatWord('OUTER'); expectWord('JOIN'); joinKind = 'right'; }
+        else if (eatWord('FULL')) { eatWord('OUTER'); expectWord('JOIN'); joinKind = 'full'; }
+        else if (eatWord('CROSS')) { expectWord('JOIN'); joinKind = 'cross'; }
+        else break;
+
+        const src = parseTableSource(depth);
+        let on = null;
+        if (joinKind !== 'cross') {
+          expectWord('ON');
+          on = parseOr(depth);
+        }
+        joins.push({ kind: joinKind, table: src.table, subquery: src.subquery, alias: src.alias, on });
+      }
+    } else {
+      from = { table: '__dual', subquery: null, alias: '__dual' };
+    }
+
+    let where = null;
+    if (eatWord('WHERE')) where = parseOr(depth);
+
+    let groupBy = null;
+    if (eatWord('GROUP')) {
+      expectWord('BY');
+      groupBy = [];
+      do { groupBy.push(parseOr(depth)); } while (isPunc(',') && next());
+    }
+
+    let having = null;
+    if (eatWord('HAVING')) having = parseOr(depth);
+
+    if (isWord('FOR') || isWord('FETCH')) {
+      bad('sql-unsupported-construct', `${peek().upper} is not supported`);
+    }
+
+    let orderBy = null;
+    let limit = null;
+    let offset = 0;
+    if (allowTrailingClauses) {
+      orderBy = parseOrderByClause(depth);
+      ({ limit, offset } = parseLimitOffsetClause());
+    }
+
+    return {
+      kind: 'select',
+      distinct,
+      select,
+      from,
+      joins,
+      where,
+      groupBy,
+      having,
+      orderBy,
+      limit,
+      offset,
+    };
+  }
+
+  function parseSelectBranch(depth) {
+    if (isPunc('(')) {
+      next();
+      const inner = parseQueryWithOptionalCtes(depth + 1);
+      expectPunc(')');
+      return inner;
+    }
+    // Check ahead if a set operator follows a branch without parens
+    const stmt = parseSelectCore(depth, false);
+    if (isWord('UNION') || isWord('INTERSECT') || isWord('EXCEPT')) {
+      return stmt;
+    }
+    stmt.orderBy = parseOrderByClause(depth);
+    const lo = parseLimitOffsetClause();
+    stmt.limit = lo.limit;
+    stmt.offset = lo.offset;
+    return stmt;
+  }
+
+  function parseIntersectQuery(depth) {
+    let left = parseSelectBranch(depth);
+    while (eatWord('INTERSECT')) {
+      const all = eatWord('ALL');
+      if (!all) eatWord('DISTINCT');
+      const right = parseSelectBranch(depth);
+      left = { kind: 'set_op', op: 'INTERSECT', all, left, right, orderBy: null, limit: null, offset: 0 };
+    }
+    return left;
+  }
+
+  function parseQueryBody(depth) {
+    let left = parseIntersectQuery(depth);
+    while (isWord('UNION') || isWord('EXCEPT')) {
+      const op = next().upper;
+      const all = eatWord('ALL');
+      if (!all) eatWord('DISTINCT');
+      const right = parseIntersectQuery(depth);
+      left = { kind: 'set_op', op, all, left, right, orderBy: null, limit: null, offset: 0 };
+    }
+    if (left.kind === 'set_op') {
+      // If right branch absorbed trailing ORDER BY / LIMIT / OFFSET when unparenthesized, hoist it to set_op
+      if (!left.orderBy && left.right?.kind === 'select' && (left.right.orderBy || left.right.limit !== null || left.right.offset)) {
+        left.orderBy = left.right.orderBy;
+        left.limit = left.right.limit;
+        left.offset = left.right.offset;
+        left.right.orderBy = null;
+        left.right.limit = null;
+        left.right.offset = 0;
+      }
+      const trailingOrder = parseOrderByClause(depth);
+      if (trailingOrder) left.orderBy = trailingOrder;
+      const lo = parseLimitOffsetClause();
+      if (lo.limit !== null) left.limit = lo.limit;
+      if (lo.offset) left.offset = lo.offset;
+    }
+    return left;
+  }
+
+  function parseCtes(depth) {
+    if (!eatWord('WITH')) return null;
+    if (isWord('RECURSIVE')) {
+      bad('sql-unsupported-construct', 'WITH RECURSIVE CTEs are not supported');
+    }
+    const ctes = [];
+    const seen = new Set();
+    do {
+      const name = parseIdent();
+      const low = name.toLowerCase();
+      if (seen.has(low)) bad('sql-syntax-error', `duplicate CTE name "${name}"`);
+      seen.add(low);
+      expectWord('AS');
+      expectPunc('(');
+      const query = parseQueryBody(depth + 1);
+      expectPunc(')');
+      ctes.push({ name, query });
+    } while (isPunc(',') && next());
+    return ctes;
+  }
+
+  function parseQueryWithOptionalCtes(depth) {
+    const ctes = parseCtes(depth);
+    const body = parseQueryBody(depth);
+    if (ctes) body.ctes = ctes;
+    return body;
+  }
+
+  function parseDeclareStatement() {
+    expectWord('DECLARE');
+    const declares = [];
+    const seen = new Set();
+    do {
+      const vTok = next();
+      if (vTok.type !== 'var') {
+        bad('sql-syntax-error', `DECLARE requires @variable name, got "${vTok.value ?? 'EOF'}"`);
+      }
+      const name = vTok.value;
+      const low = name.toLowerCase();
+      if (seen.has(low)) bad('sql-syntax-error', `duplicate DECLARE variable "@${name}"`);
+      seen.add(low);
+
+      const typeTok = peek();
+      // Palantir Object Set variable: DECLARE @employees `ri.ontology.main.object-type.<rid>`
+      // or DECLARE @employees OBJECT_SET `...`
+      if (typeTok.type === 'word' && typeTok.upper === 'OBJECT_SET') {
+        next();
+        const objectType = parseIdent();
+        declares.push({ kind: 'objectSet', name, objectType });
+      } else if (typeTok.type === 'ident') {
+        const objectType = parseIdent();
+        declares.push({ kind: 'objectSet', name, objectType });
+      } else if (typeTok.type === 'word' && DECLARE_SCALAR_TYPES.has(typeTok.upper)) {
+        const dataType = parseTypeSpec();
+        let defaultExpr = null;
+        if (isPunc('=')) {
+          next();
+          defaultExpr = parseOr(0);
+        }
+        declares.push({ kind: 'scalar', name, dataType, defaultExpr });
+      } else if (isPunc('=')) {
+        next();
+        const defaultExpr = parseOr(0);
+        declares.push({ kind: 'scalar', name, dataType: null, defaultExpr });
+      } else if (typeTok.type === 'word') {
+        // Unquoted object type name: DECLARE @employees employee;
+        const objectType = parseIdent();
+        declares.push({ kind: 'objectSet', name, objectType });
+      } else {
+        bad('sql-syntax-error', `expected type or object type after @${name}`);
+      }
+    } while (isPunc(',') && next());
+
+    if (!isPunc(';')) {
+      bad('sql-syntax-error', 'DECLARE statement must be terminated by ";" before SELECT');
+    }
+    next();
+    return declares;
+  }
+
+  const explain = eatWord('EXPLAIN');
+
+  const checkLeadingToken = (tok) => {
+    if (tok.type === 'word' && WRITE_OR_DDL_KEYWORDS.has(tok.upper)) {
+      bad('sql-write-refused', `${tok.upper} statements are forbidden (read-only engine)`);
+    }
+    if (tok.type === 'word' && UNSUPPORTED_CLAUSE_KEYWORDS.has(tok.upper)) {
+      bad('sql-unsupported-construct', `${tok.upper} is not supported`);
+    }
+  };
+
+  checkLeadingToken(peek());
+
+  let declares = null;
+  if (isWord('DECLARE')) {
+    declares = parseDeclareStatement();
+    checkLeadingToken(peek());
+    if (isWord('DECLARE')) {
+      bad('sql-unsupported-construct', 'only a single leading DECLARE statement is supported');
+    }
+  }
+
+  const startTok = peek();
+  checkLeadingToken(startTok);
+  if (!isWord('SELECT') && !isWord('WITH') && !isPunc('(')) {
+    bad('sql-unsupported-construct', `only SELECT queries are supported (got ${startTok.value ?? 'EOF'})`);
+  }
+
+  const queryAst = parseQueryWithOptionalCtes(0);
+
+  if (isPunc(';')) next();
+  if (peek().type !== 'eof') {
+    const rem = peek();
+    if (rem.type === 'word' && WRITE_OR_DDL_KEYWORDS.has(rem.upper)) {
+      bad('sql-write-refused', `multiple/write statement "${rem.upper}" is forbidden`);
+    }
+    if (rem.type === 'word' && rem.upper === 'DECLARE') {
+      bad('sql-unsupported-construct', 'DECLARE is only allowed as a single leading statement');
+    }
+    if (rem.type === 'word' && (UNSUPPORTED_CLAUSE_KEYWORDS.has(rem.upper) || rem.upper === 'SELECT' || rem.upper === 'WITH')) {
+      bad('sql-unsupported-construct', `multiple statements / ${rem.upper} are not supported`);
+    }
+    bad('sql-syntax-error', `unexpected trailing token "${rem.value}"`);
+  }
+
+  return {
+    ...queryAst,
+    explain,
+    declares,
+  };
+}
+
+export function parseSql(sql, { maxQueryBytes = DEFAULT_SQL_LIMITS.maxQueryBytes } = {}) {
+  if (typeof sql !== 'string' || !sql.trim()) bad('sql-empty', 'SQL query must be a non-empty string');
+  if (Buffer.byteLength(sql, 'utf8') > maxQueryBytes) {
+    bad('sql-query-too-large', `exceeds ${maxQueryBytes} bytes`);
+  }
+  return getCachedAst(sql, parseSqlUncached);
+}
+
+// --- Pure Single-Row Expression Evaluator (for Derived Properties) ---
+
+const derivedExprCache = new Map();
+
+export function evalPureSqlExpression(exprText, row) {
+  if (typeof exprText !== 'string' || !exprText.trim()) return null;
+  let ast = derivedExprCache.get(exprText);
+  if (!ast) {
+    const parsed = parseSqlUncached(`SELECT ${exprText} AS __v FROM __dual`);
+    ast = parsed.select[0].expr;
+    if (derivedExprCache.size >= 256) {
+      const oldest = derivedExprCache.keys().next().value;
+      if (oldest !== undefined) derivedExprCache.delete(oldest);
+    }
+    derivedExprCache.set(exprText, ast);
+  }
+  const colMap = new Map();
+  for (const k of Object.keys(row)) {
+    const low = k.toLowerCase();
+    if (!colMap.has(low)) colMap.set(low, k);
+  }
+  const fakeScope = {
+    tables: [{ slot: 0, tableName: '__row', alias: '__row', aliasLower: '__row', columnMap: colMap, table: { rows: [row] } }],
+    aliasToSlot: new Map([['__row', 0]]),
+    isSingleTable: true,
+  };
+  const compiled = compileExprSafeForDerived(ast, fakeScope);
+  return evalCompiled(compiled, row, null, null, () => {}, 0, null);
+}
+
+function compileExprSafeForDerived(expr, scope) {
+  if (!expr) return null;
+  switch (expr.kind) {
+    case 'literal': return expr;
+    case 'column': {
+      if (expr.table) {
+        const canonical = scope.tables[0].columnMap.get(expr.table.toLowerCase());
+        if (canonical) return { kind: 'field_access', expr: { kind: 'col_single', key: canonical }, field: expr.column };
+        return { kind: 'col_null' };
+      }
+      const canonical = scope.tables[0].columnMap.get(expr.column.toLowerCase());
+      return canonical ? { kind: 'col_single', key: canonical } : { kind: 'col_null' };
+    }
+    case 'field_access': return { kind: 'field_access', expr: compileExprSafeForDerived(expr.expr, scope), field: expr.field };
+    case 'index_access': return { kind: 'index_access', expr: compileExprSafeForDerived(expr.expr, scope), index: compileExprSafeForDerived(expr.index, scope) };
+    case 'unary': return { kind: 'unary', op: expr.op, expr: compileExprSafeForDerived(expr.expr, scope) };
+    case 'not': return { kind: 'not', expr: compileExprSafeForDerived(expr.expr, scope) };
+    case 'is_null': return { kind: 'is_null', negated: expr.negated, expr: compileExprSafeForDerived(expr.expr, scope) };
+    case 'case':
+      return {
+        kind: 'case',
+        subject: expr.subject ? compileExprSafeForDerived(expr.subject, scope) : null,
+        branches: expr.branches.map((b) => ({
+          when: compileExprSafeForDerived(b.when, scope),
+          then: compileExprSafeForDerived(b.then, scope),
+        })),
+        elseExpr: expr.elseExpr ? compileExprSafeForDerived(expr.elseExpr, scope) : null,
+      };
+    case 'cast': return { kind: 'cast', expr: compileExprSafeForDerived(expr.expr, scope), targetType: expr.targetType, tryCast: expr.tryCast };
+    case 'extract': return { kind: 'extract', field: expr.field, expr: compileExprSafeForDerived(expr.expr, scope) };
+    case 'call': return { kind: 'call', fn: expr.fn, args: expr.args.map((a) => compileExprSafeForDerived(a, scope)) };
+    case 'in': return { kind: 'in', negated: expr.negated, expr: compileExprSafeForDerived(expr.expr, scope), items: expr.items.map((a) => compileExprSafeForDerived(a, scope)), constSet: null, constType: null, constHasNull: false };
+    case 'like': return { kind: 'like', negated: expr.negated, caseInsensitive: expr.caseInsensitive, expr: compileExprSafeForDerived(expr.expr, scope), pattern: compileExprSafeForDerived(expr.pattern, scope), escape: expr.escape ? compileExprSafeForDerived(expr.escape, scope) : null };
+    case 'rlike': return { kind: 'rlike', negated: expr.negated, expr: compileExprSafeForDerived(expr.expr, scope), pattern: compileExprSafeForDerived(expr.pattern, scope) };
+    case 'between': return { kind: 'between', negated: expr.negated, expr: compileExprSafeForDerived(expr.expr, scope), low: compileExprSafeForDerived(expr.low, scope), high: compileExprSafeForDerived(expr.high, scope) };
+    case 'binary': return { kind: 'binary', op: expr.op, left: compileExprSafeForDerived(expr.left, scope), right: compileExprSafeForDerived(expr.right, scope) };
+    default: return expr;
+  }
+}
+
+registerDerivedPropertyEvaluator(evalPureSqlExpression);
+
+// --- Pre-Plan DECLARE Resolution & AST Variable Substitution ---
+
+function normalizeParamMap(raw) {
+  const map = new Map();
+  if (!raw || typeof raw !== 'object') return map;
+  for (const [k, v] of Object.entries(raw)) {
+    const clean = k.startsWith('@') ? k.slice(1) : k;
+    map.set(clean.toLowerCase(), v);
+  }
+  return map;
+}
+
+function evalConstAstExpr(expr) {
+  if (!expr) return null;
+  const c = extractConstant(expr);
+  if (c.ok) return c.value;
+  return evalCompiled(compileExprSafeForDerived(expr, { tables: [{ columnMap: new Map() }], aliasToSlot: new Map(), isSingleTable: true }), EMPTY_ROW, null, null, () => {}, 0, null);
+}
+
+function astContainsVar(node) {
+  if (!node || typeof node !== 'object') return false;
+  if (Array.isArray(node)) {
+    for (let i = 0; i < node.length; i++) if (astContainsVar(node[i])) return true;
+    return false;
+  }
+  if (node.kind === 'var') return true;
+  for (const v of Object.values(node)) {
+    if (v && typeof v === 'object' && astContainsVar(v)) return true;
+  }
+  return false;
+}
+
+function substituteVarsInAst(node, scalarBindings) {
+  if (!node || typeof node !== 'object') return node;
+  if (Array.isArray(node)) return node.map((item) => substituteVarsInAst(item, scalarBindings));
+  if (node.kind === 'var') {
+    const key = node.name.toLowerCase();
+    if (!scalarBindings.has(key)) {
+      bad('sql-unbound-variable', `variable "@${node.name}" is not declared or bound`);
+    }
+    return { kind: 'literal', value: scalarBindings.get(key) };
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(node)) {
+    if (k === 'limit' || k === 'offset') {
+      if (v && typeof v === 'object' && v.kind === 'var') {
+        const key = v.name.toLowerCase();
+        if (!scalarBindings.has(key)) bad('sql-unbound-variable', `variable "@${v.name}" is not declared or bound`);
+        const num = Number(scalarBindings.get(key));
+        if (!Number.isInteger(num) || num < 0) bad('sql-syntax-error', `${k.toUpperCase()} variable must be a non-negative integer`);
+        out[k] = num;
+      } else {
+        out[k] = v;
+      }
+    } else if (v && typeof v === 'object') {
+      out[k] = substituteVarsInAst(v, scalarBindings);
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function resolveObjectSetOverride(baseTable, override) {
+  if (override === undefined || override === null) {
+    return baseTable;
+  }
+  if (Array.isArray(override)) {
+    if (override.length === 0) {
+      return { ...baseTable, rows: [], pkIndex: baseTable.pkColumn ? new Map() : null };
+    }
+    // Array of row objects vs array of primary key values
+    if (typeof override[0] === 'object' && override[0] !== null && !Array.isArray(override[0])) {
+      const colMap = new Map(baseTable.columnMap);
+      for (const r of override) {
+        for (const k of Object.keys(r)) {
+          const low = k.toLowerCase();
+          if (!colMap.has(low)) colMap.set(low, k);
+        }
+      }
+      return { ...baseTable, rows: override, pkIndex: null, columnMap: colMap, isVirtual: true };
+    }
+    const pkCol = baseTable.pkColumn ?? 'id';
+    const pkSet = new Set(override.map((v) => String(v)));
+    const filtered = [];
+    const newPkIndex = baseTable.pkIndex ? new Map() : null;
+    for (let i = 0; i < baseTable.rows.length; i++) {
+      const r = baseTable.rows[i];
+      const pk = r[pkCol];
+      if (pk !== undefined && pk !== null && pkSet.has(String(pk))) {
+        filtered.push(r);
+        if (newPkIndex) newPkIndex.set(String(pk), r);
+      }
+    }
+    return { ...baseTable, rows: filtered, pkIndex: newPkIndex };
+  }
+  if (typeof override === 'object') {
+    if (Array.isArray(override.primaryKeys)) return resolveObjectSetOverride(baseTable, override.primaryKeys);
+    if (Array.isArray(override.rows)) return resolveObjectSetOverride(baseTable, override.rows);
+  }
+  bad('sql-invalid-object-set', 'object set parameter must be an array of primary keys, rows, or { primaryKeys / rows }');
+}
+
+function resolveDeclaresAndBindings(ast, tablesMap, opts) {
+  const paramMap = normalizeParamMap(opts.parameters);
+  const objSetMap = normalizeParamMap(opts.objectSets);
+  const scalarBindings = new Map();
+  const virtualTables = new Map();
+  virtualTables.set('__dual', DUAL_TABLE);
+
+  // Seed any caller-provided scalar parameters directly (allows @param even without DECLARE)
+  for (const [k, v] of paramMap.entries()) {
+    scalarBindings.set(k, v);
+  }
+
+  if (Array.isArray(ast.declares)) {
+    for (const decl of ast.declares) {
+      const low = decl.name.toLowerCase();
+      if (decl.kind === 'objectSet') {
+        const baseTable = tablesMap.get(decl.objectType.toLowerCase());
+        if (!baseTable) {
+          bad('sql-unknown-table', `DECLARE @${decl.name} references unknown object type "${decl.objectType}"`);
+        }
+        const override = objSetMap.has(low) ? objSetMap.get(low) : (paramMap.has(low) ? paramMap.get(low) : undefined);
+        const resolvedTable = resolveObjectSetOverride(baseTable, override);
+        virtualTables.set(`@${low}`, resolvedTable);
+      } else {
+        let val;
+        if (paramMap.has(low)) {
+          val = paramMap.get(low);
+        } else if (decl.defaultExpr) {
+          val = evalConstAstExpr(decl.defaultExpr);
+        } else {
+          val = null;
+        }
+        if (decl.dataType && val !== null && val !== undefined) {
+          val = castValue(val, decl.dataType, false, SqlError);
+        }
+        scalarBindings.set(low, val);
+      }
+    }
+  }
+
+  // Also bind caller-supplied objectSets directly if referenced as `@name`
+  for (const [k, v] of objSetMap.entries()) {
+    if (!virtualTables.has(`@${k}`) && v && typeof v === 'object') {
+      if (v.objectType) {
+        const baseTable = tablesMap.get(String(v.objectType).toLowerCase());
+        if (baseTable) virtualTables.set(`@${k}`, resolveObjectSetOverride(baseTable, v));
+      } else if (Array.isArray(v)) {
+        const colMap = new Map();
+        for (const r of v) {
+          if (r && typeof r === 'object') {
+            for (const c of Object.keys(r)) {
+              if (!colMap.has(c.toLowerCase())) colMap.set(c.toLowerCase(), c);
+            }
+          }
+        }
+        virtualTables.set(`@${k}`, { name: `@${k}`, rows: v, pkColumn: null, pkIndex: null, columnMap: colMap, tableKind: 'ontology', isVirtual: true });
+      }
+    }
+  }
+
+  const effectiveAst = astContainsVar(ast) ? substituteVarsInAst(ast, scalarBindings) : ast;
+  return { ast: effectiveAst, scalarBindings, virtualTables };
+}
+
+// --- Expression Evaluator (3-Valued SQL NULL Semantics + Subqueries + Windows) ---
+
+function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, depth = 0, ctx = null) {
+  if (depth > MAX_AST_DEPTH) bad('sql-expression-too-deep', `exceeded max nesting depth ${MAX_AST_DEPTH}`);
+  switch (expr.kind) {
+    case 'literal':
+      return expr.value;
+    case 'col_single': {
+      const v = rowOrTuple[expr.key];
+      return v === undefined ? null : v;
+    }
+    case 'col_slot': {
+      const tObj = rowOrTuple[expr.slot];
+      if (!tObj) return null;
+      const v = tObj[expr.key];
+      return v === undefined ? null : v;
+    }
+    case 'col_outer': {
+      const ob = ctx?.outerBindings;
+      if (!ob) return null;
+      const tObj = expr.outerIsSingle ? ob.rowOrTuple : ob.rowOrTuple[expr.slot];
+      if (!tObj) return null;
+      const v = tObj[expr.key];
+      return v === undefined ? null : v;
+    }
+    case 'col_null':
+      return null;
+    case 'col_projected':
+      if (projected && Object.hasOwn(projected, expr.name)) return projected[expr.name];
+      return evalCompiled(expr.fallback, rowOrTuple, null, groupRows, checkTimeout, depth, ctx);
+    case 'col_ambiguous': {
+      let found = false;
+      let value = null;
+      const cands = expr.candidates;
+      for (let i = 0; i < cands.length; i++) {
+        const c = cands[i];
+        const tObj = rowOrTuple[c.slot];
+        if (tObj && Object.hasOwn(tObj, c.key)) {
+          if (found) bad('sql-ambiguous-column', expr.column);
+          found = true;
+          value = tObj[c.key];
+        }
+      }
+      return value === undefined ? null : value;
+    }
+    case 'field_access': {
+      const base = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      if (!base || typeof base !== 'object' || Array.isArray(base)) return null;
+      const f = expr.field;
+      if (FORBIDDEN_OBJECT_KEYS.has(f)) bad('sql-forbidden-identifier', f);
+      if (Object.hasOwn(base, f)) {
+        const v = base[f];
+        return v === undefined ? null : v;
+      }
+      const low = f.toLowerCase();
+      for (const k of Object.keys(base)) {
+        if (k.toLowerCase() === low) {
+          const v = base[k];
+          return v === undefined ? null : v;
+        }
+      }
+      return null;
+    }
+    case 'index_access': {
+      const base = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      const idx = evalCompiled(expr.index, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      if (base === null || base === undefined || idx === null || idx === undefined) return null;
+      if (Array.isArray(base)) {
+        const i = Math.trunc(Number(idx));
+        if (!Number.isFinite(i) || i < 0 || i >= base.length) return null;
+        const v = base[i];
+        return v === undefined ? null : v;
+      }
+      if (typeof base === 'object') {
+        const key = String(idx);
+        if (FORBIDDEN_OBJECT_KEYS.has(key)) bad('sql-forbidden-identifier', key);
+        return Object.hasOwn(base, key) ? (base[key] ?? null) : null;
+      }
+      return null;
+    }
+    case 'window': {
+      if (!ctx?.windowValues) bad('sql-window-not-allowed-here', 'window function evaluated outside SELECT');
+      return ctx.windowValues[expr.winId][ctx.currentRowIdx];
+    }
+    case 'explode_val':
+      return ctx ? (ctx.explodeVal ?? null) : null;
+    case 'case': {
+      if (expr.subject !== null) {
+        const subj = evalCompiled(expr.subject, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+        if (subj !== null && subj !== undefined) {
+          for (let i = 0; i < expr.branches.length; i++) {
+            const w = evalCompiled(expr.branches[i].when, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+            if (w !== null && w !== undefined && compareValues(subj, w) === 0) {
+              return evalCompiled(expr.branches[i].then, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+            }
+          }
+        }
+      } else {
+        for (let i = 0; i < expr.branches.length; i++) {
+          const w = evalCompiled(expr.branches[i].when, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+          if (w === true) {
+            return evalCompiled(expr.branches[i].then, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+          }
+        }
+      }
+      return expr.elseExpr
+        ? evalCompiled(expr.elseExpr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx)
+        : null;
+    }
+    case 'cast': {
+      const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      return castValue(v, expr.targetType, expr.tryCast, SqlError);
+    }
+    case 'extract': {
+      const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      return extractDateField(expr.field, v, SqlError);
+    }
+    case 'unary': {
+      const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      if (v === null || v === undefined) return null;
+      return -Number(v);
+    }
+    case 'not': {
+      const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      if (v === null || v === undefined) return null;
+      return !v;
+    }
+    case 'is_null': {
+      const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      const isNull = v === null || v === undefined;
+      return expr.negated ? !isNull : isNull;
+    }
+    case 'in': {
+      const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      if (v === null || v === undefined) return null;
+      let matched = false;
+      let sawNull = false;
+      if (expr.constSet !== null && !expr.constHasNull && typeof v === expr.constType) {
+        matched = expr.constSet.has(v);
+      } else {
+        const items = expr.items;
+        for (let i = 0; i < items.length; i++) {
+          const iv = evalCompiled(items[i], rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+          if (iv === null || iv === undefined) {
+            sawNull = true;
+          } else if (compareValues(v, iv) === 0) {
+            matched = true;
+            break;
+          }
+        }
+      }
+      if (matched) return expr.negated ? false : true;
+      if (sawNull) return null; // 3-valued SQL UNKNOWN: x NOT IN (1, NULL) -> UNKNOWN (falsy)
+      return expr.negated ? true : false;
+    }
+    case 'in_subquery': {
+      const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      if (v === null || v === undefined) return null;
+      const subRes = evalSubqueryInExpr(expr.query, expr.scope, rowOrTuple, ctx);
+      const colName = subRes.columns[0];
+      let matched = false;
+      let sawNull = false;
+      for (let i = 0; i < subRes.rows.length; i++) {
+        checkTimeout();
+        const iv = colName !== undefined ? subRes.rows[i][colName] : Object.values(subRes.rows[i])[0];
+        if (iv === null || iv === undefined) {
+          sawNull = true;
+        } else if (compareValues(v, iv) === 0) {
+          matched = true;
+          break;
+        }
+      }
+      if (matched) return expr.negated ? false : true;
+      if (sawNull) return null;
+      return expr.negated ? true : false;
+    }
+    case 'subquery_scalar': {
+      const subRes = evalSubqueryInExpr(expr.query, expr.scope, rowOrTuple, ctx);
+      if (subRes.rows.length === 0) return null;
+      if (subRes.rows.length > 1) {
+        bad('sql-subquery-cardinality', `scalar subquery returned ${subRes.rows.length} rows (expected at most 1)`);
+      }
+      const row0 = subRes.rows[0];
+      const colName = subRes.columns[0];
+      const val = colName !== undefined ? row0[colName] : Object.values(row0)[0];
+      return val === undefined ? null : val;
+    }
+    case 'exists': {
+      const subRes = evalSubqueryInExpr(expr.query, expr.scope, rowOrTuple, ctx);
+      const hasAny = subRes.rows.length > 0;
+      return expr.negated ? !hasAny : hasAny;
+    }
+    case 'like': {
+      const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      const p = evalCompiled(expr.pattern, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      const esc = expr.escape
+        ? evalCompiled(expr.escape, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx)
+        : null;
+      const matched = likeMatch(v, p, { escapeChar: esc, caseInsensitive: expr.caseInsensitive });
+      if (matched === null) return null;
+      return expr.negated ? !matched : matched;
+    }
+    case 'rlike': {
+      const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      const p = evalCompiled(expr.pattern, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      if (v === null || v === undefined || p === null || p === undefined) return null;
+      const re = compileBoundedRegex(String(p), SqlError);
+      const matched = re.test(String(v));
+      return expr.negated ? !matched : matched;
+    }
+    case 'between': {
+      const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      const lo = evalCompiled(expr.low, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      const hi = evalCompiled(expr.high, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      if (v === null || v === undefined || lo === null || lo === undefined || hi === null || hi === undefined) {
+        return null;
+      }
+      const matched = compareValues(v, lo) >= 0 && compareValues(v, hi) <= 0;
+      return expr.negated ? !matched : matched;
+    }
+    case 'call': {
+      const args = expr.args;
+      // Short-circuit IF and COALESCE for performance & safety
+      if (expr.fn === 'IF') {
+        if (args.length !== 3) bad('sql-syntax-error', 'IF requires 3 arguments');
+        const cond = evalCompiled(args[0], rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+        return evalCompiled(cond === true ? args[1] : args[2], rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      }
+      if (expr.fn === 'COALESCE' || expr.fn === 'NVL' || expr.fn === 'IFNULL') {
+        for (let i = 0; i < args.length; i++) {
+          const v = evalCompiled(args[i], rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+          if (v !== null && v !== undefined) return v;
+        }
+        return null;
+      }
+      const evalArgs = new Array(args.length);
+      for (let i = 0; i < args.length; i++) {
+        evalArgs[i] = evalCompiled(args[i], rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      }
+      return evalScalarFunction(expr.fn, evalArgs, compareValues, SqlError);
+    }
+    case 'agg': {
+      if (!groupRows) bad('sql-aggregate-not-allowed-here', expr.fn);
+      const n = groupRows.length;
+      if (expr.fn === 'COUNT' && expr.arg.kind === 'star') return n;
+      const arg = expr.arg;
+      const fn = expr.fn;
+
+      // Extended Spark SQL aggregates
+      if (fn !== 'COUNT' && fn !== 'SUM' && fn !== 'AVG' && fn !== 'MIN' && fn !== 'MAX') {
+        const vals = new Array(n);
+        for (let i = 0; i < n; i++) {
+          checkTimeout();
+          vals[i] = evalCompiled(arg, groupRows[i], null, null, checkTimeout, depth + 1, ctx);
+        }
+        const sample = groupRows[0] ?? rowOrTuple;
+        const extraArgs = (expr.extraArgs ?? []).map((a) => evalCompiled(a, sample, null, null, checkTimeout, depth + 1, ctx));
+        return evalExtendedAggregate(fn, vals, expr.distinct, extraArgs, compareValues, SqlError);
+      }
+
+      if (!expr.distinct) {
+        if (fn === 'COUNT') {
+          let cnt = 0;
+          for (let i = 0; i < n; i++) {
+            checkTimeout();
+            const v = evalCompiled(arg, groupRows[i], null, null, checkTimeout, depth + 1, ctx);
+            if (v !== null && v !== undefined) cnt += 1;
+          }
+          return cnt;
+        }
+        if (fn === 'SUM' || fn === 'AVG') {
+          let sum = 0;
+          let numCount = 0;
+          for (let i = 0; i < n; i++) {
+            checkTimeout();
+            const v = evalCompiled(arg, groupRows[i], null, null, checkTimeout, depth + 1, ctx);
+            if (v === null || v === undefined) continue;
+            const num = typeof v === 'number' ? v : Number(v);
+            if (Number.isFinite(num)) {
+              sum += num;
+              numCount += 1;
+            }
+          }
+          if (numCount === 0) return null;
+          return fn === 'SUM' ? sum : sum / numCount;
+        }
+        if (fn === 'MIN' || fn === 'MAX') {
+          let best = null;
+          let hasBest = false;
+          const wantMin = fn === 'MIN';
+          for (let i = 0; i < n; i++) {
+            checkTimeout();
+            const v = evalCompiled(arg, groupRows[i], null, null, checkTimeout, depth + 1, ctx);
+            if (v === null || v === undefined) continue;
+            if (!hasBest) {
+              best = v;
+              hasBest = true;
+            } else {
+              const c = compareValues(v, best);
+              if (wantMin ? c < 0 : c > 0) best = v;
+            }
+          }
+          return hasBest ? best : null;
+        }
+      }
+
+      // DISTINCT core aggregate
+      const seen = new Set();
+      let cnt = 0;
+      let sum = 0;
+      let numCount = 0;
+      let best = null;
+      let hasBest = false;
+      for (let i = 0; i < n; i++) {
+        checkTimeout();
+        const v = evalCompiled(arg, groupRows[i], null, null, checkTimeout, depth + 1, ctx);
+        if (v === null || v === undefined) continue;
+        const k = `${typeof v}:${String(v)}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        cnt += 1;
+        if (fn === 'SUM' || fn === 'AVG') {
+          const num = typeof v === 'number' ? v : Number(v);
+          if (Number.isFinite(num)) { sum += num; numCount += 1; }
+        } else if (fn === 'MIN' || fn === 'MAX') {
+          if (!hasBest) { best = v; hasBest = true; }
+          else {
+            const c = compareValues(v, best);
+            if (fn === 'MIN' ? c < 0 : c > 0) best = v;
+          }
+        }
+      }
+      if (fn === 'COUNT') return cnt;
+      if (cnt === 0) return null;
+      if (fn === 'MIN' || fn === 'MAX') return hasBest ? best : null;
+      if (numCount === 0) return null;
+      if (fn === 'SUM') return sum;
+      if (fn === 'AVG') return sum / numCount;
+      bad('sql-unsupported-function', fn);
+      return null;
+    }
+    case 'binary': {
+      const op = expr.op;
+      if (op === 'AND') {
+        const lv = evalCompiled(expr.left, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+        if (lv === false) return false;
+        const rv = evalCompiled(expr.right, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+        if (rv === false) return false;
+        if (lv === true && rv === true) return true;
+        return null;
+      }
+      if (op === 'OR') {
+        const lv = evalCompiled(expr.left, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+        if (lv === true) return true;
+        const rv = evalCompiled(expr.right, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+        if (rv === true) return true;
+        if (lv === false && rv === false) return false;
+        return null;
+      }
+      const l = evalCompiled(expr.left, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      const r = evalCompiled(expr.right, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      if (op === '||') {
+        if (l === null || r === null || l === undefined || r === undefined) return null;
+        return String(l) + String(r);
+      }
+      if (op === '+' || op === '-' || op === '*' || op === '/' || op === '%') {
+        if (l === null || r === null || l === undefined || r === undefined) return null;
+        const ln = typeof l === 'number' ? l : Number(l);
+        const rn = typeof r === 'number' ? r : Number(r);
+        if (!Number.isFinite(ln) || !Number.isFinite(rn)) return null;
+        if (op === '+') return ln + rn;
+        if (op === '-') return ln - rn;
+        if (op === '*') return ln * rn;
+        if (op === '%') {
+          if (rn === 0) return null;
+          const rem = ln % rn;
+          return Object.is(rem, -0) ? 0 : rem;
+        }
+        return rn === 0 ? null : ln / rn;
+      }
+      if (l === null || r === null || l === undefined || r === undefined) return null;
+      const cmp = compareValues(l, r);
+      if (op === '=') return cmp === 0;
+      if (op === '!=') return cmp !== 0;
+      if (op === '<') return cmp < 0;
+      if (op === '<=') return cmp <= 0;
+      if (op === '>') return cmp > 0;
+      if (op === '>=') return cmp >= 0;
+      bad('sql-unsupported-operator', op);
+      return false;
+    }
+    default:
+      bad('sql-unsupported-expression', expr.kind);
+      return null;
+  }
+}
+
+function evalPredicates(preds, rowOrTuple, checkTimeout, ctx = null) {
+  for (let i = 0; i < preds.length; i++) {
+    if (evalCompiled(preds[i], rowOrTuple, null, null, checkTimeout, 0, ctx) !== true) return false;
+  }
+  return true;
+}
+
+function setSafeProp(obj, key, value) {
+  assertSafeSqlIdent(key);
+  Object.defineProperty(obj, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
+// --- Correlated & Uncorrelated Subquery Helper ---
+
+function subqueryHasOuterRef(ast, outerScope) {
+  if (!ast || !outerScope) return false;
+  const aliases = outerScope.aliasToSlot;
+  // Quick structural check: look for any column referencing an outer alias not shadowed locally
+  const localAliases = new Set();
+  const collectLocals = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (node.kind === 'select') {
+      if (node.from?.alias) localAliases.add(node.from.alias.toLowerCase());
+      for (const j of (node.joins ?? [])) if (j.alias) localAliases.add(j.alias.toLowerCase());
+    } else if (node.kind === 'set_op') {
+      collectLocals(node.left);
+      collectLocals(node.right);
+    }
+  };
+  collectLocals(ast);
+
+  const visit = (node) => {
+    if (!node || typeof node !== 'object') return false;
+    if (Array.isArray(node)) {
+      for (let i = 0; i < node.length; i++) if (visit(node[i])) return true;
+      return false;
+    }
+    if (node.kind === 'column') {
+      if (node.table) {
+        const tl = node.table.toLowerCase();
+        if (!localAliases.has(tl) && aliases.has(tl)) return true;
+      }
+    }
+    for (const [k, v] of Object.entries(node)) {
+      if (k === 'from' || k === 'joins') continue;
+      if (v && typeof v === 'object' && visit(v)) return true;
+    }
+    return false;
+  };
+  return visit(ast);
+}
+
+function evalSubqueryInExpr(subAst, outerScope, rowOrTuple, ctx) {
+  if (!ctx) bad('sql-unsupported-construct', 'subquery requires execution context');
+  const isCorr = subqueryHasOuterRef(subAst, outerScope);
+  if (!isCorr && ctx.uncorrelatedCache.has(subAst)) {
+    return ctx.uncorrelatedCache.get(subAst);
+  }
+  const subCtx = {
+    ...ctx,
+    outerBindings: isCorr ? { scope: outerScope, rowOrTuple } : null,
+    outerScope: isCorr ? outerScope : null,
+  };
+  const res = executeQueryNode(subAst, subCtx);
+  if (!isCorr) ctx.uncorrelatedCache.set(subAst, res);
+  return res;
+}
+
+// --- Physical Execution Operators ---
+
+function executeTableScan(scan, visible, tickScan, checkTimeout, maxCollect = Infinity, ctx = null) {
+  if (scan.emptyResult || maxCollect <= 0) return [];
+  const table = scan.table;
+  const skipVis = Boolean(table.isVirtual);
+  const residual = scan.residualFilters;
+  const hasResidual = residual.length > 0;
+  const out = [];
+
+  if (scan.accessPath === 'pk-index' && table.pkIndex) {
+    const pkCol = scan.indexColumn;
+    const vals = scan.lookupValues;
+    const seen = vals.length > 1 ? new Set() : null;
+    for (let i = 0; i < vals.length; i++) {
+      checkTimeout();
+      const target = vals[i];
+      if (target === null || target === undefined) continue;
+      const row = table.pkIndex.get(String(target));
+      if (!row) continue;
+      if (seen) {
+        if (seen.has(row)) continue;
+        seen.add(row);
+      }
+      tickScan(1);
+      if (compareValues(row[pkCol], target) !== 0) continue;
+      if (!skipVis && !visible(row)) continue;
+      if (hasResidual && !evalPredicates(residual, row, checkTimeout, ctx)) continue;
+      out.push(row);
+      if (out.length >= maxCollect) break;
+    }
+    return out;
+  }
+
+  if (scan.accessPath === 'secondary-hash-index') {
+    const idx = getOrBuildHashIndex(table, scan.indexColumn);
+    const vals = scan.lookupValues;
+    const seen = vals.length > 1 ? new Set() : null;
+    let needFallback = false;
+    for (let i = 0; i < vals.length; i++) {
+      checkTimeout();
+      const bucket = probeHashIndex(idx, vals[i]);
+      if (bucket === null) { needFallback = true; break; }
+      for (let j = 0; j < bucket.length; j++) {
+        const row = bucket[j];
+        if (seen) {
+          if (seen.has(row)) continue;
+          seen.add(row);
+        }
+        tickScan(1);
+        checkTimeout();
+        if (!skipVis && !visible(row)) continue;
+        if (hasResidual && !evalPredicates(residual, row, checkTimeout, ctx)) continue;
+        out.push(row);
+        if (out.length >= maxCollect) return out;
+      }
+    }
+    if (!needFallback) return out;
+    out.length = 0;
+  }
+
+  if (scan.accessPath === 'secondary-range-index') {
+    const idx = getOrBuildRangeIndex(table, scan.indexColumn);
+    const probed = probeRangeIndex(idx, scan.rangeSpec);
+    if (probed !== null) {
+      const { entries, start, end } = probed;
+      for (let i = start; i < end; i++) {
+        tickScan(1);
+        checkTimeout();
+        const row = entries[i].row;
+        if (!skipVis && !visible(row)) continue;
+        if (hasResidual && !evalPredicates(residual, row, checkTimeout, ctx)) continue;
+        out.push(row);
+        if (out.length >= maxCollect) break;
+      }
+      return out;
+    }
+  }
+
+  // Table scan (direct or fallback)
+  const rows = table.rows;
+  const filters = scan.accessPath === 'table-scan' ? residual : scan.allCompiledPushed;
+  const hasFilters = filters.length > 0;
+  for (let i = 0; i < rows.length; i++) {
+    tickScan(1);
+    checkTimeout();
+    const row = rows[i];
+    if (!skipVis && !visible(row)) continue;
+    if (hasFilters && !evalPredicates(filters, row, checkTimeout, ctx)) continue;
+    out.push(row);
+    if (out.length >= maxCollect) break;
+  }
+  return out;
+}
+
+function executeIndexOrderScan(table, col, dir, limit, offset, visible, tickScan, checkTimeout) {
+  const index = getExistingRangeIndex(table, col);
+  if (!index || index.valueType === 'mixed') return null;
+  const skipVis = Boolean(table.isVirtual);
+  const maxNeeded = limit + offset;
+  if (maxNeeded <= 0) return [];
+  const collected = [];
+  const { entries, nullRows } = index;
+
+  const collectNulls = () => {
+    for (let i = 0; i < nullRows.length && collected.length < maxNeeded; i++) {
+      tickScan(1);
+      checkTimeout();
+      const row = nullRows[i];
+      if (skipVis || visible(row)) collected.push(row);
+    }
+  };
+
+  if (dir === 'ASC') {
+    collectNulls();
+    for (let i = 0; i < entries.length && collected.length < maxNeeded; i++) {
+      tickScan(1);
+      checkTimeout();
+      const row = entries[i].row;
+      if (skipVis || visible(row)) collected.push(row);
+    }
+  } else {
+    let hi = entries.length - 1;
+    while (hi >= 0 && collected.length < maxNeeded) {
+      const val = entries[hi].value;
+      let lo = hi;
+      while (lo > 0 && entries[lo - 1].value === val) lo -= 1;
+      for (let i = lo; i <= hi && collected.length < maxNeeded; i++) {
+        tickScan(1);
+        checkTimeout();
+        const row = entries[i].row;
+        if (skipVis || visible(row)) collected.push(row);
+      }
+      hi = lo - 1;
+    }
+    if (collected.length < maxNeeded) collectNulls();
+  }
+
+  return offset > 0 ? collected.slice(offset, offset + limit) : collected.slice(0, limit);
+}
+
+// --- Equi-Hash Join, Index-Probe Join, RIGHT / FULL OUTER / CROSS Join ---
+
+function makeCompositeHashKey(values) {
+  let key = '';
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i];
+    if (v === null || v === undefined) return null;
+    let part;
+    if (typeof v === 'number') {
+      part = `n:${v === 0 ? 0 : v}`;
+    } else if (typeof v === 'string') {
+      const trimmed = v.trim();
+      if (NUMERIC_STRING_RE.test(trimmed)) {
+        const num = Number(trimmed);
+        part = Number.isFinite(num) ? `n:${num === 0 ? 0 : num}` : `s:${v.length}:${v}`;
+      } else {
+        part = `s:${v.length}:${v}`;
+      }
+    } else if (typeof v === 'boolean') {
+      part = v ? 'b:1' : 'b:0';
+    } else {
+      part = `o:${String(v)}`;
+    }
+    key = i === 0 ? part : `${key}\0${part}`;
+  }
+  return key;
+}
+
+function makeSingleJoinMap() {
+  return { map: new Map(), hasNumbers: false, hasStrings: false, hasNonCanonicalNumericStrings: false };
+}
+
+function addSingleJoinEntry(jm, val, item) {
+  if (val === null || val === undefined) return;
+  let key = val;
+  if (typeof val === 'number') {
+    jm.hasNumbers = true;
+    if (val === 0) key = 0;
+  } else if (typeof val === 'string') {
+    jm.hasStrings = true;
+    if (!jm.hasNonCanonicalNumericStrings && NUMERIC_STRING_RE.test(val.trim())) {
+      const num = Number(val);
+      if (Number.isFinite(num) && String(num) !== val) jm.hasNonCanonicalNumericStrings = true;
+    }
+  }
+  let bucket = jm.map.get(key);
+  if (!bucket) {
+    bucket = [item];
+    jm.map.set(key, bucket);
+  } else {
+    bucket.push(item);
+  }
+}
+
+function cloneTupleWithRight(leftTuple, rightSlot, rightRow) {
+  const next = leftTuple.slice();
+  next[rightSlot] = rightRow;
+  return next;
+}
+
+function makeNullLeftTuple(slotCount, rightSlot, rightRow) {
+  const tuple = new Array(slotCount);
+  for (let i = 0; i < rightSlot; i++) tuple[i] = EMPTY_ROW;
+  tuple[rightSlot] = rightRow;
+  return tuple;
+}
+
+function executeJoinStep(working, joinStep, slotCount, visible, tickScan, checkTimeout, ctx = null) {
+  const { kind, rightSlot, rightScan, equiKeys, residualOnCompiled, strategy } = joinStep;
+  const hasResidualOn = residualOnCompiled.length > 0;
+
+  // --- CROSS JOIN ---
+  if (kind === 'cross') {
+    if (working.length === 0) return [];
+    const rightRows = executeTableScan(rightScan, visible, tickScan, checkTimeout, Infinity, ctx);
+    const out = [];
+    for (let li = 0; li < working.length; li++) {
+      const leftTuple = working[li];
+      for (let ri = 0; ri < rightRows.length; ri++) {
+        tickScan(1);
+        checkTimeout();
+        out.push(cloneTupleWithRight(leftTuple, rightSlot, rightRows[ri]));
+      }
+    }
+    return out;
+  }
+
+  // Empty left side handling:
+  // INNER / LEFT -> empty; RIGHT / FULL -> emit unmatched right rows padded with EMPTY_ROW!
+  if (working.length === 0) {
+    if (kind === 'inner' || kind === 'left') return [];
+    const rightRows = executeTableScan(rightScan, visible, tickScan, checkTimeout, Infinity, ctx);
+    const out = new Array(rightRows.length);
+    for (let ri = 0; ri < rightRows.length; ri++) {
+      checkTimeout();
+      out[ri] = makeNullLeftTuple(slotCount, rightSlot, rightRows[ri]);
+    }
+    return out;
+  }
+
+  // --- RIGHT / FULL OUTER JOIN (O(N+M) Equi-Hash Join + Nested-Loop Fallback) ---
+  if (kind === 'right' || kind === 'full') {
+    const rightRows = executeTableScan(rightScan, visible, tickScan, checkTimeout, Infinity, ctx);
+    const matchedLeft = kind === 'full' ? new Uint8Array(working.length) : null;
+    const out = [];
+
+    if (strategy === 'hash-join' && equiKeys.length > 0) {
+      if (equiKeys.length === 1) {
+        const leftKeyExpr = equiKeys[0].leftCompiled;
+        const rightKeyExpr = equiKeys[0].rightCompiled;
+        const jm = makeSingleJoinMap();
+        for (let li = 0; li < working.length; li++) {
+          checkTimeout();
+          const lv = evalCompiled(leftKeyExpr, working[li], null, null, checkTimeout, 0, ctx);
+          addSingleJoinEntry(jm, lv, li);
+        }
+        if (!jm.hasNonCanonicalNumericStrings) {
+          for (let ri = 0; ri < rightRows.length; ri++) {
+            checkTimeout();
+            const rr = rightRows[ri];
+            const rv = evalCompiled(rightKeyExpr, rr, null, null, checkTimeout, 0, ctx);
+            let rightMatched = false;
+            if (rv !== null && rv !== undefined) {
+              const bucket = probeHashIndex(jm, rv);
+              if (bucket && bucket.length > 0) {
+                for (let bi = 0; bi < bucket.length; bi++) {
+                  if (bi > 0) tickScan(1);
+                  checkTimeout();
+                  const li = bucket[bi];
+                  const candidate = cloneTupleWithRight(working[li], rightSlot, rr);
+                  if (!hasResidualOn || evalPredicates(residualOnCompiled, candidate, checkTimeout, ctx)) {
+                    out.push(candidate);
+                    rightMatched = true;
+                    if (matchedLeft) matchedLeft[li] = 1;
+                  }
+                }
+              }
+            }
+            if (!rightMatched) {
+              out.push(makeNullLeftTuple(slotCount, rightSlot, rr));
+            }
+          }
+          if (matchedLeft) {
+            for (let li = 0; li < working.length; li++) {
+              if (!matchedLeft[li]) out.push(cloneTupleWithRight(working[li], rightSlot, EMPTY_ROW));
+            }
+          }
+          return out;
+        }
+      }
+
+      // Composite-key (or non-canonical numeric) hash join for RIGHT / FULL
+      const keyCount = equiKeys.length;
+      const tmpVals = new Array(keyCount);
+      const map = new Map();
+      for (let li = 0; li < working.length; li++) {
+        checkTimeout();
+        let hasNull = false;
+        for (let k = 0; k < keyCount; k++) {
+          const v = evalCompiled(equiKeys[k].leftCompiled, working[li], null, null, checkTimeout, 0, ctx);
+          if (v === null || v === undefined) { hasNull = true; break; }
+          tmpVals[k] = v;
+        }
+        if (hasNull) continue;
+        const hk = makeCompositeHashKey(tmpVals);
+        if (hk === null) continue;
+        const entry = { li, keys: tmpVals.slice() };
+        let bucket = map.get(hk);
+        if (!bucket) { bucket = [entry]; map.set(hk, bucket); }
+        else bucket.push(entry);
+      }
+      for (let ri = 0; ri < rightRows.length; ri++) {
+        checkTimeout();
+        const rr = rightRows[ri];
+        let hasNull = false;
+        for (let k = 0; k < keyCount; k++) {
+          const v = evalCompiled(equiKeys[k].rightCompiled, rr, null, null, checkTimeout, 0, ctx);
+          if (v === null || v === undefined) { hasNull = true; break; }
+          tmpVals[k] = v;
+        }
+        let rightMatched = false;
+        if (!hasNull) {
+          const hk = makeCompositeHashKey(tmpVals);
+          const bucket = hk !== null ? map.get(hk) : undefined;
+          if (bucket) {
+            for (let bi = 0; bi < bucket.length; bi++) {
+              if (bi > 0) tickScan(1);
+              checkTimeout();
+              const bEntry = bucket[bi];
+              let eq = true;
+              for (let k = 0; k < keyCount; k++) {
+                if (compareValues(bEntry.keys[k], tmpVals[k]) !== 0) { eq = false; break; }
+              }
+              if (!eq) continue;
+              const candidate = cloneTupleWithRight(working[bEntry.li], rightSlot, rr);
+              if (!hasResidualOn || evalPredicates(residualOnCompiled, candidate, checkTimeout, ctx)) {
+                out.push(candidate);
+                rightMatched = true;
+                if (matchedLeft) matchedLeft[bEntry.li] = 1;
+              }
+            }
+          }
+        }
+        if (!rightMatched) out.push(makeNullLeftTuple(slotCount, rightSlot, rr));
+      }
+      if (matchedLeft) {
+        for (let li = 0; li < working.length; li++) {
+          if (!matchedLeft[li]) out.push(cloneTupleWithRight(working[li], rightSlot, EMPTY_ROW));
+        }
+      }
+      return out;
+    }
+
+    // Nested-loop fallback for non-equi RIGHT / FULL JOIN
+    for (let ri = 0; ri < rightRows.length; ri++) {
+      const rr = rightRows[ri];
+      let rightMatched = false;
+      for (let li = 0; li < working.length; li++) {
+        tickScan(1);
+        checkTimeout();
+        const candidate = cloneTupleWithRight(working[li], rightSlot, rr);
+        if (!hasResidualOn || evalPredicates(residualOnCompiled, candidate, checkTimeout, ctx)) {
+          out.push(candidate);
+          rightMatched = true;
+          if (matchedLeft) matchedLeft[li] = 1;
+        }
+      }
+      if (!rightMatched) out.push(makeNullLeftTuple(slotCount, rightSlot, rr));
+    }
+    if (matchedLeft) {
+      for (let li = 0; li < working.length; li++) {
+        if (!matchedLeft[li]) out.push(cloneTupleWithRight(working[li], rightSlot, EMPTY_ROW));
+      }
+    }
+    return out;
+  }
+
+  // --- Nested-Loop Fallback for INNER / LEFT (when ON has no equi-join key pair) ---
+  if (strategy !== 'hash-join' || equiKeys.length === 0) {
+    const rightRows = executeTableScan(rightScan, visible, tickScan, checkTimeout, Infinity, ctx);
+    const out = [];
+    for (let li = 0; li < working.length; li++) {
+      const leftTuple = working[li];
+      let matched = false;
+      for (let ri = 0; ri < rightRows.length; ri++) {
+        tickScan(1);
+        checkTimeout();
+        const candidate = cloneTupleWithRight(leftTuple, rightSlot, rightRows[ri]);
+        if (!hasResidualOn || evalPredicates(residualOnCompiled, candidate, checkTimeout, ctx)) {
+          out.push(candidate);
+          matched = true;
+        }
+      }
+      if (!matched && kind === 'left') {
+        out.push(cloneTupleWithRight(leftTuple, rightSlot, EMPTY_ROW));
+      }
+    }
+    return out;
+  }
+
+  // Fast short-circuit when right scan is statically empty
+  if (rightScan.emptyResult) {
+    if (kind === 'inner') return [];
+    const out = new Array(working.length);
+    for (let li = 0; li < working.length; li++) {
+      out[li] = cloneTupleWithRight(working[li], rightSlot, EMPTY_ROW);
+    }
+    return out;
+  }
+
+  // --- Index-Probe Hash Join (O(|left| * fanout) without full right scan!) ---
+  if (equiKeys.length === 1 && equiKeys[0].rightColumn) {
+    const rightTable = rightScan.table;
+    const skipRightVis = Boolean(rightTable.isVirtual);
+    const rightCol = equiKeys[0].rightColumn;
+    const leftKeyExpr = equiKeys[0].leftCompiled;
+    const rightFilters = rightScan.accessPath === 'table-scan' ? rightScan.residualFilters : rightScan.allCompiledPushed;
+    const hasRightFilters = rightFilters.length > 0;
+
+    const usePkProbe = Boolean(
+      rightTable.pkIndex
+      && rightTable.pkColumn === rightCol
+      && working.length * 2 < rightTable.rows.length
+      && (rightScan.accessPath === 'table-scan' || working.length < rightScan.estimatedRows),
+    );
+    const existingSecHash = (!usePkProbe && rightScan.accessPath === 'table-scan')
+      ? getExistingHashIndex(rightTable, rightCol)
+      : null;
+    const useSecHashProbe = !usePkProbe && rightScan.accessPath === 'table-scan' && (
+      (existingSecHash !== null && working.length * 4 < rightTable.rows.length)
+      || (working.length <= 256 && working.length * 8 < rightTable.rows.length && rightTable.rows.length >= 64)
+    );
+
+    if (usePkProbe) {
+      const pkIndex = rightTable.pkIndex;
+      const out = [];
+      for (let li = 0; li < working.length; li++) {
+        checkTimeout();
+        const leftTuple = working[li];
+        const lv = evalCompiled(leftKeyExpr, leftTuple, null, null, checkTimeout, 0, ctx);
+        let matched = false;
+        if (lv !== null && lv !== undefined) {
+          const rr = pkIndex.get(String(lv));
+          if (rr) {
+            tickScan(1);
+            if (
+              compareValues(lv, rr[rightCol]) === 0
+              && (skipRightVis || visible(rr))
+              && (!hasRightFilters || evalPredicates(rightFilters, rr, checkTimeout, ctx))
+            ) {
+              const candidate = cloneTupleWithRight(leftTuple, rightSlot, rr);
+              if (!hasResidualOn || evalPredicates(residualOnCompiled, candidate, checkTimeout, ctx)) {
+                out.push(candidate);
+                matched = true;
+              }
+            }
+          }
+        }
+        if (!matched && kind === 'left') {
+          out.push(cloneTupleWithRight(leftTuple, rightSlot, EMPTY_ROW));
+        }
+      }
+      return out;
+    }
+
+    if (useSecHashProbe) {
+      const hashIdx = existingSecHash ?? getOrBuildHashIndex(rightTable, rightCol);
+      const out = [];
+      let fallbackToFull = false;
+      for (let li = 0; li < working.length; li++) {
+        checkTimeout();
+        const leftTuple = working[li];
+        const lv = evalCompiled(leftKeyExpr, leftTuple, null, null, checkTimeout, 0, ctx);
+        let matched = false;
+        if (lv !== null && lv !== undefined) {
+          const bucket = probeHashIndex(hashIdx, lv);
+          if (bucket === null) { fallbackToFull = true; break; }
+          for (let bi = 0; bi < bucket.length; bi++) {
+            tickScan(1);
+            checkTimeout();
+            const rr = bucket[bi];
+            if (!skipRightVis && !visible(rr)) continue;
+            if (hasRightFilters && !evalPredicates(rightFilters, rr, checkTimeout, ctx)) continue;
+            const candidate = cloneTupleWithRight(leftTuple, rightSlot, rr);
+            if (!hasResidualOn || evalPredicates(residualOnCompiled, candidate, checkTimeout, ctx)) {
+              out.push(candidate);
+              matched = true;
+            }
+          }
+        }
+        if (!matched && kind === 'left') {
+          out.push(cloneTupleWithRight(leftTuple, rightSlot, EMPTY_ROW));
+        }
+      }
+      if (!fallbackToFull) return out;
+    }
+  }
+
+  // --- Standard O(N + M) Equi-Hash Join for INNER / LEFT ---
+  const rightRows = executeTableScan(rightScan, visible, tickScan, checkTimeout, Infinity, ctx);
+  if (kind === 'inner' && rightRows.length === 0) return [];
+
+  const isSingleKey = equiKeys.length === 1;
+  const out = [];
+
+  if (isSingleKey) {
+    const leftKeyExpr = equiKeys[0].leftCompiled;
+    const rightKeyExpr = equiKeys[0].rightCompiled;
+    const buildRight = kind === 'left' || rightRows.length <= working.length;
+
+    if (buildRight) {
+      const jm = makeSingleJoinMap();
+      for (let ri = 0; ri < rightRows.length; ri++) {
+        checkTimeout();
+        const rr = rightRows[ri];
+        const rv = evalCompiled(rightKeyExpr, rr, null, null, checkTimeout, 0, ctx);
+        addSingleJoinEntry(jm, rv, rr);
+      }
+
+      if (!jm.hasNonCanonicalNumericStrings) {
+        for (let li = 0; li < working.length; li++) {
+          checkTimeout();
+          const leftTuple = working[li];
+          const lv = evalCompiled(leftKeyExpr, leftTuple, null, null, checkTimeout, 0, ctx);
+          let matched = false;
+          if (lv !== null && lv !== undefined) {
+            const bucket = probeHashIndex(jm, lv);
+            if (bucket && bucket.length > 0) {
+              for (let bi = 0; bi < bucket.length; bi++) {
+                if (bi > 0) tickScan(1);
+                checkTimeout();
+                const candidate = cloneTupleWithRight(leftTuple, rightSlot, bucket[bi]);
+                if (!hasResidualOn || evalPredicates(residualOnCompiled, candidate, checkTimeout, ctx)) {
+                  out.push(candidate);
+                  matched = true;
+                }
+              }
+            }
+          }
+          if (!matched && kind === 'left') {
+            out.push(cloneTupleWithRight(leftTuple, rightSlot, EMPTY_ROW));
+          }
+        }
+        return out;
+      }
+    } else {
+      const jm = makeSingleJoinMap();
+      for (let li = 0; li < working.length; li++) {
+        checkTimeout();
+        const lt = working[li];
+        const lv = evalCompiled(leftKeyExpr, lt, null, null, checkTimeout, 0, ctx);
+        addSingleJoinEntry(jm, lv, lt);
+      }
+      if (!jm.hasNonCanonicalNumericStrings) {
+        for (let ri = 0; ri < rightRows.length; ri++) {
+          checkTimeout();
+          const rr = rightRows[ri];
+          const rv = evalCompiled(rightKeyExpr, rr, null, null, checkTimeout, 0, ctx);
+          if (rv === null || rv === undefined) continue;
+          const bucket = probeHashIndex(jm, rv);
+          if (!bucket || bucket.length === 0) continue;
+          for (let bi = 0; bi < bucket.length; bi++) {
+            if (bi > 0) tickScan(1);
+            checkTimeout();
+            const candidate = cloneTupleWithRight(bucket[bi], rightSlot, rr);
+            if (!hasResidualOn || evalPredicates(residualOnCompiled, candidate, checkTimeout, ctx)) {
+              out.push(candidate);
+            }
+          }
+        }
+        return out;
+      }
+    }
+  }
+
+  // Composite multi-key Equi-Hash Join
+  const keyCount = equiKeys.length;
+  const buildRight = kind === 'left' || rightRows.length <= working.length;
+  const tmpVals = new Array(keyCount);
+
+  if (buildRight) {
+    const map = new Map();
+    for (let ri = 0; ri < rightRows.length; ri++) {
+      checkTimeout();
+      const rr = rightRows[ri];
+      let hasNull = false;
+      for (let k = 0; k < keyCount; k++) {
+        const v = evalCompiled(equiKeys[k].rightCompiled, rr, null, null, checkTimeout, 0, ctx);
+        if (v === null || v === undefined) { hasNull = true; break; }
+        tmpVals[k] = v;
+      }
+      if (hasNull) continue;
+      const hk = makeCompositeHashKey(tmpVals);
+      if (hk === null) continue;
+      const entry = { row: rr, keys: tmpVals.slice() };
+      let bucket = map.get(hk);
+      if (!bucket) { bucket = [entry]; map.set(hk, bucket); }
+      else bucket.push(entry);
+    }
+
+    for (let li = 0; li < working.length; li++) {
+      checkTimeout();
+      const leftTuple = working[li];
+      let hasNull = false;
+      for (let k = 0; k < keyCount; k++) {
+        const v = evalCompiled(equiKeys[k].leftCompiled, leftTuple, null, null, checkTimeout, 0, ctx);
+        if (v === null || v === undefined) { hasNull = true; break; }
+        tmpVals[k] = v;
+      }
+      let matched = false;
+      if (!hasNull) {
+        const hk = makeCompositeHashKey(tmpVals);
+        const bucket = hk !== null ? map.get(hk) : undefined;
+        if (bucket) {
+          for (let bi = 0; bi < bucket.length; bi++) {
+            if (bi > 0) tickScan(1);
+            checkTimeout();
+            const bEntry = bucket[bi];
+            let keysEqual = true;
+            for (let k = 0; k < keyCount; k++) {
+              if (compareValues(tmpVals[k], bEntry.keys[k]) !== 0) { keysEqual = false; break; }
+            }
+            if (!keysEqual) continue;
+            const candidate = cloneTupleWithRight(leftTuple, rightSlot, bEntry.row);
+            if (!hasResidualOn || evalPredicates(residualOnCompiled, candidate, checkTimeout, ctx)) {
+              out.push(candidate);
+              matched = true;
+            }
+          }
+        }
+      }
+      if (!matched && kind === 'left') {
+        out.push(cloneTupleWithRight(leftTuple, rightSlot, EMPTY_ROW));
+      }
+    }
+    return out;
+  }
+
+  // Composite INNER JOIN building on smaller left side
+  const map = new Map();
+  for (let li = 0; li < working.length; li++) {
+    checkTimeout();
+    const lt = working[li];
+    let hasNull = false;
+    for (let k = 0; k < keyCount; k++) {
+      const v = evalCompiled(equiKeys[k].leftCompiled, lt, null, null, checkTimeout, 0, ctx);
+      if (v === null || v === undefined) { hasNull = true; break; }
+      tmpVals[k] = v;
+    }
+    if (hasNull) continue;
+    const hk = makeCompositeHashKey(tmpVals);
+    if (hk === null) continue;
+    const entry = { tuple: lt, keys: tmpVals.slice() };
+    let bucket = map.get(hk);
+    if (!bucket) { bucket = [entry]; map.set(hk, bucket); }
+    else bucket.push(entry);
+  }
+
+  for (let ri = 0; ri < rightRows.length; ri++) {
+    checkTimeout();
+    const rr = rightRows[ri];
+    let hasNull = false;
+    for (let k = 0; k < keyCount; k++) {
+      const v = evalCompiled(equiKeys[k].rightCompiled, rr, null, null, checkTimeout, 0, ctx);
+      if (v === null || v === undefined) { hasNull = true; break; }
+      tmpVals[k] = v;
+    }
+    if (hasNull) continue;
+    const hk = makeCompositeHashKey(tmpVals);
+    const bucket = hk !== null ? map.get(hk) : undefined;
+    if (!bucket) continue;
+    for (let bi = 0; bi < bucket.length; bi++) {
+      if (bi > 0) tickScan(1);
+      checkTimeout();
+      const bEntry = bucket[bi];
+      let keysEqual = true;
+      for (let k = 0; k < keyCount; k++) {
+        if (compareValues(bEntry.keys[k], tmpVals[k]) !== 0) { keysEqual = false; break; }
+      }
+      if (!keysEqual) continue;
+      const candidate = cloneTupleWithRight(bEntry.tuple, rightSlot, rr);
+      if (!hasResidualOn || evalPredicates(residualOnCompiled, candidate, checkTimeout, ctx)) {
+        out.push(candidate);
+      }
+    }
+  }
+  return out;
+}
+
+// --- Window Function Evaluator ---
+
+function compareSortVal(a, b, desc, nulls) {
+  const aNull = a === null || a === undefined;
+  const bNull = b === null || b === undefined;
+  if (aNull && bNull) return 0;
+  if (nulls === 'FIRST') {
+    if (aNull) return -1;
+    if (bNull) return 1;
+  } else if (nulls === 'LAST') {
+    if (aNull) return 1;
+    if (bNull) return -1;
+  }
+  const c = compareValues(a, b);
+  return desc ? -c : c;
+}
+
+function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTimeout, ctx) {
+  const n = items.length;
+  const results = windowSpecs.map(() => new Array(n).fill(null));
+
+  for (let w = 0; w < windowSpecs.length; w++) {
+    const spec = windowSpecs[w];
+    const outArr = results[w];
+    if (n === 0) continue;
+
+    // 1. Partition row indices
+    const partitions = new Map();
+    if (spec.partitionBy.length === 0) {
+      const all = new Array(n);
+      for (let i = 0; i < n; i++) all[i] = i;
+      partitions.set('__all__', all);
+    } else {
+      for (let i = 0; i < n; i++) {
+        checkTimeout();
+        const row = getRow(items[i]);
+        const grp = getGroupRows ? getGroupRows(items[i]) : null;
+        const pVals = new Array(spec.partitionBy.length);
+        for (let p = 0; p < spec.partitionBy.length; p++) {
+          pVals[p] = evalCompiled(spec.partitionBy[p], row, null, grp, checkTimeout, 0, ctx);
+        }
+        const key = spec.partitionBy.length === 1
+          ? `${typeof pVals[0]}:${String(pVals[0])}`
+          : JSON.stringify(pVals);
+        let part = partitions.get(key);
+        if (!part) { part = [i]; partitions.set(key, part); }
+        else part.push(i);
+      }
+    }
+
+    const hasOrder = spec.orderBy.length > 0;
+    const dirs = spec.orderBy.map((o) => o.dir === 'DESC');
+    const nullsOpts = spec.orderBy.map((o) => o.nulls ?? null);
+
+    // 2. Sort each partition and evaluate the window function
+    for (const partIdxs of partitions.values()) {
+      const m = partIdxs.length;
+      const decorated = new Array(m);
+      for (let i = 0; i < m; i++) {
+        checkTimeout();
+        const rowIdx = partIdxs[i];
+        const row = getRow(items[rowIdx]);
+        const grp = getGroupRows ? getGroupRows(items[rowIdx]) : null;
+        let orderKeys = null;
+        if (hasOrder) {
+          orderKeys = new Array(spec.orderBy.length);
+          for (let k = 0; k < spec.orderBy.length; k++) {
+            orderKeys[k] = evalCompiled(spec.orderBy[k].expr, row, null, grp, checkTimeout, 0, ctx);
+          }
+        }
+        decorated[i] = { rowIdx, seq: i, orderKeys };
+      }
+
+      if (hasOrder) {
+        decorated.sort((a, b) => {
+          for (let k = 0; k < dirs.length; k++) {
+            const c = compareSortVal(a.orderKeys[k], b.orderKeys[k], dirs[k], nullsOpts[k]);
+            if (c !== 0) return c;
+          }
+          return a.seq - b.seq;
+        });
+      }
+
+      const peersEqual = (a, b) => {
+        if (!hasOrder) return true;
+        for (let k = 0; k < dirs.length; k++) {
+          if (compareValues(a.orderKeys[k], b.orderKeys[k]) !== 0) return false;
+        }
+        return true;
+      };
+
+      const evalArgAt = (posIdx, argIdx) => {
+        const item = items[decorated[posIdx].rowIdx];
+        const arg = spec.args[argIdx];
+        if (!arg) return null;
+        if (arg.kind === 'star') return 1;
+        return evalCompiled(arg, getRow(item), null, getGroupRows ? getGroupRows(item) : null, checkTimeout, 0, ctx);
+      };
+
+      const fn = spec.fn;
+      if (fn === 'ROW_NUMBER') {
+        for (let i = 0; i < m; i++) outArr[decorated[i].rowIdx] = i + 1;
+      } else if (fn === 'RANK') {
+        let rank = 1;
+        for (let i = 0; i < m; i++) {
+          if (i > 0 && !peersEqual(decorated[i - 1], decorated[i])) rank = i + 1;
+          outArr[decorated[i].rowIdx] = rank;
+        }
+      } else if (fn === 'DENSE_RANK') {
+        let rank = 1;
+        for (let i = 0; i < m; i++) {
+          if (i > 0 && !peersEqual(decorated[i - 1], decorated[i])) rank += 1;
+          outArr[decorated[i].rowIdx] = rank;
+        }
+      } else if (fn === 'NTILE') {
+        const buckets = Math.trunc(Number(evalArgAt(0, 0)));
+        if (!Number.isInteger(buckets) || buckets < 1) bad('sql-invalid-argument', 'NTILE requires a positive integer');
+        const base = Math.floor(m / buckets);
+        const extra = m % buckets;
+        let idx = 0;
+        for (let b = 1; b <= buckets && idx < m; b++) {
+          const sz = base + (b <= extra ? 1 : 0);
+          for (let c = 0; c < sz && idx < m; c++, idx++) {
+            outArr[decorated[idx].rowIdx] = b;
+          }
+        }
+      } else if (fn === 'LAG' || fn === 'LEAD') {
+        const dirSign = fn === 'LAG' ? -1 : 1;
+        for (let i = 0; i < m; i++) {
+          checkTimeout();
+          const offset = spec.args.length >= 2 ? Math.trunc(Number(evalArgAt(i, 1))) : 1;
+          const target = i + dirSign * offset;
+          if (target >= 0 && target < m) {
+            outArr[decorated[i].rowIdx] = evalArgAt(target, 0);
+          } else {
+            outArr[decorated[i].rowIdx] = spec.args.length >= 3 ? evalArgAt(i, 2) : null;
+          }
+        }
+      } else if (fn === 'FIRST_VALUE' || fn === 'LAST_VALUE' || WINDOW_AGGREGATE_FUNC_NAMES.has(fn)) {
+        // Pre-evaluate arg0 across partition
+        const vals = new Array(m);
+        const isCountStar = fn === 'COUNT' && spec.args[0]?.kind === 'star';
+        for (let i = 0; i < m; i++) {
+          checkTimeout();
+          vals[i] = isCountStar ? 1 : evalArgAt(i, 0);
+        }
+
+        const resolveFrameBounds = (i) => {
+          if (spec.frame) {
+            const boundPos = (b) => {
+              switch (b.kind) {
+                case 'unbounded_preceding': return 0;
+                case 'unbounded_following': return m - 1;
+                case 'current_row': return i;
+                case 'preceding': return i - b.offset;
+                case 'following': return i + b.offset;
+                default: return i;
+              }
+            };
+            const lo = Math.max(0, boundPos(spec.frame.start));
+            const hi = Math.min(m - 1, boundPos(spec.frame.end));
+            return [lo, hi];
+          }
+          if (!hasOrder) return [0, m - 1];
+          // Default SQL frame with ORDER BY: RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW (includes ties!)
+          let hi = i;
+          while (hi + 1 < m && peersEqual(decorated[i], decorated[hi + 1])) hi += 1;
+          return [0, hi];
+        };
+
+        for (let i = 0; i < m; i++) {
+          checkTimeout();
+          const [lo, hi] = resolveFrameBounds(i);
+          if (lo > hi) {
+            outArr[decorated[i].rowIdx] = fn === 'COUNT' ? 0 : null;
+            continue;
+          }
+          if (fn === 'FIRST_VALUE') {
+            outArr[decorated[i].rowIdx] = vals[lo];
+          } else if (fn === 'LAST_VALUE') {
+            outArr[decorated[i].rowIdx] = vals[hi];
+          } else if (fn === 'COUNT') {
+            if (isCountStar) {
+              outArr[decorated[i].rowIdx] = hi - lo + 1;
+            } else if (spec.distinct) {
+              const s = new Set();
+              for (let j = lo; j <= hi; j++) {
+                if (vals[j] !== null && vals[j] !== undefined) s.add(`${typeof vals[j]}:${String(vals[j])}`);
+              }
+              outArr[decorated[i].rowIdx] = s.size;
+            } else {
+              let cnt = 0;
+              for (let j = lo; j <= hi; j++) if (vals[j] !== null && vals[j] !== undefined) cnt += 1;
+              outArr[decorated[i].rowIdx] = cnt;
+            }
+          } else if (fn === 'SUM' || fn === 'AVG') {
+            let sum = 0;
+            let cnt = 0;
+            const seen = spec.distinct ? new Set() : null;
+            for (let j = lo; j <= hi; j++) {
+              const v = vals[j];
+              if (v === null || v === undefined) continue;
+              if (seen) {
+                const k = `${typeof v}:${String(v)}`;
+                if (seen.has(k)) continue;
+                seen.add(k);
+              }
+              const num = typeof v === 'number' ? v : Number(v);
+              if (Number.isFinite(num)) { sum += num; cnt += 1; }
+            }
+            outArr[decorated[i].rowIdx] = cnt === 0 ? null : (fn === 'SUM' ? sum : sum / cnt);
+          } else if (fn === 'MIN' || fn === 'MAX') {
+            let best = null;
+            let hasBest = false;
+            const wantMin = fn === 'MIN';
+            for (let j = lo; j <= hi; j++) {
+              const v = vals[j];
+              if (v === null || v === undefined) continue;
+              if (!hasBest) { best = v; hasBest = true; }
+              else {
+                const c = compareValues(v, best);
+                if (wantMin ? c < 0 : c > 0) best = v;
+              }
+            }
+            outArr[decorated[i].rowIdx] = hasBest ? best : null;
+          }
+        }
+      }
+    }
+  }
+  return results;
+}
+
+// --- Schwartzian Transform + Bounded Top-N Binary Heap ---
+
+function compareSingleSort(aKey, aSeq, bKey, bSeq, desc, nulls = null) {
+  const c = compareSortVal(aKey, bKey, desc, nulls);
+  if (c !== 0) return c;
+  return aSeq - bSeq;
+}
+
+function compareMultiSort(aKeys, aSeq, bKeys, bSeq, dirs, nullsOpts = null) {
+  for (let i = 0; i < dirs.length; i++) {
+    const c = compareSortVal(aKeys[i], bKeys[i], dirs[i], nullsOpts ? nullsOpts[i] : null);
+    if (c !== 0) return c;
+  }
+  return aSeq - bSeq;
+}
+
+function orderAndSlice(items, orderBy, limit, offset, evalKey, checkTimeout) {
+  const n = items.length;
+  if (n === 0) return [];
+  if (!orderBy || orderBy.length === 0) {
+    const sliced = offset > 0 ? items.slice(offset) : items;
+    return limit !== null ? sliced.slice(0, limit) : sliced;
+  }
+  if (limit === 0) return [];
+
+  const k = limit !== null ? (limit + offset) : null;
+  const useHeap = k !== null && n > TOP_N_HEAP_MIN_ROWS && k < (n >>> 1);
+
+  if (orderBy.length === 1) {
+    const spec = orderBy[0];
+    const desc = spec.dir === 'DESC';
+    const nulls = spec.nulls ?? null;
+
+    if (useHeap) {
+      const heap = new Array(k);
+      let size = 0;
+
+      const siftUp = (idx) => {
+        const node = heap[idx];
+        while (idx > 0) {
+          const parentIdx = (idx - 1) >>> 1;
+          const parent = heap[parentIdx];
+          if (compareSingleSort(node.key, node.seq, parent.key, parent.seq, desc, nulls) > 0) {
+            heap[idx] = parent;
+            idx = parentIdx;
+          } else {
+            break;
+          }
+        }
+        heap[idx] = node;
+      };
+
+      const siftDown = (idx) => {
+        const node = heap[idx];
+        const half = size >>> 1;
+        while (idx < half) {
+          let childIdx = (idx << 1) + 1;
+          let child = heap[childIdx];
+          const rightIdx = childIdx + 1;
+          if (
+            rightIdx < size
+            && compareSingleSort(heap[rightIdx].key, heap[rightIdx].seq, child.key, child.seq, desc, nulls) > 0
+          ) {
+            childIdx = rightIdx;
+            child = heap[rightIdx];
+          }
+          if (compareSingleSort(child.key, child.seq, node.key, node.seq, desc, nulls) > 0) {
+            heap[idx] = child;
+            idx = childIdx;
+          } else {
+            break;
+          }
+        }
+        heap[idx] = node;
+      };
+
+      for (let i = 0; i < n; i++) {
+        checkTimeout();
+        const item = items[i];
+        const key = evalKey(item, spec);
+        if (size < k) {
+          heap[size] = { key, seq: i, item };
+          siftUp(size);
+          size += 1;
+        } else {
+          const root = heap[0];
+          const c = compareSortVal(key, root.key, desc, nulls);
+          if (c < 0) {
+            heap[0] = { key, seq: i, item };
+            siftDown(0);
+          }
+        }
+      }
+
+      const winners = heap.slice(0, size);
+      winners.sort((a, b) => compareSingleSort(a.key, a.seq, b.key, b.seq, desc, nulls));
+      const start = Math.min(offset, winners.length);
+      const end = Math.min(start + limit, winners.length);
+      const out = new Array(end - start);
+      for (let i = start; i < end; i++) out[i - start] = winners[i].item;
+      return out;
+    }
+
+    const decorated = new Array(n);
+    for (let i = 0; i < n; i++) {
+      checkTimeout();
+      decorated[i] = { key: evalKey(items[i], spec), seq: i, item: items[i] };
+    }
+    decorated.sort((a, b) => {
+      checkTimeout();
+      return compareSingleSort(a.key, a.seq, b.key, b.seq, desc, nulls);
+    });
+    const start = Math.min(offset, n);
+    const end = limit !== null ? Math.min(start + limit, n) : n;
+    const out = new Array(end - start);
+    for (let i = start; i < end; i++) out[i - start] = decorated[i].item;
+    return out;
+  }
+
+  // Multi-column ORDER BY
+  const keyCount = orderBy.length;
+  const dirs = orderBy.map((s) => s.dir === 'DESC');
+  const nullsOpts = orderBy.map((s) => s.nulls ?? null);
+
+  if (useHeap) {
+    const heap = new Array(k);
+    let size = 0;
+
+    const siftUp = (idx) => {
+      const node = heap[idx];
+      while (idx > 0) {
+        const parentIdx = (idx - 1) >>> 1;
+        const parent = heap[parentIdx];
+        if (compareMultiSort(node.keys, node.seq, parent.keys, parent.seq, dirs, nullsOpts) > 0) {
+          heap[idx] = parent;
+          idx = parentIdx;
+        } else {
+          break;
+        }
+      }
+      heap[idx] = node;
+    };
+
+    const siftDown = (idx) => {
+      const node = heap[idx];
+      const half = size >>> 1;
+      while (idx < half) {
+        let childIdx = (idx << 1) + 1;
+        let child = heap[childIdx];
+        const rightIdx = childIdx + 1;
+        if (
+          rightIdx < size
+          && compareMultiSort(heap[rightIdx].keys, heap[rightIdx].seq, child.keys, child.seq, dirs, nullsOpts) > 0
+        ) {
+          childIdx = rightIdx;
+          child = heap[rightIdx];
+        }
+        if (compareMultiSort(child.keys, child.seq, node.keys, node.seq, dirs, nullsOpts) > 0) {
+          heap[idx] = child;
+          idx = childIdx;
+        } else {
+          break;
+        }
+      }
+      heap[idx] = node;
+    };
+
+    const tmpKeys = new Array(keyCount);
+    for (let i = 0; i < n; i++) {
+      checkTimeout();
+      const item = items[i];
+      for (let m = 0; m < keyCount; m++) tmpKeys[m] = evalKey(item, orderBy[m]);
+      if (size < k) {
+        heap[size] = { keys: tmpKeys.slice(), seq: i, item };
+        siftUp(size);
+        size += 1;
+      } else {
+        const root = heap[0];
+        if (compareMultiSort(tmpKeys, i, root.keys, root.seq, dirs, nullsOpts) < 0) {
+          heap[0] = { keys: tmpKeys.slice(), seq: i, item };
+          siftDown(0);
+        }
+      }
+    }
+
+    const winners = heap.slice(0, size);
+    winners.sort((a, b) => compareMultiSort(a.keys, a.seq, b.keys, b.seq, dirs, nullsOpts));
+    const start = Math.min(offset, winners.length);
+    const end = Math.min(start + limit, winners.length);
+    const out = new Array(end - start);
+    for (let i = start; i < end; i++) out[i - start] = winners[i].item;
+    return out;
+  }
+
+  const decorated = new Array(n);
+  for (let i = 0; i < n; i++) {
+    checkTimeout();
+    const item = items[i];
+    const keys = new Array(keyCount);
+    for (let m = 0; m < keyCount; m++) keys[m] = evalKey(item, orderBy[m]);
+    decorated[i] = { keys, seq: i, item };
+  }
+  decorated.sort((a, b) => {
+    checkTimeout();
+    return compareMultiSort(a.keys, a.seq, b.keys, b.seq, dirs, nullsOpts);
+  });
+  const start = Math.min(offset, n);
+  const end = limit !== null ? Math.min(start + limit, n) : n;
+  const out = new Array(end - start);
+  for (let i = start; i < end; i++) out[i - start] = decorated[i].item;
+  return out;
+}
+
+// --- Projection Helpers ---
+
+function shouldIncludeStarKey(key, row, tableEntry, dialect) {
+  if (dialect !== 'palantir') return true;
+  if (SYNTHETIC_PROVENANCE_COLUMNS.has(key)) return false;
+  if (key === 'id' && tableEntry?.table?.palantirDeclaredCols && !tableEntry.table.palantirDeclaredCols.has('id')) {
+    if ((row && row[ROW_AUTO_ID]) || (tableEntry.table.pkColumn && tableEntry.table.pkColumn !== 'id')) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function projectRow(plan, rowOrTuple, groupRows, colSet, checkTimeout, ctx = null) {
+  const projected = {};
+  const select = plan.select;
+  const tables = plan.scope.tables;
+  const dialect = plan.dialect ?? 'yataverse';
+
+  for (let i = 0; i < select.length; i++) {
+    const item = select[i];
+    if (item.isStar) {
+      if (item.starSlot !== null) {
+        const tEntry = tables[item.starSlot];
+        const tObj = plan.isSingleTable ? rowOrTuple : rowOrTuple[item.starSlot];
+        if (!tObj) bad('sql-unknown-table-alias', item.starTable);
+        const keys = Object.keys(tObj);
+        for (let k = 0; k < keys.length; k++) {
+          const key = keys[k];
+          if (!shouldIncludeStarKey(key, tObj, tEntry, dialect)) continue;
+          setSafeProp(projected, key, tObj[key]);
+          if (colSet) colSet.add(key);
+        }
+      } else if (plan.isSingleTable) {
+        const tEntry = tables[0];
+        const keys = Object.keys(rowOrTuple);
+        for (let k = 0; k < keys.length; k++) {
+          const key = keys[k];
+          if (!shouldIncludeStarKey(key, rowOrTuple, tEntry, dialect)) continue;
+          setSafeProp(projected, key, rowOrTuple[key]);
+          if (colSet) colSet.add(key);
+        }
+      } else {
+        for (let s = 0; s < tables.length; s++) {
+          const tEntry = tables[s];
+          const alias = tEntry.aliasLower;
+          const tObj = rowOrTuple[s];
+          if (!tObj) continue;
+          const keys = Object.keys(tObj);
+          for (let k = 0; k < keys.length; k++) {
+            const rawKey = keys[k];
+            if (!shouldIncludeStarKey(rawKey, tObj, tEntry, dialect)) continue;
+            const outKey = Object.hasOwn(projected, rawKey) ? `${alias}_${rawKey}` : rawKey;
+            setSafeProp(projected, outKey, tObj[rawKey]);
+            if (colSet) colSet.add(outKey);
+          }
+        }
+      }
+    } else {
+      setSafeProp(projected, item.colName, evalCompiled(item.expr, rowOrTuple, null, groupRows, checkTimeout, 0, ctx));
+      if (colSet) colSet.add(item.colName);
+    }
+  }
+  return projected;
+}
+
+// --- Core Query Node Executor (handles CTEs, Derived Tables, SELECT, Set Ops) ---
+
+function enforcePalantirPaginationBounds(limit, offset, dialect) {
+  if (dialect !== 'palantir') return;
+  const off = offset ?? 0;
+  const lim = limit ?? 0;
+  if (off > PALANTIR_MAX_RESULT_ROWS || lim > PALANTIR_MAX_RESULT_ROWS || (off + lim) > PALANTIR_MAX_RESULT_ROWS) {
+    bad('result-limit-exceeded', `OFFSET (${off}) + LIMIT (${lim}) exceeds Palantir maximum of ${PALANTIR_MAX_RESULT_ROWS}`);
+  }
+}
+
+function materializeVirtualTable(name, subRes, tableKind = 'ontology') {
+  const colMap = new Map();
+  for (const c of subRes.columns) {
+    const low = c.toLowerCase();
+    if (!colMap.has(low)) colMap.set(low, c);
+  }
+  for (let i = 0; i < subRes.rows.length; i++) {
+    const keys = Object.keys(subRes.rows[i]);
+    for (let j = 0; j < keys.length; j++) {
+      const c = keys[j];
+      const low = c.toLowerCase();
+      if (!colMap.has(low)) colMap.set(low, c);
+    }
+  }
+  return {
+    name,
+    rows: subRes.rows,
+    pkColumn: null,
+    pkIndex: null,
+    columnMap: colMap,
+    tableKind,
+    isVirtual: true,
+  };
+}
+
+function executeSetOpNode(node, ctx) {
+  const { limits, dialect, checkTimeout } = ctx;
+  enforcePalantirPaginationBounds(node.limit, node.offset, dialect);
+
+  const leftRes = executeQueryNode(node.left, ctx);
+  const rightRes = executeQueryNode(node.right, ctx);
+  const cols = leftRes.columns.length > 0 ? leftRes.columns : rightRes.columns;
+  if (leftRes.columns.length > 0 && rightRes.columns.length > 0 && leftRes.columns.length !== rightRes.columns.length) {
+    bad('sql-syntax-error', `${node.op} branches must have the same number of columns (${leftRes.columns.length} vs ${rightRes.columns.length})`);
+  }
+
+  const alignRow = (row, srcCols) => {
+    const out = {};
+    for (let i = 0; i < cols.length; i++) {
+      const val = srcCols[i] !== undefined ? row[srcCols[i]] : undefined;
+      setSafeProp(out, cols[i], val === undefined ? null : val);
+    }
+    return out;
+  };
+
+  const rowKey = (row) => {
+    const vals = new Array(cols.length);
+    for (let i = 0; i < cols.length; i++) vals[i] = row[cols[i]] ?? null;
+    return JSON.stringify(vals);
+  };
+
+  const leftAligned = leftRes.rows.map((r) => alignRow(r, leftRes.columns));
+  const rightAligned = rightRes.rows.map((r) => alignRow(r, rightRes.columns));
+
+  let combined = [];
+  if (node.op === 'UNION') {
+    if (node.all) {
+      combined = [...leftAligned, ...rightAligned];
+    } else {
+      const seen = new Set();
+      for (const r of [...leftAligned, ...rightAligned]) {
+        checkTimeout();
+        const k = rowKey(r);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        combined.push(r);
+      }
+    }
+  } else if (node.op === 'INTERSECT') {
+    const rightCounts = new Map();
+    for (const r of rightAligned) {
+      checkTimeout();
+      const k = rowKey(r);
+      rightCounts.set(k, (rightCounts.get(k) ?? 0) + 1);
+    }
+    const seen = new Set();
+    for (const r of leftAligned) {
+      checkTimeout();
+      const k = rowKey(r);
+      const cnt = rightCounts.get(k) ?? 0;
+      if (cnt <= 0) continue;
+      if (node.all) {
+        rightCounts.set(k, cnt - 1);
+        combined.push(r);
+      } else if (!seen.has(k)) {
+        seen.add(k);
+        combined.push(r);
+      }
+    }
+  } else if (node.op === 'EXCEPT') {
+    const rightCounts = new Map();
+    for (const r of rightAligned) {
+      checkTimeout();
+      const k = rowKey(r);
+      rightCounts.set(k, (rightCounts.get(k) ?? 0) + 1);
+    }
+    const seen = new Set();
+    for (const r of leftAligned) {
+      checkTimeout();
+      const k = rowKey(r);
+      const cnt = rightCounts.get(k) ?? 0;
+      if (cnt > 0) {
+        if (node.all) rightCounts.set(k, cnt - 1);
+        continue;
+      }
+      if (node.all) {
+        combined.push(r);
+      } else if (!seen.has(k)) {
+        seen.add(k);
+        combined.push(r);
+      }
+    }
+  }
+
+  let rows = combined;
+  if (node.orderBy || node.limit !== null || node.offset) {
+    const colMap = new Map(cols.map((c) => [c.toLowerCase(), c]));
+    const fakeScope = {
+      tables: [{ slot: 0, tableName: '__setop', alias: '__setop', aliasLower: '__setop', columnMap: colMap, table: { rows } }],
+      aliasToSlot: new Map([['__setop', 0]]),
+      isSingleTable: true,
+    };
+    const compiledOrder = node.orderBy
+      ? node.orderBy.map((o) => ({ dir: o.dir, nulls: o.nulls ?? null, expr: compileExprSafeForDerived(o.expr, fakeScope) }))
+      : null;
+    rows = orderAndSlice(
+      rows,
+      compiledOrder,
+      node.limit,
+      node.offset ?? 0,
+      (row, spec) => evalCompiled(spec.expr, row, row, null, checkTimeout, 0, ctx),
+      checkTimeout,
+    );
+  }
+
+  if (rows.length > limits.maxResultRows) {
+    bad('result-limit-exceeded', `result has ${rows.length} rows (maxResultRows=${limits.maxResultRows}; add LIMIT)`);
+  }
+
+  return { columns: cols, rows, tableKind: leftRes.tableKind ?? rightRes.tableKind ?? 'ontology' };
+}
+
+function executeSelectNode(ast, ctx) {
+  const { snapshot, tablesMap, limits, dialect, visible, tickScan, checkTimeout, checkTimeoutNow, outerScope } = ctx;
+  enforcePalantirPaginationBounds(ast.limit, ast.offset, dialect);
+
+  // Materialize any derived subqueries in FROM / JOIN into query-scoped virtualTables
+  let localVirtual = ctx.virtualTables;
+  let effectiveAst = ast;
+  const hasDerived = Boolean(ast.from.subquery) || ast.joins.some((j) => Boolean(j.subquery));
+  if (hasDerived) {
+    localVirtual = new Map(ctx.virtualTables);
+    let derivedIdx = 0;
+    const matSubq = (subquery, alias) => {
+      const subRes = executeQueryNode(subquery, { ...ctx, virtualTables: localVirtual });
+      const vName = `__derived_${++derivedIdx}_${alias}`;
+      localVirtual.set(vName.toLowerCase(), materializeVirtualTable(vName, subRes, subRes.tableKind));
+      return vName;
+    };
+    const newFrom = ast.from.subquery
+      ? { table: matSubq(ast.from.subquery, ast.from.alias), subquery: null, alias: ast.from.alias }
+      : ast.from;
+    const newJoins = ast.joins.map((j) => (j.subquery
+      ? { ...j, table: matSubq(j.subquery, j.alias), subquery: null }
+      : j));
+    effectiveAst = { ...ast, from: newFrom, joins: newJoins };
+  }
+
+  const plan = compileQueryPlan(snapshot, effectiveAst, SqlError, {
+    virtualTables: localVirtual,
+    outerScope,
+    dialect,
+    tablesMap,
+  });
+
+  const evalCtx = { ...ctx, virtualTables: localVirtual };
+
+  // --- Fast Path: Index-Order Scan for unfiltered single-table ORDER BY col LIMIT K ---
+  if (plan.sort.strategy === 'index-order') {
+    const orderedRows = executeIndexOrderScan(
+      plan.baseScan.table,
+      plan.sort.indexOrderColumn,
+      plan.sort.indexOrderDir,
+      plan.limit,
+      plan.offset,
+      visible,
+      tickScan,
+      checkTimeout,
+    );
+    if (orderedRows !== null) {
+      if (orderedRows.length > limits.maxResultRows) {
+        bad('result-limit-exceeded', `result has ${orderedRows.length} rows (maxResultRows=${limits.maxResultRows}; add LIMIT)`);
+      }
+      const colSet = new Set();
+      const rows = new Array(orderedRows.length);
+      for (let i = 0; i < orderedRows.length; i++) {
+        rows[i] = projectRow(plan, orderedRows[i], null, colSet, checkTimeout, evalCtx);
+      }
+      return {
+        columns: [...colSet],
+        rows,
+        tableKind: plan.scope.hasOntologyTable ? 'ontology' : (plan.scope.hasDatasetTable ? 'dataset' : 'virtual'),
+      };
+    }
+  }
+
+  // --- Base Table Scan ---
+  const canEarlyLimit = plan.isSingleTable
+    && !plan.isAggregate
+    && !plan.hasWindows
+    && !plan.distinct
+    && !plan.orderBy
+    && plan.residualWhere.length === 0
+    && plan.limit !== null;
+  const baseMaxCollect = canEarlyLimit ? (plan.limit + plan.offset) : Infinity;
+
+  const baseRows = executeTableScan(plan.baseScan, visible, tickScan, checkTimeout, baseMaxCollect, evalCtx);
+  checkTimeoutNow();
+
+  let working;
+  if (plan.isSingleTable) {
+    working = baseRows;
+  } else {
+    const slotCount = plan.slotCount;
+    const baseSlot = plan.baseSlot;
+    working = new Array(baseRows.length);
+    for (let i = 0; i < baseRows.length; i++) {
+      const tuple = new Array(slotCount);
+      tuple[baseSlot] = baseRows[i];
+      working[i] = tuple;
+    }
+    for (let j = 0; j < plan.joins.length; j++) {
+      working = executeJoinStep(working, plan.joins[j], slotCount, visible, tickScan, checkTimeout, evalCtx);
+      checkTimeoutNow();
+      if (working.length === 0) {
+        // Only break early if no remaining join is RIGHT or FULL OUTER
+        let hasRightOrFullAhead = false;
+        for (let k = j + 1; k < plan.joins.length; k++) {
+          if (plan.joins[k].kind === 'right' || plan.joins[k].kind === 'full') {
+            hasRightOrFullAhead = true;
+            break;
+          }
+        }
+        if (!hasRightOrFullAhead) break;
+      }
+    }
+  }
+
+  // Residual WHERE
+  if (plan.residualWhere.length > 0 && working.length > 0) {
+    const filtered = [];
+    for (let i = 0; i < working.length; i++) {
+      checkTimeout();
+      if (evalPredicates(plan.residualWhere, working[i], checkTimeout, evalCtx)) {
+        filtered.push(working[i]);
+      }
+    }
+    working = filtered;
+  }
+
+  checkTimeoutNow();
+
+  let rows = [];
+  let columns = [];
+
+  if (plan.isAggregate) {
+    const groups = new Map();
+    if (plan.groupBy && plan.groupBy.length > 0) {
+      if (plan.groupBy.length === 1) {
+        const gExpr = plan.groupBy[0];
+        for (let i = 0; i < working.length; i++) {
+          checkTimeout();
+          const rowOrTuple = working[i];
+          const v = evalCompiled(gExpr, rowOrTuple, null, null, checkTimeout, 0, evalCtx);
+          const key = v === undefined ? null : (v === 0 ? 0 : v);
+          let bucket = groups.get(key);
+          if (!bucket) { bucket = [rowOrTuple]; groups.set(key, bucket); }
+          else bucket.push(rowOrTuple);
+        }
+      } else {
+        const gCount = plan.groupBy.length;
+        const gVals = new Array(gCount);
+        for (let i = 0; i < working.length; i++) {
+          checkTimeout();
+          const rowOrTuple = working[i];
+          for (let g = 0; g < gCount; g++) {
+            gVals[g] = evalCompiled(plan.groupBy[g], rowOrTuple, null, null, checkTimeout, 0, evalCtx);
+          }
+          const keyStr = JSON.stringify(gVals);
+          let bucket = groups.get(keyStr);
+          if (!bucket) { bucket = [rowOrTuple]; groups.set(keyStr, bucket); }
+          else bucket.push(rowOrTuple);
+        }
+      }
+    } else {
+      groups.set('__all__', working);
+    }
+
+    const emptySample = plan.isSingleTable ? EMPTY_ROW : new Array(plan.slotCount).fill(EMPTY_ROW);
+    const qualifiedGroups = [];
+    for (const groupRows of groups.values()) {
+      checkTimeout();
+      const sample = groupRows[0] ?? emptySample;
+      if (plan.having && evalCompiled(plan.having, sample, null, groupRows, checkTimeout, 0, evalCtx) !== true) continue;
+      qualifiedGroups.push({ sample, groupRows });
+    }
+
+    const windowValues = plan.hasWindows
+      ? evaluateWindowSpecs(plan.windowSpecs, qualifiedGroups, (g) => g.sample, (g) => g.groupRows, checkTimeout, evalCtx)
+      : null;
+
+    let outputEntries = [];
+    for (let gi = 0; gi < qualifiedGroups.length; gi++) {
+      checkTimeout();
+      const { sample, groupRows } = qualifiedGroups[gi];
+      const rowCtx = windowValues ? { ...evalCtx, windowValues, currentRowIdx: gi } : evalCtx;
+      const colSet = columns.length === 0 ? new Set() : null;
+      const projected = projectRow(plan, sample, groupRows, colSet, checkTimeout, rowCtx);
+      if (colSet) columns = [...colSet];
+      outputEntries.push({ projected, sample, groupRows, gi });
+    }
+
+    if (plan.distinct) {
+      const seen = new Set();
+      const deduped = [];
+      for (let i = 0; i < outputEntries.length; i++) {
+        checkTimeout();
+        const k = JSON.stringify(outputEntries[i].projected);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        deduped.push(outputEntries[i]);
+      }
+      outputEntries = deduped;
+    }
+
+    const limitedEntries = orderAndSlice(
+      outputEntries,
+      plan.orderBy,
+      plan.limit,
+      plan.offset,
+      (entry, spec) => {
+        const rowCtx = windowValues ? { ...evalCtx, windowValues, currentRowIdx: entry.gi } : evalCtx;
+        return evalCompiled(spec.expr, entry.sample, entry.projected, entry.groupRows, checkTimeout, 0, rowCtx);
+      },
+      checkTimeout,
+    );
+    if (limitedEntries.length > limits.maxResultRows) {
+      bad('result-limit-exceeded', `result has ${limitedEntries.length} rows (maxResultRows=${limits.maxResultRows}; add LIMIT)`);
+    }
+    rows = new Array(limitedEntries.length);
+    for (let i = 0; i < limitedEntries.length; i++) rows[i] = limitedEntries[i].projected;
+  } else if (plan.hasWindows) {
+    const windowValues = evaluateWindowSpecs(plan.windowSpecs, working, (r) => r, null, checkTimeout, evalCtx);
+    const colSet = new Set();
+    let entries = new Array(working.length);
+    for (let i = 0; i < working.length; i++) {
+      checkTimeout();
+      const rowCtx = { ...evalCtx, windowValues, currentRowIdx: i };
+      entries[i] = { projected: projectRow(plan, working[i], null, colSet, checkTimeout, rowCtx), rowOrTuple: working[i], idx: i };
+    }
+    columns = [...colSet];
+
+    if (plan.distinct) {
+      const seen = new Set();
+      const deduped = [];
+      for (let i = 0; i < entries.length; i++) {
+        const k = JSON.stringify(entries[i].projected);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        deduped.push(entries[i]);
+      }
+      entries = deduped;
+    }
+
+    const limitedEntries = orderAndSlice(
+      entries,
+      plan.orderBy,
+      plan.limit,
+      plan.offset,
+      (entry, spec) => {
+        const rowCtx = { ...evalCtx, windowValues, currentRowIdx: entry.idx };
+        return evalCompiled(spec.expr, entry.rowOrTuple, entry.projected, null, checkTimeout, 0, rowCtx);
+      },
+      checkTimeout,
+    );
+    if (limitedEntries.length > limits.maxResultRows) {
+      bad('result-limit-exceeded', `result has ${limitedEntries.length} rows (maxResultRows=${limits.maxResultRows}; add LIMIT)`);
+    }
+    rows = new Array(limitedEntries.length);
+    for (let i = 0; i < limitedEntries.length; i++) rows[i] = limitedEntries[i].projected;
+  } else if (plan.hasExplode) {
+    const colSet = new Set();
+    let entries = [];
+    for (let i = 0; i < working.length; i++) {
+      checkTimeout();
+      const rowOrTuple = working[i];
+      const arr = evalCompiled(plan.explode.arg, rowOrTuple, null, null, checkTimeout, 0, evalCtx);
+      if (Array.isArray(arr) && arr.length > 0) {
+        for (let j = 0; j < arr.length; j++) {
+          tickScan(1);
+          checkTimeout();
+          const rowCtx = { ...evalCtx, explodeVal: arr[j] === undefined ? null : arr[j] };
+          entries.push({ projected: projectRow(plan, rowOrTuple, null, colSet, checkTimeout, rowCtx), rowOrTuple });
+        }
+      } else if (plan.explode.outer) {
+        tickScan(1);
+        checkTimeout();
+        const rowCtx = { ...evalCtx, explodeVal: null };
+        entries.push({ projected: projectRow(plan, rowOrTuple, null, colSet, checkTimeout, rowCtx), rowOrTuple });
+      }
+    }
+    columns = [...colSet];
+
+    if (plan.distinct) {
+      const seen = new Set();
+      const deduped = [];
+      for (let i = 0; i < entries.length; i++) {
+        checkTimeout();
+        const k = JSON.stringify(entries[i].projected);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        deduped.push(entries[i]);
+      }
+      entries = deduped;
+    }
+
+    const limitedEntries = orderAndSlice(
+      entries,
+      plan.orderBy,
+      plan.limit,
+      plan.offset,
+      (entry, spec) => evalCompiled(spec.expr, entry.rowOrTuple, entry.projected, null, checkTimeout, 0, evalCtx),
+      checkTimeout,
+    );
+    if (limitedEntries.length > limits.maxResultRows) {
+      bad('result-limit-exceeded', `result has ${limitedEntries.length} rows (maxResultRows=${limits.maxResultRows}; add LIMIT)`);
+    }
+    rows = new Array(limitedEntries.length);
+    for (let i = 0; i < limitedEntries.length; i++) rows[i] = limitedEntries[i].projected;
+  } else if (plan.canSortBeforeProject) {
+    const winningItems = orderAndSlice(
+      working,
+      plan.orderBy,
+      plan.limit,
+      plan.offset,
+      (rowOrTuple, spec) => evalCompiled(spec.expr, rowOrTuple, null, null, checkTimeout, 0, evalCtx),
+      checkTimeout,
+    );
+    if (winningItems.length > limits.maxResultRows) {
+      bad('result-limit-exceeded', `result has ${winningItems.length} rows (maxResultRows=${limits.maxResultRows}; add LIMIT)`);
+    }
+    const colSet = new Set();
+    rows = new Array(winningItems.length);
+    for (let i = 0; i < winningItems.length; i++) {
+      checkTimeout();
+      rows[i] = projectRow(plan, winningItems[i], null, colSet, checkTimeout, evalCtx);
+    }
+    columns = [...colSet];
+  } else if (!plan.distinct) {
+    const start = Math.min(plan.offset, working.length);
+    const end = plan.limit !== null ? Math.min(start + plan.limit, working.length) : working.length;
+    const count = end - start;
+    if (count > limits.maxResultRows) {
+      bad('result-limit-exceeded', `result has ${count} rows (maxResultRows=${limits.maxResultRows}; add LIMIT)`);
+    }
+    const colSet = new Set();
+    rows = new Array(count);
+    for (let i = start; i < end; i++) {
+      checkTimeout();
+      rows[i - start] = projectRow(plan, working[i], null, colSet, checkTimeout, evalCtx);
+    }
+    columns = [...colSet];
+  } else {
+    const colSet = new Set();
+    const seen = new Set();
+    const deduped = [];
+    for (let i = 0; i < working.length; i++) {
+      checkTimeout();
+      const rowOrTuple = working[i];
+      const projected = projectRow(plan, rowOrTuple, null, colSet, checkTimeout, evalCtx);
+      const k = JSON.stringify(projected);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      deduped.push({ projected, rowOrTuple });
+    }
+    columns = [...colSet];
+    const limitedEntries = orderAndSlice(
+      deduped,
+      plan.orderBy,
+      plan.limit,
+      plan.offset,
+      (entry, spec) => evalCompiled(spec.expr, entry.rowOrTuple, entry.projected, null, checkTimeout, 0, evalCtx),
+      checkTimeout,
+    );
+    if (limitedEntries.length > limits.maxResultRows) {
+      bad('result-limit-exceeded', `result has ${limitedEntries.length} rows (maxResultRows=${limits.maxResultRows}; add LIMIT)`);
+    }
+    rows = new Array(limitedEntries.length);
+    for (let i = 0; i < limitedEntries.length; i++) rows[i] = limitedEntries[i].projected;
+  }
+
+  // If 0 rows were returned and SELECT has explicit column names, still populate `columns`
+  if (columns.length === 0 && !plan.hasStarSelect) {
+    columns = plan.select.map((s) => s.colName);
+  }
+
+  return {
+    columns,
+    rows,
+    tableKind: plan.scope.hasOntologyTable ? 'ontology' : (plan.scope.hasDatasetTable ? 'dataset' : 'virtual'),
+  };
+}
+
+function executeQueryNode(ast, ctx) {
+  let localVirtual = ctx.virtualTables;
+  if (Array.isArray(ast.ctes) && ast.ctes.length > 0) {
+    localVirtual = new Map(ctx.virtualTables);
+    for (let i = 0; i < ast.ctes.length; i++) {
+      const cte = ast.ctes[i];
+      const cteRes = executeQueryNode(cte.query, { ...ctx, virtualTables: localVirtual, outerScope: null, outerBindings: null });
+      if (cteRes.rows.length > ctx.limits.maxScanRows) {
+        bad('scan-limit-exceeded', `CTE "${cte.name}" materialized ${cteRes.rows.length} rows (maxScanRows=${ctx.limits.maxScanRows})`);
+      }
+      localVirtual.set(cte.name.toLowerCase(), materializeVirtualTable(cte.name, cteRes, cteRes.tableKind));
+    }
+  }
+  const nextCtx = localVirtual === ctx.virtualTables ? ctx : { ...ctx, virtualTables: localVirtual };
+  if (ast.kind === 'set_op') return executeSetOpNode(ast, nextCtx);
+  return executeSelectNode(ast, nextCtx);
+}
+
+// --- Limits, Branch/Scenario Resolution, Derived Properties ---
+
+function resolveLimitsAndValidate(snapshot, opts) {
+  if (!snapshot || !(snapshot.tables instanceof Map)) bad('invalid-snapshot', 'verified OntologySnapshot required');
+  if (opts.basisCid && snapshot.basisCid !== opts.basisCid) {
+    bad('basis-cid-mismatch', `expected ${opts.basisCid}, got ${snapshot.basisCid}`);
+  }
+  const dialect = opts.dialect ?? 'yataverse';
+  if (dialect !== 'yataverse' && dialect !== 'palantir') {
+    bad('sql-invalid-dialect', `unsupported dialect "${dialect}"`);
+  }
+  const hardCaps = { ...DEFAULT_SQL_LIMITS, ...(opts.hardLimits ?? {}) };
+  if (dialect === 'palantir') {
+    hardCaps.maxResultRows = Math.min(hardCaps.maxResultRows, PALANTIR_MAX_RESULT_ROWS);
+  }
+  const limits = resolveBoundedLimits(opts.limits, hardCaps, CALLER_SQL_LIMIT_KEYS, SqlError);
+  if (opts.maxScanRows !== undefined) {
+    limits.maxScanRows = clampLimit(opts.maxScanRows, limits.maxScanRows, hardCaps.maxScanRows, 'maxScanRows', SqlError);
+  }
+  if (opts.maxResultRows !== undefined) {
+    limits.maxResultRows = clampLimit(opts.maxResultRows, limits.maxResultRows, hardCaps.maxResultRows, 'maxResultRows', SqlError);
+  }
+  if (opts.maxOutputBytes !== undefined) {
+    limits.maxOutputBytes = clampLimit(opts.maxOutputBytes, limits.maxOutputBytes, hardCaps.maxOutputBytes, 'maxOutputBytes', SqlError);
+  }
+  if (opts.timeoutMs !== undefined) {
+    limits.timeoutMs = clampLimit(opts.timeoutMs, limits.timeoutMs, hardCaps.timeoutMs, 'timeoutMs', SqlError);
+  }
+  return { limits, dialect };
+}
+
+function resolveTablesForQuery(snapshot, opts) {
+  let tables = snapshot.tables;
+  let workingSnap = snapshot;
+
+  // Resolve branch overlay
+  const requestedBranch = opts.branch ?? (Array.isArray(opts.fallbackBranchIds) && opts.fallbackBranchIds.length > 0 ? opts.fallbackBranchIds[0] : null);
+  if (opts.branchOverlay) {
+    tables = applyOverlayToTables(workingSnap, opts.branchOverlay, { derivedEvaluator: evalPureSqlExpression });
+    workingSnap = { ...workingSnap, tables };
+  } else if (requestedBranch && requestedBranch !== 'main' && requestedBranch !== 'master') {
+    const branchOverlay = snapshot.branches?.[requestedBranch];
+    if (!branchOverlay) {
+      if (opts.branch) bad('sql-unknown-branch', `unknown branch "${requestedBranch}"`);
+    } else {
+      tables = applyOverlayToTables(workingSnap, branchOverlay, { derivedEvaluator: evalPureSqlExpression });
+      workingSnap = { ...workingSnap, tables };
+    }
+  }
+
+  // Resolve scenario overlay (read-time non-destructive overlay on top of branch/snapshot)
+  if (opts.scenario) {
+    // If a branch was already applied, materialize its facts into a synthetic overlay chain
+    if (workingSnap !== snapshot && snapshot.branches?.[requestedBranch]) {
+      const mergedOverlay = {
+        edits: [
+          ...(snapshot.branches[requestedBranch].edits ?? []),
+          ...(opts.scenario.edits ?? []),
+        ],
+        creates: [
+          ...(snapshot.branches[requestedBranch].creates ?? []),
+          ...(opts.scenario.creates ?? []),
+        ],
+        modifies: [
+          ...(snapshot.branches[requestedBranch].modifies ?? []),
+          ...(opts.scenario.modifies ?? []),
+        ],
+        deletes: [
+          ...(snapshot.branches[requestedBranch].deletes ?? []),
+          ...(opts.scenario.deletes ?? []),
+        ],
+      };
+      tables = applyOverlayToTables(snapshot, mergedOverlay, { derivedEvaluator: evalPureSqlExpression });
+    } else {
+      tables = applyOverlayToTables(snapshot, opts.scenario, { derivedEvaluator: evalPureSqlExpression });
+    }
+  }
+
+  return tables;
+}
+
+/**
+ * Compile and return the structured logical/physical query plan for a read-only SQL query
+ * without executing it. Accepts `SELECT ...`, `DECLARE ...; SELECT ...`, or `EXPLAIN ...`.
+ */
+export function explainSql(snapshot, sql, opts = {}) {
+  const { limits, dialect } = resolveLimitsAndValidate(snapshot, opts);
+  const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes });
+  const tablesMap = resolveTablesForQuery(snapshot, opts);
+  const { ast, virtualTables } = resolveDeclaresAndBindings(rawAst, tablesMap, opts);
+
+  if (ast.kind === 'set_op' || (ast.ctes && ast.ctes.length > 0) || ast.from?.subquery || ast.joins?.some((j) => j.subquery)) {
+    return {
+      basisCid: snapshot.basisCid,
+      query: sql,
+      readOnly: true,
+      limits,
+      plan: {
+        kind: ast.kind,
+        hasCtes: Boolean(ast.ctes?.length),
+        cteNames: (ast.ctes ?? []).map((c) => c.name),
+        setOp: ast.kind === 'set_op' ? ast.op : null,
+      },
+    };
+  }
+
+  const plan = compileQueryPlan(snapshot, ast, SqlError, { virtualTables, dialect, tablesMap });
+  return {
+    basisCid: snapshot.basisCid,
+    query: sql,
+    readOnly: true,
+    limits,
+    plan: plan.explain,
+  };
+}
+
+/**
+ * Execute a read-only SQL query against a pinned OntologySnapshot.
+ * Enforces basisCid equality, fail-closed visibility filter, cooperative timeout,
+ * and hard upper bounds on limits. Supports `EXPLAIN ...`, `DECLARE ...`, CTEs,
+ * subqueries, set operations, window functions, and `'palantir'` dialect mode.
+ */
+export function executeSql(snapshot, sql, opts = {}) {
+  const { limits, dialect } = resolveLimitsAndValidate(snapshot, opts);
+  const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes });
+  const tablesMap = resolveTablesForQuery(snapshot, opts);
+  const { ast, virtualTables } = resolveDeclaresAndBindings(rawAst, tablesMap, opts);
+
+  if (ast.explain) {
+    const exp = explainSql(snapshot, sql, opts);
+    return {
+      basisCid: snapshot.basisCid,
+      query: sql,
+      columns: ['plan'],
+      rows: [exp.plan],
+      rowCount: 1,
+      scannedRows: 0,
+      readOnly: true,
+      limits,
+      plan: exp.plan,
+    };
+  }
+
+  const visible = buildVisibilityFilter(opts);
+  const deadline = performance.now() + limits.timeoutMs;
+  let opCount = 0;
+  const checkTimeout = () => {
+    if ((++opCount & 1023) === 0 && performance.now() > deadline) {
+      bad('sql-timeout', `query exceeded timeoutMs=${limits.timeoutMs}`);
+    }
+  };
+  const checkTimeoutNow = () => {
+    if (performance.now() > deadline) {
+      bad('sql-timeout', `query exceeded timeoutMs=${limits.timeoutMs}`);
+    }
+  };
+
+  let scannedRows = 0;
+  const tickScan = (n = 1) => {
+    scannedRows += n;
+    if (scannedRows > limits.maxScanRows) {
+      bad('scan-limit-exceeded', `exceeded maxScanRows=${limits.maxScanRows}`);
+    }
+  };
+
+  const ctx = {
+    snapshot,
+    tablesMap,
+    virtualTables,
+    limits,
+    dialect,
+    visible,
+    tickScan,
+    checkTimeout,
+    checkTimeoutNow,
+    outerScope: null,
+    outerBindings: null,
+    uncorrelatedCache: new WeakMap(),
+  };
+
+  const { columns, rows } = executeQueryNode(ast, ctx);
+
+  const outputBytes = Buffer.byteLength(JSON.stringify(rows), 'utf8');
+  if (outputBytes > limits.maxOutputBytes) {
+    bad('output-size-exceeded', `result size ${outputBytes} exceeds maxOutputBytes=${limits.maxOutputBytes}`);
+  }
+
+  return {
+    basisCid: snapshot.basisCid,
+    query: sql,
+    columns,
+    rows,
+    rowCount: rows.length,
+    scannedRows,
+    readOnly: true,
+    limits,
+  };
+}
+
+// --- Reusable Parameterized Ontology SQL Functions ---
+
+/**
+ * Define and validate a reusable, read-only parameterized Palantir Ontology SQL Function.
+ * Validates single optional DECLARE + single SELECT, extracts scalar & Object Set parameter specs.
+ */
+export function defineOntologySqlFunction(def) {
+  if (!def || typeof def !== 'object' || Array.isArray(def)) {
+    bad('sql-invalid-function', 'function definition must be an object');
+  }
+  const apiName = typeof def.apiName === 'string' ? def.apiName.trim() : '';
+  if (!apiName || !/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/.test(apiName)) {
+    bad('sql-invalid-function', `invalid function apiName "${String(def.apiName)}"`);
+  }
+  assertSafeSqlIdent(apiName);
+  if (typeof def.sql !== 'string' || !def.sql.trim()) {
+    bad('sql-invalid-function', `${apiName}: sql query string is required`);
+  }
+  // Parse & validate read-only single DECLARE + single SELECT (throws SqlError if write/DDL/SET/multi-stmt)
+  const ast = parseSql(def.sql);
+  if (ast.explain) bad('sql-invalid-function', `${apiName}: EXPLAIN is not allowed in SQL function body`);
+
+  const inferredParams = {};
+  if (Array.isArray(ast.declares)) {
+    for (const d of ast.declares) {
+      if (d.kind === 'objectSet') {
+        inferredParams[d.name] = {
+          kind: 'objectSet',
+          objectType: d.objectType,
+          required: false,
+          dataType: { type: 'objectSet', objectTypeApiName: d.objectType },
+        };
+      } else {
+        inferredParams[d.name] = {
+          kind: 'scalar',
+          type: d.dataType ?? 'STRING',
+          required: d.defaultExpr === null,
+          dataType: { type: (d.dataType ?? 'string').toLowerCase() },
+        };
+      }
+    }
+  }
+  const parameters = def.parameters
+    ? { ...inferredParams, ...def.parameters }
+    : inferredParams;
+
+  return Object.freeze({
+    apiName,
+    rid: def.rid ?? `ri.function-registry.main.function.${apiName}`,
+    version: def.version ?? '1.0.0',
+    description: def.description ?? '',
+    sql: def.sql,
+    parameters: Object.freeze(parameters),
+    output: def.output ?? { type: 'array', subType: { type: 'struct' } },
+  });
+}
+
+/**
+ * Execute a defined Ontology SQL Function by definition object or registered `apiName`.
+ * Binds caller parameters (scalars + object sets) and returns typed list-of-structs output.
+ */
+export function executeOntologySqlFunction(snapshot, fnDefOrName, params = {}, opts = {}) {
+  let fnDef = null;
+  if (typeof fnDefOrName === 'string') {
+    const registry = opts.sqlFunctions ?? snapshot?.sqlFunctions;
+    if (Array.isArray(registry)) {
+      fnDef = registry.find((f) => f.apiName === fnDefOrName) ?? null;
+    } else if (registry instanceof Map) {
+      fnDef = registry.get(fnDefOrName) ?? null;
+    } else if (registry && typeof registry === 'object') {
+      fnDef = registry[fnDefOrName] ?? null;
+    }
+    if (!fnDef) bad('sql-unknown-function', `ontology SQL function "${fnDefOrName}" not found`);
+  } else {
+    fnDef = fnDefOrName;
+  }
+  const validated = fnDef?.sql ? defineOntologySqlFunction(fnDef) : bad('sql-invalid-function', 'invalid function');
+
+  const inputParams = params && typeof params === 'object' ? params : {};
+  const scalarParams = {};
+  const objectSets = {};
+  for (const [pName, pSpec] of Object.entries(validated.parameters ?? {})) {
+    const hasVal = Object.hasOwn(inputParams, pName) || Object.hasOwn(inputParams, `@${pName}`);
+    const rawVal = Object.hasOwn(inputParams, pName) ? inputParams[pName] : inputParams[`@${pName}`];
+    if (!hasVal || rawVal === undefined) {
+      if (pSpec?.required) bad('sql-missing-parameter', `${validated.apiName}: missing required parameter "${pName}"`);
+      continue;
+    }
+    if (pSpec?.kind === 'objectSet' || pSpec?.dataType?.type === 'objectSet') {
+      objectSets[pName] = rawVal;
+    } else {
+      scalarParams[pName] = rawVal;
+    }
+  }
+  // Forward any additional params not explicitly declared in metadata
+  for (const [k, v] of Object.entries(inputParams)) {
+    const clean = k.startsWith('@') ? k.slice(1) : k;
+    if (!Object.hasOwn(scalarParams, clean) && !Object.hasOwn(objectSets, clean)) {
+      scalarParams[clean] = v;
+    }
+  }
+
+  const res = executeSql(snapshot, validated.sql, {
+    ...opts,
+    dialect: opts.dialect ?? 'palantir',
+    parameters: { ...(opts.parameters ?? {}), ...scalarParams },
+    objectSets: { ...(opts.objectSets ?? {}), ...objectSets },
+  });
+
+  return {
+    apiName: validated.apiName,
+    rid: validated.rid,
+    version: validated.version,
+    basisCid: res.basisCid,
+    columns: res.columns,
+    value: res.rows,
+    rows: res.rows,
+    rowCount: res.rowCount,
+    scannedRows: res.scannedRows,
+    readOnly: true,
+  };
+}

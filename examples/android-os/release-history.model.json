@@ -1,0 +1,543 @@
+{
+  "id": "awai-release-history",
+  "apiName": "awai-release-history",
+  "rid": "ri.ontology.yataverse.ontology.awai-release-history",
+  "displayName": "Awai 7735HS first release history",
+  "description": "Procedure steps, dated observations, boot diagnostic scenarios and OTA preflight findings from the first 7735HS install",
+  "source": {
+    "label": "examples/android-os/release-history-ontology",
+    "path": "examples/android-os/release-history-ontology/ontology.mts",
+    "sha256": "57f75a37891b181cc658feeb910989fcb92a725c1af7e7d2803fabaabad5126a",
+    "makerVersion": "0.94.0",
+    "irSha256": "6e2a4f3c7b8fd581d6da9bdbadf4b3a5b7974576f9bd2ee553a7c98267f48552",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "BootDiagnosticScenario": {
+      "apiName": "BootDiagnosticScenario",
+      "displayName": "Boot diagnostic scenario",
+      "pluralDisplayName": "Boot diagnostic scenarios",
+      "primaryKey": "scenarioId",
+      "titleProperty": "hypothesis",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "assessment": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "hypothesis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "layer": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "nextObservation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "reasoning": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "scenarioId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "OtaPreflightFinding": {
+      "apiName": "OtaPreflightFinding",
+      "displayName": "OTA preflight finding",
+      "pluralDisplayName": "OTA preflight findings",
+      "primaryKey": "findingId",
+      "titleProperty": "findingId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "buildId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "detail": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "findingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "phase": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "scenarioId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "targetFilesSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "OtaPreflightScenario": {
+      "apiName": "OtaPreflightScenario",
+      "displayName": "OTA preflight scenario",
+      "pluralDisplayName": "OTA preflight scenarios",
+      "primaryKey": "scenarioId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "environment": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "phase": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "requiredEvidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "scenarioId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "ReleaseHistorySource": {
+      "apiName": "ReleaseHistorySource",
+      "displayName": "Release history source",
+      "pluralDisplayName": "Release history sources",
+      "primaryKey": "sourceId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "publisher": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "reviewedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "displayName": "ReviewedOn"
+        },
+        "revision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "url": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "ReleaseProcedureDependency": {
+      "apiName": "ReleaseProcedureDependency",
+      "displayName": "Release procedure dependency",
+      "pluralDisplayName": "Release procedure dependencies",
+      "primaryKey": "dependencyId",
+      "titleProperty": "dependencyId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "dependencyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "prerequisiteId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "ReleaseProcedureObservation": {
+      "apiName": "ReleaseProcedureObservation",
+      "displayName": "Release procedure observation",
+      "pluralDisplayName": "Release procedure observations",
+      "primaryKey": "observationId",
+      "titleProperty": "observationId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "observedOn": {
+          "dataType": {
+            "type": "date"
+          },
+          "displayName": "ReviewedOn"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "resume": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "ReleaseProcedureStep": {
+      "apiName": "ReleaseProcedureStep",
+      "displayName": "Release procedure step",
+      "pluralDisplayName": "Release procedure steps",
+      "primaryKey": "stepId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "evidenceScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "onFailure": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "passEvidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "procedure": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "observation",
+      "displayName": "Observation",
+      "linkTypeId": "release-history-observation-scenarios",
+      "sourceType": "BootDiagnosticScenario",
+      "targetType": "ReleaseProcedureObservation",
+      "cardinality": "ONE",
+      "sourceKey": "observationId",
+      "targetKey": "observationId",
+      "foreignKeyProperty": "observationId"
+    },
+    {
+      "apiName": "scenario",
+      "displayName": "Scenario",
+      "linkTypeId": "release-history-ota-findings",
+      "sourceType": "OtaPreflightFinding",
+      "targetType": "OtaPreflightScenario",
+      "cardinality": "ONE",
+      "sourceKey": "scenarioId",
+      "targetKey": "scenarioId",
+      "foreignKeyProperty": "scenarioId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "release-history-source-ota-findings",
+      "sourceType": "OtaPreflightFinding",
+      "targetType": "ReleaseHistorySource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "findings",
+      "displayName": "Findings",
+      "linkTypeId": "release-history-ota-findings",
+      "sourceType": "OtaPreflightScenario",
+      "targetType": "OtaPreflightFinding",
+      "cardinality": "MANY",
+      "sourceKey": "scenarioId",
+      "targetKey": "scenarioId",
+      "foreignKeyProperty": "scenarioId"
+    },
+    {
+      "apiName": "observations",
+      "displayName": "Observations",
+      "linkTypeId": "release-history-source-observations",
+      "sourceType": "ReleaseHistorySource",
+      "targetType": "ReleaseProcedureObservation",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "otaFindings",
+      "displayName": "OtaFindings",
+      "linkTypeId": "release-history-source-ota-findings",
+      "sourceType": "ReleaseHistorySource",
+      "targetType": "OtaPreflightFinding",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "steps",
+      "displayName": "Steps",
+      "linkTypeId": "release-history-source-steps",
+      "sourceType": "ReleaseHistorySource",
+      "targetType": "ReleaseProcedureStep",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "prerequisite",
+      "displayName": "Prerequisite",
+      "linkTypeId": "release-history-procedure-prerequisites",
+      "sourceType": "ReleaseProcedureDependency",
+      "targetType": "ReleaseProcedureStep",
+      "cardinality": "ONE",
+      "sourceKey": "prerequisiteId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "prerequisiteId"
+    },
+    {
+      "apiName": "step",
+      "displayName": "Step",
+      "linkTypeId": "release-history-procedure-dependencies",
+      "sourceType": "ReleaseProcedureDependency",
+      "targetType": "ReleaseProcedureStep",
+      "cardinality": "ONE",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "diagnosticScenarios",
+      "displayName": "DiagnosticScenarios",
+      "linkTypeId": "release-history-observation-scenarios",
+      "sourceType": "ReleaseProcedureObservation",
+      "targetType": "BootDiagnosticScenario",
+      "cardinality": "MANY",
+      "sourceKey": "observationId",
+      "targetKey": "observationId",
+      "foreignKeyProperty": "observationId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "release-history-source-observations",
+      "sourceType": "ReleaseProcedureObservation",
+      "targetType": "ReleaseHistorySource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "step",
+      "displayName": "Step",
+      "linkTypeId": "release-history-step-observations",
+      "sourceType": "ReleaseProcedureObservation",
+      "targetType": "ReleaseProcedureStep",
+      "cardinality": "ONE",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "observations",
+      "displayName": "Observations",
+      "linkTypeId": "release-history-step-observations",
+      "sourceType": "ReleaseProcedureStep",
+      "targetType": "ReleaseProcedureObservation",
+      "cardinality": "MANY",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "prerequisites",
+      "displayName": "Prerequisites",
+      "linkTypeId": "release-history-procedure-dependencies",
+      "sourceType": "ReleaseProcedureStep",
+      "targetType": "ReleaseProcedureDependency",
+      "cardinality": "MANY",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "reference",
+      "displayName": "Reference",
+      "linkTypeId": "release-history-source-steps",
+      "sourceType": "ReleaseProcedureStep",
+      "targetType": "ReleaseHistorySource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "requiredBy",
+      "displayName": "RequiredBy",
+      "linkTypeId": "release-history-procedure-prerequisites",
+      "sourceType": "ReleaseProcedureStep",
+      "targetType": "ReleaseProcedureDependency",
+      "cardinality": "MANY",
+      "sourceKey": "stepId",
+      "targetKey": "prerequisiteId",
+      "foreignKeyProperty": "prerequisiteId"
+    }
+  ],
+  "actionTypes": {}
+}

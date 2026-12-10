@@ -43,7 +43,7 @@ test('vendored ontologies compile from the committed copy, whose sha256 the mode
     const provenance = JSON.parse(readFileSync(path.join(root, entry.vendored!, 'PROVENANCE.json'), 'utf8'));
     assert.equal(provenance.sha256, digest);
     if (entry.upstream) assert.deepEqual(provenance.upstream, entry.upstream);
-    else assert.equal(provenance.upstream, `${entry.source}/ontology.mts`);
+    else assert.equal(provenance.upstream, `${entry.source}/${entry.entry ?? 'ontology.mts'}`);
     for (const [file, sha] of Object.entries<string>(provenance.files ?? {})) {
       assert.equal(createHash('sha256').update(readFileSync(path.join(root, entry.vendored!, file))).digest('hex'), sha, `${entry.id}/${file}`);
     }
@@ -52,6 +52,46 @@ test('vendored ontologies compile from the committed copy, whose sha256 the mode
   }
   for (const id of ['kanji-itonami-p0-dapps', 'itonami-ui', 'itonami-browser']) assert.ok(REGISTRY.find((item) => item.id === id)?.vendored, id);
   assert.deepEqual(REGISTRY.find((item) => item.id === 'itonami-browser')?.upstream, { repo: 'cloud-itonami/app-itonami-browser', commit: '54626d9befea9a4921f47d82e15ca89e3f3a8e3c', path: 'ontology/ontology.mts' });
+});
+
+test('itonami-agent-core compiles from Kanji\'s IR export with unique link names (Yataverse item 889)', () => {
+  const entry = REGISTRY.find((item) => item.id === 'itonami-agent-core')!;
+  assert.equal(entry.entry, 'exports/yataverse-model.json');
+  const [model] = loadModels(['itonami-agent-core']);
+  assert.equal(model.rid, 'ri.ontology.yataverse.ontology.itonami-agent-core');
+  assert.equal(model.apiName, 'itonami-agent-core');
+  assert.deepEqual(Object.keys(model.objectTypes).sort(), ['AgentSession', 'AgentTurn', 'ContextCompaction', 'ExecutionReceipt', 'FormalInvariantCheck', 'ModelStep', 'PlanStepItem', 'ToolCallAdmission', 'ToolCallEnactment', 'ToolCallProposal']);
+  assert.equal(new Set(model.links.map((link) => link.linkTypeId)).size, 10);
+  assert.equal(model.links.length, 20);
+  assert.equal(Object.keys(model.actionTypes).length, 11);
+  const names = model.links.map((link) => `${link.sourceType}.${link.apiName}`);
+  assert.equal(new Set(names).size, names.length, 'each (sourceType, link apiName) is unique');
+  const provenance = JSON.parse(readFileSync(path.join(root, entry.vendored!, 'PROVENANCE.json'), 'utf8'));
+  assert.equal(provenance.ontologyRid, model.rid);
+  assert.deepEqual(Object.keys(provenance.sourceBlockCids).sort(), ['agentLoop', 'loopRules', 'ontology']);
+  const rows = readFileSync(path.join(root, entry.vendored!, 'exports/yataverse-rows.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  assert.equal(rows.length, 33);
+  for (const { objectType, row } of rows) assert.ok(model.objectTypes[objectType] && row[model.objectTypes[objectType].primaryKey] !== undefined, objectType);
+});
+
+test('agent-dijkstra-planner compiles from the vendored maker source and agrees with Kanji\'s model summary (Yataverse item 930)', () => {
+  const entry = REGISTRY.find((item) => item.id === 'agent-dijkstra-planner')!;
+  assert.equal(entry.entry, undefined);
+  const [model] = loadModels(['agent-dijkstra-planner']);
+  assert.equal(model.rid, 'ri.ontology.yataverse.ontology.agent-dijkstra-planner');
+  const folder = path.join(root, entry.vendored!);
+  const summary = JSON.parse(readFileSync(path.join(folder, 'yataverse-model.json'), 'utf8'));
+  const provenance = JSON.parse(readFileSync(path.join(folder, 'PROVENANCE.json'), 'utf8'));
+  assert.equal(summary.ontologyMtsSha256, model.source?.sha256);
+  assert.equal(provenance.files['yataverse-model.json'], 'eb4f5bd8553cd22bea483f24cf97c868dd9dd41e1435437dfbc0db4a19ee6739');
+  assert.deepEqual(provenance.counts, { objectTypes: 13, linkTypes: 16, actionTypes: 14 });
+  assert.deepEqual(Object.keys(model.objectTypes).sort(), [...summary.objectTypes].sort());
+  assert.deepEqual([...new Set(model.links.map((link) => link.linkTypeId))].sort(), [...summary.linkTypes].sort());
+  assert.deepEqual(Object.keys(model.actionTypes).sort(), [...summary.actionTypes].sort());
+  assert.equal(model.links.length, 32);
+  const names = model.links.map((link) => `${link.sourceType}.${link.apiName}`);
+  assert.equal(new Set(names).size, names.length, 'each (sourceType, link apiName) is unique');
+  assert.ok(model.links.every((link) => link.foreignKeyProperty), 'every link is a one-to-many foreign key link');
 });
 
 test('registry rejects duplicate ids, bad slugs and escaping source paths', () => {
@@ -70,6 +110,8 @@ test('registry rejects duplicate ids, bad slugs and escaping source paths', () =
   const pinned = { ...entry, vendored: 'ontology/vendor/a-b', entry: 'ontology/ontology.mts', upstream: { repo: 'cloud-itonami/app-x', commit: 'a'.repeat(40), path: 'ontology/ontology.mts' } };
   assert.equal(parseRegistry({ ontologies: [pinned] })[0].entry, 'ontology/ontology.mts');
   assert.throws(() => parseRegistry({ ontologies: [{ ...pinned, entry: '../x.mts' }] }), /entry/);
+  assert.equal(parseRegistry({ ontologies: [{ ...entry, vendored: 'ontology/vendor/a-b', entry: 'exports/model.json' }] })[0].entry, 'exports/model.json');
+  assert.throws(() => parseRegistry({ ontologies: [{ ...entry, vendored: 'ontology/vendor/a-b', entry: 'exports/model.yaml' }] }), /entry/);
   assert.throws(() => parseRegistry({ ontologies: [{ ...pinned, vendored: undefined }] }), /entry|upstream/);
   assert.throws(() => parseRegistry({ ontologies: [{ ...pinned, upstream: { ...pinned.upstream, commit: 'main' } }] }), /commit/);
   assert.throws(() => parseRegistry({ ontologies: [{ ...pinned, upstream: { ...pinned.upstream, repo: 'x' } }] }), /repo/);
