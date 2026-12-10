@@ -19,6 +19,7 @@ import { admitWriteBytes, admitWriteRequest } from './write-limits.mts';
 import { readSnapshotObjectSet, snapshotModel } from './foundry-snapshot-object-sets.mts';
 import { ATTACHMENT_PROPERTY_ROUTE, ATTACHMENT_ROUTE, readAttachmentByRid, readAttachmentProperty } from './foundry-attachments.mts';
 import { MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_ROUTE, MEDIA_SET_READ_SCOPE, readMediaItem, readMediaProperty } from './foundry-media.mts';
+import { TIME_SERIES_ROUTE, readTimeSeries } from './foundry-time-series.mts';
 import { pkKey, StoreError } from '../../src/osdk/store.mts';
 import { applyOverlayToTables, findOntologyBranch } from '../../src/ontology.mts';
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
@@ -163,6 +164,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const attachmentProperty = ATTACHMENT_PROPERTY_ROUTE.exec(url.pathname);
   const mediaProperty = MEDIA_PROPERTY_ROUTE.exec(url.pathname);
   const mediaItem = MEDIA_ITEM_ROUTE.exec(url.pathname);
+  const timeSeries = TIME_SERIES_ROUTE.exec(url.pathname);
+  const streamTimeSeries = timeSeries && ['streamPoints', 'streamValues'].includes(timeSeries[5]);
   const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
   const carObject = !androidOntology && !objects && !links
     && /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)(?:\/links\/([^/]+)(?:\/([^/]+))?)?$/.exec(url.pathname);
@@ -179,10 +182,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const objectSetRoute = loadOperation || createTemporary || getTemporary;
   const interfaceTypes = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/interfaceTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(outgoingLinkTypes)(?:\/([a-zA-Z0-9_.-]+))?)?)?$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/([a-zA-Z0-9_.-]+)\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !stream && !publicationRoute && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !metadata && !interfaceTypes && !query && !queryType && !action && !actionType) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !stream && !publicationRoute && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !interfaceTypes && !query && !queryType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
-  const method = sqlExecute || sqlExecuteOntology || sqlCancel || loadOperation || createTemporary || createScenario || rebaseScenario || query || action ? 'POST' : 'GET';
+  const method = sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || query || action ? 'POST' : 'GET';
   const methods = publicationRoute ? ['GET', 'PUT'] : [method];
   if (!methods.includes(request.method)) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: methods.join(', ') });
@@ -302,7 +305,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       sqlCancel,
     });
   }
-  const selector = (scenarioRoute || carObject || attachmentProperty || mediaProperty || objects || links || load || metadata || interfaceTypes || query || queryType || action || actionType || detail)?.[1];
+  const selector = (scenarioRoute || carObject || attachmentProperty || mediaProperty || timeSeries || objects || links || load || metadata || interfaceTypes || query || queryType || action || actionType || detail)?.[1];
   if (!androidOntology && selector && selector !== ontology.apiName && selector !== ontology.rid) {
     return error(404, 'NOT_FOUND', 'OntologyNotFound');
   }
@@ -340,6 +343,26 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
         : await scopedScenario(scenarioRid, branch, env, subjectScenarios(), loadSnapshot);
       const { context: { store } } = carView(ontology, scope);
       return readMediaProperty(store, scope.snapshot.mediaItems, mediaProperty!, request);
+    } catch (failure) {
+      if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+      throw failure;
+    }
+  }
+  if (timeSeries) {
+    try {
+      if (androidOntology) return error(404, 'NOT_FOUND', 'PropertyNotFound');
+      const format = url.searchParams.get('format');
+      const allowed = timeSeries[5] === 'streamPoints' ? ['branch', 'format'] : ['branch'];
+      if (!supportsReadQuery(url, allowed) || (format !== null && format !== 'JSON')) return unsupportedQuery();
+      let body;
+      if (streamTimeSeries) {
+        try { body = await readBoundedJson(request, readCapped); }
+        catch { return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody'); }
+        if (!body) return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
+      }
+      const scope = await publishedCarScope(env, url.searchParams.get('branch') ?? undefined, loadSnapshot, ontology);
+      const { context: { store } } = carView(ontology, scope);
+      return readTimeSeries(store, scope.snapshot.timeSeries, timeSeries, body, now());
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
       throw failure;

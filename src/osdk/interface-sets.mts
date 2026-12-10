@@ -1,6 +1,7 @@
 import { parseOntologyType } from '../ontology-sql-types.mts';
 import type { LinkModel, ObjectTypeModel, OntologyModel, PropertyModel } from './model.mts';
 import { StoreError, type Row } from './store.mts';
+import { timeSeriesMetadataType } from './time-series.mts';
 
 export interface InterfaceLinkDeclaration {
   linkedEntityApiName: { type: 'objectTypeApiName' | 'interfaceTypeApiName'; apiName: string };
@@ -119,7 +120,7 @@ export function interfacePropertyMappings(scope: InterfaceScope, type: string) {
 export function interfaceMetadata(scope: InterfaceScope) {
   const { type, rid } = scope;
   const propertiesV2 = Object.fromEntries(Object.entries(type.properties).map(([apiName, property]) => [
-    apiName, { apiName, rid: `${rid}.property.${apiName}`, displayName: apiName, dataType: property.dataType, requireImplementation: false },
+    apiName, { apiName, rid: `${rid}.property.${apiName}`, displayName: apiName, dataType: timeSeriesMetadataType(property.dataType), requireImplementation: false },
   ]));
   const links = Object.fromEntries(scope.links);
   return {
