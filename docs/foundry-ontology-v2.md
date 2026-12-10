@@ -177,11 +177,45 @@ Foundry first/last empty response has not been compared with a live tenant.
 
 HTTP calls can select a named branch. The pinned TypeScript SDK 2.96.0
 forwards that branch for the Value Bank methods and omits it on
-`getFirstPoint()`, `getLastPoint()`, and `asyncIterPoints()`. Arrow,
-aggregate and live-source options require additional compatibility work.
+`getFirstPoint()`, `getLastPoint()`, and `asyncIterPoints()`.
+
+### Aggregate numeric points
+
+The Platform SDK's JSON `streamPoints` request supports an `aggregate`
+field with a `method` and `strategy`. Use `cumulative`, `rolling` with a
+`pointsCount` or fixed `duration` window, or `periodic` with a fixed
+`windowSize` and a `START` or `END` label. Durations accept the contract's
+fixed units from nanoseconds to weeks. A periodic window defaults to UTC
+epoch alignment and omits empty windows. The START interval includes the
+start and excludes the end. END and duration-based rolling include the
+end and exclude the start.
+
+For numeric samples, the supported methods are `SUM`, `MEAN`,
+`STANDARD_DEVIATION`, `MAX`, `MIN`, `PERCENT_CHANGE`, `DIFFERENCE`,
+`PRODUCT`, `COUNT`, `FIRST`, and `LAST`. For example, a rolling mean over
+the current point and four predecessors uses this request:
+
+```json
+{
+  "aggregate": {
+    "method": "MEAN",
+    "strategy": { "type": "rolling", "windowSize": { "type": "pointsCount", "count": 5 } }
+  }
+}
+```
+
+The output range filters aggregate timestamps and retains input history for
+each window. Standard deviation uses the population convention. Percent
+change is the fractional difference relative to the first value in a
+window. An undefined or non-finite selected result, such as percent change
+from zero, returns HTTP 400. These conventions and exact error mappings
+still need comparison with a live Foundry tenant. Arrow output and live
+sources require separate implementation and verification.
 
 [Foundry Stream Points](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/time-series-properties/stream-points) ·
-[Foundry Stream Values](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/time-series-value-bank-properties/stream-values)
+[Foundry Stream Values](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/time-series-value-bank-properties/stream-values) ·
+[FoundryTS rolling aggregation](https://www.palantir.com/docs/foundry/foundryts/functions-rolling-aggregate) ·
+[FoundryTS periodic aggregation](https://www.palantir.com/docs/foundry/foundryts/functions-periodic-aggregate)
 
 ## Ontology SQL table providers
 

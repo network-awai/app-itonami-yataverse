@@ -4,6 +4,7 @@ import {
 } from '../../src/osdk/time-series.mts';
 import type { EvalContext } from '../../src/osdk/query.mts';
 import { StoreError } from '../../src/osdk/store.mts';
+import { aggregateTimeSeries, type TimeBounds } from './foundry-time-series-aggregate.mts';
 
 export const TIME_SERIES_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)\/timeseries\/([^/]+)\/(firstPoint|lastPoint|streamPoints|latestValue|streamValues)$/;
 
@@ -46,11 +47,8 @@ function pointIndex(points: readonly SeriesPoint[], bound: bigint): number {
   return lo;
 }
 
-function pointRange(body: Record<string, unknown>, points: readonly SeriesPoint[], now: Date): [number, number] {
-  if (Object.keys(body).some(key => key !== 'range')) {
-    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedTimeSeriesQuery');
-  }
-  if (!Object.hasOwn(body, 'range')) return [0, points.length];
+function timeBounds(body: Record<string, unknown>, now: Date): TimeBounds {
+  if (!Object.hasOwn(body, 'range')) return {};
   const { range } = body;
   if (!isRecord(range) || Object.keys(range).some(key => !['type', 'startTime', 'endTime'].includes(key))
       || (range.type !== 'absolute' && range.type !== 'relative')) throw invalidRange();
@@ -59,7 +57,7 @@ function pointRange(body: Record<string, unknown>, points: readonly SeriesPoint[
   const end = toInstant(range.endTime);
   if ((Object.hasOwn(range, 'startTime') && start === undefined) || (Object.hasOwn(range, 'endTime') && end === undefined)
       || (start !== undefined && end !== undefined && start > end)) throw invalidRange();
-  return [start === undefined ? 0 : pointIndex(points, start), end === undefined ? points.length : pointIndex(points, end)];
+  return { start, end };
 }
 
 function pointJson({ time, value }: SeriesPoint): string {
@@ -110,7 +108,21 @@ export function readTimeSeries(
   const series = seriesForProperty(propertyType, row[property], catalog);
   if (!series) throw new StoreError(404, 'NOT_FOUND', 'PropertyNotFoundOnObject', { objectType: type.apiName, primaryKey, property });
   const { points } = series;
-  if (body) return streamPoints(points, pointRange(body, points, now));
+  if (body) {
+    const keys = operation === 'streamPoints' ? ['range', 'aggregate'] : ['range'];
+    if (Object.keys(body).some(key => !keys.includes(key))) {
+      throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedTimeSeriesQuery');
+    }
+    const { start, end } = timeBounds(body, now);
+    if (Object.hasOwn(body, 'aggregate')) {
+      const aggregated = aggregateTimeSeries(series, body.aggregate, { start, end });
+      return streamPoints(aggregated, [0, aggregated.length]);
+    }
+    return streamPoints(points, [
+      start === undefined ? 0 : pointIndex(points, start),
+      end === undefined ? points.length : pointIndex(points, end),
+    ]);
+  }
   const point = operation === 'firstPoint' ? points[0] : points.at(-1);
   return point ? Response.json(point) : new Response(null, { status: 204 });
 }
