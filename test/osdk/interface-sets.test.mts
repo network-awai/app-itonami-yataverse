@@ -111,17 +111,70 @@ test('official OSDK reads and casts Interface sets and the Platform SDK queries 
 test('Interface scope respects the resident object type allowlist', async (t) => {
   const token = randomBytes(32).toString('base64url');
   const model = { ...deleteProbe(), resident: { objectTypes: ['ProbeItem'], actions: {} } };
-  const server = await startOsdkServer({ models: [model], token, seed: false, profile: 'resident', interfaces: declarations });
+  const server = await startOsdkServer({ models: [model], token, seed: false, profile: 'resident', interfaces: [{
+    ...declarations[0],
+    links: { owner: { linkedEntityApiName: { type: 'objectTypeApiName', apiName: 'ProbeParent' }, cardinality: 'ONE' } },
+    linkMapping: { ProbeItem: { owner: ['parent'] } },
+  }] });
   t.after(() => server.close());
   server.stores.get(model.id)!.replaceAll(rows);
   const client = createClient(server.url, model.rid, async () => token);
   const platform = createPlatformClient(server.url, async () => token);
   const metadata = await OntologyInterface.get(platform, model.rid, component.apiName, { preview: true });
   assert.deepEqual(metadata.implementedByObjectTypes, ['ProbeItem']);
+  assert.deepEqual(metadata.allLinks, {});
+  await assert.rejects(OntologyInterface.getOutgoingInterfaceLinkType(platform, model.rid, component.apiName, 'owner', { preview: true }),
+    error => error.errorName === 'InterfaceLinkTypeNotFound');
   assert.deepEqual((await client(component).fetchPage()).data.map(value => value.name), ['Item']);
   const result = await SqlQueries.executeOntology(platform, {
     query: 'SELECT identifier, name FROM components', ontologyIdentifier: model.rid,
     tableProviders: { components: interfaceBase },
   }, { preview: true });
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await result.arrayBuffer())).rows, [{ identifier: 'i', name: 'Item' }]);
+});
+
+test('official OSDK pivots through mapped Interface links on loopback', async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const model = deleteProbe();
+  const target = { type: 'interface', apiName: 'Related' } as const;
+  const related = { type: 'interfaceTypeApiName', apiName: target.apiName } as const;
+  const parent = { type: 'objectTypeApiName', apiName: 'ProbeParent' } as const;
+  const server = await startOsdkServer({
+    models: [model], token, seed: false,
+    interfaces: [{
+      ...declarations[0],
+      links: {
+        neighbors: { linkedEntityApiName: related, cardinality: 'MANY' },
+        owner: { linkedEntityApiName: parent, cardinality: 'ONE' },
+      },
+      linkMapping: { ProbeItem: { neighbors: ['parent'], owner: ['parent'] }, ProbeParent: { neighbors: ['items'] } },
+    }, {
+      id: target.apiName, properties: { title: 'string' }, implementingTypes: ['ProbeItem', 'ProbeParent'],
+      propertyMapping: { ProbeItem: { title: 'label' }, ProbeParent: { title: 'label' } },
+    }],
+  });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({
+    ProbeItem: [{ itemId: 'i1', label: 'Item 1', parentId: 'p' }, { itemId: 'p', label: 'Item 2', parentId: 'p' }],
+    ProbeParent: rows.ProbeParent,
+  });
+  const client = createClient(server.url, model.rid, async () => token);
+  const platform = createPlatformClient(server.url, async () => token);
+  const links = await OntologyInterface.listOutgoingInterfaceLinkTypes(platform, model.rid, component.apiName, { preview: true });
+  assert.deepEqual(links.data.map(link => [link.apiName, link.linkedEntityApiName, link.cardinality]), [
+    ['neighbors', related, 'MANY'], ['owner', parent, 'ONE'],
+  ]);
+  const owner = await OntologyInterface.getOutgoingInterfaceLinkType(platform, model.rid, component.apiName, 'owner', { preview: true });
+  assert.equal(owner.required, false);
+
+  const parts = client(component);
+  const itemParts = parts.where({ name: { $startsWith: 'Item' } });
+  assert.deepEqual((await itemParts.pivotTo('neighbors').fetchPage({ $select: ['title'] })).data.map(row => row.title), ['Parent']);
+  assert.deepEqual((await itemParts.pivotTo('owner').fetchPage()).data.map(row => row.parentId), ['p']);
+  assert.deepEqual((await parts.pivotTo('neighbors').fetchPage()).data.map(row => row.title), ['Item 1', 'Item 2', 'Parent']);
+  assert.equal((await parts.pivotTo('neighbors').aggregate({ $select: { $count: 'unordered' } })).$count, 3);
+
+  await assert.rejects(OntologyObjectSets.loadObjectsOrInterfaces(platform, model.rid, {
+    objectSet: { type: 'interfaceLinkSearchAround', interfaceLink: 'missing', objectSet: interfaceBase }, select: [], selectV2: [],
+  }, { preview: true }), error => error.errorName === 'InterfaceLinkTypeNotFound');
 });

@@ -761,6 +761,97 @@ test('official OSDK reads and aggregates Interface Object Sets from the approved
   assert.equal((await fetcher()(aggregateRequest(await token({ scope: 'api:sql-queries-execute' })))).status, 403);
 });
 
+test('official OSDK follows CAR Interface link mappings in the Worker', async () => {
+  const placed = { type: 'interface', apiName: 'Placed' } as const;
+  const area = { type: 'interfaceTypeApiName', apiName: 'Area' } as const;
+  const region = { type: 'objectTypeApiName', apiName: 'Region' } as const;
+  const input = {
+    id: 'worker-interface-links',
+    interfaces: [{
+      id: placed.apiName, properties: { name: 'string' },
+      links: {
+        areas: { linkedEntityApiName: area, cardinality: 'MANY' },
+        region: { linkedEntityApiName: region, cardinality: 'ONE', required: true },
+      },
+    }, { id: area.apiName, properties: { title: 'string' } }],
+    objectTypes: [{
+      id: 'Device', name: 'Device', key: ['id'], attributes: { id: 'string', name: 'string' },
+      implements: [placed.apiName], linkMapping: { Placed: { areas: ['location'], region: ['location'] } },
+    }, {
+      id: 'Component', name: 'Component', key: ['id'], attributes: { id: 'string', name: 'string' },
+      implements: [placed.apiName], linkMapping: { Placed: { areas: ['warehouses'], region: ['warehouses'] } },
+    }, {
+      id: region.apiName, name: 'Region', key: ['id'], attributes: { id: 'string', name: 'string' },
+      implements: [area.apiName], propertyMapping: { Area: { title: 'name' } },
+    }],
+    connectors: [
+      { id: 'devices', objectType: 'Device' }, { id: 'parts', objectType: 'Component' }, { id: 'regions', objectType: 'Region' },
+    ],
+    relations: [{
+      sourceObjectType: 'Device', sourceRelationApiName: 'location',
+      targetObjectType: 'Region', targetRelationApiName: 'devices',
+      links: [{ source: 'd', target: 'n' }],
+    }, {
+      sourceObjectType: 'Component', sourceRelationApiName: 'warehouses',
+      targetObjectType: 'Region', targetRelationApiName: 'components',
+      links: [{ source: 'c', target: 'n' }, { source: 'c', target: 's' }],
+    }],
+    facts: [
+      { connectorId: 'devices', id: 'd', name: 'Device' },
+      { connectorId: 'parts', id: 'c', name: 'Component' },
+      { connectorId: 'regions', id: 'n', name: 'North' },
+      { connectorId: 'regions', id: 's', name: 'South' },
+    ],
+  } as const;
+  const [deviceType, ...otherTypes] = input.objectTypes;
+  assert.throws(() => buildOntologySnapshot({ ...input, objectTypes: [
+    { ...deviceType, linkMapping: { Placed: { region: ['warehouses'] } } }, ...otherTypes,
+  ] }), error => error.code === 'invalid-interface-link-mapping');
+  assert.throws(() => buildOntologySnapshot({ ...input, objectTypes: [
+    { ...deviceType, linkMapping: { Placed: { areas: ['location'] } } }, ...otherTypes,
+  ] }), error => error.code === 'missing-required-interface-link-mapping');
+  const snapshot = buildOntologySnapshot(input);
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const bindings = { ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid };
+  const fetcher = (input: RequestInfo | URL, init?: RequestInit) =>
+    handle(new Request(input, init), bindings, { now: NOW, fetchImpl: store.fetchImpl });
+  const bearer = await token();
+  const client = createClient('https://yataverse.com', rid, async () => bearer, undefined, fetcher);
+  const platform = createPlatformClient('https://yataverse.com', async () => bearer, undefined, fetcher);
+  const sdkSql = createPlatformClient('https://yataverse.com', async () => token({
+    scope: 'api:ontologies-read api:sql-queries-execute',
+  }), undefined, fetcher);
+  const links = await OntologyInterface.listOutgoingInterfaceLinkTypes(platform, rid, placed.apiName, { preview: true });
+  assert.deepEqual(links.data.map(link => [link.apiName, link.linkedEntityApiName]), [['areas', area], ['region', region]]);
+
+  const sources = client(placed);
+  const reached = await sources.pivotTo('areas').fetchPage({ $select: ['title'], $orderBy: { title: 'asc' } });
+  assert.deepEqual(reached.data.map(row => row.title), ['North', 'South']);
+  const device = sources.where({ name: { $eq: 'Device' } });
+  assert.deepEqual((await device.pivotTo('region').fetchPage()).data.map(row => row.name), ['North']);
+  assert.deepEqual((await device.pivotTo('region').pivotTo('devices').fetchPage()).data.map(row => row.$primaryKey), ['d']);
+  assert.deepEqual((await sources.where({ name: { $eq: 'Unknown' } }).pivotTo('areas').fetchPage()).data, []);
+  await assert.rejects(sources.pivotTo('region').fetchPage(), error => error.errorName === 'UnsupportedObjectSet');
+
+  const objectSet = {
+    type: 'interfaceLinkSearchAround', interfaceLink: 'areas', objectSet: { type: 'interfaceBase', interfaceType: placed.apiName },
+  } as const;
+  const arrow = await SqlQueries.executeOntology(sdkSql, {
+    ontologyIdentifier: rid, query: 'SELECT title FROM areas ORDER BY title', tableProviders: { areas: objectSet },
+  }, { preview: true });
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await arrow.arrayBuffer())).rows, [{ title: 'North' }, { title: 'South' }]);
+  const request = (key: string) => new Request(base + '/yataverse/objectSets/loadObjectsOrInterfaces?preview=true', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
+    body: JSON.stringify({ objectSet }),
+  });
+  const deps = { now: NOW, fetchImpl: store.fetchImpl };
+  assert.equal((await handle(request(bearer), { ...bindings, READ_DENY_CIDS: snapshot.blockCids.registry }, deps)).status, 451);
+  assert.equal((await handle(request(await token({ scope: 'api:sql-queries-execute' })), bindings, deps)).status, 403);
+  assert.ok(store.log.every(entry => entry.method === 'GET'));
+});
+
 test('Worker creates encrypted temporary sets and resolves them for the same OAuth subject before expiry', async () => {
   const ontology = 'ri.ontology.yataverse.ontology.awai-7735hs-distribution';
   const alias = 'awai-7735hs-distribution';

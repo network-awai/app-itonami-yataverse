@@ -45,6 +45,8 @@ export function supportsObjectSet(set: unknown, depth = 0): boolean {
     case 'reference': return typeof set.reference === 'string';
     case 'filter': return supportsWhere(set.where, depth) && supportsObjectSet(set.objectSet, depth + 1);
     case 'searchAround': return typeof set.link === 'string' && supportsObjectSet(set.objectSet, depth + 1);
+    case 'interfaceLinkSearchAround': return typeof set.interfaceLink === 'string' && set.interfaceLink.length > 0
+      && supportsObjectSet(set.objectSet, depth + 1);
     case 'asType': return typeof set.entityType === 'string' && supportsObjectSet(set.objectSet, depth + 1);
     case 'asBaseObjectTypes': return supportsObjectSet(set.objectSet, depth + 1);
     case 'union': case 'intersect': case 'subtract':

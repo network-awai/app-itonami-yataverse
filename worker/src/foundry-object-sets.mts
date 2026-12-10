@@ -15,13 +15,13 @@ export function objectSetRead(parts: string[]): ObjectSetRead | undefined {
   return readOperations.find((operation) => operation === parts[1]);
 }
 
-export function usesInterfaceBase(set: Json): boolean {
+export function usesInterfaceObjectSet(set: Json): boolean {
   switch (set.type) {
-    case 'interfaceBase': return true;
+    case 'interfaceBase': case 'interfaceLinkSearchAround': return true;
     case 'filter': case 'searchAround': case 'asType': case 'asBaseObjectTypes':
-      return usesInterfaceBase(set.objectSet);
+      return usesInterfaceObjectSet(set.objectSet);
     case 'union': case 'intersect': case 'subtract':
-      return set.objectSets.some(usesInterfaceBase);
+      return set.objectSets.some(usesInterfaceObjectSet);
     default: return false;
   }
 }
@@ -120,7 +120,7 @@ export async function resolveObjectSetReferences(
         // References have their own lifetime, even when another set refers to them.
         return resolve(definition, depth + 1);
       }
-      case 'filter': case 'searchAround': case 'asType': case 'asBaseObjectTypes': {
+      case 'filter': case 'searchAround': case 'interfaceLinkSearchAround': case 'asType': case 'asBaseObjectTypes': {
         const inner = await resolve(set.objectSet, depth + 1);
         return inner === set.objectSet ? set : { ...set, objectSet: inner };
       }
@@ -132,7 +132,7 @@ export async function resolveObjectSetReferences(
           // The snapshot catalog has just this type, including explicitly published roots.
           const resolved = await resolve(reference, depth + 1);
           // Interface sets use the CAR's object types, outside the snapshot metadata catalog.
-          return usesInterfaceBase(resolved) ? { ...set, objectSets: [base, resolved] } : resolved;
+          return usesInterfaceObjectSet(resolved) ? { ...set, objectSets: [base, resolved] } : resolved;
         }
         const objectSets = [];
         for (const child of set.objectSets) objectSets.push(await resolve(child, depth + 1));

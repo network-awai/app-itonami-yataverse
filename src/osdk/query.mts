@@ -2,7 +2,7 @@
 // pagination for the Foundry Ontology API v2 request shapes that
 // @osdk/client 2.x sends.
 import { createHash } from 'node:crypto';
-import { interfaceRow, requireInterface, type InterfaceScope } from './interface-sets.mts';
+import { interfaceRow, requireInterface, requireInterfaceLink, type InterfaceScope } from './interface-sets.mts';
 import type { LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
 import { type OntologyStore, StoreError, pkKey, type PrimaryKey, type Row } from './store.mts';
 import { objectSetNotFound } from './temporary-object-set.mts';
@@ -226,6 +226,32 @@ function validateInterfaceFilter(where: Json, scope: InterfaceScope): void {
   }
 }
 
+function followInterfaceLink(source: ObjectSetResult, ctx: EvalContext, apiName: string): ObjectSetResult {
+  if (!source.scope) throw bad('UnsupportedObjectSet', { interfaceLink: apiName });
+  const definition = requireInterfaceLink(source.scope, apiName);
+  const target = definition.linkedEntityApiName;
+  const scope = target.type === 'interfaceTypeApiName' ? requireInterface(ctx.interfaces, target.apiName) : undefined;
+  const types = scope ? new Set(scope.mappings.keys()) : new Set([target.apiName]);
+  const mappings = source.scope.linkMappings.get(apiName)!;
+  const seen = new Map<string, Hit>();
+  for (const hit of source.hits) {
+    let firstKey: string | undefined;
+    for (const link of mappings.get(hit.type) ?? []) {
+      const pk = ctx.store.model.objectTypes[link.targetType].primaryKey;
+      const rows = ctx.followLink ? ctx.followLink(link, hit.row) : traverse(ctx.store, link, hit.row);
+      for (const row of rows) {
+        const key = `${link.targetType}\0${pkKey(row[pk])}`;
+        if (definition.cardinality === 'ONE' && firstKey !== undefined && firstKey !== key) {
+          throw bad('UnsupportedObjectSet', { interfaceLink: apiName });
+        }
+        firstKey = key;
+        seen.set(key, { type: link.targetType, row });
+      }
+    }
+  }
+  return { types, hits: [...seen.values()], scope };
+}
+
 export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0): ObjectSetResult {
   if (depth > 32) throw bad('ObjectSetTooDeep');
   const { store } = ctx;
@@ -307,6 +333,8 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
       );
       return { ...first, hits, includeAllBaseObjectProperties };
     }
+    case 'interfaceLinkSearchAround':
+      return followInterfaceLink(evaluateObjectSet(objectSet.objectSet, ctx, depth + 1), ctx, objectSet.interfaceLink);
     case 'searchAround': {
       const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
       if (inner.scope) throw bad('UnsupportedObjectSetInterfaceTraversal');

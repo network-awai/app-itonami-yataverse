@@ -242,6 +242,25 @@ function normalizeObjectType(raw) {
     }
     if (Object.keys(pm).length > 0) out.propertyMapping = pm;
   }
+  if (raw.linkMapping !== undefined) {
+    if (!raw.linkMapping || typeof raw.linkMapping !== 'object' || Array.isArray(raw.linkMapping)) bad('invalid-interface-link-mapping', id);
+    const mappings = {};
+    for (const [ifaceKey, mapping] of Object.entries(raw.linkMapping)) {
+      assertSafeKey(ifaceKey, `objectType.${id}.linkMapping`);
+      if (!mapping || typeof mapping !== 'object' || Array.isArray(mapping)) bad('invalid-interface-link-mapping', `${id}.${ifaceKey}`);
+      const links = {};
+      for (const [interfaceLink, names] of Object.entries(mapping)) {
+        assertSafeKey(interfaceLink, `objectType.${id}.linkMapping.${ifaceKey}`);
+        if (!Array.isArray(names) || names.some(name => typeof name !== 'string' || !IDENTIFIER_128_RE.test(name))) {
+          bad('invalid-interface-link-mapping', `${id}.${ifaceKey}.${interfaceLink}`);
+        }
+        for (const name of names) assertSafeKey(name, `objectType.${id}.linkMapping.${ifaceKey}.${interfaceLink}`);
+        links[interfaceLink] = [...new Set(names)].sort(compareCodeUnits);
+      }
+      mappings[ifaceKey] = links;
+    }
+    if (Object.keys(mappings).length) out.linkMapping = mappings;
+  }
   if (raw.derivedProperties !== undefined && raw.derivedProperties !== null) {
     if (typeof raw.derivedProperties !== 'object' || Array.isArray(raw.derivedProperties)) {
       bad('invalid-derived-properties', id);
@@ -350,7 +369,89 @@ function normalizeInterface(raw) {
     }
     out.rid = raw.rid.trim();
   }
+  if (raw.links !== undefined) {
+    if (!raw.links || typeof raw.links !== 'object' || Array.isArray(raw.links)) bad('invalid-interface-links', id);
+    const links = {};
+    for (const [apiName, link] of Object.entries(raw.links)) {
+      assertSafeKey(apiName, `interface.${id}.links`);
+      const target = link?.linkedEntityApiName;
+      if (!IDENTIFIER_128_RE.test(apiName) || !link || typeof link !== 'object' || Array.isArray(link)
+          || !['objectTypeApiName', 'interfaceTypeApiName'].includes(target?.type)
+          || typeof target?.apiName !== 'string' || !IDENTIFIER_128_RE.test(target.apiName)
+          || !['ONE', 'MANY'].includes(link.cardinality)
+          || (link.required !== undefined && typeof link.required !== 'boolean')
+          || (link.rid !== undefined && (typeof link.rid !== 'string' || !IDENTIFIER_128_RE.test(link.rid)))) {
+        bad('invalid-interface-link', `${id}.${apiName}`);
+      }
+      assertSafeKey(target.apiName, `interface.${id}.links.${apiName}`);
+      links[apiName] = {
+        linkedEntityApiName: { type: target.type, apiName: target.apiName },
+        cardinality: link.cardinality,
+        ...(link.required === undefined ? {} : { required: link.required }),
+        ...(link.rid === undefined ? {} : { rid: link.rid }),
+        ...(typeof link.displayName === 'string' ? { displayName: link.displayName } : {}),
+        ...(typeof link.description === 'string' ? { description: link.description } : {}),
+      };
+    }
+    if (Object.keys(links).length) out.links = links;
+  }
   return out;
+}
+
+function validateInterfaceLinks(typeMap, interfaceMap, relationMap) {
+  if (![...interfaceMap.values()].some(iface => iface.links) && ![...typeMap.values()].some(type => type.linkMapping)) return;
+  const interfaces = new Map(interfaceMap);
+  for (const iface of interfaceMap.values()) if (iface.rid) interfaces.set(iface.rid, iface);
+  for (const iface of interfaceMap.values()) {
+    for (const [apiName, link] of Object.entries(iface.links ?? {})) {
+      const target = link.linkedEntityApiName;
+      const catalog = target.type === 'interfaceTypeApiName' ? interfaceMap : typeMap;
+      if (!catalog.has(target.apiName)) bad('invalid-interface-link-target', `${iface.id}.${apiName} -> ${target.apiName}`);
+    }
+  }
+
+  const outgoing = new Map();
+  function add(source, name, target) {
+    if (!outgoing.has(source)) outgoing.set(source, new Map());
+    const links = outgoing.get(source);
+    if (!links.has(name)) links.set(name, new Set());
+    links.get(name).add(target);
+  }
+  for (const relation of relationMap.values()) {
+    add(relation.sourceObjectType, relation.sourceRelationApiName, relation.targetObjectType);
+    add(relation.targetObjectType, relation.targetRelationApiName, relation.sourceObjectType);
+  }
+
+  for (const type of typeMap.values()) {
+    const implemented = new Set((type.implements ?? []).map(id => interfaces.get(id)));
+    const mappings = new Map();
+    for (const [key, mapping] of Object.entries(type.linkMapping ?? {})) {
+      const iface = interfaces.get(key);
+      if (!iface || !implemented.has(iface) || mappings.has(iface)) bad('invalid-interface-link-mapping', `${type.id}.${key}`);
+      mappings.set(iface, mapping);
+      for (const [apiName, names] of Object.entries(mapping)) {
+        const target = iface.links && Object.hasOwn(iface.links, apiName) ? iface.links[apiName].linkedEntityApiName : undefined;
+        if (!target) bad('invalid-interface-link-mapping', `${type.id}.${key}.${apiName}`);
+        for (const name of names) {
+          const targets = outgoing.get(type.id)?.get(name);
+          if (targets?.size !== 1) bad('invalid-interface-link-mapping', `${type.id}.${key}.${apiName} -> ${name}`);
+          const [linkedType] = targets;
+          const matches = target.type === 'objectTypeApiName' ? linkedType === target.apiName
+            : typeMap.get(linkedType).implements?.some(id => interfaces.get(id) === interfaceMap.get(target.apiName));
+          if (!matches) bad('invalid-interface-link-mapping', `${type.id}.${key}.${apiName} -> ${name}`);
+        }
+      }
+    }
+    for (const iface of implemented) {
+      if (!iface) continue;
+      const mapping = mappings.get(iface);
+      for (const [apiName, link] of Object.entries(iface.links ?? {})) {
+        if (link.required && !(mapping && Object.hasOwn(mapping, apiName) && mapping[apiName].length)) {
+          bad('missing-required-interface-link-mapping', `${type.id}.${iface.id}.${apiName}`);
+        }
+      }
+    }
+  }
 }
 
 function normalizeConnector(raw, typeIds) {
@@ -411,6 +512,7 @@ export function createRegistry({
     const ni = normalizeInterface(iface);
     interfaceMap.set(ni.id, ni);
   }
+  validateInterfaceLinks(typeMap, interfaceMap, relationMap);
   return {
     schema: ONTOLOGY_REGISTRY_SCHEMA,
     version: 1,
