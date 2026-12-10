@@ -30,6 +30,7 @@ import {
   ROW_AUTO_ID,
   registerDerivedPropertyEvaluator,
   applyOverlayToTables,
+  findOntologyBranch,
 } from './ontology.mts';
 import {
   getCachedAst,
@@ -3520,11 +3521,12 @@ function resolveTablesForQuery(snapshot, opts) {
 
   // Resolve branch overlay
   const requestedBranch = opts.branch ?? (Array.isArray(opts.fallbackBranchIds) && opts.fallbackBranchIds.length > 0 ? opts.fallbackBranchIds[0] : null);
+  const branchOverlay = requestedBranch === 'main' || requestedBranch === 'master'
+    ? undefined : findOntologyBranch(snapshot.branches, requestedBranch);
   if (opts.branchOverlay) {
     tables = applyOverlayToTables(workingSnap, opts.branchOverlay, { derivedEvaluator: evalPureSqlExpression });
     workingSnap = { ...workingSnap, tables };
   } else if (requestedBranch && requestedBranch !== 'main' && requestedBranch !== 'master') {
-    const branchOverlay = snapshot.branches?.[requestedBranch];
     if (!branchOverlay) {
       if (opts.branch) bad('sql-unknown-branch', `unknown branch "${requestedBranch}"`);
     } else {
@@ -3536,22 +3538,22 @@ function resolveTablesForQuery(snapshot, opts) {
   // Resolve scenario overlay (read-time non-destructive overlay on top of branch/snapshot)
   if (opts.scenario) {
     // If a branch was already applied, materialize its facts into a synthetic overlay chain
-    if (workingSnap !== snapshot && snapshot.branches?.[requestedBranch]) {
+    if (workingSnap !== snapshot && branchOverlay) {
       const mergedOverlay = {
         edits: [
-          ...(snapshot.branches[requestedBranch].edits ?? []),
+          ...(branchOverlay.edits ?? []),
           ...(opts.scenario.edits ?? []),
         ],
         creates: [
-          ...(snapshot.branches[requestedBranch].creates ?? []),
+          ...(branchOverlay.creates ?? []),
           ...(opts.scenario.creates ?? []),
         ],
         modifies: [
-          ...(snapshot.branches[requestedBranch].modifies ?? []),
+          ...(branchOverlay.modifies ?? []),
           ...(opts.scenario.modifies ?? []),
         ],
         deletes: [
-          ...(snapshot.branches[requestedBranch].deletes ?? []),
+          ...(branchOverlay.deletes ?? []),
           ...(opts.scenario.deletes ?? []),
         ],
       };

@@ -129,6 +129,7 @@ export const ONTOLOGY_OPERATIONS = Object.freeze([
         jsonLd: { description: 'JSON-LD object or array; remote @context requires pinnedContexts.' },
         pinnedContexts: { type: 'object', description: 'Explicitly pinned JSON-LD context map { [url]: contextObj }.' },
         joinMappings: { type: 'array', description: 'Declared relational join mappings between object types.' },
+        branches: { type: 'object', description: 'Named branch overlays with optional Foundry RIDs, object edits and relation changes.' },
       },
       additionalProperties: false,
     },

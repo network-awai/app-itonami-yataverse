@@ -198,6 +198,7 @@ function makeEnterpriseSnapshot() {
     },
     branches: {
       'feature-raises': {
+        rid: 'ri.branch..branch.fff461d0-29eb-4413-a4cd-0c6b2d6a8ef9',
         modifies: [
           { objectType: 'employee', primaryKey: 'emp-2', properties: { salary: 150000 } },
         ],
@@ -1181,8 +1182,15 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   }
   const topQuery = 'SELECT employeeId FROM top_employees ORDER BY employeeId';
   assert.deepEqual((await workerProviders(topQuery)).rows, [{ employeeId: 'emp-1' }]);
-  await assert.rejects(workerProviders(topQuery, { branch: 'feature-raises' }),
-    error => error.errorName === 'OntologyQueryFailed' && /unknown branch/.test(error.parameters.errorMessage));
+  const raised = [{ employeeId: 'emp-1' }, { employeeId: 'emp-2' }, { employeeId: 'emp-6' }];
+  assert.deepEqual((await workerProviders(topQuery, { branch: 'feature-raises' })).rows, raised);
+  assert.deepEqual((await workerProviders(topQuery, { branch: 'ri.branch..branch.fff461d0-29eb-4413-a4cd-0c6b2d6a8ef9' })).rows, raised);
+  assert.equal((await workerProviders(topQuery, { branch: 'feature-raises', dryRun: true })).rowCount, 0);
+  assert.deepEqual((await workerProviders(topQuery, { branch: 'main' })).rows, [{ employeeId: 'emp-1' }]);
+  for (const branch of ['missing-branch', 'constructor']) {
+    await assert.rejects(workerProviders(topQuery, { branch }),
+      error => error.errorName === 'OntologyQueryFailed' && /unknown branch/.test(error.parameters.errorMessage));
+  }
   const carJoin = 'SELECT s.carId, c.make FROM cars_for_driver s JOIN car c ON s.carId = c.carId ORDER BY s.carId';
   assert.deepEqual((await workerProviders(carJoin)).rows, [
     { carId: 'car-1', make: 'Toyota GR' }, { carId: 'car-2', make: 'Honda NSX' },
@@ -1193,6 +1201,25 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
     body: JSON.stringify({ ...workerProviderBody, query: topQuery }),
   }), { ...bindings, READ_DENY_CIDS: snap.blockCids.facts }, { now: NOW, fetchImpl: blockStore.fetchImpl });
   assert.equal(deniedProvider.status, 451);
+  const deniedBranch = await handleWorker(new Request('https://yataverse.com/api/v2/sqlQueries/executeOntology?preview=true', {
+    method: 'POST', headers: { authorization: `Bearer ${sqlToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ ...workerProviderBody, query: topQuery, branch: 'feature-raises' }),
+  }), { ...bindings, READ_DENY_CIDS: snap.blockCids.branches }, { now: NOW, fetchImpl: blockStore.fetchImpl });
+  assert.equal(deniedBranch.status, 451);
+  const coldStore = fakeStore();
+  for (const [cid, bytes] of snap.blocks) {
+    if (cid !== snap.blockCids.branches) coldStore.objects.set(`ipld/${cid}`, bytes);
+  }
+  const branchRequest = () => new Request('https://yataverse.com/api/v2/sqlQueries/executeOntology?preview=true', {
+    method: 'POST', headers: { authorization: `Bearer ${sqlToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ ...directSqlBody, branch: 'feature-raises' }),
+  });
+  const coldDeny = await handleWorker(branchRequest(), { ...bindings, READ_DENY_CIDS: snap.blockCids.branches },
+    { now: NOW, fetchImpl: coldStore.fetchImpl });
+  assert.equal(coldDeny.status, 451);
+  assert.equal(coldStore.log.some(entry => entry.path.endsWith(snap.blockCids.branches)), false);
+  const missingBranchBlock = await handleWorker(branchRequest(), bindings, { now: NOW, fetchImpl: coldStore.fetchImpl });
+  assert.equal(missingBranchBlock.status, 503);
 
   // Worker write refusal returns 400 with Palantir failed status
   const wWrite = await handleWorker(

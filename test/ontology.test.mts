@@ -10,12 +10,14 @@ import {
   ingestJsonLd,
   scanQuads,
   dagCborLinks,
+  ONTOLOGY_BRANCHES_SCHEMA,
   OntologyError,
   DEFAULT_BASE_IRI,
 } from '../src/ontology.mts';
-import { cidFor, CODEC_DAG_CBOR } from '../src/cid.mts';
-import { encodeDagCbor } from '../src/dag-cbor.mts';
+import { cidFor, cidToBytes, CODEC_DAG_CBOR } from '../src/cid.mts';
+import { decodeDagCbor, encodeDagCbor } from '../src/dag-cbor.mts';
 import { encodeCarV1 } from '../src/car.mts';
+import { executeSql } from '../src/ontology-sql.mts';
 
 function sampleSpec() {
   return {
@@ -113,7 +115,8 @@ test('IPLD DAG-CBOR snapshot: canonical CIDv1, tag-42 links, deterministic CAR r
   const snap2 = buildOntologySnapshot(sampleSpec());
 
   assert.equal(snap1.basisCid, snap2.basisCid);
-  assert.match(snap1.basisCid, /^bafyrei/);
+  assert.equal(snap1.basisCid, 'bafyreieja3dumnatogfdd5hziy6glbxzmsppxvvqjravs6mqgadd67mgha');
+  assert.equal(buildOntologySnapshot({ ...sampleSpec(), branches: {} }).basisCid, snap1.basisCid);
   assert.equal(snap1.blocks.size, 5); // root + registry + facts + quads + joins
 
   // Root block links via DAG-CBOR tag-42 to all 4 child blocks
@@ -134,6 +137,59 @@ test('IPLD DAG-CBOR snapshot: canonical CIDv1, tag-42 links, deterministic CAR r
   assert.ok(verified.tables.has('agency'));
   assert.ok(verified.tables.has('tender_with_agency'));
   assert.equal(verified.tables.get('tender_with_agency').rows.length, 2);
+});
+
+test('named branch edits round-trip in a verified child block and preserve the base facts', () => {
+  const rid = 'ri.branch..branch.fff461d0-29eb-4413-a4cd-0c6b2d6a8ef9';
+  const overlay = {
+    rid,
+    creates: [{ objectType: 'agency', properties: { name: 'New Office', jurisdiction: 'jp-national' } }],
+    modifies: [{ objectType: 'tender', id: 't-101', properties: { amount: 10000000.25 } }],
+    deletes: [{ objectType: 'tender', id: 't-100' }],
+  };
+  const base = buildOntologySnapshot(sampleSpec());
+  const snap = buildOntologySnapshot({ ...sampleSpec(), branches: { revisions: overlay, empty: {} } });
+  const reordered = buildOntologySnapshot({ ...sampleSpec(), branches: { empty: {}, revisions: overlay } });
+  assert.equal(snap.basisCid, reordered.basisCid);
+  assert.notEqual(snap.basisCid, base.basisCid);
+  assert.equal(snap.blockCids.facts, base.blockCids.facts);
+  assert.equal(snap.blocks.size, 6);
+  assert.ok(dagCborLinks(snap.blocks.get(snap.basisCid)).includes(snap.blockCids.branches));
+  const loaded = verifyOntologySnapshot(snap.carBytes, { expectedBasisCid: snap.basisCid });
+  assert.deepEqual(loaded.branches, snap.branches);
+  assert.deepEqual(loaded.facts, base.facts);
+  assert.deepEqual(executeSql(loaded, 'SELECT id, amount FROM tender WHERE amount IS NOT NULL', { branch: rid }).rows,
+    [{ id: 't-101', amount: 10000000.25 }]);
+  assert.deepEqual(executeSql(loaded, "SELECT name FROM agency WHERE name = 'New Office'", { branch: 'revisions' }).rows,
+    [{ name: 'New Office' }]);
+  assert.equal(executeSql(loaded, 'SELECT id FROM tender WHERE amount IS NOT NULL').rows.length, 2);
+
+  const missing = new Map(snap.blocks);
+  missing.delete(snap.blockCids.branches);
+  assert.throws(() => verifyOntologySnapshot(missing, { rootCid: snap.basisCid }),
+    { code: 'closure-incomplete' });
+  assert.throws(() => verifyOntologySnapshot(snap.carBytes, { limits: { maxBranchEdits: 2 } }),
+    { code: 'limit-exceeded' });
+  assert.throws(() => buildOntologySnapshot({ ...sampleSpec(), branches: { revisions: overlay, other: { rid } } }),
+    { code: 'duplicate-branch-identifier' });
+
+  const unsafe = new Map(snap.blocks);
+  const root = decodeDagCbor(unsafe.get(snap.basisCid)).value;
+  unsafe.delete(snap.basisCid);
+  unsafe.delete(snap.blockCids.branches);
+  const badBranch = encodeDagCbor({
+    schema: ONTOLOGY_BRANCHES_SCHEMA, version: 1, branches: { revisions: { modifies: [
+      { objectType: 'tender', id: 't-101', properties: { 'ontology/source': 'jp.kkj' } },
+    ] } },
+  });
+  const badBranchCid = cidFor(badBranch, CODEC_DAG_CBOR);
+  root.set('branches', { cid: cidToBytes(badBranchCid) });
+  const badRoot = encodeDagCbor(root);
+  const badRootCid = cidFor(badRoot, CODEC_DAG_CBOR);
+  unsafe.set(badBranchCid, badBranch);
+  unsafe.set(badRootCid, badRoot);
+  assert.throws(() => verifyOntologySnapshot(unsafe, { rootCid: badRootCid }),
+    { code: 'invalid-branch-edit-property' });
 });
 
 test('JSON-LD ingestion: accepts inline & CID-pinned contexts; refuses unpinned remote @context', () => {

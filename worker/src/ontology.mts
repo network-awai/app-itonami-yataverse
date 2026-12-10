@@ -27,7 +27,7 @@ import { CarError } from '../../src/car.mts';
 import {
   ONTOLOGY_SNAPSHOT_SCHEMA,
   fromDagCborSafe,
-  extractLinkCid,
+  ontologySnapshotRootLinks,
   verifyOntologySnapshot,
   OntologyError,
 } from '../../src/ontology.mts';
@@ -62,6 +62,8 @@ export const WORKER_SNAPSHOT_LIMITS = Object.freeze({
   maxQuads: 50_000,
   maxJoins: 64,
   maxJoinedRows: 25_000,
+  maxBranches: 32,
+  maxBranchEdits: 512,
   maxBlocks: 64,
   maxBytes: 8 * 1024 * 1024,
 });
@@ -95,6 +97,8 @@ function limitsSignature(limits) {
     limits.maxQuads ?? '',
     limits.maxJoins ?? '',
     limits.maxJoinedRows ?? '',
+    limits.maxBranches ?? '',
+    limits.maxBranchEdits ?? '',
     limits.maxBlocks ?? '',
     limits.maxBytes ?? '',
   ].join(':');
@@ -200,9 +204,9 @@ function assertCidsAllowed(cids, storeCtx) {
 }
 
 /**
- * Load and verify an ontology snapshot root + its 4 required DAG-CBOR child blocks from store.
+ * Load and verify the ontology snapshot root and declared DAG-CBOR child blocks from store.
  * Consistent with verifyOntologySnapshot closure policy: does NOT traverse external parentBasis
- * chains, enforces READ_DENY_CIDS on root, all 4 child CIDs, and parentBasis (when declared),
+ * chains, enforces READ_DENY_CIDS on root, all child CIDs, and parentBasis (when declared),
  * performs 1x SHA-256 + 1x canonical DAG-CBOR decode per block, and caches verified immutable
  * snapshots in a bounded LRU keyed by (storeScope, basisCid, limitsSignature).
  */
@@ -247,13 +251,8 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
     throw new OntologyError('invalid-snapshot-schema', String(rootDecoded?.schema));
   }
 
-  const registryCid = extractLinkCid(rootDecoded.registry, 'registry', { requireDagCbor: true });
-  const factsCid = extractLinkCid(rootDecoded.facts, 'facts', { requireDagCbor: true });
-  const quadsCid = extractLinkCid(rootDecoded.quads, 'quads', { requireDagCbor: true });
-  const joinsCid = extractLinkCid(rootDecoded.joins, 'joins', { requireDagCbor: true });
-  const parentBasisCid = rootDecoded.parentBasis ? extractLinkCid(rootDecoded.parentBasis, 'parentBasis', { requireDagCbor: true }) : null;
-
-  const childCids = [...new Set([registryCid, factsCid, quadsCid, joinsCid])];
+  const { children, parentBasisCid } = ontologySnapshotRootLinks(rootDecoded);
+  const childCids = [...new Set(Object.values(children))];
   const deniedCheckCids = parentBasisCid ? [...childCids, parentBasisCid] : childCids;
   assertCidsAllowed(deniedCheckCids, storeCtx);
 

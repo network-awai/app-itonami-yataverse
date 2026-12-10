@@ -7,6 +7,7 @@ import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from
 import { admitWriteBytes, admitWriteRequest } from './write-limits.mts';
 import { readSnapshotObjectSet, snapshotModel } from './foundry-snapshot-object-sets.mts';
 import { StoreError } from '../../src/osdk/store.mts';
+import { findOntologyBranch } from '../../src/ontology.mts';
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
 import { parseObjectRid } from '../../src/osdk/query.mts';
 import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
@@ -582,9 +583,15 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
           definitions.set(name, resolved);
         }
       }
-      providers = catalog
-        ? catalogSqlTableProviders(catalog.model, definitions, WORKER_FOUNDRY_SQL_LIMITS.maxScanRows)
-        : workerSqlTableProviders(ontology, snapshot.registry, definitions, WORKER_FOUNDRY_SQL_LIMITS.maxScanRows, fixedTables);
+      if (catalog) {
+        providers = catalogSqlTableProviders(catalog.model, definitions, WORKER_FOUNDRY_SQL_LIMITS.maxScanRows);
+      } else {
+        const branch = findOntologyBranch(snapshot.branches, sqlRequest.branch);
+        const registry = branch?.relations?.length
+          ? { ...snapshot.registry, relations: [...snapshot.registry.relations, ...branch.relations] }
+          : snapshot.registry;
+        providers = workerSqlTableProviders(ontology, registry, definitions, WORKER_FOUNDRY_SQL_LIMITS.maxScanRows, fixedTables);
+      }
     }
     const arrow = executeFoundryOntologySql(snapshot, sqlRequest, WORKER_FOUNDRY_SQL_LIMITS, providers);
     return new Response(arrow, {
