@@ -171,9 +171,11 @@ object and Scenario visibility.
 Use a data directory to keep bytes across restarts. Files and metadata stay
 under its private `.osdk-attachments` directory. The server removes expired
 pending files and retains unlinked files for two weeks after observing them
-without references. Preserve `.osdk-attachments` when moving the data
-directory. The ontology snapshot backup command covers object rows and
-journals. Foundry's ten-object lifetime limit for a reused attachment is open.
+without references. `osdk:backup` includes the files referenced by replayed
+main-ontology rows and their SHA-256 digests in the version 2 manifest.
+`osdk:restore` checks the files and the destination's existing RIDs before
+publishing rows. Scenario-local files and pending uploads stay in the live
+data directory. Foundry's ten-object lifetime limit for a reused attachment is open.
 
 ## Guarded job transitions
 

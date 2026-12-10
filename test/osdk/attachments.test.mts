@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createAttachmentUpload, createClient, createScenario } from '@osdk/client';
 import { attachmentCardinality } from '../../src/osdk/attachment-values.mts';
+import { ATTACHMENT_BACKUP_FORMAT, BACKUP_FORMAT, backupStores, restoreStores, verifyBackup } from '../../src/osdk/backup.mts';
+import { localAttachmentDirectory } from '../../src/osdk/local-attachments.mts';
 import { fromMakerIr } from '../../src/osdk/model.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { deleteProbe } from './load.mts';
@@ -161,4 +163,91 @@ test('official SDK uploads into Actions with local persistence and attachment ac
   const cleanupTrigger = await raw(api + 'attachments/upload?filename=cleanup.bin', { method: 'POST', body: new Blob([]) });
   assert.equal(cleanupTrigger.status, 200);
   assert.equal(existsSync(path.join(dataDir, '.osdk-attachments', pending)), false);
+});
+
+test('online backup preserves just committed attachment bytes and restores their official SDK reads', async t => {
+  const parent = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
+  mkdirSync(parent, { recursive: true });
+  const scratch = mkdtempSync(path.join(parent, 'attachment-backup-'));
+  const dataDir = path.join(scratch, 'live');
+  const archive = path.join(scratch, 'backup');
+  const target = path.join(scratch, 'restored');
+  const model = attachmentModel();
+  const token = randomBytes(32).toString('base64url');
+  const live = await startOsdkServer({ models: [model], token, dataDir, seed: false });
+  t.after(async () => { await live.close(); rmSync(scratch, { recursive: true, force: true }); });
+  const sdk = createClient(live.url, model.rid, async () => token);
+  const bytes = Buffer.from([0, 128, 255]);
+  const filename = '復元.bin';
+  const document = createAttachmentUpload(new Blob([bytes], { type: 'application/octet-stream' }), filename);
+  await sdk(create).applyAction({ itemId: 'first', label: 'first', weight: 1, document });
+  const { rid } = (await sdk(item).fetchOne('first')).document;
+  await sdk(create).applyAction({ itemId: 'second', label: 'second', weight: 2, documents: [rid] });
+  const pending = await fetch(new URL(api + 'attachments/upload?filename=private-draft.bin', live.url), {
+    method: 'POST', headers: { authorization: 'Bearer ' + token }, body: new Blob(['draft']),
+  }).then(response => response.json());
+  const scenario = await createScenario(sdk);
+  await scenario(create).applyAction({ itemId: 'draft-scenario', label: 'draft', weight: 3,
+    document: createAttachmentUpload(new Blob(['scenario-only']), 'scenario.bin') });
+  const scenarioRid = (await scenario(item).fetchOne('draft-scenario')).document.rid;
+
+  const manifest = backupStores([model], dataDir, archive);
+  assert.equal(manifest.format, ATTACHMENT_BACKUP_FORMAT);
+  assert.deepEqual(Object.keys(manifest.attachments ?? {}), [rid]);
+  assert.equal(manifest.attachments?.[rid].content.bytes, bytes.length);
+  const archiveDir = localAttachmentDirectory(archive);
+  assert.deepEqual(readdirSync(archiveDir), [rid], 'only the main backup’s distinct attachment refs are included');
+  assert.ok(!existsSync(path.join(archiveDir, pending.rid)));
+  assert.ok(!existsSync(path.join(archiveDir, scenarioRid)));
+  const archiveFiles = path.join(archiveDir, rid);
+  const metadata = JSON.parse(readFileSync(path.join(archiveFiles, 'attachment.json'), 'utf8'));
+  assert.deepEqual(metadata, { rid, filename, mediaType: 'application/octet-stream', size: bytes.length, linked: true, expiresAt: 0 });
+  assert.equal(statSync(path.join(archiveFiles, 'content')).mode & 0o777, 0o600);
+  assert.deepEqual(verifyBackup([model], archive), manifest);
+  assert.throws(() => restoreStores([model], archive, dataDir, { replace: true }), /already in use by a running server/);
+
+  const archivedContent = path.join(archiveFiles, 'content');
+  const changedBytes = Buffer.from([0, 128, 254]);
+  writeFileSync(archivedContent, changedBytes);
+  assert.throws(() => verifyBackup([model], archive), /attachment .* sha256/);
+  assert.throws(() => restoreStores([model], archive, target), /attachment .* sha256/);
+  assert.ok(!existsSync(target));
+  writeFileSync(archivedContent, bytes);
+  const manifestFile = path.join(archive, 'manifest.json');
+  const originalManifest = readFileSync(manifestFile, 'utf8');
+  writeFileSync(manifestFile, JSON.stringify({ ...manifest, format: BACKUP_FORMAT, attachments: undefined }));
+  assert.throws(() => verifyBackup([model], archive), /Legacy OSDK backup cannot verify referenced attachment/);
+  writeFileSync(manifestFile, originalManifest);
+
+  restoreStores([model], archive, target);
+  const targetFile = path.join(localAttachmentDirectory(target), rid, 'content');
+  const targetObjects = path.join(target, model.id, 'objects.json');
+  const before = readFileSync(targetObjects);
+  writeFileSync(targetFile, changedBytes);
+  assert.throws(() => restoreStores([model], archive, target, { replace: true }), /attachment RID conflict/);
+  assert.deepEqual(readFileSync(targetFile), changedBytes);
+  assert.deepEqual(readFileSync(targetObjects), before);
+  assert.equal(readdirSync(target).filter(name => name.includes('pre-restore')).length, 0);
+  writeFileSync(targetFile, bytes);
+  const inode = statSync(targetFile).ino;
+  const [replaced] = restoreStores([model], archive, target, { replace: true });
+  assert.ok(replaced.movedAside && existsSync(replaced.movedAside));
+  assert.equal(statSync(targetFile).ino, inode, 'a byte-identical RID is reused on replace');
+
+  const newToken = randomBytes(32).toString('base64url');
+  const restored = await startOsdkServer({ models: [model], token: newToken, dataDir: target, seed: false });
+  try {
+    const client = createClient(restored.url, model.rid, async () => newToken);
+    for (const attachment of [(await client(item).fetchOne('first')).document, (await client(item).fetchOne('second')).documents[0]]) {
+      assert.deepEqual(await attachment.fetchMetadata(), { rid, filename, mediaType: 'application/octet-stream', sizeBytes: 3 });
+      assert.deepEqual(Buffer.from(await (await attachment.fetchContents()).arrayBuffer()), bytes);
+    }
+  } finally {
+    await restored.close();
+  }
+  await live.close();
+  rmSync(path.join(localAttachmentDirectory(dataDir), rid, 'content'));
+  const incomplete = path.join(scratch, 'incomplete');
+  assert.throws(() => backupStores([model], dataDir, incomplete), /ENOENT/);
+  assert.ok(!existsSync(incomplete), 'a backup missing referenced bytes is not published');
 });

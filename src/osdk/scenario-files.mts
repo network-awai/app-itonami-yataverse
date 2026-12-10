@@ -99,6 +99,12 @@ function acquireWriter(root: string): () => void {
   };
 }
 
+export function acquireOntologyWriter(dataDir: string): () => void {
+  const root = path.join(dataDir, '.ontology-scenarios');
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  return acquireWriter(root);
+}
+
 export class ScenarioFiles {
   readonly #directory: string;
   readonly #release: () => void;
@@ -107,7 +113,7 @@ export class ScenarioFiles {
     const root = path.join(dataDir, '.ontology-scenarios');
     this.#directory = path.join(root, profile);
     mkdirSync(this.#directory, { recursive: true, mode: 0o700 });
-    this.#release = acquireWriter(root);
+    this.#release = acquireOntologyWriter(dataDir);
   }
 
   *read(): Iterable<ScenarioFile> {

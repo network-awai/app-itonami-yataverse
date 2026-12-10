@@ -11,15 +11,35 @@ const PENDING_TTL = 60 * 60 * 1000;
 const ORPHAN_TTL = 14 * 24 * PENDING_TTL;
 const MIME_TYPE = /^[\w!#$&^.+-]+\/[\w!#$&^.+-]+$/;
 
-interface LocalAttachment {
+export interface LocalAttachment {
   rid: string;
   filename: string;
   mediaType: string;
   size: number;
-  owner: string;
+  owner?: string;
   expiresAt: number;
   linked?: true;
   orphanedAt?: number;
+}
+
+export function localAttachmentDirectory(dataDir: string): string {
+  return join(dataDir, '.osdk-attachments');
+}
+
+export function readLocalAttachment(directory: string, rid: string): LocalAttachment {
+  if (!isAttachmentRid(rid) || !lstatSync(directory).isDirectory()) throw new Error('Invalid local OSDK attachment directory');
+  const metadataPath = join(directory, 'attachment.json');
+  const metadata = lstatSync(metadataPath);
+  if (!metadata.isFile() || metadata.size > 8192) throw new Error('Invalid local OSDK attachment metadata file');
+  const file = JSON.parse(readFileSync(metadataPath, 'utf8')) as LocalAttachment;
+  const content = lstatSync(join(directory, 'content'));
+  if (file?.rid !== rid || !Number.isSafeInteger(file.size) || file.size < 0 || file.size > ATTACHMENT_UPLOAD_LIMIT
+      || typeof file.filename !== 'string' || !file.filename.trim() || file.filename.length > 255 || /[\u0000-\u001f\u007f/\\]/.test(file.filename)
+      || !Number.isFinite(file.expiresAt) || typeof file.mediaType !== 'string' || !MIME_TYPE.test(file.mediaType)
+      || !content.isFile() || content.size !== file.size) {
+    throw new Error('Invalid local OSDK attachment record');
+  }
+  return file;
 }
 
 export function attachmentMissing(rid?: string) {
@@ -83,7 +103,7 @@ export class LocalAttachments {
 
   constructor(dataDir?: string) {
     if (!dataDir) return;
-    this.#root = join(dataDir, '.osdk-attachments');
+    this.#root = localAttachmentDirectory(dataDir);
     if (!existsSync(this.#root)) return;
     for (const child of readdirSync(this.#root, { withFileTypes: true })) {
       if (!child.isDirectory()) continue;
@@ -94,13 +114,7 @@ export class LocalAttachments {
         continue;
       }
       if (!isAttachmentRid(child.name)) continue;
-      const file = JSON.parse(readFileSync(join(path, 'attachment.json'), 'utf8')) as LocalAttachment;
-      const content = lstatSync(join(path, 'content'));
-      if (file.rid !== child.name || !Number.isSafeInteger(file.size) || file.size < 0 || file.size > ATTACHMENT_UPLOAD_LIMIT
-          || !Number.isFinite(file.expiresAt) || !MIME_TYPE.test(file.mediaType)
-          || !content.isFile() || content.size !== file.size) {
-        throw new Error('Invalid local OSDK attachment record');
-      }
+      const file = readLocalAttachment(path, child.name);
       this.#entries.set(file.rid, file);
     }
   }
