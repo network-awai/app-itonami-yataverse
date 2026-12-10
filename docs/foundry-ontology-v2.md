@@ -121,8 +121,24 @@ snapshot commits the map to its own DAG-CBOR child block, and the gateway
 applies its read-deny policy to that block, including cached reads. Omitting
 `branches` or using an empty map preserves the branchless snapshot CID.
 The loopback endpoint accepts `scenarioRid` for Ontology SQL. Worker
-scenario SQL, interface providers, heterogeneous Object Sets and untyped empty
-static sets remain unsupported.
+scenario SQL, heterogeneous Object Sets without a shared interface and untyped
+empty static sets remain unsupported.
+
+An `interfaceBase` provider projects the interface's declared properties over
+its implementing object types. Filters use interface property names, and
+empty results keep the declared column names. On the Worker, declarations and
+mappings come from the verified CAR registry. The selected branch supplies the
+rows, with the same publish and read-deny checks as object-type providers.
+
+For loopback, pass interface declarations and their implementing types and
+property mappings in `OsdkServerOptions.interfaces`. An optional `ontology`
+scopes a declaration by ontology name, ID or RID. The official TypeScript OSDK
+can discover these interfaces and load filtered or sorted pages. The resident
+allowlist also limits which types implement an interface in that view. Worker
+Interface Object Set reads, interface links, interface aggregation and
+interface subscriptions remain outside this coverage.
+
+[Foundry Interface Object Sets](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-object-sets/load-object-set-objects-or-interfaces)
 
 [Foundry Execute Ontology SQL](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/execute-ontology-sql-query)
 

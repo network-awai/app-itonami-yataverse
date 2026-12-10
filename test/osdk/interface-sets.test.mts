@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import test from 'node:test';
+import { createClient, createPlatformClient, createScenario } from '@osdk/client';
+import * as OntologyInterface from '@osdk/foundry.ontologies/OntologyInterface';import { OntologyObjectSets } from '@osdk/foundry.ontologies';
+import { SqlQueries } from '@osdk/foundry.sqlqueries';
+import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
+import { startOsdkServer } from '../../src/osdk/server.mts';
+import { deleteProbe } from './load.mts';
+
+const component = { type: 'interface', apiName: 'Component' } as const;
+const interfaceBase = { type: 'interfaceBase', interfaceType: component.apiName } as const;
+const declarations = [{
+  id: component.apiName,
+  properties: { identifier: 'string', name: 'string' },
+  implementingTypes: ['ProbeItem', 'ProbeParent'],
+  propertyMapping: {
+    ProbeItem: { identifier: 'itemId', name: 'label' },
+    ProbeParent: { identifier: 'parentId', name: 'label' },
+  },
+}];
+const rows = {
+  ProbeItem: [{ itemId: 'i', label: 'Item', weight: 1 }],
+  ProbeParent: [{ parentId: 'p', label: 'Parent' }],
+};
+
+test('official OSDK reads and casts Interface sets and the Platform SDK queries them as SQL providers', async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const model = deleteProbe();
+  const server = await startOsdkServer({
+    models: [model], token, seed: false, interfaces: declarations,
+    branches: { beta: { modifies: [{ objectType: 'ProbeItem', primaryKey: 'i', properties: { label: 'Item branch' } }] } },
+  });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll(rows);
+  const client = createClient(server.url, model.rid, async () => token);
+  const platform = createPlatformClient(server.url, async () => token);
+  const metadata = await OntologyInterface.get(platform, model.rid, component.apiName, { preview: true });
+  assert.deepEqual(metadata.implementedByObjectTypes, ['ProbeItem', 'ProbeParent']);
+  assert.deepEqual(Object.keys(metadata.allPropertiesV2), ['identifier', 'name']);
+  const listed = await OntologyInterface.list(platform, model.rid, { preview: true });
+  assert.deepEqual(listed.data.map(entry => entry.apiName), ['Component']);
+
+  const result = await client(component).where({ name: { $startsWith: 'I' } }).fetchPage({ $select: ['identifier', 'name'] });
+  assert.deepEqual(result.data.map(value => [value.identifier, value.name, value.$primaryKey]), [['i', 'Item', 'i']]);
+  const first = await client(component).fetchPage({ $pageSize: 1, $orderBy: { name: 'desc' } });
+  assert.ok(first.nextPageToken);
+  const next = await client(component).fetchPage({ $pageSize: 1, $orderBy: { name: 'desc' }, $nextPageToken: first.nextPageToken });
+  assert.deepEqual([...first.data, ...next.data].map(value => value.name), ['Parent', 'Item']);
+
+  const projected = await OntologyObjectSets.loadObjectsOrInterfaces(platform, model.rid, {
+    objectSet: interfaceBase, select: [], selectV2: [{ type: 'property', apiName: 'name' }], excludeRid: true,
+  }, { preview: true });
+  assert.deepEqual(projected.data.map(value => [value.$apiName, value.name, value.weight]), [
+    ['ProbeItem', 'Item', undefined], ['ProbeParent', 'Parent', undefined],
+  ]);
+
+  const asType = await OntologyObjectSets.loadMultipleObjectTypes(platform, model.rid, {
+    objectSet: { type: 'asType', entityType: 'ProbeItem', objectSet: interfaceBase },
+    select: ['weight'], selectV2: [], excludeRid: true,
+  }, { preview: true });
+  assert.deepEqual(asType.data.map(value => [value.$apiName, value.weight]), [['ProbeItem', 1]]);
+
+  const exec = async (query: string, objectSet: object, extra = {}) => {
+    const reply = await SqlQueries.executeOntology(platform, {
+      query, ontologyIdentifier: model.rid, tableProviders: { components: objectSet }, ...extra,
+    }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await reply.arrayBuffer()));
+  };
+  const query = 'SELECT identifier, name FROM components ORDER BY identifier';
+  assert.deepEqual((await exec(query, interfaceBase)).rows, [{ identifier: 'i', name: 'Item' }, { identifier: 'p', name: 'Parent' }]);
+  assert.deepEqual((await exec(query, interfaceBase, { branch: 'beta' })).rows,
+    [{ identifier: 'i', name: 'Item branch' }, { identifier: 'p', name: 'Parent' }]);
+  const direct = await SqlQueries.executeOntology(platform, {
+    query: 'SELECT identifier, name FROM Component ORDER BY identifier', ontologyIdentifier: model.rid, branch: 'beta',
+  }, { preview: true });
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await direct.arrayBuffer())).rows,
+    [{ identifier: 'i', name: 'Item branch' }, { identifier: 'p', name: 'Parent' }]);
+  const scenario = await createScenario(client);
+  await scenario({ type: 'action', apiName: 'create-probe-item' }).applyAction({ itemId: 's', label: 'Scenario' });
+  assert.deepEqual((await exec(query, interfaceBase, { scenarioRid: scenario.getScenarioReference() })).rows,
+    [{ identifier: 'i', name: 'Item' }, { identifier: 'p', name: 'Parent' }, { identifier: 's', name: 'Scenario' }]);
+  const empty = await exec(query, {
+    type: 'filter', objectSet: interfaceBase, where: { type: 'eq', field: 'name', value: 'missing' },
+  });
+  assert.deepEqual(empty.schema.map(field => field.name), ['identifier', 'name']);
+  assert.deepEqual(empty.rows, []);
+  await assert.rejects(exec(query, {
+    type: 'filter', objectSet: interfaceBase, where: { type: 'eq', field: 'weight', value: 1 },
+  }), error => error.errorName === 'PropertyNotFound');
+});
+
+test('Interface scope respects the resident object type allowlist', async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const model = { ...deleteProbe(), resident: { objectTypes: ['ProbeItem'], actions: {} } };
+  const server = await startOsdkServer({ models: [model], token, seed: false, profile: 'resident', interfaces: declarations });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll(rows);
+  const client = createClient(server.url, model.rid, async () => token);
+  const platform = createPlatformClient(server.url, async () => token);
+  const metadata = await OntologyInterface.get(platform, model.rid, component.apiName, { preview: true });
+  assert.deepEqual(metadata.implementedByObjectTypes, ['ProbeItem']);
+  assert.deepEqual((await client(component).fetchPage()).data.map(value => value.name), ['Item']);
+  const result = await SqlQueries.executeOntology(platform, {
+    query: 'SELECT identifier, name FROM components', ontologyIdentifier: model.rid,
+    tableProviders: { components: interfaceBase },
+  }, { preview: true });
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await result.arrayBuffer())).rows, [{ identifier: 'i', name: 'Item' }]);
+});

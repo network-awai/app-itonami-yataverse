@@ -14,6 +14,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { interfaceMetadata, interfaceScopes, requireInterface, type InterfaceDeclaration, type InterfaceScope } from './interface-sets.mts';
 import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row } from './store.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
@@ -25,7 +26,7 @@ import { selection, loadObjectsPage, loadObjectLinksPage } from './object-set-re
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
 import { OntologyScenarios, scenarioChanges, scenarioQueryParameters } from './scenarios.mts';
 import { applyOverlayToTables, findOntologyBranch } from '../ontology.mts';
-import { addSqlProviderTables, sqlObjectSetTable, sqlObjectSetView, type MaterializeSqlProviders } from './sql-object-set-tables.mts';
+import { addSqlProviderTables, sqlInterfaceTable, sqlObjectSetTable, sqlObjectSetView, type MaterializeSqlProviders } from './sql-object-set-tables.mts';
 import {
   isTemporaryObjectSetRid, objectSetNotFound, TEMPORARY_OBJECT_SET_RID_PREFIX,
   TEMPORARY_OBJECT_SET_TTL_MS, validateTemporaryObjectSetQuery,
@@ -59,7 +60,7 @@ export interface OsdkServerOptions {
   /** Optional M:N relations projected into /api/v2/sqlQueries. */
   relations?: Json[];
   /** Optional interfaces projected into /api/v2/sqlQueries. */
-  interfaces?: Json[];
+  interfaces?: InterfaceDeclaration[];
   /** Optional named branches (read-time overlays) for /api/v2/sqlQueries. */
   branches?: Record<string, Json>;
   log?: (entry: Json) => void;
@@ -207,11 +208,15 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
 
   // What each store serves. The store itself keeps the full model, so rows of
   // object types a profile hides stay on disk untouched.
-  interface View { model: OntologyModel; modes?: Record<string, ResidentActionMode>; scenarioRid?: string }
+  interface View { model: OntologyModel; interfaces: InterfaceScope[]; modes?: Record<string, ResidentActionMode>; scenarioRid?: string }
   const views = new WeakMap<OntologyStore, View>();
   for (const store of stores.values()) {
     const profile = options.profile === 'resident' ? store.model.resident : undefined;
-    views.set(store, profile ? { model: projectResident(store.model, profile), modes: profile.actions } : { model: store.model });
+    const model = profile ? projectResident(store.model, profile) : store.model;
+    const declarations = (options.interfaces ?? []).filter(item => item.ontology
+      ? item.ontology === model.apiName || item.ontology === model.rid || item.ontology === model.id
+      : stores.size === 1 || item.implementingTypes?.some(type => Object.hasOwn(model.objectTypes, type)));
+    views.set(store, { model, interfaces: interfaceScopes(model, declarations), modes: profile?.actions });
   }
   const viewOf = (store: OntologyStore) => views.get(store)!;
   function registerScenario(scenario: ReturnType<OntologyScenarios['get']>): void {
@@ -277,7 +282,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
 
   const ctxFor = (store: OntologyStore): EvalContext => {
     const at = Date.now();
-    return { store, temporary: { get: (rid) => temporaryFor(store, rid, at) } };
+    return { store, interfaces: viewOf(store).interfaces, temporary: { get: (rid) => temporaryFor(store, rid, at) } };
   };
 
   const listFromHits = (store: OntologyStore, hits: Hit[], url: URL, typeNames: string[]) => {
@@ -318,9 +323,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const tables = new Map<string, Json>();
     const objectTypes: Json[] = [];
     const facts: Json[] = [];
+    const interfaces: Json[] = [];
 
     for (const st of targetStores) {
-      const vModel = viewOf(st).model;
+      const { model: vModel, interfaces: scopes } = viewOf(st);
       for (const type of Object.values(vModel.objectTypes)) {
         const typeRows = st.all(type.apiName);
         const pkCol = type.primaryKey;
@@ -342,12 +348,15 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           });
         }
         const rid = objectTypeV2(vModel, type).rid;
+        const implemented = scopes.filter(scope => scope.mappings.has(type.apiName));
         objectTypes.push({
           id: type.apiName,
           name: type.displayName,
           rid,
           attributes: Object.fromEntries(propNames.map((p) => [p, type.properties[p].dataType.type])),
           key: [pkCol],
+          implements: implemented.map(scope => scope.type.apiName),
+          propertyMapping: Object.fromEntries(implemented.map(scope => [scope.type.apiName, scope.mappings.get(type.apiName)])),
         });
         const entry = {
           name: type.apiName,
@@ -362,6 +371,15 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         };
         tables.set(type.apiName.toLowerCase(), entry);
         tables.set(rid.toLowerCase(), entry);
+      }
+
+      for (const scope of scopes) {
+        const hits = [...scope.mappings.keys()].flatMap(type => st.all(type).map(row => ({ type, row })));
+        const id = scope.type.apiName;
+        const entry = { ...sqlInterfaceTable(id, scope, hits), rid: scope.rid };
+        tables.set(id.toLowerCase(), entry);
+        tables.set(scope.rid.toLowerCase(), entry);
+        interfaces.push({ id, rid: scope.rid, properties: scope.type.properties });
       }
 
       // Project OSDK link types as Palantir relation tables
@@ -420,33 +438,6 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (rel.apiName) tables.set(String(rel.apiName).toLowerCase(), entry);
     }
 
-    for (const iface of options.interfaces ?? []) {
-      const propNames = Array.isArray(iface.properties) ? iface.properties : Object.keys(iface.properties ?? {});
-      const ifaceRows: Json[] = [];
-      for (const implType of iface.implementingTypes ?? []) {
-        const tbl = tables.get(String(implType).toLowerCase());
-        if (!tbl) continue;
-        for (const r of tbl.rows) {
-          const out: Json = {};
-          for (const p of propNames) out[p] = Object.hasOwn(r, p) ? r[p] : null;
-          ifaceRows.push(out);
-        }
-      }
-      const entry = {
-        name: iface.id,
-        rows: ifaceRows,
-        pkColumn: null,
-        pkIndex: null,
-        columnMap: new Map(propNames.map((p: string) => [p.toLowerCase(), p])),
-        tableKind: 'ontology',
-        ontologyKind: 'interface',
-        rid: iface.rid ?? null,
-        palantirDeclaredCols: Object.freeze(new Set(propNames)),
-      };
-      tables.set(String(iface.id).toLowerCase(), entry);
-      if (iface.rid) tables.set(String(iface.rid).toLowerCase(), entry);
-    }
-
     const versionSig = targetStores.map((st) => {
       const scope = viewOf(st).scenarioRid;
       return scope ? `${st.model.id}:${scope}:${st.version}` : `${st.model.id}:${st.version}`;
@@ -459,7 +450,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           Object.keys(viewOf(st).model.objectTypes).map((ot) => ({ id: `osdk.${st.model.id}`, objectType: ot })),
         ),
         relations: options.relations ?? [],
-        interfaces: options.interfaces ?? [],
+        interfaces,
       },
       facts,
       quads: [],
@@ -524,7 +515,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         const providers: MaterializeSqlProviders | undefined = store && sqlRequest.tableProviders.size
           ? (tables) => {
             const visible = viewOf(store);
-            const sqlView = sqlObjectSetView(visible.model, tables, ctxFor(store).temporary);
+            const sqlView = sqlObjectSetView(visible.model, tables, ctxFor(store).temporary, visible.interfaces);
             function* evaluateProviders() {
               for (const [name, definition] of sqlRequest.tableProviders) {
                 guardObjectSet(visible, definition);
@@ -719,16 +710,18 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (collection === 'fullMetadata' && get && a === undefined) {
       return [200, {
         ontology: ontologyV2(model),
-        objectTypes: Object.fromEntries(Object.values(model.objectTypes).map((type) => [type.apiName, fullMetadata(model, type)])),
+        objectTypes: Object.fromEntries(Object.values(model.objectTypes).map((type) => [type.apiName, fullMetadata(model, type, view.interfaces)])),
         actionTypes: Object.fromEntries(Object.values(model.actionTypes).map((action) => [action.apiName, actionTypeV2(model, action)])),
-        queryTypes: {}, interfaceTypes: {}, sharedPropertyTypes: {}, valueTypes: {},
+        queryTypes: {},
+        interfaceTypes: Object.fromEntries(view.interfaces.map(scope => [scope.type.apiName, interfaceMetadata(scope)])),
+        sharedPropertyTypes: {}, valueTypes: {},
       }];
     }
     if (collection === 'objectTypes' && get) {
       if (a === undefined) return pagedList(Object.values(model.objectTypes).map((type) => objectTypeV2(model, type)));
       const type = typeIn(view, store, a);
       if (b === undefined) return [200, objectTypeV2(model, type)];
-      if (b === 'fullMetadata' && c === undefined) return [200, fullMetadata(model, type)];
+      if (b === 'fullMetadata' && c === undefined) return [200, fullMetadata(model, type, view.interfaces)];
       if (b === 'outgoingLinkTypes') {
         if (c === undefined) return pagedList(linksFrom(model, type.apiName).map((link) => linkTypeSide(model, link)));
         if (d === undefined) return [200, linkTypeSide(model, findLink(model, type.apiName, c))];
@@ -747,7 +740,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return [200, actionTypeV2(model, action)];
       }
     }
-    if ((collection === 'interfaceTypes' || collection === 'valueTypes') && get && a === undefined) {
+    if (collection === 'interfaceTypes' && get && b === undefined) {
+      if (a === undefined) return pagedList(view.interfaces.map(interfaceMetadata));
+      return [200, interfaceMetadata(requireInterface(view.interfaces, a))];
+    }
+    if (collection === 'valueTypes' && get && a === undefined) {
       return [200, { data: [] }];
     }
     if (collection === 'queryTypes' && get) {
@@ -842,7 +839,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       switch (a) {
         case 'loadObjects': case 'loadObjectsMultipleObjectTypes': case 'loadObjectsOrInterfaces':
           return [200, loadObjectsPage(model, evaluate(store, body.objectSet), body, pagePath, a)];
-        case 'aggregate': return [200, aggregate(evaluate(store, body.objectSet).hits, model, body)];
+        case 'aggregate': {
+          const result = evaluate(store, body.objectSet);
+          if (result.scope) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
+          return [200, aggregate(result.hits, model, body)];
+        }
         case 'createTemporary': {
           const params = new URL(url);
           params.searchParams.delete('scenarioRid');
@@ -859,7 +860,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           temporary.set(rid, { store, definition: body.objectSet, expiresAt: now + TEMPORARY_OBJECT_SET_TTL_MS });
           return [200, { objectSetRid: rid }];
         }
-        case 'loadLinks': return [200, loadObjectLinksPage(model, store, evaluate(store, body.objectSet).hits, body, pagePath)];
+        case 'loadLinks': {
+          const result = evaluate(store, body.objectSet);
+          if (result.scope) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
+          return [200, loadObjectLinksPage(model, store, result.hits, body, pagePath)];
+        }
       }
     }
     if (collection === 'actions' && post && a !== undefined && (b === 'apply' || b === 'applyBatch') && c === undefined) {
@@ -1084,7 +1089,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
               subs.set(id, sub);
             } else {
               const sub: ObjectSubscription = { kind: 'objects', id, store: scopedStore, objectSet: item.objectSet, propertySet: Array.isArray(item.propertySet) ? item.propertySet : [], members: new Map() };
-              sub.members = new Map(evaluate(sub.store, sub.objectSet).hits.map((hit) => [memberKey(sub.store, hit), hit]));
+              const result = evaluate(sub.store, sub.objectSet);
+              if (result.scope) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
+              sub.members = new Map(result.hits.map((hit) => [memberKey(sub.store, hit), hit]));
               subs.set(id, sub);
             }
             return { type: 'success', id };

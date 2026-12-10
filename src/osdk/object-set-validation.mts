@@ -38,6 +38,8 @@ export function supportsObjectSet(set: unknown, depth = 0): boolean {
   if (!record(set) || depth > 12) return false;
   switch (set.type) {
     case 'base': return typeof set.objectType === 'string';
+    case 'interfaceBase': return typeof set.interfaceType === 'string' && set.interfaceType.length > 0
+      && (set.includeAllBaseObjectProperties === undefined || typeof set.includeAllBaseObjectProperties === 'boolean');
     case 'static': return Array.isArray(set.objects) && set.objects.length <= 128
       && set.objects.every((rid) => typeof rid === 'string');
     case 'reference': return typeof set.reference === 'string';

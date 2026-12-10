@@ -1,16 +1,21 @@
+import { interfacePropertyMappings, interfaceRow } from './interface-sets.mts';
 import type { OntologyModel } from './model.mts';
 import { wireObject } from './object-wire.mts';
-import { findLink, order, page, traverse, type Hit } from './query.mts';
+import { findLink, order, page, traverse, type Hit, type ObjectSetResult } from './query.mts';
 import { StoreError, type OntologyStore } from './store.mts';
 
 type Json = Record<string, any>;
 export type ObjectSetPage = 'loadObjects' | 'loadObjectsMultipleObjectTypes' | 'loadObjectsOrInterfaces';
 
-export function selection(model: OntologyModel, types: Iterable<string>, body: Json): string[] | undefined {
-  const names = [
+function selectedNames(body: Json): string[] {
+  return [
     ...(Array.isArray(body.select) ? body.select : []),
     ...(Array.isArray(body.selectV2) ? body.selectV2.map((entry: Json) => entry.type === 'property' ? entry.apiName : entry.propertyIdentifier?.apiName) : []),
   ].filter((name): name is string => typeof name === 'string');
+}
+
+export function selection(model: OntologyModel, types: Iterable<string>, body: Json): string[] | undefined {
+  const names = selectedNames(body);
   if (!names.length) return undefined;
   for (const typeName of types) {
     const type = model.objectTypes[typeName];
@@ -22,19 +27,39 @@ export function selection(model: OntologyModel, types: Iterable<string>, body: J
 }
 
 export function loadObjectsPage(
-  model: OntologyModel, { types, hits }: { types: Iterable<string>; hits: Hit[] },
+  model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties }: ObjectSetResult,
   body: Json, pathKey: string, operation: ObjectSetPage,
 ): Json {
-  const select = selection(model, types, body);
-  const sorted = order(hits, model, body.orderBy);
+  if (scope && operation === 'loadObjects') {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
+  }
+  let select: string[] | undefined;
+  if (scope) {
+    const names = selectedNames(body);
+    const missing = names.filter(name => !Object.hasOwn(scope.type.properties, name));
+    if (missing.length) throw new StoreError(400, 'INVALID_ARGUMENT', 'PropertiesNotFound', {
+      interfaceType: scope.type.apiName, properties: missing,
+    });
+    if (names.length) select = names;
+  } else {
+    select = selection(model, types, body);
+  }
+  const sorted = order(hits, model, body.orderBy, scope);
   const context = [pathKey, body.objectSet, body.orderBy ?? null, select ?? null, body.pageSize ?? null, model.id];
   const result = page(sorted, body.pageSize, body.pageToken, context);
   const excludeRid = body.excludeRid === true;
   const out: Json = {
     data: result.data.map((hit) => {
-      const row = wireObject(model, hit.type, hit.row, select, excludeRid);
+      const mapping = scope?.mappings.get(hit.type);
+      const concreteSelection = mapping && !(includeAllBaseObjectProperties && !select)
+        ? (select ?? Object.keys(scope!.type.properties)).flatMap(name => Object.hasOwn(mapping, name) ? [mapping[name]] : [])
+        : mapping ? undefined : select;
+      const row = wireObject(model, hit.type, hit.row, concreteSelection, excludeRid);
       if (operation === 'loadObjects') return row;
-      const { __apiName, __primaryKey, __rid, __title, ...properties } = row;
+      const { __apiName, __primaryKey, __rid, __title, ...concrete } = row;
+      const properties = scope && operation === 'loadObjectsOrInterfaces' && !(includeAllBaseObjectProperties && !select)
+        ? Object.fromEntries(Object.entries(interfaceRow(scope, hit.type, hit.row)).filter(([name]) => !select || select.includes(name)))
+        : concreteSelection?.length === 0 ? { [model.objectTypes[hit.type].primaryKey]: __primaryKey } : concrete;
       return {
         ...properties, $apiName: __apiName, $primaryKey: __primaryKey,
         ...(__rid === undefined ? {} : { $rid: __rid }),
@@ -47,7 +72,9 @@ export function loadObjectsPage(
   if (operation !== 'loadObjectsOrInterfaces') out.propertySecurities = [];
   if (operation === 'loadObjectsMultipleObjectTypes') {
     out.interfaceToObjectTypeMappings = {};
-    out.interfaceToObjectTypeMappingsV2 = {};
+    out.interfaceToObjectTypeMappingsV2 = scope ? {
+      [scope.type.apiName]: Object.fromEntries([...types].map(type => [type, interfacePropertyMappings(scope, type)])),
+    } : {};
   }
   return out;
 }
