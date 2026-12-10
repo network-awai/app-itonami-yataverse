@@ -12,6 +12,7 @@ import { on, once } from 'node:events';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
+import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
 import WebSocket from 'ws';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
@@ -1460,6 +1461,98 @@ test('official SDK reads and streams time series across approved Worker CAR publ
   assert.equal((await publishSnapshot(unapproved.basisCid)).status, 404);
   assert.equal((await publishSnapshot(replacement.basisCid)).status, 200);
   assert.deepEqual(await station.temperature.getAllPoints(), [updated]);
+});
+
+test('official Platform SDK aggregates approved Worker time series', async (t) => {
+  const ontology = 'ri.ontology.main.ontology.4355861a-8d09-4878-9292-8c32fdb4f552';
+  const id = 'station/42';
+  const second = '1970-01-01T00:00:00';
+  const time = (nanoseconds: number) => second + (nanoseconds === 0 ? '.000Z' : '.' + String(nanoseconds).padStart(9, '0') + 'Z');
+  const beforeEpoch = '1969-12-31T23:59:59.999999999Z';
+  const points = [
+    { time: beforeEpoch, value: 1 }, { time: time(0), value: 2 }, { time: time(2), value: 4 },
+    { time: time(3), value: 8 }, { time: time(4), value: 16 }, { time: time(11), value: 32 },
+  ];
+  const snapshot = buildOntologySnapshot({
+    id: 'time-series-aggregate-workerd',
+    objectTypes: [{ id: 'Station', key: ['id'], attributes: {
+      id: 'string', reading: 'numericTimeseries', state: 'stringTimeseries', zero: 'numericTimeseries', empty: 'numericTimeseries',
+    } }],
+    connectors: [{ id: 'stations', objectType: 'Station' }],
+    facts: [{ connectorId: 'stations', id, reading: 'reading', state: 'state', zero: 'zero', empty: 'empty' }],
+    branches: { alternate: { modifies: [{ objectType: 'Station', primaryKey: id, properties: { reading: 'zero' } }] } },
+    timeSeries: [
+      { id: 'reading', kind: 'numeric', points },
+      { id: 'zero', kind: 'numeric', points: [{ ...points[0], value: 0 }, points[1]] },
+      { id: 'state', kind: 'string', points: [{ time: time(0), value: 'inactive' }] },
+      { id: 'empty', kind: 'numeric', points: [] },
+    ],
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const token = (scope: string) => new SignJWT({ scope })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'aggregate' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject('reader').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const read = await token('api:ontologies-read');
+  const writeOnly = await token('api:ontologies-write');
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: ontology, FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'aggregate' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  const host = 'https://yataverse.com';
+  const platform = (bearer = read) => createPlatformClient(host, async () => bearer, undefined,
+    (url, init) => mf.dispatchFetch(url, init));
+  const api = platform();
+  type RequestBody = Parameters<typeof streamPoints>[5];
+  type Aggregate = NonNullable<RequestBody['aggregate']>;
+  const cumulative = { type: 'cumulative' } as const;
+  const count = { type: 'rolling', windowSize: { type: 'pointsCount', count: 2 } } as const;
+  const duration = { unit: 'NANOSECONDS', value: 3 } as const;
+  const stream = (aggregate: Aggregate, range?: RequestBody['range'], property = 'reading', client = api) =>
+    streamPoints(client, ontology, 'Station', id, property, { aggregate, range }, { format: 'JSON' })
+      .then(r => r.json());
+
+  const sums = await stream({ method: 'SUM', strategy: cumulative });
+  assert.deepEqual(sums.data.map(point => point.value), [1, 3, 7, 15, 31, 63]);
+  const clipped = await stream({ method: 'SUM', strategy: cumulative }, { type: 'absolute', startTime: time(0), endTime: time(3) });
+  assert.deepEqual(clipped.data, [{ time: time(0), value: 3 }, { time: time(2), value: 7 }]);
+  const rolling = await stream({ method: 'DIFFERENCE', strategy: { type: 'rolling', windowSize: { type: 'duration', ...duration } } });
+  assert.deepEqual(rolling.data.map(point => point.value), [0, 1, 2, 4, 12, 0]);
+  const measures = { COUNT: 2, FIRST: 16, LAST: 32, MIN: 16, MAX: 32, MEAN: 24, STANDARD_DEVIATION: 8, PRODUCT: 512, PERCENT_CHANGE: 1 } as const;
+  for (const [method, value] of Object.entries(measures)) {
+    const response = await stream({ method: method as Aggregate['method'], strategy: count });
+    assert.deepEqual(response.data.at(-1), { time: time(11), value }, method);
+  }
+  const fromStart = await stream({ method: 'SUM', strategy: { type: 'periodic', windowSize: duration, windowType: 'START' } });
+  assert.deepEqual(fromStart.data, [
+    { time: '1969-12-31T23:59:59.999999997Z', value: 1 }, { time: time(0), value: 6 },
+    { time: time(3), value: 24 }, { time: time(9), value: 32 },
+  ]);
+  const fromEnd = await stream({ method: 'SUM', strategy: { type: 'periodic', windowSize: duration, windowType: 'END' } });
+  assert.deepEqual(fromEnd.data, [
+    { time: time(0), value: 3 }, { time: time(3), value: 12 }, { time: time(6), value: 16 }, { time: time(12), value: 32 },
+  ]);
+  const aligned = await stream({ method: 'SUM', strategy: {
+    type: 'periodic', windowSize: duration, windowType: 'START', alignmentTimestamp: time(1),
+  } }, { type: 'absolute', startTime: time(1), endTime: time(10) });
+  assert.deepEqual(aligned.data, [{ time: time(1), value: 12 }, { time: time(4), value: 16 }]);
+  assert.deepEqual(await stream({ method: 'COUNT', strategy: cumulative }, undefined, 'empty'), { data: [] });
+  await assert.rejects(stream({ method: 'SUM', strategy: cumulative }, undefined, 'state'), { errorName: 'InvalidPropertyType' });
+  await assert.rejects(stream({ method: 'PERCENT_CHANGE', strategy: cumulative }, undefined, 'zero'),
+    { errorName: 'InvalidTimeSeriesAggregationResult' });
+  await assert.rejects(stream({ method: 'MAX', strategy: { type: 'rolling', windowSize: { type: 'pointsCount', count: 0 } } }),
+    { errorName: 'InvalidTimeSeriesAggregation' });
+  await assert.rejects(stream({ method: 'SUM', strategy: cumulative }, undefined, 'reading', platform(writeOnly)),
+    { errorName: 'PermissionDenied' });
+  const branch = await mf.dispatchFetch(`${host}/api/v2/ontologies/${ontology}/objects/Station/${encodeURIComponent(id)}/timeseries/reading/streamPoints?branch=alternate`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${read}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ aggregate: { method: 'COUNT', strategy: cumulative } }),
+  });
+  assert.deepEqual((await branch.json()).data.map(point => point.value), [1, 2]);
 });
 
 test('concurrent nonce issuance: every nonce distinct, the service-wide cap exact', async () => {
