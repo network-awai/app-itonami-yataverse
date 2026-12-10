@@ -51,6 +51,8 @@ export interface FleetNodeConfig {
   safetyFloorGib: number;
   enabled: boolean;
   tokenFile?: string;
+  dataDir?: string;
+  allowInternalDisk?: boolean;
 }
 
 export interface FleetConfig {
@@ -896,6 +898,8 @@ export async function packDirToFleet(params: {
   configDir: string;
   rf?: number;
   remoteSsh?: string;
+  remoteOpsScript?: string;
+  remoteNodeBin?: string;
   chunkSize?: number;
   manifestOut?: string;
 }): Promise<YataverseFleetManifest> {
@@ -909,26 +913,52 @@ export async function packDirToFleet(params: {
     if (!st.isDirectory()) throw new Error(`Not a directory: ${cleanDir}`);
   }
 
-  const child = params.remoteSsh
-    ? spawn(
-        'ssh',
-        [
-          '-o',
-          'BatchMode=yes',
-          '-o',
-          'ConnectTimeout=10',
-          '-o',
-          'ServerAliveInterval=15',
-          '-o',
-          'ServerAliveCountMax=4',
-          params.remoteSsh,
-          `tar -czf - -C ${shellSingleQuote(parent)} ${shellSingleQuote(base)}`,
-        ],
-        { stdio: ['ignore', 'pipe', 'pipe'] },
-      )
-    : spawn('tar', ['-czf', '-', '-C', parent, base], {
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
+  let child: ReturnType<typeof spawn>;
+  if (params.remoteSsh && params.remoteOpsScript) {
+    // Zero remote-shell quoting: send structured JSON command over stdin to remote-exec.
+    const nodeBin = params.remoteNodeBin ?? '/opt/homebrew/bin/node';
+    child = spawn(
+      'ssh',
+      [
+        '-o',
+        'BatchMode=yes',
+        '-o',
+        'ConnectTimeout=10',
+        '-o',
+        'ServerAliveInterval=15',
+        '-o',
+        'ServerAliveCountMax=4',
+        params.remoteSsh,
+        nodeBin,
+        params.remoteOpsScript,
+        'remote-exec',
+      ],
+      { stdio: ['pipe', 'pipe', 'pipe'], shell: false },
+    );
+    child.stdin!.end(JSON.stringify({ op: 'tar-gz-stream', path: cleanDir }) + '\n');
+  } else if (params.remoteSsh) {
+    child = spawn(
+      'ssh',
+      [
+        '-o',
+        'BatchMode=yes',
+        '-o',
+        'ConnectTimeout=10',
+        '-o',
+        'ServerAliveInterval=15',
+        '-o',
+        'ServerAliveCountMax=4',
+        params.remoteSsh,
+        `tar -czf - -C ${shellSingleQuote(parent)} ${shellSingleQuote(base)}`,
+      ],
+      { stdio: ['ignore', 'pipe', 'pipe'], shell: false },
+    );
+  } else {
+    child = spawn('tar', ['-czf', '-', '-C', parent, base], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      shell: false,
+    });
+  }
 
   let stderrBuf = '';
   child.stderr.on('data', (d) => {
