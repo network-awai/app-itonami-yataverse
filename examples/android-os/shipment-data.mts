@@ -315,25 +315,27 @@ export const repositorySigning = [{
 
 const recoveryProfiles = [
   {
-    profileId: '7735hs-nvme-recovery', label: '内蔵 NVMe の独立 Recovery',
-    bootLocation: '通常 Android の A/B スロットから独立した内蔵 NVMe Recovery 領域',
-    bootSelection: 'UEFI から明示的に一回起動。診断終了後は通常の起動順序に戻る',
-    completionEvidence: 'Android の両スロットが起動不能でもログイン不要で起動。GPU・NVMe・起動ログと通常起動への復帰を同一実機で照合',
+    profileId: '7735hs-nvme-recovery', label: 'Awai OS Recovery',
+    bootLocation: '通常 Android の A/B スロットから独立した内蔵 NVMe Recovery 領域。固定した LineageOS/AOSP bootable/recovery を基に、Awai OS Meiji のロゴ・配色と日英の画面を提供する',
+    bootSelection: 'NVMe の起動メニューで Awai OS Recovery を選択して一回起動。通常起動が既定で、Recovery の起動で A/B の試行回数を消費しない',
+    diagnosticAccess: '通常 OS へのログイン不要。GPU・NVMe・起動ログを画面で閲覧し、機密値を除いた診断ログを明示操作で持ち出せる。遠隔診断は登録済み Comet または期限付きの端末認証を使用',
+    diskWritePolicy: '診断は読み取り専用。署名済み OTA は製品証明書・対象機種・更新元条件を検証し、Android の Recovery 更新経路で適用する。初期化は消去対象の表示と明示確認後に Android のデータ初期化を実行する',
+    completionEvidence: 'Android の両スロットが起動不能でもログイン不要で起動。Awai 画面とログ、正規 OTA 適用後のスロットとデータ保持、不正署名・対象外 OTA の拒否、初期化の確認と消去後の Welcome、通常起動への復帰を同一実機で照合',
   },
   {
     profileId: '7735hs-external-recovery', label: '外部メディアの独立 Recovery',
     bootLocation: 'Comet 仮想 USB または物理 USB の署名付き Recovery ISO',
-    bootSelection: '内蔵 NVMe が利用不能な場合に UEFI から明示的に一回起動',
+    bootSelection: '初回導入・全体復元、または内蔵 NVMe Recovery が利用不能な場合に UEFI から明示的に一回起動',
     completionEvidence: '内蔵 NVMe 不在でも起動し、署名不正・期限切れ・別端末用の診断要求を拒否。内蔵データの非変更を確認',
   },
 ].map(profile => ({
-  ...profile,
   targetId,
   sourceId: recoveryDecisionSourceId,
   status: 'planned',
   imageTrust: '製品 UEFI Secure Boot が検証する署名付き起動イメージ。署名と成果物 SHA-256 を登録',
   diagnosticAccess: '登録済み Comet または期限付きの機器にひも付いた認証セッションで診断。通常 OS へのログイン不要',
   diskWritePolicy: '診断は読み取り専用。書き込みは対象機・内蔵 SSD・イメージを照合する既存の出荷承認で別途実行',
+  ...profile,
 }));
 
 const firmwareTrustRoles = [
