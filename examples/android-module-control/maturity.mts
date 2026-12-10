@@ -1,0 +1,46 @@
+const launcherPatch = 'https://github.com/network-awai/awai-os/pull/623';
+const wizardPatch = 'https://github.com/network-awai/awai-os/blob/e982688c87c1b25fcbbc880ebed9eca493975526/android/desktop/mainline-generic/patches/setupwizard-awai-desktop-welcome.patch';
+const vm = 'gad x86_64 QEMU/KVM, 1920×1080, 2026-12-03 JST';
+const rows = [
+  ['launcher-rail', 'launcher3-quickstep', '左タスクバー', 'retain-and-extend',
+    'Quickstep の下部タスクバーとアプリ一覧。',
+    '主画面の左にアプリ一覧と固定ショートカットを追加し、表示中は下部の重複アイコンを隠す。',
+    'observed-in-vm', 'セットアップ後に左レールが表示され、All apps を展開できた。画面の名称は Itonami Launcher。',
+    'Awai Launcher 表記に揃え、初期表示、タスクバーを無効にした状態、再起動後の設定保持を確認する。', launcherPatch],
+  ['launcher-windows', 'launcher3-quickstep', '右側のアプリ起動', 'extend',
+    'Android のデスクトップウィンドウ管理が起動位置と表示モードを決定する。',
+    '起動時に左レールを除いた freeform の表示領域を要求する。',
+    'observed-in-vm', 'Settings と Calculator が右側に表示された。Calculator で 2 + 3 = 5 を操作した。',
+    'WindowManager のタスク境界を採取し、全画面専用アプリ、最小化後の再表示、画面再接続を確認する。', launcherPatch],
+  ['launcher-navigation', 'launcher3-quickstep', 'Home・Recents・アプリ復帰', 'preserve',
+    'Android の Home 解決と Quickstep の Recents。',
+    'Home のルーティングと Quickstep の Recents を継承する。',
+    'observed-in-vm', '3ボタンナビゲーションで Awai Home に戻り、Recents から結果 5 を保持した Calculator を再表示した。',
+    '同じ操作を既定のジェスチャー、マウス、キーボードでも確認する。', launcherPatch],
+  ['launcher-safety', 'launcher3-quickstep', '表示条件と同期', 'preserve',
+    'Quickstep はセットアップ、画面ロック、タスクバー設定などの状態を追う。',
+    '左レールにもセットアップ、ロック、ディスプレイ、タスクバー設定による表示条件を適用する。',
+    'partial-in-vm', 'セットアップ中に左レールは表示されず、終了後に表示された。ロック前後と設定変更は未検証。',
+    'ロック、解除、通知パネル、解像度変更、主画面の再接続で表示状態を確認する。', launcherPatch],
+  ['wizard-welcome', 'setupwizard', 'Welcome から言語選択', 'reskin',
+    'LineageOS の Welcome が Language とアクセシビリティを開く。',
+    'デスクトップ用の Awai OS Welcome を表示し、既存の設定フローに渡す。',
+    'observed-in-vm', 'Welcome to Awai OS が表示され、Start から Language に進めた。',
+    '1280×720 と 1920×1080 で Start・アクセシビリティ・戻るをマウスとキーボードで確認する。', wizardPatch],
+  ['wizard-japanese', 'setupwizard', '日本語の先頭表示', 'extend',
+    '上流 LocaleActivity は推薦された言語を先に並べる。',
+    'Mainline Generic のパッチは言語一覧の先頭に日本語を置く。地域選択は既存処理を使う。',
+    'candidate-retest-required', '今回の VM は English (United States) が先頭。搭載 Wizard APK と比較対象パッチの一致は未照合。',
+    '固定ソースから LineageSetupWizard をビルドし、収録 APK のハッシュを照合した VM で日本語先頭・選択後の日本語表示・地域選択を確認する。', wizardPatch],
+  ['wizard-completion', 'setupwizard', '初期設定完了とブランドの一貫性', 'retain-and-extend',
+    '上流がネットワーク、復元、ロック、テーマ、ナビゲーションと初期設定完了を管理する。',
+    'Awai の Welcome を追加し、上流の初期設定フローを引き継ぐ。',
+    'partial-in-vm', 'オフラインで Finish まで進めた。Restore、LineageOS features と最終画面に LineageOS の名称またはロゴが残った。',
+    'Awai 版のユーザー向け表示を揃え、上流の通知を保持する。オフライン完了、戻る、再起動時の再表示有無を確認する。', wizardPatch],
+] as const;
+
+export const moduleMaturityChecks = rows.map(([checkId, moduleId, name, changeKind,
+  upstreamBehavior, awaiBehavior, vmStatus, observation, nextAcceptance, awaiSourceUrl]) => ({
+  checkId, moduleId, name, changeKind, upstreamBehavior, awaiBehavior, vmStatus, observation,
+  observedEnvironment: vm, deviceStatus: 'not-qualified-in-this-run', nextAcceptance, awaiSourceUrl,
+}));
