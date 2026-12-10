@@ -1,6 +1,7 @@
 import { createLocalJWKSet, jwtVerify } from 'jose';
 import { androidOntologyByIdentifier, androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
-import { objectSetRead, queryObjectSet, readObjectSetRequest, resolveObjectSetReferences } from './foundry-object-sets.mts';
+import { carObjectSetSchema } from './foundry-car-object-sets.mts';
+import { objectSetRead, queryObjectSet, readObjectSetRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceBase } from './foundry-object-sets.mts';
 import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
 import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql-table-providers.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
@@ -9,7 +10,10 @@ import { readSnapshotObjectSet, snapshotModel } from './foundry-snapshot-object-
 import { StoreError } from '../../src/osdk/store.mts';
 import { findOntologyBranch } from '../../src/ontology.mts';
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
-import { parseObjectRid } from '../../src/osdk/query.mts';
+import { interfaceMetadata, requireInterface } from '../../src/osdk/interface-sets.mts';
+import { loadObjectsPage } from '../../src/osdk/object-set-reads.mts';
+import { fullMetadata } from '../../src/osdk/object-wire.mts';
+import { evaluateObjectSet, page, parseObjectRid } from '../../src/osdk/query.mts';
 import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
 import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAction, listAwaiPublicResources, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
@@ -25,6 +29,7 @@ import {
 export const FOUNDRY_ONTOLOGIES = '/api/v2/ontologies';
 export const FOUNDRY_SQL_QUERIES = '/api/v2/sqlQueries';
 const MAX_CACHED_SQL_QUERIES = 64;
+const MAX_INTERFACE_SCAN_ROWS = 50_000;
 const WORKER_FOUNDRY_SQL_LIMITS = Object.freeze({
   maxQueryBytes: 32 * 1024,
   maxScanRows: 50_000,
@@ -136,8 +141,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const createTemporary = load?.[2] === 'createTemporary';
   const getTemporary = load?.[2].startsWith(TEMPORARY_OBJECT_SET_RID_PREFIX);
   const objectSetRoute = loadOperation || createTemporary || getTemporary;
-  const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/OntologySnapshot\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !metadata && !query && !queryType && !action && !actionType) {
+  const interfaceTypes = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/interfaceTypes(?:\/([a-zA-Z0-9_.-]+))?$/.exec(url.pathname);
+  const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/([a-zA-Z0-9_.-]+)\/fullMetadata$/.exec(url.pathname);
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !metadata && !interfaceTypes && !query && !queryType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = sqlExecute || sqlExecuteOntology || sqlCancel || loadOperation || createTemporary || query || action ? 'POST' : 'GET';
@@ -199,7 +205,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       sqlCancel,
     });
   }
-  const selector = (objects ?? links ?? load ?? metadata ?? query ?? queryType ?? action ?? actionType ?? detail)?.[1];
+  const selector = (objects ?? links ?? load ?? metadata ?? interfaceTypes ?? query ?? queryType ?? action ?? actionType ?? detail)?.[1];
   if (!androidOntology && selector && selector !== ontology.apiName && selector !== ontology.rid) {
     return error(404, 'NOT_FOUND', 'OntologyNotFound');
   }
@@ -234,10 +240,15 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       const objectSet = await resolveObjectSetReferences(body.objectSet, sets.get, androidOntology ? undefined : ontologySnapshot.apiName);
       const resolved = createTemporary ? { objectSet, pageSize: 1 } : { ...body, objectSet };
       const readOperation = createTemporary ? 'loadObjectsMultipleObjectTypes' : loadOperation;
-      const output = androidOntology
-        ? queryObjectSet(androidOntology.catalog.store, readOperation, resolved, url.pathname)
-        : await readSnapshotObjectSet(ontology, readOperation, resolved, url.pathname, approvedSnapshot(env),
+      let output;
+      if (androidOntology) {
+        output = queryObjectSet(androidOntology.catalog.store, readOperation, resolved, url.pathname);
+      } else if (usesInterfaceBase(objectSet)) {
+        output = await readCarInterfaceObjects(ontology, approvedSnapshot(env), loadSnapshot, readOperation, resolved, url.pathname);
+      } else {
+        output = await readSnapshotObjectSet(ontology, readOperation, resolved, url.pathname, approvedSnapshot(env),
           (cid) => approvedSnapshot(env, cid), (cid) => approvedParent(env, cid), loadSnapshot);
+      }
       if (createTemporary) return reply({ objectSetRid: await sets.save(body.objectSet) });
       return reply(output);
     } catch (failure) {
@@ -255,6 +266,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       }
       throw failure;
     }
+  }
+  if (interfaceTypes) {
+    return readCarMetadata(ontology, approvedSnapshot(env), loadSnapshot, url, { interfaceName: interfaceTypes[2] });
   }
   const actionName = (action ?? actionType)?.[2];
   if (actionName) {
@@ -297,6 +311,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     return error(404, 'NOT_FOUND', 'QueryTypeNotFound');
   }
   if (metadata) {
+    if (metadata[2] !== ontologySnapshot.apiName) {
+      return readCarMetadata(ontology, approvedSnapshot(env), loadSnapshot, url, { objectName: metadata[2] });
+    }
     if (url.search && url.search !== '?preview=true') return unsupportedQuery();
     if (!env.FOUNDRY_SNAPSHOT_CID) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
     return reply(snapshotTypeMetadata());
@@ -364,6 +381,55 @@ function projectSnapshot(snapshot) {
 function snapshotError(failure) {
   if (failure?.status === 451) return error(451, 'PERMISSION_DENIED', 'SnapshotUnavailable');
   return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
+}
+
+async function loadApprovedCar(cid, loadSnapshot) {
+  if (!cid) throw new StoreError(503, 'UNAVAILABLE', 'SnapshotUnavailable');
+  let snapshot;
+  try {
+    snapshot = await loadSnapshot(cid);
+  } catch (failure) {
+    if (failure?.status === 451) throw new StoreError(451, 'PERMISSION_DENIED', 'SnapshotUnavailable');
+    throw new StoreError(503, 'UNAVAILABLE', 'SnapshotUnavailable');
+  }
+  if (snapshot.basisCid !== cid) throw new StoreError(503, 'UNAVAILABLE', 'SnapshotUnavailable');
+  return snapshot;
+}
+
+async function readCarMetadata(ontology, cid, loadSnapshot, url, { interfaceName, objectName }) {
+  if (!supportsReadQuery(url, interfaceName || objectName ? [] : ['pageSize', 'pageToken'])) return unsupportedQuery();
+  try {
+    const snapshot = await loadApprovedCar(cid, loadSnapshot);
+    const { model, interfaces } = carObjectSetSchema(ontology, snapshot.registry, MAX_INTERFACE_SCAN_ROWS);
+    if (objectName) {
+      if (!interfaces.some(scope => scope.mappings.has(objectName))) {
+        return error(404, 'NOT_FOUND', 'ObjectTypeNotFound', {}, { objectType: objectName });
+      }
+      return reply(fullMetadata(model, model.objectTypes[objectName], interfaces));
+    }
+    if (interfaceName) return reply(interfaceMetadata(requireInterface(interfaces, interfaceName)));
+    const scopes = [...interfaces].sort((a, b) => a.type.apiName.localeCompare(b.type.apiName));
+    const size = url.searchParams.get('pageSize');
+    const result = page(scopes, size, url.searchParams.get('pageToken'), [url.pathname, cid, size]);
+    return reply({ ...result, data: result.data.map(interfaceMetadata) });
+  } catch (failure) {
+    if (!(failure instanceof StoreError)) throw failure;
+    return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+  }
+}
+
+async function readCarInterfaceObjects(ontology, cid, loadSnapshot, operation, body, path) {
+  if (operation === 'aggregate' || operation === 'loadLinks') {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
+  }
+  if (usesSnapshotMetadata(body.objectSet, snapshotModel(ontology), ontologySnapshot.apiName)) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedMixedObjectSetScopes');
+  }
+  const snapshot = await loadApprovedCar(cid, loadSnapshot);
+  const schema = carObjectSetSchema(ontology, snapshot.registry, MAX_INTERFACE_SCAN_ROWS);
+  const view = schema.view(snapshot.tables, true);
+  const selection = evaluateObjectSet(body.objectSet, view.context);
+  return loadObjectsPage(schema.model, selection, body, `${path}|${cid}`, operation);
 }
 
 function emptyPage() {

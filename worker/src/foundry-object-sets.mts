@@ -15,6 +15,23 @@ export function objectSetRead(parts: string[]): ObjectSetRead | undefined {
   return readOperations.find((operation) => operation === parts[1]);
 }
 
+export function usesInterfaceBase(set: Json): boolean {
+  switch (set.type) {
+    case 'interfaceBase': return true;
+    case 'filter': case 'searchAround': case 'asType': case 'asBaseObjectTypes':
+      return usesInterfaceBase(set.objectSet);
+    case 'union': case 'intersect': case 'subtract':
+      return set.objectSets.some(usesInterfaceBase);
+    default: return false;
+  }
+}
+
+export function supportsReadQuery(url: URL, extra: readonly string[] = []): boolean {
+  const allowed = new Set(['preview', 'sdkPackageRid', 'sdkVersion', ...extra]);
+  return [...url.searchParams].every(([key, value]) => allowed.has(key) && value.length > 0
+    && url.searchParams.getAll(key).length === 1 && (key !== 'preview' || value === 'true'));
+}
+
 function supportsLoadOptions(body: Json): boolean {
   return (body.select === undefined || (Array.isArray(body.select) && body.select.every((name) => typeof name === 'string')))
     && (body.selectV2 === undefined || (Array.isArray(body.selectV2)
@@ -41,7 +58,7 @@ function supportsGroup(spec: unknown): boolean {
 }
 
 export async function readObjectSetRequest(request: Request, url: URL, operation: ObjectSetOperation, readBody: ReadBody): Promise<Json> {
-  if (operation !== 'createTemporary' && url.search && url.search !== '?preview=true') {
+  if (operation !== 'createTemporary' && !supportsReadQuery(url)) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
   }
   const bytes = await readBody(request, 32 * 1024);
@@ -113,7 +130,9 @@ export async function resolveObjectSetReferences(
             && base.type === 'base' && base.objectType === onlyObjectType && reference.type === 'reference') {
           // hydrateObjectSetFromRid uses this intersection to constrain the result type.
           // The snapshot catalog has just this type, including explicitly published roots.
-          return resolve(reference, depth + 1);
+          const resolved = await resolve(reference, depth + 1);
+          // Interface sets use the CAR's object types, outside the snapshot metadata catalog.
+          return usesInterfaceBase(resolved) ? { ...set, objectSets: [base, resolved] } : resolved;
         }
         const objectSets = [];
         for (const child of set.objectSets) objectSets.push(await resolve(child, depth + 1));
