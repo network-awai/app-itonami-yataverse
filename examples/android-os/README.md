@@ -139,6 +139,13 @@ BuildTarget → releaseStages → attempts → measurements で読み取れる�
 
 ### 7735HS 出荷高速化の採用計画
 
+OS 本体の署名手順は `AndroidReleaseStage` と `AndroidReleaseDependency` で参照できる。
+開発用 OTA の署名と適用は、対象機が信頼する鍵で進める。製品向け OS の正式署名、
+標準アプリ、EFI の工程から独立している。製品 OTA には正式 OS の検証と専用 OTA 署名が
+必要で、公開には同じリリースの製品実機受入が必要。
+変更のない標準 APK、F-Droid インデックス、EFI は、署名と内容が一致する既存成果物を再利用する。
+`release-analysis.mts` の `osOtaSigningGates` に、リリースごとの前提工程の充足状況が出る。
+
 `AndroidReleaseStage` から `optimizationPlans` をたどると、仮説、比較条件、
 測定単位、必要試行数、採用条件、署名・実機の合格条件、切り戻しが得られる。
 `prerequisites` は改善計画間の順序を示す。各計画の `observations` から試行、

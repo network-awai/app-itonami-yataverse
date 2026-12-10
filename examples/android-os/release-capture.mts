@@ -9,7 +9,7 @@ export type ReleaseCapture = {
   releaseId: string;
   stageId: string;
   configurationId: string;
-  scope: 'product' | 'fixture';
+  scope: 'product' | 'development' | 'fixture';
   workload: string;
   inputSha256: string;
   recordedAt: string;
@@ -25,7 +25,7 @@ const milliseconds = (value: unknown) => typeof value === 'number' && Number.isS
 
 function validate(capture: ReleaseCapture) {
   if (![capture.attemptId, capture.releaseId, capture.workload].every(value => typeof value === 'string' && safeId.test(value))
-      || !['product', 'fixture'].includes(capture.scope)
+      || !['product', 'development', 'fixture'].includes(capture.scope)
       || !stageIds.has(capture.stageId) || !configurations.has(capture.configurationId)
       || typeof capture.inputSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(capture.inputSha256)
       || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(capture.recordedAt)
@@ -65,7 +65,7 @@ export async function loadReleaseCaptures(paths: string[]) {
 async function captureCommand(args: string[]) {
   const separator = args.indexOf('--');
   if (separator !== 8 || !args[separator + 1]) {
-    throw new Error('Usage: capture <file> <attempt> <release> <stage> <configuration> <product|fixture> <workload> <input-sha256> -- <command> [arguments]');
+    throw new Error('Usage: capture <file> <attempt> <release> <stage> <configuration> <product|development|fixture> <workload> <input-sha256> -- <command> [arguments]');
   }
   const [file, attemptId, releaseId, stageId, configurationId, scope, workload, inputSha256] = args;
   const capture: ReleaseCapture = {

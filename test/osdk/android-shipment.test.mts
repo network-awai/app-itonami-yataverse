@@ -8,6 +8,7 @@ import { build } from 'esbuild';
 import { join } from 'node:path';
 import test from 'node:test';
 import { analyzeRelease } from '../../examples/android-os/release-analysis.mts';
+import { osOtaSigningGate } from '../../examples/android-os/release-operations.mts';
 import { shipmentModel, startShipmentCatalog } from '../../examples/android-os/shipment.mts';
 
 test('7735HS shipment checkpoints link OTA and signed app progress to sources', async () => {
@@ -20,7 +21,11 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       workload: 'sdk-test', inputSha256: '1'.repeat(64), scope: 'fixture', status: 'failed',
       recordedAt: '2026-12-03T03:15:00Z', durationMs: 19, queueMs: 0,
     } as const;
-    const server = await startShipmentCatalog(join(directory, 'store'), [capture]);
+    const transfer = { ...capture, attemptId: 'dev-transfer', stageId: 'transfer',
+      scope: 'development', status: 'succeeded' } as const;
+    const devSigning = { ...transfer, attemptId: 'dev-signing', stageId: 'ota-dev-sign' } as const;
+    const devCanary = { ...transfer, attemptId: 'dev-canary', stageId: 'ota-canary' } as const;
+    const server = await startShipmentCatalog(join(directory, 'store'), [capture, transfer, devSigning, devCanary]);
     try {
       const api = new URL(`/api/v2/ontologies/${shipmentModel.rid}/`, server.url);
       const headers = { authorization: `Bearer ${server.token}` };
@@ -114,7 +119,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const layers = await family.$link.layers.fetchPage({ $pageSize: 10 });
       assert.equal(layers.data.find(row => row.layerId === 'release-binary').scope, 'per-target');
       const stages = await otaCandidate.$link.releaseStages.fetchPage({ $pageSize: 30 });
-      assert.equal(stages.data.length, 22);
+      assert.equal(stages.data.length, 24);
       const nvme = await client(AndroidReleaseStage).fetchOne('nvme');
       const requirements = await nvme.$link.dependencies.fetchPage();
       assert.deepEqual(requirements.data.map(row => row.prerequisiteId).sort(), ['firmware', 'verify']);
@@ -133,6 +138,18 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       }
       const otaBuild = await client(AndroidReleaseStage).fetchOne('ota-build');
       assert.deepEqual((await otaBuild.$link.dependencies.fetchPage()).data.map(row => row.prerequisiteId), ['verify']);
+      for (const [stageId, prerequisite] of [['ota-dev-sign', 'transfer'], ['ota-dev-test', 'ota-dev-sign']]) {
+        const stage = await client(AndroidReleaseStage).fetchOne(stageId);
+        const { data: dependencies } = await stage.$link.dependencies.fetchPage();
+        assert.deepEqual(dependencies.map(row => row.prerequisiteId), [prerequisite]);
+      }
+      const signingEvidence = await Promise.all([transfer, devSigning, devCanary].map(row =>
+        client(AndroidReleaseAttempt).fetchOne(row.attemptId)));
+      assert.equal(osOtaSigningGate('ota-dev-sign', transfer.releaseId, signingEvidence).ready, true);
+      assert.equal(osOtaSigningGate('ota-dev-test', transfer.releaseId, signingEvidence).ready, true);
+      assert.deepEqual(osOtaSigningGate('ota-build', transfer.releaseId, signingEvidence).missing, ['verify']);
+      assert.deepEqual(osOtaSigningGate('ota-publish', transfer.releaseId, signingEvidence).missing, ['ota-canary']);
+      assert.deepEqual(osOtaSigningGate('ota-dev-sign', 'other-release', signingEvidence).missing, ['transfer']);
       const signed = await client(AndroidReleaseAttempt).fetchOne('test-capture');
       assert.equal((await signed.$link.stage.fetchOne()).stageId, 'sign-apk');
       assert.equal((await signed.$link.configuration.fetchOne()).configurationId, 'vm-ram-signapk');

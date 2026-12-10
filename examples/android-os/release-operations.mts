@@ -3,7 +3,7 @@ export const releaseStages = [
   ['build', 'gad の AOSP ビルド', 'ota', 'target-files と otatools の生成、再利用の有無とハッシュを確認'],
   ['transfer', '21mbp への成果物転送', 'ota', '送信側と受信側でバイト数とハッシュを照合'],
   ['keys', '製品署名前の鍵照合', 'ota', 'APK・APEX、OTA、AVB の役割と公開鍵を照合'],
-  ['sign', 'APK・APEX・AVB の正式署名', 'ota', '対象の署名と AVB を再検証できる signed target-files を生成'],
+  ['sign', 'OS の製品署名', 'ota', '製品配信向けの OS 組み込み APK・APEX と AVB を承認済みの鍵で署名する。発行元署名済みの標準 APK は内容と既存署名を維持する'],
   ['sign-apk', 'SignApk の APK 署名処理', 'ota', '署名証明書、入力と出力 APK、処理構成を照合'],
   ['verify', '署名済み成果物の独立検証', 'ota', '公開鍵、証明書、対象ビルド、内容とハッシュを検証'],
   ['firmware', '署名済み EFI と TPM の構成', 'ota', '製品 EFI の起動信頼、TPM ロールバック保護、同一 NVMe の永続状態を、同じ実機候補で受入'],
@@ -13,7 +13,9 @@ export const releaseStages = [
   ['firmware-link', '製品 x64 EFI に保護バックエンドをリンク', 'ota', '固定 GBL と実バックエンドを完全リンクし、製品 AVB 公開鍵を結合。両プロトコルの登録と、欠落時・異なるディスクでの拒否、locked green 後の slot/PARTUUID/fstab 引継ぎを確認する'],
   ['firmware-hil', '7735HS で署名済み EFI を実機検証', 'ota', '承認範囲の試験媒体で、同一候補の正常起動、異なる鍵・改変・巻き戻しの拒否、署名済み復旧、電源断後の状態整合を確認する'],
   ['nvme', '7735HS NVMe への初回導入', 'ota', 'NVMe A/B の冷間起動、AVB と初期セットアップを実機確認'],
-  ['ota-build', '後続 OTA と署名済みペイロード生成', 'ota', '新ビルド、切替先スロット、専用 OTA 署名を検証'],
+  ['ota-dev-sign', '開発用 OS 本体 OTA の署名', 'ota', '新しい OS 本体の OTA とペイロードを、対象の開発機が信頼する開発用鍵で署名する。AVB も開発機の起動時の信頼と照合する'],
+  ['ota-dev-test', '開発機で OS 本体 OTA を検証', 'ota', '署名済み開発 OTA を同じ鍵系統の開発機で適用し、新しいビルドと切替先スロットを読み戻す'],
+  ['ota-build', '製品 OS 本体 OTA の生成と署名', 'ota', '製品 OS の署名を照合し、新しい OTA とペイロードを専用 OTA 鍵で署名する。内容が変わらず、端末の信頼設定と互換性がある標準 APK、F-Droid インデックス、EFI は既存の署名済み成果物を使用する'],
   ['ota-canary', '実機での OTA 受入', 'ota', 'OS 更新、中断復旧、ロールバック、userdata 保持を実機確認'],
   ['ota-publish', '本番の OTA フィード公開と読戻し', 'ota', '公開 HTTPS 経由で取得し署名と配信先を検証'],
   ['app-build', '標準アプリ6種のビルドと発行元署名', 'fdroid', '各 APK の package、version、発行元証明書を確認'],
@@ -30,6 +32,7 @@ const prerequisites: Record<string, string[]> = {
   firmware: ['firmware-hil'],
   'firmware-link': ['firmware-tpm', 'firmware-persist'],
   'firmware-hil': ['verify', 'firmware-trust', 'firmware-link'],
+  'ota-dev-sign': ['transfer'], 'ota-dev-test': ['ota-dev-sign'],
   'ota-build': ['verify'], 'ota-canary': ['nvme', 'ota-build'], 'ota-publish': ['ota-canary'],
   'app-build': ['inputs'], 'repo-sign': ['app-build'], 'app-stage': ['repo-sign'],
   'app-canary': ['app-stage', 'ota-canary'], 'app-publish': ['app-canary'],
@@ -37,6 +40,27 @@ const prerequisites: Record<string, string[]> = {
 
 export const releaseDependencies = Object.entries(prerequisites).flatMap(([stageId, parents]) =>
   parents.map(prerequisiteId => ({ dependencyId: `${stageId}-requires-${prerequisiteId}`, stageId, prerequisiteId })));
+
+type SigningObservation = { releaseId: string; stageId: string; scope: string; status: string; recordedAt: string };
+
+export const osOtaSigningStages = ['ota-dev-sign', 'ota-dev-test', 'ota-build', 'ota-publish'] as const;
+
+export function osOtaSigningGate(
+  stageId: (typeof osOtaSigningStages)[number],
+  releaseId: string,
+  observations: readonly SigningObservation[],
+) {
+  const scopes = stageId === 'ota-dev-sign' ? ['development', 'product']
+    : stageId === 'ota-dev-test' ? ['development'] : ['product'];
+  const missing = prerequisites[stageId].filter(prerequisiteId => {
+    const latest = observations.filter(row => row.releaseId === releaseId && row.stageId === prerequisiteId
+      && scopes.includes(row.scope)).sort((left, right) =>
+      Date.parse(right.recordedAt) - Date.parse(left.recordedAt)
+      || Number(left.status === 'succeeded') - Number(right.status === 'succeeded'))[0];
+    return latest?.status !== 'succeeded';
+  });
+  return { stageId, releaseId, ready: missing.length === 0, missing };
+}
 
 export const releaseConfigurations = [
   { configurationId: 'vm-virtiofs', label: 'ゲスト共有 virtiofs',
