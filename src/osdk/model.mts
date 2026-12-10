@@ -51,13 +51,21 @@ export type ValueSource =
   | { type: 'parameterId'; parameterId: string }
   | { type: 'staticValue'; value: unknown };
 
-export interface ActionRuleModel {
+interface ObjectActionRuleModel {
   type: 'addObject' | 'modifyObject' | 'deleteObject';
   objectType: string;
   /** Parameter that names the existing object (modify/delete). */
   objectParameter?: string;
   propertyValues: Record<string, ValueSource>;
 }
+
+export interface ApplyScenarioRuleModel {
+  type: 'applyScenario';
+  scenarioParameter: string;
+  objectTypes: string[];
+}
+
+export type ActionRuleModel = ObjectActionRuleModel | ApplyScenarioRuleModel;
 
 export interface ActionParameterModel {
   dataType: WireDataType;
@@ -268,6 +276,19 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     };
     const rules: ActionRuleModel[] = (at.actionTypeLogic?.logic?.rules ?? []).map((rule: Json) => {
       const body = rule[rule.type];
+      if (rule.type === 'scenarioRule') {
+        const scenarioParameter = body?.scenario;
+        if (typeof scenarioParameter !== 'string' || parameters[scenarioParameter]?.dataType.type !== 'scenarioReference') {
+          throw new Error(`action ${apiName}: scenarioRule must refer to a scenarioReference parameter`);
+        }
+        const scope = body.scope;
+        if (!Array.isArray(scope?.objectTypes) || !scope.objectTypes.length
+            || !scope.objectTypes.every((name: unknown) => typeof name === 'string' && Object.hasOwn(objectTypes, name))
+            || !Array.isArray(scope.linkTypes) || scope.linkTypes.length !== 0) {
+          throw new Error(`action ${apiName}: scenarioRule must name supported object types and have no independent link scope`);
+        }
+        return { type: 'applyScenario', scenarioParameter, objectTypes: [...new Set<string>(scope.objectTypes)] };
+      }
       const propertyValues = Object.fromEntries(Object.entries<Json>(body.propertyValues ?? {}).map(([prop, value]) => [prop, valueSource(value)]));
       switch (rule.type) {
         case 'addObjectRule':
