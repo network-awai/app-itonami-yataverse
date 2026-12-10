@@ -139,6 +139,10 @@ BuildTarget → releaseStages → attempts → measurements で読み取れる�
 
 ### 7735HS 出荷高速化の採用計画
 
+開発用 OTA の署名と適用（`ota-dev-sign`、`ota-dev-test`）は、対象の開発機が信頼する鍵で進め、製品署名を待たない。
+製品 OTA には正式 OS の検証と専用 OTA 署名が、公開には同じリリースの製品実機受入が必要。
+`release-analysis.mts` の `osOtaSigningGates` に、リリースごとの前提工程の充足状況が出る。
+
 `AndroidReleaseStage` から `optimizationPlans` をたどると、仮説、比較条件、
 測定単位、必要試行数、採用条件、署名・実機の合格条件、切り戻しが得られる。
 `prerequisites` は改善計画間の順序を示す。各計画の `observations` から試行、
@@ -154,6 +158,38 @@ APEX 展開369秒と再構築75秒は各1プロセスの下限、準備125秒は
 件数で、正式署名全体の所要時間には外挿しない。RAM／virtiofs の SignApk
 比較は同一出力を得た試験 APK 1対。正式候補への採用には、記載した比較回数と
 同一性・実機の条件を満たす必要がある。公開前の必須依存は既存の出荷工程に従う。
+
+## 7735HS 初回出荷の記録（2026-12-03〜05）
+
+[release-history.mts](release-history.mts) に、初回の製品 EFI・NVMe 導入・OTA 準備の手順、日付つきの観測、起動診断の仮説を記録する。
+スキーマの正本は [release-history-ontology.mts](release-history-ontology.mts)、派生モデルは [release-history.model.json](release-history.model.json)。
+観測は観測日時点の事実で、その後の状態は `shipment-data.mts`、`device-debug-access.mts`、`fleet-ota.mts`、`secure-boot.mts` を読む。
+この記録は Worker が配信するカタログに含めない。
+
+`ReleaseProcedureStep → observations → diagnosticScenarios` の順にたどれる。
+`observed` は記載した範囲の観測、`blocked` と `unverified` も残す。ステップの合格は `passEvidence` で確認する。
+
+| 工程 | 成果物・受入 |
+| --- | --- |
+| 入力固定・Android 署名 | 初回版と更新先の固定、転送照合、鍵の公開指紋、APK/APEX・AVB の独立検証 |
+| 製品 EFI・Secure Boot・TPM | x64 EFI の Authenticode 署名、登録キットと拒否対照、実機の PK/KEK/db/dbx と Secure Boot、TPM NV のポリシーと永続性 |
+| NVMe の初回導入・Recovery | 対象機と内蔵 NVMe の照合、製品 A/B と保護状態の配置、冷間起動、セットアップ、内蔵・外部 Recovery |
+| OTA 生成・限定配信 | 署名済みフル OTA、全パーティションの一致、限定フィードから同じバイト列を取得 |
+| OTA 実機受入 | スロット切替、再起動、userdata 保持、中断復旧、旧スロット復帰、成功確定後に禁止される旧版の拒否。増分を配布する場合は別試行 |
+| 公開と読戻し | 承認後に同じ SHA-256 を公開し、公開 HTTPS と対象端末のオファーを検証。誤配信時はオファーを取り下げる |
+
+### OTA の事前検査
+
+`OtaPreflightScenario` は署名前・実機更新前・公開前に必要な証跡の一覧。不足、不一致、失敗があると終了コードは 1。
+
+```sh
+python3 examples/android-os/check-ota-userdata.py "$TARGET_FILES" --source-id "$EVIDENCE_SOURCE_ID" > "$RECEIPT"
+node examples/android-os/ota-preflight.mts "$RECEIPT" signingReady
+```
+
+検査は target-files と OTA のダイジェスト、実機の観測では端末と更新元ビルドも照合する。
+収録物にマウント定義がある場合も、init の実効経路と userdata の対応は別に確認する。
+receipt の作成者の認証、署名、実機への書き込み、公開は行わない。
 
 ## Comet KVM と 7735HS 量産セットアップ
 

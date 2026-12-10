@@ -115,6 +115,14 @@ const LOCAL_SOURCES = [
     out: path.join(root, 'examples/android-os/fleet-ota.model.json'),
   },
   {
+    id: 'awai-release-history',
+    label: 'examples/android-os/release-history-ontology',
+    path: path.join(root, 'examples/android-os/release-history-ontology.mts'),
+    displayName: 'Awai 7735HS first release history',
+    description: 'Procedure steps, dated observations, boot diagnostic scenarios and OTA preflight findings from the first 7735HS install',
+    out: path.join(root, 'examples/android-os/release-history.model.json'),
+  },
+  {
     id: 'awai-secure-boot',
     label: 'examples/android-os/secure-boot-ontology',
     path: path.join(root, 'examples/android-os/secure-boot-ontology.mts'),

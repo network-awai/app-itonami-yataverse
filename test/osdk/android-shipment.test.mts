@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { analyzeRelease } from '../../examples/android-os/release-analysis.mts';
 import { evaluateFactoryInstall } from '../../examples/android-os/factory-install-policy.mts';
+import { osOtaSigningGate } from '../../examples/android-os/release-operations.mts';
 import { shipmentModel, startShipmentCatalog } from '../../examples/android-os/shipment.mts';
 
 test('7735HS shipment checkpoints link OTA and signed app progress to sources', async () => {
@@ -37,7 +38,10 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
     await assert.rejects(async () =>
       startShipmentCatalog(join(directory, 'invalid-authorization'), [], [successor]),
     /Invalid signing-session observation/);
-    const server = await startShipmentCatalog(join(directory, 'store'), [capture], [session, successor]);
+    const transfer = { ...capture, attemptId: 'dev-transfer', stageId: 'transfer', scope: 'development', status: 'succeeded' } as const;
+    const devSigning = { ...transfer, attemptId: 'dev-signing', stageId: 'ota-dev-sign' } as const;
+    const devCanary = { ...transfer, attemptId: 'dev-canary', stageId: 'ota-canary' } as const;
+    const server = await startShipmentCatalog(join(directory, 'store'), [capture, transfer, devSigning, devCanary], [session, successor]);
     try {
       const api = new URL(`/api/v2/ontologies/${shipmentModel.rid}/`, server.url);
       const headers = { authorization: `Bearer ${server.token}` };
@@ -183,6 +187,14 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.ok(routes.some(row => row.configurationId === 'vm-loop-ext4' && row.disposition === 'fallback-only'));
       assert.ok(routes.some(row => row.configurationId === 'mac-native-efi-signer' && row.stageId === 'firmware'));
       assert.ok(routes.some(row => row.configurationId === 'buildhost-wired-payload' && row.disposition === 'qualification-required'));
+      assert.deepEqual(routes.filter(row => row.sourceId === 'awai-7735hs-native-signing-cutover')
+        .map(row => [row.configurationId, row.disposition]).sort(), [
+        ['buildhost-native-keyless-ota', 'selected-for-qualification'],
+        ['mac-native-efi-signer', 'selected-for-qualification'],
+        ['vm-loop-ext4', 'fallback-only'],
+      ]);
+      const nativeMeasurement = await read('objects/AndroidReleaseMeasurement/recovery-mac-native-efi-wrapper-fixture-sign-and-verify-wall');
+      assert.equal(nativeMeasurement.value, 368);
       const schedule = (await read('objects/AndroidShipmentScheduleScenario')).data;
       const otaScenarios = schedule.filter(row => row.sourceId === 'awai-7735hs-post-efi-ota-plan');
       assert.deepEqual(otaScenarios.map(row => [row.status, row.minMinutes, row.maxMinutes]).sort(), [
@@ -307,7 +319,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const layers = await family.$link.layers.fetchPage({ $pageSize: 10 });
       assert.equal(layers.data.find(row => row.layerId === 'release-binary').scope, 'per-target');
       const stages = await otaCandidate.$link.releaseStages.fetchPage({ $pageSize: 30 });
-      assert.equal(stages.data.length, 22);
+      assert.equal(stages.data.length, 25);
       const nvme = await client(AndroidReleaseStage).fetchOne('nvme');
       const requirements = await nvme.$link.dependencies.fetchPage();
       assert.deepEqual(requirements.data.map(row => row.prerequisiteId).sort(), ['firmware', 'verify']);
@@ -315,7 +327,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         ['firmware-trust', []],
         ['firmware-tpm', []],
         ['firmware-persist', []],
-        ['firmware-link', ['firmware-persist', 'firmware-tpm']],
+        ['firmware-link', ['firmware-persist', 'firmware-tpm', 'gbl-checkout-preflight']],
         ['firmware-hil', ['firmware-link', 'firmware-trust', 'verify']],
       ] as const) {
         const stage = await client(AndroidReleaseStage).fetchOne(stageId);
@@ -327,6 +339,17 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const fdroidPublication = await client(AndroidReleaseStage).fetchOne('app-publish');
       const fdroidRequirements = await fdroidPublication.$link.dependencies.fetchPage();
       assert.deepEqual(fdroidRequirements.data.map(row => row.prerequisiteId).sort(), ['app-canary', 'ota-publish']);
+      const signingEvidence = await Promise.all([transfer, devSigning, devCanary].map(row =>
+        client(AndroidReleaseAttempt).fetchOne(row.attemptId)));
+      assert.equal(osOtaSigningGate('ota-dev-sign', transfer.releaseId, signingEvidence).ready, true);
+      assert.equal(osOtaSigningGate('ota-dev-test', transfer.releaseId, signingEvidence).ready, true);
+      assert.deepEqual(osOtaSigningGate('ota-build', transfer.releaseId, signingEvidence).missing, ['verify']);
+      assert.deepEqual(osOtaSigningGate('ota-publish', transfer.releaseId, signingEvidence).missing, ['ota-canary']);
+      assert.deepEqual(osOtaSigningGate('ota-dev-sign', 'other-release', signingEvidence).missing, ['transfer']);
+      const checkoutFailure = await client(AndroidReleaseAttempt).fetchOne('gbl-checkout-case-collision');
+      assert.equal(checkoutFailure.status, 'failed');
+      assert.equal((await checkoutFailure.$link.configuration.fetchOne()).qualification, 'gbl-checkout-incompatible');
+      assert.match((await checkoutFailure.$link.evidence.fetchOne()).url, /AWAI-3612#comment-/);
       const signed = await client(AndroidReleaseAttempt).fetchOne('test-capture');
       const vmCanary = await client(AndroidReleaseAttempt).fetchOne('vm-ota-1796324702-canary');
       assert.equal(vmCanary.scope, 'fixture');
