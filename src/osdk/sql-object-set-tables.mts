@@ -26,7 +26,7 @@ export function sqlTableFromObjectRows(name: string, type: ObjectTypeModel, rows
   return {
     name, rows, pkColumn, pkIndex: new Map(rows.map(row => [String(row[pkColumn]), row])),
     columnMap: new Map(columnNames.map(column => [column.toLowerCase(), column])),
-    columnTypes: declaredColumnTypes(Object.fromEntries(columnNames.map(column => [column, type.properties[column].dataType.type]))),
+    columnTypes: declaredColumnTypes(Object.fromEntries(columnNames.map(column => [column, type.properties[column].dataType]))),
     tableKind: 'ontology', ontologyKind: 'objectType', palantirDeclaredCols: new Set(columnNames),
   };
 }
@@ -95,7 +95,7 @@ export function sqlInterfaceTable(name: string, scope: InterfaceScope, hits: Hit
     name, rows: hits.map(hit => interfaceRow(scope, hit.type, hit.row)),
     tableKind: 'ontology', ontologyKind: 'interface', pkColumn: null, pkIndex: null,
     columnMap: new Map(columns.map(column => [column.toLowerCase(), column])),
-    columnTypes: declaredColumnTypes(Object.fromEntries(columns.map(column => [column, scope.type.properties[column].dataType.type]))),
+    columnTypes: declaredColumnTypes(Object.fromEntries(columns.map(column => [column, scope.type.properties[column].dataType]))),
     palantirDeclaredCols: new Set(columns),
   };
 }

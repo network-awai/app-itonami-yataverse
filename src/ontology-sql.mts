@@ -21,7 +21,7 @@
 // non-leading or duplicate DECLARE, unallowlisted functions, deep nesting, prototype-polluting
 // identifiers, caller limit escalation, timeouts, and scans/results exceeding bounds.
 
-import { commonSqlType, expressionSqlType, type SqlArrowType } from './ontology-sql-types.mts';
+import { commonSqlType, expressionSqlType, listElementType, MAX_ARROW_NESTING, type SqlArrowType } from './ontology-sql-types.mts';
 import {
   buildVisibilityFilter,
   resolveBoundedLimits,
@@ -228,7 +228,10 @@ function tokenize(sql) {
       const raw = sql.slice(start, i);
       const num = Number(raw);
       if (!Number.isFinite(num)) bad('sql-syntax-error', `bad number ${raw}`);
-      tokens.push({ type: 'number', value: num });
+      const arrowType = /^[0-9]+$/.test(raw) && Number.isSafeInteger(num)
+        ? num <= 0x7fffffff ? 'Int32' : 'Int64'
+        : /e/i.test(raw) ? 'Float64' : undefined;
+      tokens.push({ type: 'number', value: num, arrowType });
       continue;
     }
     const two = sql.slice(i, i + 2);
@@ -318,10 +321,18 @@ function parseSqlUncached(sql) {
     return null;
   }
 
-  function parseTypeSpec() {
+  function parseTypeSpec(depth = 0) {
     const t = peek();
     if (t.type !== 'word') bad('sql-syntax-error', `expected type name, got ${t.value ?? 'EOF'}`);
     const typeName = t.upper;
+    if (typeName === 'ARRAY') {
+      if (depth >= MAX_ARROW_NESTING) bad('sql-expression-too-deep', 'array type nesting exceeds the supported limit');
+      next();
+      expectPunc('<');
+      const element = parseTypeSpec(depth + 1);
+      expectPunc('>');
+      return `ARRAY<${element}>`;
+    }
     if (!DECLARE_SCALAR_TYPES.has(typeName)) {
       bad('sql-unsupported-type', `unsupported SQL type "${t.value}"`);
     }
@@ -404,7 +415,7 @@ function parseSqlUncached(sql) {
     checkDepth(depth);
     const t = peek();
 
-    if (t.type === 'number') { next(); return { kind: 'literal', value: t.value }; }
+    if (t.type === 'number') { next(); return { kind: 'literal', value: t.value, arrowType: t.arrowType }; }
     if (t.type === 'string') { next(); return { kind: 'literal', value: t.value }; }
     if (t.type === 'var') { next(); return { kind: 'var', name: t.value }; }
     if (t.type === 'word' && t.upper === 'TRUE') { next(); return { kind: 'literal', value: true }; }
@@ -2897,7 +2908,10 @@ function describeProjection(plan) {
   let complete = true;
   for (const item of plan.select) {
     if (!item.isStar) {
-      columns.push({ name: item.colName, type: expressionSqlType(item.expr, plan.scope.tables), expr: item.expr });
+      const type = item.expr.kind === 'explode_val'
+        ? listElementType(expressionSqlType(plan.explode?.arg, plan.scope.tables))
+        : expressionSqlType(item.expr, plan.scope.tables);
+      columns.push({ name: item.colName, type, expr: item.expr });
       used.add(item.colName);
       continue;
     }

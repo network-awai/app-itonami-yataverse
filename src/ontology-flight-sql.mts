@@ -2,6 +2,7 @@
 // and Palantir-compatible Arrow Flight SQL service handler + HTTP/2 / HTTP/1.1 loopback server.
 
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { MAX_ARROW_NESTING, type SqlArrowType } from './ontology-sql-types.mts';
 import { executeSql, SqlError } from './ontology-sql.mts';
 
 export const ARROW_IPC_MIME = 'application/vnd.apache.arrow.stream';
@@ -21,6 +22,7 @@ const ARROW_TYPE_UTF8 = 5;
 const ARROW_TYPE_BOOL = 6;
 const ARROW_TYPE_DATE = 8;
 const ARROW_TYPE_TIMESTAMP = 10;
+const ARROW_TYPE_LIST = 12;
 
 const PRECISION_SINGLE = 1;
 const PRECISION_DOUBLE = 2;
@@ -272,6 +274,11 @@ class FlatBufferReader {
 
 // --- Arrow Schema Inference & IPC Encoding ---
 
+function typedArrowField(name: string, type: SqlArrowType) {
+  if (typeof type === 'string') return { name, type, nullable: true, metadata: {} };
+  return { name, type: 'List', nullable: true, metadata: {}, children: [typedArrowField('item', type.element)] };
+}
+
 export function inferArrowSchema(columns, rows, columnTypes = undefined) {
   const cols = Array.isArray(columns) && columns.length > 0
     ? columns
@@ -279,7 +286,7 @@ export function inferArrowSchema(columns, rows, columnTypes = undefined) {
 
   return cols.map((name) => {
     const declared = columnTypes?.get(name);
-    if (declared) return { name, type: declared, nullable: true, metadata: {} };
+    if (declared) return typedArrowField(name, declared);
     let sawBool = false;
     let sawInt = false;
     let sawFloat = false;
@@ -338,7 +345,8 @@ function buildKeyValueVector(b, metadata) {
 
 function encodeSchemaMessageBytes(schemaFields) {
   const b = new FlatBufferBuilder(512);
-  const fieldOffsets = schemaFields.map((f) => {
+  function writeField(f, depth = 0) {
+    if (depth > MAX_ARROW_NESTING) throw new SqlError('sql-arrow-nesting-limit', 'Arrow schema nesting exceeds the supported limit');
     const nameOff = b.createString(f.name);
     let typeEnum = ARROW_TYPE_UTF8;
     let typeTableOff = 0;
@@ -370,6 +378,10 @@ function encodeSchemaMessageBytes(schemaFields) {
       b.addFieldInt16(0, TIME_UNIT_MICROSECOND, 0);
       b.addFieldOffset(1, timezone);
       typeTableOff = b.endObject();
+    } else if (f.type === 'List') {
+      typeEnum = ARROW_TYPE_LIST;
+      b.startObject(0);
+      typeTableOff = b.endObject();
     } else if (f.type === 'Bool') {
       typeEnum = ARROW_TYPE_BOOL;
       b.startObject(0);
@@ -380,7 +392,9 @@ function encodeSchemaMessageBytes(schemaFields) {
       typeTableOff = b.endObject();
     }
 
-    const emptyChildren = b.createOffsetVector([]);
+    if (f.type === 'List' && f.children?.length !== 1) throw new Error('Arrow List requires exactly one child field');
+    const children = f.type === 'List' ? [writeField(f.children[0], depth + 1)] : [];
+    const childrenOff = b.createOffsetVector(children);
     const metaOff = buildKeyValueVector(b, f.metadata);
 
     b.startObject(7);
@@ -388,12 +402,12 @@ function encodeSchemaMessageBytes(schemaFields) {
     b.addFieldInt8(1, f.nullable === false ? 0 : 1, 0);
     b.addFieldInt8(2, typeEnum, 0);
     b.addFieldOffset(3, typeTableOff);
-    b.addFieldOffset(5, emptyChildren);
+    b.addFieldOffset(5, childrenOff);
     if (metaOff) b.addFieldOffset(6, metaOff);
     return b.endObject();
-  });
+  }
 
-  const fieldsVec = b.createOffsetVector(fieldOffsets);
+  const fieldsVec = b.createOffsetVector(schemaFields.map(f => writeField(f)));
   b.startObject(4);
   b.addFieldInt16(0, 0, 0); // Endianness.Little
   b.addFieldOffset(1, fieldsVec);
@@ -496,86 +510,85 @@ function encodeRecordBatchMessage(schemaFields, rows) {
     bodyOffset += align8(length);
   };
 
-  for (let fIdx = 0; fIdx < schemaFields.length; fIdx++) {
-    const f = schemaFields[fIdx];
-    const col = f.name;
-
-    if (f.type === 'Null') {
-      fieldNodes.push({ length: rowCount, nullCount: rowCount });
-      continue;
+  function writeColumn(field, length, get) {
+    if (field.type === 'Null') {
+      fieldNodes.push({ length, nullCount: length });
+      return;
     }
 
-    const validityLen = Math.ceil(rowCount / 8);
-    const validity = new Uint8Array(validityLen);
+    const validity = new Uint8Array(Math.ceil(length / 8));
     let nullCount = 0;
+    for (let i = 0; i < length; i++) {
+      if (get(i) == null) nullCount += 1;
+      else validity[i >>> 3] |= 1 << (i & 7);
+    }
+    fieldNodes.push({ length, nullCount });
+    pushBuffer(validity);
 
-    const width = fixedWidths.get(f.type);
+    const width = fixedWidths.get(field.type);
     if (width) {
-      const data = new Uint8Array(rowCount * width);
-      const dv = new DataView(data.buffer);
-      for (let r = 0; r < rowCount; r++) {
-        const v = rows[r]?.[col];
-        if (v === null || v === undefined) {
-          nullCount += 1;
-        } else {
-          validity[r >>> 3] |= (1 << (r & 7));
-          writeFixedValue(dv, r * width, f.type, v);
-        }
+      const data = new Uint8Array(length * width);
+      const view = new DataView(data.buffer);
+      for (let i = 0; i < length; i++) {
+        const value = get(i);
+        if (value != null) writeFixedValue(view, i * width, field.type, value);
       }
-      fieldNodes.push({ length: rowCount, nullCount });
-      pushBuffer(validity);
       pushBuffer(data);
-    } else if (f.type === 'Bool') {
-      const data = new Uint8Array(Math.ceil(rowCount / 8));
-      for (let r = 0; r < rowCount; r++) {
-        const v = rows[r]?.[col];
-        if (v === null || v === undefined) {
-          nullCount += 1;
-        } else {
-          validity[r >>> 3] |= (1 << (r & 7));
-          if (typeof v !== 'boolean') throw new SqlError('sql-arrow-invalid-boolean', 'result value is not a boolean');
-          if (v) data[r >>> 3] |= (1 << (r & 7));
-        }
+    } else if (field.type === 'Bool') {
+      const data = new Uint8Array(Math.ceil(length / 8));
+      for (let i = 0; i < length; i++) {
+        const value = get(i);
+        if (value == null) continue;
+        if (typeof value !== 'boolean') throw new SqlError('sql-arrow-invalid-boolean', 'result value is not a boolean');
+        if (value) data[i >>> 3] |= 1 << (i & 7);
       }
-      fieldNodes.push({ length: rowCount, nullCount });
-      pushBuffer(validity);
       pushBuffer(data);
+    } else if (field.type === 'List') {
+      const offsets = new Uint8Array((length + 1) * 4);
+      const view = new DataView(offsets.buffer);
+      const elements = [];
+      for (let i = 0; i < length; i++) {
+        const value = get(i);
+        if (value != null) {
+          if (!Array.isArray(value)) throw new SqlError('sql-arrow-invalid-list', 'result value is not an array');
+          if (elements.length + value.length > 0x7fffffff) {
+            throw new SqlError('output-size-exceeded', 'Arrow List offsets exceed the signed 32-bit limit');
+          }
+          for (const element of value) elements.push(element);
+        }
+        view.setInt32((i + 1) * 4, elements.length, true);
+      }
+      pushBuffer(offsets);
+      writeColumn(field.children[0], elements.length, i => elements[i]);
     } else {
-      // Utf8
-      const offsets = new Uint8Array((rowCount + 1) * 4);
-      const ov = new DataView(offsets.buffer);
-      const encodedParts = new Array(rowCount);
-      let bytePos = 0;
-      const isJsonCol = f.metadata?.['yataverse:encoding'] === 'json';
-      for (let r = 0; r < rowCount; r++) {
-        ov.setInt32(r * 4, bytePos, true);
-        const v = rows[r]?.[col];
-        if (v === null || v === undefined) {
-          nullCount += 1;
-          encodedParts[r] = null;
-        } else {
-          validity[r >>> 3] |= (1 << (r & 7));
-          const str = (isJsonCol || typeof v === 'object') ? JSON.stringify(v) : String(v);
-          const enc = textEncoder.encode(str);
-          encodedParts[r] = enc;
-          bytePos += enc.byteLength;
+      const offsets = new Uint8Array((length + 1) * 4);
+      const view = new DataView(offsets.buffer);
+      const parts = new Array(length);
+      let bytes = 0;
+      const json = field.metadata?.['yataverse:encoding'] === 'json';
+      for (let i = 0; i < length; i++) {
+        const value = get(i);
+        if (value != null) {
+          const content = json || typeof value === 'object' ? JSON.stringify(value) : String(value);
+          const encoded = textEncoder.encode(content);
+          parts[i] = encoded;
+          bytes += encoded.byteLength;
         }
+        view.setInt32((i + 1) * 4, bytes, true);
       }
-      ov.setInt32(rowCount * 4, bytePos, true);
-      const data = new Uint8Array(bytePos);
-      let cur = 0;
-      for (let r = 0; r < rowCount; r++) {
-        if (encodedParts[r]) {
-          data.set(encodedParts[r], cur);
-          cur += encodedParts[r].byteLength;
-        }
+      const data = new Uint8Array(bytes);
+      let offset = 0;
+      for (const part of parts) {
+        if (!part) continue;
+        data.set(part, offset);
+        offset += part.byteLength;
       }
-      fieldNodes.push({ length: rowCount, nullCount });
-      pushBuffer(validity);
       pushBuffer(offsets);
       pushBuffer(data);
     }
   }
+
+  for (const field of schemaFields) writeColumn(field, rowCount, i => rows[i]?.[field.name]);
 
   // Build RecordBatch FlatBuffer
   const b = new FlatBufferBuilder(512);
@@ -717,7 +730,8 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
 
     if (headerType === MSG_HEADER_SCHEMA) {
       const fieldPositions = r.readOffsetVector(headerPos, 1);
-      schema = fieldPositions.map((fp) => {
+      function readField(fp, depth = 0) {
+        if (depth > MAX_ARROW_NESTING) throw new Error('Arrow schema nesting exceeds the supported limit');
         const name = r.readString(fp, 0) ?? '';
         const nullable = r.readUint8(fp, 1, 0) !== 0;
         const typeEnum = r.readUint8(fp, 2, 0);
@@ -738,6 +752,8 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
         } else if (typeEnum === ARROW_TYPE_TIMESTAMP) {
           if (r.readInt16(typePos, 0, 0) !== TIME_UNIT_MICROSECOND) throw new Error('Unsupported Arrow timestamp unit');
           type = 'TimestampMicrosecond';
+        } else if (typeEnum === ARROW_TYPE_LIST) {
+          type = 'List';
         } else if (typeEnum === ARROW_TYPE_BOOL) {
           type = 'Bool';
         } else if (typeEnum === ARROW_TYPE_UTF8) {
@@ -750,8 +766,14 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
           const v = r.readString(kvp, 1);
           if (k !== null) metadata[k] = v ?? '';
         }
+        if (type === 'List') {
+          const children = r.readOffsetVector(fp, 5);
+          if (children.length !== 1) throw new Error('Arrow List requires exactly one child field');
+          return { name, type, nullable, metadata, children: [readField(children[0], depth + 1)] };
+        }
         return { name, type, nullable, metadata };
-      });
+      }
+      schema = fieldPositions.map(fp => readField(fp));
     } else if (headerType === MSG_HEADER_RECORD_BATCH) {
       if (!schema) throw new Error('Arrow IPC RecordBatch arrived before Schema');
       batches += 1;
@@ -766,55 +788,75 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
         };
       }
 
-      const batchRows = Array.from({ length: rowCount }, () => ({}));
+      const nodeMeta = r.readVectorMeta(headerPos, 1);
+      let nodeIdx = 0;
       let bufIdx = 0;
-
-      for (let fIdx = 0; fIdx < schema.length; fIdx++) {
-        const f = schema[fIdx];
-        if (f.type === 'Null') {
-          for (let i = 0; i < rowCount; i++) batchRows[i][f.name] = null;
-          continue;
+      const nextBuffer = () => {
+        const desc = bufDescs[bufIdx++];
+        if (!desc || desc.offset < 0 || desc.length < 0 || desc.offset + desc.length > bodySlice.byteLength) {
+          throw new Error('Invalid Arrow column buffer');
         }
-        const valDesc = bufDescs[bufIdx++];
-        const valSlice = valDesc.length > 0
-          ? bodySlice.subarray(valDesc.offset, valDesc.offset + valDesc.length)
-          : null;
-        const isValid = (i) => !valSlice || ((valSlice[i >>> 3] & (1 << (i & 7))) !== 0);
+        return bodySlice.subarray(desc.offset, desc.offset + desc.length);
+      };
+      const nextView = () => {
+        const bytes = nextBuffer();
+        return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      };
 
-        const width = fixedWidths.get(f.type);
+      function readColumn(field, expectedLength = undefined) {
+        if (nodeIdx >= nodeMeta.len) throw new Error('Missing Arrow field node');
+        const count = Number(r.view.getBigInt64(nodeMeta.start + 16 * nodeIdx++, true));
+        if (!Number.isSafeInteger(count) || count < 0 || (expectedLength !== undefined && count !== expectedLength)) {
+          throw new Error('Invalid Arrow field length');
+        }
+        if (field.type === 'Null') return { count, get: () => null };
+        const validity = nextBuffer();
+        const valid = i => !validity.length || (validity[i >>> 3] & (1 << (i & 7))) !== 0;
+
+        const width = fixedWidths.get(field.type);
         if (width) {
-          const dataDesc = bufDescs[bufIdx++];
-          const dataView = new DataView(bodySlice.buffer, bodySlice.byteOffset + dataDesc.offset, dataDesc.length);
-          for (let i = 0; i < rowCount; i++) {
-            batchRows[i][f.name] = isValid(i) ? readFixedValue(dataView, i * width, f.type) : null;
-          }
-        } else if (f.type === 'Bool') {
-          const dataDesc = bufDescs[bufIdx++];
-          const dataSlice = bodySlice.subarray(dataDesc.offset, dataDesc.offset + dataDesc.length);
-          for (let i = 0; i < rowCount; i++) {
-            batchRows[i][f.name] = isValid(i) ? ((dataSlice[i >>> 3] & (1 << (i & 7))) !== 0) : null;
-          }
-        } else {
-          // Utf8
-          const offDesc = bufDescs[bufIdx++];
-          const dataDesc = bufDescs[bufIdx++];
-          const offView = new DataView(bodySlice.buffer, bodySlice.byteOffset + offDesc.offset, offDesc.length);
-          const dataSlice = bodySlice.subarray(dataDesc.offset, dataDesc.offset + dataDesc.length);
-          const isJson = parseJsonComplex && f.metadata?.['yataverse:encoding'] === 'json';
-          for (let i = 0; i < rowCount; i++) {
-            if (!isValid(i)) { batchRows[i][f.name] = null; continue; }
-            const start = offView.getInt32(i * 4, true);
-            const end = offView.getInt32((i + 1) * 4, true);
-            const str = textDecoder.decode(dataSlice.subarray(start, end));
-            if (isJson) {
-              try { batchRows[i][f.name] = JSON.parse(str); } catch { batchRows[i][f.name] = str; }
-            } else {
-              batchRows[i][f.name] = str;
-            }
-          }
+          const values = nextView();
+          return { count, get: i => valid(i) ? readFixedValue(values, i * width, field.type) : null };
         }
+        if (field.type === 'Bool') {
+          const bytes = nextBuffer();
+          return { count, get: i => valid(i) ? (bytes[i >>> 3] & (1 << (i & 7))) !== 0 : null };
+        }
+        const offsets = nextView();
+        if (field.type === 'List') {
+          const child = readColumn(field.children[0]);
+          let previous = offsets.getInt32(0, true);
+          if (previous < 0 || previous > child.count) throw new Error('Invalid Arrow List offset');
+          for (let i = 1; i <= count; i++) {
+            const offset = offsets.getInt32(i * 4, true);
+            if (offset < previous || offset > child.count) throw new Error('Invalid Arrow List offset');
+            previous = offset;
+          }
+          return { count, get: i => {
+            if (!valid(i)) return null;
+            const start = offsets.getInt32(i * 4, true);
+            const end = offsets.getInt32((i + 1) * 4, true);
+            return Array.from({ length: end - start }, (_, j) => child.get(start + j));
+          } };
+        }
+        const bytes = nextBuffer();
+        const isJson = parseJsonComplex && field.metadata?.['yataverse:encoding'] === 'json';
+        return { count, get: i => {
+          if (!valid(i)) return null;
+          const start = offsets.getInt32(i * 4, true);
+          const end = offsets.getInt32((i + 1) * 4, true);
+          const str = textDecoder.decode(bytes.subarray(start, end));
+          if (isJson) {
+            try { return JSON.parse(str); } catch { return str; }
+          }
+          return str;
+        } };
       }
-      for (let i = 0; i < batchRows.length; i++) allRows.push(batchRows[i]);
+
+      const columns = schema.map(field => readColumn(field, rowCount));
+      for (let i = 0; i < rowCount; i++) {
+        allRows.push(Object.fromEntries(schema.map((field, j) => [field.name, columns[j].get(i)])));
+      }
     }
   }
 

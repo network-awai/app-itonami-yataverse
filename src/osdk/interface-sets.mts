@@ -1,3 +1,4 @@
+import { parseOntologyType } from '../ontology-sql-types.mts';
 import type { ObjectTypeModel, OntologyModel, PropertyModel } from './model.mts';
 import { StoreError, type Row } from './store.mts';
 
@@ -41,7 +42,7 @@ export function interfaceScopes(model: OntologyModel, declarations: InterfaceDec
         apiName: id, displayName: name ?? id, pluralDisplayName: name ?? id,
         primaryKey: '', titleProperty: '', status: 'ACTIVE', visibility: 'NORMAL',
         properties: Object.fromEntries(declared.map(([key, dataType]) => [
-          key, { dataType: dataType ? { type: dataType } : types.get(key) ?? { type: 'string' } },
+          key, { dataType: dataType ? parseOntologyType(dataType) : types.get(key) ?? { type: 'string' } },
         ])),
       },
     };

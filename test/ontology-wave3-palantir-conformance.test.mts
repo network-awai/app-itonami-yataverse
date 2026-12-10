@@ -49,6 +49,7 @@ function makeEnterpriseSnapshot() {
           name: 'string',
           departmentId: 'string',
           salary: 'double',
+          tags: 'array<string>',
         },
         key: ['employeeId'],
         implements: ['Asset', ASSET_IFACE_RID],
@@ -851,6 +852,25 @@ test('Wave 3A.7: Apache Arrow IPC Stream roundtrip and Arrow Flight SQL (GetFlig
     { employeeId: 'emp-3', salary: 90000, is_high: false },
   ]);
 
+  const listInfo = await fetch(`${srv.url}/arrow.flight.protocol.FlightService/GetFlightInfo`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${secretToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ query: "SELECT SPLIT(name, ' ') AS names FROM employee WHERE employeeId = 'missing'" }),
+  });
+  assert.equal(listInfo.status, 200);
+  const emptyList = await listInfo.json();
+  assert.equal(emptyList.totalRecords, 0);
+  assert.equal(emptyList.schemaFields[0].type, 'List');
+  assert.equal(emptyList.schemaFields[0].children[0].type, 'Utf8');
+  const emptyListResult = await fetch(`${srv.url}/arrow.flight.protocol.FlightService/DoGet`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${secretToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ ticket: emptyList.endpoint[0].ticket.ticket }),
+  });
+  const listTable = decodeArrowIpcStream(new Uint8Array(await emptyListResult.arrayBuffer()));
+  assert.deepEqual(listTable.schema, emptyList.schemaFields);
+  assert.deepEqual(listTable.rows, []);
+
   // Verify HTTP/2 (h2c) client also connects and runs DoGet seamlessly!
   const h2Client = http2.connect(srv.url);
   t.after(() => h2Client.close());
@@ -1192,6 +1212,13 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
     await assert.rejects(workerProviders(topQuery, { branch }),
       error => error.errorName === 'OntologyQueryFailed' && /unknown branch/.test(error.parameters.errorMessage));
   }
+  const tagged = await workerProviders("SELECT tags FROM top_employees WHERE employeeId = 'emp-1'");
+  assert.equal(tagged.schema[0].type, 'List');
+  assert.equal(tagged.schema[0].children[0].type, 'Utf8');
+  assert.deepEqual(tagged.rows, [{ tags: ['rust', 'sql', 'kernel'] }]);
+  const noTags = await workerProviders("SELECT tags FROM top_employees WHERE employeeId = 'unknown'");
+  assert.deepEqual(noTags.schema, tagged.schema);
+  assert.deepEqual(noTags.rows, []);
   const carJoin = 'SELECT s.carId, c.make FROM cars_for_driver s JOIN car c ON s.carId = c.carId ORDER BY s.carId';
   assert.deepEqual((await workerProviders(carJoin)).rows, [
     { carId: 'car-1', make: 'Toyota GR' }, { carId: 'car-2', make: 'Honda NSX' },
