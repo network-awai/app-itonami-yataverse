@@ -94,15 +94,13 @@ export function parseOntologySqlRequest(body: unknown) {
   if (!object(body) || typeof body.query !== 'string' || !body.query.trim()) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidSqlQuery');
   }
-  const { query, ontologyIdentifier, branch, dryRun, rowLimit } = body;
+  const { query, ontologyIdentifier, branch, scenarioRid, dryRun, rowLimit } = body;
   if (ontologyIdentifier !== undefined && (typeof ontologyIdentifier !== 'string' || !ontologyIdentifier)) invalid('ontologyIdentifier');
   if (branch !== undefined && (typeof branch !== 'string' || !branch)) invalid('branch');
   if (dryRun !== undefined && typeof dryRun !== 'boolean') invalid('dryRun');
   if (rowLimit !== undefined && (typeof rowLimit !== 'number' || !Number.isSafeInteger(rowLimit) || rowLimit < 0)) invalid('rowLimit');
 
-  if (body.scenarioRid !== undefined) {
-    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'scenarioRid' });
-  }
+  if (scenarioRid !== undefined && (typeof scenarioRid !== 'string' || !scenarioRid)) invalid('scenarioRid');
   const tableProviders = new Map<string, Record<string, any>>();
   if (body.tableProviders !== undefined) {
     if (ontologyIdentifier === undefined) invalid('ontologyIdentifier');
@@ -116,13 +114,16 @@ export function parseOntologySqlRequest(body: unknown) {
       tableProviders.set(normalized, objectSet as Record<string, any>);
     }
   }
-  return { query, ontologyIdentifier, branch, dryRun, rowLimit, tableProviders, parameters: decodeParameters(body.parameters) };
+  return { query, ontologyIdentifier, branch, scenarioRid, dryRun, rowLimit, tableProviders, parameters: decodeParameters(body.parameters) };
 }
 
 export function executeFoundryOntologySql(
   snapshot: Snapshot, request: ReturnType<typeof parseOntologySqlRequest>, hardLimits?: SqlLimits,
   materializeTableProviders?: MaterializeSqlProviders,
 ): Uint8Array {
+  if (request.scenarioRid !== undefined) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'scenarioRid' });
+  }
   if (request.tableProviders.size && !materializeTableProviders) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'tableProviders' });
   }

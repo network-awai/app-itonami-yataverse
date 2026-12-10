@@ -90,6 +90,7 @@ export function isPublicFoundryRequest(request, url) {
 export function handleFoundryOntology(request, url, { assertAllowed, json }) {
   const error = (status, errorCode, errorName) => json(status, { errorCode, errorName });
   const missing = (name) => error(404, 'NOT_FOUND', name);
+  if (url.searchParams.has('scenarioRid')) return error(400, 'INVALID_ARGUMENT', 'UnsupportedParameter');
   if (request.method !== 'GET') {
     return json(405, { errorCode: 'METHOD_NOT_ALLOWED', errorName: 'MethodNotAllowed' }, { allow: 'GET' });
   }
