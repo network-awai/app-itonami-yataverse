@@ -114,7 +114,7 @@ test('official OSDK reads and casts Interface sets and the Platform SDK queries 
     type: 'modifyObject', objectType: 'ProbeItem', primaryKey: 'i', values: { label: 'Changed' },
   }]);
   const continuation = await client(component).fetchPage({ ...options, $nextPageToken: pinned.nextPageToken });
-  assert.deepEqual(continuation.data.map(row => [row.$apiName, row.identifier, row.name]), [['ProbeItem', 'i', 'Item']]);
+  assert.deepEqual(continuation.data.map(row => [row.$apiName, row.identifier, row.name]), [['Component', 'i', 'Item']]);
 });
 
 test('Interface scope respects the resident object type allowlist', async (t) => {
