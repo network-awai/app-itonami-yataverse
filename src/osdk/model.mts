@@ -164,6 +164,7 @@ function wireType(irType: Json, path: string): WireDataType {
     case 'doubleList': return { type: 'array', subType: { type: 'double' } };
     case 'booleanList': return { type: 'array', subType: { type: 'boolean' } };
     case 'timestampList': return { type: 'array', subType: { type: 'timestamp' } };
+    case 'attachmentList': return { type: 'array', subType: { type: 'attachment' } };
     case 'date': return { type: 'date' };
     default: return { type: kind };
   }

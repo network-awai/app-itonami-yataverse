@@ -15,6 +15,7 @@ import path from 'node:path';
 import { castDecimal, decimalType } from '../ontology-sql-decimal.mts';
 import { makeSqlMap, sqlMapEntries } from '../ontology-sql-map.mts';
 import type { ObjectTypeModel, OntologyModel, WireDataType } from './model.mts';
+import { attachmentCardinality, isAttachmentReference } from './attachment-values.mts';
 
 export type Row = Record<string, unknown>;
 export type Rows = Record<string, Row[]>;
@@ -56,6 +57,9 @@ const JOURNAL_COMPACT_LINES = 500;
 export function coerceValue(dataType: WireDataType, value: unknown): unknown {
   if (value === null || value === undefined) return undefined;
   switch (dataType.type) {
+    case 'attachment':
+      if (!isAttachmentReference(value)) throw new Error('expected an attachment reference');
+      return { rid: value.rid };
     case 'string':
       if (typeof value !== 'string') throw new Error('expected a string');
       return value;
@@ -94,6 +98,9 @@ export function coerceValue(dataType: WireDataType, value: unknown): unknown {
       return value;
     case 'array': {
       if (!Array.isArray(value)) throw new Error('expected an array');
+      if (attachmentCardinality(dataType) === 'multiple' && !value.every(isAttachmentReference)) {
+        throw new Error('expected an array of attachment references');
+      }
       return value.map((item) => coerceValue(dataType.subType as WireDataType, item));
     }
     case 'map': {

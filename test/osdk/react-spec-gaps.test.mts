@@ -41,8 +41,10 @@ test('documented React spec gaps still reproduce (update docs/osdk-react-spec-ga
     assert.deepEqual((await call('GET', '/queryTypes')).body, { data: [] });
     assert.equal((await call('POST', '/queries/anyQuery/execute', { parameters: {} })).status, 404);
 
-    // G3 attachments and media (DocumentViewer, PdfViewer, ImageViewer, ...).
-    assert.equal((await call('POST', `${server.url}api/v2/ontologies/attachments/upload`)).status, 404);
+    // G3: attachment uploads validate the filename. Media references remain a gap.
+    const invalidUpload = await call('POST', `${server.url}api/v2/ontologies/attachments/upload`);
+    assert.equal(invalidUpload.status, 400);
+    assert.equal(invalidUpload.body.errorName, 'InvalidAttachmentFilename');
     assert.equal((await call('GET', '/objects/ItonamiReviewItem/r1/attachments/summary')).status, 404);
     assert.equal((await call('GET', '/objects/ItonamiReviewItem/r1/media/summary/content')).status, 404);
     assert.equal((await call('GET', `${server.url}api/v2/mediasets/x/items/y`)).status, 404);
