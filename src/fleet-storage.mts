@@ -1217,6 +1217,7 @@ export async function verifyManifestAcrossFleet(params: {
 export async function scrubFleet(params: {
   rf?: number;
   repair?: boolean;
+  scrubTimeoutMs?: number;
   config: FleetConfig;
   configDir: string;
 }): Promise<{
@@ -1269,7 +1270,7 @@ export async function scrubFleet(params: {
       const res = await fetch(`${probe.baseUrl}/scrub`, {
         method: 'POST',
         headers: { authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(params.scrubTimeoutMs ?? 300_000),
       });
       if (!res.ok) {
         scrubResults.push({
