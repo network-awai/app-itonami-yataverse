@@ -161,6 +161,17 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       assert.ok(routes.some(row => row.configurationId === 'vm-loop-ext4' && row.disposition === 'fallback-only'));
       assert.ok(routes.some(row => row.configurationId === 'mac-native-efi-signer' && row.stageId === 'firmware'));
       assert.ok(routes.some(row => row.configurationId === 'gad-wired-payload' && row.disposition === 'qualification-required'));
+      const cutoverRoutes = routes.filter(row => row.sourceId === 'awai-7735hs-native-signing-cutover');
+      assert.deepEqual(cutoverRoutes.map(row => [row.configurationId, row.disposition]).sort(), [
+        ['gad-native-keyless-ota', 'selected-for-qualification'],
+        ['mac-native-efi-signer', 'selected-for-qualification'],
+        ['vm-loop-ext4', 'fallback-only'],
+      ]);
+      const nativeFixture = await read('objects/AndroidReleaseAttempt/recovery-mac-native-efi-wrapper-fixture');
+      assert.equal(nativeFixture.scope, 'fixture');
+      const nativeMeasurement = await read('objects/AndroidReleaseMeasurement/recovery-mac-native-efi-wrapper-fixture-sign-and-verify-wall');
+      assert.equal(nativeMeasurement.value, 368);
+      assert.equal(nativeMeasurement.unit, 'ms');
       const schedule = (await read('objects/AndroidShipmentScheduleScenario')).data;
       const otaScenarios = schedule.filter(row => row.sourceId === 'awai-7735hs-post-efi-ota-plan');
       assert.deepEqual(otaScenarios.map(row => [row.status, row.minMinutes, row.maxMinutes]).sort(), [
@@ -320,7 +331,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         [['elapsed-lower-bound', 369000], ['elapsed-lower-bound', 75000]]);
       assert.ok(analysis.observations.some(row => row.attemptId === 'gad-nbd-read-error' && row.status === 'failed'));
       assert.ok(!analysis.comparisons.some(row => row.workload === 'apex-single-extraction'));
-      assert.ok(server.snapshot.carBytes.length < 1024 * 1024);
+      assert.ok(server.snapshot.carBytes.length < 1024 * 1024, `shipment CAR is ${server.snapshot.carBytes.length} bytes`);
     } finally {
       await server.close();
     }

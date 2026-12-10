@@ -3,7 +3,7 @@ import { releaseOptimizationAttempts, releaseOptimizationDependencies, releaseOp
 import { postEfiOtaPlanSourceId, postEfiOtaScenarios, postEfiOtaTasks } from './post-efi-ota-plan.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
 import { factoryInstallPolicies, factoryInstallPolicySourceId } from './factory-install-policy.mts';
-import { macNativeEfiFixtureSourceId, physicalFactorySignedSourceId, physicalFactorySignTimingSource, productionFullOtaSourceId, productionOtaParitySourceId, releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseRouteDecisions, releaseRouteDecisionSourceId, releaseStages, vmOtaBootBSource } from './release-operations.mts';
+import { nativeSigningCutoverSourceId, macNativeEfiFixtureSourceId, physicalFactorySignedSourceId, physicalFactorySignTimingSource, productionFullOtaSourceId, productionOtaParitySourceId, releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseRouteDecisions, releaseRouteDecisionSourceId, releaseStages, vmOtaBootBSource } from './release-operations.mts';
 
 const targetId = 'awai-desktop-7735hs';
 export const shipmentObservedOn = '2026-12-03';
@@ -64,6 +64,8 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-4259#comment-344ddcc8-45e9-46b8-978c-4c6c39a2d5f9' },
   { sourceId: releaseRouteDecisionSourceId, label: '7735HS の署名経路の除外と次回候補の決定',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4259#comment-cceb651b-03a9-467a-b86f-b571224b827d' },
+  { sourceId: nativeSigningCutoverSourceId, label: '7735HS 次回署名の Lima 非依存経路と確認結果',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-dd0ea654-6451-4014-b9f2-637c84930254' },
   { sourceId: productionFullOtaSourceId, label: '正式フル OTA 1796339154 の署名と配信形式の検証',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-94a8749c-955d-478f-aa2d-66f1424491b8' },
   { sourceId: productionOtaParitySourceId, label: '正式フル OTA 1796339154 の全7パーティション読戻し',

@@ -67,12 +67,16 @@ export const releaseConfigurations = [
   { configurationId: 'gad-wired-payload', label: 'gad 有線 RPC のフル OTA ペイロード生成',
     runner: 'gad Linux へ有線転送', storage: '鍵を含まないパーティションイメージに限定',
     custody: '製品署名は別途既存の鍵保管境界で実行', qualification: 'dispatch-unverified' },
+  { configurationId: 'gad-native-keyless-ota', label: 'GAD ネイティブの鍵なし OTA 準備・生成',
+    runner: 'GAD Linux x86_64 / AOSP releasetools', storage: 'GAD ローカル ext4',
+    custody: '対象入力と出力のダイジェストを照合し、製品鍵は承認済み署名境界内で使用', qualification: 'tool-smoke-only' },
   { configurationId: 'gad-native-ota-readback', label: 'gad のネイティブ OTA 読戻し',
     runner: 'gad Linux x86_64 / 固定 ota_extractor', storage: '有線転送した公開可能な ZIP と展開用の独立領域',
     custody: '署名済み成果物と公開指紋のみ。秘密鍵は不要', qualification: 'product-package-verified' },
 ];
 
 export const releaseRouteDecisionSourceId = 'awai-7735hs-release-route-prune-decision';
+export const nativeSigningCutoverSourceId = 'awai-7735hs-native-signing-cutover';
 
 export const releaseRouteDecisions = [
   { decisionId: 'exclude-direct-virtiofs', label: '直接 VirtioFS を Android 署名から除外',
@@ -89,7 +93,8 @@ export const releaseRouteDecisions = [
     stageId: 'sign', configurationId: 'vm-loop-ext4', disposition: 'fallback-only',
     scope: 'Android 署名と読戻し',
     observation: '後続製品の署名開始から ZIP まで76分25秒、ZIP 後の独立検証32分35秒。共有 SSD 上の ext4 で I/O 待ちを観測',
-    nextValidation: '進行中のバッチと唯一の成果物は保持。新規は適格な代替がない時の明示選択に限定' },
+    nextValidation: '進行中のバッチと成果物は保持。新規 Lima は自動選択せず、明示選択に限定',
+    sourceId: nativeSigningCutoverSourceId },
   { decisionId: 'prefer-native-x86-android', label: 'ネイティブ x86_64 Linux を Android の次の候補にする',
     stageId: 'sign', configurationId: 'native-x86-signer', disposition: 'preferred-candidate',
     scope: '次回の Android target-files、署名、独立検証',
@@ -100,17 +105,24 @@ export const releaseRouteDecisions = [
     scope: 'EFI の Authenticode 署名のみ',
     observation: '製品 Recovery を署名し独立 Secure Boot VM でも起動した。Mac ネイティブ経路も試験で通過した',
     nextValidation: 'Mac で製品 EFI の資格を確認するまで、再現と復旧用に環境と証跡を保持' },
-  { decisionId: 'prefer-native-mac-efi', label: 'Mac ネイティブを次回の EFI 署名候補にする',
-    stageId: 'firmware', configurationId: 'mac-native-efi-signer', disposition: 'preferred-candidate',
-    scope: '次回の EFI Authenticode 署名のみ',
-    observation: '同一 Recovery UKI の試験署名は121ms。独立 sbverify と Secure Boot 下の起動を確認',
-    nextValidation: '製品鍵は保管境界内でのみ使用し、製品出力を独立検証してから切り替える' },
+  { decisionId: 'prefer-native-mac-efi', label: '次回 EFI 署名は Mac ネイティブで実行',
+    stageId: 'firmware', configurationId: 'mac-native-efi-signer', disposition: 'selected-for-qualification',
+    scope: '次回 EFI Authenticode 署名。既存署名と暫定版受入は継続',
+    observation: 'Recovery EFI の試験鍵署名・検証は368ms。別試行の出力も GAD sbverify に合格',
+    nextValidation: '承認済み db 指紋、製品出力の独立検証、同一実機の Secure Boot 起動を照合',
+    sourceId: nativeSigningCutoverSourceId },
   { decisionId: 'hold-wired-payload-until-dispatch', label: 'gad ペイロード生成の有効化を実効経路で判定',
     stageId: 'ota-build', configurationId: 'gad-wired-payload', disposition: 'qualification-required',
     scope: 'フル OTA の鍵を使わないペイロード生成',
     observation: '有線で到達できても、後続製品の実行で有線 RPC へ生成要求が届かず Lima で delta_generator が起動した',
     nextValidation: '実際のツール選択、GAD 受信、同一入力のダイジェストと出力 receipt を照合してから採用' },
-].map(decision => ({ ...decision, sourceId: releaseRouteDecisionSourceId }));
+  { decisionId: 'select-gad-native-keyless-ota', label: '次回の鍵なし OTA 準備・生成は GAD を優先',
+    stageId: 'ota-build', configurationId: 'gad-native-keyless-ota', disposition: 'selected-for-qualification',
+    scope: '固定入力での鍵なし準備、ペイロード生成と読戻し',
+    observation: 'GAD の Linux x86_64 とローカル ext4、ota_from_target_files と delta_generator の起動を確認',
+    nextValidation: '同一入力の実 dispatch と戻りデータを照合。製品 APK/APEX/AVB と OTA の署名は承認済みネイティブ環境で別途受入',
+    sourceId: nativeSigningCutoverSourceId },
+].map(decision => ({ ...decision, sourceId: decision.sourceId ?? releaseRouteDecisionSourceId }));
 
 export const vmOtaBootBSource = 'awai-shipment-vm-ota-boot-b-readback';
 export const physicalFactorySignTimingSource = 'awai-shipment-physical-factory-sign-timing';
@@ -126,6 +138,7 @@ const physicalFactoryVerify = 'prod-verify-1796339153';
 const physicalFactoryPreparedSha = '21e780e0bdcec024d177d90da9dfd2708fdf70169193a25a0d655e24e149c93b';
 const physicalFactorySignedSha = 'dab029123d23eef0675e9d978f3caa03fed01006a5d213f10b97d4a2597e54cd';
 const macNativeEfiFixture = 'recovery-mac-native-efi-fixture';
+const macNativeEfiWrapperFixture = 'recovery-mac-native-efi-wrapper-fixture';
 const productionFullOta = 'prod-full-ota-1796339154';
 const productionOtaParity = 'prod-full-ota-parity-1796339154';
 const productionOtaTargetSha = 'a414f1a4a527b3b4c2fc1dcb1cbf56e55060ce34c4dbe9981395376089fe9b51';
@@ -160,6 +173,11 @@ const signingReadbacks = [
 ] as const;
 
 export const releaseAttempts = [
+  { attemptId: macNativeEfiWrapperFixture, releaseId: '7735hs-recovery-efi-qa', stageId: 'firmware',
+    sourceId: nativeSigningCutoverSourceId, configurationId: 'mac-native-efi-signer', status: 'succeeded',
+    scope: 'fixture', recordedAt: '2026-12-04T08:46:34Z', workload: 'recovery-efi-wrapper-sign-and-verify',
+    inputIdentity: 'sha256:f6f63bd3f48ae7b8db5c005cdb0f9df43b482c8a42eb247cc5a93660c1fb752c',
+    outcome: '入力ハッシュ、証明書の指紋、署名を検証。ハッシュと指紋の不一致、既存出力上書きを拒否。製品鍵と実機 Secure Boot は未検証' },
   { attemptId: productionFullOta, releaseId: '7735hs-1796339154', stageId: 'ota-build',
     sourceId: productionFullOtaSourceId, configurationId: 'vm-loop-ext4', status: 'succeeded',
     scope: 'product', recordedAt: '2026-12-04T02:46:08Z', workload: 'android-signed-full-ota',
@@ -221,6 +239,8 @@ export const releaseAttempts = [
 ];
 
 export const releaseMeasurements = [
+  { measurementId: `${macNativeEfiWrapperFixture}-sign-and-verify-wall`, attemptId: macNativeEfiWrapperFixture,
+    metric: 'sign-and-verify-duration', value: 368, unit: 'ms' },
   { measurementId: `${productionFullOta}-generation-and-verification`, attemptId: productionFullOta,
     metric: 'generator-to-signed-receipt', value: 2106000, unit: 'ms' },
   { measurementId: `${productionOtaParity}-verification-readback`, attemptId: productionOtaParity,
