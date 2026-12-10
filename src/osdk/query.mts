@@ -3,7 +3,7 @@
 // @osdk/client 2.x sends.
 import { createHash } from 'node:crypto';
 import type { LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
-import { OntologyStore, StoreError, pkKey, type PrimaryKey, type Row } from './store.mts';
+import { type OntologyStore, StoreError, pkKey, type PrimaryKey, type Row } from './store.mts';
 import { objectSetNotFound } from './temporary-object-set.mts';
 
 export interface Hit { type: string; row: Row }
@@ -40,7 +40,7 @@ export function findLink(model: OntologyModel, typeName: string, linkName: strin
   return link;
 }
 
-export function traverse(store: OntologyStore, link: LinkModel, source: Row): Row[] {
+export function traverse(store: ReadOntologyStore, link: LinkModel, source: Row): Row[] {
   const key = source[link.sourceKey];
   if (key === undefined) return [];
   const target = store.model.objectTypes[link.targetType];
@@ -129,8 +129,11 @@ export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel
 
 // ---------------------------------------------------------------- object sets
 
+export type ReadOntologyStore = Pick<OntologyStore, 'model' | 'type' | 'all' | 'get' | 'primaryKey'>;
+
 export interface EvalContext {
-  store: OntologyStore;
+  store: ReadOntologyStore;
+  followLink?: (link: LinkModel, source: Row) => Row[];
   temporary: Pick<Map<string, Json>, 'get'>;
 }
 
@@ -158,7 +161,7 @@ function extractPkEqValue(where: Json | undefined, type: ObjectTypeModel): { fou
 }
 
 function tryPkFastPath(
-  store: OntologyStore,
+  store: ReadOntologyStore,
   typeName: string,
   where: Json | undefined,
 ): { types: Set<string>; hits: Hit[] } | null {
@@ -270,7 +273,8 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
       const seen = new Map<string, Hit>();
       const pk = store.model.objectTypes[link.targetType].primaryKey;
       for (const hit of inner.hits) {
-        for (const row of traverse(store, link, hit.row)) seen.set(pkKey(row[pk]), { type: link.targetType, row });
+        const rows = ctx.followLink ? ctx.followLink(link, hit.row) : traverse(store, link, hit.row);
+        for (const row of rows) seen.set(pkKey(row[pk]), { type: link.targetType, row });
       }
       return { types: new Set([link.targetType]), hits: [...seen.values()] };
     }

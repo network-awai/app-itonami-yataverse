@@ -31,7 +31,7 @@ function requestedKeys(where: Json): string[] | undefined {
   return undefined;
 }
 
-function snapshotModel(ontology: OntologyIdentity): OntologyModel {
+export function snapshotModel(ontology: OntologyIdentity): OntologyModel {
   return {
     ...ontology,
     id: ontology.apiName,
@@ -81,6 +81,7 @@ export async function readSnapshotObjectSet(
     try {
       snapshot = await read(cid);
     } catch (failure) {
+      if (failure instanceof StoreError) throw failure;
       if ((failure as { status?: number })?.status === 451) {
         throw new StoreError(451, 'PERMISSION_DENIED', 'SnapshotUnavailable');
       }

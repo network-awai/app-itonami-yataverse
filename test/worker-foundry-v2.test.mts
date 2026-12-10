@@ -15,6 +15,8 @@ import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mts';
 import { createClient, createPlatformClient } from '@osdk/client';
 import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
 import { OntologiesV2, OntologyObjectSets } from '@osdk/foundry.ontologies';
+import { SqlQueries } from '@osdk/foundry.sqlqueries';
+import { decodeArrowIpcStream } from '../src/ontology-flight-sql.mts';
 import { handle } from '../worker/src/index.mts';
 
 const base = 'https://yataverse.com/api/v2/ontologies';
@@ -401,6 +403,25 @@ test('approved catalogs are readable by exact CID without changing the primary F
   // Revoking publication prevents reuse of the saved selector.
   const unpublishedClient = temporaryClient(bearer, { FOUNDRY_ADDITIONAL_SNAPSHOT_CID: undefined });
   assert.deepEqual((await hydrateObjectSetFromRid(unpublishedClient, snapshotType, setRid).fetchPage()).data, []);
+  const sqlToken = await token({ scope: 'api:ontologies-read api:sql-queries-execute' });
+  const execute = (overrides = {}, jwt = sqlToken) => {
+    const platform = createPlatformClient('https://yataverse.com', async () => jwt, undefined,
+      (input, init) => handle(new Request(input, init), { ...tempBindings, ...overrides }, deps));
+    return SqlQueries.executeOntology(platform, {
+      ontologyIdentifier: 'yataverse',
+      query: 'SELECT basisCid, factCount FROM saved',
+      tableProviders: { saved: { type: 'reference', reference: setRid } },
+    }, { preview: true });
+  };
+  const arrow = await execute();
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await arrow.arrayBuffer())).rows, [{
+    basisCid: snapshot.basisCid, factCount: snapshot.stats.facts,
+  }]);
+  await assert.rejects(execute({ READ_DENY_CIDS: snapshot.blockCids.quads }), error => error.statusCode === 451);
+  const anotherSubject = await token({ subject: 'unrelated', scope: 'api:ontologies-read api:sql-queries-execute' });
+  await assert.rejects(execute({}, anotherSubject), error => error.statusCode === 404);
+  const unavailableSnapshot = await execute({ FOUNDRY_ADDITIONAL_SNAPSHOT_CID: undefined });
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await unavailableSnapshot.arrayBuffer())).rows, []);
 
 
   const sql = await handle(new Request('https://yataverse.com/ontology/sql', {
@@ -482,6 +503,16 @@ test('official SDK Worker Object Set reads paginate, project, aggregate, and tra
   assert.ok(mixed.data.every(row => typeof row.$primaryKey === 'string' && !('__apiName' in row) && !('$rid' in row)));
   assert.deepEqual(mixed.interfaceToObjectTypeMappingsV2, {});
   assert.deepEqual(mixed.propertySecurities, []);
+  const sqlToken = await token({ scope: 'api:ontologies-read api:sql-queries-execute' });
+  const sql = createPlatformClient('https://yataverse.com', async () => sqlToken, undefined, fetcher);
+  const sqlResponse = await SqlQueries.executeOntology(sql, {
+    ontologyIdentifier: ontology,
+    query: 'SELECT selected.stageId, stage.stageId AS original FROM selected JOIN AndroidReleaseStage stage ON selected.stageId = stage.stageId',
+    tableProviders: { selected: { type: 'filter', objectSet: { type: 'base', objectType: 'AndroidReleaseStage' },
+      where: { type: 'eq', field: 'stageId', value: 'transfer' } } },
+  }, { preview: true });
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await sqlResponse.arrayBuffer())).rows,
+    [{ stageId: 'transfer', original: 'transfer' }]);
 
   const post = (operation: string, body: object, bearer = authorization) => handle(new Request(
     `${base}/${ontology}/objectSets/${operation}`,

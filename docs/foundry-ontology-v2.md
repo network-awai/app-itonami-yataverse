@@ -101,6 +101,25 @@ requires a provisioned key, the lifecycle rule and an authorized OAuth round tri
 [Foundry Create Temporary Object Set](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/ontology-object-sets/create-temporary-object-set) ·
 [Backblaze B2 lifecycle rules](https://www.backblaze.com/docs/cloud-storage-lifecycle-rules)
 
+## Ontology SQL table providers
+
+`POST /api/v2/sqlQueries/executeOntology?preview=true` accepts
+`tableProviders` together with `ontologyIdentifier`. Each provider binds a
+Foundry Object Set definition to a table name used in the SQL query. The
+table exposes the object's declared property columns even when the selection
+is empty. Duplicate names and collisions with existing tables are rejected.
+Providers use the existing ontology reads, including the resident model's
+visibility on loopback and publication and deny checks for Worker snapshots
+and saved references. Worker OAuth requires both `api:ontologies-read` and
+`api:sql-queries-execute`.
+
+Loopback supports configured named branch overlays. The Worker uses the
+current published CAR, whose persisted representation does not carry named
+branch overlays. `scenarioRid`, interface providers, heterogeneous Object Sets
+and untyped empty static sets remain unsupported.
+
+[Foundry Execute Ontology SQL](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/execute-ontology-sql-query)
+
 ## Awai VM forecasts and public-site registry
 
 These Functions use the existing OAuth read scope and generated Yataverse OSDK.

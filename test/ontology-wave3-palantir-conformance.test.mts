@@ -922,6 +922,9 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
     models: [model],
     token: osdkToken,
     seed: false,
+    branches: { 'raise-on-branch': { modifies: [
+      { objectType: 'Employee', primaryKey: 'e2', properties: { salary: 120000 } },
+    ] } },
     sqlFunctions: [
       defineOntologySqlFunction({
         apiName: 'topEarners',
@@ -993,6 +996,40 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   }, { preview: true });
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await positional.arrayBuffer())).rows, [{ employeeId: 'e2' }]);
 
+  const localProviders = {
+    ontologyIdentifier: model.apiName,
+    tableProviders: {
+      TopEmployees: {
+        type: 'filter',
+        objectSet: { type: 'base', objectType: 'Employee' },
+        where: { type: 'gte', field: 'salary', value: 100000 },
+      },
+      EmptyEmployees: {
+        type: 'filter',
+        objectSet: { type: 'base', objectType: 'Employee' },
+        where: { type: 'eq', field: 'employeeId', value: 'missing' },
+      },
+    },
+  } as const;
+  const providerSql = async (query: string, extra = {}) => {
+    const response = await SqlQueries.executeOntology(localSql, { ...localProviders, query, ...extra }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+  const join = 'SELECT t.employeeId, e.name FROM TopEmployees t JOIN Employee e ON t.employeeId = e.employeeId ORDER BY t.employeeId';
+  assert.deepEqual((await providerSql(join)).rows, [{ employeeId: 'e1', name: 'Alice' }]);
+  assert.deepEqual((await providerSql(join, { branch: 'raise-on-branch' })).rows,
+    [{ employeeId: 'e1', name: 'Alice' }, { employeeId: 'e2', name: 'Bob' }]);
+  assert.deepEqual((await providerSql('SELECT employeeId FROM EmptyEmployees')).rows, []);
+  assert.equal((await providerSql(join, { dryRun: true })).rowCount, 0);
+  const savedResponse = await fetch(`${srv.url}api/v2/ontologies/${model.rid}/objectSets/createTemporary`, {
+    method: 'POST', headers: authH, body: JSON.stringify({ objectSet: localProviders.tableProviders.TopEmployees }),
+  });
+  assert.equal(savedResponse.status, 200);
+  const { objectSetRid } = await savedResponse.json();
+  assert.deepEqual((await providerSql(join, {
+    tableProviders: { TopEmployees: { type: 'reference', reference: objectSetRid } },
+  })).rows, [{ employeeId: 'e1', name: 'Alice' }]);
+
   const dry = await SqlQueries.executeOntology(localSql, {
     query: 'SELECT employeeId FROM Employee', dryRun: true,
   }, { preview: true });
@@ -1003,6 +1040,17 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
     ['executeOntology?preview=true', { query: 'SELECT employeeId FROM Employee', scenarioRid: 'unknown' }, 'UnsupportedParameter'],
     ['executeOntology?preview=true', { query: 'SELECT employeeId FROM Employee', rowLimit: -1 }, 'InvalidSqlQueryParameter'],
     ['executeOntology?preview=true', { query: 'SELECT employeeId FROM Employee', ontologyIdentifier: 'unknown' }, 'OntologyNotFound'],
+    ['executeOntology?preview=true', { query: join, tableProviders: localProviders.tableProviders }, 'InvalidSqlQueryParameter'],
+    ['executeOntology?preview=true', { ...localProviders, query: join, tableProviders: { TopEmployees: { type: 'union' } } }, 'InvalidSqlQueryParameter'],
+    ['executeOntology?preview=true', { ...localProviders, query: join, tableProviders: {
+      TopEmployees: localProviders.tableProviders.TopEmployees, topemployees: localProviders.tableProviders.TopEmployees,
+    } }, 'InvalidSqlQueryParameter'],
+    ['executeOntology?preview=true', { ...localProviders, query: join, tableProviders: {
+      Employee: localProviders.tableProviders.TopEmployees,
+    } }, 'SqlTableProviderNameConflict'],
+    ['executeOntology?preview=true', { ...localProviders, query: join, tableProviders: {
+      TopEmployees: { type: 'base', objectType: 'Hidden' },
+    } }, 'ObjectTypeNotFound'],
   ]) {
     const response = await fetch(`${srv.url}api/v2/sqlQueries/${path}`, {
       method: 'POST', headers: authH, body: JSON.stringify(body),
@@ -1115,6 +1163,36 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   const workerDirect = await SqlQueries.executeOntology(workerSql, directSqlBody, { preview: true });
   assert.equal(workerDirect.headers.get('content-type'), ARROW_IPC_MIME);
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await workerDirect.arrayBuffer())).rows, [{ employeeId: 'emp-1' }]);
+  const workerProviderBody = {
+    ontologyIdentifier: ontRid,
+    tableProviders: {
+      top_employees: { type: 'filter', objectSet: { type: 'base', objectType: 'employee' },
+        where: { type: 'gte', field: 'salary', value: 100000 } },
+      cars_for_driver: {
+        type: 'searchAround', link: 'vehicles',
+        objectSet: { type: 'filter', objectSet: { type: 'base', objectType: 'person' },
+          where: { type: 'eq', field: 'personId', value: 'person-123' } },
+      },
+    },
+  } as const;
+  async function workerProviders(query: string, extra = {}) {
+    const response = await SqlQueries.executeOntology(workerSql, { ...workerProviderBody, query, ...extra }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  }
+  const topQuery = 'SELECT employeeId FROM top_employees ORDER BY employeeId';
+  assert.deepEqual((await workerProviders(topQuery)).rows, [{ employeeId: 'emp-1' }]);
+  await assert.rejects(workerProviders(topQuery, { branch: 'feature-raises' }),
+    error => error.errorName === 'OntologyQueryFailed' && /unknown branch/.test(error.parameters.errorMessage));
+  const carJoin = 'SELECT s.carId, c.make FROM cars_for_driver s JOIN car c ON s.carId = c.carId ORDER BY s.carId';
+  assert.deepEqual((await workerProviders(carJoin)).rows, [
+    { carId: 'car-1', make: 'Toyota GR' }, { carId: 'car-2', make: 'Honda NSX' },
+  ]);
+  assert.equal((await workerProviders(carJoin, { dryRun: true })).rowCount, 0);
+  const deniedProvider = await handleWorker(new Request('https://yataverse.com/api/v2/sqlQueries/executeOntology?preview=true', {
+    method: 'POST', headers: { authorization: `Bearer ${sqlToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ ...workerProviderBody, query: topQuery }),
+  }), { ...bindings, READ_DENY_CIDS: snap.blockCids.facts }, { now: NOW, fetchImpl: blockStore.fetchImpl });
+  assert.equal(deniedProvider.status, 451);
 
   // Worker write refusal returns 400 with Palantir failed status
   const wWrite = await handleWorker(

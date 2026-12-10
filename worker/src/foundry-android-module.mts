@@ -32,9 +32,13 @@ const catalogs = [
   return { model, store };
 });
 
+export function androidOntologyByIdentifier(selector: string) {
+  return catalogs.find(({ model }) => selector === model.apiName || selector === model.rid);
+}
+
 export function androidOntologyPath(pathname: string) {
   const [, , , , selector, ...parts] = pathname.split('/');
-  const catalog = catalogs.find(({ model }) => selector === model.apiName || selector === model.rid);
+  const catalog = androidOntologyByIdentifier(selector);
   return catalog ? { catalog, parts } : undefined;
 }
 
