@@ -2,7 +2,7 @@ import { parseOntologyType } from '../../src/ontology-sql-types.mts';
 import { interfaceScopes, type InterfaceDeclaration } from '../../src/osdk/interface-sets.mts';
 import type { OntologyModel, LinkModel } from '../../src/osdk/model.mts';
 import { sqlObjectSetView, type SqlTable } from '../../src/osdk/sql-object-set-tables.mts';
-import { StoreError, type PrimaryKey } from '../../src/osdk/store.mts';
+import { pkKey, StoreError, type PrimaryKey } from '../../src/osdk/store.mts';
 
 export type Identity = Pick<OntologyModel, 'rid' | 'apiName' | 'displayName' | 'description'>;
 export type SnapshotRegistry = {
@@ -108,20 +108,25 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
           if (++builtLinks > maxRows) throw new StoreError(400, 'INVALID_ARGUMENT', 'OntologyQueryNestedObjectSetTooLarge', {
             nestedObjectSetSize: builtLinks, maxAllowedNestedObjectSetSize: maxRows,
           });
-          const key = row[columns.sourceColumn];
-          const target = row[columns.targetColumn];
-          if (key == null || target == null) continue;
-          const str = String(key);
-          let matches = index.get(str);
+          let key: string;
+          let target: PrimaryKey;
+          try {
+            key = pkKey(view.context.store.primaryKey(link.sourceType, row[columns.sourceColumn]));
+            target = view.context.store.primaryKey(link.targetType, row[columns.targetColumn]);
+          } catch (failure) {
+            if (failure instanceof StoreError && failure.errorName === 'InvalidPrimaryKey') continue;
+            throw failure;
+          }
+          let matches = index.get(key);
           if (!matches) {
             matches = new Set();
-            index.set(str, matches);
+            index.set(key, matches);
           }
-          matches.add(target as PrimaryKey);
+          matches.add(target);
         }
         indexes.set(link, index);
       }
-      const targets = index.get(String(source[link.sourceKey]));
+      const targets = index.get(pkKey(source[link.sourceKey]));
       if (!targets) return [];
       return [...targets].flatMap(pk => view.context.store.get(link.targetType, pk) ?? []);
     };

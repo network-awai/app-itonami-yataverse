@@ -1,6 +1,7 @@
+import { captureLinkMembership, diffLinkMembership } from '../../src/osdk/link-subscriptions.mts';
 import { wireObject } from '../../src/osdk/object-wire.mts';
 import { record, supportsObjectSet } from '../../src/osdk/object-set-validation.mts';
-import type { ObjectSetResult } from '../../src/osdk/query.mts';
+import { evaluateObjectSet, type EvalContext, type ObjectSetResult } from '../../src/osdk/query.mts';
 import { isScenarioRid } from '../../src/osdk/scenario-wire.mts';
 import { pkKey, StoreError } from '../../src/osdk/store.mts';
 import { subscriptionKey, subscriptionSelection } from '../../src/osdk/subscription-wire.mts';
@@ -8,8 +9,7 @@ import type { OntologyModel } from '../../src/osdk/model.mts';
 import { isMainBranch } from './foundry-main-writeback.mts';
 
 type Json = Record<string, any>;
-type Evaluate = (rid: string, branch: string | undefined, objectSet: Json) =>
-  Promise<{ model: OntologyModel; result: ObjectSetResult }>;
+type OpenContext = (rid: string, branch: string | undefined) => Promise<EvalContext>;
 type RevisionFeed = (rid: string) => Promise<WebSocket>;
 
 interface Member {
@@ -21,20 +21,17 @@ interface Subscription {
   id: string;
   key: string;
   rid: string;
-  branch?: string;
-  objectSet: Json;
-  properties: string[];
-  includeRids: boolean;
-  members: Map<string, Member>;
+  refresh: () => Promise<Json[]>;
 }
 
 const MAX_REQUESTS = 16;
 const MAX_MEMBERS = 10_000;
 const MAX_FRAME_BYTES = 1024 * 1024;
+const LINK_LIMITS = { maxMembers: MAX_MEMBERS, maxBytes: MAX_FRAME_BYTES };
 const encoder = new TextEncoder();
 const bad = (name: string) => new StoreError(400, 'INVALID_ARGUMENT', name);
 
-function snapshot({ model, result }: Awaited<ReturnType<Evaluate>>, properties: string[], includeRids: boolean) {
+function snapshot(model: OntologyModel, result: ObjectSetResult, properties: string[], includeRids: boolean) {
   if (result.hits.length > MAX_MEMBERS) throw bad('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
   const members = new Map<string, Member>();
   let bytes = 0;
@@ -65,11 +62,12 @@ function diff(before: Map<string, Member>, after: Map<string, Member>) {
 }
 
 export function serveScenarioSubscriptions({
-  protocol, urlScope, urlBranch, mainScope, expiresAt, now, evaluate, connect,
+  protocol, urlScope, urlBranch, mainScope, expiresAt, now, linkStream, openContext, resolveObjectSet, connect,
 }: {
   protocol?: string; urlScope: string | null; urlBranch: string | null;
   mainScope: string;
-  expiresAt: number; now: () => Date; evaluate: Evaluate; connect: RevisionFeed;
+  expiresAt: number; now: () => Date; linkStream: boolean; openContext: OpenContext;
+  resolveObjectSet: (objectSet: Json) => Promise<Json>; connect: RevisionFeed;
 }): Response {
   const { 0: client, 1: socket } = new WebSocketPair();
   const feeds = new Map<string, WebSocket>();
@@ -133,11 +131,8 @@ export function serveScenarioSubscriptions({
       refreshing.delete(rid);
       for (const sub of subscriptions) {
         if (sub.rid !== rid || closed) continue;
-        const view = await evaluate(rid, sub.branch, sub.objectSet);
-        const after = snapshot(view, sub.properties, sub.includeRids);
-        const updates = diff(sub.members, after);
-        sub.members = after;
-        if (updates.length) send({ type: 'objectSetChanged', id: sub.id, updates });
+        const updates = await sub.refresh();
+        if (updates.length) send({ type: linkStream ? 'updates' : 'objectSetChanged', id: sub.id, updates });
       }
     });
   }
@@ -168,33 +163,49 @@ export function serveScenarioSubscriptions({
     const responses = [];
     for (const request of message.requests) {
       try {
-        if (!record(request) || !supportsObjectSet(request.objectSet)) throw bad('UnsupportedObjectSet');
+        if (!record(request)) throw bad(linkStream ? 'InvalidLinkSubscription' : 'UnsupportedObjectSet');
         const scenarioRid = request.scenarioRid ?? urlScope;
-        if ((scenarioRid !== null && !isScenarioRid(scenarioRid)) || (urlScope && scenarioRid !== urlScope)) {
+        if ((Object.hasOwn(request, 'scenarioRid') && !isScenarioRid(request.scenarioRid))
+            || (urlScope && scenarioRid !== urlScope)) {
           throw bad('InvalidScenarioSubscription');
         }
         const rid = scenarioRid ?? mainScope;
         const branch = request.branch ?? urlBranch ?? undefined;
         if (branch !== undefined && (typeof branch !== 'string' || !branch)) throw bad('InvalidScenarioSubscription');
         if (scenarioRid === null && !isMainBranch(branch)) throw bad('InvalidScenarioSubscription');
-        const properties = request.propertySet ?? [];
-        if (!Array.isArray(properties) || !properties.every(name => typeof name === 'string')) throw bad('InvalidPropertySet');
-        if (request.referenceSet !== undefined && (!Array.isArray(request.referenceSet) || request.referenceSet.length)) {
-          throw bad('UnsupportedReferenceSet');
+        const context = () => openContext(rid, branch);
+        let key: string;
+        let refresh: Subscription['refresh'];
+        if (linkStream) {
+          const capture = async () => captureLinkMembership(await context(), request, LINK_LIMITS);
+          const initial = await capture();
+          key = subscriptionKey([rid, branch, request.selectedObjects, [...new Set(request.linkTypes)].sort()]);
+          refresh = watch(initial, capture, diffLinkMembership);
+        } else {
+          if (!supportsObjectSet(request.objectSet)) throw bad('UnsupportedObjectSet');
+          const properties = request.propertySet ?? [];
+          if (!Array.isArray(properties) || !properties.every(name => typeof name === 'string')) throw bad('InvalidPropertySet');
+          if (request.referenceSet !== undefined && (!Array.isArray(request.referenceSet) || request.referenceSet.length)) {
+            throw bad('UnsupportedReferenceSet');
+          }
+          const includeRids = request.objectLoadingResponseOptions?.shouldLoadObjectRids === true;
+          key = subscriptionKey([rid, branch, request.objectSet, [...new Set(properties)].sort(), includeRids]);
+          const capture = async () => {
+            const view = await context();
+            const resolved = await resolveObjectSet(request.objectSet);
+            return snapshot(view.store.model, evaluateObjectSet(resolved, view), properties, includeRids);
+          };
+          refresh = watch(await capture(), capture, diff);
         }
-        const includeRids = request.objectLoadingResponseOptions?.shouldLoadObjectRids === true;
-        const key = subscriptionKey([rid, branch, request.objectSet, [...new Set(properties)].sort(), includeRids]);
-        const view = await evaluate(rid, branch, request.objectSet);
         const retained = existing.get(key)?.pop();
         if (retained) {
           next.push(retained);
           responses.push({ type: 'success', id: retained.id });
           continue;
         }
-        const members = snapshot(view, properties, includeRids);
         await ensureFeed(rid);
         const id = crypto.randomUUID();
-        next.push({ id, key, rid, branch, objectSet: request.objectSet, properties, includeRids, members });
+        next.push({ id, key, rid, refresh });
         responses.push({ type: 'success', id });
       } catch (failure) {
         const name = failure instanceof StoreError ? failure.errorName : 'SubscriptionUnavailable';
@@ -237,4 +248,14 @@ export function serveScenarioSubscriptions({
     headers: { 'cache-control': 'no-store', ...(protocol ? { 'sec-websocket-protocol': protocol } : {}) },
     webSocket: client,
   });
+}
+
+function watch<T>(initial: T, capture: () => Promise<T>, compare: (before: T, after: T) => Json[]) {
+  let before = initial;
+  return async () => {
+    const after = await capture();
+    const updates = compare(before, after);
+    before = after;
+    return updates;
+  };
 }

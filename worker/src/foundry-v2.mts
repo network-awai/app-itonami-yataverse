@@ -129,7 +129,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
 }
 
 async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now) {
-  const stream = /^\/api\/v2\/ontologySubscriptions\/ontologies\/([a-zA-Z0-9_.-]+)\/streamSubscriptions$/.exec(url.pathname);
+  const stream = /^\/api\/v2\/ontologySubscriptions\/ontologies\/([a-zA-Z0-9_.-]+)\/(streamSubscriptions|linkTypeSubscriptions)$/.exec(url.pathname);
   const sqlExecute = url.pathname === `${FOUNDRY_SQL_QUERIES}/execute`;
   const sqlStatus = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getStatus$/.exec(url.pathname);
   const sqlResults = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getResults$/.exec(url.pathname);
@@ -222,14 +222,13 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     const scenarios = subjectScenarios();
     return serveScenarioSubscriptions({
       protocol, expiresAt: claims.exp * 1000, now, urlScope: scenarioRid, urlBranch: url.searchParams.get('branch'),
-      mainScope: mainRevisionName(ontology.rid),
-      evaluate: async (rid, branch, objectSet) => {
+      mainScope: mainRevisionName(ontology.rid), linkStream: stream[2] === 'linkTypeSubscriptions',
+      resolveObjectSet: objectSet => resolveObjectSetReferences(objectSet, sets.get),
+      openContext: async (rid, branch) => {
         const scope = rid === mainRevisionName(ontology.rid)
           ? await publishedCarScope(env, branch, loadSnapshot, ontology)
           : await scopedScenario(rid, branch, env, scenarios, loadSnapshot);
-        const resolved = await resolveObjectSetReferences(objectSet, sets.get);
-        const { context } = carView(ontology, scope);
-        return { model: context.store.model, result: evaluateObjectSet(resolved, context) };
+        return carView(ontology, scope).context;
       },
       connect: async rid => {
         const response = await revisions.getByName(rid).fetch(`https://scenario.invalid${SCENARIO_REVISION_FEED_PATH}`, {
