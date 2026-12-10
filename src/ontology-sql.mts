@@ -126,6 +126,7 @@ function assertSafeSqlIdent(name) {
 
 function tokenize(sql) {
   const tokens = [];
+  let positionalParameter = 0;
   let i = 0;
   const n = sql.length;
 
@@ -187,7 +188,12 @@ function tokenize(sql) {
       tokens.push({ type: 'ident', value: val, quoted: true, quoteStyle: '`' });
       continue;
     }
-    if (ch === '@') {
+    if (ch === '?') {
+      tokens.push({ type: 'var', value: `\0${positionalParameter++}` });
+      i += 1;
+      continue;
+    }
+    if (ch === '@' || (ch === ':' && /[a-zA-Z_]/.test(sql[i + 1] ?? ''))) {
       const start = i + 1;
       i += 1;
       if (i >= n || !/[a-zA-Z_]/.test(sql[i])) {
@@ -3558,6 +3564,14 @@ function resolveTablesForQuery(snapshot, opts) {
   return tables;
 }
 
+function containsNestedSqlQuery(node, root = true) {
+  if (!node || typeof node !== 'object') return false;
+  // Bound parameters can contain arbitrary JSON values, not SQL AST nodes.
+  if (node.kind === 'literal') return false;
+  if (node.kind === 'set_op' || (!root && node.kind === 'select')) return true;
+  return Object.values(node).some((value) => containsNestedSqlQuery(value, false));
+}
+
 /**
  * Compile and return the structured logical/physical query plan for a read-only SQL query
  * without executing it. Accepts `SELECT ...`, `DECLARE ...; SELECT ...`, or `EXPLAIN ...`.
@@ -3568,6 +3582,9 @@ export function explainSql(snapshot, sql, opts = {}) {
   const tablesMap = resolveTablesForQuery(snapshot, opts);
   const { ast, virtualTables } = resolveDeclaresAndBindings(rawAst, tablesMap, opts);
 
+  if (opts.requireCompletePlan && containsNestedSqlQuery(ast)) {
+    bad('sql-unsupported-construct', 'dry run of a nested or compound query is not supported');
+  }
   if (ast.kind === 'set_op' || (ast.ctes && ast.ctes.length > 0) || ast.from?.subquery || ast.joins?.some((j) => j.subquery)) {
     return {
       basisCid: snapshot.basisCid,
@@ -3657,7 +3674,12 @@ export function executeSql(snapshot, sql, opts = {}) {
     uncorrelatedCache: new WeakMap(),
   };
 
-  const { columns, rows } = executeQueryNode(ast, ctx);
+  // The REST row limit applies to the result of the outermost query.
+  const cappedAst = opts.resultRowLimit === undefined ? ast : {
+    ...ast,
+    limit: Math.min(ast.limit ?? Infinity, opts.resultRowLimit, Math.max(0, limits.maxResultRows - (ast.offset ?? 0))),
+  };
+  const { columns, rows } = executeQueryNode(cappedAst, ctx);
 
   const outputBytes = Buffer.byteLength(JSON.stringify(rows), 'utf8');
   if (outputBytes > limits.maxOutputBytes) {

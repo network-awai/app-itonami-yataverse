@@ -68,6 +68,7 @@
     "@osdk/foundry.admin": "2.87.0",
     "@osdk/foundry.core": "2.87.0",
     "@osdk/foundry.ontologies": "2.90.0",
+    "@osdk/foundry.sqlqueries": "2.90.0",
     "@osdk/generator": "2.96.0",
     "@osdk/maker": "0.94.0",
     "@osdk/react": "2.96.0",

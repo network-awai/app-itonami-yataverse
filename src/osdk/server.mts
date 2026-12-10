@@ -23,6 +23,9 @@ import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
 import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, SqlError } from '../ontology-sql.mts';
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from '../ontology-flight-sql.mts';
+import {
+  executeFoundryOntologySql, ONTOLOGY_SQL_CONTENT_TYPE, parseOntologySqlRequest, requireOntologySqlPreview,
+} from '../foundry-ontology-sql.mts';
 
 type Json = Record<string, any>;
 
@@ -469,6 +472,14 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
 
     // Foundry v2 SQL Query API: /api/v2/sqlQueries/...
     if (parts[0] === 'sqlQueries') {
+      if (parts.length === 2 && parts[1] === 'executeOntology') {
+        if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+        requireOntologySqlPreview(url.searchParams);
+        const sqlRequest = parseOntologySqlRequest(await readJson(request));
+        const store = sqlRequest.ontologyIdentifier ? resolveStore(sqlRequest.ontologyIdentifier) : undefined;
+        const arrow = executeFoundryOntologySql(buildSqlSnapshot(store), sqlRequest);
+        return [200, { __rawBody: arrow, __contentType: ONTOLOGY_SQL_CONTENT_TYPE }];
+      }
       if (parts.length === 2 && parts[1] === 'execute') {
         if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
         const body = await readJson(request);
