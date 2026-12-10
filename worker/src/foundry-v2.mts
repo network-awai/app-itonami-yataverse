@@ -174,6 +174,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope}"`,
     });
   }
+  if (url.searchParams.has('scenarioRid')) {
+    return error(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', {}, { parameter: 'scenarioRid' });
+  }
   if (sqlExecuteOntology) {
     if (!scopes.includes(ONTOLOGY_SQL_EXECUTE_SCOPE)) {
       return error(403, 'PERMISSION_DENIED', 'ExecuteOntologySqlQueryPermissionDenied', {
@@ -528,6 +531,9 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
       return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
     }
     const sqlRequest = parseOntologySqlRequest(body);
+    if (sqlRequest.scenarioRid !== undefined) {
+      return error(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', {}, { parameter: 'scenarioRid' });
+    }
     const identifier = sqlRequest.ontologyIdentifier;
     const catalog = identifier ? androidOntologyByIdentifier(identifier) : undefined;
     if (identifier !== undefined && !catalog && identifier !== ontology.apiName && identifier !== ontology.rid) {

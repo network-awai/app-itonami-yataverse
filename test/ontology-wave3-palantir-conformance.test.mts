@@ -1038,7 +1038,7 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   for (const [path, body, name] of [
     ['executeOntology', { query: 'SELECT employeeId FROM Employee' }, 'PreviewModeRequired'],
     ['executeOntology?preview=true', { query: 'UPDATE Employee SET salary = 0' }, 'QueryParseError'],
-    ['executeOntology?preview=true', { query: 'SELECT employeeId FROM Employee', scenarioRid: 'unknown' }, 'UnsupportedParameter'],
+    ['executeOntology?preview=true', { query: 'SELECT employeeId FROM Employee', scenarioRid: 'unknown' }, 'OntologyScenarioNotFound'],
     ['executeOntology?preview=true', { query: 'SELECT employeeId FROM Employee', rowLimit: -1 }, 'InvalidSqlQueryParameter'],
     ['executeOntology?preview=true', { query: 'SELECT employeeId FROM Employee', ontologyIdentifier: 'unknown' }, 'OntologyNotFound'],
     ['executeOntology?preview=true', { query: join, tableProviders: localProviders.tableProviders }, 'InvalidSqlQueryParameter'],
