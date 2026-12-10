@@ -51,7 +51,7 @@ test('Scenario revision has one winner under concurrency and its expiry alarm re
   assert.equal(await coordinator.compareAndSet(null, next), 'expired');
 });
 
-test('official SDK rebases a Worker Scenario onto the current CAR and reads it after a runtime restart', async () => {
+test('official SDK edits and rebases a Worker Scenario and reads it after a runtime restart', async () => {
   const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
   await mkdir(output, { recursive: true });
   const root = await mkdtemp(join(output, 'scenario-workerd-'));
@@ -69,20 +69,46 @@ test('official SDK rebases a Worker Scenario onto the current CAR and reads it a
     const other = await issue('other', 'api:ontologies-read api:ontologies-write');
     const branch = 'ri.branch..branch.lab';
     const item = { type: 'object', apiName: 'Device' } as const;
-    const snapshot = (label: string, withBranch = true) => buildOntologySnapshot({
+    const setVersion = { type: 'action', apiName: 'set-version' } as const;
+    const addDevice = { type: 'action', apiName: 'add-device' } as const;
+    const removeDevice = { type: 'action', apiName: 'remove-device' } as const;
+    const parameter = (type: string, extra = {}) => ({ dataType: { type, ...extra }, required: true });
+    const source = (parameterId: string) => ({ type: 'parameterId', parameterId });
+    const definition = (action, parameters, rule) => ({
+      apiName: action.apiName, displayName: action.apiName, parameters,
+      parameterOrdering: Object.keys(parameters), rules: [rule], criteria: [],
+    });
+    const actions = {
+      [setVersion.apiName]: definition(setVersion, {
+        device: parameter('object', { objectTypeApiName: item.apiName }), version: parameter('integer'),
+      }, { type: 'modifyObject', objectType: item.apiName, objectParameter: 'device', propertyValues: { version: source('version') } }),
+      [addDevice.apiName]: definition(addDevice, { id: parameter('string'), label: parameter('string') },
+        { type: 'addObject', objectType: item.apiName, propertyValues: { id: source('id'), label: source('label') } }),
+      [removeDevice.apiName]: definition(removeDevice, { device: parameter('object', { objectTypeApiName: item.apiName }) },
+        { type: 'deleteObject', objectType: item.apiName, objectParameter: 'device', propertyValues: {} }),
+    };
+    const snapshot = (label: string, withBranch = true, overlappingCreate = false, actionTypes = actions) => buildOntologySnapshot({
       id: 'scenario-workerd',
       connectors: [{ id: 'devices', objectType: item.apiName }],
       objectTypes: [{ id: item.apiName, name: 'Device', key: ['id'], attributes: { id: 'string', label: 'string', version: 'integer' } }],
       facts: [
         { connectorId: 'devices', id: 'a', label, version: 0 },
         { connectorId: 'devices', id: 'b', label: 'second', version: 0 },
+        ...(overlappingCreate ? [{ connectorId: 'devices', id: 'c', label: 'already present', version: 0 }] : []),
       ],
       branches: withBranch ? { lab: { rid: branch, modifies: [{ objectType: 'Device', primaryKey: 'a', properties: { version: 7 } }] } } : {},
+      actionTypes,
     });
+    assert.throws(() => snapshot('invalid', true, false, {
+      ...actions, [setVersion.apiName]: { ...actions[setVersion.apiName], rules: [{
+        type: 'modifyObject', objectType: item.apiName, objectParameter: 'device', propertyValues: { unknown: source('version') },
+      }] },
+    }), { code: 'invalid-action-types' });
     const original = snapshot('old');
     const latest = snapshot('new');
     const unbranched = snapshot('missing branch', false);
-    for (const car of [original, latest, unbranched]) {
+    const conflict = snapshot('conflict', true, true);
+    for (const car of [original, latest, unbranched, conflict]) {
       for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
     }
     const initial = {
@@ -109,6 +135,26 @@ test('official SDK rebases a Worker Scenario onto the current CAR and reads it a
     const page = await scoped(read)(item).fetchPage(options);
     assert.equal(page.data[0].label, 'old');
     assert.ok(page.nextPageToken);
+    await assert.rejects(scoped(read)(setVersion).applyAction({ device: 'a', version: 19 }), { statusCode: 403 });
+    await assert.rejects(scoped(other)(setVersion).applyAction({ device: 'a', version: 19 }), { statusCode: 404 });
+    const browserBatch = await fetcher(`https://yataverse.com/api/v2/ontologies/${identifier}/actions/add-device/applyBatch?scenarioRid=${rid}`, {
+      method: 'POST', headers: { origin: 'http://localhost:3000', 'content-type': 'application/json', authorization: `Bearer ${write}` },
+      body: JSON.stringify({ requests: [{ parameters: { id: 'browser', label: 'Browser' } }] }),
+    });
+    assert.equal(browserBatch.status, 403);
+    assert.equal((await browserBatch.json()).errorName, 'BrowserActionNotAllowed');
+    assert.equal((await scoped(write)(setVersion).applyAction({ device: 'a', version: 17 }, { $validateOnly: true })).result, 'VALID');
+    assert.equal((await scoped(read)(item).fetchOne('a')).version, 7);
+    await scoped(write)(setVersion).applyAction({ device: 'a', version: 17 }, { $returnEdits: true });
+    assert.equal((await scoped(read)(item).fetchOne('a')).version, 17);
+    await assert.rejects(scoped(read)(item).fetchPage({ ...options, $nextPageToken: page.nextPageToken }), { errorName: 'InvalidPageToken' });
+    await assert.rejects(scoped(write)(addDevice).applyAction([{ id: 'rolled-back', label: 'No' }, { id: 'a', label: 'Duplicate' }]),
+      { statusCode: 409, errorName: 'ObjectAlreadyExists' });
+    assert.deepEqual((await scoped(read)(item).where({ id: 'rolled-back' }).fetchPage()).data, []);
+    await scoped(write)(addDevice).applyAction([{ id: 'c', label: 'Created' }, { id: 'd', label: 'Deleted' }], { $returnEdits: true });
+    await scoped(write)(removeDevice).applyAction({ device: 'd' });
+    assert.deepEqual((await scoped(read)(item).where({ id: 'd' }).fetchPage()).data, []);
+    assert.deepEqual((await client(read)(item).where({ id: 'c' }).fetchPage()).data, []);
 
     await use({ ...initial, FOUNDRY_SNAPSHOT_CID: unbranched.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: original.basisCid });
     await assert.rejects(scoped(write).EXPERIMENTAL_DO_NOT_USE_rebase(), { statusCode: 404, errorName: 'OntologyBranchNotFound' });
@@ -119,6 +165,10 @@ test('official SDK rebases a Worker Scenario onto the current CAR and reads it a
       { headers: { authorization: `Bearer ${read}` } });
     assert.equal(unchanged.status, 200);
     assert.equal((await unchanged.json()).label, 'old');
+    await use({ ...initial, FOUNDRY_SNAPSHOT_CID: conflict.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: original.basisCid });
+    await assert.rejects(scoped(write).EXPERIMENTAL_DO_NOT_USE_rebase(),
+      { statusCode: 409, errorName: 'OntologyScenarioRebaseConflict' });
+    assert.equal((await scoped(read)(item).fetchOne('c')).label, 'Created');
 
     const published = { ...initial, FOUNDRY_SNAPSHOT_CID: latest.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: original.basisCid };
     await use(published);
@@ -129,7 +179,8 @@ test('official SDK rebases a Worker Scenario onto the current CAR and reads it a
     assert.equal(b2.calls.put, putBefore);
     const changed = await scoped(read)(item).fetchOne('a');
     assert.equal(changed.label, 'new');
-    assert.equal(changed.version, 7);
+    assert.equal(changed.version, 17);
+    assert.equal((await scoped(read)(item).fetchOne('c')).label, 'Created');
     assert.equal((await client(read)(item).fetchOne('a')).version, 0);
     await assert.rejects(scoped(read)(item).fetchPage({ ...options, $nextPageToken: page.nextPageToken }), { errorName: 'InvalidPageToken' });
     const namespace = await running.mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
@@ -140,12 +191,17 @@ test('official SDK rebases a Worker Scenario onto the current CAR and reads it a
 
     await use(published);
     assert.equal((await scoped(read)(item).fetchOne('a')).label, 'new');
-    assert.deepEqual(await scoped(read).getEditedEntityTypes(), { objectTypes: [], linkTypes: [] });
+    assert.deepEqual(await scoped(read).getEditedEntityTypes(), { objectTypes: ['Device'], linkTypes: [] });
     const platform = createPlatformClient('https://yataverse.com', async () => write, undefined, fetcher);
     const result = await SqlQueries.executeOntology(platform, {
       ontologyIdentifier: identifier, scenarioRid: rid, query: "SELECT label, version FROM Device WHERE id = 'a'",
     }, { preview: true });
-    assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await result.arrayBuffer())).rows, [{ label: 'new', version: 7 }]);
+    assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await result.arrayBuffer())).rows, [{ label: 'new', version: 17 }]);
+    const selected = await SqlQueries.executeOntology(platform, {
+      ontologyIdentifier: identifier, scenarioRid: rid, query: "SELECT label FROM selected WHERE id = 'c'",
+      tableProviders: { selected: { type: 'base', objectType: 'Device' } },
+    }, { preview: true });
+    assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await selected.arrayBuffer())).rows, [{ label: 'Created' }]);
     await scoped(write).EXPERIMENTAL_DO_NOT_USE_rebase();
     const restarted = await running.mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
     assert.deepEqual(await readRevision(restarted.get(restarted.idFromName(rid))), record);

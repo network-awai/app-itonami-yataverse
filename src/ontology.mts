@@ -14,6 +14,7 @@ import { encodeDagCbor, decodeDagCborWithLinks } from './dag-cbor.mts';
 import { verifyWritableBlock } from './block.mts';
 import { encodeCarV1, parseCar, CarError } from './car.mts';
 import { linksOf, linksFromDagCborRaw } from './dag.mts';
+import { validateCarActionTypes } from './osdk/car-action-types.mts';
 
 export const ONTOLOGY_SNAPSHOT_SCHEMA = 'yataverse.ontology.snapshot/v1';
 export const ONTOLOGY_REGISTRY_SCHEMA = 'yataverse.ontology.registry/v1';
@@ -475,6 +476,7 @@ export function createRegistry({
   connectors = [],
   relations = [],
   interfaces = [],
+  actionTypes = undefined,
   includeDefaults = true,
 } = {}) {
   if (!Array.isArray(objectTypes)) bad('invalid-object-types', 'objectTypes must be an array');
@@ -513,6 +515,12 @@ export function createRegistry({
     interfaceMap.set(ni.id, ni);
   }
   validateInterfaceLinks(typeMap, interfaceMap, relationMap);
+  let actions;
+  try {
+    actions = validateCarActionTypes(actionTypes, typeMap);
+  } catch (failure) {
+    bad('invalid-action-types', failure.message);
+  }
   return {
     schema: ONTOLOGY_REGISTRY_SCHEMA,
     version: 1,
@@ -520,6 +528,7 @@ export function createRegistry({
     connectors: [...connectorMap.values()].sort((a, b) => compareCodeUnits(a.id, b.id)),
     relations: [...relationMap.values()].sort((a, b) => compareCodeUnits(a.rid, b.rid)),
     interfaces: [...interfaceMap.values()].sort((a, b) => compareCodeUnits(a.id, b.id)),
+    ...(Object.keys(actions).length ? { actionTypes: actions } : {}),
     objectTypesById: typeMap,
     connectorsById: connectorMap,
     relationsByRid: relationMap,
@@ -1608,8 +1617,7 @@ export function applyOverlayToTables(
   const matchFact = (fact, typeId, pkCol, targetPk, targetId) => {
     if (fact['ontology/type'] !== typeId) return false;
     if (targetPk !== undefined && targetPk !== null) {
-      if (pkCol && String(fact[pkCol]) === String(targetPk)) return true;
-      if (String(fact.id) === String(targetPk)) return true;
+      return String(pkCol && fact[pkCol] != null ? fact[pkCol] : fact.id) === String(targetPk);
     }
     if (targetId !== undefined && targetId !== null && String(fact.id) === String(targetId)) return true;
     return false;
@@ -1649,7 +1657,7 @@ export function applyOverlayToTables(
       const props = edit.properties ?? edit.values ?? edit.row ?? edit;
       const clean = {};
       for (const [k, v] of Object.entries(props)) {
-        if (k === 'type' || k === 'objectType' || k === 'properties' || k === 'values' || k === 'row' || k === 'primaryKey') continue;
+        if (props === edit && ['type', 'objectType', 'properties', 'values', 'row', 'primaryKey'].includes(k)) continue;
         assertSafeKey(k, 'overlay.create');
         if (v !== undefined) clean[k] = v;
       }
@@ -1661,7 +1669,7 @@ export function applyOverlayToTables(
       delete clean.connectorId;
       facts.push({
         ...clean,
-        id: String(idVal),
+        id: pkCol === 'id' ? idVal : String(idVal),
         'ontology/type': typeId,
         'ontology/source': connId,
       });
@@ -1872,6 +1880,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     connectors: input.connectors ?? [],
     relations: input.relations ?? [],
     interfaces: input.interfaces ?? [],
+    actionTypes: input.actionTypes,
     includeDefaults: input.includeDefaults !== false,
   });
   if (registry.objectTypes.length > limits.maxObjectTypes) bad('limit-exceeded', 'maxObjectTypes');
@@ -1954,6 +1963,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   };
   if (registry.relations.length > 0) registryPayload.relations = registry.relations;
   if (registry.interfaces.length > 0) registryPayload.interfaces = registry.interfaces;
+  if (registry.actionTypes) registryPayload.actionTypes = registry.actionTypes;
   const registryBlock = encodeBlock(registryPayload);
   const factsBlock = encodeBlock({
     schema: ONTOLOGY_FACTS_SCHEMA,
@@ -2186,6 +2196,7 @@ export function verifyOntologySnapshot(
     connectors: rawConnectors,
     relations: Array.isArray(regDoc.relations) ? regDoc.relations : [],
     interfaces: Array.isArray(regDoc.interfaces) ? regDoc.interfaces : [],
+    actionTypes: regDoc.actionTypes,
     includeDefaults: false,
   });
 

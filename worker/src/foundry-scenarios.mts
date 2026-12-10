@@ -1,11 +1,12 @@
 import { base64url, CompactEncrypt, compactDecrypt } from 'jose';
 import { SCENARIO_RID_PREFIX, isScenarioRid, scenarioNotFound } from '../../src/osdk/scenario-wire.mts';
-import { StoreError } from '../../src/osdk/store.mts';
+import { StoreError, type Edit } from '../../src/osdk/store.mts';
 
-interface ScenarioBasis {
+export interface ScenarioBasis {
   basisCid: string;
   branch?: string;
   expiresAt: number;
+  edits?: Edit[];
 }
 interface ScenarioStorage {
   getScenario: (id: string) => Promise<Response>;
@@ -53,7 +54,9 @@ export function workerScenarios(
     const value = { version: 1, rid, subject, ontology, ...basis };
     const envelope = await new CompactEncrypt(encoder.encode(JSON.stringify(value)))
       .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: envelopeType }).encrypt(key);
-    if (envelope.length > WORKER_SCENARIO_ENVELOPE_CAP) throw unavailable();
+    if (envelope.length > WORKER_SCENARIO_ENVELOPE_CAP) {
+      throw new StoreError(400, 'INVALID_ARGUMENT', 'OntologyScenarioEditLimitExceeded');
+    }
     return envelope;
   }
 
@@ -93,11 +96,35 @@ export function workerScenarios(
       throw scenarioNotFound(rid);
     }
     if (typeof saved.basisCid !== 'string' || (saved.branch !== undefined && typeof saved.branch !== 'string')
+        || (saved.edits !== undefined && !Array.isArray(saved.edits))
         || (version && saved.expiresAt !== version.expiresAt)) {
       throw unavailable();
     }
-    const basis: ScenarioBasis = { basisCid: saved.basisCid, branch: saved.branch, expiresAt: saved.expiresAt };
+    const basis: ScenarioBasis = { basisCid: saved.basisCid, branch: saved.branch, expiresAt: saved.expiresAt, edits: saved.edits };
     return { key, basis, revision: version?.revision ?? null };
+  }
+
+  async function update<T>(
+    rid: string, plan: (basis: ScenarioBasis) => Promise<{ output: T; next?: ScenarioBasis }>,
+  ): Promise<T> {
+    const { key, basis, revision } = await load(rid);
+    const { output, next } = await plan(basis);
+    if (basis.expiresAt <= now().getTime()) throw scenarioNotFound(rid);
+    if (!next) return output;
+    if (!revisions) throw unavailable();
+    const envelope = await encrypt(rid, next, key);
+    let result;
+    try {
+      result = await revisions.getByName(rid).compareAndSet(revision, {
+        revision: crypto.randomUUID(), envelope, expiresAt: basis.expiresAt,
+      });
+    } catch {
+      throw unavailable();
+    }
+    if (result === 'expired') throw scenarioNotFound(rid);
+    if (result === 'conflict') throw new StoreError(409, 'CONFLICT', 'OntologyScenarioRevisionConflict', { scenarioRid: rid });
+    if (result !== 'committed') throw unavailable();
+    return output;
   }
 
   return {
@@ -115,28 +142,19 @@ export function workerScenarios(
       }
     },
 
-    async get(rid: unknown): Promise<ScenarioBasis> {
-      return (await load(rid)).basis;
+    async get(rid: unknown) {
+      const { basis, revision } = await load(rid);
+      return { ...basis, revision };
     },
 
+    update,
+
     async rebase(rid: string, resolveBasis: (basis: ScenarioBasis) => Promise<string>): Promise<void> {
-      const { key, basis, revision } = await load(rid);
-      if (!revisions) throw unavailable();
-      const basisCid = await resolveBasis(basis);
-      if (basis.expiresAt <= now().getTime()) throw scenarioNotFound(rid);
-      if (basisCid === basis.basisCid) return;
-      let result;
-      try {
-        const envelope = await encrypt(rid, { ...basis, basisCid }, key);
-        result = await revisions.getByName(rid).compareAndSet(revision, {
-          revision: crypto.randomUUID(), envelope, expiresAt: basis.expiresAt,
-        });
-      } catch {
-        throw unavailable();
-      }
-      if (result === 'expired') throw scenarioNotFound(rid);
-      if (result === 'conflict') throw new StoreError(409, 'CONFLICT', 'OntologyScenarioRevisionConflict', { scenarioRid: rid });
-      if (result !== 'committed') throw unavailable();
+      return update(rid, async basis => {
+        if (!revisions) throw unavailable();
+        const basisCid = await resolveBasis(basis);
+        return { output: undefined, next: basisCid === basis.basisCid ? undefined : { ...basis, basisCid } };
+      });
     },
   };
 }
