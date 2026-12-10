@@ -7,6 +7,7 @@ import { request } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
+import { createClient } from '@osdk/client';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { loadModels } from '../../src/osdk/models.mts';
 import { deleteProbe } from './load.mts';
@@ -68,5 +69,42 @@ test('edits survive a restart through the data directory', async () => {
     await server.close();
   } finally {
     rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('official OSDK iterates grouped links across source object pages', async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const [model] = loadModels(['itonami-ui']);
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({
+    ItonamiAppScreen: Array.from({ length: 1001 }, (_, index) => ({ screenId: `s${index}` })),
+    ItonamiReviewItem: [
+      { reviewId: 'r0', screenId: 's0' },
+      { reviewId: 'r1000', screenId: 's1000' },
+    ],
+  });
+
+  const requestTokens: Array<string | undefined> = [];
+  const client = createClient(server.url, model.rid, async () => token, undefined, async (input, init) => {
+    const request = new Request(input, init);
+    if (new URL(request.url).pathname.endsWith('/objectSets/loadLinks')) {
+      requestTokens.push((await request.clone().json()).pageToken);
+    }
+    return fetch(request);
+  });
+  const screen = { type: 'object', apiName: 'ItonamiAppScreen' } as any;
+  const links = [];
+  for await (const link of client(screen).experimental_asyncIterLinks(['reviews'])) links.push(link);
+  assert.deepEqual(links, ['0', '1000'].map((suffix) => ({
+    source: { $apiName: 'ItonamiAppScreen', $primaryKey: `s${suffix}` },
+    target: { $apiName: 'ItonamiReviewItem', $primaryKey: `r${suffix}` },
+    linkType: 'reviews',
+  })));
+  assert.equal(requestTokens.length, 2);
+  assert.equal(requestTokens[0], undefined);
+  assert.equal(typeof requestTokens[1], 'string');
+  for await (const link of client(screen).where({ screenId: 's1' }).experimental_asyncIterLinks(['reviews'])) {
+    assert.fail(`Unexpected link on an empty source: ${JSON.stringify(link)}`);
   }
 });

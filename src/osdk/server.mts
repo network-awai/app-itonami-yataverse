@@ -731,18 +731,33 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
         }
         case 'loadLinks': {
           const { hits } = evaluate(store, body.objectSet);
-          const names: string[] = body.links ?? [];
-          const data = hits.map((hit) => ({
-            sourceObject: { __apiName: hit.type, __primaryKey: hit.row[model.objectTypes[hit.type].primaryKey], __rid: objectRid(model, hit.type, hit.row[model.objectTypes[hit.type].primaryKey] as PrimaryKey) },
-            links: names.flatMap((name) => {
+          const names = body.links ?? [];
+          if (!Array.isArray(names) || names.some((name) => typeof name !== 'string')) {
+            throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidLinkTypes');
+          }
+          const result = page(hits, body.pageSize, body.pageToken, [url.pathname, body.objectSet, names, body.pageSize ?? null]);
+          const linkTypes = new Set<string>(names);
+          let linksRemaining = 100_000;
+          const data = [];
+          for (const hit of result.data) {
+            if (linksRemaining === 0) break;
+            const sourceObject = {
+              __apiName: hit.type,
+              __primaryKey: hit.row[model.objectTypes[hit.type].primaryKey],
+            };
+            const linkedObjects = [];
+            for (const name of linkTypes) {
+              if (linksRemaining === 0) break;
               const link = findLink(model, hit.type, name);
-              return traverse(store, link, hit.row).map((row) => {
-                const pk = row[model.objectTypes[link.targetType].primaryKey] as PrimaryKey;
-                return { linkType: name, targetObject: { __apiName: link.targetType, __primaryKey: pk, __rid: objectRid(model, link.targetType, pk) } };
-              });
-            }),
-          }));
-          return [200, page(data, body.pageSize, body.pageToken, [url.pathname, body.objectSet, names, body.pageSize ?? null])];
+              const pk = model.objectTypes[link.targetType].primaryKey;
+              for (const row of traverse(store, link, hit.row)) {
+                linkedObjects.push({ linkType: name, targetObject: { __apiName: link.targetType, __primaryKey: row[pk] } });
+                if (--linksRemaining === 0) break;
+              }
+            }
+            data.push({ sourceObject, linkedObjects });
+          }
+          return [200, { ...result, data }];
         }
       }
     }
