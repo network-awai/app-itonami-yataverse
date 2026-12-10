@@ -2,11 +2,18 @@
 // pagination for the Foundry Ontology API v2 request shapes that
 // @osdk/client 2.x sends.
 import { createHash } from 'node:crypto';
+import { interfaceRow, requireInterface, type InterfaceScope } from './interface-sets.mts';
 import type { LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
 import { type OntologyStore, StoreError, pkKey, type PrimaryKey, type Row } from './store.mts';
 import { objectSetNotFound } from './temporary-object-set.mts';
 
 export interface Hit { type: string; row: Row }
+export interface ObjectSetResult {
+  types: Set<string>;
+  hits: Hit[];
+  scope?: InterfaceScope;
+  includeAllBaseObjectProperties?: boolean;
+}
 
 type Json = Record<string, any>;
 
@@ -133,6 +140,7 @@ export type ReadOntologyStore = Pick<OntologyStore, 'model' | 'type' | 'all' | '
 
 export interface EvalContext {
   store: ReadOntologyStore;
+  interfaces?: readonly InterfaceScope[];
   followLink?: (link: LinkModel, source: Row) => Row[];
   temporary: Pick<Map<string, Json>, 'get'>;
 }
@@ -208,13 +216,29 @@ function tryPkFastPath(
   };
 }
 
-export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0): { types: Set<string>; hits: Hit[] } {
+function validateInterfaceFilter(where: Json, scope: InterfaceScope): void {
+  if (where.type === 'and' || where.type === 'or') {
+    for (const child of where.value) validateInterfaceFilter(child, scope);
+  } else if (where.type === 'not') {
+    validateInterfaceFilter(where.value, scope);
+  } else {
+    matches(where, {}, scope.type);
+  }
+}
+
+export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0): ObjectSetResult {
   if (depth > 32) throw bad('ObjectSetTooDeep');
   const { store } = ctx;
   switch (objectSet?.type) {
     case 'base': {
       store.type(objectSet.objectType);
       return { types: new Set([objectSet.objectType]), hits: store.all(objectSet.objectType).map((row) => ({ type: objectSet.objectType, row })) };
+    }
+    case 'interfaceBase': {
+      const scope = requireInterface(ctx.interfaces, objectSet.interfaceType);
+      const types = new Set(scope.mappings.keys());
+      const hits = [...types].flatMap(type => store.all(type).map(row => ({ type, row })));
+      return { scope, types, hits, includeAllBaseObjectProperties: objectSet.includeAllBaseObjectProperties === true };
     }
     case 'static': {
       const hits: Hit[] = [];
@@ -239,34 +263,53 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
         if (fast) return fast;
       }
       const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
-      return { types: inner.types, hits: inner.hits.filter((hit) => matches(objectSet.where, hit.row, store.model.objectTypes[hit.type])) };
+      const scope = inner.scope;
+      if (scope) validateInterfaceFilter(objectSet.where, scope);
+      return { ...inner, hits: inner.hits.filter(hit => scope
+        ? matches(objectSet.where, interfaceRow(scope, hit.type, hit.row), scope.type)
+        : matches(objectSet.where, hit.row, store.model.objectTypes[hit.type])) };
     }
-    case 'asType': case 'asBaseObjectTypes': {
+    case 'asType': {
       const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
-      if (objectSet.entityType && !inner.types.has(objectSet.entityType) && store.model.objectTypes[objectSet.entityType]) {
-        throw bad('UnsupportedObjectSetCast', { entityType: objectSet.entityType });
+      const entity = objectSet.entityType;
+      if (Object.hasOwn(store.model.objectTypes, entity)) {
+        return { types: new Set([entity]), hits: inner.hits.filter(hit => hit.type === entity) };
       }
-      return inner;
+      const scope = requireInterface(ctx.interfaces, entity);
+      return {
+        scope, types: new Set([...inner.types].filter(type => scope.mappings.has(type))),
+        hits: inner.hits.filter(hit => scope.mappings.has(hit.type)),
+      };
+    }
+    case 'asBaseObjectTypes': {
+      const { types, hits } = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
+      return { types, hits };
     }
     case 'union': case 'intersect': case 'subtract': {
       const parts = (objectSet.objectSets as Json[]).map((item) => evaluateObjectSet(item, ctx, depth + 1));
       if (!parts.length) return { types: new Set(), hits: [] };
       const key = (hit: Hit) => `${hit.type}\0${pkKey(hit.row[store.model.objectTypes[hit.type].primaryKey])}`;
       const types = new Set(parts.flatMap((part) => [...part.types]));
+      const [first, ...rest] = parts;
       if (objectSet.type === 'union') {
+        if (parts.some(part => part.scope !== first.scope)) throw bad('UnsupportedMixedObjectSetScopes');
         const seen = new Map<string, Hit>();
         for (const part of parts) for (const hit of part.hits) seen.set(key(hit), hit);
-        return { types, hits: [...seen.values()] };
+        return { ...first, types, hits: [...seen.values()] };
       }
-      const [first, ...rest] = parts;
       const sets = rest.map((part) => new Set(part.hits.map(key)));
       const hits = first.hits.filter((hit) => objectSet.type === 'intersect'
         ? sets.every((set) => set.has(key(hit)))
         : sets.every((set) => !set.has(key(hit))));
-      return { types: objectSet.type === 'intersect' ? first.types : first.types, hits };
+      const includeAllBaseObjectProperties = first.includeAllBaseObjectProperties || (
+        objectSet.type === 'intersect' && first.scope !== undefined
+        && rest.some(part => part.scope === first.scope && part.includeAllBaseObjectProperties)
+      );
+      return { ...first, hits, includeAllBaseObjectProperties };
     }
     case 'searchAround': {
       const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
+      if (inner.scope) throw bad('UnsupportedObjectSetInterfaceTraversal');
       const sourceType = single(inner.hits, 'searchAround') ?? [...inner.types][0];
       if (!sourceType) return { types: new Set(), hits: [] };
       const link = findLink(store.model, sourceType, objectSet.link);
@@ -285,14 +328,15 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
 
 // ---------------------------------------------------------------- ordering & paging
 
-export function order(hits: Hit[], model: OntologyModel, orderBy: Json | undefined): Hit[] {
+export function order(hits: Hit[], model: OntologyModel, orderBy: Json | undefined, scope?: InterfaceScope): Hit[] {
   const fields: Array<{ field: string; direction?: string }> = orderBy?.fields ?? [];
+  const projected = scope && new Map(hits.map(hit => [hit, interfaceRow(scope, hit.type, hit.row)]));
   const sorted = [...hits];
   sorted.sort((a, b) => {
     for (const { field, direction } of fields) {
       const name = field.includes('.') ? field.split('.').pop()! : field;
-      const x = a.row[name];
-      const y = b.row[name];
+      const x = (projected?.get(a) ?? a.row)[name];
+      const y = (projected?.get(b) ?? b.row)[name];
       if (x === y) continue;
       if (x === undefined) return 1; // nulls last
       if (y === undefined) return -1;

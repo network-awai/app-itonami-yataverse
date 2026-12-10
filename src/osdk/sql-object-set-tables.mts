@@ -1,5 +1,6 @@
+import { interfaceRow, type InterfaceScope } from './interface-sets.mts';
 import type { ObjectTypeModel, OntologyModel } from './model.mts';
-import type { EvalContext, Hit } from './query.mts';
+import type { EvalContext, Hit, ObjectSetResult } from './query.mts';
 import { OntologyStore, StoreError, pkKey, type Row } from './store.mts';
 
 export type SqlTable = {
@@ -14,7 +15,6 @@ export type SqlTable = {
 };
 
 type SqlTables = Map<string, SqlTable>;
-type ObjectSetResult = { hits: Hit[]; types: Set<string> };
 
 export type MaterializeSqlProviders = (tables: SqlTables) => SqlTables;
 
@@ -30,6 +30,7 @@ export function sqlTableFromObjectRows(name: string, type: ObjectTypeModel, rows
 
 export function sqlObjectSetView(
   model: OntologyModel, tables: SqlTables, temporary: EvalContext['temporary'] = new Map(),
+  interfaces: readonly InterfaceScope[] = [],
 ): {
   context: EvalContext;
   sourceTable: (type: string) => SqlTable;
@@ -73,7 +74,7 @@ export function sqlObjectSetView(
 
   return {
     context: {
-      temporary,
+      temporary, interfaces,
       store: {
         model, type: modelStore.type.bind(modelStore), primaryKey: modelStore.primaryKey.bind(modelStore),
         all: type => [...load(type).values()],
@@ -85,9 +86,20 @@ export function sqlObjectSetView(
   };
 }
 
+export function sqlInterfaceTable(name: string, scope: InterfaceScope, hits: Hit[]): SqlTable {
+  const columns = Object.keys(scope.type.properties);
+  return {
+    name, rows: hits.map(hit => interfaceRow(scope, hit.type, hit.row)),
+    tableKind: 'ontology', ontologyKind: 'interface', pkColumn: null, pkIndex: null,
+    columnMap: new Map(columns.map(column => [column.toLowerCase(), column])),
+    palantirDeclaredCols: new Set(columns),
+  };
+}
+
 export function sqlObjectSetTable(
   name: string, selection: ObjectSetResult, view: ReturnType<typeof sqlObjectSetView>,
 ): SqlTable {
+  if (selection.scope) return sqlInterfaceTable(name, selection.scope, selection.hits);
   const [type] = selection.types;
   if (!type || selection.types.size !== 1) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedSqlObjectSetTypes', { tableName: name });

@@ -1,3 +1,4 @@
+import { interfaceScopes, type InterfaceDeclaration } from '../../src/osdk/interface-sets.mts';
 import type { OntologyModel, LinkModel } from '../../src/osdk/model.mts';
 import { evaluateObjectSet } from '../../src/osdk/query.mts';
 import { addSqlProviderTables, sqlObjectSetTable, sqlObjectSetView, type MaterializeSqlProviders, type SqlTable } from '../../src/osdk/sql-object-set-tables.mts';
@@ -9,7 +10,9 @@ type SnapshotRegistry = {
   objectTypes: Array<{
     id: string; name: string; key: string[];
     attributes?: Record<string, string>; derivedProperties?: Record<string, unknown>;
+    implements?: string[]; propertyMapping?: Record<string, Record<string, string>>;
   }>;
+  interfaces?: InterfaceDeclaration[];
   relations: Array<{
     rid: string; sourceObjectType: string; targetObjectType: string;
     sourceRelationApiName: string; targetRelationApiName: string;
@@ -56,8 +59,19 @@ export function workerSqlTableProviders(
   }
   const model: OntologyModel = { ...ontology, id: ontology.apiName, objectTypes, links, actionTypes: {} };
 
+  const interfaces = interfaceScopes(model, (registry.interfaces ?? []).map(iface => {
+    const implementingTypes = registry.objectTypes.filter(type =>
+      type.implements?.includes(iface.id) || (iface.rid && type.implements?.includes(iface.rid)));
+    return {
+      ...iface, implementingTypes: implementingTypes.map(type => type.id),
+      propertyMapping: Object.fromEntries(implementingTypes.map(type => [
+        type.id, type.propertyMapping?.[iface.id] ?? (iface.rid ? type.propertyMapping?.[iface.rid] : undefined) ?? {},
+      ])),
+    };
+  }));
+
   return (tables) => {
-    const view = sqlObjectSetView(model, tables);
+    const view = sqlObjectSetView(model, tables, undefined, interfaces);
     const indexes = new Map<LinkModel, Map<string, PrimaryKey[]>>();
     let builtLinks = 0;
     view.context.followLink = (link, source) => {

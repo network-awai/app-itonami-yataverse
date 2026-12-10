@@ -1196,6 +1196,35 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
     { carId: 'car-1', make: 'Toyota GR' }, { carId: 'car-2', make: 'Honda NSX' },
   ]);
   assert.equal((await workerProviders(carJoin, { dryRun: true })).rowCount, 0);
+  const assets = {
+    type: 'filter', objectSet: { type: 'interfaceBase', interfaceType: 'Asset' },
+    where: { type: 'gte', propertyIdentifier: { type: 'property', apiName: 'valuation' }, value: 100000 },
+  } as const;
+  const assetBody = {
+    ontologyIdentifier: ontRid,
+    query: 'SELECT assetId, label, valuation FROM selected_assets ORDER BY assetId',
+    tableProviders: { selected_assets: assets },
+  };
+  const firstAssets = [
+    { assetId: 'car-2', label: 'Honda NSX', valuation: 160000 },
+    { assetId: 'emp-1', label: '  Alice Tanaka  ', valuation: 120000 },
+  ];
+  const assetResponse = await SqlQueries.executeOntology(workerSql, assetBody, { preview: true });
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await assetResponse.arrayBuffer())).rows, firstAssets);
+  const branchAssets = await SqlQueries.executeOntology(workerSql, { ...assetBody, branch: 'feature-raises' }, { preview: true });
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await branchAssets.arrayBuffer())).rows, [
+    ...firstAssets,
+    { assetId: 'emp-2', label: 'bob sato', valuation: 150000 },
+    { assetId: 'emp-6', label: 'Frank Branch', valuation: 110000 },
+  ]);
+  await assert.rejects(SqlQueries.executeOntology(workerSql, { ...assetBody, tableProviders: {
+    selected_assets: { type: 'interfaceBase', interfaceType: 'Unknown' },
+  } }, { preview: true }), error => error.errorName === 'InterfaceTypeNotFound');
+  const deniedAssets = await handleWorker(new Request('https://yataverse.com/api/v2/sqlQueries/executeOntology?preview=true', {
+    method: 'POST', headers: { authorization: `Bearer ${sqlToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify(assetBody),
+  }), { ...bindings, READ_DENY_CIDS: snap.blockCids.registry }, { now: NOW, fetchImpl: blockStore.fetchImpl });
+  assert.equal(deniedAssets.status, 451);
   const deniedProvider = await handleWorker(new Request('https://yataverse.com/api/v2/sqlQueries/executeOntology?preview=true', {
     method: 'POST', headers: { authorization: `Bearer ${sqlToken}`, 'content-type': 'application/json' },
     body: JSON.stringify({ ...workerProviderBody, query: topQuery }),

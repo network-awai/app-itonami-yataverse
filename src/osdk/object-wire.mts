@@ -1,3 +1,4 @@
+import { interfacePropertyMappings, type InterfaceScope } from './interface-sets.mts';
 import type { LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
 import { linksFrom, objectRid } from './query.mts';
 import type { PrimaryKey, Row } from './store.mts';
@@ -43,12 +44,16 @@ export function linkTypeSide(model: OntologyModel, link: LinkModel): Json {
   };
 }
 
-export function fullMetadata(model: OntologyModel, type: ObjectTypeModel): Json {
+export function fullMetadata(model: OntologyModel, type: ObjectTypeModel, interfaces: readonly InterfaceScope[] = []): Json {
+  const implementations = interfaces.filter(scope => scope.mappings.has(type.apiName));
   return {
     objectType: objectTypeV2(model, type),
     linkTypes: linksFrom(model, type.apiName).map((link) => linkTypeSide(model, link)),
-    implementsInterfaces: [],
-    implementsInterfaces2: {},
+    implementsInterfaces: implementations.map(scope => scope.type.apiName),
+    implementsInterfaces2: Object.fromEntries(implementations.map(scope => [scope.type.apiName, {
+      apiName: scope.type.apiName, rid: scope.rid, properties: {},
+      propertiesV2: interfacePropertyMappings(scope, type.apiName), links: {}, actionTypes: {},
+    }])),
     sharedPropertyTypeMapping: {},
   };
 }
