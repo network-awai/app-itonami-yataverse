@@ -15,6 +15,8 @@ const publisherDecisionId = '7735hs-standard-app-publisher-decision';
 const repositoryDecisionId = '7735hs-fdroid-repository-signer-decision';
 const otaRouteReadbackId = 'awai-shipment-product-ota-route-readback';
 const nvmeBootReadbackId = 'awai-shipment-nvme-vbmeta-readback';
+const physicalEfiNvmeReadbackId = 'awai-shipment-physical-efi-nvme-readback';
+const physicalEfiNvmeObservedOn = '2026-12-04';
 const signingFstabReadbackId = 'awai-shipment-signing-fstab-readback';
 const androidBootstrapReadbackId = 'awai-shipment-android-bootstrap-readback';
 const bootControlReadbackId = 'awai-shipment-boot-control-readback';
@@ -40,6 +42,9 @@ const signedCandidateVersions: Record<string, number> = {
 
 export const shipmentSources = [
   ...releaseOptimizationSources,
+  { sourceId: physicalEfiNvmeReadbackId, label: '出荷機と GAD 隔離 VM の EFI NVMe 読み取り比較',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-759b3375-8e83-4c76-b317-c2c73eae694b',
+    reviewedOn: physicalEfiNvmeObservedOn },
   { sourceId: productEfiSourceId, label: '7735HS 製品 EFI から Android 初回起動まで',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-6fa3f084-ab06-43cb-a7df-7563e97535bb' },
   { sourceId: postEfiOtaPlanSourceId, label: '製品 EFI 実機起動後の OTA 工程と見積もり',
@@ -117,9 +122,27 @@ export const shipmentSources = [
   { sourceId: 'awai-shipment-fdroid', label: '署名付き F-Droid リポジトリ手順', url: awai + '/blob/' + revision + '/deploy/fdroid/README.md' },
   { sourceId: 'awai-shipment-installer', label: 'Mainline Generic へのインストーラ統合', url: awai + '/pull/622' },
   { sourceId: 'awai-shipment-store-v17', label: 'Store v17 署名と QA 照合', url: 'https://linear.app/kotobalabs/issue/AWAI-4094' },
-].map(source => ({ ...source, publisher: 'Awai Network', revision: source.url.startsWith('https://linear.app/') ? 'issue' : revision, reviewedOn: shipmentObservedOn }));
+].map(source => ({ reviewedOn: shipmentObservedOn, ...source, publisher: 'Awai Network', revision: source.url.startsWith('https://linear.app/') ? 'issue' : revision }));
 
 export const shipmentCheckpoints = [
+  { checkpointId: 'physical-efi-nvme-read-failure', group: 'os', label: '実機の EFI NVMe 読み取り失敗',
+    subject: 'Awai OS Meiji 7735HS', observedOn: physicalEfiNvmeObservedOn,
+    artifact: 'Comet の診断 EFI は内蔵 NVMe を1台認識。Block I/O の LBA 1/512 B、LBA 0/4096 B、Disk I/O のオフセット 512 B がすべて EFI_UNSUPPORTED (0x8000000000000003)。停止箇所は GPT の内容検証に入る前の読み取り。',
+    publication: '初回版 1796339153 の製品 EFI、NVMe 起動、1796339154 への A→B 更新は、この診断では未受入。',
+    device: '出荷機 aiueos-6600hs。読み取り専用診断であり、NVMe への書き込みなし。',
+    sourceId: physicalEfiNvmeReadbackId },
+  { checkpointId: 'efi-nvme-read-vm-control', group: 'os', label: '同一診断 ISO の隔離 VM 対照',
+    subject: 'Awai OS Meiji 7735HS', observedOn: physicalEfiNvmeObservedOn,
+    artifact: 'GAD の 500118192 セクターの仮想 NVMe では、同じ ISO の3経路すべてで読み取りに成功し、GPT シグネチャを検出。',
+    publication: 'この比較結果は隔離 VM の試験。出荷機の起動可否は未判定。',
+    device: 'GAD の KVM/OVMF。出荷機のファームウェアと SSD の組み合わせは試験範囲外。',
+    sourceId: physicalEfiNvmeReadbackId },
+  { checkpointId: 'physical-efi-nvme-cause-analysis', group: 'os', label: 'EFI NVMe の根本原因と切り分け',
+    subject: 'Awai OS Meiji 7735HS', observedOn: physicalEfiNvmeObservedOn,
+    artifact: '根本原因は未確定。第一候補は外部メディアから起動した際のファームウェアの NVMe アクセス経路。内蔵起動でも再現するファームウェア／ドライバー側の制約も候補。EFI が GPT を取得していないため、GPT や媒体の破損は判定不能。',
+    publication: '同じ診断 EFI・同一実機・同一 NVMe で、Comet 起動と内蔵 ESP 起動を比較。内蔵 ESP だけ成功なら起動元への依存を確認。両方失敗なら NVMe のデバイスパスとファームウェア側のアクセスを調査。製品 EFI の内蔵 NVMe 起動と A→B は別途実測。',
+    device: '内蔵 ESP 起動からの比較は未実施。診断中の3経路の戻り値と GPT シグネチャ有無を記録する。',
+    sourceId: physicalEfiNvmeReadbackId },
   { checkpointId: 'ota', group: 'os', label: '署名付き A/B OTA', subject: 'Awai OS Meiji',
     artifact: '1796285576 フル A/B OTA 1,251,103,792 bytes。パッケージ、ペイロード、ストリーミング範囲、Awai 配信マニフェスト署名を照合。SHA-256 ce35cc0196e30ebcefa65d9bd3640e0c0e140372b7fa3f8b101e788367a9fd9f',
     publication: '製品 OTA 未公開', device: 'NVMe 上の実機更新未確認',

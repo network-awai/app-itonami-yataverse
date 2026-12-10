@@ -31,6 +31,19 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         return response.json();
       };
       const policy = await read('objects/AndroidFactoryInstallPolicy/awai-production-factory-nvme-overwrite');
+      const readCheckpoint = (id: string) => read('objects/AndroidShipmentCheckpoint/' + id);
+      const failedRead = await readCheckpoint('physical-efi-nvme-read-failure');
+      const vmControl = await readCheckpoint('efi-nvme-read-vm-control');
+      const causeAnalysis = await readCheckpoint('physical-efi-nvme-cause-analysis');
+      assert.equal(failedRead.observedOn, '2026-12-04');
+      assert.match(failedRead.artifact, /EFI_UNSUPPORTED/);
+      assert.match(vmControl.device, /KVM\/OVMF/);
+      assert.match(causeAnalysis.artifact, /根本原因は未確定/);
+      assert.match(causeAnalysis.publication, /内蔵 ESP 起動/);
+      assert.equal(causeAnalysis.sourceId, failedRead.sourceId);
+      assert.equal(vmControl.sourceId, failedRead.sourceId);
+      const causeSource = await read('objects/AndroidSource/' + causeAnalysis.sourceId);
+      assert.match(causeSource.url, /AWAI-3612#comment-759b3375/);
       const policySource = await read('objects/AndroidSource/' + policy.sourceId);
       assert.match(policySource.url, /AWAI-3600#comment-/);
       const imageDigest = 'a'.repeat(64);
@@ -54,7 +67,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 30);
+      assert.equal(data.length, 33);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',
