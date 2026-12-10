@@ -114,7 +114,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const layers = await family.$link.layers.fetchPage({ $pageSize: 10 });
       assert.equal(layers.data.find(row => row.layerId === 'release-binary').scope, 'per-target');
       const stages = await otaCandidate.$link.releaseStages.fetchPage({ $pageSize: 30 });
-      assert.equal(stages.data.length, 22);
+      assert.equal(stages.data.length, 23);
       const nvme = await client(AndroidReleaseStage).fetchOne('nvme');
       const requirements = await nvme.$link.dependencies.fetchPage();
       assert.deepEqual(requirements.data.map(row => row.prerequisiteId).sort(), ['firmware', 'verify']);
@@ -122,7 +122,7 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         ['firmware-trust', [], 'blocked'],
         ['firmware-tpm', [], 'blocked'],
         ['firmware-persist', [], 'blocked'],
-        ['firmware-link', ['firmware-persist', 'firmware-tpm'], 'blocked'],
+        ['firmware-link', ['firmware-persist', 'firmware-tpm', 'gbl-checkout-preflight'], 'blocked'],
         ['firmware-hil', ['firmware-link', 'firmware-trust', 'verify'], 'pending'],
       ] as const) {
         const stage = await client(AndroidReleaseStage).fetchOne(stageId);
@@ -131,6 +131,12 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         assert.equal(readback.status, status);
         assert.match((await readback.$link.evidence.fetchOne()).url, /cf763e32/);
       }
+      const checkoutFailure = await client(AndroidReleaseAttempt).fetchOne('gbl-checkout-case-collision');
+      assert.equal(checkoutFailure.status, 'failed');
+      assert.equal(checkoutFailure.scope, 'fixture');
+      assert.equal((await checkoutFailure.$link.configuration.fetchOne()).qualification, 'gbl-checkout-incompatible');
+      assert.match((await checkoutFailure.$link.stage.fetchOne()).acceptance, /展開前に固定 Git ツリー/);
+      assert.match((await checkoutFailure.$link.evidence.fetchOne()).url, /AWAI-3612#comment-/);
       const otaBuild = await client(AndroidReleaseStage).fetchOne('ota-build');
       assert.deepEqual((await otaBuild.$link.dependencies.fetchPage()).data.map(row => row.prerequisiteId), ['verify']);
       const signed = await client(AndroidReleaseAttempt).fetchOne('test-capture');

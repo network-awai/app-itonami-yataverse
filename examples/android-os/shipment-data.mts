@@ -21,6 +21,8 @@ export const shipmentSources = [
   { sourceId: 'awai-generic-efi-handoff', label: 'AWAI-3612 x64 EFI 実装と製品要件',
     url: awai + '/blob/cf763e3261bf5f5d7b96806129c5b71ea29cd725/android/desktop/mainline-generic/efi/README.md',
     revision: 'cf763e3261bf5f5d7b96806129c5b71ea29cd725' },
+  { sourceId: 'awai-gbl-checkout-case-collision', label: 'AWAI-3612 固定 GBL 展開時の BUILD 欠落',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-8b18aea5-50bc-459e-abe4-8e4236174438' },
   { sourceId: apps, label: '標準アプリ署名の出荷入力', url: awai + '/blob/' + revision + '/android/desktop/mainline-standard-apps/README.md' },
   { sourceId: repositoryDecisionId, label: '7735HS 専用 F-Droid リポジトリ鍵の承認',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4261#comment-ea510e8d-1d71-467b-87f4-daee5f0b9694' },

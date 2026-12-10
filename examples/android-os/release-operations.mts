@@ -10,6 +10,7 @@ export const releaseStages = [
   ['firmware-trust', 'UEFI Secure Boot の信頼と EFI 署名', 'ota', '承認済みの署名経路と公開証明書を特定。7735HS の Secure Boot 有効状態と db/dbx を読み戻し、製品 EFI の Authenticode 署名と照合する'],
   ['firmware-tpm', 'TPM 2.0 NV の登録とロールバック保護', 'ota', 'AVB の各 rollback location を TPM NV に割り当て、公開 Name・属性・ポリシーを実機から照合。新スロット成功後のみ単調に進め、旧値と未承認の書込みを拒否する'],
   ['firmware-persist', '同じ NVMe の保護された更新状態', 'ota', 'UEFI の whole-media handle、ディスク GPT GUID、persist PARTUUID を結合。A/B 状態と AVB persistent values を電源断に耐える手順で更新し、旧経路の直接書込みを排除する'],
+  ['gbl-checkout-preflight', 'GBL チェックアウト先の事前検査', 'ota', '展開前に固定 Git ツリーのファイルとディレクトリを列挙し、大文字・小文字を同一視すると衝突するパスを検出。衝突がある場合は実際の作業先が大小文字を区別することを確認できるまで展開を止める。GBL の x86_64 Linux ビルドには gad の ext4 を使い、展開後は固定コミット、BUILD ファイルと build/ ディレクトリの共存、未変更状態を確認してからステージする'],
   ['firmware-link', '製品 x64 EFI に保護バックエンドをリンク', 'ota', '固定 GBL と実バックエンドを完全リンクし、製品 AVB 公開鍵を結合。両プロトコルの登録と、欠落時・異なるディスクでの拒否、locked green 後の slot/PARTUUID/fstab 引継ぎを確認する'],
   ['firmware-hil', '7735HS で署名済み EFI を実機検証', 'ota', '承認範囲の試験媒体で、同一候補の正常起動、異なる鍵・改変・巻き戻しの拒否、署名済み復旧、電源断後の状態整合を確認する'],
   ['nvme', '7735HS NVMe への初回導入', 'ota', 'NVMe A/B の冷間起動、AVB と初期セットアップを実機確認'],
@@ -28,7 +29,7 @@ const prerequisites: Record<string, string[]> = {
   build: ['inputs'], transfer: ['build'], keys: ['inputs'], sign: ['transfer', 'keys'],
   'sign-apk': ['keys'], verify: ['sign'], nvme: ['verify', 'firmware'],
   firmware: ['firmware-hil'],
-  'firmware-link': ['firmware-tpm', 'firmware-persist'],
+  'firmware-link': ['gbl-checkout-preflight', 'firmware-tpm', 'firmware-persist'],
   'firmware-hil': ['verify', 'firmware-trust', 'firmware-link'],
   'ota-build': ['verify'], 'ota-canary': ['nvme', 'ota-build'], 'ota-publish': ['ota-canary'],
   'app-build': ['inputs'], 'repo-sign': ['app-build'], 'app-stage': ['repo-sign'],
@@ -57,6 +58,9 @@ export const releaseConfigurations = [
   { configurationId: 'host-extreme', label: 'Extreme SSD ホスト直書き',
     runner: '21mbp macOS', storage: 'Extreme SSD を直接使用',
     custody: '公開可能な書き込みフィクスチャのみ', qualification: 'fixture-only' },
+  { configurationId: '21mbp-internal-apfs', label: '21mbp 内蔵の標準 APFS',
+    runner: '21mbp macOS', storage: '大小文字を区別しない APFS のデータボリューム',
+    custody: '固定 GBL ソースのチェックアウト先として照合', qualification: 'gbl-checkout-incompatible' },
   { configurationId: 'gad-build-nbd', label: 'gad の外付けビルド NBD',
     runner: 'gad Linux', storage: '21mbp の Extreme SSD 上のビルドボリュームを NBD で接続',
     custody: 'ソースとビルド出力。製品鍵は署名環境で管理', qualification: 'readback-failed' },
@@ -105,6 +109,13 @@ const firmwareReadbacks = [
 ] as const;
 
 export const releaseAttempts = [
+  {
+    ...fixture, attemptId: 'gbl-checkout-case-collision', stageId: 'gbl-checkout-preflight',
+    workload: 'pinned-gbl-tree-path-compatibility', status: 'failed', configurationId: '21mbp-internal-apfs',
+    sourceId: 'awai-gbl-checkout-case-collision', inputIdentity: 'f0b55183f5bff06ebe0d7b6877ef35c4d35c91a5',
+    recordedAt: '2026-12-03T06:47:03Z',
+    outcome: '固定 Git ツリーには gbl/libabr/BUILD ファイルと gbl/libabr/build/ ディレクトリが共存。21mbp 内蔵 APFS では衝突し、BUILD の削除差分が出た。外付け Extreme SSD の APFS は大小文字を区別する。完全リンクには実際の gad 側のマウントを検証する。',
+  },
   ...firmwareReadbacks.map(([stageId, status, outcome]) => ({
     releaseId: '7735hs-1796262941', attemptId: `${stageId}-qualification-readback`,
     stageId, status, outcome, scope: 'product', workload: 'release-qualification-readback',
