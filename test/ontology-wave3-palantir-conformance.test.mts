@@ -49,6 +49,7 @@ function makeEnterpriseSnapshot() {
           name: 'string',
           departmentId: 'string',
           salary: 'double',
+          preciseAmount: 'decimal(38,3)',
           tags: 'array<string>',
           milestones: 'map<int,struct<label:string,complete:boolean>>',
           meta: 'struct<level:int,region:struct<code:string>,notes:string>',
@@ -132,6 +133,7 @@ function makeEnterpriseSnapshot() {
         name: '  Alice Tanaka  ',
         departmentId: 'dept-eng',
         salary: 120000,
+        preciseAmount: '9007199254740993.125',
         bonus: 20000,
         hiredAt: '2023-03-15T14:30:45Z',
         tags: ['rust', 'sql', 'kernel'],
@@ -145,6 +147,7 @@ function makeEnterpriseSnapshot() {
         name: 'bob sato',
         departmentId: 'dept-eng',
         salary: 90000,
+        preciseAmount: null,
         bonus: 10000,
         hiredAt: '2024-06-01T08:15:00Z',
         tags: ['ts', 'osdk'],
@@ -158,6 +161,7 @@ function makeEnterpriseSnapshot() {
         name: 'Carol Suzuki',
         departmentId: 'dept-eng',
         salary: 90000,
+        preciseAmount: null,
         bonus: null,
         hiredAt: '2024-06-10T09:00:00Z',
         tags: ['sql'],
@@ -171,6 +175,7 @@ function makeEnterpriseSnapshot() {
         name: 'Dave Ito',
         departmentId: 'dept-sales',
         salary: 80000,
+        preciseAmount: null,
         bonus: 5000,
         hiredAt: '2022-01-20T12:00:00Z',
         tags: ['crm', 'sql'],
@@ -184,6 +189,7 @@ function makeEnterpriseSnapshot() {
         name: 'Eve Orphan',
         departmentId: 'dept-ghost',
         salary: 70000,
+        preciseAmount: null,
         bonus: 0,
         hiredAt: '2025-01-05T00:00:00Z',
         tags: [],
@@ -862,7 +868,7 @@ test('Wave 3A.7: Apache Arrow IPC Stream roundtrip and Arrow Flight SQL (GetFlig
   const listInfo = await fetch(`${srv.url}/arrow.flight.protocol.FlightService/GetFlightInfo`, {
     method: 'POST',
     headers: { authorization: `Bearer ${secretToken}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ query: "SELECT SPLIT(name, ' ') AS names, meta, milestones FROM employee WHERE employeeId = 'missing'" }),
+    body: JSON.stringify({ query: "SELECT SPLIT(name, ' ') AS names, meta, milestones, preciseAmount FROM employee WHERE employeeId = 'missing'" }),
   });
   assert.equal(listInfo.status, 200);
   const emptyList = await listInfo.json();
@@ -873,6 +879,9 @@ test('Wave 3A.7: Apache Arrow IPC Stream roundtrip and Arrow Flight SQL (GetFlig
   assert.equal(emptyList.schemaFields[1].children[1].type, 'Struct');
   assert.equal(emptyList.schemaFields[2].type, 'Map');
   assert.deepEqual(emptyList.schemaFields[2].children[0].children.map(field => field.type), ['Int32', 'Struct']);
+  assert.deepEqual(emptyList.schemaFields[3], {
+    name: 'preciseAmount', type: 'Decimal', precision: 38, scale: 3, bitWidth: 128, nullable: true, metadata: {},
+  });
   const emptyListResult = await fetch(`${srv.url}/arrow.flight.protocol.FlightService/DoGet`, {
     method: 'POST',
     headers: { authorization: `Bearer ${secretToken}`, 'content-type': 'application/json' },
@@ -1205,6 +1214,15 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   assert.deepEqual(decodedMap.rows, [{
     milestones: new Map([[12, { label: 'launch', complete: true }], [15, null]]), label: 'launch',
   }]);
+  const workerDecimal = await SqlQueries.executeOntology(workerSql, {
+    ontologyIdentifier: ontRid,
+    query: `SELECT preciseAmount, CAST(-9007199254740993.125 AS DECIMAL(38,3)) AS negative
+      FROM employee WHERE employeeId = 'emp-1'`,
+  }, { preview: true });
+  const decodedDecimal = decodeArrowIpcStream(new Uint8Array(await workerDecimal.arrayBuffer()));
+  assert.deepEqual(decodedDecimal.schema.map(field => [field.type, field.precision, field.scale, field.bitWidth]),
+    [['Decimal', 38, 3, 128], ['Decimal', 38, 3, 128]]);
+  assert.deepEqual(decodedDecimal.rows, [{ preciseAmount: '9007199254740993.125', negative: '-9007199254740993.125' }]);
   const workerProviderBody = {
     ontologyIdentifier: ontRid,
     tableProviders: {
@@ -1356,7 +1374,7 @@ test('Wave 4A conformance fix-forward: :: cast shorthand, REGEXP_EXTRACT / REGEX
     snap,
     "SELECT '42'::INT AS i, '42'::INT::STRING AS cs, '3.14'::DECIMAL(10, 2) AS dec, salary::INT AS sal, meta.level::STRING AS lvl, tags[0]::STRING AS t0 FROM employee WHERE employeeId = 'emp-1'",
   );
-  assert.deepEqual(castRes.rows, [{ i: 42, cs: '42', dec: 3.14, sal: 120000, lvl: '5', t0: 'rust' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(castRes.rows)), [{ i: 42, cs: '42', dec: '3.14', sal: 120000, lvl: '5', t0: 'rust' }]);
   assert.throws(
     () => executeSql(snap, "SELECT 'not-a-number'::INT"),
     (e) => e instanceof SqlError && e.code === 'sql-cast-error',

@@ -3,6 +3,7 @@
 
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { commonSqlType, mapOf, MAX_ARROW_NESTING, validStructFieldNames, type SqlArrowType } from './ontology-sql-types.mts';
+import { castDecimal, decimalType, SqlDecimal } from './ontology-sql-decimal.mts';
 import { checkSqlMapKey, sqlMapEntries, type SqlMapKey } from './ontology-sql-map.mts';
 import { executeSql, SqlError } from './ontology-sql.mts';
 
@@ -21,6 +22,7 @@ const ARROW_TYPE_INT = 2;
 const ARROW_TYPE_FLOATING_POINT = 3;
 const ARROW_TYPE_UTF8 = 5;
 const ARROW_TYPE_BOOL = 6;
+const ARROW_TYPE_DECIMAL = 7;
 const ARROW_TYPE_DATE = 8;
 const ARROW_TYPE_TIMESTAMP = 10;
 const ARROW_TYPE_LIST = 12;
@@ -34,7 +36,7 @@ const MILLIS_PER_DAY = 86_400_000;
 const integerBits = new Map([['Int8', 8], ['Int16', 16], ['Int32', 32], ['Int64', 64]]);
 const fixedWidths = new Map([
   ['Int8', 1], ['Int16', 2], ['Int32', 4], ['Int64', 8],
-  ['Float32', 4], ['Float64', 8], ['Date32', 4], ['TimestampMicrosecond', 8],
+  ['Decimal', 16], ['Float32', 4], ['Float64', 8], ['Date32', 4], ['TimestampMicrosecond', 8],
 ]);
 
 const textEncoder = new TextEncoder();
@@ -279,6 +281,9 @@ class FlatBufferReader {
 
 function typedArrowField(name: string, type: SqlArrowType) {
   if (typeof type === 'string') return { name, type, nullable: true, metadata: {} };
+  if (type.kind === 'Decimal') {
+    return { name, type: 'Decimal', precision: type.precision, scale: type.scale, bitWidth: 128, nullable: true, metadata: {} };
+  }
   if (type.kind === 'Map') {
     return { name, type: 'Map', nullable: true, metadata: {}, children: [
       { name: 'entries', type: 'Struct', nullable: false, metadata: {}, children: [
@@ -297,6 +302,7 @@ function inferMapComponent(value: unknown, depth: number): SqlArrowType | undefi
   if (typeof value === 'string') return 'Utf8';
   if (typeof value === 'boolean') return 'Bool';
   if (typeof value === 'bigint') return 'Int64';
+  if (value instanceof SqlDecimal) return value.type;
   if (typeof value === 'number') return Number.isSafeInteger(value) ? 'Int64' : 'Float64';
   if (value instanceof Map) {
     let key: SqlArrowType | undefined = 'Null';
@@ -340,13 +346,13 @@ export function inferArrowSchema(columns, rows, columnTypes = undefined) {
     let sawString = false;
     let sawComplex = false;
     let sawNull = false;
-    let inferredMap: SqlArrowType | undefined = 'Null';
+    let inferredComplex: SqlArrowType | undefined = 'Null';
 
     for (let i = 0; i < rows.length; i++) {
       const v = rows[i]?.[name];
       if (v === null || v === undefined) { sawNull = true; continue; }
-      if (inferredMap !== undefined) inferredMap = v instanceof Map
-        ? commonSqlType(inferredMap, inferMapComponent(v, 0)) : undefined;
+      if (inferredComplex !== undefined) inferredComplex = v instanceof Map || v instanceof SqlDecimal
+        ? commonSqlType(inferredComplex, inferMapComponent(v, 0)) : undefined;
       const t = typeof v;
       if (t === 'boolean') sawBool = true;
       else if (t === 'number') {
@@ -361,7 +367,7 @@ export function inferArrowSchema(columns, rows, columnTypes = undefined) {
       }
     }
 
-    if (typeof inferredMap === 'object' && inferredMap.kind === 'Map') return typedArrowField(name, inferredMap);
+    if (typeof inferredComplex === 'object') return typedArrowField(name, inferredComplex);
     const nonNullKinds = (sawBool ? 1 : 0) + ((sawInt || sawFloat) ? 1 : 0) + ((sawString || sawComplex) ? 1 : 0);
     if (nonNullKinds === 0) {
       return { name, type: 'Null', nullable: true, metadata: {} };
@@ -416,6 +422,14 @@ function encodeSchemaMessageBytes(schemaFields) {
       typeEnum = ARROW_TYPE_FLOATING_POINT;
       b.startObject(1);
       b.addFieldInt16(0, f.type === 'Float32' ? PRECISION_SINGLE : PRECISION_DOUBLE, 0);
+      typeTableOff = b.endObject();
+    } else if (f.type === 'Decimal') {
+      if (!decimalType(f.precision, f.scale) || (f.bitWidth ?? 128) !== 128) throw new Error('Unsupported Arrow Decimal type');
+      typeEnum = ARROW_TYPE_DECIMAL;
+      b.startObject(3);
+      b.addFieldInt32(0, f.precision, 0);
+      b.addFieldInt32(1, f.scale, 0);
+      // Arrow defaults bitWidth to 128.
       typeTableOff = b.endObject();
     } else if (f.type === 'Date32') {
       typeEnum = ARROW_TYPE_DATE;
@@ -506,7 +520,15 @@ function checkedInteger(value, bits) {
   return integer;
 }
 
-function writeFixedValue(view, offset, type, value) {
+function writeFixedValue(view, offset, field, value) {
+  const { type } = field;
+  if (type === 'Decimal') {
+    const decimal = castDecimal(value, decimalType(field.precision, field.scale)!);
+    if (!decimal) throw new SqlError('sql-arrow-value-out-of-range', 'result value cannot be encoded as Decimal128');
+    view.setBigUint64(offset, BigInt.asUintN(64, decimal.coefficient), true);
+    view.setBigInt64(offset + 8, decimal.coefficient >> 64n, true);
+    return;
+  }
   const bits = integerBits.get(type);
   if (bits) {
     const integer = checkedInteger(value, bits);
@@ -545,8 +567,12 @@ function writeFixedValue(view, offset, type, value) {
   else view.setFloat64(offset, float, true);
 }
 
-function readFixedValue(view, offset, type) {
-  switch (type) {
+function readFixedValue(view, offset, field) {
+  switch (field.type) {
+    case 'Decimal': {
+      const coefficient = (view.getBigInt64(offset + 8, true) << 64n) | view.getBigUint64(offset, true);
+      return new SqlDecimal(coefficient, decimalType(field.precision, field.scale)!).toString();
+    }
     case 'Int8': return view.getInt8(offset);
     case 'Int16': return view.getInt16(offset, true);
     case 'Int32': return view.getInt32(offset, true);
@@ -602,7 +628,7 @@ function encodeRecordBatchMessage(schemaFields, rows) {
       const view = new DataView(data.buffer);
       for (let i = 0; i < length; i++) {
         const value = get(i);
-        if (value != null) writeFixedValue(view, i * width, field.type, value);
+        if (value != null) writeFixedValue(view, i * width, field, value);
       }
       pushBuffer(data);
     } else if (field.type === 'Bool') {
@@ -629,7 +655,7 @@ function encodeRecordBatchMessage(schemaFields, rows) {
             const bits = integerBits.get(map.key.type);
             let canonical = bits ? checkedInteger(key, bits) : map.key.type === 'Float32' ? Math.fround(Number(key)) : key;
             if (timestamp) {
-              writeFixedValue(timestamp, 0, map.key.type, key);
+              writeFixedValue(timestamp, 0, map.key, key);
               canonical = timestamp.getBigInt64(0, true);
             }
             if (keys.has(canonical)) throw new SqlError('sql-duplicate-map-key', 'Map keys must be unique in the Arrow type');
@@ -839,6 +865,7 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
         const typeEnum = r.readUint8(fp, 2, 0);
         const typePos = r.readTable(fp, 3);
         let type = 'Utf8';
+        let decimal;
         if (typeEnum === ARROW_TYPE_NULL) type = 'Null';
         else if (typeEnum === ARROW_TYPE_INT) {
           const bits = typePos ? r.readInt32(typePos, 0, 64) : 64;
@@ -848,6 +875,13 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
           const precision = r.readInt16(typePos, 0, 0);
           if (precision !== PRECISION_SINGLE && precision !== PRECISION_DOUBLE) throw new Error('Unsupported Arrow float precision');
           type = precision === PRECISION_SINGLE ? 'Float32' : 'Float64';
+        } else if (typeEnum === ARROW_TYPE_DECIMAL) {
+          const precision = r.readInt32(typePos, 0, 0);
+          const scale = r.readInt32(typePos, 1, 0);
+          const bitWidth = r.readInt32(typePos, 2, 128);
+          if (bitWidth !== 128 || !decimalType(precision, scale)) throw new Error('Unsupported Arrow Decimal type');
+          type = 'Decimal';
+          decimal = { precision, scale, bitWidth };
         } else if (typeEnum === ARROW_TYPE_DATE) {
           if (r.readInt16(typePos, 0, 1) !== 0) throw new Error('Unsupported Arrow date unit');
           type = 'Date32';
@@ -879,7 +913,7 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
           if (type === 'Map') mapFields(fields);
           return { name, type, nullable, metadata, children: fields };
         }
-        return { name, type, nullable, metadata };
+        return { name, type, nullable, metadata, ...decimal };
       }
       schema = fieldPositions.map(fp => readField(fp));
     } else if (headerType === MSG_HEADER_RECORD_BATCH) {
@@ -924,7 +958,7 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
         const width = fixedWidths.get(field.type);
         if (width) {
           const values = nextView();
-          return { count, get: i => valid(i) ? readFixedValue(values, i * width, field.type) : null };
+          return { count, get: i => valid(i) ? readFixedValue(values, i * width, field) : null };
         }
         if (field.type === 'Bool') {
           const bytes = nextBuffer();

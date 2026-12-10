@@ -289,3 +289,66 @@ test('Ontology SQL retains typed Map keys, nullable values, empty maps and zero-
     columnTypes: new Map([['m', { kind: 'Map', key: 'Float32', value: 'Utf8' }]]),
   }), error => error.code === 'sql-duplicate-map-key');
 });
+
+test('qualified DECIMAL retains precision in official SDK queries over stored values, arithmetic, and empty results', async (t) => {
+  const model = deleteProbe();
+  const decimal = { type: 'decimal', precision: 22, scale: 3 };
+  Object.assign(model.objectTypes.ProbeItem.properties, {
+    amount: { dataType: decimal },
+    series: { dataType: { type: 'array', subType: decimal } },
+  });
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const high = '9007199254740993.125';
+  const low = '9007199254740993.124';
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [
+    { itemId: 'a', amount: high, series: [high, null, '-0.125'] },
+    { itemId: 'b', amount: low, series: [] },
+    { itemId: 'c', amount: '-9', series: [null] },
+    { itemId: 'd' },
+  ] });
+  const client = createPlatformClient(server.url, async () => token);
+  const run = async (query: string) => {
+    const response = await SqlQueries.executeOntology(client, { query, ontologyIdentifier: model.rid }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+  const fields = result => result.schema.map(({ name, type, precision, scale, bitWidth }) => [name, type, precision, scale, bitWidth]);
+  const exact = await run(`SELECT amount, series FROM ProbeItem WHERE amount = ${high}`);
+  assert.deepEqual(fields(exact)[0], ['amount', 'Decimal', 22, 3, 128]);
+  assert.equal(exact.schema[1].children[0].type, 'Decimal');
+  assert.deepEqual(exact.rows, [{ amount: high, series: [high, null, '-0.125'] }]);
+  const ordered = await run('SELECT amount FROM ProbeItem WHERE amount IS NOT NULL ORDER BY amount');
+  assert.deepEqual(ordered.rows.map(row => row.amount), ['-9.000', low, high]);
+  const joined = await run(`SELECT a.itemId AS item FROM ProbeItem AS a JOIN ProbeItem AS b
+    ON a.amount = CAST(b.amount AS DECIMAL(23,4)) WHERE b.itemId = 'a'`);
+  assert.deepEqual(joined.rows, [{ item: 'a' }]);
+  assert.deepEqual((await run("SELECT amount FROM ProbeItem WHERE itemId = 'd'")).rows, [{ amount: null }]);
+  const empty = await run("SELECT amount, SUM(amount) AS total FROM ProbeItem WHERE itemId = 'missing' GROUP BY amount");
+  assert.deepEqual(empty.rows, []);
+  assert.deepEqual(fields(empty), [['amount', 'Decimal', 22, 3, 128], ['total', 'Decimal', 32, 3, 128]]);
+
+  const expression = await run(`SELECT CAST(${high} AS DECIMAL(22,3)) - CAST(${low} AS NUMERIC(22,3)) AS delta,
+    CAST(1.25 AS DECIMAL(5,2)) + 0.125 AS mixed,
+    CAST(1.25 AS DECIMAL(5,2)) * CAST(2.0 AS DECIMAL(3,1)) AS product,
+    -2.005::DECIMAL(5,2) AS negative, CAST(-2.005 AS DECIMAL(5,2)) AS ties,
+    CAST(1 AS DECIMAL(2)) / CAST(8 AS DECIMAL(2)) AS quotient,
+    CAST(7.25 AS DECIMAL(4,2)) % CAST(2 AS DECIMAL(2)) AS remainder,
+    CAST(2.5 AS DECIMAL) AS default_scale,
+    CAST(CAST(${high} AS DECIMAL(22,3)) AS STRING) AS exact_text,
+    TRY_CAST('999.95' AS DECIMAL(4,1)) AS overflow,
+    CAST('99999999999999999999999999999999999999' AS DECIMAL(38)) AS max`);
+  assert.deepEqual(expression.rows, [{ delta: '0.001', mixed: '1.375', product: '2.500', negative: '-2.01', ties: '-2.01',
+    quotient: '0.125000', remainder: '1.25', default_scale: '3', exact_text: high, overflow: null,
+    max: '99999999999999999999999999999999999999' }]);
+  assert.deepEqual(fields(expression).find(field => field[0] === 'overflow'), ['overflow', 'Decimal', 4, 1, 128]);
+  await assert.rejects(run("SELECT CAST('999.95' AS DECIMAL(4,1)) AS overflow"), { errorName: 'OntologyQueryFailed' });
+  for (const type of ['DECIMAL(39,2)', 'DECIMAL(2,3)', 'DECIMAL(1.0)', 'DECIMAL(1e0)', 'DECIMAL(0)']) {
+    await assert.rejects(run(`SELECT TRY_CAST(1 AS ${type})`), { errorName: 'QueryParseError' });
+  }
+
+  const aggregate = await run("SELECT SUM(amount) AS total, AVG(amount) AS average, MIN(amount) AS minimum, MAX(amount) AS maximum FROM ProbeItem WHERE itemId IN ('a', 'b')");
+  assert.deepEqual(aggregate.rows, [{ total: '18014398509481986.249', average: '9007199254740993.1245000',
+    minimum: low, maximum: high }]);
+  assert.deepEqual(fields(aggregate).slice(0, 2), [['total', 'Decimal', 32, 3, 128], ['average', 'Decimal', 26, 7, 128]]);
+});

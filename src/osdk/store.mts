@@ -12,6 +12,7 @@
 // without stopping the server (see backup.mts).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { castDecimal, decimalType } from '../ontology-sql-decimal.mts';
 import { makeSqlMap, sqlMapEntries } from '../ontology-sql-map.mts';
 import type { ObjectTypeModel, OntologyModel, WireDataType } from './model.mts';
 
@@ -62,9 +63,18 @@ export function coerceValue(dataType: WireDataType, value: unknown): unknown {
       if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw new Error(`expected ${dataType.type}`);
       if (dataType.type === 'integer' && (value > 2147483647 || value < -2147483648)) throw new Error('integer out of range');
       return value;
+    case 'decimal':
+      if (dataType.precision !== undefined) {
+        const precision = dataType.precision;
+        const scale = dataType.scale ?? 0;
+        const type = typeof precision === 'number' && typeof scale === 'number' ? decimalType(precision, scale) : undefined;
+        const decimal = type && castDecimal(value, type);
+        if (!decimal) throw new Error('value does not fit the declared Decimal type');
+        return decimal.toString();
+      }
+      // Bare OSDK decimal properties use the existing numeric wire representation.
     case 'double':
     case 'float':
-    case 'decimal':
       if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) value = Number(value);
       if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`expected ${dataType.type}`);
       return value;
