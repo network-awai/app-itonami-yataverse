@@ -5,6 +5,7 @@ import { isScenarioRid } from '../../src/osdk/scenario-wire.mts';
 import { pkKey, StoreError } from '../../src/osdk/store.mts';
 import { subscriptionKey, subscriptionSelection } from '../../src/osdk/subscription-wire.mts';
 import type { OntologyModel } from '../../src/osdk/model.mts';
+import { isMainBranch } from './foundry-main-writeback.mts';
 
 type Json = Record<string, any>;
 type Evaluate = (rid: string, branch: string | undefined, objectSet: Json) =>
@@ -64,9 +65,10 @@ function diff(before: Map<string, Member>, after: Map<string, Member>) {
 }
 
 export function serveScenarioSubscriptions({
-  protocol, urlScope, urlBranch, expiresAt, now, evaluate, connect,
+  protocol, urlScope, urlBranch, mainScope, expiresAt, now, evaluate, connect,
 }: {
   protocol?: string; urlScope: string | null; urlBranch: string | null;
+  mainScope: string;
   expiresAt: number; now: () => Date; evaluate: Evaluate; connect: RevisionFeed;
 }): Response {
   const { 0: client, 1: socket } = new WebSocketPair();
@@ -167,10 +169,14 @@ export function serveScenarioSubscriptions({
     for (const request of message.requests) {
       try {
         if (!record(request) || !supportsObjectSet(request.objectSet)) throw bad('UnsupportedObjectSet');
-        const rid = request.scenarioRid ?? urlScope;
-        if (!isScenarioRid(rid) || (urlScope && rid !== urlScope)) throw bad('InvalidScenarioSubscription');
+        const scenarioRid = request.scenarioRid ?? urlScope;
+        if ((scenarioRid !== null && !isScenarioRid(scenarioRid)) || (urlScope && scenarioRid !== urlScope)) {
+          throw bad('InvalidScenarioSubscription');
+        }
+        const rid = scenarioRid ?? mainScope;
         const branch = request.branch ?? urlBranch ?? undefined;
         if (branch !== undefined && (typeof branch !== 'string' || !branch)) throw bad('InvalidScenarioSubscription');
+        if (scenarioRid === null && !isMainBranch(branch)) throw bad('InvalidScenarioSubscription');
         const properties = request.propertySet ?? [];
         if (!Array.isArray(properties) || !properties.every(name => typeof name === 'string')) throw bad('InvalidPropertySet');
         if (request.referenceSet !== undefined && (!Array.isArray(request.referenceSet) || request.referenceSet.length)) {

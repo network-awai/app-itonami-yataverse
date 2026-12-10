@@ -2,8 +2,12 @@ import { base64url, CompactEncrypt, compactDecrypt } from 'jose';
 import { SCENARIO_RID_PREFIX, isScenarioRid, scenarioNotFound } from '../../src/osdk/scenario-wire.mts';
 import { StoreError, type Edit } from '../../src/osdk/store.mts';
 
-export interface ScenarioBasis {
+export interface ScenarioBase {
   basisCid: string;
+  baseEdits?: Edit[];
+  baseRevision?: string;
+}
+export interface ScenarioBasis extends ScenarioBase {
   branch?: string;
   expiresAt: number;
   edits?: Edit[];
@@ -15,9 +19,9 @@ interface ScenarioStorage {
 export interface ScenarioRevision {
   revision: string;
   envelope: string;
-  expiresAt: number;
+  expiresAt: number | null;
 }
-interface ScenarioRevisions {
+export interface ScenarioRevisions {
   getByName(rid: string): {
     getRevision(): Promise<ScenarioRevision | null>;
     compareAndSet(expected: string | null, next: ScenarioRevision): Promise<'committed' | 'conflict' | 'expired'>;
@@ -28,6 +32,8 @@ type ReadBody = (source: Response, limit: number) => Promise<Uint8Array | null>;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 export const WORKER_SCENARIO_ENVELOPE_CAP = 16 * 1024;
+export const WORKER_PINNED_SCENARIO_ENVELOPE_CAP = 256 * 1024;
+export const WORKER_MAIN_ENVELOPE_CAP = 128 * 1024;
 export const SCENARIO_REVISION_FEED_PATH = '/revision-feed';
 const envelopeType = 'yataverse+foundry-scenario';
 
@@ -55,7 +61,8 @@ export function workerScenarios(
     const value = { version: 1, rid, subject, ontology, ...basis };
     const envelope = await new CompactEncrypt(encoder.encode(JSON.stringify(value)))
       .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: envelopeType }).encrypt(key);
-    if (envelope.length > WORKER_SCENARIO_ENVELOPE_CAP) {
+    const cap = basis.baseRevision === undefined ? WORKER_SCENARIO_ENVELOPE_CAP : WORKER_PINNED_SCENARIO_ENVELOPE_CAP;
+    if (envelope.length > cap) {
       throw new StoreError(400, 'INVALID_ARGUMENT', 'OntologyScenarioEditLimitExceeded');
     }
     return envelope;
@@ -69,7 +76,7 @@ export function workerScenarios(
       const coordinator = revisions?.getByName(rid);
       version = coordinator ? await coordinator.getRevision() : null;
       if (version !== null && (!version || typeof version.revision !== 'string' || typeof version.envelope !== 'string'
-          || version.envelope.length > WORKER_SCENARIO_ENVELOPE_CAP)) throw unavailable();
+          || version.envelope.length > WORKER_PINNED_SCENARIO_ENVELOPE_CAP)) throw unavailable();
       let envelope = version?.envelope;
       if (version === null) {
         const response = await store.getScenario(rid.slice(SCENARIO_RID_PREFIX.length));
@@ -77,7 +84,7 @@ export function workerScenarios(
           await response.body?.cancel();
           if (response.status !== 404) throw unavailable();
         } else {
-          const bytes = await read(response, WORKER_SCENARIO_ENVELOPE_CAP);
+          const bytes = await read(response, WORKER_PINNED_SCENARIO_ENVELOPE_CAP);
           if (!bytes) throw unavailable();
           envelope = decoder.decode(bytes);
         }
@@ -98,10 +105,15 @@ export function workerScenarios(
     }
     if (typeof saved.basisCid !== 'string' || (saved.branch !== undefined && typeof saved.branch !== 'string')
         || (saved.edits !== undefined && !Array.isArray(saved.edits))
+        || (saved.baseEdits !== undefined && !Array.isArray(saved.baseEdits))
+        || (saved.baseRevision !== undefined && typeof saved.baseRevision !== 'string')
         || (version && saved.expiresAt !== version.expiresAt)) {
       throw unavailable();
     }
-    const basis: ScenarioBasis = { basisCid: saved.basisCid, branch: saved.branch, expiresAt: saved.expiresAt, edits: saved.edits };
+    const basis: ScenarioBasis = {
+      basisCid: saved.basisCid, baseEdits: saved.baseEdits, baseRevision: saved.baseRevision,
+      branch: saved.branch, expiresAt: saved.expiresAt, edits: saved.edits,
+    };
     return { key, basis, revision: version?.revision ?? null };
   }
 
@@ -138,7 +150,8 @@ export function workerScenarios(
         await response.body?.cancel();
         if (!response.ok) throw unavailable();
         return rid;
-      } catch {
+      } catch (failure) {
+        if (failure instanceof StoreError) throw failure;
         throw unavailable();
       }
     },
@@ -150,11 +163,12 @@ export function workerScenarios(
 
     update,
 
-    async rebase(rid: string, resolveBasis: (basis: ScenarioBasis) => Promise<string>): Promise<void> {
+    async rebase(rid: string, resolveBasis: (basis: ScenarioBasis) => Promise<ScenarioBase>): Promise<void> {
       return update(rid, async basis => {
         if (!revisions) throw unavailable();
-        const basisCid = await resolveBasis(basis);
-        return { output: undefined, next: basisCid === basis.basisCid ? undefined : { ...basis, basisCid } };
+        const nextBase = await resolveBasis(basis);
+        const unchanged = nextBase.basisCid === basis.basisCid && nextBase.baseRevision === basis.baseRevision;
+        return { output: undefined, next: unchanged ? undefined : { ...basis, ...nextBase } };
       });
     },
   };
