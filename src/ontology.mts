@@ -1858,12 +1858,13 @@ function normalizeSnapshotAttachments(input, maxBytes, { allowBase64 = false } =
   let totalBytes = 0;
   for (const record of input) {
     const { rid, filename, mediaType } = record ?? {};
-    const bytes = snapshotBlobBytes(record, maxBytes - totalBytes, allowBase64, 'invalid-attachment-content', String(rid));
+    const label = typeof rid === 'string' ? rid : 'invalid RID';
+    const bytes = snapshotBlobBytes(record, maxBytes - totalBytes, allowBase64, 'invalid-attachment-content', label);
     if (!isAttachmentRid(rid) || records.has(rid)
         || typeof filename !== 'string' || !filename.trim() || filename.length > 255
         || /[\u0000-\u001f\u007f/\\]/.test(filename)
         || !isMediaType(mediaType) || !(bytes instanceof Uint8Array)) {
-      bad('invalid-attachment', typeof rid === 'string' ? rid : 'invalid RID');
+      bad('invalid-attachment', label);
     }
     totalBytes += bytes.byteLength;
     if (totalBytes > maxBytes) bad('limit-exceeded', `maxBytes (${maxBytes})`);

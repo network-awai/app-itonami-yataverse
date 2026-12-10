@@ -1114,6 +1114,8 @@ test('official SDK reads single and multiple CAR attachments through the Worker'
     { code: 'invalid-attachment-content' });
   assert.throws(() => buildOntologySnapshot({ ...input, attachments: records.slice(1) }), { code: 'invalid-attachment-reference' });
   assert.throws(() => buildOntologySnapshot({ ...input, attachments: [...records, records[0]] }), { code: 'invalid-attachment' });
+  assert.throws(() => buildOntologySnapshot({ ...input, attachments: [{ ...records[0], rid: { toString: null } }] }),
+    { code: 'invalid-attachment' });
   const noAttachmentBlock = new Map(snapshot.blocks);
   noAttachmentBlock.delete(snapshot.blockCids.attachments);
   assert.throws(() => verifyOntologySnapshot(noAttachmentBlock, { rootCid: snapshot.basisCid }), { code: 'closure-incomplete' });
