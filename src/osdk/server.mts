@@ -15,7 +15,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { interfaceMetadata, interfaceScopes, requireInterface, type InterfaceDeclaration, type InterfaceScope } from './interface-sets.mts';
+import { interfaceMetadata, interfaceScopes, requireInterface, requireInterfaceLink, type InterfaceDeclaration, type InterfaceScope } from './interface-sets.mts';
 import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row } from './store.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
@@ -748,9 +748,14 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return [200, actionTypeV2(model, action)];
       }
     }
-    if (collection === 'interfaceTypes' && get && b === undefined) {
+    if (collection === 'interfaceTypes' && get) {
       if (a === undefined) return pagedList(view.interfaces.map(interfaceMetadata));
-      return [200, interfaceMetadata(requireInterface(view.interfaces, a))];
+      const scope = requireInterface(view.interfaces, a);
+      if (b === undefined) return [200, interfaceMetadata(scope)];
+      if (b === 'outgoingLinkTypes' && d === undefined) {
+        if (c === undefined) return pagedList([...scope.links.values()].sort((x, y) => x.apiName.localeCompare(y.apiName)));
+        return [200, requireInterfaceLink(scope, c)];
+      }
     }
     if (collection === 'valueTypes' && get && a === undefined) {
       return [200, { data: [] }];

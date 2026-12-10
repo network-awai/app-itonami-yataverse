@@ -179,12 +179,21 @@ and deny checks. The loopback server and Worker also support
 Metrics and groups use the Interface property mappings for each implementing
 type. An empty set returns zero for count and no grouped rows. An exact request
 with more groups than its limit returns `AggregationAccuracyNotSupported`.
-Interface links, subscriptions, and the legacy `/interfaces/{interfaceType}`
-routes are outside this coverage.
+Both servers expose outgoing Interface link metadata and evaluate the
+`interfaceLinkSearchAround` requests used by the official SDK's `pivotTo()`.
+An Interface declaration names each link and its target type, and each
+implementing object type maps that name to its concrete outgoing relation
+names. In a CAR registry these fields are `interfaces[].links` and
+`objectTypes[].linkMapping`. A link can target an Interface or an Object Type.
+The same traversal works inside an Ontology SQL `tableProviders` definition.
+Interface link subscriptions, grouped `loadLinks` on Interface sets, and the
+legacy `/interfaces/{interfaceType}` routes are outside this coverage.
 
 [Foundry Interface Object Sets](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-object-sets/load-object-set-objects-or-interfaces)
 
 [Foundry Aggregate Object Set](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-object-sets/aggregate-object-set)
+
+[Foundry Interface link types](https://www.palantir.com/docs/foundry/interfaces/interface-link-types-overview)
 
 [Foundry Execute Ontology SQL](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/execute-ontology-sql-query)
 

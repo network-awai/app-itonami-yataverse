@@ -1,6 +1,15 @@
 import { parseOntologyType } from '../ontology-sql-types.mts';
-import type { ObjectTypeModel, OntologyModel, PropertyModel } from './model.mts';
+import type { LinkModel, ObjectTypeModel, OntologyModel, PropertyModel } from './model.mts';
 import { StoreError, type Row } from './store.mts';
+
+export interface InterfaceLinkDeclaration {
+  linkedEntityApiName: { type: 'objectTypeApiName' | 'interfaceTypeApiName'; apiName: string };
+  cardinality: 'ONE' | 'MANY';
+  rid?: string;
+  displayName?: string;
+  description?: string;
+  required?: boolean;
+}
 
 export interface InterfaceDeclaration {
   id: string;
@@ -10,16 +19,23 @@ export interface InterfaceDeclaration {
   properties: string[] | Record<string, string>;
   implementingTypes?: string[];
   propertyMapping?: Record<string, Record<string, string>>;
+  links?: Record<string, InterfaceLinkDeclaration>;
+  linkMapping?: Record<string, Record<string, string[]>>;
 }
+
+type InterfaceLink = InterfaceLinkDeclaration & { apiName: string; rid: string; displayName: string; required: boolean };
 
 export interface InterfaceScope {
   type: ObjectTypeModel;
   rid: string;
   mappings: ReadonlyMap<string, Record<string, string>>;
+  links: Map<string, InterfaceLink>;
+  linkMappings: Map<string, Map<string, LinkModel[]>>;
 }
 
 export function interfaceScopes(model: OntologyModel, declarations: InterfaceDeclaration[]): InterfaceScope[] {
-  return declarations.map(({ id, rid, name, properties, implementingTypes, propertyMapping }) => {
+  const scopes = new Map<string, InterfaceScope>();
+  for (const { id, rid, name, properties, implementingTypes, propertyMapping } of declarations) {
     const declared = Array.isArray(properties) ? properties.map(key => [key, undefined] as const) : Object.entries(properties);
     const mappings = new Map<string, Record<string, string>>();
     const types = new Map<string, PropertyModel['dataType']>();
@@ -35,9 +51,11 @@ export function interfaceScopes(model: OntologyModel, declarations: InterfaceDec
       });
       mappings.set(apiName, Object.fromEntries(entries));
     }
-    return {
+    scopes.set(id, {
       rid: rid ?? `ri.ontology.yataverse.interface-type.${model.id}.${id}`,
       mappings,
+      links: new Map(),
+      linkMappings: new Map(),
       type: {
         apiName: id, displayName: name ?? id, pluralDisplayName: name ?? id,
         primaryKey: '', titleProperty: '', status: 'ACTIVE', visibility: 'NORMAL',
@@ -45,8 +63,30 @@ export function interfaceScopes(model: OntologyModel, declarations: InterfaceDec
           key, { dataType: dataType ? parseOntologyType(dataType) : types.get(key) ?? { type: 'string' } },
         ])),
       },
-    };
-  });
+    });
+  }
+  for (const declaration of declarations) {
+    const scope = scopes.get(declaration.id)!;
+    for (const [apiName, definition] of Object.entries(declaration.links ?? {})) {
+      const target = definition.linkedEntityApiName;
+      const targetScope = target.type === 'interfaceTypeApiName' ? scopes.get(target.apiName) : undefined;
+      if (target.type === 'interfaceTypeApiName' ? !targetScope : !Object.hasOwn(model.objectTypes, target.apiName)) continue;
+      scope.links.set(apiName, {
+        ...definition, apiName, rid: definition.rid ?? `${scope.rid}.link.${apiName}`,
+        displayName: definition.displayName ?? apiName, required: definition.required ?? false,
+      });
+      const byType = new Map<string, LinkModel[]>();
+      for (const type of scope.mappings.keys()) {
+        const declared = declaration.linkMapping?.[type];
+        const names = new Set(declared && Object.hasOwn(declared, apiName) ? declared[apiName] : []);
+        const matching = model.links.filter(link => link.sourceType === type && names.has(link.apiName)
+          && (targetScope ? targetScope.mappings.has(link.targetType) : link.targetType === target.apiName));
+        if (matching.length) byType.set(type, matching);
+      }
+      scope.linkMappings.set(apiName, byType);
+    }
+  }
+  return [...scopes.values()];
 }
 
 export function requireInterface(scopes: readonly InterfaceScope[] | undefined, apiName: string): InterfaceScope {
@@ -60,6 +100,17 @@ export function interfaceRow(scope: InterfaceScope, type: string, row: Row): Row
     Object.hasOwn(row, local) ? [[name, row[local]]] : []));
 }
 
+export function requireInterfaceLink(scope: InterfaceScope, apiName: string): InterfaceLink {
+  const link = scope.links.get(apiName);
+  if (!link) {
+    throw new StoreError(404, 'NOT_FOUND', 'InterfaceLinkTypeNotFound', {
+      interfaceTypeApiName: scope.type.apiName, interfaceTypeRid: scope.rid,
+      interfaceLinkTypeApiName: apiName, interfaceLinkTypeRid: null,
+    });
+  }
+  return link;
+}
+
 export function interfacePropertyMappings(scope: InterfaceScope, type: string) {
   return Object.fromEntries(Object.entries(scope.mappings.get(type) ?? {}).map(([name, propertyApiName]) =>
     [name, { type: 'localPropertyImplementation', propertyApiName }]));
@@ -70,13 +121,14 @@ export function interfaceMetadata(scope: InterfaceScope) {
   const propertiesV2 = Object.fromEntries(Object.entries(type.properties).map(([apiName, property]) => [
     apiName, { apiName, rid: `${rid}.property.${apiName}`, displayName: apiName, dataType: property.dataType, requireImplementation: false },
   ]));
+  const links = Object.fromEntries(scope.links);
   return {
     apiName: type.apiName, rid, displayName: type.displayName,
     properties: {}, allProperties: {}, propertiesV2: Object.fromEntries(Object.entries(propertiesV2).map(([name, definition]) => [
       name, { ...definition, type: 'interfaceDefinedPropertyType' },
     ])),
     allPropertiesV2: propertiesV2,
-    extendsInterfaces: [], allExtendsInterfaces: [], links: {}, allLinks: {},
+    extendsInterfaces: [], allExtendsInterfaces: [], links, allLinks: links,
     implementedByObjectTypes: [...scope.mappings.keys()],
   };
 }

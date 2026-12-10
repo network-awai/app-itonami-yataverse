@@ -1,7 +1,7 @@
 import { createLocalJWKSet, jwtVerify } from 'jose';
 import { androidOntologyByIdentifier, androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
 import { carObjectSetSchema } from './foundry-car-object-sets.mts';
-import { objectSetRead, queryObjectSet, readObjectSetRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceBase } from './foundry-object-sets.mts';
+import { objectSetRead, queryObjectSet, readObjectSetRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet } from './foundry-object-sets.mts';
 import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
 import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql-table-providers.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
@@ -10,7 +10,7 @@ import { readSnapshotObjectSet, snapshotModel } from './foundry-snapshot-object-
 import { StoreError } from '../../src/osdk/store.mts';
 import { findOntologyBranch } from '../../src/ontology.mts';
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
-import { interfaceMetadata, requireInterface } from '../../src/osdk/interface-sets.mts';
+import { interfaceMetadata, requireInterface, requireInterfaceLink } from '../../src/osdk/interface-sets.mts';
 import { loadObjectsPage } from '../../src/osdk/object-set-reads.mts';
 import { fullMetadata } from '../../src/osdk/object-wire.mts';
 import { aggregate, evaluateObjectSet, page, parseObjectRid } from '../../src/osdk/query.mts';
@@ -141,7 +141,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const createTemporary = load?.[2] === 'createTemporary';
   const getTemporary = load?.[2].startsWith(TEMPORARY_OBJECT_SET_RID_PREFIX);
   const objectSetRoute = loadOperation || createTemporary || getTemporary;
-  const interfaceTypes = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/interfaceTypes(?:\/([a-zA-Z0-9_.-]+))?$/.exec(url.pathname);
+  const interfaceTypes = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/interfaceTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(outgoingLinkTypes)(?:\/([a-zA-Z0-9_.-]+))?)?)?$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/([a-zA-Z0-9_.-]+)\/fullMetadata$/.exec(url.pathname);
   if (url.pathname !== FOUNDRY_ONTOLOGIES && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !metadata && !interfaceTypes && !query && !queryType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
@@ -243,7 +243,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       let output;
       if (androidOntology) {
         output = queryObjectSet(androidOntology.catalog.store, readOperation, resolved, url.pathname);
-      } else if (usesInterfaceBase(objectSet)) {
+      } else if (usesInterfaceObjectSet(objectSet)) {
         output = await readCarInterfaceObjects(ontology, approvedSnapshot(env), loadSnapshot, readOperation, resolved, url.pathname);
       } else {
         output = await readSnapshotObjectSet(ontology, readOperation, resolved, url.pathname, approvedSnapshot(env),
@@ -268,7 +268,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     }
   }
   if (interfaceTypes) {
-    return readCarMetadata(ontology, approvedSnapshot(env), loadSnapshot, url, { interfaceName: interfaceTypes[2] });
+    return readCarMetadata(ontology, approvedSnapshot(env), loadSnapshot, url, {
+      interfaceName: interfaceTypes[2], outgoing: Boolean(interfaceTypes[3]), linkName: interfaceTypes[4],
+    });
   }
   const actionName = (action ?? actionType)?.[2];
   if (actionName) {
@@ -396,21 +398,31 @@ async function loadApprovedCar(cid, loadSnapshot) {
   return snapshot;
 }
 
-async function readCarMetadata(ontology, cid, loadSnapshot, url, { interfaceName, objectName }) {
-  if (!supportsReadQuery(url, interfaceName || objectName ? [] : ['pageSize', 'pageToken'])) return unsupportedQuery();
+async function readCarMetadata(ontology, cid, loadSnapshot, url, { interfaceName, objectName, outgoing, linkName }) {
+  const paginated = outgoing ? !linkName : !interfaceName && !objectName;
+  if (!supportsReadQuery(url, paginated ? ['pageSize', 'pageToken'] : [])) return unsupportedQuery();
   try {
     const snapshot = await loadApprovedCar(cid, loadSnapshot);
     const { model, interfaces } = carObjectSetSchema(ontology, snapshot.registry, MAX_INTERFACE_SCAN_ROWS);
     if (objectName) {
-      if (!interfaces.some(scope => scope.mappings.has(objectName))) {
+      if (!interfaces.some(scope => scope.mappings.has(objectName) || [...scope.links.values()].some(link =>
+        link.linkedEntityApiName.type === 'objectTypeApiName' && link.linkedEntityApiName.apiName === objectName))) {
         return error(404, 'NOT_FOUND', 'ObjectTypeNotFound', {}, { objectType: objectName });
       }
       return reply(fullMetadata(model, model.objectTypes[objectName], interfaces));
     }
-    if (interfaceName) return reply(interfaceMetadata(requireInterface(interfaces, interfaceName)));
-    const scopes = [...interfaces].sort((a, b) => a.type.apiName.localeCompare(b.type.apiName));
+    const scope = interfaceName ? requireInterface(interfaces, interfaceName) : undefined;
+    if (scope && !outgoing) return reply(interfaceMetadata(scope));
+    if (scope && linkName) return reply(requireInterfaceLink(scope, linkName));
     const size = url.searchParams.get('pageSize');
-    const result = page(scopes, size, url.searchParams.get('pageToken'), [url.pathname, cid, size]);
+    const token = url.searchParams.get('pageToken');
+    const context = [url.pathname, cid, size];
+    if (scope) {
+      const links = [...scope.links.values()].sort((a, b) => a.apiName.localeCompare(b.apiName));
+      return reply(page(links, size, token, context));
+    }
+    const scopes = [...interfaces].sort((a, b) => a.type.apiName.localeCompare(b.type.apiName));
+    const result = page(scopes, size, token, context);
     return reply({ ...result, data: result.data.map(interfaceMetadata) });
   } catch (failure) {
     if (!(failure instanceof StoreError)) throw failure;
@@ -580,7 +592,7 @@ function usesSnapshotMetadata(set, model, apiName) {
     case 'base': return set.objectType === apiName;
     case 'static': return set.objects.some(rid => parseObjectRid(model, rid)?.type === apiName);
     case 'asType': return set.entityType === apiName || usesSnapshotMetadata(set.objectSet, model, apiName);
-    case 'filter': case 'searchAround': case 'asBaseObjectTypes':
+    case 'filter': case 'searchAround': case 'interfaceLinkSearchAround': case 'asBaseObjectTypes':
       return usesSnapshotMetadata(set.objectSet, model, apiName);
     case 'union': case 'intersect': case 'subtract':
       return set.objectSets.some(child => usesSnapshotMetadata(child, model, apiName));

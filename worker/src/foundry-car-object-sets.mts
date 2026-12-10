@@ -10,6 +10,7 @@ export type SnapshotRegistry = {
     id: string; name: string; key: string[];
     attributes?: Record<string, string>; derivedProperties?: Record<string, unknown>;
     implements?: string[]; propertyMapping?: Record<string, Record<string, string>>;
+    linkMapping?: Record<string, Record<string, string[]>>;
   }>;
   interfaces?: InterfaceDeclaration[];
   relations: Array<{
@@ -62,6 +63,9 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
       ...iface, implementingTypes: implementingTypes.map(type => type.id),
       propertyMapping: Object.fromEntries(implementingTypes.map(type => [
         type.id, type.propertyMapping?.[iface.id] ?? (iface.rid ? type.propertyMapping?.[iface.rid] : undefined) ?? {},
+      ])),
+      linkMapping: Object.fromEntries(implementingTypes.map(type => [
+        type.id, type.linkMapping?.[iface.id] ?? (iface.rid ? type.linkMapping?.[iface.rid] : undefined) ?? {},
       ])),
     };
   }));

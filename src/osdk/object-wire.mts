@@ -52,7 +52,12 @@ export function fullMetadata(model: OntologyModel, type: ObjectTypeModel, interf
     implementsInterfaces: implementations.map(scope => scope.type.apiName),
     implementsInterfaces2: Object.fromEntries(implementations.map(scope => [scope.type.apiName, {
       apiName: scope.type.apiName, rid: scope.rid, properties: {},
-      propertiesV2: interfacePropertyMappings(scope, type.apiName), links: {}, actionTypes: {},
+      propertiesV2: interfacePropertyMappings(scope, type.apiName),
+      links: Object.fromEntries([...scope.linkMappings].flatMap(([name, byType]) => {
+        const links = byType.get(type.apiName);
+        return links ? [[name, links.map(link => link.apiName)]] : [];
+      })),
+      actionTypes: {},
     }])),
     sharedPropertyTypeMapping: {},
   };
