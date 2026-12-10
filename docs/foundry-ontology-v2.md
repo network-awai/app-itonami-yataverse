@@ -101,6 +101,28 @@ requires a provisioned key, the lifecycle rule and an authorized OAuth round tri
 [Foundry Create Temporary Object Set](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/ontology-object-sets/create-temporary-object-set) ·
 [Backblaze B2 lifecycle rules](https://www.backblaze.com/docs/cloud-storage-lifecycle-rules)
 
+## Attachments from published CARs
+
+An object type can declare `attachment` or `array<attachment>` attributes.
+Facts use `{"rid":"ri.attachments.main.attachment.<id>"}` references, with an
+array of references for a multi-value property. Include an `attachments`
+array in the snapshot build input. Each record supplies `rid`, `filename`,
+`mediaType`, and either `bytes` as a `Uint8Array` or `contentBase64` as a
+standard padded base64 string in JSON. The snapshot root links the records
+and bytes in a verified DAG-CBOR block included in the existing size limit.
+Publish only public bytes and filenames because the CAR blocks can also be
+addressed through the public bytes API.
+
+With `api:ontologies-read`, the TypeScript SDK reads metadata and bytes by
+attachment RID for attachments referenced by a readable main object. The
+object-property endpoints also read the selected named branch or an authorized
+Scenario. For a multi-value property, specify the attachment RID when
+requesting contents. The Worker rejects requests blocked by the snapshot
+allowlist or the CID read-deny policy.
+
+[Foundry Get Attachment](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/attachments/get-attachment) ·
+[Foundry List Property Attachments](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/attachment-properties/list-property-attachments)
+
 ## Ontology SQL table providers
 
 `POST /api/v2/sqlQueries/executeOntology?preview=true` accepts

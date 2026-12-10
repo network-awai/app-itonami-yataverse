@@ -14,7 +14,7 @@ import { __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import WebSocket from 'ws';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
-import { buildOntologySnapshot } from '../../src/ontology.mts';
+import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { fakeB2, start } from './harness.mts';
 import { DEFAULT_LIMITS } from '../../worker/src/agent-identity.mts';
@@ -1077,6 +1077,115 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   assert.equal((await recovery.json()).basisCid, initial.basisCid);
   assert.equal((await sdk(read)(child).fetchOne('old')).label, 'old');
   assert.equal((await sdk(read)(child).fetchOne('common')).label, 'retained');
+});
+
+test('official SDK reads single and multiple CAR attachments through the Worker', async (t) => {
+  const ontology = 'ri.ontology.main.ontology.4355861a-8d09-4878-9292-8c32fdb4f552';
+  const item = { type: 'object', apiName: 'Report' } as const;
+  const rid = (name: string) => 'ri.attachments.main.attachment.' + name;
+  const refs = ['primary', 'supplement', 'unreferenced'].map(name => ({ rid: rid(name) }));
+  const [primary, supplement, unreferenced] = refs;
+  const records = refs.map(({ rid }, i) => ({
+    rid, filename: ['報告.bin', 'supplement.bin', 'unreferenced.bin'][i],
+    mediaType: 'application/octet-stream', bytes: i === 1 ? new Uint8Array() : Uint8Array.of(0, 255, i),
+  }));
+  const key = 'report/2026';
+  const input = {
+    id: 'attachment-workerd',
+    objectTypes: [{
+      id: item.apiName, key: ['id'],
+      attributes: { id: 'string', label: 'string', document: 'attachment', appendices: 'array<attachment>' },
+    }],
+    connectors: [{ id: 'reports', objectType: item.apiName }],
+    facts: [
+      { connectorId: 'reports', id: key, label: 'Main', document: primary, appendices: [supplement, primary] },
+      { connectorId: 'reports', id: 'other', label: 'Other', document: null, appendices: [] },
+    ],
+    branches: { lab: { modifies: [{ objectType: item.apiName, primaryKey: key, properties: { document: supplement } }] } },
+    attachments: records,
+  };
+  const snapshot = buildOntologySnapshot(input);
+  assert.deepEqual(verifyOntologySnapshot(snapshot.carBytes).attachments?.get(primary.rid), records[0]);
+  assert.equal(buildOntologySnapshot({ ...input, attachments: [...records].reverse() }).basisCid, snapshot.basisCid);
+  assert.equal(buildOntologySnapshot({ ...input, attachments: records.map(({ bytes, ...record }) => ({
+    ...record, contentBase64: Buffer.from(bytes).toString('base64'),
+  })) }).basisCid, snapshot.basisCid);
+  assert.throws(() => buildOntologySnapshot({ ...input, attachments: [{ ...records[0], bytes: undefined, contentBase64: 'not base64' }] }),
+    { code: 'invalid-attachment-content' });
+  assert.throws(() => buildOntologySnapshot({ ...input, attachments: records.slice(1) }), { code: 'invalid-attachment-reference' });
+  assert.throws(() => buildOntologySnapshot({ ...input, attachments: [...records, records[0]] }), { code: 'invalid-attachment' });
+  const noAttachmentBlock = new Map(snapshot.blocks);
+  noAttachmentBlock.delete(snapshot.blockCids.attachments);
+  assert.throws(() => verifyOntologySnapshot(noAttachmentBlock, { rootCid: snapshot.basisCid }), { code: 'closure-incomplete' });
+
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (scope: string, subject: string) => new SignJWT({ scope })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'attachments' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const read = await issue('api:ontologies-read', 'owner');
+  const write = await issue('api:ontologies-read api:ontologies-write', 'owner');
+  const other = await issue('api:ontologies-read', 'other');
+  const noRead = await issue('api:ontologies-write', 'owner');
+  const config = {
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'attachments' }] }),
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+  };
+  const { mf } = await start(config, b2);
+  t.after(() => mf.dispose());
+  const host = 'https://yataverse.com';
+  const dispatch = (input, init) => mf.dispatchFetch(input, init);
+  const sdk = (token: string, branch?: string) => createClient(host, ontology, async () => token,
+    { UNSTABLE_DO_NOT_USE_BRANCH: branch }, dispatch);
+  const doc = await sdk(read)(item).fetchOne(key);
+  assert.equal(doc.label, 'Main');
+  assert.equal(doc.document.rid, primary.rid);
+  assert.deepEqual(await doc.document.fetchMetadata(), {
+    rid: primary.rid, filename: records[0].filename, mediaType: records[0].mediaType, sizeBytes: 3,
+  });
+  const content = await doc.document.fetchContents();
+  assert.equal(content.headers.get('content-type'), records[0].mediaType);
+  assert.equal(content.headers.get('content-disposition'), 'attachment');
+  assert.deepEqual(new Uint8Array(await content.arrayBuffer()), records[0].bytes);
+  const page = await sdk(read)(item).fetchPage({ $select: ['appendices'] });
+  const appendices = page.data.find(entry => entry.$primaryKey === key).appendices;
+  assert.deepEqual(appendices.map(entry => entry.rid), [supplement.rid, primary.rid]);
+  assert.equal((await appendices[0].fetchMetadata()).sizeBytes, 0);
+  assert.equal((await (await appendices[0].fetchContents()).arrayBuffer()).byteLength, 0);
+
+  const api = host + '/api/v2/ontologies/';
+  const property = (id: string, name: string) => api + ontology + '/objects/Report/' + encodeURIComponent(id) + '/attachments/' + name;
+  const get = (url: string, token = read) => dispatch(url, { headers: { authorization: 'Bearer ' + token } });
+  assert.deepEqual(await (await get(property(key, 'appendices'))).json(), {
+    type: 'multiple',
+    data: [records[1], records[0]].map(({ bytes, ...value }) => ({ ...value, sizeBytes: String(bytes.length) })),
+  });
+  const one = await get(property(key, 'document'));
+  assert.equal((await one.json()).sizeBytes, '3');
+  assert.deepEqual(new Uint8Array(await get(property(key, 'document') + '/content').then(r => r.arrayBuffer())), records[0].bytes);
+  assert.equal((await get(property(key, 'document') + '?branch=lab').then(r => r.json())).rid, supplement.rid);
+  assert.deepEqual(new Uint8Array(await get(property(key, 'appendices') + '/' + primary.rid + '/content').then(r => r.arrayBuffer())), records[0].bytes);
+  assert.equal((await get(property(key, 'document') + '/' + supplement.rid + '/content')).status, 404);
+  assert.equal((await get(property('missing', 'document'))).status, 404);
+  assert.equal((await get(property('other', 'document'))).status, 404);
+  assert.equal((await get(api + 'attachments/' + unreferenced.rid)).status, 404);
+  assert.equal((await get(api + 'attachments/' + primary.rid, noRead)).status, 403);
+  assert.equal((await dispatch(api + 'attachments/' + primary.rid)).status, 401);
+  const scenario = await createScenario(sdk(write, 'lab'));
+  const scenarioProperty = property(key, 'document') + '?scenarioRid=' + scenario.getScenarioReference();
+  assert.equal((await get(scenarioProperty).then(r => r.json())).rid, supplement.rid);
+  assert.equal((await get(scenarioProperty, other)).status, 404);
+
+  const denied = await start({ ...config, READ_DENY_CIDS: snapshot.blockCids.attachments }, b2);
+  t.after(() => denied.mf.dispose());
+  const deniedContent = await denied.mf.dispatchFetch(api + 'attachments/' + primary.rid + '/content', {
+    headers: { authorization: 'Bearer ' + read },
+  });
+  assert.equal(deniedContent.status, 451);
 });
 
 test('concurrent nonce issuance: every nonce distinct, the service-wide cap exact', async () => {

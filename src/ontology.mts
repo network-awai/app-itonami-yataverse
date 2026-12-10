@@ -8,13 +8,14 @@
 // - AwaiFS IPLD domain-view contract: pinned CIDv1 basis, bounded & read-only,
 //   zero implicit network fetch of remote JSON-LD @context.
 
-import { declaredColumnTypes } from './ontology-sql-types.mts';
+import { declaredColumnTypes, parseOntologyType } from './ontology-sql-types.mts';
 import { cidFor, cidToBytes, cidFromBytes, parseCid, CODEC_DAG_CBOR, SHA2_256 } from './cid.mts';
 import { encodeDagCbor, decodeDagCborWithLinks } from './dag-cbor.mts';
 import { verifyWritableBlock } from './block.mts';
 import { encodeCarV1, parseCar, CarError } from './car.mts';
 import { linksOf, linksFromDagCborRaw } from './dag.mts';
 import { validateCarActionTypes } from './osdk/car-action-types.mts';
+import { attachmentCardinality, attachmentReferences, isAttachmentRid } from './osdk/attachment-values.mts';
 
 export const ONTOLOGY_SNAPSHOT_SCHEMA = 'yataverse.ontology.snapshot/v1';
 export const ONTOLOGY_REGISTRY_SCHEMA = 'yataverse.ontology.registry/v1';
@@ -22,6 +23,7 @@ export const ONTOLOGY_FACTS_SCHEMA = 'yataverse.ontology.facts/v1';
 export const ONTOLOGY_QUADS_SCHEMA = 'yataverse.ontology.quads/v1';
 export const ONTOLOGY_JOINS_SCHEMA = 'yataverse.ontology.joins/v1';
 export const ONTOLOGY_BRANCHES_SCHEMA = 'yataverse.ontology.branches/v1';
+const ONTOLOGY_ATTACHMENTS_SCHEMA = 'yataverse.ontology.attachments/v1';
 
 export const DEFAULT_BASE_IRI = 'https://awai.network/ns/ontology#';
 export const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
@@ -1836,6 +1838,61 @@ function normalizeSnapshotBranches(input, registry, limits) {
   }));
 }
 
+function normalizeSnapshotAttachments(input, maxBytes, { allowBase64 = false } = {}) {
+  if (!Array.isArray(input)) bad('invalid-attachments', 'attachments must be an array');
+  const records = new Map();
+  let totalBytes = 0;
+  for (const record of input) {
+    const { rid, filename, mediaType, contentBase64 } = record ?? {};
+    let bytes = record?.bytes;
+    if (contentBase64 !== undefined) {
+      if (!allowBase64 || bytes !== undefined || typeof contentBase64 !== 'string'
+          || contentBase64.length > 4 * Math.ceil((maxBytes - totalBytes) / 3)) {
+        bad('invalid-attachment-content', String(rid));
+      }
+      bytes = Buffer.from(contentBase64, 'base64');
+      if (bytes.toString('base64') !== contentBase64) bad('invalid-attachment-content', String(rid));
+    }
+    if (!isAttachmentRid(rid) || records.has(rid)
+        || typeof filename !== 'string' || !filename.trim() || filename.length > 255
+        || /[\u0000-\u001f\u007f/\\]/.test(filename)
+        || typeof mediaType !== 'string' || mediaType.length > 127
+        || !/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i.test(mediaType)
+        || !(bytes instanceof Uint8Array)) {
+      bad('invalid-attachment', typeof rid === 'string' ? rid : 'invalid RID');
+    }
+    totalBytes += bytes.byteLength;
+    if (totalBytes > maxBytes) bad('limit-exceeded', `maxBytes (${maxBytes})`);
+    records.set(rid, { rid, filename, mediaType, bytes: Uint8Array.from(bytes) });
+  }
+  return new Map([...records].sort(([a], [b]) => compareCodeUnits(a, b)));
+}
+
+function verifyAttachmentReferences(registry, facts, branches, attachments) {
+  for (const type of registry.objectTypes) {
+    const fields = Object.entries(type.attributes).flatMap(([name, rawType]) => {
+      const cardinality = attachmentCardinality(parseOntologyType(rawType));
+      return cardinality ? [[name, cardinality]] : [];
+    });
+    if (!fields.length) continue;
+    if (fields.some(([name]) => type.key.includes(name))) bad('invalid-attachment-key', type.id);
+    const rows = facts.filter(fact => fact['ontology/type'] === type.id);
+    for (const branch of Object.values(branches ?? {})) {
+      for (const edit of branch.edits) {
+        if (edit.objectType === type.id && edit.properties) rows.push(edit.properties);
+      }
+    }
+    for (const row of rows) {
+      for (const [name, cardinality] of fields) {
+        const refs = attachmentReferences(cardinality, row[name]);
+        if (!refs || refs.some(({ rid }) => !attachments?.has(rid))) {
+          bad('invalid-attachment-reference', `${type.id}.${name}`);
+        }
+      }
+    }
+  }
+}
+
 function encodeBlock(payload) {
   const bytes = encodeDagCbor(toDagCborSafe(payload));
   const cid = cidFor(bytes, CODEC_DAG_CBOR);
@@ -1984,6 +2041,11 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   const branchesBlock = Object.keys(branches).length
     ? encodeBlock({ schema: ONTOLOGY_BRANCHES_SCHEMA, version: 1, branches })
     : null;
+  const attachments = normalizeSnapshotAttachments(input.attachments === undefined ? [] : input.attachments,
+    limits.maxBytes, { allowBase64: true });
+  verifyAttachmentReferences(registry, normalizedFacts, branches, attachments);
+  const attachmentsBlock = attachments.size
+    ? encodeBlock({ schema: ONTOLOGY_ATTACHMENTS_SCHEMA, version: 1, attachments: [...attachments.values()] }) : null;
 
   const stats = {
     objectTypes: registry.objectTypes.length,
@@ -2012,9 +2074,11 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   }
 
   if (branchesBlock) rootPayload.branches = { cid: cidToBytes(branchesBlock.cid) };
+  if (attachmentsBlock) rootPayload.attachments = { cid: cidToBytes(attachmentsBlock.cid) };
   const rootBlock = encodeBlock(rootPayload);
   const blockListRaw = [rootBlock, registryBlock, factsBlock, quadsBlock, joinsBlock];
   if (branchesBlock) blockListRaw.push(branchesBlock);
+  if (attachmentsBlock) blockListRaw.push(attachmentsBlock);
   const blocks = new Map();
   let totalBytes = 0;
   for (const b of blockListRaw) {
@@ -2043,6 +2107,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
       quads: quadsBlock.cid,
       joins: joinsBlock.cid,
       ...(branchesBlock ? { branches: branchesBlock.cid } : {}),
+      ...(attachmentsBlock ? { attachments: attachmentsBlock.cid } : {}),
     },
     blocks,
     blockList,
@@ -2051,6 +2116,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     quads: allQuads,
     joinMappings,
     ...(branchesBlock ? { branches } : {}),
+    ...(attachmentsBlock ? { attachments } : {}),
     ...(input.datasets && typeof input.datasets === 'object' ? { datasets: { ...input.datasets } } : {}),
     ...(input.sqlFunctions ? { sqlFunctions: Array.isArray(input.sqlFunctions) ? [...input.sqlFunctions] : { ...input.sqlFunctions } } : {}),
     stats,
@@ -2085,6 +2151,7 @@ export function ontologySnapshotRootLinks(root) {
     joins: extractLinkCid(root.joins, 'joins', requireDagCbor),
   };
   if (Object.hasOwn(root, 'branches')) children.branches = extractLinkCid(root.branches, 'branches', requireDagCbor);
+  if (Object.hasOwn(root, 'attachments')) children.attachments = extractLinkCid(root.attachments, 'attachments', requireDagCbor);
   const parentBasisCid = root.parentBasis ? extractLinkCid(root.parentBasis, 'parentBasis', requireDagCbor) : null;
   return { children, parentBasisCid };
 }
@@ -2153,7 +2220,8 @@ export function verifyOntologySnapshot(
   }
 
   const links = ontologySnapshotRootLinks(rootDecoded);
-  const { registry: registryCid, facts: factsCid, quads: quadsCid, joins: joinsCid, branches: branchesCid } = links.children;
+  const { registry: registryCid, facts: factsCid, quads: quadsCid, joins: joinsCid, branches: branchesCid,
+    attachments: attachmentsCid } = links.children;
   const parentBasisCid = links.parentBasisCid;
 
   const expectedChildCids = new Set([resolvedRoot, ...Object.values(links.children)]);
@@ -2235,6 +2303,15 @@ export function verifyOntologySnapshot(
     }
     branches = normalizeSnapshotBranches(block.branches, registry, limits);
   }
+  let attachments;
+  if (attachmentsCid) {
+    const block = fromDagCborSafe(verifiedBlocks.get(attachmentsCid).value);
+    if (block?.schema !== ONTOLOGY_ATTACHMENTS_SCHEMA || block.version !== 1 || !Array.isArray(block.attachments)) {
+      bad('invalid-attachments-block', attachmentsCid);
+    }
+    attachments = normalizeSnapshotAttachments(block.attachments, limits.maxBytes);
+  }
+  verifyAttachmentReferences(registry, factsDoc.facts, branches, attachments);
 
   const blockList = [...blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));
   const snapshot = {
@@ -2253,6 +2330,7 @@ export function verifyOntologySnapshot(
       quads: quadsCid,
       joins: joinsCid,
       ...(branchesCid ? { branches: branchesCid } : {}),
+      ...(attachmentsCid ? { attachments: attachmentsCid } : {}),
     },
     blocks,
     blockList,
@@ -2261,6 +2339,7 @@ export function verifyOntologySnapshot(
     quads,
     joinMappings,
     ...(branches ? { branches } : {}),
+    ...(attachments ? { attachments } : {}),
     stats: {
       objectTypes: registry.objectTypes.length,
       connectors: registry.connectors.length,
