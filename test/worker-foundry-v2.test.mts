@@ -1130,6 +1130,24 @@ test('official SDK creates encrypted Worker Scenarios and reads a pinned CAR bra
 
   const scoped = withScenario(reader(), scenarioRid);
   assert.deepEqual(await scoped.getEditedEntityTypes(), { objectTypes: [], linkTypes: [] });
+  const writerScenario = withScenario(reader(writerToken), scenarioRid);
+  await assert.rejects(writerScenario.EXPERIMENTAL_DO_NOT_USE_rebase(),
+    { statusCode: 503, errorName: 'OntologyScenariosUnavailable' });
+  bindings = {
+    ...initial, FOUNDRY_SNAPSHOT_CID: replacement.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_SCENARIO_REVISIONS: { getByName: () => ({
+      getRevision: async () => null,
+      compareAndSet: async () => 'conflict',
+    }) },
+  };
+  await assert.rejects(writerScenario.EXPERIMENTAL_DO_NOT_USE_rebase(),
+    { statusCode: 409, errorName: 'OntologyScenarioRevisionConflict' });
+  assert.equal((await scoped(device).fetchOne('a')).label, 'lab one');
+  bindings = { ...initial, FOUNDRY_SCENARIO_REVISIONS: { getByName: () => ({
+    getRevision: async () => { throw new Error('coordination unavailable'); },
+  }) } };
+  await assert.rejects(scoped(device).fetchOne('a'), { statusCode: 503, errorName: 'OntologyScenariosUnavailable' });
+  bindings = initial;
   const scopedOptions = { $pageSize: 1, $orderBy: { label: 'asc' } } as const;
   const first = await scoped(device).fetchPage(scopedOptions);
   assert.deepEqual(first.data.map(row => row.label), ['lab one']);

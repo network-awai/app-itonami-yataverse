@@ -33,12 +33,16 @@ export function fakeB2() {
   return { objects, calls, outbound };
 }
 
-export async function start(extra = {}, b2 = fakeB2()) {
+export async function start(extra = {}, b2 = fakeB2(), durableObjectsPersist?: string) {
   const mf = new Miniflare({
     modules: true, script: await workerScript(),
     compatibilityDate: '2026-08-06' /* newest this workerd supports; production uses 2026-11-01 */,
     compatibilityFlags: ['nodejs_compat'],
-    durableObjects: { AGENT_ID_LEDGER: { className: 'AgentIdLedger', useSQLite: true } },
+    durableObjects: {
+      AGENT_ID_LEDGER: { className: 'AgentIdLedger', useSQLite: true },
+      FOUNDRY_SCENARIO_REVISIONS: { className: 'FoundryScenarioRevision', useSQLite: true },
+    },
+    durableObjectsPersist,
     ratelimits: { WRITE_REQUEST_LIMITER: { namespace_id: '9000001', simple: { limit: 1e9, period: 60 } },
                   WRITE_MIB_LIMITER: { namespace_id: '9000002', simple: { limit: 1e9, period: 60 } } },
     outboundService: b2.outbound,
