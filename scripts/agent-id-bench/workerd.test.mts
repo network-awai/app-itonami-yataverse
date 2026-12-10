@@ -1328,6 +1328,140 @@ test('official SDK reads media references from verified Worker CARs', async (t) 
   assert.equal(inactiveRead.status, 404);
 });
 
+test('official SDK reads and streams time series across approved Worker CAR publications', async (t) => {
+  const ontology = 'ri.ontology.main.ontology.4355861a-8d09-4878-9292-8c32fdb4f552';
+  const type = { type: 'object', apiName: 'Instrument' } as const;
+  const id = 'station/42';
+  const day = 86_400_000;
+  const stamp = (offset: number) => new Date(now + offset).toISOString();
+  const points = [
+    { time: stamp(-2 * day), value: 10 },
+    { time: stamp(-day / 2), value: 20 },
+    { time: stamp(-day / 2).replace('Z', '000001Z'), value: 21 },
+    { time: stamp(3 * day), value: 30 },
+  ];
+  const categories = Array.from({ length: 67 }, (_, i) => ({
+    time: stamp(-3 * day + i), value: i === 0 ? '欠測 {再試行' : 'ok }',
+  }));
+  const positions = [{ time: stamp(-day / 2), value: { type: 'Point', coordinates: [139.7, 35.6] } }];
+  const integrationRid = 'ri.geotime.main.integration.stations';
+  const track = { geotimeSeriesId: 'track', geotimeSeriesIntegrationRid: integrationRid };
+  const samples = [{ time: points[0].time, value: 42 }, { time: points[1].time, value: 'offline' }];
+  const records = [
+    { id: 'main', kind: 'numeric', points: [...points].reverse() },
+    { id: 'lab', kind: 'numeric', points: [{ time: stamp(day), value: 100 }] },
+    { id: 'categories', kind: 'string', points: categories },
+    { id: 'empty', kind: 'numeric', points: [] },
+    { id: 'track', kind: 'geo', integrationRid, points: positions },
+    { id: 'inactive-track', kind: 'geo', integrationRid, points: [] },
+    { id: 'mixed', kind: 'sensor', points: samples },
+  ];
+  const input = {
+    id: 'time-series-workerd',
+    objectTypes: [{ id: type.apiName, key: ['id'], attributes: {
+      id: 'string', temperature: 'numericTimeseries', status: 'stringTimeseries', sensor: 'sensorTimeseries',
+      track: 'geotimeSeriesReference', idleTrack: 'geotimeSeriesReference', mixed: 'sensorTimeseries',
+    } }],
+    connectors: [{ id: 'stations', objectType: type.apiName }],
+    facts: [{ connectorId: 'stations', id, temperature: 'main', status: 'categories', sensor: 'empty',
+      track, idleTrack: { ...track, geotimeSeriesId: 'inactive-track' }, mixed: 'mixed' }],
+    branches: { lab: { modifies: [{ objectType: type.apiName, primaryKey: id, properties: {
+      temperature: 'lab', track: { ...track, geotimeSeriesId: 'inactive-track' },
+    } }] } },
+    timeSeries: records,
+  };
+  const snapshot = buildOntologySnapshot(input);
+  assert.deepEqual(verifyOntologySnapshot(snapshot.carBytes).timeSeries.get('main').points, points);
+  assert.equal(buildOntologySnapshot({ ...input, timeSeries: [...records].reverse().map(series => ({
+    ...series, points: [...series.points].reverse(),
+  })) }).basisCid, snapshot.basisCid);
+  const incomplete = new Map(snapshot.blocks);
+  incomplete.delete(snapshot.blockCids.timeSeries);
+  assert.throws(() => verifyOntologySnapshot(incomplete, { rootCid: snapshot.basisCid }), { code: 'closure-incomplete' });
+  assert.throws(() => buildOntologySnapshot({ ...input, timeSeries: records.filter(record => record.id !== 'lab') }),
+    { code: 'invalid-time-series-reference' });
+  assert.throws(() => buildOntologySnapshot({ ...input, timeSeries: [{ ...records[0], points: [points[0], points[0]] }] }),
+    { code: 'duplicate-time-series-point' });
+  assert.throws(() => buildOntologySnapshot({ ...input, timeSeries: [{ ...records[0], points: [{ time: '2026-02-30T12:00:00Z', value: 1 }] }] }),
+    { code: 'invalid-time-series-point' });
+
+  const updated = { time: points[0].time, value: 777 };
+  const revision = (value: number) => buildOntologySnapshot({ ...input, basisCid: snapshot.basisCid, timeSeries: [
+    { ...records[0], points: [{ ...updated, value }] }, ...records.slice(1),
+  ] });
+  const replacement = revision(updated.value);
+  const unapproved = revision(999);
+  const b2 = fakeB2();
+  for (const car of [snapshot, replacement, unapproved]) {
+    for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  }
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const publisher = 'series-publisher';
+  const issue = (scope: string, subject = 'reader') => new SignJWT({ scope, client_id: subject })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'series' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const [read, noRead, publish] = await Promise.all([
+    issue('api:ontologies-read'), issue('api:ontologies-write'), issue('api:ontologies-read api:ontologies-write', publisher),
+  ]);
+  const config = {
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'series' }] }),
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: replacement.basisCid,
+    FOUNDRY_PUBLICATIONS_ENABLED: 'true', FOUNDRY_PUBLICATION_CLIENT_ID: publisher,
+  };
+  const { mf } = await start(config, b2);
+  t.after(() => mf.dispose());
+  const host = 'https://yataverse.com';
+  const fetcher = (url, init) => mf.dispatchFetch(url, init);
+  const sdk = (branch?: string) => createClient(host, ontology, async () => read,
+    { UNSTABLE_DO_NOT_USE_BRANCH: branch }, fetcher);
+  const station = await sdk()(type).fetchOne(id);
+  assert.deepEqual(await station.temperature.getFirstPoint(), points[0]);
+  assert.deepEqual(await station.temperature.getLastPoint(), points.at(-1));
+  assert.deepEqual(await station.temperature.getAllPoints(), points);
+  assert.deepEqual(await station.temperature.getAllPoints({ $startTime: points[1].time, $endTime: points[2].time }), [points[1]]);
+  assert.deepEqual(await station.temperature.getAllPoints({ $before: 1, $unit: 'day' }), points.slice(1));
+  assert.deepEqual(await station.temperature.getAllPoints({ $after: 1, $unit: 'day' }), points.slice(0, 3));
+  assert.deepEqual(await station.status.getAllPoints(), categories);
+  assert.deepEqual(await station.mixed.getAllPoints(), samples);
+  assert.deepEqual(await station.sensor.getAllPoints(), []);
+  assert.equal(await station.sensor.getFirstPoint(), undefined);
+  assert.equal(await station.sensor.getLastPoint(), undefined);
+  assert.deepEqual(await station.track.getAllValues(), positions);
+  assert.deepEqual(await station.track.getLatestValue(), positions[0]);
+  assert.equal(await station.idleTrack.getLatestValue(), undefined);
+  const branch = await sdk('lab')(type).fetchOne(id);
+  assert.deepEqual(await branch.track.getAllValues(), []);
+
+  const root = `${host}/api/v2/ontologies/${ontology}`;
+  const path = (property: string, method: string) => `${root}/objects/Instrument/${encodeURIComponent(id)}/timeseries/${property}/${method}`;
+  const call = (url: string, payload?: object, token = read, method = payload ? 'POST' : 'GET') => fetcher(url, {
+    method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    ...(payload ? { body: JSON.stringify(payload) } : {}),
+  });
+  const at = path('temperature', 'lastPoint');
+  assert.deepEqual(await call(at + '?branch=lab').then(r => r.json()), records[1].points[0]);
+  assert.equal((await call(at, undefined, noRead)).status, 403);
+  assert.equal((await fetcher(at)).status, 401);
+  assert.equal((await call(path('id', 'lastPoint'))).status, 404);
+  assert.equal((await call(path('track', 'lastPoint'))).status, 404);
+  assert.equal((await call(path('temperature', 'streamPoints'))).status, 405);
+  const invalidRange = await call(path('temperature', 'streamPoints'), { range: {
+    type: 'absolute', startTime: points[3].time, endTime: points[0].time,
+  } });
+  assert.equal(invalidRange.status, 400);
+  assert.equal((await invalidRange.json()).errorName, 'InvalidRangeQuery');
+
+  const denied = await start({ ...config, READ_DENY_CIDS: snapshot.blockCids.timeSeries }, b2);
+  t.after(() => denied.mf.dispose());
+  assert.equal((await denied.mf.dispatchFetch(at, { headers: { authorization: `Bearer ${read}` } })).status, 451);
+  const publishSnapshot = (basisCid: string) => call(root + '/publications/main', { basisCid, expectedRevision: null }, publish, 'PUT');
+  assert.equal((await publishSnapshot(unapproved.basisCid)).status, 404);
+  assert.equal((await publishSnapshot(replacement.basisCid)).status, 200);
+  assert.deepEqual(await station.temperature.getAllPoints(), [updated]);
+});
+
 test('concurrent nonce issuance: every nonce distinct, the service-wide cap exact', async () => {
   const w = await start();
   try {

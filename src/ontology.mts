@@ -17,6 +17,9 @@ import { linksOf, linksFromDagCborRaw } from './dag.mts';
 import { validateCarActionTypes } from './osdk/car-action-types.mts';
 import { attachmentCardinality, attachmentReferences, isAttachmentRid } from './osdk/attachment-values.mts';
 import { isMediaRid, isMediaType, mediaItemKey, referencedMediaItem } from './osdk/media-references.mts';
+import {
+  isRecord, isSeriesId, isSeriesValue, isTimeSeriesProperty, seriesForProperty, timestampNanos,
+} from './osdk/time-series.mts';
 
 export const ONTOLOGY_SNAPSHOT_SCHEMA = 'yataverse.ontology.snapshot/v1';
 export const ONTOLOGY_REGISTRY_SCHEMA = 'yataverse.ontology.registry/v1';
@@ -26,6 +29,7 @@ export const ONTOLOGY_JOINS_SCHEMA = 'yataverse.ontology.joins/v1';
 export const ONTOLOGY_BRANCHES_SCHEMA = 'yataverse.ontology.branches/v1';
 const ONTOLOGY_ATTACHMENTS_SCHEMA = 'yataverse.ontology.attachments/v1';
 const ONTOLOGY_MEDIA_SCHEMA = 'yataverse.ontology.media-items/v1';
+const ONTOLOGY_TIME_SERIES_SCHEMA = 'yataverse.ontology.time-series/v1';
 
 export const DEFAULT_BASE_IRI = 'https://awai.network/ns/ontology#';
 export const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
@@ -1901,17 +1905,48 @@ function normalizeSnapshotMediaItems(input, maxBytes, { allowBase64 = false } = 
   return new Map([...records].sort(([a], [b]) => compareCodeUnits(a, b)));
 }
 
-function verifySnapshotFileReferences(registry, facts, branches, attachments, mediaItems) {
+function normalizeSnapshotTimeSeries(input, maxPoints) {
+  if (!Array.isArray(input) || input.length > maxPoints) bad('invalid-time-series', 'timeSeries must be a bounded array');
+  const series = new Map();
+  let count = 0;
+  for (const item of input) {
+    const { id, kind, integrationRid, points } = item ?? {};
+    if (!isSeriesId(id) || series.has(id) || !Array.isArray(points) || !['numeric', 'string', 'sensor', 'geo'].includes(kind)
+        || (kind === 'geo' ? !isSeriesId(integrationRid) : integrationRid !== undefined)) {
+      bad('invalid-time-series', typeof id === 'string' ? id : 'invalid series ID');
+    }
+    count += points.length;
+    if (count > maxPoints) bad('limit-exceeded', `maxQuads (${maxPoints})`);
+    const ordered = Array.from(points, point => {
+      const instant = isRecord(point) ? timestampNanos(point.time) : undefined;
+      if (instant === undefined || Object.keys(point).length !== 2 || !isSeriesValue(kind, point.value)) {
+        bad('invalid-time-series-point', id);
+      }
+      return { instant, point: { time: point.time, value: point.value } };
+    }).sort((a, b) => a.instant < b.instant ? -1 : a.instant > b.instant ? 1 : 0);
+    for (let i = 1; i < ordered.length; i++) {
+      if (ordered[i - 1].instant === ordered[i].instant) bad('duplicate-time-series-point', id);
+    }
+    series.set(id, { id, kind, ...(kind === 'geo' ? { integrationRid } : {}), points: ordered.map(({ point }) => point) });
+  }
+  return new Map([...series].sort(([a], [b]) => compareCodeUnits(a, b)));
+}
+
+function verifySnapshotPropertyReferences(registry, facts, branches, attachments, mediaItems, timeSeries) {
   for (const type of registry.objectTypes) {
     const fields = Object.entries(type.attributes).flatMap(([name, rawType]) => {
       const parsed = parseOntologyType(rawType);
       if (parsed.type === 'mediaReference') return [[name, 'mediaReference']];
+      if (isTimeSeriesProperty(parsed.type)) return [[name, parsed.type]];
       const cardinality = attachmentCardinality(parsed);
       return cardinality ? [[name, cardinality]] : [];
     });
     if (!fields.length) continue;
     for (const [name, kind] of fields) {
-      if (type.key.includes(name)) bad(kind === 'mediaReference' ? 'invalid-media-key' : 'invalid-attachment-key', type.id);
+      if (type.key.includes(name)) {
+        const label = kind === 'mediaReference' ? 'media' : isTimeSeriesProperty(kind) ? 'time-series' : 'attachment';
+        bad(`invalid-${label}-key`, type.id);
+      }
     }
     const rows = facts.filter(fact => fact['ontology/type'] === type.id);
     for (const branch of Object.values(branches ?? {})) {
@@ -1924,6 +1959,12 @@ function verifySnapshotFileReferences(registry, facts, branches, attachments, me
         if (cardinality === 'mediaReference') {
           if (row[name] != null && !referencedMediaItem(row[name], mediaItems)) {
             bad('invalid-media-reference', `${type.id}.${name}`);
+          }
+          continue;
+        }
+        if (isTimeSeriesProperty(cardinality)) {
+          if (row[name] != null && !seriesForProperty(cardinality, row[name], timeSeries)) {
+            bad('invalid-time-series-reference', `${type.id}.${name}`);
           }
           continue;
         }
@@ -2088,11 +2129,14 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     limits.maxBytes, { allowBase64: true });
   const mediaItems = normalizeSnapshotMediaItems(input.mediaItems === undefined ? [] : input.mediaItems,
     limits.maxBytes, { allowBase64: true });
-  verifySnapshotFileReferences(registry, normalizedFacts, branches, attachments, mediaItems);
+  const timeSeries = normalizeSnapshotTimeSeries(input.timeSeries === undefined ? [] : input.timeSeries, limits.maxQuads);
+  verifySnapshotPropertyReferences(registry, normalizedFacts, branches, attachments, mediaItems, timeSeries);
   const attachmentsBlock = attachments.size
     ? encodeBlock({ schema: ONTOLOGY_ATTACHMENTS_SCHEMA, version: 1, attachments: [...attachments.values()] }) : null;
   const mediaBlock = mediaItems.size
     ? encodeBlock({ schema: ONTOLOGY_MEDIA_SCHEMA, version: 1, items: [...mediaItems.values()] }) : null;
+  const timeSeriesBlock = timeSeries.size
+    ? encodeBlock({ schema: ONTOLOGY_TIME_SERIES_SCHEMA, version: 1, series: [...timeSeries.values()] }) : null;
 
   const stats = {
     objectTypes: registry.objectTypes.length,
@@ -2123,11 +2167,13 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (branchesBlock) rootPayload.branches = { cid: cidToBytes(branchesBlock.cid) };
   if (attachmentsBlock) rootPayload.attachments = { cid: cidToBytes(attachmentsBlock.cid) };
   if (mediaBlock) rootPayload.mediaItems = { cid: cidToBytes(mediaBlock.cid) };
+  if (timeSeriesBlock) rootPayload.timeSeries = { cid: cidToBytes(timeSeriesBlock.cid) };
   const rootBlock = encodeBlock(rootPayload);
   const blockListRaw = [rootBlock, registryBlock, factsBlock, quadsBlock, joinsBlock];
   if (branchesBlock) blockListRaw.push(branchesBlock);
   if (attachmentsBlock) blockListRaw.push(attachmentsBlock);
   if (mediaBlock) blockListRaw.push(mediaBlock);
+  if (timeSeriesBlock) blockListRaw.push(timeSeriesBlock);
   const blocks = new Map();
   let totalBytes = 0;
   for (const b of blockListRaw) {
@@ -2158,6 +2204,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
       ...(branchesBlock ? { branches: branchesBlock.cid } : {}),
       ...(attachmentsBlock ? { attachments: attachmentsBlock.cid } : {}),
       ...(mediaBlock ? { mediaItems: mediaBlock.cid } : {}),
+      ...(timeSeriesBlock ? { timeSeries: timeSeriesBlock.cid } : {}),
     },
     blocks,
     blockList,
@@ -2168,6 +2215,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     ...(branchesBlock ? { branches } : {}),
     ...(attachmentsBlock ? { attachments } : {}),
     ...(mediaBlock ? { mediaItems } : {}),
+    ...(timeSeriesBlock ? { timeSeries } : {}),
     ...(input.datasets && typeof input.datasets === 'object' ? { datasets: { ...input.datasets } } : {}),
     ...(input.sqlFunctions ? { sqlFunctions: Array.isArray(input.sqlFunctions) ? [...input.sqlFunctions] : { ...input.sqlFunctions } } : {}),
     stats,
@@ -2204,6 +2252,7 @@ export function ontologySnapshotRootLinks(root) {
   if (Object.hasOwn(root, 'branches')) children.branches = extractLinkCid(root.branches, 'branches', requireDagCbor);
   if (Object.hasOwn(root, 'attachments')) children.attachments = extractLinkCid(root.attachments, 'attachments', requireDagCbor);
   if (Object.hasOwn(root, 'mediaItems')) children.mediaItems = extractLinkCid(root.mediaItems, 'mediaItems', requireDagCbor);
+  if (Object.hasOwn(root, 'timeSeries')) children.timeSeries = extractLinkCid(root.timeSeries, 'timeSeries', requireDagCbor);
   const parentBasisCid = root.parentBasis ? extractLinkCid(root.parentBasis, 'parentBasis', requireDagCbor) : null;
   return { children, parentBasisCid };
 }
@@ -2273,7 +2322,7 @@ export function verifyOntologySnapshot(
 
   const links = ontologySnapshotRootLinks(rootDecoded);
   const { registry: registryCid, facts: factsCid, quads: quadsCid, joins: joinsCid, branches: branchesCid,
-    attachments: attachmentsCid, mediaItems: mediaCid } = links.children;
+    attachments: attachmentsCid, mediaItems: mediaCid, timeSeries: timeSeriesCid } = links.children;
   const parentBasisCid = links.parentBasisCid;
 
   const expectedChildCids = new Set([resolvedRoot, ...Object.values(links.children)]);
@@ -2371,7 +2420,15 @@ export function verifyOntologySnapshot(
     }
     mediaItems = normalizeSnapshotMediaItems(block.items, limits.maxBytes);
   }
-  verifySnapshotFileReferences(registry, factsDoc.facts, branches, attachments, mediaItems);
+  let timeSeries;
+  if (timeSeriesCid) {
+    const block = fromDagCborSafe(verifiedBlocks.get(timeSeriesCid).value);
+    if (block?.schema !== ONTOLOGY_TIME_SERIES_SCHEMA || block.version !== 1 || !Array.isArray(block.series)) {
+      bad('invalid-time-series-block', timeSeriesCid);
+    }
+    timeSeries = normalizeSnapshotTimeSeries(block.series, limits.maxQuads);
+  }
+  verifySnapshotPropertyReferences(registry, factsDoc.facts, branches, attachments, mediaItems, timeSeries);
 
   const blockList = [...blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));
   const snapshot = {
@@ -2392,6 +2449,7 @@ export function verifyOntologySnapshot(
       ...(branchesCid ? { branches: branchesCid } : {}),
       ...(attachmentsCid ? { attachments: attachmentsCid } : {}),
       ...(mediaCid ? { mediaItems: mediaCid } : {}),
+      ...(timeSeriesCid ? { timeSeries: timeSeriesCid } : {}),
     },
     blocks,
     blockList,
@@ -2402,6 +2460,7 @@ export function verifyOntologySnapshot(
     ...(branches ? { branches } : {}),
     ...(attachments ? { attachments } : {}),
     ...(mediaItems ? { mediaItems } : {}),
+    ...(timeSeries ? { timeSeries } : {}),
     stats: {
       objectTypes: registry.objectTypes.length,
       connectors: registry.connectors.length,

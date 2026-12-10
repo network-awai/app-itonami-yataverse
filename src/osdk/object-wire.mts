@@ -2,6 +2,7 @@ import { interfacePropertyMappings, type InterfaceScope } from './interface-sets
 import type { LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
 import { linksFrom, objectRid } from './query.mts';
 import type { PrimaryKey, Row } from './store.mts';
+import { timeSeriesMetadataType } from './time-series.mts';
 
 type Json = Record<string, any>;
 const ICON = { type: 'blueprint', name: 'cube', color: '#2D72D2' };
@@ -21,7 +22,7 @@ export function objectTypeV2(model: OntologyModel, type: ObjectTypeModel): Json 
     primaryKey: type.primaryKey,
     titleProperty: type.titleProperty,
     properties: Object.fromEntries(Object.entries(type.properties).map(([name, prop]) => [name, {
-      dataType: prop.dataType,
+      dataType: timeSeriesMetadataType(prop.dataType),
       rid: `${rid}.property.${name}`,
       ...(prop.displayName ? { displayName: prop.displayName } : {}),
       ...(prop.description ? { description: prop.description } : {}),

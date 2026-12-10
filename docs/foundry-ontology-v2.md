@@ -150,6 +150,39 @@ single byte ranges with an explicit start.
 [Foundry Read Media Content](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/media-reference-properties/read-media-content) ·
 [Foundry Get Media Item Metadata](https://www.palantir.com/docs/foundry/api/v2/media-sets-v2-resources/media-sets/get-media-item-metadata)
 
+## Time series from published CARs
+
+Declare a `numericTimeseries`, `stringTimeseries`, `sensorTimeseries`, or
+`geotimeSeriesReference` property in the snapshot registry. The snapshot
+input's `timeSeries` array contains records with an `id`, `kind` (`numeric`,
+`string`, `sensor`, or `geo`), and `points`. Each point has an ISO timestamp
+in `time` and a `value`. Use a finite number for numeric series, text for
+string series, either for sensors, and a GeoJSON Point for geo series.
+Set numeric, string, and sensor properties to the series ID. For geo, use
+`{ geotimeSeriesId, geotimeSeriesIntegrationRid }` and supply the corresponding
+`id` and `integrationRid` on the geo series. Publish only public series data.
+The snapshot commits the points in ascending time order, rejects duplicate
+instants in one series, and validates references in facts and branch edits.
+Both the snapshot size and the existing `maxQuads` ceiling bound series input.
+
+The OAuth Worker serves `firstPoint`, `lastPoint`, and JSON `streamPoints`,
+plus the Value Bank operations `latestValue` and JSON `streamValues`, with
+`api:ontologies-read`. Each read resolves the object and series within
+the active approved CAR and applies CID denial. Streams use the
+`{"data":[...]}` format consumed by the official SDK. Absolute and relative
+ranges include the start and exclude the end. Relative months and years use
+the UTC calendar and clamp the day at the end of shorter months. Empty
+series return an empty stream or 204 for first, last, and latest. The exact
+Foundry first/last empty response has not been compared with a live tenant.
+
+HTTP calls can select a named branch. The pinned TypeScript SDK 2.96.0
+forwards that branch for the Value Bank methods and omits it on
+`getFirstPoint()`, `getLastPoint()`, and `asyncIterPoints()`. Arrow,
+aggregate and live-source options require additional compatibility work.
+
+[Foundry Stream Points](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/time-series-properties/stream-points) ·
+[Foundry Stream Values](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/time-series-value-bank-properties/stream-values)
+
 ## Ontology SQL table providers
 
 `POST /api/v2/sqlQueries/executeOntology?preview=true` accepts
