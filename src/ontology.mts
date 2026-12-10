@@ -16,6 +16,7 @@ import { encodeCarV1, parseCar, CarError } from './car.mts';
 import { linksOf, linksFromDagCborRaw } from './dag.mts';
 import { validateCarActionTypes } from './osdk/car-action-types.mts';
 import { attachmentCardinality, attachmentReferences, isAttachmentRid } from './osdk/attachment-values.mts';
+import { isMediaRid, isMediaType, mediaItemKey, referencedMediaItem } from './osdk/media-references.mts';
 
 export const ONTOLOGY_SNAPSHOT_SCHEMA = 'yataverse.ontology.snapshot/v1';
 export const ONTOLOGY_REGISTRY_SCHEMA = 'yataverse.ontology.registry/v1';
@@ -24,6 +25,7 @@ export const ONTOLOGY_QUADS_SCHEMA = 'yataverse.ontology.quads/v1';
 export const ONTOLOGY_JOINS_SCHEMA = 'yataverse.ontology.joins/v1';
 export const ONTOLOGY_BRANCHES_SCHEMA = 'yataverse.ontology.branches/v1';
 const ONTOLOGY_ATTACHMENTS_SCHEMA = 'yataverse.ontology.attachments/v1';
+const ONTOLOGY_MEDIA_SCHEMA = 'yataverse.ontology.media-items/v1';
 
 export const DEFAULT_BASE_IRI = 'https://awai.network/ns/ontology#';
 export const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
@@ -1838,28 +1840,31 @@ function normalizeSnapshotBranches(input, registry, limits) {
   }));
 }
 
+function snapshotBlobBytes(record, remaining, allowBase64, errorCode, label) {
+  let bytes = record?.bytes;
+  const base64 = record?.contentBase64;
+  if (base64 !== undefined) {
+    if (!allowBase64 || bytes !== undefined || typeof base64 !== 'string'
+        || base64.length > 4 * Math.ceil(remaining / 3)) bad(errorCode, label);
+    bytes = Buffer.from(base64, 'base64');
+    if (bytes.toString('base64') !== base64) bad(errorCode, label);
+  }
+  return bytes;
+}
+
 function normalizeSnapshotAttachments(input, maxBytes, { allowBase64 = false } = {}) {
   if (!Array.isArray(input)) bad('invalid-attachments', 'attachments must be an array');
   const records = new Map();
   let totalBytes = 0;
   for (const record of input) {
-    const { rid, filename, mediaType, contentBase64 } = record ?? {};
-    let bytes = record?.bytes;
-    if (contentBase64 !== undefined) {
-      if (!allowBase64 || bytes !== undefined || typeof contentBase64 !== 'string'
-          || contentBase64.length > 4 * Math.ceil((maxBytes - totalBytes) / 3)) {
-        bad('invalid-attachment-content', String(rid));
-      }
-      bytes = Buffer.from(contentBase64, 'base64');
-      if (bytes.toString('base64') !== contentBase64) bad('invalid-attachment-content', String(rid));
-    }
+    const { rid, filename, mediaType } = record ?? {};
+    const label = typeof rid === 'string' ? rid : 'invalid RID';
+    const bytes = snapshotBlobBytes(record, maxBytes - totalBytes, allowBase64, 'invalid-attachment-content', label);
     if (!isAttachmentRid(rid) || records.has(rid)
         || typeof filename !== 'string' || !filename.trim() || filename.length > 255
         || /[\u0000-\u001f\u007f/\\]/.test(filename)
-        || typeof mediaType !== 'string' || mediaType.length > 127
-        || !/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i.test(mediaType)
-        || !(bytes instanceof Uint8Array)) {
-      bad('invalid-attachment', typeof rid === 'string' ? rid : 'invalid RID');
+        || !isMediaType(mediaType) || !(bytes instanceof Uint8Array)) {
+      bad('invalid-attachment', label);
     }
     totalBytes += bytes.byteLength;
     if (totalBytes > maxBytes) bad('limit-exceeded', `maxBytes (${maxBytes})`);
@@ -1868,14 +1873,46 @@ function normalizeSnapshotAttachments(input, maxBytes, { allowBase64 = false } =
   return new Map([...records].sort(([a], [b]) => compareCodeUnits(a, b)));
 }
 
-function verifyAttachmentReferences(registry, facts, branches, attachments) {
+function normalizeSnapshotMediaItems(input, maxBytes, { allowBase64 = false } = {}) {
+  if (!Array.isArray(input)) bad('invalid-media-items', 'mediaItems must be an array');
+  const records = new Map();
+  let totalBytes = 0;
+  for (const record of input) {
+    const { mediaSetRid, mediaItemRid, mediaSetViewRids, mediaType, path, metadata } = record ?? {};
+    if (!isMediaRid(mediaSetRid, 'set') || !isMediaRid(mediaItemRid, 'item')) bad('invalid-media-item', 'invalid media RID');
+    const key = mediaItemKey(mediaSetRid, mediaItemRid);
+    const bytes = snapshotBlobBytes(record, maxBytes - totalBytes, allowBase64, 'invalid-media-content', mediaItemRid);
+    if (records.has(key) || !Array.isArray(mediaSetViewRids) || !mediaSetViewRids.length
+        || !mediaSetViewRids.every(rid => isMediaRid(rid, 'view')) || new Set(mediaSetViewRids).size !== mediaSetViewRids.length
+        || !isMediaType(mediaType) || !(bytes instanceof Uint8Array)) bad('invalid-media-item', mediaItemRid);
+    if (path !== undefined && (typeof path !== 'string' || !path.trim() || path.length > 1024 || /[\u0000-\u001f\u007f]/.test(path))) {
+      bad('invalid-media-path', mediaItemRid);
+    }
+    if (metadata !== undefined && (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
+        || typeof metadata.type !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(metadata.type)
+        || ['sizeBytes', 'sizeBytesLong'].some(key => Object.hasOwn(metadata, key)))) bad('invalid-media-metadata', mediaItemRid);
+    totalBytes += bytes.byteLength;
+    if (totalBytes > maxBytes) bad('limit-exceeded', `maxBytes (${maxBytes})`);
+    records.set(key, {
+      mediaSetRid, mediaItemRid, mediaSetViewRids: [...mediaSetViewRids].sort(compareCodeUnits), mediaType,
+      ...(path === undefined ? {} : { path }), ...(metadata === undefined ? {} : { metadata }), bytes: Uint8Array.from(bytes),
+    });
+  }
+  return new Map([...records].sort(([a], [b]) => compareCodeUnits(a, b)));
+}
+
+function verifySnapshotFileReferences(registry, facts, branches, attachments, mediaItems) {
   for (const type of registry.objectTypes) {
     const fields = Object.entries(type.attributes).flatMap(([name, rawType]) => {
-      const cardinality = attachmentCardinality(parseOntologyType(rawType));
+      const parsed = parseOntologyType(rawType);
+      if (parsed.type === 'mediaReference') return [[name, 'mediaReference']];
+      const cardinality = attachmentCardinality(parsed);
       return cardinality ? [[name, cardinality]] : [];
     });
     if (!fields.length) continue;
-    if (fields.some(([name]) => type.key.includes(name))) bad('invalid-attachment-key', type.id);
+    for (const [name, kind] of fields) {
+      if (type.key.includes(name)) bad(kind === 'mediaReference' ? 'invalid-media-key' : 'invalid-attachment-key', type.id);
+    }
     const rows = facts.filter(fact => fact['ontology/type'] === type.id);
     for (const branch of Object.values(branches ?? {})) {
       for (const edit of branch.edits) {
@@ -1884,6 +1921,12 @@ function verifyAttachmentReferences(registry, facts, branches, attachments) {
     }
     for (const row of rows) {
       for (const [name, cardinality] of fields) {
+        if (cardinality === 'mediaReference') {
+          if (row[name] != null && !referencedMediaItem(row[name], mediaItems)) {
+            bad('invalid-media-reference', `${type.id}.${name}`);
+          }
+          continue;
+        }
         const refs = attachmentReferences(cardinality, row[name]);
         if (!refs || refs.some(({ rid }) => !attachments?.has(rid))) {
           bad('invalid-attachment-reference', `${type.id}.${name}`);
@@ -2043,9 +2086,13 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     : null;
   const attachments = normalizeSnapshotAttachments(input.attachments === undefined ? [] : input.attachments,
     limits.maxBytes, { allowBase64: true });
-  verifyAttachmentReferences(registry, normalizedFacts, branches, attachments);
+  const mediaItems = normalizeSnapshotMediaItems(input.mediaItems === undefined ? [] : input.mediaItems,
+    limits.maxBytes, { allowBase64: true });
+  verifySnapshotFileReferences(registry, normalizedFacts, branches, attachments, mediaItems);
   const attachmentsBlock = attachments.size
     ? encodeBlock({ schema: ONTOLOGY_ATTACHMENTS_SCHEMA, version: 1, attachments: [...attachments.values()] }) : null;
+  const mediaBlock = mediaItems.size
+    ? encodeBlock({ schema: ONTOLOGY_MEDIA_SCHEMA, version: 1, items: [...mediaItems.values()] }) : null;
 
   const stats = {
     objectTypes: registry.objectTypes.length,
@@ -2075,10 +2122,12 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
 
   if (branchesBlock) rootPayload.branches = { cid: cidToBytes(branchesBlock.cid) };
   if (attachmentsBlock) rootPayload.attachments = { cid: cidToBytes(attachmentsBlock.cid) };
+  if (mediaBlock) rootPayload.mediaItems = { cid: cidToBytes(mediaBlock.cid) };
   const rootBlock = encodeBlock(rootPayload);
   const blockListRaw = [rootBlock, registryBlock, factsBlock, quadsBlock, joinsBlock];
   if (branchesBlock) blockListRaw.push(branchesBlock);
   if (attachmentsBlock) blockListRaw.push(attachmentsBlock);
+  if (mediaBlock) blockListRaw.push(mediaBlock);
   const blocks = new Map();
   let totalBytes = 0;
   for (const b of blockListRaw) {
@@ -2108,6 +2157,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
       joins: joinsBlock.cid,
       ...(branchesBlock ? { branches: branchesBlock.cid } : {}),
       ...(attachmentsBlock ? { attachments: attachmentsBlock.cid } : {}),
+      ...(mediaBlock ? { mediaItems: mediaBlock.cid } : {}),
     },
     blocks,
     blockList,
@@ -2117,6 +2167,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     joinMappings,
     ...(branchesBlock ? { branches } : {}),
     ...(attachmentsBlock ? { attachments } : {}),
+    ...(mediaBlock ? { mediaItems } : {}),
     ...(input.datasets && typeof input.datasets === 'object' ? { datasets: { ...input.datasets } } : {}),
     ...(input.sqlFunctions ? { sqlFunctions: Array.isArray(input.sqlFunctions) ? [...input.sqlFunctions] : { ...input.sqlFunctions } } : {}),
     stats,
@@ -2152,6 +2203,7 @@ export function ontologySnapshotRootLinks(root) {
   };
   if (Object.hasOwn(root, 'branches')) children.branches = extractLinkCid(root.branches, 'branches', requireDagCbor);
   if (Object.hasOwn(root, 'attachments')) children.attachments = extractLinkCid(root.attachments, 'attachments', requireDagCbor);
+  if (Object.hasOwn(root, 'mediaItems')) children.mediaItems = extractLinkCid(root.mediaItems, 'mediaItems', requireDagCbor);
   const parentBasisCid = root.parentBasis ? extractLinkCid(root.parentBasis, 'parentBasis', requireDagCbor) : null;
   return { children, parentBasisCid };
 }
@@ -2221,7 +2273,7 @@ export function verifyOntologySnapshot(
 
   const links = ontologySnapshotRootLinks(rootDecoded);
   const { registry: registryCid, facts: factsCid, quads: quadsCid, joins: joinsCid, branches: branchesCid,
-    attachments: attachmentsCid } = links.children;
+    attachments: attachmentsCid, mediaItems: mediaCid } = links.children;
   const parentBasisCid = links.parentBasisCid;
 
   const expectedChildCids = new Set([resolvedRoot, ...Object.values(links.children)]);
@@ -2311,7 +2363,15 @@ export function verifyOntologySnapshot(
     }
     attachments = normalizeSnapshotAttachments(block.attachments, limits.maxBytes);
   }
-  verifyAttachmentReferences(registry, factsDoc.facts, branches, attachments);
+  let mediaItems;
+  if (mediaCid) {
+    const block = fromDagCborSafe(verifiedBlocks.get(mediaCid).value);
+    if (block?.schema !== ONTOLOGY_MEDIA_SCHEMA || block.version !== 1 || !Array.isArray(block.items)) {
+      bad('invalid-media-block', mediaCid);
+    }
+    mediaItems = normalizeSnapshotMediaItems(block.items, limits.maxBytes);
+  }
+  verifySnapshotFileReferences(registry, factsDoc.facts, branches, attachments, mediaItems);
 
   const blockList = [...blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));
   const snapshot = {
@@ -2331,6 +2391,7 @@ export function verifyOntologySnapshot(
       joins: joinsCid,
       ...(branchesCid ? { branches: branchesCid } : {}),
       ...(attachmentsCid ? { attachments: attachmentsCid } : {}),
+      ...(mediaCid ? { mediaItems: mediaCid } : {}),
     },
     blocks,
     blockList,
@@ -2340,6 +2401,7 @@ export function verifyOntologySnapshot(
     joinMappings,
     ...(branches ? { branches } : {}),
     ...(attachments ? { attachments } : {}),
+    ...(mediaItems ? { mediaItems } : {}),
     stats: {
       objectTypes: registry.objectTypes.length,
       connectors: registry.connectors.length,

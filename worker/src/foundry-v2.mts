@@ -18,6 +18,7 @@ import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from
 import { admitWriteBytes, admitWriteRequest } from './write-limits.mts';
 import { readSnapshotObjectSet, snapshotModel } from './foundry-snapshot-object-sets.mts';
 import { ATTACHMENT_PROPERTY_ROUTE, ATTACHMENT_ROUTE, readAttachmentByRid, readAttachmentProperty } from './foundry-attachments.mts';
+import { MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_ROUTE, MEDIA_SET_READ_SCOPE, readMediaItem, readMediaProperty } from './foundry-media.mts';
 import { pkKey, StoreError } from '../../src/osdk/store.mts';
 import { applyOverlayToTables, findOntologyBranch } from '../../src/ontology.mts';
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
@@ -100,6 +101,7 @@ function configuredKeys(env) {
 export async function handleFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now) {
   const origin = request.headers.get('origin');
   const headers = new Headers({ vary: 'Origin', 'cache-control': 'no-store' });
+  const mediaRead = MEDIA_PROPERTY_ROUTE.test(url.pathname) || MEDIA_ITEM_ROUTE.test(url.pathname);
   if (origin !== null) {
     // Explicit allowlist: the configured https production origin, plus the
     // loopback and Tauri WebView origins of local React UIs (src/osdk/cors.mts).
@@ -117,17 +119,19 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
       return error(403, 'PERMISSION_DENIED', 'BrowserPublicationNotAllowed', headers);
     }
     headers.set('access-control-allow-origin', origin);
+    if (mediaRead) headers.set('access-control-expose-headers', 'Accept-Ranges, Content-Range');
   }
   if (request.method === 'OPTIONS') {
     headers.set('vary', 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers');
     const requested = request.headers.get('access-control-request-method');
     const names = (request.headers.get('access-control-request-headers') ?? '')
       .split(',').map(name => name.trim().toLowerCase()).filter(Boolean);
-    if (origin === null || !['GET', 'POST'].includes(requested) || names.some(name => !browserHeaders.includes(name))) {
+    const allowedHeaders = mediaRead ? [...browserHeaders, 'range'] : browserHeaders;
+    if (origin === null || !['GET', 'POST'].includes(requested) || names.some(name => !allowedHeaders.includes(name))) {
       return error(403, 'PERMISSION_DENIED', 'BrowserPreflightNotAllowed', headers);
     }
     headers.set('access-control-allow-methods', CORS_ALLOW_METHODS);
-    headers.set('access-control-allow-headers', browserHeaders.join(', '));
+    headers.set('access-control-allow-headers', allowedHeaders.join(', '));
     headers.set('access-control-max-age', '600');
     return new Response(null, { status: 204, headers });
   }
@@ -157,6 +161,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const objects = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot(?:\/([a-z0-9]+))?$/.exec(url.pathname);
   const attachment = ATTACHMENT_ROUTE.exec(url.pathname);
   const attachmentProperty = ATTACHMENT_PROPERTY_ROUTE.exec(url.pathname);
+  const mediaProperty = MEDIA_PROPERTY_ROUTE.exec(url.pathname);
+  const mediaItem = MEDIA_ITEM_ROUTE.exec(url.pathname);
   const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
   const carObject = !androidOntology && !objects && !links
     && /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)(?:\/links\/([^/]+)(?:\/([^/]+))?)?$/.exec(url.pathname);
@@ -173,7 +179,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const objectSetRoute = loadOperation || createTemporary || getTemporary;
   const interfaceTypes = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/interfaceTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(outgoingLinkTypes)(?:\/([a-zA-Z0-9_.-]+))?)?)?$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/([a-zA-Z0-9_.-]+)\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !stream && !publicationRoute && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachment && !attachmentProperty && !metadata && !interfaceTypes && !query && !queryType && !action && !actionType) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !stream && !publicationRoute && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !metadata && !interfaceTypes && !query && !queryType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = sqlExecute || sqlExecuteOntology || sqlCancel || loadOperation || createTemporary || createScenario || rebaseScenario || query || action ? 'POST' : 'GET';
@@ -217,9 +223,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     return error(401, 'UNAUTHORIZED', 'Unauthorized', { 'www-authenticate': 'Bearer error="invalid_token"' });
   }
   const scopes = typeof claims.scope === 'string' ? claims.scope.split(' ') : [];
-  if (!scopes.includes(readScope)) {
+  const requiredReadScope = mediaItem ? MEDIA_SET_READ_SCOPE : readScope;
+  if (!scopes.includes(requiredReadScope)) {
     return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
-      'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope}"`,
+      'www-authenticate': `Bearer error="insufficient_scope", scope="${requiredReadScope}"`,
     });
   }
   const publicationConfig = env;
@@ -270,7 +277,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     });
   }
   if (scenarioRid !== null && (!scenarioRid || url.searchParams.getAll('scenarioRid').length !== 1
-      || androidOntology || (!loadOperation && !carObject && !attachmentProperty && !scenarioAction))) {
+      || androidOntology || (!loadOperation && !carObject && !attachmentProperty && !mediaProperty && !scenarioAction))) {
     return error(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', {}, { parameter: 'scenarioRid' });
   }
   if (sqlExecuteOntology) {
@@ -295,7 +302,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       sqlCancel,
     });
   }
-  const selector = (scenarioRoute || carObject || attachmentProperty || objects || links || load || metadata || interfaceTypes || query || queryType || action || actionType || detail)?.[1];
+  const selector = (scenarioRoute || carObject || attachmentProperty || mediaProperty || objects || links || load || metadata || interfaceTypes || query || queryType || action || actionType || detail)?.[1];
   if (!androidOntology && selector && selector !== ontology.apiName && selector !== ontology.rid) {
     return error(404, 'NOT_FOUND', 'OntologyNotFound');
   }
@@ -311,6 +318,28 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       return attachment
         ? readAttachmentByRid(store, scope.snapshot.attachments, attachment)
         : readAttachmentProperty(store, scope.snapshot.attachments, attachmentProperty!);
+    } catch (failure) {
+      if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+      throw failure;
+    }
+  }
+  if (mediaItem || mediaProperty) {
+    try {
+      if (androidOntology) return error(404, 'NOT_FOUND', 'MediaItemNotFound');
+      if (!supportsReadQuery(url, mediaProperty ? ['branch', 'scenarioRid'] : [])) return unsupportedQuery();
+      if (mediaProperty && url.searchParams.get('preview') !== 'true') {
+        return error(400, 'INVALID_ARGUMENT', 'PreviewModeRequired');
+      }
+      if (mediaItem) {
+        const snapshot = await loadApprovedCar(approvedSnapshot(env), loadSnapshot);
+        return readMediaItem(snapshot.mediaItems, mediaItem, request);
+      }
+      const branch = url.searchParams.get('branch') ?? undefined;
+      const scope = scenarioRid === null
+        ? await publishedCarScope(env, branch, loadSnapshot, ontology)
+        : await scopedScenario(scenarioRid, branch, env, subjectScenarios(), loadSnapshot);
+      const { context: { store } } = carView(ontology, scope);
+      return readMediaProperty(store, scope.snapshot.mediaItems, mediaProperty!, request);
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
       throw failure;

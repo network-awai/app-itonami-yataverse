@@ -123,6 +123,33 @@ allowlist or the CID read-deny policy.
 [Foundry Get Attachment](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/attachments/get-attachment) ·
 [Foundry List Property Attachments](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/attachment-properties/list-property-attachments)
 
+## Media references from published CARs
+
+Declare a `mediaReference` property on the object type and set its value to
+`{ mimeType, reference: { type: "mediaSetViewItem", mediaSetViewItem: { mediaSetRid, mediaSetViewRid, mediaItemRid } } }`.
+Supply the media in the snapshot build input's `mediaItems` array. Each item
+contains `mediaSetRid`, `mediaItemRid`, a nonempty `mediaSetViewRids` array,
+`mediaType`, and either `bytes` (Uint8Array) or `contentBase64` (padded
+standard base64). Optional fields are `path` and a Foundry media `metadata`
+object such as `{ type: "imagery", format: "PNG", dimensions: { width, height } }`.
+The response derives sizes from the stored bytes. Publish only public data,
+including paths and metadata. The CAR blocks can be addressed directly through
+the bytes API. The builder and verifier check every reference's item, view and
+MIME type against the media block.
+
+With `api:ontologies-read`, the official TypeScript SDK can use
+`fetchContents()` and `fetchMetadata()` on the object property. The property
+endpoints require `preview=true`, support named branches and accept an owner's
+`scenarioRid`. SDK 2.96.0 forwards the branch but omits the Scenario RID on
+these property requests. The SDK's `fetchFullMetadata()` calls the Media Sets
+metadata endpoint with `api:mediasets-read`. That scope also permits reading
+the bytes directly by set and item RID within the active published CAR. Media
+reads apply the snapshot allowlist and CID read-deny policy. Content supports
+single byte ranges with an explicit start.
+
+[Foundry Read Media Content](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/media-reference-properties/read-media-content) ·
+[Foundry Get Media Item Metadata](https://www.palantir.com/docs/foundry/api/v2/media-sets-v2-resources/media-sets/get-media-item-metadata)
+
 ## Ontology SQL table providers
 
 `POST /api/v2/sqlQueries/executeOntology?preview=true` accepts
