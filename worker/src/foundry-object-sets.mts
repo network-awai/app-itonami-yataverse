@@ -96,7 +96,7 @@ export async function readObjectSetRequest(request: Request, url: URL, operation
 
 export function queryObjectSet(store: OntologyStore, operation: ObjectSetRead, body: Json, path: string): Json {
   const result = evaluateObjectSet(body.objectSet, { store, temporary: new Map() });
-  if (operation === 'aggregate') return aggregate(result.hits, store.model, body);
+  if (operation === 'aggregate') return aggregate(result, store.model, body);
   if (operation === 'loadLinks') return loadObjectLinksPage(store.model, store, result.hits, body, path);
   return loadObjectsPage(store.model, result, body, path, operation);
 }

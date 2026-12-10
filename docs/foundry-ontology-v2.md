@@ -174,10 +174,17 @@ filters, casts, and resolved temporary references. The two Object Set load
 endpoints return interface properties directly or return concrete properties
 with implementation mappings. Page continuations are bound to the snapshot CID.
 These calls require `api:ontologies-read` and apply the existing CAR publication
-and deny checks. Interface links, aggregate, subscriptions, and the legacy
-`/interfaces/{interfaceType}` routes are outside this coverage.
+and deny checks. The loopback server and Worker also support
+`POST /api/v2/ontologies/{ontology}/objectSets/aggregate` for Interface sets.
+Metrics and groups use the Interface property mappings for each implementing
+type. An empty set returns zero for count and no grouped rows. An exact request
+with more groups than its limit returns `AggregationAccuracyNotSupported`.
+Interface links, subscriptions, and the legacy `/interfaces/{interfaceType}`
+routes are outside this coverage.
 
 [Foundry Interface Object Sets](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-object-sets/load-object-set-objects-or-interfaces)
+
+[Foundry Aggregate Object Set](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-object-sets/aggregate-object-set)
 
 [Foundry Execute Ontology SQL](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/execute-ontology-sql-query)
 

@@ -13,7 +13,7 @@ import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts
 import { interfaceMetadata, requireInterface } from '../../src/osdk/interface-sets.mts';
 import { loadObjectsPage } from '../../src/osdk/object-set-reads.mts';
 import { fullMetadata } from '../../src/osdk/object-wire.mts';
-import { evaluateObjectSet, page, parseObjectRid } from '../../src/osdk/query.mts';
+import { aggregate, evaluateObjectSet, page, parseObjectRid } from '../../src/osdk/query.mts';
 import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
 import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAction, listAwaiPublicResources, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
@@ -419,7 +419,7 @@ async function readCarMetadata(ontology, cid, loadSnapshot, url, { interfaceName
 }
 
 async function readCarInterfaceObjects(ontology, cid, loadSnapshot, operation, body, path) {
-  if (operation === 'aggregate' || operation === 'loadLinks') {
+  if (operation === 'loadLinks') {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
   }
   if (usesSnapshotMetadata(body.objectSet, snapshotModel(ontology), ontologySnapshot.apiName)) {
@@ -429,6 +429,7 @@ async function readCarInterfaceObjects(ontology, cid, loadSnapshot, operation, b
   const schema = carObjectSetSchema(ontology, snapshot.registry, MAX_INTERFACE_SCAN_ROWS);
   const view = schema.view(snapshot.tables, true);
   const selection = evaluateObjectSet(body.objectSet, view.context);
+  if (operation === 'aggregate') return aggregate(selection, schema.model, body);
   return loadObjectsPage(schema.model, selection, body, `${path}|${cid}`, operation);
 }
 

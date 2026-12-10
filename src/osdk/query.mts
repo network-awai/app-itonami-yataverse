@@ -381,10 +381,15 @@ function numeric(value: unknown): number | undefined {
   return undefined;
 }
 
-function metric(spec: Json, rows: Row[], type: ObjectTypeModel): unknown {
-  if (spec.type === 'count') return rows.length;
+function aggregationField(spec: Json, type: ObjectTypeModel): string {
   const field = fieldOf(spec, type);
   if (!Object.hasOwn(type.properties, field)) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
+  return field;
+}
+
+function metric(spec: Json, rows: Row[], type: ObjectTypeModel): unknown {
+  if (spec.type === 'count') return rows.length;
+  const field = aggregationField(spec, type);
   const values = rows.map((row) => row[field]).filter((value) => value !== undefined);
   switch (spec.type) {
     case 'exactDistinct': case 'approximateDistinct':
@@ -412,8 +417,7 @@ function metric(spec: Json, rows: Row[], type: ObjectTypeModel): unknown {
 }
 
 function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean; value: unknown } {
-  const field = fieldOf(spec, type);
-  if (!Object.hasOwn(type.properties, field)) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
+  const field = aggregationField(spec, type);
   const value = row[field];
   switch (spec.type) {
     case 'exact':
@@ -441,19 +445,22 @@ function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean;
   }
 }
 
-export function aggregate(hits: Hit[], model: OntologyModel, body: Json): Json {
-  const typeName = single(hits, 'aggregate');
-  const types = new Set(hits.map((hit) => hit.type));
-  const type = typeName ? model.objectTypes[typeName] : undefined;
+export function aggregate({ hits, scope }: ObjectSetResult, model: OntologyModel, body: Json): Json {
+  const typeName = scope ? undefined : single(hits, 'aggregate');
+  const type = scope?.type ?? (typeName ? model.objectTypes[typeName] : undefined);
   const aggregations: Json[] = body.aggregation ?? [];
   const groupBy: Json[] = body.groupBy ?? [];
-  if (!type && (aggregations.some((spec) => spec.type !== 'count') || groupBy.length)) {
-    // An empty object set: grouped results are empty, metrics are null.
-    if (groupBy.length) return { accuracy: 'ACCURATE', data: [] };
-    return { accuracy: 'ACCURATE', data: [{ group: {}, metrics: aggregations.map((spec) => ({ name: spec.name ?? spec.type, value: spec.type === 'count' ? 0 : undefined })) }] };
+  if (scope) {
+    for (const spec of aggregations) if (spec.type !== 'count') aggregationField(spec, scope.type);
+    for (const spec of groupBy) aggregationField(spec, scope.type);
   }
-  void types;
-  const rowsOf = hits.map((hit) => hit.row);
+  if (!hits.length && (aggregations.some((spec) => spec.type !== 'count') || groupBy.length)) {
+    // Keep one count row for an ungrouped request, and omit undefined metrics.
+    if (groupBy.length) return { accuracy: 'ACCURATE', data: [] };
+    return { accuracy: 'ACCURATE', data: [{ group: {}, metrics: aggregations.filter(spec => spec.type === 'count')
+      .map(spec => ({ name: spec.name ?? 'count', value: 0 })) }] };
+  }
+  const rowsOf = scope ? hits.map(hit => interfaceRow(scope, hit.type, hit.row)) : hits.map(hit => hit.row);
   const names = aggregations.map((spec, i) => spec.name ?? (spec.type === 'count' ? 'count' : `${spec.field ?? i}.${spec.type}`));
   const buckets = new Map<string, { group: Json; rows: Row[] }>();
   if (!groupBy.length) buckets.set('', { group: {}, rows: rowsOf });
@@ -472,6 +479,11 @@ export function aggregate(hits: Hit[], model: OntologyModel, body: Json): Json {
       buckets.get(id)!.rows.push(row);
     }
   }
+  const limit = Math.min(...groupBy.map((spec) => Number(spec.maxGroupCount ?? Infinity)));
+  const accuracy = Number.isFinite(limit) && buckets.size > limit ? 'APPROXIMATE' : 'ACCURATE';
+  if (accuracy === 'APPROXIMATE' && body.accuracy === 'REQUIRE_ACCURATE') {
+    throw bad('AggregationAccuracyNotSupported');
+  }
   let data = [...buckets.values()].map(({ group, rows }) => ({
     group,
     metrics: aggregations.map((spec, i) => ({ name: names[i], value: type ? metric(spec, rows, type) : rows.length })),
@@ -487,8 +499,6 @@ export function aggregate(hits: Hit[], model: OntologyModel, body: Json): Json {
   } else {
     data.sort((a, b) => (JSON.stringify(a.group) < JSON.stringify(b.group) ? -1 : 1));
   }
-  const limit = Math.min(...groupBy.map((spec) => Number(spec.maxGroupCount ?? Infinity)));
-  const accuracy = Number.isFinite(limit) && data.length > limit ? 'APPROXIMATE' : 'ACCURATE';
   if (Number.isFinite(limit)) data = data.slice(0, limit);
   return {
     accuracy,

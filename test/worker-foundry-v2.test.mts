@@ -626,29 +626,30 @@ test('loopback and Tauri WebView origins may read through the Worker; others get
   }
 });
 
-test('official OSDK reads Interface Object Sets from the approved Worker CAR', async () => {
+test('official OSDK reads and aggregates Interface Object Sets from the approved Worker CAR', async () => {
   const namedPart = { type: 'interface', apiName: 'NamedPart' } as const;
   const definition = { type: 'interfaceBase', interfaceType: namedPart.apiName } as const;
   const input = {
     id: 'interface-worker-test',
     interfaces: [
-      { id: namedPart.apiName, properties: { identifier: 'string', label: 'string' } },
+      { id: namedPart.apiName, properties: { identifier: 'string', label: 'string', score: 'integer' } },
       { id: 'UnusedInterface', properties: { identifier: 'string' } },
     ],
     objectTypes: [
       {
-        id: 'Device', name: 'Device', key: ['serial'], attributes: { serial: 'string', display: 'string', detail: 'string' },
-        implements: [namedPart.apiName], propertyMapping: { NamedPart: { identifier: 'serial', label: 'display' } },
+        id: 'Device', name: 'Device', key: ['serial'],
+        attributes: { serial: 'string', display: 'string', detail: 'string', rating: 'integer' },
+        implements: [namedPart.apiName], propertyMapping: { NamedPart: { identifier: 'serial', label: 'display', score: 'rating' } },
       },
       {
-        id: 'Component', name: 'Component', key: ['part'], attributes: { part: 'string', label: 'string' },
-        implements: [namedPart.apiName], propertyMapping: { NamedPart: { identifier: 'part' } },
+        id: 'Component', name: 'Component', key: ['part'], attributes: { part: 'string', label: 'string', rank: 'integer' },
+        implements: [namedPart.apiName], propertyMapping: { NamedPart: { identifier: 'part', score: 'rank' } },
       },
     ],
     connectors: [{ id: 'devices', objectType: 'Device' }, { id: 'components', objectType: 'Component' }],
     facts: [
-      { connectorId: 'devices', serial: 'a', display: 'Alpha', detail: 'Device-only property' },
-      { connectorId: 'components', part: 'b', label: 'Beta' },
+      { connectorId: 'devices', serial: 'a', display: 'Alpha', detail: 'Device-only property', rating: 2 },
+      { connectorId: 'components', part: 'b', label: 'Beta', rank: 8 },
     ],
   };
   const snapshot = buildOntologySnapshot(input);
@@ -668,7 +669,7 @@ test('official OSDK reads Interface Object Sets from the approved Worker CAR', a
 
   const metadata = await OntologyInterface.get(platform(), rid, namedPart.apiName, { preview: true, sdkVersion: '1.0.0' });
   assert.deepEqual(metadata.implementedByObjectTypes.sort(), ['Component', 'Device']);
-  assert.deepEqual(Object.keys(metadata.allPropertiesV2).sort(), ['identifier', 'label']);
+  assert.deepEqual(Object.keys(metadata.allPropertiesV2).sort(), ['identifier', 'label', 'score']);
   const list = await OntologyInterface.list(platform(), rid, { preview: true, pageSize: 1 });
   assert.ok(list.nextPageToken);
   const nextType = await OntologyInterface.list(platform(), rid, { preview: true, pageSize: 1, pageToken: list.nextPageToken });
@@ -701,6 +702,26 @@ test('official OSDK reads Interface Object Sets from the approved Worker CAR', a
   }, { preview: true });
   assert.deepEqual(concrete.data.map(row => [row.$apiName, row.detail]), [['Device', 'Device-only property']]);
 
+  const select = { $count: 'unordered', 'score:sum': 'unordered', 'score:avg': 'unordered' } as const;
+  assert.deepEqual(await parts.aggregate({ $select: select }), { $count: 2, score: { sum: 10, avg: 5 } });
+  assert.deepEqual(await parts.where({ label: { $eq: 'Beta' } }).aggregate({ $select: select }),
+    { $count: 1, score: { sum: 8, avg: 8 } });
+  assert.deepEqual(await parts.where({ label: { $eq: 'Missing' } }).aggregate({ $select: select }),
+    { $count: 0, score: { sum: undefined, avg: undefined } });
+  assert.deepEqual(await parts.aggregate({ $select: { $count: 'unordered', 'score:max': 'desc' }, $groupBy: { label: 'exact' } }), [
+    { $group: { label: 'Beta' }, $count: 1, score: { max: 8 } },
+    { $group: { label: 'Alpha' }, $count: 1, score: { max: 2 } },
+  ]);
+  const limitedAggregation = {
+    objectSet: definition, aggregation: [{ type: 'count', name: 'matched' }],
+    groupBy: [{ type: 'exact', propertyIdentifier: { type: 'property', apiName: 'label' }, maxGroupCount: 1 }],
+  } as const;
+  const truncated = await OntologyObjectSets.aggregate(platform(), rid, { ...limitedAggregation, accuracy: 'ALLOW_APPROXIMATE' });
+  assert.equal(truncated.accuracy, 'APPROXIMATE');
+  assert.equal(truncated.data?.length, 1);
+  await assert.rejects(OntologyObjectSets.aggregate(platform(), rid, { ...limitedAggregation, accuracy: 'REQUIRE_ACCURATE' }),
+    error => error.errorName === 'AggregationAccuracyNotSupported');
+
   assert.ok(store.log.every(entry => entry.method !== 'PUT'));
   const writer = platform(await token({ scope: 'api:ontologies-read api:ontologies-write' }));
   const { objectSetRid } = await OntologyObjectSets.createTemporary(writer, rid, { objectSet: definition }, { preview: true });
@@ -708,6 +729,11 @@ test('official OSDK reads Interface Object Sets from the approved Worker CAR', a
     objectSet: { type: 'reference', reference: objectSetRid }, select: ['label'], selectV2: [],
   }, { preview: true });
   assert.deepEqual(saved.data.map(row => row.label), ['Beta', 'Alpha']);
+  const savedMetrics = await OntologyObjectSets.aggregate(platform(), rid, {
+    objectSet: { type: 'reference', reference: objectSetRid },
+    aggregation: [{ type: 'avg', propertyIdentifier: { type: 'property', apiName: 'score' }, name: 'mean' }],
+  });
+  assert.deepEqual(savedMetrics.data?.[0].metrics, [{ name: 'mean', value: 5 }]);
   await assert.rejects(OntologyObjectSets.loadMultipleObjectTypes(platform(), rid, {
     objectSet: { type: 'intersect', objectSets: [
       { type: 'base', objectType: 'OntologySnapshot' }, { type: 'reference', reference: objectSetRid },
@@ -726,6 +752,13 @@ test('official OSDK reads Interface Object Sets from the approved Worker CAR', a
     body: JSON.stringify({ objectSet: definition }),
   }));
   assert.equal(deniedObjects.status, 451);
+  const aggregateRequest = (key: string) => new Request(base + '/yataverse/objectSets/aggregate', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
+    body: JSON.stringify({ objectSet: definition, aggregation: [{ type: 'count' }] }),
+  });
+  assert.equal((await denied(aggregateRequest(bearer))).status, 451);
+  assert.equal((await fetcher()(aggregateRequest(await token({ scope: 'api:sql-queries-execute' })))).status, 403);
 });
 
 test('Worker creates encrypted temporary sets and resolves them for the same OAuth subject before expiry', async () => {
