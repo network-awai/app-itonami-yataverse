@@ -3,6 +3,8 @@
 //
 // Zero external dependencies. Fail-closed on ReDoS-prone regex patterns and invalid casts.
 
+import { validStructFieldNames } from './ontology-sql-types.mts';
+
 const MAX_REGEX_PATTERN_LENGTH = 256;
 const MAX_PAD_LENGTH = 65_536;
 
@@ -116,6 +118,7 @@ export const SCALAR_FUNC_NAMES = new Set([
   // Array / Complex
   'SIZE',
   'ARRAY',
+  'NAMED_STRUCT',
   'ARRAY_CONTAINS',
   'ELEMENT_AT',
   'CARDINALITY',
@@ -783,6 +786,12 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor) {
 
     // --- Array / Complex functions ---
     case 'ARRAY': return args;
+    case 'NAMED_STRUCT': {
+      if (!n || n % 2 !== 0) throw new ErrorCtor('sql-syntax-error', 'NAMED_STRUCT requires field name and value pairs');
+      const names = args.filter((_, i) => i % 2 === 0);
+      if (!validStructFieldNames(names)) throw new ErrorCtor('sql-syntax-error', 'invalid or duplicate struct field name');
+      return Object.fromEntries(names.map((name, i) => [name, args[i * 2 + 1] ?? null]));
+    }
     case 'SIZE':
     case 'CARDINALITY': {
       const v0 = args[0];

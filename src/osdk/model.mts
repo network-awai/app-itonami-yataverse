@@ -4,7 +4,16 @@
 // model. `fromMakerIr` is deterministic, so a model file can be regenerated
 // from the same IR and compared byte for byte.
 
-export type WireDataType = { type: string; [key: string]: unknown };
+import { validStructFieldNames } from '../ontology-sql-types.mts';
+
+export type WireDataType = { type: string; structFieldTypes?: StructFieldModel[]; [key: string]: unknown };
+
+export interface StructFieldModel {
+  apiName: string;
+  rid: string;
+  dataType: WireDataType;
+  typeClasses: unknown[];
+}
 
 export interface PropertyModel {
   dataType: WireDataType;
@@ -107,11 +116,25 @@ export interface OntologyModel {
 
 type Json = Record<string, any>;
 
-function wireType(irType: Json): WireDataType {
+function wireType(irType: Json, path: string): WireDataType {
   const kind = String(irType?.type ?? 'string');
   switch (kind) {
     case 'array':
-      return { type: 'array', subType: wireType(irType.array?.subtype ?? irType.array?.subType ?? { type: 'string' }) };
+      return { type: 'array', subType: wireType(irType.array?.subtype ?? irType.array?.subType ?? { type: 'string' }, path + '.item') };
+    case 'struct': {
+      const fields: Json[] = irType.struct?.structFields ?? [];
+      if (!validStructFieldNames(fields.map(field => field.apiName))) throw new Error(`invalid struct field names in ${path}`);
+      return {
+        type: 'struct',
+        structFieldTypes: fields.map(field => {
+          const fieldPath = `${path}.${encodeURIComponent(field.apiName)}`;
+          return {
+            apiName: field.apiName, rid: `ri.ontology.yataverse.struct-field-type.${fieldPath}`,
+            dataType: wireType(field.fieldType, fieldPath), typeClasses: field.typeClasses ?? [],
+          };
+        }),
+      };
+    }
     case 'objectReference':
       return { type: 'object', objectApiName: irType.objectReference.objectTypeId, objectTypeApiName: irType.objectReference.objectTypeId };
     case 'objectReferenceList':
@@ -166,7 +189,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     const properties: Record<string, PropertyModel> = {};
     for (const [name, prop] of Object.entries<Json>(type.propertyTypes ?? {})) {
       properties[name] = {
-        dataType: wireType(prop.type),
+        dataType: wireType(prop.type, `${meta.id}.${apiName}.${name}`),
         ...(prop.displayMetadata?.displayName ? { displayName: prop.displayMetadata.displayName } : {}),
         ...(prop.displayMetadata?.description ? { description: prop.displayMetadata.description } : {}),
       };
@@ -230,7 +253,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
       const required = validation?.required?.type === 'required';
       const allowedValues = oneOfValues(validation?.allowedValues);
       parameters[id] = {
-        dataType: wireType(param.type),
+        dataType: wireType(param.type, `${meta.id}.actions.${apiName}.${id}`),
         required,
         ...(allowedValues ? { allowedValues } : {}),
         ...(param.displayMetadata?.displayName ? { displayName: param.displayMetadata.displayName } : {}),

@@ -1,7 +1,7 @@
 // Bounded, read-only, basis-pinned Palantir Foundry / Spark SQL parser, planner, and evaluator
 // over an OntologySnapshot.
 //
-// Supports full Palantir Ontology SQL parity:
+// Supported Palantir Ontology SQL features:
 //   - Optional single leading DECLARE (scalar & Palantir Object Set variables)
 //   - Backtick-quoted identifiers & RIDs (`ri.ontology.main.object-type.<uuid>`, `ri.ontology.main.relation.<rid>`, `@var`)
 //   - Non-recursive CTEs (WITH ... AS (...))
@@ -556,6 +556,22 @@ function parseSqlUncached(sql) {
             return { kind: 'window', fn, distinct, args: [arg, ...extraArgs], ...win };
           }
           return { kind: 'agg', fn, distinct, arg, ...(extraArgs.length ? { extraArgs } : {}) };
+        }
+
+        if (fn === 'STRUCT') {
+          const args = [];
+          if (!isPunc(')')) {
+            do {
+              const expr = parseOr(depth + 1);
+              const name = eatWord('AS') ? parseIdent()
+                : expr.kind === 'column' ? expr.column
+                : expr.kind === 'field_access' ? expr.field
+                : `col${args.length / 2 + 1}`;
+              args.push({ kind: 'literal', value: name }, expr);
+            } while (isPunc(',') && next());
+          }
+          expectPunc(')');
+          return { kind: 'call', fn: 'NAMED_STRUCT', args };
         }
 
         if (isScalar) {

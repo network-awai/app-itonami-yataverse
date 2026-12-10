@@ -23,6 +23,7 @@ const ARROW_TYPE_BOOL = 6;
 const ARROW_TYPE_DATE = 8;
 const ARROW_TYPE_TIMESTAMP = 10;
 const ARROW_TYPE_LIST = 12;
+const ARROW_TYPE_STRUCT = 13;
 
 const PRECISION_SINGLE = 1;
 const PRECISION_DOUBLE = 2;
@@ -276,7 +277,9 @@ class FlatBufferReader {
 
 function typedArrowField(name: string, type: SqlArrowType) {
   if (typeof type === 'string') return { name, type, nullable: true, metadata: {} };
-  return { name, type: 'List', nullable: true, metadata: {}, children: [typedArrowField('item', type.element)] };
+  const children = type.kind === 'List' ? [typedArrowField('item', type.element)]
+    : type.fields.map(field => typedArrowField(field.name, field.type));
+  return { name, type: type.kind, nullable: true, metadata: {}, children };
 }
 
 export function inferArrowSchema(columns, rows, columnTypes = undefined) {
@@ -382,6 +385,10 @@ function encodeSchemaMessageBytes(schemaFields) {
       typeEnum = ARROW_TYPE_LIST;
       b.startObject(0);
       typeTableOff = b.endObject();
+    } else if (f.type === 'Struct') {
+      typeEnum = ARROW_TYPE_STRUCT;
+      b.startObject(0);
+      typeTableOff = b.endObject();
     } else if (f.type === 'Bool') {
       typeEnum = ARROW_TYPE_BOOL;
       b.startObject(0);
@@ -393,7 +400,8 @@ function encodeSchemaMessageBytes(schemaFields) {
     }
 
     if (f.type === 'List' && f.children?.length !== 1) throw new Error('Arrow List requires exactly one child field');
-    const children = f.type === 'List' ? [writeField(f.children[0], depth + 1)] : [];
+    const children = (f.type === 'List' || f.type === 'Struct')
+      ? (f.children ?? []).map(child => writeField(child, depth + 1)) : [];
     const childrenOff = b.createOffsetVector(children);
     const metaOff = buildKeyValueVector(b, f.metadata);
 
@@ -560,6 +568,19 @@ function encodeRecordBatchMessage(schemaFields, rows) {
       }
       pushBuffer(offsets);
       writeColumn(field.children[0], elements.length, i => elements[i]);
+    } else if (field.type === 'Struct') {
+      for (let i = 0; i < length; i++) {
+        const value = get(i);
+        if (value != null && (typeof value !== 'object' || Array.isArray(value))) {
+          throw new SqlError('sql-arrow-invalid-struct', 'result value is not a struct object');
+        }
+      }
+      for (const child of field.children ?? []) {
+        writeColumn(child, length, i => {
+          const value = get(i);
+          return value != null && Object.hasOwn(value, child.name) ? value[child.name] : null;
+        });
+      }
     } else {
       const offsets = new Uint8Array((length + 1) * 4);
       const view = new DataView(offsets.buffer);
@@ -754,6 +775,8 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
           type = 'TimestampMicrosecond';
         } else if (typeEnum === ARROW_TYPE_LIST) {
           type = 'List';
+        } else if (typeEnum === ARROW_TYPE_STRUCT) {
+          type = 'Struct';
         } else if (typeEnum === ARROW_TYPE_BOOL) {
           type = 'Bool';
         } else if (typeEnum === ARROW_TYPE_UTF8) {
@@ -766,10 +789,10 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
           const v = r.readString(kvp, 1);
           if (k !== null) metadata[k] = v ?? '';
         }
-        if (type === 'List') {
+        if (type === 'List' || type === 'Struct') {
           const children = r.readOffsetVector(fp, 5);
-          if (children.length !== 1) throw new Error('Arrow List requires exactly one child field');
-          return { name, type, nullable, metadata, children: [readField(children[0], depth + 1)] };
+          if (type === 'List' && children.length !== 1) throw new Error('Arrow List requires exactly one child field');
+          return { name, type, nullable, metadata, children: children.map(child => readField(child, depth + 1)) };
         }
         return { name, type, nullable, metadata };
       }
@@ -821,6 +844,12 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
         if (field.type === 'Bool') {
           const bytes = nextBuffer();
           return { count, get: i => valid(i) ? (bytes[i >>> 3] & (1 << (i & 7))) !== 0 : null };
+        }
+        if (field.type === 'Struct') {
+          const children = field.children.map(child => readColumn(child, count));
+          return { count, get: i => valid(i)
+            ? Object.fromEntries(field.children.map((child, j) => [child.name, children[j].get(i)]))
+            : null };
         }
         const offsets = nextView();
         if (field.type === 'List') {
