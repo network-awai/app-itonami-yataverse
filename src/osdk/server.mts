@@ -23,7 +23,7 @@ import { actionEdits, operations, validateAction } from './actions.mts';
 import { syntheticRows } from './seed.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
-import { selection, loadObjectsPage, loadObjectLinksPage } from './object-set-reads.mts';
+import { selection, loadObjectsPage, loadObjectLinksPage, orderByFromQuery } from './object-set-reads.mts';
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
 import { OntologyScenarios, scenarioChanges, scenarioMergeEdits } from './scenarios.mts';
 import { scenarioQueryParameters } from './scenario-wire.mts';
@@ -153,16 +153,6 @@ function queryList(url: URL, name: string): string[] {
   return url.searchParams.getAll(name).flatMap((value) => value.split(',')).filter(Boolean);
 }
 
-function orderByFromQuery(url: URL): Json | undefined {
-  const raw = url.searchParams.get('orderBy');
-  if (!raw) return undefined;
-  return {
-    fields: raw.split(',').map((part) => {
-      const [field, direction] = part.replace(/^properties\./, '').split(':');
-      return { field, direction: direction ?? 'asc' };
-    }),
-  };
-}
 
 // ---------------------------------------------------------------- server
 

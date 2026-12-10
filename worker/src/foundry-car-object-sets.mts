@@ -95,7 +95,7 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
         return get(type, pk);
       };
     }
-    const indexes = new Map<LinkModel, Map<string, PrimaryKey[]>>();
+    const indexes = new Map<LinkModel, Map<string, Set<PrimaryKey>>>();
     let builtLinks = 0;
     view.context.followLink = (link, source) => {
       let index = indexes.get(link);
@@ -113,15 +113,16 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
           const str = String(key);
           let matches = index.get(str);
           if (!matches) {
-            matches = [];
+            matches = new Set();
             index.set(str, matches);
           }
-          matches.push(target as PrimaryKey);
+          matches.add(target as PrimaryKey);
         }
         indexes.set(link, index);
       }
-      const targets = index.get(String(source[link.sourceKey])) ?? [];
-      return targets.flatMap(pk => view.context.store.get(link.targetType, pk) ?? []);
+      const targets = index.get(String(source[link.sourceKey]));
+      if (!targets) return [];
+      return [...targets].flatMap(pk => view.context.store.get(link.targetType, pk) ?? []);
     };
     return view;
   }

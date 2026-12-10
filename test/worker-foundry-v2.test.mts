@@ -15,6 +15,7 @@ import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mts';
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
 import { OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
+import * as LinkedObjectV2 from '@osdk/foundry.ontologies/v2/LinkedObjectV2';
 import * as OntologyInterface from '@osdk/foundry.ontologies/OntologyInterface';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { decodeArrowIpcStream } from '../src/ontology-flight-sql.mts';
@@ -923,6 +924,110 @@ test('Worker creates encrypted temporary sets and resolves them for the same OAu
   corrupted[corrupted.length - 4] = corrupted[corrupted.length - 4] === 65 ? 66 : 65;
   store.objects.set(key, corrupted);
   assert.equal((await dispatch(request(setRid, readToken))).status, 503);
+});
+
+test('official SDKs read CAR links through Object Sets, link pages and a pinned Worker Scenario', async () => {
+  const device = { type: 'object', apiName: 'Device' } as const;
+  const source = 'a/source';
+  const branch = 'ri.branch..branch.lab';
+  const input = {
+    id: 'worker-concrete-links',
+    objectTypes: [
+      { id: device.apiName, name: 'Device', key: ['id'], attributes: { id: 'string', label: 'string' } },
+      { id: 'Room', name: 'Room', key: ['id'], attributes: { id: 'string', label: 'string', number: 'integer' } },
+    ],
+    connectors: [{ id: 'devices', objectType: device.apiName }, { id: 'rooms', objectType: 'Room' }],
+    facts: [
+      { connectorId: 'devices', id: source, label: 'Source' }, { connectorId: 'devices', id: 'b', label: 'Unlinked' },
+      { connectorId: 'rooms', id: 'one', label: 'Floor 1', number: 1 },
+      { connectorId: 'rooms', id: 'floor/2', label: 'Floor 2', number: 2 },
+      { connectorId: 'rooms', id: 'three', label: 'Floor 3', number: 3 },
+    ],
+    relations: [{
+      sourceObjectType: device.apiName, sourceRelationApiName: 'rooms',
+      targetObjectType: 'Room', targetRelationApiName: 'devices',
+      links: ['one', 'floor/2', 'three', 'floor/2'].map(target => ({ source, target })),
+    }],
+    branches: { lab: {
+      rid: branch, deletes: [{ objectType: 'Room', primaryKey: 'three' }],
+      modifies: [{ objectType: 'Room', primaryKey: 'floor/2', properties: { label: 'Lab floor' } }],
+    } },
+  };
+  const snapshot = buildOntologySnapshot(input);
+  const replacement = buildOntologySnapshot({ ...input, facts: input.facts.map(row => row.id === 'one' ? { ...row, label: 'New floor' } : row) });
+  const store = fakeStore();
+  for (const [cid, bytes] of [...snapshot.blocks, ...replacement.blocks]) store.objects.set('ipld/' + cid, bytes);
+  const initial = {
+    ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+  };
+  let bindings = initial;
+  const fetcher: typeof fetch = (input, init) => handle(new Request(input, init), bindings, { now: NOW, fetchImpl: store.fetchImpl });
+  const readerToken = await token();
+  const bearer = await token({ scope: 'api:ontologies-read api:ontologies-write' });
+  const other = await token({ subject: 'another-person' });
+  const origin = 'https://yataverse.com';
+  const client = createClient(origin, rid, async () => readerToken, undefined, fetcher);
+  const branchClient = createClient(origin, rid, async () => bearer, { UNSTABLE_DO_NOT_USE_BRANCH: branch }, fetcher);
+  const platform = createPlatformClient(origin, async () => readerToken, undefined, fetcher);
+  const scenario = await createScenario(branchClient);
+  const scenarioRid = scenario.getScenarioReference();
+  const selected = { $select: ['label'], $orderBy: { label: 'asc' } } as const;
+  assert.deepEqual((await client(device).pivotTo('rooms').fetchPage(selected)).data.map(room => room.label),
+    ['Floor 1', 'Floor 2', 'Floor 3']);
+  assert.deepEqual((await branchClient(device).pivotTo('rooms').fetchPage(selected)).data.map(room => room.label),
+    ['Floor 1', 'Lab floor']);
+  const item = await scenario(device).fetchOne(source);
+  assert.deepEqual((await item.$link.rooms.fetchPage(selected)).data.map(room => room.label), ['Floor 1', 'Lab floor']);
+  const loaded = [];
+  for await (const entry of branchClient(device).experimental_asyncIterLinks(['rooms'])) loaded.push(entry.target.$primaryKey);
+  assert.deepEqual(loaded.sort(), ['floor/2', 'one']);
+
+  const listOptions = { branch, select: ['label'], orderBy: 'number:desc', pageSize: 1, excludeRid: true, snapshot: true };
+  const first = await LinkedObjectV2.listLinkedObjects(platform, rid, 'Device', source, 'rooms', listOptions);
+  assert.deepEqual(first.data.map(row => [row.__primaryKey, row.label, row.number, row.__rid]), [['floor/2', 'Lab floor', undefined, undefined]]);
+  assert.ok(first.nextPageToken);
+  const second = await LinkedObjectV2.listLinkedObjects(platform, rid, 'Device', source, 'rooms',
+    { ...listOptions, pageToken: first.nextPageToken });
+  assert.deepEqual(second.data.map(row => row.label), ['Floor 1']);
+  assert.equal(second.nextPageToken, undefined);
+  const annex = await LinkedObjectV2.getLinkedObject(platform, rid, 'Device', source, 'rooms', 'floor/2', { branch, select: ['number'], excludeRid: true });
+  assert.equal(annex.number, 2);
+  assert.equal(annex.label, undefined);
+  assert.equal(annex.__rid, undefined);
+  await assert.rejects(LinkedObjectV2.getLinkedObject(platform, rid, 'Device', source, 'rooms', 'three', { branch, select: [] }),
+    { statusCode: 404, errorName: 'LinkedObjectNotFound' });
+  assert.deepEqual((await LinkedObjectV2.listLinkedObjects(platform, rid, 'Device', 'b', 'rooms', { select: [] })).data, []);
+  await assert.rejects(LinkedObjectV2.listLinkedObjects(platform, rid, 'Device', source, 'unknown', { select: [] }),
+    { statusCode: 404, errorName: 'LinkTypeNotFound' });
+
+  const url = new URL(`${base}/yataverse/objects/Device/${encodeURIComponent(source)}/links/rooms`);
+  url.searchParams.set('scenarioRid', scenarioRid);
+  url.searchParams.set('pageSize', '1');
+  url.searchParams.set('orderBy', 'number:asc');
+  const getLink = (value = readerToken, target = url) => fetcher(target, { headers: { authorization: `Bearer ${value}` } });
+  const scopePage = await (await getLink()).json();
+  assert.equal(scopePage.data[0].label, 'Floor 1');
+  assert.ok(scopePage.nextPageToken);
+  url.searchParams.set('pageToken', scopePage.nextPageToken);
+  const unscoped = new URL(url);
+  unscoped.searchParams.delete('scenarioRid');
+  unscoped.searchParams.set('branch', branch);
+  assert.equal((await (await getLink(readerToken, unscoped)).json()).errorName, 'InvalidPageToken');
+  assert.equal((await (await getLink(other)).json()).errorName, 'OntologyScenarioNotFound');
+  const scopedLinks = await fetcher(`${base}/yataverse/objectSets/loadLinks?preview=true&scenarioRid=${scenarioRid}`, {
+    method: 'POST', headers: { authorization: `Bearer ${readerToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ objectSet: { type: 'base', objectType: device.apiName }, links: ['rooms'], pageSize: 1 }),
+  });
+  assert.equal(scopedLinks.status, 200);
+  assert.deepEqual((await scopedLinks.json()).data[0].linkedObjects.map(entry => entry.targetObject.__primaryKey).sort(), ['floor/2', 'one']);
+
+  bindings = { ...initial, FOUNDRY_SNAPSHOT_CID: replacement.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: snapshot.basisCid };
+  assert.equal((await (await getLink()).json()).data[0].label, 'Lab floor');
+  bindings = { ...bindings, READ_DENY_CIDS: snapshot.blockCids.registry };
+  assert.equal((await getLink()).status, 451);
+  bindings = { ...initial, FOUNDRY_SNAPSHOT_CID: replacement.basisCid };
+  assert.equal((await (await getLink()).json()).errorName, 'OntologyScenarioNotFound');
 });
 
 test('official SDK creates encrypted Worker Scenarios and reads a pinned CAR branch through OSDK and SQL', async () => {

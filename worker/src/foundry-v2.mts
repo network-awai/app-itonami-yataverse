@@ -9,13 +9,13 @@ import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
 import { admitWriteBytes, admitWriteRequest } from './write-limits.mts';
 import { readSnapshotObjectSet, snapshotModel } from './foundry-snapshot-object-sets.mts';
-import { StoreError } from '../../src/osdk/store.mts';
+import { pkKey, StoreError } from '../../src/osdk/store.mts';
 import { applyOverlayToTables, findOntologyBranch } from '../../src/ontology.mts';
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
 import { interfaceMetadata, requireInterface, requireInterfaceLink } from '../../src/osdk/interface-sets.mts';
-import { loadObjectsPage, selection } from '../../src/osdk/object-set-reads.mts';
+import { loadObjectLinksPage, loadObjectsPage, orderByFromQuery, selection } from '../../src/osdk/object-set-reads.mts';
 import { fullMetadata, wireObject } from '../../src/osdk/object-wire.mts';
-import { aggregate, evaluateObjectSet, page, parseObjectRid } from '../../src/osdk/query.mts';
+import { aggregate, evaluateObjectSet, findLink, order, page, parseObjectRid } from '../../src/osdk/query.mts';
 import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
 import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAction, listAwaiPublicResources, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
@@ -133,12 +133,12 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const scenarioRid = url.searchParams.get('scenarioRid');
   const scenarioRoute = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/scenarios\/(?:create|([^/]+)\/editedEntityTypes)$/.exec(url.pathname);
   const createScenario = scenarioRoute && scenarioRoute[2] === undefined;
-  const scenarioObject = scenarioRid !== null
-    && /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)$/.exec(url.pathname);
   const androidOntology = androidOntologyPath(url.pathname);
   const detail = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
   const objects = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot(?:\/([a-z0-9]+))?$/.exec(url.pathname);
   const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
+  const carObject = !androidOntology && !objects && !links
+    && /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)(?:\/links\/([^/]+)(?:\/([^/]+))?)?$/.exec(url.pathname);
   const action = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actions\/([a-zA-Z0-9_-]+)\/apply$/.exec(url.pathname);
   const actionType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actionTypes\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
   const query = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queries\/([a-zA-Z0-9_-]+)\/execute$/.exec(url.pathname);
@@ -150,7 +150,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const objectSetRoute = loadOperation || createTemporary || getTemporary;
   const interfaceTypes = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/interfaceTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(outgoingLinkTypes)(?:\/([a-zA-Z0-9_.-]+))?)?)?$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/([a-zA-Z0-9_.-]+)\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !scenarioObject && !metadata && !interfaceTypes && !query && !queryType && !action && !actionType) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !metadata && !interfaceTypes && !query && !queryType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = sqlExecute || sqlExecuteOntology || sqlCancel || loadOperation || createTemporary || createScenario || query || action ? 'POST' : 'GET';
@@ -188,7 +188,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     });
   }
   if (scenarioRid !== null && (!scenarioRid || url.searchParams.getAll('scenarioRid').length !== 1
-      || androidOntology || loadOperation === 'loadLinks' || (!loadOperation && !scenarioObject))) {
+      || androidOntology || (!loadOperation && !carObject))) {
     return error(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', {}, { parameter: 'scenarioRid' });
   }
   if (sqlExecuteOntology) {
@@ -213,11 +213,11 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       sqlCancel,
     });
   }
-  const selector = (scenarioRoute || scenarioObject || objects || links || load || metadata || interfaceTypes || query || queryType || action || actionType || detail)?.[1];
+  const selector = (scenarioRoute || carObject || objects || links || load || metadata || interfaceTypes || query || queryType || action || actionType || detail)?.[1];
   if (!androidOntology && selector && selector !== ontology.apiName && selector !== ontology.rid) {
     return error(404, 'NOT_FOUND', 'OntologyNotFound');
   }
-  if (scenarioRoute || scenarioObject) {
+  if (scenarioRoute || carObject) {
     try {
       if (androidOntology) throw scenarioNotFound(scenarioRoute?.[2] ?? scenarioRid);
       const scenarios = workerScenarios(openStore, env.FOUNDRY_SCENARIO_KEY, readCapped, claims.sub, ontology.rid, now);
@@ -255,9 +255,11 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
         scenarioBranch(snapshot, basis.branch);
         return reply({ scenarioRid: await scenarios.create({ ...basis, basisCid: snapshot.basisCid }) });
       }
-      const query = scenarioReadQuery(url);
-      const scope = await scopedScenario(scenarioRid, query.branch, env, scenarios, loadSnapshot);
-      return readScenarioObject(ontology, scope, query.url, scenarioObject[2], scenarioObject[3]);
+      const query = carReadQuery(url);
+      const scope = scenarioRid === null
+        ? await publishedCarScope(env, query.branch, loadSnapshot)
+        : await scopedScenario(scenarioRid, query.branch, env, scenarios, loadSnapshot);
+      return readCarObject(ontology, scope, query.url, carObject.slice(2), scenarioRid);
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
       throw failure;
@@ -273,7 +275,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     const sets = workerTemporaryObjectSets(openStore, env.FOUNDRY_TEMPORARY_OBJECT_SET_KEY, readCapped,
       claims.sub, androidOntology?.catalog.model.rid ?? ontology.rid, now);
     try {
-      const query = scenarioRid === null ? { url } : scenarioReadQuery(url);
+      const query = loadOperation && !androidOntology ? carReadQuery(url) : { url, branch: undefined };
       const scope = scenarioRid === null ? undefined : await scopedScenario(scenarioRid, query.branch, env,
         workerScenarios(openStore, env.FOUNDRY_SCENARIO_KEY, readCapped, claims.sub, ontology.rid, now), loadSnapshot);
       if (getTemporary) {
@@ -298,21 +300,26 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       const resolved = createTemporary ? { objectSet, pageSize: 1 } : { ...body, objectSet };
       const readOperation = createTemporary ? 'loadObjectsMultipleObjectTypes' : loadOperation;
       let output;
-      if (scope) {
-        const path = `${url.pathname}|${scenarioRid}|${scope.snapshot.basisCid}`;
-        if (usesSnapshotMetadata(objectSet, snapshotModel(ontology), ontologySnapshot.apiName)) {
+      if (androidOntology) {
+        output = queryObjectSet(androidOntology.catalog.store, readOperation, resolved, url.pathname);
+      } else if (usesSnapshotMetadata(objectSet, snapshotModel(ontology), ontologySnapshot.apiName)) {
+        if (usesInterfaceObjectSet(objectSet)) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedMixedObjectSetScopes');
+        if (scope) {
+          if (readOperation === 'loadLinks') {
+            throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'scenarioRid' });
+          }
+          const path = `${url.pathname}|${scenarioRid}|${scope.snapshot.basisCid}`;
           output = await readSnapshotObjectSet(ontology, readOperation, resolved, path, scope.snapshot.basisCid,
             cid => cid === scope.snapshot.basisCid ? cid : undefined, () => undefined, () => scope.snapshot);
         } else {
-          output = readCarObjectSet(ontology, scope, readOperation, resolved, path);
+          if (query.branch !== undefined && query.branch !== 'main' && query.branch !== 'master') return unsupportedQuery();
+          output = await readSnapshotObjectSet(ontology, readOperation, resolved, url.pathname, approvedSnapshot(env),
+            (cid) => approvedSnapshot(env, cid), (cid) => approvedParent(env, cid), loadSnapshot);
         }
-      } else if (androidOntology) {
-        output = queryObjectSet(androidOntology.catalog.store, readOperation, resolved, url.pathname);
-      } else if (usesInterfaceObjectSet(objectSet)) {
-        output = await readCarInterfaceObjects(ontology, approvedSnapshot(env), loadSnapshot, readOperation, resolved, url.pathname);
       } else {
-        output = await readSnapshotObjectSet(ontology, readOperation, resolved, url.pathname, approvedSnapshot(env),
-          (cid) => approvedSnapshot(env, cid), (cid) => approvedParent(env, cid), loadSnapshot);
+        const carScope = scope ?? await publishedCarScope(env, query.branch, loadSnapshot);
+        const path = JSON.stringify([url.pathname, scenarioRid, carScope.snapshot.basisCid, carScope.branchName]);
+        output = readCarObjectSet(ontology, carScope, readOperation, resolved, path);
       }
       if (createTemporary) return reply({ objectSetRid: await sets.save(body.objectSet) });
       return reply(output);
@@ -467,7 +474,7 @@ function scenarioWriteLimit(limited) {
   return error(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'OntologyScenarioWriteLimited', limited[2]);
 }
 
-function scenarioReadQuery(url) {
+function carReadQuery(url) {
   const branch = url.searchParams.get('branch') ?? undefined;
   if (branch === '' || url.searchParams.getAll('branch').length > 1) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidQueryParameter', { parameter: 'branch' });
@@ -497,46 +504,82 @@ async function scopedScenario(rid, requestedBranch, env, scenarios, loadSnapshot
   return { snapshot, branch, branchName: branch ? saved.branch : undefined };
 }
 
+async function publishedCarScope(env, branchName, loadSnapshot) {
+  const snapshot = await loadApprovedCar(approvedSnapshot(env), loadSnapshot);
+  const branch = scenarioBranch(snapshot, branchName);
+  return { snapshot, branch, branchName: branch ? branchName : undefined };
+}
+
 function branchRegistry(snapshot, branch) {
   return branch?.relations?.length
     ? { ...snapshot.registry, relations: [...snapshot.registry.relations, ...branch.relations] }
     : snapshot.registry;
 }
 
-function carScenarioView(ontology, { snapshot, branch }) {
+function carView(ontology, { snapshot, branch }) {
   const schema = carObjectSetSchema(ontology, branchRegistry(snapshot, branch), MAX_INTERFACE_SCAN_ROWS);
   const tables = branch ? applyOverlayToTables(snapshot, branch) : snapshot.tables;
   return schema.view(tables, true);
 }
 
-function readScenarioObject(ontology, scope, url, rawType, rawKey) {
+function readCarObject(ontology, scope, url, pathParts, scenarioRid) {
   const select = url.searchParams.getAll('select').flatMap(value => value.split(',')).filter(Boolean);
   const remaining = new URL(url);
   remaining.searchParams.delete('select');
-  if (!supportsReadQuery(remaining, ['excludeRid']) || (remaining.searchParams.has('excludeRid')
-      && !['true', 'false'].includes(remaining.searchParams.get('excludeRid')))) return unsupportedQuery();
-  let typeName, primaryKey;
+  const listing = pathParts[2] !== undefined && pathParts[3] === undefined;
+  const flags = listing ? ['excludeRid', 'loadOntologyDefinedDerivedProperties', 'snapshot']
+    : ['excludeRid', 'loadOntologyDefinedDerivedProperties'];
+  const allowed = listing ? [...flags, 'pageSize', 'pageToken', 'orderBy'] : flags;
+  if (!supportsReadQuery(remaining, allowed) || flags.some(key => remaining.searchParams.has(key)
+      && !['true', 'false'].includes(remaining.searchParams.get(key)))) return unsupportedQuery();
+  let typeName, primaryKey, linkName, targetKey;
   try {
-    typeName = decodeURIComponent(rawType);
-    primaryKey = decodeURIComponent(rawKey);
+    [typeName, primaryKey, linkName, targetKey] = pathParts.map(part => part === undefined ? undefined : decodeURIComponent(part));
   } catch {
     return error(400, 'INVALID_ARGUMENT', 'InvalidPath');
   }
-  const view = carScenarioView(ontology, scope);
-  const { store } = view.context;
+  const { context: { store, followLink } } = carView(ontology, scope);
+  const { model } = store;
   const type = store.type(typeName);
-  const fields = selection(store.model, [type.apiName], { select });
   const key = store.primaryKey(type.apiName, primaryKey);
   const row = store.get(type.apiName, key);
   if (!row) return error(404, 'NOT_FOUND', 'ObjectNotFound', {}, { objectType: type.apiName, primaryKey: key });
-  return reply(wireObject(store.model, type.apiName, row, fields, url.searchParams.get('excludeRid') === 'true'));
+  const link = linkName === undefined ? undefined : findLink(model, typeName, linkName);
+  const resultType = link?.targetType ?? typeName;
+  let fields = selection(model, [resultType], { select });
+  if (!fields && url.searchParams.get('loadOntologyDefinedDerivedProperties') === 'false') {
+    const derived = scope.snapshot.registry.objectTypes.find(item => item.id === resultType)?.derivedProperties ?? {};
+    fields = Object.keys(model.objectTypes[resultType].properties).filter(name => !Object.hasOwn(derived, name));
+  }
+  const excludeRid = url.searchParams.get('excludeRid') === 'true';
+  const wire = value => wireObject(model, resultType, value, fields, excludeRid);
+  if (!link) return reply(wire(row));
+
+  const targets = followLink(link, row);
+  if (targetKey !== undefined) {
+    const wanted = pkKey(store.primaryKey(resultType, targetKey));
+    const pk = model.objectTypes[resultType].primaryKey;
+    const target = targets.find(value => pkKey(value[pk]) === wanted);
+    if (!target) return error(404, 'NOT_FOUND', 'LinkedObjectNotFound', {}, { linkType: linkName, primaryKey: targetKey });
+    return reply(wire(target));
+  }
+  const orderBy = orderByFromQuery(url);
+  const ordered = order(targets.map(row => ({ type: resultType, row })), model, orderBy);
+  const size = url.searchParams.get('pageSize');
+  const pageContext = [url.pathname, scope.snapshot.basisCid, scope.branchName, scenarioRid, fields, orderBy, excludeRid, size];
+  const result = page(ordered, size, url.searchParams.get('pageToken'), pageContext);
+  return reply({ ...result, totalCount: String(ordered.length), data: result.data.map(hit => wire(hit.row)) });
 }
 
 function readCarObjectSet(ontology, scope, operation, body, path) {
-  const { context } = carScenarioView(ontology, scope);
+  const { context } = carView(ontology, scope);
   const { store } = context;
   const result = evaluateObjectSet(body.objectSet, context);
   if (operation === 'aggregate') return aggregate(result, store.model, body);
+  if (operation === 'loadLinks') {
+    if (result.scope) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
+    return loadObjectLinksPage(store.model, store, result.hits, body, path, context.followLink);
+  }
   return loadObjectsPage(store.model, result, body, path, operation);
 }
 
@@ -572,17 +615,6 @@ async function readCarMetadata(ontology, cid, loadSnapshot, url, { interfaceName
     if (!(failure instanceof StoreError)) throw failure;
     return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
   }
-}
-
-async function readCarInterfaceObjects(ontology, cid, loadSnapshot, operation, body, path) {
-  if (operation === 'loadLinks') {
-    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
-  }
-  if (usesSnapshotMetadata(body.objectSet, snapshotModel(ontology), ontologySnapshot.apiName)) {
-    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedMixedObjectSetScopes');
-  }
-  const snapshot = await loadApprovedCar(cid, loadSnapshot);
-  return readCarObjectSet(ontology, { snapshot }, operation, body, `${path}|${cid}`);
 }
 
 function emptyPage() {
