@@ -7,7 +7,9 @@ import { request } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
-import { createClient } from '@osdk/client';
+import { createClient, createPlatformClient } from '@osdk/client';
+import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
+import { OntologyObjectSets } from '@osdk/foundry.ontologies';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { loadModels } from '../../src/osdk/models.mts';
 import { deleteProbe } from './load.mts';
@@ -106,5 +108,59 @@ test('official OSDK iterates grouped links across source object pages', async (t
   assert.equal(typeof requestTokens[1], 'string');
   for await (const link of client(screen).where({ screenId: 's1' }).experimental_asyncIterLinks(['reviews'])) {
     assert.fail(`Unexpected link on an empty source: ${JSON.stringify(link)}`);
+  }
+});
+
+test('official OSDK creates and hydrates temporary Object Sets within their ontology and one-hour lifetime', async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const [model] = loadModels(['itonami-ui']);
+  const other = {
+    ...model, id: 'other-ui', apiName: 'other-ui', rid: 'ri.ontology.main.ontology.71443755-2c67-4a34-a409-c36080c72a1e',
+  };
+  const server = await startOsdkServer({ models: [model, other], token, seed: false });
+  t.after(() => server.close());
+  for (const store of server.stores.values()) {
+    store.replaceAll({ ItonamiAppScreen: [{ screenId: 's1' }, { screenId: 's2' }] });
+  }
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const createUrls: URL[] = [];
+  const client = createClient(server.url, model.rid, async () => token, undefined, async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.pathname.endsWith('/objectSets/createTemporary')) createUrls.push(url);
+    return fetch(request);
+  });
+  const type = { type: 'object', apiName: 'ItonamiAppScreen' } as const;
+  const rid = await createAndFetchTempObjectSetRid(client, client(type).where({ screenId: 's1' }));
+  assert.match(rid, /^ri\.object-set\.main\.temporary-object-set\.[0-9a-f-]{36}$/);
+  assert.equal(createUrls.length, 1);
+  assert.equal(createUrls[0].searchParams.has('preview'), false);
+
+  const load = () => hydrateObjectSetFromRid(client, type, rid).fetchPage();
+  assert.deepEqual((await load()).data.map(row => row.$primaryKey), ['s1']);
+  const platform = createPlatformClient(server.url, async () => token);
+  const definition = await OntologyObjectSets.get(platform, model.apiName, rid, { preview: true });
+  assert.equal(definition.type, 'filter');
+  const prefixed = await OntologyObjectSets.createTemporary(platform, model.apiName, { objectSet: definition }, {
+    preview: true, sdkPackageRid: 'ri.sdk.main.package.fixture', sdkVersion: '1.0.0',
+  });
+  assert.deepEqual(await OntologyObjectSets.get(platform, model.rid, prefixed.objectSetRid), definition);
+  const request = async (ontology: string, operation: string, objectSet?: object) => fetch(
+    new URL(`/api/v2/ontologies/${ontology}/objectSets/${operation}`, server.url),
+    { method: objectSet ? 'POST' : 'GET', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      ...(objectSet && { body: JSON.stringify({ objectSet }) }) },
+  );
+  const reference = { type: 'reference', reference: rid };
+  for (const denied of [await request(other.rid, rid), await request(other.rid, 'loadObjects', reference)]) {
+    assert.equal(denied.status, 404);
+    assert.equal((await denied.json()).errorName, 'ObjectSetNotFound');
+  }
+  t.mock.timers.setTime(now + 3_599_999);
+  assert.deepEqual((await load()).data.map(row => row.$primaryKey), ['s1']);
+  t.mock.timers.setTime(now + 3_600_000);
+  for (const expired of [await request(model.rid, rid), await request(model.rid, 'loadObjects', reference)]) {
+    assert.equal(expired.status, 404);
+    assert.equal((await expired.json()).errorName, 'ObjectSetNotFound');
   }
 });
