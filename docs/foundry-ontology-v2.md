@@ -113,10 +113,15 @@ visibility on loopback and publication and deny checks for Worker snapshots
 and saved references. Worker OAuth requires both `api:ontologies-read` and
 `api:sql-queries-execute`.
 
-Loopback supports configured named branch overlays. The Worker uses the
-current published CAR, whose persisted representation does not carry named
-branch overlays. `scenarioRid`, interface providers, heterogeneous Object Sets
-and untyped empty static sets remain unsupported.
+Both the loopback endpoint and the Worker can select a named branch or its
+declared Foundry RID using the request's `branch` field. For the Worker, the
+published CAR must include a `branches` map in its build input. Each value can
+declare an optional `rid`, ordered object edits and relation changes. The
+snapshot commits the map to its own DAG-CBOR child block, and the gateway
+applies its read-deny policy to that block, including cached reads. Omitting
+`branches` or using an empty map preserves the branchless snapshot CID.
+`scenarioRid`, interface providers, heterogeneous Object Sets and untyped
+empty static sets remain unsupported.
 
 [Foundry Execute Ontology SQL](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/execute-ontology-sql-query)
 

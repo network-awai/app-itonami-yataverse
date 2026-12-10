@@ -19,6 +19,7 @@ export const ONTOLOGY_REGISTRY_SCHEMA = 'yataverse.ontology.registry/v1';
 export const ONTOLOGY_FACTS_SCHEMA = 'yataverse.ontology.facts/v1';
 export const ONTOLOGY_QUADS_SCHEMA = 'yataverse.ontology.quads/v1';
 export const ONTOLOGY_JOINS_SCHEMA = 'yataverse.ontology.joins/v1';
+export const ONTOLOGY_BRANCHES_SCHEMA = 'yataverse.ontology.branches/v1';
 
 export const DEFAULT_BASE_IRI = 'https://awai.network/ns/ontology#';
 export const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
@@ -35,6 +36,8 @@ export const DEFAULT_LIMITS = Object.freeze({
   maxQuads: 100_000,
   maxJoins: 256,
   maxJoinedRows: 50_000,
+  maxBranches: 64,
+  maxBranchEdits: 2_000,
   maxBlocks: 256,
   maxBytes: 16 * 1024 * 1024,
   maxJsonLdDepth: 32,
@@ -1592,6 +1595,130 @@ export function applyOverlayToTables(
   return projectTables(overlaidSnapshot, { maxJoinedRows, derivedEvaluator });
 }
 
+const BRANCH_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/;
+const BRANCH_RID = /^ri\.branch\.[a-zA-Z0-9_-]*\.branch\.[a-zA-Z0-9_-]+$/;
+const BRANCH_FIELDS = new Set(['rid', 'edits', 'creates', 'modifies', 'deletes', 'relations']);
+
+/** Resolve an exact branch name or a branch's declared Foundry RID. */
+export function findOntologyBranch(branches, identifier) {
+  if (!branches || !identifier) return undefined;
+  if (Object.hasOwn(branches, identifier)) return branches[identifier];
+  return Object.values(branches).find(branch => branch?.rid === identifier);
+}
+
+function branchObject(value, context) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) bad('invalid-branch-overlay', context);
+  return value;
+}
+
+function branchEdits(value, context) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) bad('invalid-branch-overlay', context);
+  return value;
+}
+
+function branchIdentity(value) {
+  return typeof value === 'string' && value.length > 0
+    || typeof value === 'number' && Number.isFinite(value)
+    || typeof value === 'boolean';
+}
+
+function normalizeBranchEdit(raw, defaultKind, context, registry) {
+  const edit = branchObject(raw, context);
+  const rawKind = String(edit.type ?? defaultKind ?? '').toLowerCase();
+  let type;
+  if (['create', 'addobject', 'add'].includes(rawKind)) type = 'create';
+  else if (['modify', 'modifyobject', 'update'].includes(rawKind)) type = 'modify';
+  else if (['delete', 'deleteobject', 'remove'].includes(rawKind)) type = 'delete';
+  if (!type || (defaultKind && type !== defaultKind)) bad('invalid-branch-edit', context);
+  const selector = String(edit.objectType ?? edit['ontology/type'] ?? '').toLowerCase();
+  const def = registry.objectTypes.find(t => t.id.toLowerCase() === selector || t.rid?.toLowerCase() === selector);
+  if (!def) bad('invalid-branch-object-type', context);
+  const pk = def.key.length === 1 ? def.key[0] : undefined;
+  const target = { type, objectType: def.id };
+  if (edit.id !== undefined) {
+    if (!branchIdentity(edit.id)) bad('invalid-branch-edit-key', context);
+    target.id = edit.id;
+  }
+  if (edit.primaryKey !== undefined) {
+    if (!branchIdentity(edit.primaryKey)) bad('invalid-branch-edit-key', context);
+    target.primaryKey = edit.primaryKey;
+  }
+  if (type === 'delete') {
+    if (target.id === undefined && target.primaryKey === undefined) bad('invalid-branch-edit-key', context);
+    return target;
+  }
+
+  const supplied = edit.properties ?? edit.values ?? (type === 'create' ? edit.row : undefined);
+  const props = supplied === undefined && type === 'create'
+    ? Object.fromEntries(Object.entries(edit).filter(([key]) => !['type', 'objectType', 'id', 'primaryKey'].includes(key)))
+    : branchObject(supplied ?? {}, context);
+  const properties = normalizeFactKeys(props);
+  for (const key of Object.keys(properties)) {
+    if (PROVENANCE_KEYS.has(key) || SYNTHETIC_PROVENANCE_COLUMNS.has(key) || (type === 'modify' && key === 'id')) {
+      bad('invalid-branch-edit-property', `${context}.${key}`);
+    }
+  }
+  if (pk && Object.hasOwn(properties, pk)) {
+    if (!branchIdentity(properties[pk]) || (target.primaryKey !== undefined && properties[pk] !== target.primaryKey)) {
+      bad('invalid-branch-edit-key', context);
+    }
+    target.primaryKey = properties[pk];
+    if (type === 'modify') delete properties[pk];
+  }
+  if (type === 'create') {
+    if (pk === 'id' && target.primaryKey === undefined) target.primaryKey = target.id;
+    if (pk && target.primaryKey === undefined) bad('invalid-branch-edit-key', context);
+    const connector = properties.connectorId === undefined
+      ? registry.connectors.find(c => c.objectType === def.id)
+      : registry.connectorsById.get(normalizeKeyword(properties.connectorId));
+    if (connector?.objectType !== def.id) bad('invalid-branch-connector', context);
+    properties.connectorId = connector.id;
+  } else {
+    if (Object.hasOwn(properties, 'connectorId') || Object.hasOwn(properties, 'jurisdiction')) {
+      bad('invalid-branch-edit-property', context);
+    }
+    if (target.id === undefined && target.primaryKey === undefined) bad('invalid-branch-edit-key', context);
+  }
+  return { ...target, properties };
+}
+
+function normalizeSnapshotBranches(input, registry, limits) {
+  if (input === undefined) return {};
+  const entries = Object.entries(branchObject(input, 'branches'));
+  if (entries.length > limits.maxBranches) bad('limit-exceeded', `maxBranches (${limits.maxBranches})`);
+  let total = 0;
+  const account = (count) => {
+    total += count;
+    if (total > limits.maxBranchEdits) bad('limit-exceeded', `maxBranchEdits (${limits.maxBranchEdits})`);
+  };
+  const typeIds = new Set(registry.objectTypes.map(t => t.id));
+  const identifiers = new Set(entries.map(([name]) => name));
+  return Object.fromEntries(entries.map(([name, raw]) => {
+    if (!BRANCH_NAME.test(name) || name === 'main' || name === 'master') bad('invalid-branch-name', name);
+    assertSafeKey(name, 'branches');
+    const overlay = branchObject(raw, name);
+    if (Object.keys(overlay).some(key => !BRANCH_FIELDS.has(key))) bad('invalid-branch-overlay', name);
+    const { rid } = overlay;
+    if (rid !== undefined) {
+      if (typeof rid !== 'string' || !BRANCH_NAME.test(rid) || !BRANCH_RID.test(rid)) bad('invalid-branch-rid', name);
+      if (rid !== name && identifiers.has(rid)) bad('duplicate-branch-identifier', rid);
+      identifiers.add(rid);
+    }
+    const edits = [];
+    for (const [field, kind] of [['edits', null], ['creates', 'create'], ['modifies', 'modify'], ['deletes', 'delete']]) {
+      const list = branchEdits(overlay[field], `${name}.${field}`);
+      account(list.length);
+      list.forEach((edit, i) => edits.push(normalizeBranchEdit(edit, kind, `${name}.${field}[${i}]`, registry)));
+    }
+    const relations = branchEdits(overlay.relations, `${name}.relations`).map(rel => {
+      account(1 + (Array.isArray(rel?.links) ? rel.links.length : 0));
+      return normalizeRelation(rel, typeIds);
+    });
+    return [name, { ...(rid ? { rid } : {}), edits, relations }];
+  }));
+}
+
 function encodeBlock(payload) {
   const bytes = encodeDagCbor(toDagCborSafe(payload));
   const cid = cidFor(bytes, CODEC_DAG_CBOR);
@@ -1734,6 +1861,10 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     version: 1,
     joinMappings,
   });
+  const branches = normalizeSnapshotBranches(input.branches, registry, limits);
+  const branchesBlock = Object.keys(branches).length
+    ? encodeBlock({ schema: ONTOLOGY_BRANCHES_SCHEMA, version: 1, branches })
+    : null;
 
   const stats = {
     objectTypes: registry.objectTypes.length,
@@ -1761,8 +1892,10 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     rootPayload.parentBasis = { cid: cidToBytes(parentBasisCid) };
   }
 
+  if (branchesBlock) rootPayload.branches = { cid: cidToBytes(branchesBlock.cid) };
   const rootBlock = encodeBlock(rootPayload);
   const blockListRaw = [rootBlock, registryBlock, factsBlock, quadsBlock, joinsBlock];
+  if (branchesBlock) blockListRaw.push(branchesBlock);
   const blocks = new Map();
   let totalBytes = 0;
   for (const b of blockListRaw) {
@@ -1790,6 +1923,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
       facts: factsBlock.cid,
       quads: quadsBlock.cid,
       joins: joinsBlock.cid,
+      ...(branchesBlock ? { branches: branchesBlock.cid } : {}),
     },
     blocks,
     blockList,
@@ -1797,7 +1931,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     facts: normalizedFacts,
     quads: allQuads,
     joinMappings,
-    ...(input.branches && typeof input.branches === 'object' ? { branches: { ...input.branches } } : {}),
+    ...(branchesBlock ? { branches } : {}),
     ...(input.datasets && typeof input.datasets === 'object' ? { datasets: { ...input.datasets } } : {}),
     ...(input.sqlFunctions ? { sqlFunctions: Array.isArray(input.sqlFunctions) ? [...input.sqlFunctions] : { ...input.sqlFunctions } } : {}),
     stats,
@@ -1821,6 +1955,19 @@ export function extractLinkCid(val, fieldName, { requireDagCbor = true } = {}) {
     bad('invalid-cid-link-codec', `${fieldName} must link to a dag-cbor CIDv1`);
   }
   return cid;
+}
+
+export function ontologySnapshotRootLinks(root) {
+  const requireDagCbor = { requireDagCbor: true };
+  const children = {
+    registry: extractLinkCid(root.registry, 'registry', requireDagCbor),
+    facts: extractLinkCid(root.facts, 'facts', requireDagCbor),
+    quads: extractLinkCid(root.quads, 'quads', requireDagCbor),
+    joins: extractLinkCid(root.joins, 'joins', requireDagCbor),
+  };
+  if (Object.hasOwn(root, 'branches')) children.branches = extractLinkCid(root.branches, 'branches', requireDagCbor);
+  const parentBasisCid = root.parentBasis ? extractLinkCid(root.parentBasis, 'parentBasis', requireDagCbor) : null;
+  return { children, parentBasisCid };
 }
 
 /**
@@ -1886,13 +2033,11 @@ export function verifyOntologySnapshot(
     bad('invalid-snapshot-schema', String(rootDecoded?.schema));
   }
 
-  const registryCid = extractLinkCid(rootDecoded.registry, 'registry', { requireDagCbor: true });
-  const factsCid = extractLinkCid(rootDecoded.facts, 'facts', { requireDagCbor: true });
-  const quadsCid = extractLinkCid(rootDecoded.quads, 'quads', { requireDagCbor: true });
-  const joinsCid = extractLinkCid(rootDecoded.joins, 'joins', { requireDagCbor: true });
-  const parentBasisCid = rootDecoded.parentBasis ? extractLinkCid(rootDecoded.parentBasis, 'parentBasis', { requireDagCbor: true }) : null;
+  const links = ontologySnapshotRootLinks(rootDecoded);
+  const { registry: registryCid, facts: factsCid, quads: quadsCid, joins: joinsCid, branches: branchesCid } = links.children;
+  const parentBasisCid = links.parentBasisCid;
 
-  const expectedChildCids = new Set([resolvedRoot, registryCid, factsCid, quadsCid, joinsCid]);
+  const expectedChildCids = new Set([resolvedRoot, ...Object.values(links.children)]);
   for (const needed of expectedChildCids) {
     if (!blocks.has(needed)) bad('closure-incomplete', needed);
   }
@@ -1962,6 +2107,14 @@ export function verifyOntologySnapshot(
   if (joinsDoc.joinMappings.length > limits.maxJoins) bad('limit-exceeded', `maxJoins (${limits.maxJoins})`);
   const typeIds = new Set(registry.objectTypes.map((t) => t.id));
   const joinMappings = joinsDoc.joinMappings.map((j) => normalizeJoinMapping(j, typeIds));
+  let branches;
+  if (branchesCid) {
+    const block = fromDagCborSafe(verifiedBlocks.get(branchesCid).value);
+    if (block?.schema !== ONTOLOGY_BRANCHES_SCHEMA || block.version !== 1 || !Object.hasOwn(block, 'branches')) {
+      bad('invalid-branches-block', branchesCid);
+    }
+    branches = normalizeSnapshotBranches(block.branches, registry, limits);
+  }
 
   const blockList = [...blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));
   const snapshot = {
@@ -1979,6 +2132,7 @@ export function verifyOntologySnapshot(
       facts: factsCid,
       quads: quadsCid,
       joins: joinsCid,
+      ...(branchesCid ? { branches: branchesCid } : {}),
     },
     blocks,
     blockList,
@@ -1986,6 +2140,7 @@ export function verifyOntologySnapshot(
     facts: factsDoc.facts,
     quads,
     joinMappings,
+    ...(branches ? { branches } : {}),
     stats: {
       objectTypes: registry.objectTypes.length,
       connectors: registry.connectors.length,
