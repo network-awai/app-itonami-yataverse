@@ -25,6 +25,18 @@ import {
 import type { LanNodeMetrics, NodeRole, PublishedNodeKeySet } from './lan-node.mts';
 
 export const DEFAULT_CHUNK_SIZE = 1024 * 1024; // 1 MiB
+export const MIN_CHUNK_SIZE = 65536; // 64 KiB
+export const MAX_CHUNK_SIZE = 16777216; // 16 MiB
+
+export function validateChunkSize(chunkSize?: number): number {
+  if (chunkSize === undefined) return DEFAULT_CHUNK_SIZE;
+  if (!Number.isInteger(chunkSize) || chunkSize < MIN_CHUNK_SIZE || chunkSize > MAX_CHUNK_SIZE) {
+    throw new RangeError(
+      `Invalid chunk size ${chunkSize}: must be an integer between ${MIN_CHUNK_SIZE} and ${MAX_CHUNK_SIZE} bytes`,
+    );
+  }
+  return chunkSize;
+}
 const GIB = 1024 ** 3;
 const DEFAULT_PROBE_TIMEOUT_MS = 3000;
 const DEFAULT_TRANSFER_TIMEOUT_MS = 30_000;
@@ -689,7 +701,7 @@ async function storeStreamToFleet(params: {
   chunkSize?: number;
   manifestOut?: string;
 }): Promise<YataverseFleetManifest> {
-  const chunkSize = params.chunkSize ?? DEFAULT_CHUNK_SIZE;
+  const chunkSize = validateChunkSize(params.chunkSize);
   const probes = await probeFleet(params.config, params.configDir);
   const placement = selectPlacementNodes(probes, {
     rf: params.rf,
@@ -905,6 +917,10 @@ export async function packDirToFleet(params: {
           'BatchMode=yes',
           '-o',
           'ConnectTimeout=10',
+          '-o',
+          'ServerAliveInterval=15',
+          '-o',
+          'ServerAliveCountMax=4',
           params.remoteSsh,
           `tar -czf - -C ${shellSingleQuote(parent)} ${shellSingleQuote(base)}`,
         ],

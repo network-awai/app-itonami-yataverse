@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import fsp from 'node:fs/promises';
+
+const execFileAsync = promisify(execFile);
 import os from 'node:os';
 import path from 'node:path';
 import { createLanNodeServer, type LanNodeServerHandle, type StatFsSnapshot } from '../src/lan-node.mts';
@@ -12,6 +16,7 @@ import {
   putFileToFleet,
   rebalanceFleet,
   scrubFleet,
+  validateChunkSize,
   verifyManifestAcrossFleet,
   type FleetConfig,
 } from '../src/fleet-storage.mts';
@@ -318,6 +323,99 @@ test('fleet-storage fails closed when fewer than RF eligible nodes exist', async
   } finally {
     delete process.env.YATAVERSE_LAN_TOKEN;
     await n1.close();
+    await fsp.rm(root, { recursive: true, force: true });
+  }
+});
+
+test('validateChunkSize enforces 65536..16777216 bounds and CLI wires --chunk-size on put', async () => {
+  assert.equal(validateChunkSize(undefined), 1024 * 1024);
+  assert.equal(validateChunkSize(65536), 65536);
+  assert.equal(validateChunkSize(16777216), 16777216);
+  assert.throws(() => validateChunkSize(65535), /Invalid chunk size/);
+  assert.throws(() => validateChunkSize(16777217), /Invalid chunk size/);
+  assert.throws(() => validateChunkSize(100000.5), /Invalid chunk size/);
+
+  const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'yv-chunk-cli-'));
+  const tokenFile = path.join(root, 'token');
+  await fsp.writeFile(tokenFile, TOKEN + '\n', { mode: 0o600 });
+
+  const n1 = await createLanNodeServer({
+    nodeId: 'cli-n1',
+    role: 'tier1-vault',
+    bind: '127.0.0.1',
+    port: 0,
+    dataDir: path.join(root, 'n1'),
+    allowInternalDisk: true,
+    tokenFile,
+    quotaGib: 10,
+    safetyFloorGib: 1,
+    statfsOverride: statfsForGib(100, 80),
+    systemMetricsOverride: () => ({
+      ramTotalGb: 16,
+      ramWiredGb: 9.0,
+      ramSwapUsedMb: 128,
+      cpuCores: 10,
+      load1m: 1.0,
+    }),
+  });
+  const n2 = await createLanNodeServer({
+    nodeId: 'cli-n2',
+    role: 'tier2-replica',
+    bind: '127.0.0.1',
+    port: 0,
+    dataDir: path.join(root, 'n2'),
+    allowInternalDisk: true,
+    tokenFile,
+    quotaGib: 10,
+    safetyFloorGib: 1,
+    statfsOverride: statfsForGib(100, 80),
+    systemMetricsOverride: () => ({
+      ramTotalGb: 16,
+      ramWiredGb: 9.0,
+      ramSwapUsedMb: 128,
+      cpuCores: 10,
+      load1m: 1.0,
+    }),
+  });
+
+  try {
+    const cfgPath = path.join(root, 'fleet.json');
+    await fsp.writeFile(
+      cfgPath,
+      JSON.stringify({
+        tokenFile,
+        nodes: [
+          { id: 'cli-n1', sshHost: 'cli-n1', lanIp: '127.0.0.1', port: n1.port, role: 'tier1-vault', quotaGib: 10, safetyFloorGib: 1, enabled: true },
+          { id: 'cli-n2', sshHost: 'cli-n2', lanIp: '127.0.0.1', port: n2.port, role: 'tier2-replica', quotaGib: 10, safetyFloorGib: 1, enabled: true },
+        ],
+      }),
+    );
+    const dataFile = path.join(root, 'payload.bin');
+    await fsp.writeFile(dataFile, crypto.randomBytes(140 * 1024));
+
+    const { stdout: out } = await execFileAsync(
+      process.execPath,
+      [
+        'scripts/fleet-storage-cli.mts',
+        'put',
+        dataFile,
+        '--rf',
+        '2',
+        '--chunk-size',
+        '65536',
+        '--config',
+        cfgPath,
+        '--json',
+      ],
+      { encoding: 'utf8' },
+    );
+    const manifest = JSON.parse(out);
+    assert.equal(manifest.chunkSize, 65536);
+    assert.equal(manifest.chunkCids.length, 3);
+    assert.equal(manifest.readbackVerified, true);
+  } finally {
+    await n1.close();
+    await n2.close();
     await fsp.rm(root, { recursive: true, force: true });
   }
 });

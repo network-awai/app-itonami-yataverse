@@ -163,9 +163,69 @@ export function validateBindAddress(bind: string, allowWildcard = false): string
   return trimmed;
 }
 
-export function validateNodeDataDir(dataDir: string, allowInternalDisk = false): VolumeInfo {
+function matchNonDarwinVolumeMount(
+  resolved: string,
+  mountsText: string,
+): { device: string; mountPoint: string; fsType: string } | null {
+  let best: { device: string; mountPoint: string; fsType: string } | null = null;
+  for (const rawLine of mountsText.split('\n')) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const cols = line.split(/\s+/);
+    if (cols.length < 3) continue;
+    const device = cols[0];
+    const mountPoint = cols[1].replace(/\\040/g, ' ');
+    const fsType = cols[2];
+    if (!mountPoint.startsWith('/Volumes/')) continue;
+    if (resolved === mountPoint || (resolved + '/').startsWith(mountPoint + '/')) {
+      if (!best || mountPoint.length > best.mountPoint.length) {
+        best = { device, mountPoint, fsType };
+      }
+    }
+  }
+  return best;
+}
+
+export function validateNodeDataDir(
+  dataDir: string,
+  allowInternalDisk = false,
+  opts?: { platform?: NodeJS.Platform; mountsText?: string },
+): VolumeInfo {
   if (!dataDir || !dataDir.trim()) throw new Error('data-dir is required');
   const resolved = path.resolve(dataDir);
+  const platform = opts?.platform ?? process.platform;
+
+  if (platform !== 'darwin') {
+    if (resolved.startsWith('/Volumes/')) {
+      let mountsText = opts?.mountsText;
+      if (mountsText === undefined) {
+        try {
+          mountsText = fs.readFileSync('/proc/mounts', 'utf8');
+        } catch {
+          mountsText = '';
+        }
+      }
+      const matched = matchNonDarwinVolumeMount(resolved, mountsText);
+      if (!matched) {
+        throw new Error(
+          `${resolved}: its volume is not mounted (would land on /); mount it first`,
+        );
+      }
+      return {
+        mountPoint: matched.mountPoint,
+        fsType: matched.fsType,
+        device: matched.device,
+        diskImage: false,
+      };
+    }
+    return {
+      mountPoint: '/',
+      fsType: 'local',
+      device: 'local',
+      diskImage: false,
+    };
+  }
+
   const lanAppSupport = path.join(
     os.homedir(),
     'Library',

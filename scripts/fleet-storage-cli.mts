@@ -8,6 +8,7 @@ import {
   putFileToFleet,
   rebalanceFleet,
   scrubFleet,
+  validateChunkSize,
   verifyManifestAcrossFleet,
 } from '../src/fleet-storage.mts';
 
@@ -68,8 +69,8 @@ function usage(): string {
     '',
     'Subcommands:',
     '  status [--config <path>] [--json]',
-    '  put <file> [--rf 2] [--name <label>] [--manifest-out <path>] [--config <path>] [--json]',
-    '  pack-dir <dir> --name <label> [--rf 2] [--remote-ssh <sshHost>] [--manifest-out <path>] [--config <path>] [--json]',
+    '  put <file> [--rf 2] [--name <label>] [--chunk-size <bytes>] [--manifest-out <path>] [--config <path>] [--json]',
+    '  pack-dir <dir> --name <label> [--rf 2] [--chunk-size <bytes>] [--remote-ssh <sshHost>] [--manifest-out <path>] [--config <path>] [--json]',
     '  get <manifest-or-rootCid> -o <outPath> [--verify-only] [--config <path>] [--json]',
     '  verify-manifest <manifestPath> [--rf 2] [--deep] [--config <path>] [--json]',
     '  scrub-fleet [--rf 2] [--repair] [--config <path>] [--json]',
@@ -127,12 +128,15 @@ async function main(): Promise<void> {
     case 'put': {
       const filePath = positional[0];
       if (!filePath) throw new Error('put requires <file>');
+      const rawChunkSize = strFlag(flags, 'chunk-size');
+      const chunkSize = rawChunkSize !== undefined ? validateChunkSize(Number(rawChunkSize)) : undefined;
       const manifest = await putFileToFleet({
         filePath,
         config,
         configDir,
         rf: numFlag(flags, 'rf', 2),
         name: strFlag(flags, 'name'),
+        chunkSize,
         manifestOut: strFlag(flags, 'manifest-out'),
       });
       if (asJson) {
@@ -149,6 +153,8 @@ async function main(): Promise<void> {
       const dirPath = positional[0];
       const name = strFlag(flags, 'name');
       if (!dirPath || !name) throw new Error('pack-dir requires <dir> and --name <label>');
+      const rawChunkSize = strFlag(flags, 'chunk-size');
+      const chunkSize = rawChunkSize !== undefined ? validateChunkSize(Number(rawChunkSize)) : undefined;
       const manifest = await packDirToFleet({
         dirPath,
         name,
@@ -156,6 +162,7 @@ async function main(): Promise<void> {
         configDir,
         rf: numFlag(flags, 'rf', 2),
         remoteSsh: strFlag(flags, 'remote-ssh'),
+        chunkSize,
         manifestOut: strFlag(flags, 'manifest-out'),
       });
       if (asJson) {

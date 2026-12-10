@@ -58,6 +58,42 @@ test('validateNodeDataDir fails closed on unmounted /Volumes path', () => {
   );
 });
 
+test('validateNodeDataDir works on non-darwin (linux) without /sbin/mount and still fails closed on unmounted /Volumes', () => {
+  // Normal Linux path returns local VolumeInfo without invoking macOS /sbin/mount
+  const localVol = validateNodeDataDir('/tmp/yataverse-lan-test', false, {
+    platform: 'linux',
+    mountsText: '/dev/sda1 / ext4 rw,relatime 0 0\n',
+  });
+  assert.deepEqual(localVol, {
+    mountPoint: '/',
+    fsType: 'local',
+    device: 'local',
+    diskImage: false,
+  });
+
+  // Unmounted /Volumes path fails closed on Linux
+  assert.throws(
+    () =>
+      validateNodeDataDir('/Volumes/missing-drive/blocks', true, {
+        platform: 'linux',
+        mountsText: '/dev/sda1 / ext4 rw,relatime 0 0\n',
+      }),
+    /volume is not mounted/i,
+  );
+
+  // Mounted /Volumes path in /proc/mounts succeeds with mount metadata
+  const mountedVol = validateNodeDataDir('/Volumes/Extreme SSD/yataverse', false, {
+    platform: 'linux',
+    mountsText: '/dev/sdb1 /Volumes/Extreme\\040SSD ext4 rw,relatime 0 0\n',
+  });
+  assert.deepEqual(mountedVol, {
+    mountPoint: '/Volumes/Extreme SSD',
+    fsType: 'ext4',
+    device: '/dev/sdb1',
+    diskImage: false,
+  });
+});
+
 test('lan-node PUT/GET/HEAD/DELETE, Ed25519 receipt verification, auth 401, bitrot detection, CAR, scrub', async () => {
   const root = await makeTempDir('yv-lan-node-');
   const dataDir = path.join(root, 'store');

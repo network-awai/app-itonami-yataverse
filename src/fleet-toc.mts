@@ -386,10 +386,12 @@ export async function probeQwen4Pool(opts?: {
   localUrl?: string;
   publicUrl?: string;
   timeoutMs?: number;
+  publicTimeoutMs?: number;
 }): Promise<Qwen4PoolHealth> {
   const localUrl = opts?.localUrl ?? DEFAULT_QWEN4_LOCAL_URL;
   const publicUrl = opts?.publicUrl ?? DEFAULT_QWEN4_PUBLIC_URL;
-  const timeoutMs = opts?.timeoutMs ?? 2500;
+  const localTimeoutMs = opts?.timeoutMs ?? 2500;
+  const publicTimeoutMs = opts?.publicTimeoutMs ?? opts?.timeoutMs ?? 6000;
 
   let localGatewayOk = false;
   let localGatewayStatus: number | null = null;
@@ -397,15 +399,23 @@ export async function probeQwen4Pool(opts?: {
   let localGatewayTotalSlots: number | null = null;
 
   try {
-    const res = await fetch(localUrl, { signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch(localUrl, { signal: AbortSignal.timeout(localTimeoutMs) });
     localGatewayStatus = res.status;
     localGatewayOk = res.ok;
     const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
     if (body) {
+      const pool =
+        body.pool && typeof body.pool === 'object'
+          ? (body.pool as Record<string, unknown>)
+          : null;
       if (typeof body.slots_processing === 'number') localGatewayBusySlots = body.slots_processing;
       else if (typeof body.active_requests === 'number') localGatewayBusySlots = body.active_requests;
+      else if (typeof pool?.in_flight === 'number') localGatewayBusySlots = pool.in_flight;
+
       if (typeof body.slots_total === 'number') localGatewayTotalSlots = body.slots_total;
       else if (typeof body.max_concurrency === 'number') localGatewayTotalSlots = body.max_concurrency;
+      else if (typeof pool?.max_concurrent === 'number') localGatewayTotalSlots = pool.max_concurrent;
+
       if (body.ok === false || body.status === 'degraded') localGatewayOk = false;
     }
   } catch {
@@ -415,7 +425,7 @@ export async function probeQwen4Pool(opts?: {
   let publicRailReady = false;
   let publicRailStatus: number | null = null;
   try {
-    const res = await fetch(publicUrl, { signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch(publicUrl, { signal: AbortSignal.timeout(publicTimeoutMs) });
     publicRailStatus = res.status;
     publicRailReady = res.ok;
   } catch {
@@ -1396,7 +1406,18 @@ export async function dispatchFleetCommand(params: {
       }>((resolve) => {
         const child = spawn(
           'ssh',
-          ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', sshHost, command],
+          [
+            '-o',
+            'BatchMode=yes',
+            '-o',
+            'ConnectTimeout=5',
+            '-o',
+            'ServerAliveInterval=15',
+            '-o',
+            'ServerAliveCountMax=4',
+            sshHost,
+            command,
+          ],
           { stdio: ['ignore', 'pipe', 'pipe'] },
         );
         let stdout = '';

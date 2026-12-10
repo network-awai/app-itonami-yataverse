@@ -12,6 +12,7 @@ import {
   dispatchFleetCommand,
   evaluateFleetToc,
   planFleetPlacement,
+  probeQwen4Pool,
   recordEvaluationToOsdk,
   runFleetTocTick,
   type LocalHostSnapshot,
@@ -459,5 +460,52 @@ test('dispatchFleetCommand admits only DBR-eligible Mac minis, prepends Homebrew
     await healthyNode.close();
     await swappingNode.close();
     await fsp.rm(root, { recursive: true, force: true });
+  }
+});
+
+test('probeQwen4Pool parses body.pool.{max_concurrent, in_flight, queued} for healthy and saturated pools', async () => {
+  let poolPayload = { ok: true, pool: { max_concurrent: 4, in_flight: 1, queued: 0 } };
+  let publicOk = true;
+
+  const srv = http.createServer((req, res) => {
+    if (req.url === '/health') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(poolPayload));
+      return;
+    }
+    if (req.url?.startsWith('/ready')) {
+      res.writeHead(publicOk ? 200 : 503, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ready: publicOk }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const port = (srv.address() as AddressInfo).port;
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const healthy = await probeQwen4Pool({
+      localUrl: `${base}/health`,
+      publicUrl: `${base}/ready?model=qwen4-35b-a3b`,
+    });
+    assert.equal(healthy.localGatewayOk, true);
+    assert.equal(healthy.localGatewayBusySlots, 1);
+    assert.equal(healthy.localGatewayTotalSlots, 4);
+    assert.equal(healthy.publicRailReady, true);
+    assert.equal(healthy.saturated, false);
+
+    poolPayload = { ok: true, pool: { max_concurrent: 4, in_flight: 4, queued: 2 } };
+    const saturated = await probeQwen4Pool({
+      localUrl: `${base}/health`,
+      publicUrl: `${base}/ready?model=qwen4-35b-a3b`,
+    });
+    assert.equal(saturated.localGatewayBusySlots, 4);
+    assert.equal(saturated.localGatewayTotalSlots, 4);
+    assert.equal(saturated.saturated, true);
+  } finally {
+    await new Promise<void>((resolve) => srv.close(() => resolve()));
   }
 });
