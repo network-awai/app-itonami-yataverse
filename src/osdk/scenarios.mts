@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { OntologyModel } from './model.mts';
 import { ScenarioFiles } from './scenario-files.mts';
+import { parseScenarioCreate, SCENARIO_RID_PREFIX, scenarioNotFound } from './scenario-wire.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type Edit, type EditPlanner, type PrimaryKey, type ReadStagedRow, type Row, type Rows } from './store.mts';
 
 type ReadBase = (owner: OntologyStore, branch: string | undefined) => Rows;
@@ -15,22 +16,7 @@ type Scenario = {
   base: Rows;
 };
 
-const DEFAULT_LIFETIME_MS = 31 * 24 * 60 * 60 * 1000;
 const MAX_OPEN_SCENARIOS = 64;
-const timestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
-
-function scenarioNotFound(rid: string): StoreError {
-  return new StoreError(404, 'NOT_FOUND', 'OntologyScenarioNotFound', { scenarioRid: rid });
-}
-
-export function scenarioQueryParameters(search: URLSearchParams, paginated = false): void {
-  const allowed = paginated ? ['preview', 'pageSize', 'pageToken'] : ['preview'];
-  for (const [key, value] of search) {
-    if (!allowed.includes(key) || search.getAll(key).length !== 1 || (key === 'preview' && value !== 'true')) {
-      throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: key });
-    }
-  }
-}
 
 function primaryKeyIndex(rows: Row[], property: string): Map<string, Row> {
   return new Map(rows.map(row => [pkKey(row[property]), row]));
@@ -168,23 +154,10 @@ export class OntologyScenarios {
     if (this.#entries.size >= MAX_OPEN_SCENARIOS) {
       throw new StoreError(429, 'RESOURCE_EXHAUSTED', 'TooManyOntologyScenarios');
     }
-    const { base, expireAfter } = body;
-    let branch: string | undefined;
-    if (base !== undefined) {
-      const spec = base as Record<string, unknown> | null;
-      if (spec?.type !== 'branch' || typeof spec.branch !== 'string' || !spec.branch) {
-        throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioBase');
-      }
-      branch = spec.branch;
-    }
-    const expiresAt = expireAfter === undefined ? now + DEFAULT_LIFETIME_MS
-      : typeof expireAfter === 'string' && timestamp.test(expireAfter) ? Date.parse(expireAfter) : Number.NaN;
-    if (!Number.isFinite(expiresAt) || expiresAt <= now || expiresAt > now + DEFAULT_LIFETIME_MS) {
-      throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioExpiration');
-    }
+    const { branch, expiresAt } = parseScenarioCreate(body, now);
     const store = new OntologyStore(model);
     store.replaceAll(readBase(owner, branch));
-    const rid = `ri.actions..scenario.${randomUUID()}`;
+    const rid = SCENARIO_RID_PREFIX + randomUUID();
     const scenario = { rid, owner, store, branch, expiresAt, schema: schemaDigest(model), base: store.snapshotData() };
     this.#write(scenario, scenario.base, scenario.base);
     this.#entries.set(rid, scenario);

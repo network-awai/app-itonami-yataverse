@@ -4,6 +4,7 @@
 import type { ActionTypeModel, ApplyScenarioRuleModel, IrCondition, WireDataType } from './model.mts';
 import { OntologyStore, StoreError, coerceValue, type Edit, type PrimaryKey, type Row } from './store.mts';
 import { parseObjectRid } from './query.mts';
+import { isScenarioRid } from './scenario-wire.mts';
 
 type Json = Record<string, any>;
 
@@ -23,7 +24,7 @@ export interface ValidationResult {
 function parameterValue(store: OntologyStore, dataType: WireDataType, value: unknown): unknown {
   if (value === null || value === undefined) return undefined;
   if (dataType.type === 'scenarioReference') {
-    if (typeof value !== 'string' || !/^ri\.actions\.\.scenario\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)) {
+    if (!isScenarioRid(value)) {
       throw new Error('expected a Scenario RID');
     }
     return value;

@@ -12,9 +12,9 @@ import { rawCid } from '../src/cid.mts';
 import { blockSetDigest, envelopeFromDagCbor, envelopeToDagCbor, KIND, rootsCommitment, verifyReceipt } from '../src/receipt.mts';
 import { buildOntologySnapshot } from '../src/ontology.mts';
 import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mts';
-import { createClient, createPlatformClient } from '@osdk/client';
+import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
-import { OntologiesV2, OntologyObjectSets } from '@osdk/foundry.ontologies';
+import { OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
 import * as OntologyInterface from '@osdk/foundry.ontologies/OntologyInterface';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { decodeArrowIpcStream } from '../src/ontology-flight-sql.mts';
@@ -70,8 +70,8 @@ test('Worker refuses scenario-scoped catalog, Function and Action requests witho
   const sql = await handle(new Request('https://yataverse.com/api/v2/sqlQueries/executeOntology?preview=true', {
     method: 'POST', headers, body: JSON.stringify({ query: 'SELECT * FROM snapshots', scenarioRid: rid }),
   }), env);
-  assert.equal(sql.status, 400);
-  assert.deepEqual((await sql.json()).parameters, { parameter: 'scenarioRid' });
+  assert.equal(sql.status, 503);
+  assert.equal((await sql.json()).errorName, 'OntologyScenariosUnavailable');
 });
 
 test('Foundry v2 lists and resolves the configured ontology by name and RID', async () => {
@@ -923,4 +923,191 @@ test('Worker creates encrypted temporary sets and resolves them for the same OAu
   corrupted[corrupted.length - 4] = corrupted[corrupted.length - 4] === 65 ? 66 : 65;
   store.objects.set(key, corrupted);
   assert.equal((await dispatch(request(setRid, readToken))).status, 503);
+});
+
+test('official SDK creates encrypted Worker Scenarios and reads a pinned CAR branch through OSDK and SQL', async () => {
+  const device = { type: 'object', apiName: 'Device' } as const;
+  const named = { type: 'interface', apiName: 'NamedScenarioDevice' } as const;
+  const branchRid = 'ri.branch..branch.lab';
+  const input = {
+    id: 'worker-scenario-snapshot',
+    objectTypes: [{
+      id: device.apiName, name: 'Device', key: ['id'],
+      attributes: { id: 'string', label: 'string', value: 'integer' },
+      implements: [named.apiName],
+    }, { id: 'Room', name: 'Room', key: ['id'], attributes: { id: 'string', label: 'string' } }],
+    interfaces: [{ id: named.apiName, properties: { label: 'string' } }],
+    connectors: [{ id: 'devices', objectType: device.apiName }, { id: 'rooms', objectType: 'Room' }],
+    facts: [
+      { connectorId: 'devices', id: 'a', label: 'main one', value: 3 },
+      { connectorId: 'devices', id: 'b', label: 'main two', value: 5 },
+      { connectorId: 'rooms', id: 'r', label: 'Lab room' },
+    ],
+    relations: [{
+      sourceObjectType: 'Device', sourceRelationApiName: 'rooms',
+      targetObjectType: 'Room', targetRelationApiName: 'devices', links: [{ source: 'a', target: 'r' }],
+    }],
+    branches: { lab: { rid: branchRid, modifies: [
+      { objectType: device.apiName, primaryKey: 'a', properties: { label: 'lab one', value: 13 } },
+    ] } },
+  };
+  const snapshot = buildOntologySnapshot(input);
+  const replacement = buildOntologySnapshot({ ...input, facts: input.facts.map(fact =>
+    fact.id === 'a' ? { ...fact, label: 'replacement one', value: 31 } : fact) });
+  const store = fakeStore();
+  for (const [cid, bytes] of [...snapshot.blocks, ...replacement.blocks]) store.objects.set('ipld/' + cid, bytes);
+  const initial = {
+    ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_TEMPORARY_OBJECT_SET_KEY: randomBytes(32).toString('base64url'),
+  };
+  let bindings = initial;
+  let elapsed = 0;
+  let failScenarioWrite = false;
+  const fetcher: typeof fetch = (resource, options) => handle(new Request(resource, options), bindings, {
+    fetchImpl: (url, init) => failScenarioWrite && init?.method === 'PUT' && new URL(url).pathname.includes('/foundry-scenarios/')
+      ? Promise.resolve(new Response(null, { status: 503 })) : store.fetchImpl(url, init),
+    now: () => new Date(NOW().getTime() + elapsed),
+  });
+  const readToken = await token();
+  const writerToken = await token({ scope: 'api:ontologies-read api:ontologies-write api:sql-queries-execute' });
+  const otherToken = await token({ scope: 'api:ontologies-read api:ontologies-write api:sql-queries-execute', subject: 'another-person' });
+  const endpoint = 'https://yataverse.com';
+  const reader = (value = readToken) => createClient(endpoint, rid, async () => value, undefined, fetcher);
+  const platform = (value = writerToken) => createPlatformClient(endpoint, async () => value, undefined, fetcher);
+  const expireAfter = new Date(NOW().getTime() + 30_000);
+  const existingWrites = () => store.log.filter(entry => entry.method === 'PUT').length;
+  const createRequest = () => fetcher(`${base}/yataverse/scenarios/create?preview=true`, {
+    method: 'POST', headers: { authorization: `Bearer ${writerToken}`, 'content-type': 'application/json' }, body: '{}',
+  });
+
+  await assert.rejects(createScenario(reader()), { statusCode: 403, errorName: 'PermissionDenied' });
+  await assert.rejects(OntologyScenarios.createScenario(platform(), 'yataverse', {
+    base: { type: 'branch', branch: 'missing' },
+  }, { preview: true }), { statusCode: 404, errorName: 'OntologyBranchNotFound' });
+  await assert.rejects(createScenario(reader(writerToken), { expireAfter: new Date(NOW().getTime() - 1) }),
+    { statusCode: 400, errorName: 'InvalidOntologyScenarioExpiration' });
+  bindings = { ...initial, FOUNDRY_SCENARIO_KEY: '' };
+  const unavailable = await createRequest();
+  assert.equal(unavailable.status, 503);
+  assert.equal((await unavailable.json()).errorName, 'OntologyScenariosUnavailable');
+  bindings = { ...initial, WRITE_REQUEST_LIMITER: { limit: async () => ({ success: false }) } };
+  const limited = await createRequest();
+  assert.equal(limited.status, 429);
+  assert.equal((await limited.json()).errorName, 'OntologyScenarioWriteLimited');
+  assert.equal(existingWrites(), 0);
+  bindings = initial;
+  failScenarioWrite = true;
+  const failedWrite = await createRequest();
+  assert.equal(failedWrite.status, 503);
+  assert.equal((await failedWrite.json()).errorName, 'OntologyScenariosUnavailable');
+  assert.equal(existingWrites(), 0);
+  failScenarioWrite = false;
+
+  const main = await createScenario(reader(writerToken), { expireAfter });
+  const branchClient = createClient(endpoint, rid, async () => writerToken, {
+    UNSTABLE_DO_NOT_USE_BRANCH: branchRid,
+  }, fetcher);
+  const branchScenario = await createScenario(branchClient, { expireAfter });
+  const scenarioRid = branchScenario.getScenarioReference();
+  assert.equal(existingWrites(), 2);
+  const key = 'ipld/foundry-scenarios/' + scenarioRid.split('.').at(-1);
+  const ciphertext = store.objects.get(key);
+  assert.ok(ciphertext);
+  assert.equal(ciphertext.toString('utf8').split('.').length, 5);
+  assert.doesNotMatch(ciphertext.toString('utf8'), /test-user|lab one|basisCid/);
+  await assert.rejects(withScenario(reader(otherToken), scenarioRid).getEditedEntityTypes(), {
+    statusCode: 404, errorName: 'OntologyScenarioNotFound',
+  });
+  await assert.rejects(OntologyScenarios.listScenarioEditedEntityTypes(platform(), 'awai-7735hs-distribution', scenarioRid, {
+    preview: true,
+  }), { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+
+  const scoped = withScenario(reader(), scenarioRid);
+  assert.deepEqual(await scoped.getEditedEntityTypes(), { objectTypes: [], linkTypes: [] });
+  const scopedOptions = { $pageSize: 1, $orderBy: { label: 'asc' } } as const;
+  const first = await scoped(device).fetchPage(scopedOptions);
+  assert.deepEqual(first.data.map(row => row.label), ['lab one']);
+  assert.ok(first.nextPageToken);
+  const next = { ...scopedOptions, $nextPageToken: first.nextPageToken };
+  assert.deepEqual((await scoped(device).fetchPage(next)).data.map(row => row.label), ['main two']);
+  await assert.rejects(main(device).fetchPage(next), { errorName: 'InvalidPageToken' });
+  const one = await scoped(device).fetchOne('a', { $select: ['label', 'value'] });
+  assert.equal(one.label, 'lab one');
+  assert.equal(one.value, 13);
+  assert.equal((await main(device).fetchOne('a')).label, 'main one');
+  const room = { type: 'object', apiName: 'Room' } as const;
+  assert.equal((await scoped(room).fetchOne('r')).label, 'Lab room');
+  const direct = new URL(`${base}/yataverse/objects/Device/a`);
+  direct.searchParams.set('scenarioRid', scenarioRid);
+  direct.searchParams.set('select', 'label');
+  const selected = await fetcher(direct, { headers: { authorization: `Bearer ${readToken}` } });
+  assert.equal(selected.status, 200);
+  const selectedBody = await selected.json();
+  assert.equal(selectedBody.__primaryKey, 'a');
+  assert.equal(selectedBody.label, 'lab one');
+  assert.equal(selectedBody.value, undefined);
+  direct.pathname = direct.pathname.replace(/a$/, 'missing');
+  const missing = await fetcher(direct, { headers: { authorization: `Bearer ${readToken}` } });
+  assert.equal(missing.status, 404);
+  assert.equal((await missing.json()).errorName, 'ObjectNotFound');
+
+
+  assert.deepEqual((await scoped(named).fetchPage({ $select: ['label'] })).data.map(row => row.label),
+    ['lab one', 'main two']);
+  const linked = await OntologyObjectSets.loadMultipleObjectTypes(platform(), rid, {
+    objectSet: { type: 'searchAround', link: 'rooms', objectSet: { type: 'base', objectType: device.apiName } },
+    select: ['label'], selectV2: [],
+  }, { preview: true, scenarioRid });
+  assert.deepEqual(linked.data.map(room => room.label), ['Lab room']);
+
+  const { objectSetRid: savedSet } = await OntologyObjectSets.createTemporary(platform(), rid, {
+    objectSet: {
+      type: 'filter', where: { type: 'eq', field: 'label', value: 'lab one' },
+      objectSet: { type: 'asType', entityType: device.apiName, objectSet: { type: 'interfaceBase', interfaceType: named.apiName } },
+    },
+  }, { preview: true });
+  assert.deepEqual((await hydrateObjectSetFromRid(scoped, device, savedSet).fetchPage()).data.map(row => row.label), ['lab one']);
+  assert.deepEqual((await hydrateObjectSetFromRid(main, device, savedSet).fetchPage()).data, []);
+  assert.equal((await branchScenario(device).fetchOne('a')).label, 'lab one');
+
+  const sql = async (scenario = scenarioRid, extra = {}) => {
+    const response = await SqlQueries.executeOntology(platform(), {
+      ontologyIdentifier: rid, query: 'SELECT label, value FROM Device ORDER BY label', scenarioRid: scenario, ...extra,
+    }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer())).rows;
+  };
+  assert.deepEqual(await sql(scenarioRid, { branch: 'lab' }), [{ label: 'lab one', value: 13 }, { label: 'main two', value: 5 }]);
+  assert.deepEqual(await sql(scenarioRid, {
+    query: 'SELECT label FROM chosen',
+    tableProviders: { chosen: { type: 'reference', reference: savedSet } },
+  }), [{ label: 'lab one' }]);
+  await assert.rejects(sql(scenarioRid, { branch: 'main' }), { errorName: 'ScenarioBranchMismatch' });
+  await assert.rejects(sql(scenarioRid, { ontologyIdentifier: 'awai-7735hs-distribution' }), { errorName: 'OntologyScenarioNotFound' });
+
+  bindings = { ...initial, FOUNDRY_SNAPSHOT_CID: replacement.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: snapshot.basisCid };
+  assert.equal((await withScenario(reader(), scenarioRid)(device).fetchOne('a')).label, 'lab one');
+  assert.deepEqual((await sql(main.getScenarioReference()))[0], { label: 'main one', value: 3 });
+  assert.equal((await sql(undefined, { scenarioRid: undefined }))[1].label, 'replacement one');
+
+  bindings = { ...bindings, READ_DENY_CIDS: snapshot.blockCids.registry };
+  await assert.rejects(sql(), { statusCode: 451, errorName: 'SnapshotUnavailable' });
+  await assert.rejects(withScenario(reader(), scenarioRid)(device).fetchOne('a'), { statusCode: 451 });
+  bindings = { ...initial, FOUNDRY_SNAPSHOT_CID: replacement.basisCid };
+  await assert.rejects(sql(), { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+
+  bindings = initial;
+  const corrupted = Buffer.from(ciphertext);
+  corrupted[0] = 46;
+  store.objects.set(key, corrupted);
+  const corruptRead = await fetcher(`${endpoint}/api/v2/sqlQueries/executeOntology?preview=true`, {
+    method: 'POST', headers: { authorization: `Bearer ${writerToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ ontologyIdentifier: rid, query: 'SELECT label FROM Device', scenarioRid }),
+  });
+  assert.equal(corruptRead.status, 503);
+  assert.equal((await corruptRead.json()).errorName, 'OntologyScenariosUnavailable');
+  store.objects.set(key, ciphertext);
+  elapsed = 30_000;
+  await assert.rejects(sql(), { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+  await assert.rejects(scoped.getEditedEntityTypes(), { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
 });
