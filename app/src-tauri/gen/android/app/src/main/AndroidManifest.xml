@@ -5,6 +5,7 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
     <uses-permission android:name="android.permission.INTERNET"/>
+    <queries><package android:name="network.awai.home"/></queries>
     <!-- No OS backup of this app's data (Legal L1, KOTOBA-159): files stay on this device and are
          restored only from the encrypted copy on yataverse.com. allowBackup covers Android 11 and
          older; on Android 12 and newer dataExtractionRules also excludes device-to-device transfer. -->
