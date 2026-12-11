@@ -1,15 +1,16 @@
 import { actionTypeFullMetadata, actionTypeRid, actionTypeV2 } from './actions.mts';
+import { searchActionTypes, type ActionSearchMetadata } from './action-search.mts';
 import { isLinkActionRule, type ActionTypeModel, type OntologyModel } from './model.mts';
 import { record } from './object-set-validation.mts';
 import { page } from './query.mts';
 import { StoreError } from './store.mts';
 
 type BatchField = 'actionType' | 'actionTypeRid';
-type ActionWire = { apiName: string; rid: string };
 type ActionMetadataRoute =
   | { kind: 'list'; method: 'GET'; full: boolean }
   | { kind: 'get'; method: 'GET'; key: string; field: BatchField; full: boolean }
-  | { kind: 'batch'; method: 'POST'; field: BatchField; full: boolean };
+  | { kind: 'batch'; method: 'POST'; field: BatchField; full: boolean }
+  | { kind: 'search'; method: 'POST'; full: boolean };
 
 export function actionMetadataRoute(parts: string[], method: string): ActionMetadataRoute | undefined {
   const [collection, name, suffix] = parts;
@@ -25,6 +26,9 @@ export function actionMetadataRoute(parts: string[], method: string): ActionMeta
     return;
   }
   if (parts.length !== 2) return;
+  if (method === 'POST' && (name === 'search' || name === 'searchFullMetadata')) {
+    return { kind: 'search', method: 'POST', full: name === 'searchFullMetadata' };
+  }
   if (method === 'POST' && name === 'getByRidBatch') {
     return { kind: 'batch', method: 'POST', field: 'actionTypeRid', full: false };
   }
@@ -50,7 +54,7 @@ export function actionMetadataQuery(url: URL, route: ActionMetadataRoute) {
   return [...new Set(url.searchParams.getAll('objectTypeApiNames'))].sort();
 }
 
-export function actionMetadataBatchKeys(body: unknown, field: BatchField) {
+function actionMetadataBatchKeys(body: unknown, field: BatchField) {
   const invalid = (parameter: string) =>
     new StoreError(400, 'INVALID_ARGUMENT', 'InvalidBatchRequest', { parameter, maximumBatchSize: 100 });
   if (!record(body) || Object.keys(body).length !== 1 || !Array.isArray(body.requests)
@@ -74,8 +78,8 @@ function affects(model: OntologyModel, action: ActionTypeModel, types: ReadonlyS
 }
 
 export function readActionMetadata(
-  route: ActionMetadataRoute, url: URL, model: OntologyModel | undefined, builtIns: readonly ActionWire[],
-  pageContext: readonly unknown[], orderByName: boolean, objectTypes: string[], keys: string[] = [],
+  route: ActionMetadataRoute, url: URL, model: OntologyModel | undefined, builtIns: readonly ActionSearchMetadata[],
+  pageContext: readonly unknown[], orderByName: boolean, objectTypes: string[], body?: unknown,
 ) {
   const actions = new Map(Object.values(model?.actionTypes ?? {}).map(action => [action.apiName, action]));
   const builtInsByName = new Map(builtIns.map(action => [action.apiName, action]));
@@ -83,13 +87,16 @@ export function readActionMetadata(
   const byRid = (rid: string) => builtIns.find(action => action.rid === rid)?.apiName
     ?? names.find(name => !builtInsByName.has(name) && model && actionTypeRid(model, name) === rid);
 
-  function wire(name: string, full: boolean) {
-    const builtIn = builtInsByName.get(name);
-    if (builtIn) return full ? undefined : builtIn;
+  function basicWire(name: string) {
     const action = actions.get(name);
-    if (!model || !action) return undefined;
-    if (!full) return actionTypeV2(model, action);
-    if (action.execution !== 'staged') return actionTypeFullMetadata(model, action);
+    return builtInsByName.get(name) ?? (model && action ? actionTypeV2(model, action) : undefined);
+  }
+  function wire(name: string, full: boolean) {
+    if (!full) return basicWire(name);
+    const action = actions.get(name);
+    if (model && action && !builtInsByName.has(name) && action.execution !== 'staged') {
+      return actionTypeFullMetadata(model, action);
+    }
   }
   function lookup(key: string, field: BatchField, full: boolean) {
     const name = field === 'actionType' ? key : byRid(key);
@@ -102,10 +109,24 @@ export function readActionMetadata(
     return result;
   }
   if (route.kind === 'batch') {
+    const keys = actionMetadataBatchKeys(body, route.field);
     return { data: keys.flatMap(key => {
       const result = lookup(key, route.field, route.full);
       return result ? [result] : [];
     }) };
+  }
+
+  if (route.kind === 'search') {
+    const hits = names.flatMap(name => {
+      const metadata = basicWire(name);
+      return metadata ? [{ metadata, action: builtInsByName.has(name) ? undefined : actions.get(name) }] : [];
+    });
+    const result = searchActionTypes(model, hits, body, pageContext);
+    // The full-metadata contract pages the matching actions before omitting unrepresentable definitions.
+    return route.full ? { ...result, data: result.data.flatMap(hit => {
+      const full = wire(hit.apiName, true);
+      return full ? [full] : [];
+    }) } : result;
   }
 
   if (orderByName) names.sort((a, b) => a.localeCompare(b));

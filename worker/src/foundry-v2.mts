@@ -47,7 +47,7 @@ import { OntologyStore, pkKey, StoreError, type PrimaryKey } from '../../src/osd
 import { applyOverlayToTables, findOntologyBranch } from '../../src/ontology.mts';
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
 import { interfaceMetadata, requireInterface, requireInterfaceLink } from '../../src/osdk/interface-sets.mts';
-import { actionMetadataBatchKeys, actionMetadataQuery, actionMetadataRoute, readActionMetadata } from '../../src/osdk/action-metadata.mts';
+import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from '../../src/osdk/action-metadata.mts';
 import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, objectListingQuery, selection } from '../../src/osdk/object-set-reads.mts';
 import { metadataOptions, metadataSelection, ontologyFullMetadata, selectedQueryMetadata, type MetadataSelection } from '../../src/osdk/ontology-metadata.mts';
 import { fullMetadata, objectNotFoundParameters, objectTypeRid, objectTypeV2, ontologyV2, wireObject } from '../../src/osdk/object-wire.mts';
@@ -736,7 +736,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   }
   if (actionMetadata) {
     return readCarActionMetadata(ontology, approvedSnapshot(env), loadSnapshot, url,
-      actionMetadata, request, readCapped, androidOntology?.catalog.model);
+      actionMetadata, request, readCapped, androidOntology?.catalog.model, pageScope(url.searchParams.get('branch') ?? undefined));
   }
   if (androidOntology) {
     try {
@@ -1616,27 +1616,25 @@ function readCarObjectSet(ontology, scope, operation, body, pagination, material
   return loadObjectsPage(store.model, result, body, pagination, operation, materialize);
 }
 
-async function readCarActionMetadata(ontology, cid, loadSnapshot, url, route, request, readCapped, catalogModel) {
+async function readCarActionMetadata(ontology, cid, loadSnapshot, url, route, request, readCapped, catalogModel, pageScope) {
   try {
     const { branch } = carReadQuery(url);
     const types = actionMetadataQuery(url, route);
-    let keys: string[] = [];
-    if (route.kind === 'batch') {
-      let body: unknown;
+    let body: unknown;
+    if (route.method === 'POST') {
       try {
         body = await readBoundedJson(request, readCapped, 128 * 1024);
       } catch (failure) {
         if (failure instanceof SyntaxError || failure instanceof TypeError) return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
         throw failure;
       }
-      keys = actionMetadataBatchKeys(body, route.field);
     }
     const main = isMainBranch(branch);
     const builtIns = main && !catalogModel ? [importCarAction] : [];
-    const context = [url.pathname, cid, branch, url.searchParams.get('pageSize')];
+    const context = route.kind === 'search' ? [...pageScope, cid] : [url.pathname, cid, branch, url.searchParams.get('pageSize')];
     let model = catalogModel;
     if (route.kind === 'get' && builtIns.some(action => action[route.field === 'actionType' ? 'apiName' : 'rid'] === route.key)) {
-      return reply(readActionMetadata(route, url, undefined, builtIns, context, true, types, keys));
+      return reply(readActionMetadata(route, url, undefined, builtIns, context, true, types));
     }
     if (!catalogModel && cid) {
       const snapshot = await loadApprovedCar(cid, loadSnapshot);
@@ -1645,7 +1643,7 @@ async function readCarActionMetadata(ontology, cid, loadSnapshot, url, route, re
     } else if (!main) {
       throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
     }
-    return reply(readActionMetadata(route, url, model, builtIns, context, true, types, keys));
+    return reply(readActionMetadata(route, url, model, builtIns, context, true, types, body));
   } catch (failure) {
     if (!(failure instanceof StoreError)) throw failure;
     return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);

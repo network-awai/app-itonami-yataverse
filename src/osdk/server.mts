@@ -34,7 +34,7 @@ import { projectResident, type ActionTypeModel, type OntologyModel, type Residen
 import { OntologyStore, StoreError, pkKey, type Change, type EditPlanner, type PrimaryKey, type Row } from './store.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
 import { actionEdits, editsResponse, validateAction } from './actions.mts';
-import { actionMetadataBatchKeys, actionMetadataQuery, actionMetadataRoute, readActionMetadata } from './action-metadata.mts';
+import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from './action-metadata.mts';
 import { syntheticRows } from './seed.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology } from './conjure-links.mts';
 import {
@@ -1103,11 +1103,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (actionMetadata.method !== method) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
       branchOverlay(branchQuery ?? undefined);
       const types = actionMetadataQuery(url, actionMetadata);
-      const keys = actionMetadata.kind === 'batch' ? actionMetadataBatchKeys(await readJson(request), actionMetadata.field) : [];
+      const body = actionMetadata.method === 'POST' ? await readJson(request) : undefined;
       refreshScope();
       const pageSize = url.searchParams.get('pageSize');
       const context = branchQuery ? [url.pathname, pageSize, branchQuery] : [url.pathname, pageSize];
-      return [200, readActionMetadata(actionMetadata, url, model, [], context, false, types, keys)];
+      if (actionMetadata.kind === 'search') context.push(url.searchParams.get('preview'));
+      return [200, readActionMetadata(actionMetadata, url, model, [], context, false, types, body)];
     }
     if (collection === 'interfaceTypes' && get) {
       if (a === undefined) return pagedList(view.interfaces.map(interfaceMetadata));

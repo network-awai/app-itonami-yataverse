@@ -197,6 +197,21 @@ test('resident server: object types and actions outside the profile are 404 ever
     const fullList = await api.get('actionTypesFullMetadata');
     assert.equal(fullList.status, 200);
     assert.deepEqual(fullList.body.data, [action.body]);
+    const search = await api.post('actionTypes/search', {
+      where: { type: 'status', value: 'ACTIVE' }, orderBy: { field: 'actionTypeDisplayName', direction: 'desc' },
+    });
+    assert.equal(search.status, 200);
+    assert.deepEqual(search.body, { data: [action.body.actionType], totalCount: '1' });
+    const fullSearch = await api.post('actionTypes/searchFullMetadata', {
+      where: { type: 'or', value: [
+        { type: 'actionTypeRid', value: hiddenRid }, { type: 'actionTypeRid', value: action.body.actionType.rid },
+      ] },
+    });
+    assert.equal(fullSearch.status, 200);
+    assert.deepEqual(fullSearch.body, { data: [action.body], totalCount: '1' });
+    const invalidSearch = await api.post('actionTypes/search', { where: { type: 'hasActionLog', value: false } });
+    assert.equal(invalidSearch.status, 400);
+    assert.equal(invalidSearch.body.errorName, 'UnsupportedActionTypeSearchFilter');
     assert.equal((await api.post('metadata', { ...selection, objectTypes: false })).status, 400);
     const before = snapshot(server, model.id);
     for (const type of ['OrderDraft', 'Position']) {
