@@ -16,7 +16,7 @@ import {
   selectOntologyQueryVersion, selectStreamingQuery, type OntologyQuerySelection,
 } from '../../src/osdk/streaming-query.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology, type ConjureView } from '../../src/osdk/conjure-links.mts';
-import { createLocalJWKSet, jwtVerify } from 'jose';
+import { base64url, createLocalJWKSet, jwtVerify } from 'jose';
 import { androidListingQuery, androidOntologyCatalogs, androidOntologyByIdentifier, androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
 import { carObjectSetSchema } from './foundry-car-object-sets.mts';
 import { mergeCarLinkEdits, projectCarLinkTables, wireCarLink } from './foundry-car-link-edits.mts';
@@ -37,6 +37,7 @@ import { carScenarioChanges, findCarAction, planCarScenarioAction, stageCarScena
 import { transactionEdits, transactionNotFound, WorkerStagedTransaction, type WorkerStagedAction } from './foundry-staged-actions.mts';
 import { isScenarioRid, parseScenarioCreate, scenarioNotFound, scenarioQueryParameters } from '../../src/osdk/scenario-wire.mts';
 import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql-table-providers.mts';
+import { isDurableSavedSqlId, workerSavedSql } from './foundry-saved-sql-results.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
 import { pageRequestKey, projectSnapshotRows, readSnapshotPage, staleSnapshot, wantsSnapshotPage } from '../../src/osdk/object-set-snapshot.mts';
 import { admitWriteBytes, admitWriteRequest } from './write-limits.mts';
@@ -508,18 +509,25 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     return handleExecuteOntologySql({ request, url, env, ontology, readCapped, loadSnapshot, openStore, now, subject: claims.sub });
   }
   if (isSqlRoute) {
-    return handleFoundrySqlRoute({
-      request,
-      url,
-      env,
-      readCapped,
-      loadSnapshot,
-      owner: JSON.stringify([ontology.rid, claims.sub, claims.client_id ?? null]),
-      sqlExecute,
-      sqlStatus,
-      sqlResults,
-      sqlCancel,
-    });
+    try {
+      return await handleFoundrySqlRoute({
+        request,
+        url,
+        env,
+        readCapped,
+        loadSnapshot,
+        openStore,
+        now,
+        owner: JSON.stringify([ontology.rid, claims.sub, claims.client_id ?? null]),
+        sqlExecute,
+        sqlStatus,
+        sqlResults,
+        sqlCancel,
+      });
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
   }
   const selector = (scenarioRoute || carObject || objectRead || attachmentProperty || mediaProperty || timeSeries || objects || links || load || metadata || fullOntology || interfaceTypes || query || queryType || action || actionType || detail)?.[1];
   if (!androidOntology && selector && selector !== ontology.apiName && selector !== ontology.rid) {
@@ -2137,13 +2145,31 @@ async function handleFoundrySqlRoute({
   env,
   readCapped,
   loadSnapshot,
+  openStore,
+  now,
   owner,
   sqlExecute,
   sqlStatus,
   sqlResults,
   sqlCancel,
 }) {
+  const queryId = (sqlStatus ?? sqlResults ?? sqlCancel)?.[1];
+  const durable = sqlExecute ? env.FOUNDRY_SQL_RESULT_KEY !== undefined : queryId && isDurableSavedSqlId(queryId);
+  const storage = durable ? workerSavedSql(openStore, env.FOUNDRY_SQL_RESULT_KEY, readCapped, now) : undefined;
+  async function save(entry) {
+    if (!storage) return storeSqlQueryResult(entry);
+    await storage.save(entry, async bytes => {
+      const limited = await admitWriteBytes(request, env, bytes);
+      if (limited) throw new StoreError(limited[0], 'RESOURCE_EXHAUSTED', 'SqlQueryStorageLimited');
+    });
+  }
+
   if (sqlExecute) {
+    if (storage) {
+      const limited = await admitWriteRequest(request, env);
+      if (limited) return error(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE',
+        'SqlQueryStorageLimited', limited[2]);
+    }
     let body;
     try {
       body = await readBoundedJson(request, readCapped, 64 * 1024);
@@ -2166,7 +2192,7 @@ async function handleFoundrySqlRoute({
     }
     const restricted = snapshot.accessViewRevision !== undefined;
     if (restricted && body.scenario) return error(403, 'PERMISSION_DENIED', 'RestrictedOntologySnapshot');
-    const queryId = crypto.randomUUID();
+    const queryId = (storage ? 'ysq1-' : '') + crypto.randomUUID();
     try {
       const res = executeSql(snapshot, body.query, {
         dialect: body.dialect ?? 'palantir',
@@ -2179,7 +2205,7 @@ async function handleFoundrySqlRoute({
         hardLimits: WORKER_FOUNDRY_SQL_LIMITS,
       });
       validateSavedSqlFormat(serializationFormat, res);
-      storeSqlQueryResult({
+      await save({
         queryId,
         owner,
         serializationFormat,
@@ -2203,7 +2229,7 @@ async function handleFoundrySqlRoute({
       });
     } catch (err) {
       if (err instanceof SqlError) {
-        storeSqlQueryResult({
+        await save({
           queryId,
           owner,
           serializationFormat,
@@ -2231,8 +2257,9 @@ async function handleFoundrySqlRoute({
     }
   }
 
-  const queryId = (sqlStatus ?? sqlResults ?? sqlCancel)?.[1];
-  const entry = queryId ? sqlQueryCache.get(queryId) : null;
+  const entry = queryId
+    ? storage ? await storage.get(queryId, owner) : sqlQueryCache.get(queryId)
+    : undefined;
   if (!entry || entry.owner !== owner) {
     return error(404, 'NOT_FOUND', 'SqlQueryNotFound');
   }
@@ -2276,7 +2303,9 @@ async function handleFoundrySqlRoute({
     }, 400);
   }
   if (url.searchParams.get('format') !== 'json') {
-    const { bytes, contentType } = serializeSavedSql(entry.serializationFormat, entry);
+    const { bytes, contentType } = entry.result
+      ? { bytes: base64url.decode(entry.result.base64), contentType: entry.result.contentType }
+      : serializeSavedSql(entry.serializationFormat, entry);
     return new Response(bytes, {
       headers: { 'content-type': contentType, 'cache-control': 'no-store' },
     });
