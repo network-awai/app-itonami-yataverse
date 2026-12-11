@@ -23,8 +23,8 @@ import { actionEdits, actionTypeV2, editsResponse, validateAction } from './acti
 import { syntheticRows } from './seed.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
-import { selection, loadObjectsPage, loadObjectLinksPage, orderByFromQuery } from './object-set-reads.mts';
-import { localSnapshotPages, readSnapshotPage, wantsSnapshotPage } from './object-set-snapshot.mts';
+import { selection, loadObjectsPage, loadObjectLinksPage, objectListingQuery } from './object-set-reads.mts';
+import { localSnapshotPages, projectSnapshotRows, readSnapshotPage, wantsSnapshotPage } from './object-set-snapshot.mts';
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
 import { subscriptionKey, subscriptionSelection } from './subscription-wire.mts';
 import { OntologyScenarios, scenarioChanges, scenarioMergeEdits } from './scenarios.mts';
@@ -323,19 +323,26 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     return { store, interfaces: viewOf(store).interfaces, temporary: { get: (rid) => temporaryFor(store, rid, at) } };
   };
 
-  const listFromHits = (store: OntologyStore, hits: Hit[], url: URL, typeNames: string[]) => {
+  const listFromHits = async (store: OntologyStore, url: URL, resolve: () => { hits: Hit[]; typeNames: string[] }) => {
     const view = viewOf(store).model;
-    const select = queryList(url, 'select');
-    if (select.length) selection(view, typeNames, { select });
-    const orderBy = orderByFromQuery(url);
-    const sorted = order(hits, view, orderBy);
-    const context = [url.pathname, select, orderBy ?? null, url.searchParams.get('pageSize'), store.model.id];
-    if (url.searchParams.has('scenarioRid')) context.push(url.searchParams.get('scenarioRid')!);
-    const result = page(sorted, url.searchParams.get('pageSize') ?? undefined, url.searchParams.get('pageToken') ?? undefined, context);
-    const excludeRid = url.searchParams.get('excludeRid') === 'true';
-    const out: Json = { data: result.data.map((hit) => wireObject(view, hit.type, hit.row, select, excludeRid)), totalCount: String(sorted.length) };
-    if (result.nextPageToken) out.nextPageToken = result.nextPageToken;
-    return out;
+    const body = objectListingQuery(url);
+    const { select, orderBy, pageSize, pageToken, excludeRid } = body;
+    function load(materialize: boolean) {
+      const { hits, typeNames } = resolve();
+      if (select.length) selection(view, typeNames, { select });
+      const sorted = order(hits, view, orderBy);
+      const context = [url.pathname, select, orderBy ?? null, pageSize ?? null, store.model.id];
+      if (url.searchParams.has('scenarioRid')) context.push(url.searchParams.get('scenarioRid')!);
+      const result = materialize ? { data: sorted } : page(sorted, pageSize, pageToken, context);
+      return {
+        ...result, data: projectSnapshotRows(result.data, hit => wireObject(view, hit.type, hit.row, select, excludeRid), materialize),
+        totalCount: String(sorted.length),
+      };
+    }
+    return wantsSnapshotPage(body) ? readSnapshotPage({
+      body, scope: [url.pathname, view.rid, url.searchParams.get('branch'), url.searchParams.get('scenarioRid'), options.profile],
+      now: Date.now, store: snapshotPages, materialize: () => ({ result: load(true), cids: [] }),
+    }) : load(false);
   };
 
   const buildSqlSnapshot = (selectedStore?: OntologyStore): Json => {
@@ -865,10 +872,21 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return [200, aggregate(evaluate(store, objectSet), model, body)];
       }
       if (post && c === undefined && b === 'count') return [200, { count: store.all(a).length }];
-      if (get && b === undefined) return [200, listFromHits(store, store.all(a).map((row) => ({ type: a, row })), url, [a])];
+      if (get && b === undefined) return [200, await listFromHits(store, url, () => ({
+        hits: store.all(a).map(row => ({ type: a, row })), typeNames: [a],
+      }))];
       if (get && b !== undefined) {
-        const row = store.get(a, store.primaryKey(a, b));
-        if (!row) throw new HttpError(404, 'NOT_FOUND', 'ObjectNotFound', { objectType: a, primaryKey: b });
+        const findSource = () => {
+          const row = store.get(a, store.primaryKey(a, b));
+          if (!row) throw new HttpError(404, 'NOT_FOUND', 'ObjectNotFound', { objectType: a, primaryKey: b });
+          return row;
+        };
+        if (c === 'links' && d !== undefined && parts[7] === undefined) return [200, await listFromHits(store, url, () => {
+          const row = findSource();
+          const link = findLink(model, type.apiName, d);
+          return { hits: traverse(store, link, row).map(target => ({ type: link.targetType, row: target })), typeNames: [link.targetType] };
+        })];
+        const row = findSource();
         if (c === undefined) {
           const select = queryList(url, 'select');
           if (select.length) selection(model, [a], { select });
@@ -894,7 +912,6 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           const link = findLink(model, type.apiName, d);
           const targets = traverse(store, link, row).map((target) => ({ type: link.targetType, row: target }));
           const e = parts[7];
-          if (e === undefined) return [200, listFromHits(store, targets, url, [link.targetType])];
           const wanted = pkKey(store.primaryKey(link.targetType, e));
           const pkName = model.objectTypes[link.targetType].primaryKey;
           const hit = targets.find((item) => pkKey(item.row[pkName]) === wanted);

@@ -10,6 +10,7 @@ The gateway serves the [versioned OpenAPI contract](foundry-ontology-v2.openapi.
 | `listLinkedObjects` | Supported subset | Resolves declared directional links. A known object with no matches returns an empty `data` array. |
 | `select` | Supported subset | Accepts repeated or comma-separated property names. Omit for all properties. Identity fields are always present. An unknown property is a 400. |
 | `pageSize`, `pageToken` | Supported subset | Object types, objects and linked objects support sizes 1–1000, default 1000. Reuse the path, normalized selection and size. The terminal page omits `nextPageToken`. Objects and links include a decimal-string `totalCount`. |
+| `snapshot` | Supported | Object and linked object lists accept the boolean flag. Fixture pages already read from an immutable snapshot. |
 | Access and errors | Difference | Uses the gateway's public CID read policy. A denied dependency hides the ontology from discovery and blocks scoped reads with 451, including page continuation. Malformed deny configuration returns 503. Those refusals preserve the existing gateway error payload. |
 | Other Foundry APIs and options | Unsupported | Actions, writes, search, interfaces, branch and scenario selection, SDK telemetry parameters, dynamic tenant or private ontology registration, and Foundry OAuth scopes are outside this contract. |
 
@@ -101,7 +102,7 @@ requires a provisioned key, the lifecycle rule and an authorized OAuth round tri
 [Foundry Create Temporary Object Set](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/ontology-object-sets/create-temporary-object-set) ·
 [Backblaze B2 lifecycle rules](https://www.backblaze.com/docs/cloud-storage-lifecycle-rules)
 
-## Consistent Object Set pages
+## Consistent Object Set and GET list pages
 
 The official TypeScript SDK's `asyncIter()` and `fetchPage({ $snapshot: true })`
 request a fixed result across `loadObjects`, `loadObjectsMultipleObjectTypes`,
@@ -111,6 +112,15 @@ branch, Scenario, page size, and projection. The Worker binds the cursor to
 the authenticated OAuth subject and client and checks the current publication
 policy and CID read denial for the original data before returning each page.
 Current Scenario access also applies.
+
+The Platform SDK's GET object and linked object lists also accept
+`snapshot=true`. The same cursor keeps the initial projection, ordering
+and membership for authenticated CAR and Android catalog reads. An
+object edit or deletion of the link source can change a fresh request
+while traversal with the original cursor still returns the initial rows.
+Authenticated CAR traversal continues to check the original CID policy.
+[List Objects](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-objects/list-objects) ·
+[List Linked Objects](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/linked-objects/list-linked-objects)
 
 For a result with additional pages, the Worker retains up to 4 MiB of result
 and cursor state for ten minutes. It encrypts the record with the existing

@@ -35,6 +35,17 @@ export function staleSnapshot() {
   return new StoreError(409, 'CONFLICT', 'ConsistentSnapshotError');
 }
 
+export function projectSnapshotRows<T>(items: T[], project: (item: T) => Json, bounded: boolean): Json[] {
+  let bytes = 0;
+  return items.map(item => {
+    const row = project(item);
+    if (bounded && (bytes += Buffer.byteLength(JSON.stringify(row)) + 1) > MAX_SNAPSHOT_PAGE_BYTES) {
+      throw staleSnapshot();
+    }
+    return row;
+  });
+}
+
 export function wantsSnapshotPage(body: Json): boolean {
   if (body.snapshot !== undefined && typeof body.snapshot !== 'boolean') {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidSnapshotOption');

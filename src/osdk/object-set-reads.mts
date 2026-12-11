@@ -1,5 +1,5 @@
 import { interfacePropertyMappings, interfaceRow } from './interface-sets.mts';
-import { MAX_SNAPSHOT_PAGE_BYTES, staleSnapshot } from './object-set-snapshot.mts';
+import { projectSnapshotRows } from './object-set-snapshot.mts';
 import type { OntologyModel } from './model.mts';
 import { wireObject } from './object-wire.mts';
 import { findLink, order, page, traverse, type EvalContext, type Hit, type ObjectSetResult } from './query.mts';
@@ -16,6 +16,23 @@ export function orderByFromQuery(url: URL): Json | undefined {
       const [field, direction] = part.replace(/^properties\./, '').split(':');
       return { field, direction: direction ?? 'asc' };
     }),
+  };
+}
+
+export function objectListingQuery(url: URL) {
+  const params = url.searchParams;
+  const snapshot = params.get('snapshot');
+  if (params.getAll('snapshot').length > 1 || (snapshot !== null && snapshot !== 'true' && snapshot !== 'false')) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidSnapshotOption');
+  }
+  return {
+    snapshot: snapshot === null ? undefined : snapshot === 'true',
+    pageSize: params.get('pageSize') ?? undefined,
+    pageToken: params.get('pageToken') ?? undefined,
+    select: params.getAll('select').flatMap(value => value.split(',')).filter(Boolean),
+    orderBy: orderByFromQuery(url),
+    excludeRid: params.get('excludeRid') === 'true',
+    derivedProperties: params.get('loadOntologyDefinedDerivedProperties'),
   };
 }
 
@@ -60,31 +77,24 @@ export function loadObjectsPage(
   const context = [pathKey, body.objectSet, body.orderBy ?? null, select ?? null, body.pageSize ?? null, model.id];
   const result = materialize ? { data: sorted } : page(sorted, body.pageSize, body.pageToken, context);
   const excludeRid = body.excludeRid === true;
-  let bytes = 0;
-  function output(row: Json): Json {
-    if (materialize && (bytes += Buffer.byteLength(JSON.stringify(row)) + 1) > MAX_SNAPSHOT_PAGE_BYTES) {
-      throw staleSnapshot();
-    }
-    return row;
-  }
   const out: Json & { data: Json[] } = {
-    data: result.data.map((hit) => {
+    data: projectSnapshotRows(result.data, (hit) => {
       const mapping = scope?.mappings.get(hit.type);
       const concreteSelection = mapping && !(includeAllBaseObjectProperties && !select)
         ? (select ?? Object.keys(scope!.type.properties)).flatMap(name => Object.hasOwn(mapping, name) ? [mapping[name]] : [])
         : mapping ? undefined : select;
       const row = wireObject(model, hit.type, hit.row, concreteSelection, excludeRid);
-      if (operation === 'loadObjects') return output(row);
+      if (operation === 'loadObjects') return row;
       const { __apiName, __primaryKey, __rid, __title, ...concrete } = row;
       const properties = scope && operation === 'loadObjectsOrInterfaces' && !(includeAllBaseObjectProperties && !select)
         ? Object.fromEntries(Object.entries(interfaceRow(scope, hit.type, hit.row)).filter(([name]) => !select || select.includes(name)))
         : concreteSelection?.length === 0 ? { [model.objectTypes[hit.type].primaryKey]: __primaryKey } : concrete;
-      return output({
+      return {
         ...properties, $apiName: __apiName, $primaryKey: __primaryKey,
         ...(__rid === undefined ? {} : { $rid: __rid }),
         ...(__title === undefined ? {} : { $title: __title }),
-      });
-    }),
+      };
+    }, materialize),
     totalCount: String(sorted.length),
   };
   if (result.nextPageToken) out.nextPageToken = result.nextPageToken;
