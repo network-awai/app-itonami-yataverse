@@ -765,6 +765,31 @@ test('qualified DECIMAL retains precision in official SDK queries over stored va
     await assert.rejects(run(`SELECT TRY_CAST(1 AS ${type})`), { errorName: 'QueryParseError' });
   }
 
+  const decimalMath = `ROUND(amount, CAST(1 + 1 AS INT)) AS rounded, ROUND(-amount, 2) AS negative_tie,
+    ROUND(amount, -2) AS hundreds, ROUND(amount, 8) AS original_scale, ROUND(amount) AS whole,
+    CEIL(amount) AS ceiling, CEILING(-amount) AS negative_ceiling, FLOOR(-amount) AS floor,
+    MOD(amount, CAST(2 AS DECIMAL(2))) AS remainder, MOD(-amount, CAST(-2 AS DECIMAL(2))) AS negative_remainder,
+    ROUND(amount, CAST(NULL AS INT)) AS null_scale, ROUND(amount, -100) AS far_left`;
+  const math = await run(`SELECT ${decimalMath} FROM ProbeItem WHERE itemId = 'a'`);
+  assert.deepEqual(math.rows, [{ rounded: '9007199254740993.13', negative_tie: '-9007199254740993.13',
+    hundreds: '9007199254741000', original_scale: high, whole: '9007199254740993',
+    ceiling: '9007199254740994', negative_ceiling: '-9007199254740993', floor: '-9007199254740994',
+    remainder: '1.125', negative_remainder: '-1.125', null_scale: null, far_left: '0' }]);
+  assert.deepEqual(fields(math).map(field => field.slice(1)), [
+    ['Decimal', 22, 2, 128], ['Decimal', 22, 2, 128], ['Decimal', 20, 0, 128], ['Decimal', 23, 3, 128],
+    ['Decimal', 20, 0, 128], ['Decimal', 20, 0, 128], ['Decimal', 20, 0, 128], ['Decimal', 20, 0, 128],
+    ['Decimal', 5, 3, 128], ['Decimal', 5, 3, 128], ['Decimal', 20, 0, 128], ['Decimal', 38, 0, 128],
+  ]);
+  const emptyMath = await run(`SELECT ${decimalMath} FROM ProbeItem WHERE itemId = 'missing'`);
+  assert.deepEqual(emptyMath.rows, []);
+  assert.deepEqual(fields(emptyMath), fields(math));
+  const nullMath = await run(`SELECT ${decimalMath} FROM ProbeItem WHERE itemId = 'd'`);
+  assert.ok(Object.values(nullMath.rows[0]).every(v => v === null));
+  assert.deepEqual(fields(nullMath), fields(math));
+  await assert.rejects(run("SELECT MOD(amount, 0) FROM ProbeItem WHERE itemId = 'a'"), { errorName: 'OntologyQueryFailed' });
+  await assert.rejects(run("SELECT ROUND(amount, CAST(amount AS INT)) FROM ProbeItem WHERE itemId = 'a'"),
+    { errorName: 'OntologyQueryFailed' });
+
   const aggregate = await run("SELECT SUM(amount) AS total, AVG(amount) AS average, MIN(amount) AS minimum, MAX(amount) AS maximum FROM ProbeItem WHERE itemId IN ('a', 'b')");
   assert.deepEqual(aggregate.rows, [{ total: '18014398509481986.249', average: '9007199254740993.1245000',
     minimum: low, maximum: high }]);

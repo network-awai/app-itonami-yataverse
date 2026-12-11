@@ -752,6 +752,12 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
           if ((fn === 'URL_ENCODE' || fn === 'URL_DECODE' || fn === 'ARRAY_SIZE') && args.length !== 1) {
             bad('sql-syntax-error', `${fn}() requires exactly 1 argument`);
           }
+          if (dialect === 'palantir') {
+            if (fn === 'MOD' && args.length !== 2) bad('sql-syntax-error', 'MOD() requires exactly 2 arguments');
+            if (fn === 'ROUND' && (args.length < 1 || args.length > 2)) {
+              bad('sql-syntax-error', 'ROUND() requires 1 or 2 arguments');
+            }
+          }
           if (fn === 'GET' && args.length !== 2) bad('sql-syntax-error', 'GET() requires exactly 2 arguments');
           if (fn === 'ARRAY_JOIN' && args.length !== 2 && args.length !== 3) {
             bad('sql-syntax-error', 'ARRAY_JOIN() requires 2 or 3 arguments');
@@ -1336,6 +1342,10 @@ function normalizeParamMap(raw) {
   return map;
 }
 
+function evaluateCompiledConstant(expr) {
+  return evalCompiled(expr, EMPTY_ROW, null, null, () => {}, 0, null);
+}
+
 function evalConstAstExpr(expr, dialect) {
   if (!expr) return null;
   const c = extractConstant(expr);
@@ -1345,8 +1355,9 @@ function evalConstAstExpr(expr, dialect) {
     aliasToSlot: new Map(),
     isSingleTable: true,
     dialect,
+    evaluateConstant: evaluateCompiledConstant,
   };
-  return evalCompiled(compileExpr(expr, scope, SqlError, { singleTableSlot: 0 }), EMPTY_ROW, null, null, () => {}, 0, null);
+  return evaluateCompiledConstant(compileExpr(expr, scope, SqlError, { singleTableSlot: 0 }));
 }
 
 function astContainsVar(node) {
@@ -1937,7 +1948,10 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       if (op === '+' || op === '-' || op === '*' || op === '/' || op === '%') {
         if (l === null || r === null || l === undefined || r === undefined) return null;
         if (isDecimalType(expr.arithmeticType)) {
-          if ((op === '/' || op === '%') && (r instanceof SqlDecimal ? r.coefficient === 0n : r === 0 || r === 0n)) return null;
+          if ((op === '/' || op === '%') && (r instanceof SqlDecimal ? r.coefficient === 0n : r === 0 || r === 0n)) {
+            if (expr.failOnDecimalRemainderByZero) bad('sql-divide-by-zero', 'DECIMAL remainder divisor must be nonzero');
+            return null;
+          }
           const result = calculateDecimal(op, l, r, expr.arithmeticType);
           if (!result) bad('sql-decimal-overflow', `operator ${op} exceeds its DECIMAL precision`);
           return result;
@@ -3644,6 +3658,7 @@ function executeSelectNode(ast, ctx) {
     dialect,
     tablesMap,
     strictColumns: ctx.validateOnly,
+    evaluateConstant: evaluateCompiledConstant,
   });
   const description = describeProjection(compiled, ctx.validateOnly);
   const plan = { ...compiled, resultProjection: ctx.describeResult && description.complete ? description.columns : undefined };
@@ -4157,7 +4172,7 @@ export function explainSql(snapshot, sql, opts = {}) {
     };
   }
 
-  const plan = compileQueryPlan(snapshot, ast, SqlError, { virtualTables, dialect, tablesMap });
+  const plan = compileQueryPlan(snapshot, ast, SqlError, { virtualTables, dialect, tablesMap, evaluateConstant: evaluateCompiledConstant });
   return {
     basisCid: snapshot.basisCid,
     query: sql,

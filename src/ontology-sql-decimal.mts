@@ -59,6 +59,36 @@ function rescale(coefficient: bigint, difference: number): bigint {
   return difference >= 0 ? coefficient * pow10(difference) : roundRatio(coefficient, pow10(-difference));
 }
 
+export function decimalRoundType(type: DecimalType, places: number): DecimalType {
+  const integralDigits = type.precision - type.scale + 1;
+  const scale = Math.max(0, Math.min(type.scale, places));
+  const precision = places < 0 ? Math.max(integralDigits, 1 - places) : integralDigits + scale;
+  return decimalType(Math.min(38, precision), scale)!;
+}
+
+export function roundDecimal(value: SqlDecimal, places: number): SqlDecimal | undefined {
+  const type = decimalRoundType(value.type, places);
+  if (places >= 0) return castDecimal(value, type);
+  const discarded = value.type.scale - places;
+  // More discarded places than input digits cannot round to a nonzero value.
+  if (discarded > value.type.precision) return new SqlDecimal(0n, type);
+  return fitDecimal(roundRatio(value.coefficient, pow10(discarded)) * pow10(-places), type);
+}
+
+export function decimalIntegralType(type: DecimalType): DecimalType {
+  return type.scale === 0 ? type : decimalType(type.precision - type.scale + 1, 0)!;
+}
+
+export function decimalIntegral(value: SqlDecimal, upward: boolean): SqlDecimal {
+  if (value.type.scale === 0) return value;
+  const divisor = pow10(value.type.scale);
+  let whole = value.coefficient / divisor;
+  const fraction = value.coefficient % divisor;
+  if (upward && fraction > 0n) whole += 1n;
+  if (!upward && fraction < 0n) whole -= 1n;
+  return new SqlDecimal(whole, decimalIntegralType(value.type));
+}
+
 export function castDecimal(value: unknown, type: DecimalType): SqlDecimal | undefined {
   if (value instanceof SqlDecimal) {
     return fitDecimal(rescale(value.coefficient, type.scale - value.type.scale), type);
@@ -181,8 +211,8 @@ export function decimalArithmeticType(op: string, left: unknown, right: unknown)
   if (!isDecimalType(left) && !isDecimalType(right)) return undefined;
   if (!['+', '-', '*', '/', '%'].includes(op)) return undefined;
   if (left === 'Float32' || left === 'Float64' || right === 'Float32' || right === 'Float64') return 'Float64';
-  const l = decimalOperandType(left);
-  const r = decimalOperandType(right);
+  const l = decimalOperandType(op === '%' && left === 'Null' ? right : left);
+  const r = decimalOperandType(op === '%' && right === 'Null' ? left : right);
   if (!l || !r) return undefined;
   const lWhole = l.precision - l.scale;
   const rWhole = r.precision - r.scale;

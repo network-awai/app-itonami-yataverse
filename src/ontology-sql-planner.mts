@@ -8,7 +8,7 @@
 import { compareCodeUnits, FORBIDDEN_OBJECT_KEYS } from './ontology.mts';
 import { commonSqlType, containsSqlDecimal, containsSqlInt64, expressionSqlType, listElementType, needsSqlValueDecoding } from './ontology-sql-types.mts';
 import { fitsInt64, isSqlIntegerType, parseInt64 } from './ontology-sql-int64.mts';
-import { castDecimal, compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, isDecimalType, SqlDecimal } from './ontology-sql-decimal.mts';
+import { castDecimal, compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, decimalRoundType, isDecimalType, SqlDecimal } from './ontology-sql-decimal.mts';
 
 export const SQL_AST_CACHE_MAX_ENTRIES = 256;
 export const MAX_SECONDARY_INDEXES_PER_TABLE = 16;
@@ -946,7 +946,31 @@ export function compileExpr(expr, scope, ErrorCtor, {
       throw new ErrorCtor('sql-unsupported-construct', `${expr.fn}() is only allowed as a top-level SELECT expression`);
     case 'call': {
       const { fn } = expr;
+      if (fn === 'MOD' && scope.dialect === 'palantir') {
+        return compileExpr({ kind: 'binary', op: '%', left: expr.args[0], right: expr.args[1] }, scope, ErrorCtor, subOpts);
+      }
       const args = expr.args.map(a => compileExpr(a, scope, ErrorCtor, subOpts));
+      if (fn === 'ROUND' && scope.dialect === 'palantir') {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        const input = expressionSqlType(args[0], sources);
+        if (isDecimalType(input)) {
+          if (args.length === 1) return { ...expr, args, decimalOutput: decimalRoundType(input, 0) };
+          const references = collectReferencedSlots(expr.args[1], scope, ErrorCtor, undefined, outerScope);
+          if (references.slots.size || references.hasSubquery || references.hasOuterRef || references.hasAmbiguous) {
+            throw new ErrorCtor('sql-invalid-argument', 'ROUND scale must be constant');
+          }
+          const constant = extractConstant(args[1]);
+          const places = constant.ok ? constant.value : scope.evaluateConstant?.(args[1]);
+          const scale = typeof places === 'bigint' ? Number(places) : places;
+          if (scale !== null && (!Number.isInteger(scale) || scale < -2147483648 || scale > 2147483647)) {
+            throw new ErrorCtor('sql-invalid-argument', 'ROUND scale must be a 32-bit integer constant');
+          }
+          return {
+            ...expr, args: [args[0], { kind: 'literal', value: scale }],
+            decimalOutput: decimalRoundType(input, scale ?? 0),
+          };
+        }
+      }
       if (fn === 'GET' || fn === 'ARRAY_SIZE' || fn === 'ARRAY_JOIN') {
         const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
         const [array, second, replacement] = args.map(arg => expressionSqlType(arg, sources));
@@ -1059,6 +1083,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
       return {
         kind: 'binary', op: expr.op, left, right,
         arithmeticType: decimalArithmeticType(expr.op, leftType, rightType) ?? numericType,
+        failOnDecimalRemainderByZero: expr.op === '%' && scope.dialect === 'palantir',
       };
     }
     default:
@@ -1463,7 +1488,7 @@ export function compileQueryPlan(
   snapshot,
   ast,
   ErrorCtor,
-  { virtualTables = null, outerScope = null, dialect = 'yataverse', tablesMap = null, strictColumns = false } = {},
+  { virtualTables = null, outerScope = null, dialect = 'yataverse', tablesMap = null, strictColumns = false, evaluateConstant = null } = {},
 ) {
   const baseTables = tablesMap ?? snapshot.tables;
   const loadTable = (tableName) => {
@@ -1531,6 +1556,7 @@ export function compileQueryPlan(
     hasOntologyTable,
     hasDatasetTable,
     strictColumns,
+    evaluateConstant,
   };
 
   // Identify leading contiguous INNER JOIN prefix (slot 0 .. innerPrefixEnd inclusive)

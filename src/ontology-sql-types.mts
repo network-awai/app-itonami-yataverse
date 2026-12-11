@@ -1,5 +1,5 @@
 // SQL result types encoded natively by the Arrow transport.
-import { decimalAggregateType, decimalArithmeticType, decimalType, isDecimalType, SqlDecimal, type DecimalType } from './ontology-sql-decimal.mts';
+import { decimalAggregateType, decimalArithmeticType, decimalIntegralType, decimalType, isDecimalType, SqlDecimal, type DecimalType } from './ontology-sql-decimal.mts';
 import { vectorDimension, vectorMetric, type VectorMetric } from './ontology-vector-types.mts';
 
 export type ScalarArrowType = 'Null' | 'Utf8' | 'Bool' | 'Int8' | 'Int16' | 'Int32' | 'Int64'
@@ -288,6 +288,11 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
       ...expr.branches.map(branch => typeOf(branch.then)), expr.elseExpr ? typeOf(expr.elseExpr) : 'Null',
     ].reduce(commonSqlType, 'Null');
     case 'call':
+      if (expr.decimalOutput) return expr.decimalOutput;
+      if (expr.fn === 'CEIL' || expr.fn === 'CEILING' || expr.fn === 'FLOOR') {
+        const input = typeOf(expr.args[0]);
+        if (isDecimalType(input)) return decimalIntegralType(input);
+      }
       if (expr.fn === 'ABS') {
         const input = typeOf(expr.args[0]);
         if (isDecimalType(input) || input === 'Int64' || input === 'Float32' || input === 'Float64') return input;
