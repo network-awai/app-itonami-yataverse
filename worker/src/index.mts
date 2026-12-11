@@ -1,4 +1,5 @@
-import { registerAsyncQueries, type AsyncQuery } from '../../src/osdk/async-query.mts';
+import { registerHostedQueries, type AsyncQuery, type QueryFunction } from '../../src/osdk/async-query.mts';
+import { functionsQueryRoute } from '../../src/osdk/functions-query.mts';
 // yataverse.com bytes-plane Worker: verified block reads and authenticated block writes,
 // with Backblaze B2 (S3-compatible API) as the block store.
 //
@@ -1026,7 +1027,7 @@ async function handleCore(request, env, deps = {}) {
   // is the OAuth-protected API (foundry-v2.mts). See docs/foundry-ontology-v2.md#routing.
   if (((url.pathname === FOUNDRY_ONTOLOGIES || url.pathname.startsWith(FOUNDRY_ONTOLOGIES + '/'))
       && !isPublicFoundryRequest(request, url))
-      || STREAMING_QUERY_ROUTE.test(url.pathname)
+      || STREAMING_QUERY_ROUTE.test(url.pathname) || functionsQueryRoute(url.pathname)
       || conjureLinksRoute(url.pathname)
       || url.pathname.startsWith(FOUNDRY_MEDIA_SETS + '/')
       || url.pathname.startsWith(FOUNDRY_SUBSCRIPTIONS + '/')
@@ -1049,7 +1050,7 @@ async function handleCore(request, env, deps = {}) {
       } catch (failure) {
         return storeFailure(failure);
       }
-    }, deps.fetchImpl, () => b2(env, deps), deps.now, deps.stagedActions, deps.streamingQueries);
+    }, deps.fetchImpl, () => b2(env, deps), deps.now, deps.stagedActions, deps.hostedQueries);
   }
   if (url.pathname.startsWith('/agent-id/')) {
     const agent = agentIdentityConfig(env);
@@ -1193,12 +1194,13 @@ export async function handleLogged(request, env, deps = {}) {
   }
 }
 
-export function createWorker({ stagedActions, streamingFunctions = [] }: {
+export function createWorker({ stagedActions, streamingFunctions = [], functions = [] }: {
   stagedActions?: readonly WorkerStagedAction[];
   streamingFunctions?: readonly AsyncQuery[];
+  functions?: readonly QueryFunction[];
 } = {}) {
-  const streamingQueries = registerAsyncQueries(streamingFunctions);
-  return { fetch: (request, env) => handleLogged(request, env, { stagedActions, streamingQueries }) };
+  const hostedQueries = registerHostedQueries([...functions, ...streamingFunctions]);
+  return { fetch: (request, env) => handleLogged(request, env, { stagedActions, hostedQueries }) };
 }
 
 export default createWorker();

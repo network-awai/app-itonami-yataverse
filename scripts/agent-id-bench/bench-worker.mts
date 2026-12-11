@@ -1,3 +1,4 @@
+import { priceFunctions } from '../../test/foundry/functions-query-model.mts';
 // item 876 bench: the real ledger Durable Object plus the real Worker, in workerd (miniflare).
 // /bench/* talks to the ledger directly; everything else goes to the production handler.
 import { createWorker } from '../../worker/src/index.mts';
@@ -8,6 +9,7 @@ export { FoundryScenarioRevision } from '../../worker/src/foundry-scenario-revis
 let streamStatus = { started: false, canceled: false, finalized: false };
 const entry = createWorker({
   stagedActions: hostedStagedActions(),
+  functions: priceFunctions('yataverse'),
   streamingFunctions: [{
     apiName: 'sampleBatches', rid: 'ri.function-registry.main.function.sample-batches', version: '1.0.0', ontology: 'yataverse',
     parameters: { mode: { dataType: { type: 'string' }, required: true } }, elementType: { type: 'string' },

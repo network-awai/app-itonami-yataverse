@@ -1,4 +1,5 @@
-import { asyncQueryMetadata, asyncQueryNeedsStreaming, streamAsyncQuery, type AsyncQueryRegistry } from '../../src/osdk/async-query.mts';
+import { executeQueryFunction, hostedQueryEvents, hostedQueryMetadata, type HostedQueryRegistry } from '../../src/osdk/async-query.mts';
+import { FUNCTIONS_READ_SCOPE, functionsQueryRoute, readFunctionsQueryMetadata, requireFunctionsQueryPreview } from '../../src/osdk/functions-query.mts';
 import {
   FUNCTION_EVENT_STREAM, FUNCTIONS_EXECUTE_SCOPE, STREAMING_QUERY_ROUTE, functionDataEvent, functionErrorEvent,
   parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview, selectStreamingQuery,
@@ -119,7 +120,7 @@ function configuredKeys(env) {
 
 export async function handleFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now,
   stagedActions: readonly WorkerStagedAction[] = [],
-  streamingQueries?: AsyncQueryRegistry,
+  hostedQueries?: HostedQueryRegistry,
 ) {
   const origin = request.headers.get('origin');
   const headers = new Headers({ vary: 'Origin', 'cache-control': 'no-store' });
@@ -162,7 +163,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     headers.set('access-control-max-age', '600');
     return new Response(null, { status: 204, headers });
   }
-  const response = await serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now, stagedActions, streamingQueries);
+  const response = await serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now, stagedActions, hostedQueries);
   if (response.status === 101) return response;
   const responseHeaders = new Headers(response.headers);
   for (const [key, value] of headers) responseHeaders.set(key, value);
@@ -181,12 +182,13 @@ type StagedRead = {
 };
 
 async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now,
-  stagedActions: readonly WorkerStagedAction[], streamingQueries?: AsyncQueryRegistry, staged?: StagedRead,
+  stagedActions: readonly WorkerStagedAction[], hostedQueries?: HostedQueryRegistry, staged?: StagedRead,
 ) {
   if (!staged && (url.searchParams.has('transactionId') || /^\/api\/v2\/ontologies\/[^/]+\/transactions(?:\/|$)/.test(url.pathname))) {
     return error(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
   }
   const streamingQuery = STREAMING_QUERY_ROUTE.exec(url.pathname);
+  const functionRoute = functionsQueryRoute(url.pathname);
   const stream = /^\/api\/v2\/ontologySubscriptions\/ontologies\/([a-zA-Z0-9_.-]+)\/(streamSubscriptions|linkTypeSubscriptions)$/.exec(url.pathname);
   const publicationRoute = MAIN_PUBLICATION.exec(url.pathname);
   const conjure = conjureLinksRoute(url.pathname);
@@ -235,11 +237,11 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const objectSetRoute = loadOperation || createTemporary || getTemporary;
   const interfaceTypes = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/interfaceTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(outgoingLinkTypes)(?:\/([a-zA-Z0-9_.-]+))?)?)?$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/([a-zA-Z0-9_.-]+)\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !conjure && !stream && !publicationRoute && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !interfaceTypes && !query && !queryType && !streamingQuery && !action && !actionType) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !conjure && !stream && !publicationRoute && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || query || streamingQuery || action ? 'POST' : 'GET';
-  const methods = publicationRoute ? ['GET', 'PUT'] : [conjure ? conjureLinksMethod(conjure) : method];
+  const methods = publicationRoute ? ['GET', 'PUT'] : [functionRoute?.method ?? (conjure ? conjureLinksMethod(conjure) : method)];
   if (!methods.includes(request.method)) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: methods.join(', ') });
   }
@@ -279,14 +281,18 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     return error(401, 'UNAUTHORIZED', 'Unauthorized', { 'www-authenticate': 'Bearer error="invalid_token"' });
   }
   const scopes = typeof claims.scope === 'string' ? claims.scope.split(' ') : [];
+  const functionScope = functionRoute?.kind === 'execute' || streamingQuery ? FUNCTIONS_EXECUTE_SCOPE
+    : functionRoute ? FUNCTIONS_READ_SCOPE : undefined;
   const requiredScopes = sqlExecuteOntology ? [readScope, ONTOLOGY_SQL_EXECUTE_SCOPE]
-    : [streamingQuery ? FUNCTIONS_EXECUTE_SCOPE : attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope];
+    : [functionScope ?? (attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope)];
   if (requiredScopes.some(scope => !scopes.includes(scope))) {
     const name = sqlExecuteOntology ? 'ExecuteOntologySqlQueryPermissionDenied'
-      : streamingQuery ? 'StreamingExecuteQueryPermissionDenied' : 'PermissionDenied';
+      : streamingQuery ? 'StreamingExecuteQueryPermissionDenied'
+      : functionRoute?.kind === 'execute' ? 'ExecuteQueryPermissionDenied'
+      : functionRoute?.kind === 'rid' ? 'GetByRidPermissionDenied' : 'PermissionDenied';
     return error(403, 'PERMISSION_DENIED', name, {
       'www-authenticate': `Bearer error="insufficient_scope", scope="${requiredScopes.join(' ')}"`,
-    }, streamingQuery ? { queryApiName: streamingQuery[1] } : undefined);
+    }, streamingQuery ? { queryApiName: streamingQuery[1] } : functionRoute?.kind === 'execute' ? { queryApiName: functionRoute.apiName } : undefined);
   }
   const publicationConfig = env;
   const uploads = workerPrivateAttachments(openStore, env.FOUNDRY_ATTACHMENT_KEY, readCapped, ontology.rid,
@@ -794,7 +800,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
             binding, bindings, body, initialScope: scope, state, request, env: publicationConfig,
             ontology, readCapped, loadSnapshot, canUse: (store, rid) => canUseAttachment(store, scope.snapshot.attachments, uploads, rid),
             read: (nested, nestedUrl, transaction) => serveFoundryOntologies(nested, nestedUrl, publicationConfig,
-              readCapped, loadSnapshot, importCar, fetchImpl, openStore, now, stagedActions, streamingQueries, transaction),
+              readCapped, loadSnapshot, importCar, fetchImpl, openStore, now, stagedActions, hostedQueries, transaction),
           });
         }
         const { output, edits, changes, linkEdits } = await plan(scope);
@@ -859,6 +865,34 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     const scope = await publishedCarScope(env, branch, loadSnapshot, ontology);
     return { snapshot: { ...scope.snapshot, registry: branchRegistry(scope.snapshot, scope.branch), tables: carTables(ontology, scope) } };
   };
+  if (functionRoute) {
+    try {
+      requireFunctionsQueryPreview(functionRoute, url);
+      if (staged || url.searchParams.has('transactionId')) throw transactionNotFound();
+      if (functionRoute.kind === 'execute') {
+        const input = parseStreamingQueryRequest(await readBoundedJson(request, readCapped, 32 * 1024), false);
+        const hosted = hostedQueries?.get([undefined], functionRoute.apiName, input.branch, input);
+        if (!hosted) throw queryNotFound(functionRoute.apiName);
+        return reply(await executeQueryFunction(hosted, input.parameters, request.signal));
+      }
+      const body = functionRoute.kind === 'batch' ? await readBoundedJson(request, readCapped, 32 * 1024, true) : undefined;
+      const catalog = [...(hostedQueries?.catalog ?? []), ...builtInQueries];
+      let published: ReturnType<typeof publishedSqlFunctionScope> | undefined;
+      return reply(await readFunctionsQueryMetadata(functionRoute, url, body, catalog, async matches => {
+        const { allFns } = await (published ??= publishedSqlFunctionScope({ env, loadSnapshot }));
+        return allFns.flatMap(item => {
+          if (typeof item?.apiName !== 'string') return [];
+          const apiName = item.apiName.trim();
+          const rid = item.rid ?? `ri.function-registry.main.function.${apiName}`;
+          return matches({ apiName, rid }) ? [{ ...defineOntologySqlFunction(item), publishedAt: item.publishedAt }] : [];
+        });
+      }));
+    } catch (failure) {
+      if (failure instanceof SyntaxError) return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
+  }
   if (streamingQuery) {
     const name = streamingQuery[1];
     try {
@@ -875,10 +909,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       }
       if (staged && input.branch !== undefined) throw transactionNotFound();
       const identity = input.ontology === undefined ? [undefined] : [ontology.rid, ontology.apiName];
-      const hosted = streamingQueries?.get(identity, name, input.branch, input);
+      const hosted = hostedQueries?.get(identity, name, input.branch, input);
       if (hosted) {
         if (staged) throw transactionNotFound();
-        return new Response(streamAsyncQuery(hosted, input.parameters, request.signal), {
+        return new Response(await hostedQueryEvents(hosted, input.parameters, request.signal), {
           headers: { 'content-type': FUNCTION_EVENT_STREAM, 'cache-control': 'no-store' },
         });
       }
@@ -918,11 +952,15 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       const { url: options, branch } = carReadQuery(url);
       if (!supportsReadQuery(options, ['version'])) return unsupportedQuery();
       const version = options.searchParams.get('version') ?? undefined;
-      const hosted = streamingQueries?.get([ontology.rid, ontology.apiName], functionName, branch,
+      const hosted = hostedQueries?.get([ontology.rid, ontology.apiName], functionName, branch,
         { version, latestVersionResolution: 'SEMANTIC_VERSION' });
       if (hosted) {
-        if (queryType) return reply(asyncQueryMetadata(hosted));
-        asyncQueryNeedsStreaming(hosted);
+        if (queryType) return reply(hostedQueryMetadata(hosted));
+        if (staged) throw transactionNotFound();
+        const body = await readBoundedJson(request, readCapped);
+        if (!body) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidQueryParameters');
+        const { parameters } = parseStreamingQueryRequest({ parameters: body.parameters }, false);
+        return reply(await executeQueryFunction(hosted, parameters, request.signal));
       }
       const definition = builtInQueries.find(item => item.apiName === functionName);
       if (definition) {
@@ -939,6 +977,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       if (sqlFnRes) return sqlFnRes;
       throw queryNotFound(functionName);
     } catch (failure) {
+      if (failure instanceof SyntaxError) return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
       if (!(failure instanceof StoreError)) throw failure;
       return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
     }
@@ -1498,12 +1537,12 @@ function unsupportedQuery() {
   return error(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
 }
 
-async function readBoundedJson(request, readCapped, cap = 4096) {
+async function readBoundedJson(request, readCapped, cap = 4096, allowArray = false) {
   if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return null;
   const bytes = await readCapped(request, cap);
   if (!bytes) return null;
   const body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  return body && typeof body === 'object' && !Array.isArray(body) ? body : null;
+  return body && typeof body === 'object' && (allowArray || !Array.isArray(body)) ? body : null;
 }
 
 async function executeAwaiVmForecast(request, readCapped) {
@@ -1898,7 +1937,7 @@ async function handleFoundrySqlRoute({
   });
 }
 
-async function handlePublishedSqlFunction({ request, env, readCapped, loadSnapshot, functionName, isMetadata, version = undefined, scopedSnapshot = undefined, streaming = undefined }) {
+async function publishedSqlFunctionScope({ env, loadSnapshot, scopedSnapshot = undefined }) {
   const cid = env.FOUNDRY_SNAPSHOT_CID ? approvedSnapshot(env, env.FOUNDRY_SNAPSHOT_CID) : undefined;
   let configuredFns = [];
   if (typeof env.FOUNDRY_SQL_FUNCTIONS === 'string' && env.FOUNDRY_SQL_FUNCTIONS.trim()) {
@@ -1912,16 +1951,23 @@ async function handlePublishedSqlFunction({ request, env, readCapped, loadSnapsh
   if (scopedSnapshot) {
     ({ snapshot, visible } = await scopedSnapshot());
   } else if (cid) {
-    try {
-      snapshot = await loadSnapshot(cid);
-    } catch (failure) {
-      return snapshotError(failure);
-    }
+    snapshot = await loadSnapshot(cid);
   }
-  const allFns = [
+  return { snapshot, visible, allFns: [
     ...configuredFns,
     ...(Array.isArray(snapshot?.sqlFunctions) ? snapshot.sqlFunctions : Object.values(snapshot?.sqlFunctions ?? {})),
-  ];
+  ] };
+}
+
+async function handlePublishedSqlFunction({ request, env, readCapped, loadSnapshot, functionName, isMetadata, version = undefined, scopedSnapshot = undefined, streaming = undefined }) {
+  let scope;
+  try {
+    scope = await publishedSqlFunctionScope({ env, loadSnapshot, scopedSnapshot });
+  } catch (failure) {
+    if (scopedSnapshot) throw failure;
+    return snapshotError(failure);
+  }
+  const { allFns, snapshot, visible } = scope;
   const rawFn = selectStreamingQuery(allFns, functionName, streaming ?? { version, latestVersionResolution: 'SEMANTIC_VERSION' })
     ?? (!streaming && version === undefined ? allFns.find(f => f?.apiName === functionName) : undefined);
   if (!rawFn) return null;

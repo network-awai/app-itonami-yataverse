@@ -1,6 +1,10 @@
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { asyncQueryMetadata, asyncQueryNeedsStreaming, registerAsyncQueries, streamAsyncQuery, type AsyncQuery } from './async-query.mts';
+import {
+  executeQueryFunction, hostedQueryEvents, hostedQueryMetadata, registerHostedQueries,
+  type AsyncQuery, type QueryFunction,
+} from './async-query.mts';
+import { functionsQueryRoute, readFunctionsQueryMetadata, requireFunctionsQueryPreview } from './functions-query.mts';
 // Loopback Foundry Ontology API v2 server for the official @osdk/client.
 //
 // Binds 127.0.0.1 only, checks the Host header (DNS-rebinding guard) and a
@@ -76,6 +80,8 @@ export interface OsdkServerOptions {
   stagedActions?: StagedAction[];
   /** Trusted TypeScript Functions that produce results as an AsyncIterable. */
   streamingFunctions?: readonly AsyncQuery[];
+  /** Trusted Functions that return a single result. */
+  functions?: readonly QueryFunction[];
   /** Optional M:N relations projected into /api/v2/sqlQueries. */
   relations?: Json[];
   /** Optional interfaces projected into /api/v2/sqlQueries. */
@@ -139,7 +145,7 @@ function hostAllowed(request: IncomingMessage, port: number): boolean {
   return host === `${LOOPBACK}:${port}` || host === `localhost:${port}`;
 }
 
-async function readJson(request: IncomingMessage): Promise<Json> {
+async function readJson(request: IncomingMessage, allowArray = false): Promise<Json> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
@@ -150,7 +156,7 @@ async function readJson(request: IncomingMessage): Promise<Json> {
   if (!size) return {};
   try {
     const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('not an object');
+    if (!value || typeof value !== 'object' || (!allowArray && Array.isArray(value))) throw new Error('not an object');
     return value;
   } catch {
     throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
@@ -571,7 +577,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
   }
 
-  const streamingFunctions = registerAsyncQueries(options.streamingFunctions ?? []);
+  const hostedQueries = registerHostedQueries([...(options.functions ?? []), ...(options.streamingFunctions ?? [])]);
 
   const stagedActions = new Map<OntologyStore, Map<string, StagedAction>>();
   for (const binding of options.stagedActions ?? []) {
@@ -660,6 +666,21 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (transactionQuery && transaction?.id !== transactionQuery) {
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
+    const functionRoute = functionsQueryRoute(url.pathname);
+    if (functionRoute) {
+      if (method !== functionRoute.method) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+      requireFunctionsQueryPreview(functionRoute, url);
+      if (transaction || transactionQuery) throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+      if (functionRoute.kind === 'execute') {
+        const input = parseStreamingQueryRequest(await readJson(request), false);
+        const hosted = hostedQueries.get([undefined], functionRoute.apiName, input.branch, input);
+        if (!hosted) throw queryNotFound(functionRoute.apiName);
+        return [200, await executeQueryFunction(hosted, input.parameters)];
+      }
+      const body = functionRoute.kind === 'batch' ? await readJson(request, true) : undefined;
+      return [200, await readFunctionsQueryMetadata(functionRoute, url, body,
+        [...hostedQueries.catalog, ...sqlFunctionVersions.values()])];
+    }
     const streamingQuery = STREAMING_QUERY_ROUTE.exec(url.pathname);
     if (streamingQuery) {
       if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
@@ -671,10 +692,13 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
       }
       const identities = owner ? [owner.model.apiName, owner.model.rid] : [undefined];
-      const hosted = streamingFunctions.get(identities, streamingQuery[1], input.branch, input);
+      const hosted = hostedQueries.get(identities, streamingQuery[1], input.branch, input);
       if (hosted) {
         if (transaction) throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
-        return [200, { __streamBody: streamAsyncQuery(hosted, input.parameters) }];
+        const events = await hostedQueryEvents(hosted, input.parameters);
+        return typeof events === 'string'
+          ? [200, { __rawBody: new TextEncoder().encode(events), __contentType: FUNCTION_EVENT_STREAM }]
+          : [200, { __streamBody: events }];
       }
       if (!owner) throw queryNotFound(streamingQuery[1]);
       const query = selectStreamingQuery(sqlFunctionVersions.values(), streamingQuery[1], input);
@@ -1028,9 +1052,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (collection === 'queryTypes' && get) {
       if (a !== undefined && b === undefined) {
         const version = url.searchParams.get('version') ?? undefined;
-        const hosted = streamingFunctions.get([owner.model.apiName, owner.model.rid], a, branchQuery ?? undefined,
+        const hosted = hostedQueries.get([owner.model.apiName, owner.model.rid], a, branchQuery ?? undefined,
           { version, latestVersionResolution: 'SEMANTIC_VERSION' });
-        if (hosted) return [200, asyncQueryMetadata(hosted)];
+        if (hosted) return [200, hostedQueryMetadata(hosted)];
       }
       branchOverlay(branchQuery ?? undefined);
       if (a === undefined) {
@@ -1059,9 +1083,14 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
     if (collection === 'queries' && post && a !== undefined && b === 'execute' && c === undefined) {
       const version = url.searchParams.get('version') ?? undefined;
-      const hosted = streamingFunctions.get([owner.model.apiName, owner.model.rid], a, branchQuery ?? undefined,
+      const hosted = hostedQueries.get([owner.model.apiName, owner.model.rid], a, branchQuery ?? undefined,
         { version, latestVersionResolution: 'SEMANTIC_VERSION' });
-      if (hosted) asyncQueryNeedsStreaming(hosted);
+      if (hosted) {
+        if (transaction || scenario) throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+        const body = await readJson(request);
+        const { parameters } = parseStreamingQueryRequest({ parameters: body.parameters }, false);
+        return [200, await executeQueryFunction(hosted, parameters)];
+      }
       const f = sqlFunction(a, version);
       if (!f) throw queryNotFound(a);
       const body = await readJson(request);
