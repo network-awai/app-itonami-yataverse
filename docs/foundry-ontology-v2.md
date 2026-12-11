@@ -77,6 +77,42 @@ Use the CID with `fetchOne`, an exact `basisCid` object-set filter, or
 snapshot. The configured parent applies to the primary snapshot. A stored CID
 outside these bindings is unavailable through the OAuth Foundry endpoint.
 
+## Private OAuth Ontology CARs
+
+A deployment can keep a new Ontology snapshot in encrypted storage and read it
+through the authenticated Foundry routes. Seal the CAR offline with a dedicated
+32-byte base64url key supplied as `FOUNDRY_PRIVATE_SNAPSHOT_KEY`.
+
+```
+node scripts/osdk/seal-private-ontology-car.mts ONTOLOGY_RID INPUT.car OUTPUT.jwe
+```
+
+Store the encrypted file at the command's `storeKey` under the Worker's
+`B2_PREFIX`. Only upload that envelope to the private key. Supply the same
+encryption key as a Worker secret. This path uses the existing primary and
+additional snapshot approval settings. List each private CID separately in
+`FOUNDRY_PRIVATE_SNAPSHOTS`, with the OAuth subjects and client IDs allowed to
+read the whole snapshot.
+
+```json
+{
+  "<basisCid>": [{ "subject": "<oauth-subject>", "clientId": "<oauth-client-id>" }]
+}
+```
+
+The Worker checks the route's OAuth scopes, the current snapshot approval, and
+the matching reader pair. It verifies the encrypted envelope's Ontology and
+basis CID, the complete CAR, and the CID read deny list before returning data.
+An unavailable or invalid envelope fails the request on the private path.
+Use an empty reader array to revoke all readers while keeping a CID classified
+as private. Each allowlisted reader can read the entire view of that snapshot,
+including its available branches. Property-level marking and row policies
+require a separate evaluation layer.
+
+Keep plaintext private CARs and their blocks outside public IPFS imports and
+mirrors. A previously published plaintext block may still be available from
+the public store or elsewhere.
+
 ## OAuth temporary Object Sets
 
 `POST /api/v2/ontologies/{ontology}/objectSets/createTemporary` accepts the

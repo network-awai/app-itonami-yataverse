@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { base64url, CompactEncrypt, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -24,6 +24,8 @@ import { decodeArrowIpcStream } from '../src/ontology-flight-sql.mts';
 import { handle } from '../worker/src/index.mts';
 import type { WorkerStagedActionContext } from '../worker/src/foundry-staged-actions.mts';
 import { child as stagedChild, hostedStagedActions, setLabel, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from './foundry/worker-staged-fixture.mts';
+import { assertPrivateCarRoutes, carReader, privateCarFixture } from './foundry/private-ontology-car-fixture.mts';
+import { sealPrivateOntologyCar } from '../src/osdk/private-ontology-car.mts';
 
 const base = 'https://yataverse.com/api/v2/ontologies';
 const browserOrigin = 'https://example.com';
@@ -211,6 +213,74 @@ test('Worker refuses scenario-scoped catalog, Function and Action requests witho
   }), env);
   assert.equal(sql.status, 503);
   assert.equal((await sql.json()).errorName, 'OntologyScenariosUnavailable');
+});
+
+test('Worker private Ontology CARs require a matching grant and an authenticated complete envelope', async () => {
+  const fixture = await privateCarFixture(rid);
+  const store = fakeStore();
+  const key = 'ipld/' + fixture.storeKey;
+  store.objects.set(key, fixture.encrypted);
+  const bindings = { ...ENV, ...env, ...fixture.configuration, MAX_BLOCK_BYTES: '16777216' };
+  const scope = 'api:ontologies-read api:sql-queries-execute';
+  const reader = await token({ ...carReader, scope });
+  const sibling = await token({ ...carReader, clientId: 'other-app', scope });
+  const other = await token({ ...carReader, subject: 'other-user', scope });
+  const fetcher = (overrides = {}): typeof fetch => (input, init) =>
+    handle(new Request(input, init), { ...bindings, ...overrides }, { fetchImpl: store.fetchImpl, now: NOW });
+
+  await assertPrivateCarRoutes(fetcher(), fixture, reader, sibling);
+  const getRow = (bearer = reader, overrides = {}) => fetcher(overrides)(base + `/${rid}/objects/Child/old`, {
+    headers: { authorization: `Bearer ${bearer}` },
+  });
+  assert.equal((await getRow(other)).status, 403);
+  assert.equal((await getRow(reader, { READ_DENY_CIDS: fixture.snapshot.blockCids.facts })).status, 451);
+  assert.equal((await getRow(reader, { FOUNDRY_PRIVATE_SNAPSHOTS: 'invalid' })).status, 503);
+  assert.equal((await getRow(reader, { FOUNDRY_PRIVATE_SNAPSHOT_KEY: 'invalid' })).status, 503);
+  assert.equal((await getRow(reader, { FOUNDRY_PRIVATE_SNAPSHOTS: undefined })).status, 503);
+
+  const noReaders = { FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify({ [fixture.snapshot.basisCid]: [] }) };
+  const tokenHeader = { authorization: `Bearer ${reader}` };
+  const sql = await fetcher()('https://yataverse.com/api/v2/sqlQueries/execute', {
+    method: 'POST', headers: { ...tokenHeader, 'content-type': 'application/json' },
+    body: JSON.stringify({ query: 'SELECT label FROM Child' }),
+  });
+  assert.equal(sql.status, 200);
+  const { queryId } = await sql.json();
+  const revoked = await fetcher(noReaders)(`https://yataverse.com/api/v2/sqlQueries/${queryId}/getResults`, { headers: tokenHeader });
+  assert.equal(revoked.status, 403);
+  assert.equal((await revoked.json()).errorName, 'SnapshotPermissionDenied');
+
+  const publications = {
+    FOUNDRY_PUBLICATIONS_ENABLED: 'true',
+    FOUNDRY_SCENARIO_REVISIONS: { getByName: () => ({ getMainState: async () => ({ publication: null, revision: null }) }) },
+  };
+  const publicationUrl = base + `/${rid}/publications/main`;
+  assert.equal((await fetcher(publications)(publicationUrl, { headers: tokenHeader })).status, 200);
+  assert.equal((await fetcher(publications)(publicationUrl, { headers: { authorization: `Bearer ${sibling}` } })).status, 403);
+
+  // A private basis never uses the public store, even when the same blocks are present there.
+  for (const [cid, bytes] of fixture.snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  store.objects.delete(key);
+  assert.equal((await getRow()).status, 503);
+  store.objects.set(key, new TextEncoder().encode(new TextDecoder().decode(fixture.encrypted).replace(/.$/, '.')));
+  assert.equal((await getRow()).status, 503);
+
+  const elsewhere = await sealPrivateOntologyCar(fixture.car, 'ri.ontology.main.ontology.other', fixture.key);
+  store.objects.set(key, new TextEncoder().encode(elsewhere.envelope));
+  assert.equal((await getRow()).status, 503);
+
+  const { basisCid, blockCids, blocks } = fixture.snapshot;
+  const incomplete = encodeCarV1([basisCid], [...blocks].filter(([cid]) => cid !== blockCids.facts)
+    .map(([cid, bytes]) => ({ cid, bytes })));
+  const sealedIncomplete = await new CompactEncrypt(incomplete).setProtectedHeader({
+    alg: 'dir', enc: 'A256GCM', typ: 'yataverse-foundry-ontology-car+jwe', ontologyRid: rid, basisCid,
+  }).encrypt(base64url.decode(fixture.key));
+  store.objects.set(key, new TextEncoder().encode(sealedIncomplete));
+  assert.equal((await getRow()).status, 503);
+
+  store.objects.set(key, fixture.encrypted);
+  assert.equal((await getRow()).status, 200);
+  assert.equal((await getRow(reader, noReaders)).status, 403);
 });
 
 test('stored Worker SQL results require the original OAuth client and a currently readable CAR', async () => {

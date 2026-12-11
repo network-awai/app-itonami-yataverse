@@ -23,6 +23,7 @@ import { mergeCarLinkEdits, projectCarLinkTables, wireCarLink } from './foundry-
 import { objectSetRead, queryObjectSet, readAggregateObjectsRequest, readBulkObjectLinksRequest, readCountObjectsRequest, readObjectSetRequest, readSearchObjectsRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet, validateSearchFields } from './foundry-object-sets.mts';
 import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
 import { workerSnapshotPages } from './foundry-snapshot-pages.mts';
+import { requirePrivateSnapshotReader } from './foundry-private-snapshots.mts';
 import { SCENARIO_REVISION_FEED_PATH, workerScenarios } from './foundry-scenarios.mts';
 import { serveScenarioSubscriptions } from './foundry-scenario-subscriptions.mts';
 import { isMainBranch, mainObjectRevisions, mainRevisionName, projectMainEdits, workerMainWriteback } from './foundry-main-writeback.mts';
@@ -199,7 +200,7 @@ type StagedRead = {
   read: () => Promise<StagedScope>;
 };
 
-async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now,
+async function serveFoundryOntologies(request, url, env, readCapped, readSnapshot, importCar, fetchImpl, openStore, now,
   stagedActions: readonly WorkerStagedAction[], hostedQueries?: HostedQueryRegistry, staged?: StagedRead,
   executions?: ReturnType<typeof createFunctionExecutions>, executionContext?: { waitUntil(task: Promise<void>): void },
 ) {
@@ -324,6 +325,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     }, streamingQuery ? { queryApiName: streamingQuery[1] } : executingFunction ? { queryApiName: functionRoute.apiName }
       : functionExecution ? { executionId: functionExecution.id } : undefined);
   }
+  const snapshotReader = {
+    ontologyRid: ontology.rid, subject: claims.sub, clientId: typeof claims.client_id === 'string' ? claims.client_id : undefined,
+  };
+  const loadSnapshot = cid => readSnapshot(cid, snapshotReader);
   const publicationConfig = env;
   const uploads = workerPrivateAttachments(openStore, env.FOUNDRY_ATTACHMENT_KEY, readCapped, ontology.rid,
     { subject: claims.sub, clientId: typeof claims.client_id === 'string' ? claims.client_id : undefined }, now);
@@ -351,7 +356,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       return error(404, 'NOT_FOUND', 'OntologyNotFound');
     }
     if (url.search) return unsupportedQuery();
-    return handlePublication(request, publicationConfig, ontology, claims, scopes, readCapped, loadSnapshot);
+    return handlePublication(request, publicationConfig, ontology, claims, scopes, readCapped, loadSnapshot, snapshotReader);
   }
   try {
     env = await loadPublicationScope(publicationConfig, mainName);
@@ -844,7 +849,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
             binding, bindings, body, initialScope: scope, state, request, env: publicationConfig,
             ontology, readCapped, loadSnapshot, canUse: (store, rid) => canUseAttachment(store, scope.snapshot.attachments, uploads, rid),
             read: (nested, nestedUrl, transaction) => serveFoundryOntologies(nested, nestedUrl, publicationConfig,
-              readCapped, loadSnapshot, importCar, fetchImpl, openStore, now, stagedActions, hostedQueries, transaction),
+              readCapped, readSnapshot, importCar, fetchImpl, openStore, now, stagedActions, hostedQueries, transaction),
           });
         }
         const { output, edits, changes, linkEdits } = await plan(scope);
@@ -1189,6 +1194,9 @@ function projectSnapshot(snapshot) {
 }
 
 function snapshotError(failure) {
+  if (failure instanceof StoreError && failure.errorName === 'SnapshotPermissionDenied') {
+    return error(failure.status, failure.errorCode, failure.errorName);
+  }
   if (failure?.status === 451) return error(451, 'PERMISSION_DENIED', 'SnapshotUnavailable');
   return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
 }
@@ -1199,6 +1207,7 @@ async function loadApprovedCar(cid, loadSnapshot) {
   try {
     snapshot = await loadSnapshot(cid);
   } catch (failure) {
+    if (failure instanceof StoreError && failure.errorName === 'SnapshotPermissionDenied') throw failure;
     if (failure?.status === 451) throw new StoreError(451, 'PERMISSION_DENIED', 'SnapshotUnavailable');
     throw new StoreError(503, 'UNAVAILABLE', 'SnapshotUnavailable');
   }
@@ -1261,7 +1270,7 @@ function mainWriteback(env, ontology) {
     env.FOUNDRY_SCENARIO_REVISIONS, Boolean(env.FOUNDRY_MAIN_WRITER_CLIENT_ID), env[mainPublicationPin]);
 }
 
-async function handlePublication(request, config, ontology, claims, scopes, readCapped, loadSnapshot) {
+async function handlePublication(request, config, ontology, claims, scopes, readCapped, loadSnapshot, snapshotReader) {
   const write = request.method === 'PUT';
   if (write && (!scopes.includes(writeScope) || !config.FOUNDRY_PUBLICATION_CLIENT_ID
       || claims.client_id !== config.FOUNDRY_PUBLICATION_CLIENT_ID || claims.sub !== claims.client_id)) {
@@ -1292,7 +1301,9 @@ async function handlePublication(request, config, ontology, claims, scopes, read
     const name = mainRevisionName(ontology.rid);
     if (!write) {
       const currentEnv = await loadPublicationScope(config, name);
-      return reply({ basisCid: currentEnv.FOUNDRY_SNAPSHOT_CID, revision: currentEnv[mainPublicationPin].publication?.revision ?? null });
+      const basisCid = currentEnv.FOUNDRY_SNAPSHOT_CID;
+      if (basisCid && requirePrivateSnapshotReader(config, basisCid, snapshotReader)) await loadApprovedCar(basisCid, loadSnapshot);
+      return reply({ basisCid, revision: currentEnv[mainPublicationPin].publication?.revision ?? null });
     }
     if (!approvedSnapshot(config, body.basisCid)) return error(404, 'NOT_FOUND', 'OntologyPublicationSnapshotNotFound');
     const coordinator = publicationCoordinator(config, name);

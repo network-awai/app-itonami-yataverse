@@ -34,6 +34,7 @@ import { assertAsyncFunctionsV2, assertFunctionsV2, assertGeneratedQuerySdk, ass
 import { assertFunctionValueTypes, ValueType, VersionId } from '../../test/foundry/function-value-types-fixture.mts';
 import { previousValueType, valueTypeCatalog, valueTypeRid } from '../../test/foundry/function-value-types-model.mts';
 import { fakeB2, start } from './harness.mts';
+import { assertPrivateCarRoutes, carReader, privateCarFixture } from '../../test/foundry/private-ontology-car-fixture.mts';
 import { DEFAULT_LIMITS } from '../../worker/src/agent-identity.mts';
 import { child as stagedChild, functionBranchRid, setLabel as stagedSetLabel, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from '../../test/foundry/worker-staged-fixture.mts';
 
@@ -44,6 +45,25 @@ async function readRevision(coordinator) {
   const value = await coordinator.getRevision();
   return value && { revision: value.revision, envelope: value.envelope, expiresAt: value.expiresAt };
 }
+
+test('official SDKs read encrypted private Ontology CARs without publishing their blocks', { timeout: 15000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (clientId: string) => new SignJWT({
+    scope: 'api:ontologies-read api:sql-queries-execute', client_id: clientId,
+  }).setProtectedHeader({ alg: 'ES256', kid: 'private-car', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(carReader.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const fixture = await privateCarFixture('ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222');
+  const b2 = fakeB2();
+  b2.objects.set('/bucket/ipld/' + fixture.storeKey, fixture.encrypted);
+  const { mf } = await start({
+    ...fixture.configuration,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'private-car' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  const fetcher: typeof fetch = (input, init) => mf.dispatchFetch(input, init);
+  await assertPrivateCarRoutes(fetcher, fixture, await issue(carReader.clientId), await issue('other-app'));
+});
 
 test('workerd scopes stored SQL results and cancellation to the OAuth client', { timeout: 15000 }, async t => {
   const { privateKey, publicKey } = await generateKeyPair('ES256');
