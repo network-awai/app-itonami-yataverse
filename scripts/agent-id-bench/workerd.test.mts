@@ -1409,6 +1409,34 @@ async function verifyRegisteredDatasetFiles(format: 'Avro' | 'Parquet', t: impor
     await upload('bad-checksum.avro', snappy, 'SNAPSHOT');
     await register();
     await assert.rejects(Datasets.readTable(observer, rid, { format: 'ARROW', columns: [] }), { errorName: 'ReadTableError' });
+
+    const large = { ...fixtureRows[0], owner: { label: 'x'.repeat(17 * 1024 * 1024) } };
+    for (const codec of ['bzip2', 'xz', 'zstandard'] as const) {
+      await upload(codec + '.avro', await writeAvroLedger(repeated, codec), 'SNAPSHOT');
+      await register();
+      assert.deepEqual(await read(), [repeated], codec);
+      const stored = await SqlQueries.execute(observer, { query });
+      assert.deepEqual(await readResult(stored.queryId), [expected[1]], codec);
+
+      await upload('truncated-' + codec + '.avro', await writeAvroLedger(repeated, codec, { truncateBlock: true }), 'SNAPSHOT');
+      await register();
+      await assert.rejects(Datasets.readTable(observer, rid, { format: 'ARROW', columns: [] }), { errorName: 'ReadTableError' }, codec);
+
+      const compressed = await writeAvroLedger(large, codec);
+      assert.ok(compressed.length < 1024 * 1024, codec);
+      await upload('large-' + codec + '.avro', compressed, 'SNAPSHOT');
+      await register();
+      await assert.rejects(Datasets.readTable(observer, rid, { format: 'ARROW', columns: [] }), { errorName: 'DatasetReadNotSupported' }, codec);
+    }
+
+    // The tiny XZ result fits the table budget, while its declared dictionary does not fit the decoder budget.
+    await upload('large-dictionary.avro', await writeAvroLedger(repeated, 'xz', { largeWindow: true }), 'SNAPSHOT');
+    await register();
+    await assert.rejects(Datasets.readTable(observer, rid, { format: 'ARROW', columns: [] }), { errorName: 'DatasetReadNotSupported' });
+
+    await upload('large-window.avro', await writeAvroLedger(large, 'zstandard', { largeWindow: true }), 'SNAPSHOT');
+    await register();
+    await assert.rejects(Datasets.readTable(observer, rid, { format: 'ARROW', columns: [] }), { errorName: 'DatasetReadNotSupported' });
   }
   const oversized = await physical({ ...fixtureRows[0], owner: { label: 'x'.repeat(17 * 1024 * 1024) } }, 'second');
   assert.ok(oversized.byteLength < 1024 * 1024);
@@ -1430,7 +1458,7 @@ async function verifyRegisteredDatasetFiles(format: 'Avro' | 'Parquet', t: impor
 test('official SDK reads Snappy and GZIP Parquet files with the registered Dataset types', { timeout: 25000 },
   t => verifyRegisteredDatasetFiles('Parquet', t));
 
-test('official SDK reads null, deflate and Snappy Avro files with the registered Dataset types', { timeout: 25000 },
+test('official SDK reads all standard Avro codecs with the registered Dataset types', { timeout: 35000 },
   t => verifyRegisteredDatasetFiles('Avro', t));
 
 test('Foundry Dataset SQL resolves verified tables by path, RID, branch and transaction with per-input authorization', { timeout: 20000 }, async t => {
