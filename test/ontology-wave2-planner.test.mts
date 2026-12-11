@@ -418,6 +418,15 @@ test('Wave 2.1: SQL AST LRU cache hits on repeated queries, evicts cleanly past 
   }
   const stats = getSqlAstCacheStats();
   assert.equal(stats.entries, SQL_AST_CACHE_MAX_ENTRIES);
+
+  const legacy = parseSql('SELECT 1L', { dialect: 'yataverse' });
+  const spark = parseSql('SELECT 1L', { dialect: 'palantir' });
+  assert.equal(legacy.select[0].alias, 'L');
+  assert.equal(legacy.select[0].expr.value, 1);
+  assert.equal(spark.select[0].alias, null);
+  assert.equal(spark.select[0].expr.value, 1n);
+  assert.equal(parseSql(' SELECT 1L ', { dialect: 'yataverse' }), legacy);
+  assert.equal(parseSql(' SELECT 1L ', { dialect: 'palantir' }), spark);
 });
 
 // --- 2. Correctness Parity: Indexes, Pushdown, Hash Join, Top-N Heap, Aggs, LEFT JOIN ---

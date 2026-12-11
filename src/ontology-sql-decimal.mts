@@ -94,9 +94,74 @@ export function numericLiteralText(expr: NumericLiteral): string | undefined {
 export function decimalFromLiteral(expr: NumericLiteral): SqlDecimal | undefined {
   const raw = numericLiteralText(expr);
   if (raw === undefined || /e/i.test(raw)) return undefined;
-  const [integer, fraction = ''] = raw.replace(/^-/, '').split('.');
-  const type = decimalType(Math.max(1, integer.replace(/^0+/, '').length + fraction.length), fraction.length);
+  return decimalFromText(raw);
+}
+
+export function decimalFromText(raw: string): SqlDecimal | undefined {
+  const match = decimalLiteral.exec(raw);
+  if (!match) return undefined;
+  const fraction = match[3] ?? match[4] ?? '';
+  const digits = ((match[2] ?? '') + fraction).replace(/^0+/, '');
+  const rawScale = fraction.length - Number(match[5] ?? 0);
+  const scale = Math.max(0, rawScale);
+  // A negative scale can be represented exactly at scale zero if its
+  // expanded integral part fits in Decimal128.
+  const precision = Math.max(scale, Math.max(1, digits.length) + Math.max(0, -rawScale));
+  const type = decimalType(precision, scale);
   return type && castDecimal(raw, type);
+}
+
+function decimalMagnitude(raw: string) {
+  const match = decimalLiteral.exec(raw)!;
+  const fraction = match[3] ?? match[4] ?? '';
+  const digits = ((match[2] ?? '') + fraction).replace(/^0+/, '');
+  return { digits, point: digits.length - fraction.length + Number(match[5] ?? 0) };
+}
+
+function compareMagnitudes(a: ReturnType<typeof decimalMagnitude>, b: ReturnType<typeof decimalMagnitude>): number {
+  if (a.point !== b.point) return Math.sign(a.point - b.point);
+  const length = Math.max(a.digits.length, b.digits.length);
+  const lhs = a.digits.padEnd(length, '0');
+  const rhs = b.digits.padEnd(length, '0');
+  return lhs < rhs ? -1 : lhs > rhs ? 1 : 0;
+}
+
+const floatMax = decimalMagnitude('3.4028234663852886e38');
+const doubleMax = decimalMagnitude('1.7976931348623157e308');
+
+/** Convert decimal text to FLOAT or DOUBLE with Spark's finite literal bounds. */
+export function sparkFloatingLiteral(raw: string, single: boolean): number | undefined {
+  const number = Number(raw);
+  const magnitude = Math.abs(number);
+  const maximum = single ? 3.4028234663852886e38 : Number.MAX_VALUE;
+  if (!Number.isFinite(number) || magnitude > maximum) return undefined;
+  if (magnitude === maximum && compareMagnitudes(decimalMagnitude(raw), single ? floatMax : doubleMax) > 0) {
+    return undefined;
+  }
+  if (!single) return number;
+
+  const rounded = Math.fround(number);
+  const nearest = Math.abs(rounded);
+  if (magnitude === nearest) return rounded;
+
+  // Decimal-to-double-to-float can move the value onto an exact FLOAT midpoint.
+  // Only that case needs comparison using the original decimal digits.
+  const bits = new DataView(new ArrayBuffer(8));
+  bits.setFloat32(0, nearest);
+  const towardHigher = magnitude > nearest;
+  bits.setUint32(0, bits.getUint32(0) + (towardHigher ? 1 : -1));
+  const neighbor = bits.getFloat32(0);
+  if (magnitude !== (nearest + neighbor) / 2) return rounded;
+
+  bits.setFloat64(0, magnitude);
+  const encoded = bits.getBigUint64(0);
+  const exponent = Number(encoded >> 52n) - 1075;
+  const significand = (encoded & ((1n << 52n) - 1n)) | (1n << 52n);
+  const digits = (exponent < 0 ? significand * (5n ** BigInt(-exponent)) : significand << BigInt(exponent)).toString();
+  const midpoint = { digits, point: digits.length + Math.min(exponent, 0) };
+  const comparison = compareMagnitudes(decimalMagnitude(raw), midpoint);
+  if (towardHigher ? comparison > 0 : comparison < 0) return number < 0 ? -neighbor : neighbor;
+  return rounded;
 }
 
 type ArithmeticOp = '+' | '-' | '*' | '/' | '%';

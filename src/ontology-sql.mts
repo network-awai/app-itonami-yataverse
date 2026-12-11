@@ -23,7 +23,10 @@
 
 import { commonSqlType, containsSqlInt64, containsSqlMap, expressionSqlType, listElementType, MAX_ARROW_NESTING, type SqlArrowType } from './ontology-sql-types.mts';
 import { lookupSqlMapKey, readTypedSqlValue, SqlMap } from './ontology-sql-map.mts';
-import { calculateDecimal, calculateDecimalAggregate, castDecimal, decimalFromLiteral, decimalType, isDecimalType, numericLiteralText, SqlDecimal } from './ontology-sql-decimal.mts';
+import {
+  calculateDecimal, calculateDecimalAggregate, castDecimal, decimalFromLiteral, decimalFromText,
+  decimalType, isDecimalType, numericLiteralText, sparkFloatingLiteral, SqlDecimal,
+} from './ontology-sql-decimal.mts';
 import { fitsInt64, int64ToJson, parseInt64, stringifySqlJson } from './ontology-sql-int64.mts';
 import {
   buildVisibilityFilter,
@@ -145,8 +148,9 @@ function assertSafeSqlIdent(name) {
 
 // --- Tokenizer ---
 
-function tokenize(sql) {
+function tokenize(sql, dialect) {
   const tokens = [];
+  const sparkSuffix = /(?:BD|[LSYDF])(?![a-z0-9_])/iy;
   let positionalParameter = 0;
   let i = 0;
   const n = sql.length;
@@ -246,11 +250,14 @@ function tokenize(sql) {
       }
       const raw = sql.slice(start, i);
       const num = Number(raw);
-      if (!Number.isFinite(num)) bad('sql-syntax-error', `bad number ${raw}`);
+      sparkSuffix.lastIndex = i;
+      const suffix = dialect === 'palantir' ? sparkSuffix.exec(sql)?.[0].toUpperCase() : undefined;
+      if (suffix) i += suffix.length;
+      if (!Number.isFinite(num) && dialect !== 'palantir') bad('sql-syntax-error', `bad number ${raw}`);
       const arrowType = /^[0-9]+$/.test(raw) && Number.isSafeInteger(num)
         ? num <= 0x7fffffff ? 'Int32' : 'Int64'
         : /e/i.test(raw) ? 'Float64' : undefined;
-      tokens.push({ type: 'number', value: num, raw, arrowType });
+      tokens.push({ type: suffix ? 'typed_number' : 'number', value: num, raw, arrowType, suffix });
       continue;
     }
     const two = sql.slice(i, i + 2);
@@ -297,8 +304,40 @@ const RESERVED_ALIAS = new Set([
   'NULLS', 'FIRST', 'LAST', 'FOR', 'FETCH', 'SELECT',
 ]);
 
-function parseSqlUncached(sql) {
-  const tokens = tokenize(sql);
+function sparkNumericLiteral(token, negative = false) {
+  const raw = (negative ? '-' : '') + token.raw;
+  const suffix = token.suffix;
+  const fail = () => bad('sql-syntax-error', `numeric literal ${raw}${suffix ?? ''} is outside its SQL type`);
+  if (suffix === 'F' || suffix === 'D' || (!suffix && /e/i.test(raw))) {
+    const value = sparkFloatingLiteral(raw, suffix === 'F');
+    if (value === undefined) fail();
+    return { kind: 'literal', raw, value, arrowType: suffix === 'F' ? 'Float32' : 'Float64' };
+  }
+
+  const integral = /^-?\d+$/.test(raw);
+  if (suffix && suffix !== 'BD') {
+    const integer = integral ? parseInt64(raw) : undefined;
+    if (integer === undefined) fail();
+    if (suffix === 'L') return { kind: 'literal', raw, value: integer, arrowType: 'Int64' };
+    const bound = suffix === 'Y' ? 128n : 32768n;
+    if (integer < -bound || integer >= bound) fail();
+    return { kind: 'literal', raw, value: Number(integer), arrowType: suffix === 'Y' ? 'Int8' : 'Int16' };
+  }
+  if (!suffix && integral) {
+    const integer = parseInt64(raw);
+    if (integer !== undefined) {
+      return integer >= -2147483648n && integer <= 2147483647n
+        ? { kind: 'literal', raw, value: Number(integer), arrowType: 'Int32' }
+        : { kind: 'literal', raw, value: integer, arrowType: 'Int64' };
+    }
+  }
+  const value = decimalFromText(raw);
+  if (!value) fail();
+  return { kind: 'literal', raw, value };
+}
+
+function parseSqlUncached(sql, dialect = 'yataverse') {
+  const tokens = tokenize(sql, dialect);
   let pos = 0;
 
   const peek = (offset = 0) => tokens[pos + offset] ?? { type: 'eof', value: null };
@@ -443,12 +482,16 @@ function parseSqlUncached(sql) {
           return { kind: 'current_row' };
         }
         const nTok = next();
-        if (nTok.type !== 'number' || nTok.value < 0 || (mode === 'ROWS' && !Number.isSafeInteger(nTok.value))) {
+        const literal = nTok.type === 'number' || nTok.type === 'typed_number'
+          ? (dialect === 'palantir' ? sparkNumericLiteral(nTok) : nTok)
+          : undefined;
+        const value = Number(literal?.value);
+        if (!Number.isFinite(value) || value < 0 || (mode === 'ROWS' && !Number.isSafeInteger(value))) {
           bad('sql-syntax-error', mode === 'ROWS'
             ? 'ROWS frame offset must be a non-negative safe integer'
             : 'RANGE frame offset must be a non-negative number');
         }
-        const offset = { offset: nTok.value, raw: nTok.raw };
+        const offset = { offset: value, raw: nTok.raw };
         if (eatWord('PRECEDING')) return { kind: 'preceding', ...offset };
         if (eatWord('FOLLOWING')) return { kind: 'following', ...offset };
         bad('sql-syntax-error', 'expected PRECEDING or FOLLOWING in window frame');
@@ -477,8 +520,9 @@ function parseSqlUncached(sql) {
     checkDepth(depth);
     const t = peek();
 
-    if (t.type === 'number') {
+    if (t.type === 'number' || t.type === 'typed_number') {
       next();
+      if (dialect === 'palantir') return sparkNumericLiteral(t);
       const literal = { kind: 'literal', value: t.value, raw: t.raw, arrowType: t.arrowType };
       if (!t.arrowType && /^\d+$/.test(t.raw)) {
         return { ...literal, value: parseInt64(t.raw) ?? decimalFromLiteral(literal) ?? t.value };
@@ -668,8 +712,7 @@ function parseSqlUncached(sql) {
     bad('sql-syntax-error', `unexpected token "${t.value ?? 'EOF'}" in expression`);
   }
 
-  function parsePostfix(depth) {
-    let expr = parsePrimary(depth);
+  function parsePostfix(depth, expr = parsePrimary(depth)) {
     while (expr.kind !== 'star') {
       if (isPunc('.')) {
         next();
@@ -695,6 +738,10 @@ function parseSqlUncached(sql) {
     checkDepth(depth);
     if (isPunc('-')) {
       next();
+      const token = peek();
+      if (dialect === 'palantir' && (token.type === 'number' || token.type === 'typed_number')) {
+        return parsePostfix(depth + 1, sparkNumericLiteral(next(), true));
+      }
       const expr = parseUnary(depth + 1);
       if (expr.kind === 'literal' && expr.value instanceof SqlDecimal && expr.raw) {
         const raw = '-' + expr.raw;
@@ -830,7 +877,7 @@ function parseSqlUncached(sql) {
     const parseIntOrVar = (label) => {
       const tok = next();
       if (tok.type === 'var') return { kind: 'var', name: tok.value };
-      if (tok.type !== 'number' || !Number.isInteger(tok.value) || tok.value < 0) {
+      if (tok.type !== 'number' || !Number.isSafeInteger(tok.value) || tok.value < 0) {
         bad('sql-syntax-error', `${label} requires a non-negative integer`);
       }
       return tok.value;
@@ -1134,12 +1181,12 @@ function parseSqlUncached(sql) {
   };
 }
 
-export function parseSql(sql, { maxQueryBytes = DEFAULT_SQL_LIMITS.maxQueryBytes } = {}) {
+export function parseSql(sql, { maxQueryBytes = DEFAULT_SQL_LIMITS.maxQueryBytes, dialect = 'yataverse' } = {}) {
   if (typeof sql !== 'string' || !sql.trim()) bad('sql-empty', 'SQL query must be a non-empty string');
   if (Buffer.byteLength(sql, 'utf8') > maxQueryBytes) {
     bad('sql-query-too-large', `exceeds ${maxQueryBytes} bytes`);
   }
-  return getCachedAst(sql, parseSqlUncached);
+  return getCachedAst(sql, text => parseSqlUncached(text, dialect), dialect);
 }
 
 // --- Pure Single-Row Expression Evaluator (for Derived Properties) ---
@@ -1230,7 +1277,12 @@ function evalConstAstExpr(expr) {
   if (!expr) return null;
   const c = extractConstant(expr);
   if (c.ok) return c.value;
-  return evalCompiled(compileExprSafeForDerived(expr, { tables: [{ columnMap: new Map() }], aliasToSlot: new Map(), isSingleTable: true }), EMPTY_ROW, null, null, () => {}, 0, null);
+  const scope = {
+    tables: [{ columnMap: new Map(), table: {} }],
+    aliasToSlot: new Map(),
+    isSingleTable: true,
+  };
+  return evalCompiled(compileExpr(expr, scope, SqlError, { singleTableSlot: 0 }), EMPTY_ROW, null, null, () => {}, 0, null);
 }
 
 function astContainsVar(node) {
@@ -1249,6 +1301,7 @@ function astContainsVar(node) {
 function substituteVarsInAst(node, scalarBindings) {
   if (!node || typeof node !== 'object') return node;
   if (Array.isArray(node)) return node.map((item) => substituteVarsInAst(item, scalarBindings));
+  if (node.kind === 'literal') return node;
   if (node.kind === 'var') {
     const key = node.name.toLowerCase();
     if (!scalarBindings.has(key)) {
@@ -1824,15 +1877,13 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
         const ln = typeof l === 'number' ? l : Number(l);
         const rn = typeof r === 'number' ? r : Number(r);
         if (!Number.isFinite(ln) || !Number.isFinite(rn)) return null;
-        if (op === '+') return ln + rn;
-        if (op === '-') return ln - rn;
-        if (op === '*') return ln * rn;
-        if (op === '%') {
-          if (rn === 0) return null;
-          const rem = ln % rn;
-          return Object.is(rem, -0) ? 0 : rem;
-        }
-        return rn === 0 ? null : ln / rn;
+        if ((op === '/' || op === '%') && rn === 0) return null;
+        const left = expr.arithmeticType === 'Float32' ? Math.fround(ln) : ln;
+        const right = expr.arithmeticType === 'Float32' ? Math.fround(rn) : rn;
+        const value = op === '+' ? left + right : op === '-' ? left - right : op === '*' ? left * right
+          : op === '/' ? left / right : left % right;
+        const rounded = expr.arithmeticType === 'Float32' ? Math.fround(value) : value;
+        return op === '%' && Object.is(rounded, -0) ? 0 : rounded;
       }
       if (l === null || r === null || l === undefined || r === undefined) return null;
       const cmp = compareValues(l, r);
@@ -4001,7 +4052,7 @@ function resolveTablesForQuery(snapshot, opts, schemaOnly = false) {
 /** Bind SQL names and validate nested projections without executing the query. */
 export function validateSql(snapshot, sql, opts = {}) {
   const { limits, dialect } = resolveLimitsAndValidate(snapshot, opts);
-  const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes });
+  const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes, dialect });
   const tablesMap = resolveTablesForQuery(snapshot, opts, true);
   const { ast, virtualTables } = resolveDeclaresAndBindings(rawAst, tablesMap, opts);
   executeQueryNode(ast, { snapshot, tablesMap, virtualTables, limits, dialect, describeResult: true, validateOnly: true });
@@ -4013,7 +4064,7 @@ export function validateSql(snapshot, sql, opts = {}) {
  */
 export function explainSql(snapshot, sql, opts = {}) {
   const { limits, dialect } = resolveLimitsAndValidate(snapshot, opts);
-  const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes });
+  const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes, dialect });
   const tablesMap = resolveTablesForQuery(snapshot, opts);
   const { ast, virtualTables } = resolveDeclaresAndBindings(rawAst, tablesMap, opts);
 
@@ -4066,7 +4117,7 @@ export function sqlJsonRows(rows: Record<string, unknown>[]): Record<string, unk
  */
 export function executeSql(snapshot, sql, opts = {}) {
   const { limits, dialect } = resolveLimitsAndValidate(snapshot, opts);
-  const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes });
+  const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes, dialect });
   const tablesMap = resolveTablesForQuery(snapshot, opts);
   const { ast, virtualTables } = resolveDeclaresAndBindings(rawAst, tablesMap, opts);
 
@@ -4167,7 +4218,7 @@ export function defineOntologySqlFunction(def) {
     bad('sql-invalid-function', `${apiName}: sql query string is required`);
   }
   // Parse & validate read-only single DECLARE + single SELECT (throws SqlError if write/DDL/SET/multi-stmt)
-  const ast = parseSql(def.sql);
+  const ast = parseSql(def.sql, { dialect: 'palantir' });
   if (ast.explain) bad('sql-invalid-function', `${apiName}: EXPLAIN is not allowed in SQL function body`);
 
   const inferredParams = {};
