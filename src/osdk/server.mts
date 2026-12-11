@@ -36,7 +36,7 @@ import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, pa
 import { actionEdits, editsResponse, validateAction } from './actions.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from './action-metadata.mts';
 import {
-  queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
+  queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, queryTypeMetadataEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
 } from './ontology-query-catalog.mts';
 import { syntheticRows } from './seed.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology } from './conjure-links.mts';
@@ -783,7 +783,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
     const metadataOrQueryBranch = parts[0] === 'ontologies' && (
-      (method === 'GET' && parts[2] === 'queryTypes') || actionMetadata?.method === method || queryCatalog?.method === method
+      (method === 'GET' && (parts[2] === 'queryTypes' || (parts.length === 3 && parts[2] === 'fullMetadata')))
+      || actionMetadata?.method === method || queryCatalog?.method === method
       || (method === 'POST' && ((parts.length === 3 && parts[2] === 'metadata')
         || (parts.length === 5 && parts[2] === 'queries' && parts[4] === 'execute'))));
     if (branchQuery && !scenarioQuery && !bulkLinks && !metadataOrQueryBranch) {
@@ -1075,9 +1076,26 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       });
     }
 
+    function queryTypeSources(branch?: string) {
+      const hosted = hostedQueries.ontologyCatalog([owner.model.apiName, owner.model.rid], branch);
+      let sql = true;
+      try {
+        branchOverlay(branch);
+      } catch (failure) {
+        if (!(failure instanceof StoreError) || failure.errorName !== 'OntologyBranchNotFound' || !hosted.length) throw failure;
+        sql = false;
+      }
+      return [
+        { entries: queryTypeEntries(hosted, hostedOntologyQueryType) },
+        { entries: sql ? queryTypeEntries(sqlFunctionVersions.values(), ontologySqlFunctionMetadata) : [], missingSemanticVersion: 'last' as const },
+      ];
+    }
+
     if (get && (collection === undefined || (collection === 'fullMetadata' && a === undefined))) {
       const ontology = ontologyV2(model, [model, view.interfaces.map(interfaceMetadata)]);
-      return [200, collection === undefined ? ontology : ontologyFullMetadata(ontology, model, view.interfaces, metadataOptions(url))];
+      if (collection === undefined) return [200, ontology];
+      const queries = Object.fromEntries(queryTypeMetadataEntries(queryTypeSources(branchQuery ?? undefined)));
+      return [200, ontologyFullMetadata(ontology, model, view.interfaces, metadataOptions(url), { queries })];
     }
     if (collection === 'metadata' && post && a === undefined) {
       const branch = branchQuery ?? undefined;
@@ -1133,19 +1151,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const requests = queryCatalog.kind === 'batch' ? queryTypeBatchRequest(await readJson(request)) : undefined;
       refreshScope();
       const branch = branchQuery ?? undefined;
-      const hosted = hostedQueries.ontologyCatalog([owner.model.apiName, owner.model.rid], branch);
-      let sql = true;
-      try {
-        branchOverlay(branch);
-      } catch (failure) {
-        if (!(failure instanceof StoreError) || failure.errorName !== 'OntologyBranchNotFound' || !hosted.length) throw failure;
-        sql = false;
-      }
       const scope = [pagePath, model.rid, options.profile, branch];
-      return [200, readQueryTypeCatalog([
-        { entries: queryTypeEntries(hosted, hostedOntologyQueryType) },
-        { entries: sql ? queryTypeEntries(sqlFunctionVersions.values(), ontologySqlFunctionMetadata) : [], missingSemanticVersion: 'last' },
-      ], url, scope, requests)];
+      return [200, readQueryTypeCatalog(queryTypeSources(branch), url, scope, requests)];
     }
     if (collection === 'queryTypes' && get) {
       if (a !== undefined && b === undefined) {

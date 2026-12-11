@@ -58,9 +58,7 @@ export function queryTypeBatchRequest(body: unknown) {
   });
 }
 
-export function readQueryTypeCatalog(
-  sources: Collection[], url: URL, scope: readonly unknown[], requests?: ReturnType<typeof queryTypeBatchRequest>,
-) {
+function queryTypesByName(sources: Collection[]) {
   const visible = new Map<string, Collection>();
   for (const { entries, missingSemanticVersion } of sources) {
     const names = new Map<string, Entry[]>();
@@ -72,12 +70,28 @@ export function readQueryTypeCatalog(
     }
     for (const [name, versions] of names) visible.set(name, { entries: versions, missingSemanticVersion });
   }
-  function select(name: string, { entries, missingSemanticVersion }: Collection, version?: string) {
-    const chosen = selectOntologyQueryVersion(entries, name, version);
-    return (chosen ?? (version === undefined && missingSemanticVersion
-      ? entries.at(missingSemanticVersion === 'last' ? -1 : 0) : undefined))?.metadata();
+  return visible;
+}
+
+function select(name: string, { entries, missingSemanticVersion }: Collection, version?: string) {
+  const chosen = selectOntologyQueryVersion(entries, name, version);
+  return (chosen ?? (version === undefined && missingSemanticVersion
+    ? entries.at(missingSemanticVersion === 'last' ? -1 : 0) : undefined))?.metadata();
+}
+
+export function* queryTypeMetadataEntries(sources: Collection[]): Iterable<[string, unknown]> {
+  const visible = queryTypesByName(sources);
+  for (const name of [...visible.keys()].sort()) {
+    const metadata = select(name, visible.get(name)!);
+    if (metadata !== undefined) yield [name, metadata];
   }
+}
+
+export function readQueryTypeCatalog(
+  sources: Collection[], url: URL, scope: readonly unknown[], requests?: ReturnType<typeof queryTypeBatchRequest>,
+) {
   if (requests) {
+    const visible = queryTypesByName(sources);
     const byRid = new Map<string, Collection>();
     for (const { entries, missingSemanticVersion } of visible.values()) {
       for (const entry of entries) {
@@ -98,10 +112,7 @@ export function readQueryTypeCatalog(
     }) };
   }
   function* items() {
-    for (const name of [...visible.keys()].sort()) {
-      const metadata = select(name, visible.get(name)!);
-      if (metadata !== undefined) yield metadata;
-    }
+    for (const [, metadata] of queryTypeMetadataEntries(sources)) yield metadata;
   }
   const size = url.searchParams.get('pageSize') ?? '100';
   return pageIterable(items(), size, url.searchParams.get('pageToken'), [...scope, size]);
