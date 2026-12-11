@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { withDerivedProperties } from './derived-properties.mts';
 import { nearestNeighbors } from './nearest-neighbors.mts';
+import { compileGeoFilter, geoPropertyValue, isGeoFilter, isGeoProperty } from './geo-filters.mts';
 import { interfaceRow, requireInterface, requireInterfaceLink, type InterfaceScope } from './interface-sets.mts';
 import type { LinkModel, ObjectTypeModel, OntologyModel, PropertyModel } from './model.mts';
 import { type OntologyStore, StoreError, pkKey, type PrimaryKey, type Row } from './store.mts';
@@ -117,6 +118,16 @@ export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel
   if (!Object.hasOwn(type.properties, field)) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
   const actual = row[field];
   const value = where.value;
+  if (isGeoFilter(where.type)) {
+    const filter = compileGeoFilter(where);
+    if (!filter) throw bad('InvalidGeoFilter', { type: where.type });
+    const propertyType = type.properties[field].dataType.type;
+    if (!isGeoProperty(propertyType) || (filter.pointOnly && propertyType === 'geoshape')) {
+      throw bad('InvalidGeospatialProperty', { objectType: type.apiName, property: field });
+    }
+    const parsed = geoPropertyValue(propertyType, actual);
+    return parsed !== undefined && filter.matches(parsed);
+  }
   switch (where.type) {
     case 'eq': return same(actual, value);
     case 'gt': case 'lt': case 'gte': case 'lte': {
@@ -239,6 +250,15 @@ export function validateFilterFields(where: Json, type: ObjectTypeModel): void {
   } else matches(where, {}, type);
 }
 
+function usesGeoFilter(where: Json | undefined, depth = 0): boolean {
+  if (!where || depth > 32) return false;
+  if (where.type === 'and' || where.type === 'or') {
+    return Array.isArray(where.value) && where.value.some(item => usesGeoFilter(item, depth + 1));
+  }
+  if (where.type === 'not') return usesGeoFilter(where.value, depth + 1);
+  return isGeoFilter(where.type);
+}
+
 function followInterfaceLink(source: ObjectSetResult, ctx: EvalContext, apiName: string): ObjectSetResult {
   if (!source.scope) throw bad('UnsupportedObjectSet', { interfaceLink: apiName });
   const definition = requireInterfaceLink(source.scope, apiName);
@@ -297,14 +317,15 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
       return evaluateObjectSet(saved, ctx, depth + 1);
     }
     case 'filter': {
-      if (!ctx.validateFilterSchema && objectSet.objectSet?.type === 'base' && typeof objectSet.objectSet.objectType === 'string') {
+      const spatial = usesGeoFilter(objectSet.where);
+      if (!spatial && !ctx.validateFilterSchema && objectSet.objectSet?.type === 'base' && typeof objectSet.objectSet.objectType === 'string') {
         const fast = tryPkFastPath(store, objectSet.objectSet.objectType, objectSet.where);
         if (fast) return fast;
       }
       const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
       const scope = inner.scope;
       if (scope) validateFilterFields(objectSet.where, objectSetType(scope.type, inner));
-      else if (ctx.validateFilterSchema || inner.derivedProperties) {
+      else if (spatial || ctx.validateFilterSchema || inner.derivedProperties) {
         for (const type of inner.types) validateFilterFields(objectSet.where, objectSetType(store.type(type), inner));
       }
       const filterTypes = new Map<string, ObjectTypeModel>();

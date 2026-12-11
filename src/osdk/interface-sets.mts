@@ -1,4 +1,5 @@
 import { parseOntologyType } from '../ontology-sql-types.mts';
+import { geoPropertyValue, isGeoProperty } from './geo-filters.mts';
 import type { LinkModel, ObjectTypeModel, OntologyModel, PropertyModel } from './model.mts';
 import { StoreError, type Row } from './store.mts';
 import { timeSeriesMetadataType } from './time-series.mts';
@@ -97,8 +98,13 @@ export function requireInterface(scopes: readonly InterfaceScope[] | undefined, 
 }
 
 export function interfaceRow(scope: InterfaceScope, type: string, row: Row): Row {
-  return Object.fromEntries(Object.entries(scope.mappings.get(type) ?? {}).flatMap(([name, local]) =>
-    Object.hasOwn(row, local) ? [[name, row[local]]] : []));
+  return Object.fromEntries(Object.entries(scope.mappings.get(type) ?? {}).flatMap(([name, local]) => {
+    if (!Object.hasOwn(row, local)) return [];
+    const propertyType = scope.type.properties[name]?.dataType.type;
+    if (!propertyType || !isGeoProperty(propertyType)) return [[name, row[local]]];
+    const value = geoPropertyValue(propertyType, row[local]);
+    return value === undefined ? [] : [[name, value]];
+  }));
 }
 
 export function requireInterfaceLink(scope: InterfaceScope, apiName: string): InterfaceLink {

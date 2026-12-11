@@ -876,6 +876,63 @@ test('official OSDK searches a vector property within the authorized CAR branch'
   await assert.rejects(nearest(denied).fetchPage(), { statusCode: 451 });
 });
 
+test('official OSDK and Platform Search filter geography in the authorized Worker branch', async () => {
+  const asset = { type: 'object', apiName: 'GeographicAsset' } as const;
+  const branch = 'ri.branch..branch.spatial';
+  const box = (west: number, south: number, east: number, north: number) => ({ type: 'Polygon',
+    coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]] });
+  const snapshot = buildOntologySnapshot({
+    id: 'worker-spatial-test',
+    objectTypes: [{
+      id: asset.apiName, name: 'Geographic Asset', key: ['id'],
+      attributes: { id: 'string', point: 'geopoint', area: 'geoshape' },
+    }],
+    connectors: [{ id: 'assets', objectType: asset.apiName }],
+    facts: [
+      { connectorId: 'assets', id: 'a', point: '0,179', area: box(176, -2, 179.9, 2) },
+      { connectorId: 'assets', id: 'b', point: { type: 'Point', coordinates: [-179, 0] }, area: box(-179.9, -2, -176, 2) },
+      { connectorId: 'assets', id: 'c', point: '0,0',
+        area: '{"type":"LineString","coordinates":[[-2,0],[2,0]]}' },
+    ],
+    branches: { spatial: { rid: branch, modifies: [
+      { objectType: asset.apiName, primaryKey: 'c', properties: { point: '0,178' } },
+    ] } },
+  });
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const bindings = { ...ENV, ...env, FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, MAX_BLOCK_BYTES: '16777216' };
+  const fetcher: typeof fetch = (input, init) => handle(new Request(input, init), bindings, { now: NOW, fetchImpl: store.fetchImpl });
+  const bearer = await token();
+  const origin = 'https://yataverse.com';
+  const makeClient = (branch?: string) => createClient(origin, rid, async () => bearer,
+    branch ? { UNSTABLE_DO_NOT_USE_BRANCH: branch } : undefined, fetcher);
+  const onDateLine = (of: ReturnType<typeof makeClient>) => of(asset).where({ point: { $within: [170, -10, -170, 10] } });
+  const first = await onDateLine(makeClient()).fetchPage({ $pageSize: 1 });
+  assert.deepEqual(first.data.map(row => [row.$primaryKey, row.point]), [['a', { type: 'Point', coordinates: [179, 0] }]]);
+  assert.ok(first.nextPageToken);
+  const next = await onDateLine(makeClient()).fetchPage({ $nextPageToken: first.nextPageToken, $pageSize: 1 });
+  assert.deepEqual(next.data.map(row => row.$primaryKey), ['b']);
+  assert.deepEqual((await onDateLine(makeClient(branch)).fetchPage()).data.map(row => row.$primaryKey), ['a', 'b', 'c']);
+  assert.deepEqual((await makeClient()(asset).where({ area: { $intersects: [-0.5, -0.5, 0.5, 0.5] } }).fetchPage()).data
+    .map(row => row.$primaryKey), ['c']);
+  const platform = createPlatformClient(origin, async () => bearer, undefined, fetcher);
+  const raw = await searchObjects(platform, rid, asset.apiName, {
+    where: { type: 'geoShapeV2', field: 'area', spatialFilterMode: 'DISJOINT',
+      geometry: { type: 'geoJson', geoJson: JSON.stringify(box(-0.5, -0.5, 0.5, 0.5)) } },
+    selectV2: [{ type: 'primaryKeyProperty' }],
+  });
+  assert.deepEqual(raw.data.map(row => row.__primaryKey), ['a', 'b']);
+  await assert.rejects(searchObjects(platform, rid, asset.apiName, {
+    where: { type: 'withinDistanceOf', field: 'point',
+      value: { center: { type: 'Point', coordinates: [0, 0] }, distance: { value: -1, unit: 'METERS' } } },
+    selectV2: [{ type: 'primaryKeyProperty' }],
+  }), { statusCode: 400, errorName: 'UnsupportedSearchFilter' });
+  const deniedClient = createClient(origin, rid, async () => bearer, undefined,
+    (input, init) => handle(new Request(input, init), { ...bindings, READ_DENY_CIDS: snapshot.blockCids.facts },
+      { now: NOW, fetchImpl: store.fetchImpl }));
+  await assert.rejects(onDateLine(deniedClient).fetchPage(), { statusCode: 451 });
+});
+
 test('official OSDK reads and aggregates Interface Object Sets from the approved Worker CAR', async () => {
   const namedPart = { type: 'interface', apiName: 'NamedPart' } as const;
   const definition = { type: 'interfaceBase', interfaceType: namedPart.apiName } as const;

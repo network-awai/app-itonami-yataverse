@@ -152,17 +152,17 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       connectors: [{ id: 'devices', objectType: item.apiName }],
       objectTypes: [{
         id: item.apiName, name: 'Device', key: ['id'],
-        attributes: { id: 'string', label: 'string', version: 'integer', embedding: 'vector<2,EUCLIDEAN_DISTANCE>' },
+        attributes: { id: 'string', label: 'string', version: 'integer', embedding: 'vector<2,EUCLIDEAN_DISTANCE>', point: 'geopoint' },
         implements: ['VersionedDevice'], propertyMapping: { VersionedDevice: { revisionNumber: 'version' } },
       }],
       interfaces: [{ id: 'VersionedDevice', properties: { revisionNumber: 'integer' } }],
       facts: [
-        ...(includeFirst ? [{ connectorId: 'devices', id: 'a', label, version: 0, embedding: [1, 0] }] : []),
-        { connectorId: 'devices', id: 'b', label: 'second', version: 0, embedding: [0.5, 0] },
-        ...(overlappingCreate ? [{ connectorId: 'devices', id: 'c', label: 'already present', version: 0, embedding: [0, 0] }] : []),
+        ...(includeFirst ? [{ connectorId: 'devices', id: 'a', label, version: 0, embedding: [1, 0], point: '0,179' }] : []),
+        { connectorId: 'devices', id: 'b', label: 'second', version: 0, embedding: [0.5, 0], point: '0,0' },
+        ...(overlappingCreate ? [{ connectorId: 'devices', id: 'c', label: 'already present', version: 0, embedding: [0, 0], point: '0,0' }] : []),
       ],
       branches: withBranch ? { lab: { rid: branch, modifies: [{
-        objectType: 'Device', primaryKey: 'a', properties: { version: 7, embedding: [4, 0] },
+        objectType: 'Device', primaryKey: 'a', properties: { version: 7, embedding: [4, 0], point: '0,-179' },
       }] } } : {},
       actionTypes,
     });
@@ -199,6 +199,10 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
     const created = await createScenario(client(write, branch), { expireAfter: expiresAt });
     const rid = created.getScenarioReference();
     const scoped = token => withScenario(client(token), rid);
+    const region = { point: { $within: [-180, -2, -175, 2] } };
+    const branchPoint = await scoped(read)(item).where(region).fetchPage({ $select: ['point'] });
+    assert.deepEqual(branchPoint.data.map(row => [row.$primaryKey, row.point]), [['a', { type: 'Point', coordinates: [-179, 0] }]]);
+    assert.deepEqual((await client(read)(item).where(region).fetchPage()).data, []);
     const branchNeighbor = await scoped(read)(item).nearestNeighbors([1, 0], 1, 'embedding')
       .fetchPage({ $orderBy: 'relevance', $select: ['embedding'] });
     assert.deepEqual(branchNeighbor.data.map(row => [row.$primaryKey, row.embedding]), [['b', [0.5, 0]]]);
