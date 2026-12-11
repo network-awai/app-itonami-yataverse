@@ -9,7 +9,7 @@ import {
   decodeSegment, denyHidden, notFound, readableDataset, visibleBranches, type DatasetResource, type DatasetResolver,
 } from './foundry-dataset-reads.mts';
 import type {
-  DatasetPredecessor, DatasetTransactionRecord, FoundryDatasetRevision,
+  DatasetPredecessor, DatasetSchemaHead, DatasetSchemaRecord, DatasetTransactionRecord, FoundryDatasetRevision,
 } from './foundry-dataset-revision-do.mts';
 import {
   datasetFileBytesLimit, datasetTransactionUnavailable, type DatasetTransactionCars,
@@ -23,7 +23,8 @@ export const DATASETS_WRITE_SCOPE = 'api:datasets-write';
 export const datasetCloseRoute = /^\/api\/v2\/datasets\/([^/]+)\/transactions\/([^/]+)\/(abort|commit)$/;
 export const datasetUploadRoute = /^\/api\/v2\/datasets\/([^/]+)\/files\/([^/]+)\/upload$/;
 
-type Coordinator = Pick<FoundryDatasetRevision, 'create' | 'abort' | 'getTransaction' | 'published' | 'save' | 'publishImplicit'>;
+type Coordinator = Pick<FoundryDatasetRevision,
+  'create' | 'abort' | 'getTransaction' | 'published' | 'save' | 'publishImplicit' | 'getDatasetSchema' | 'putDatasetSchema'>;
 type Namespace = { getByName(name: string): Coordinator };
 type ReadBody = (source: Request, limit: number) => Promise<Uint8Array | null>;
 type FileChangeRequest = { mode: 'upload' | 'delete'; dataset: string; file: string };
@@ -187,6 +188,11 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
   }
 
   return {
+    canWrite,
+    getDatasetSchema: (datasetRid: string, view: string, versionId?: string) =>
+      rpc(() => coordinator(datasetRid).getDatasetSchema(view, versionId)),
+    putDatasetSchema: (datasetRid: string, view: string, record: DatasetSchemaRecord, head?: DatasetSchemaHead) =>
+      rpc(() => coordinator(datasetRid).putDatasetSchema(view, record, head)),
     published: (datasetRid: string) => rpc(() => coordinator(datasetRid).published()),
 
     async get(resource: DatasetResource, rid: string, resolver: DatasetResolver): Promise<Transaction | undefined> {

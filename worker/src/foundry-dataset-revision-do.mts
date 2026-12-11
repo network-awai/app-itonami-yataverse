@@ -17,6 +17,10 @@ export type DatasetTransactionRecord = {
 
 export type PublishedDatasetTransaction = Draft & { branch: string; transaction: Closed };
 
+export type DatasetSchemaRecord = { versionId: string; envelope: string };
+export type DatasetSchemaHead = { branch: string; transactionRid: string; originalTransactionRid: string };
+const schemaKey = (view: string, version: string) => 'schema/' + view + '/' + version;
+
 const transactionKey = (rid: string) => 'transaction/' + rid;
 const openKey = (branch: string) => 'open/' + branch;
 const headKey = (branch: string) => 'head/' + branch;
@@ -42,6 +46,24 @@ export class FoundryDatasetRevision extends DurableObject {
       const heads = await txn.list<string>({ prefix: 'head/' });
       const transactions = await txn.list<PublishedDatasetTransaction>({ prefix: 'published/' });
       return { heads: [...heads].map(([key, rid]) => [key.slice(5), rid]), transactions: [...transactions.values()] };
+    });
+  }
+
+  async getDatasetSchema(view: string, versionId?: string): Promise<DatasetSchemaRecord | null> {
+    const version = versionId ?? await this.ctx.storage.get<string>(schemaKey(view, 'latest'));
+    if (!version) return null;
+    return (await this.ctx.storage.get<DatasetSchemaRecord>(schemaKey(view, version))) ?? null;
+  }
+
+  async putDatasetSchema(view: string, record: DatasetSchemaRecord, expectedHead?: DatasetSchemaHead) {
+    return this.ctx.storage.transaction(async txn => {
+      if (expectedHead && ((await txn.get<string>(headKey(expectedHead.branch))) ?? expectedHead.originalTransactionRid)
+          !== expectedHead.transactionRid) return 'conflict' as const;
+      await txn.put({
+        [schemaKey(view, record.versionId)]: record,
+        [schemaKey(view, 'latest')]: record.versionId,
+      });
+      return 'stored' as const;
     });
   }
 

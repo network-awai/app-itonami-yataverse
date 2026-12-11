@@ -3,7 +3,7 @@
 //   node --test scripts/agent-id-bench/workerd.test.mts
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -980,6 +980,153 @@ test('Foundry Dataset transaction staging and lifecycle transitions survive rest
       assert.equal((await Transactions.get(reader, rid, result.transactionRid!)).status, 'COMMITTED');
     }
   });
+});
+
+test('official SDK registers and reads Dataset schemas pinned to an authorized committed view', { timeout: 20000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.4d3ce075-5d95-4cd1-afd6-feb1b59d4a72';
+  const dataset = 'ri.foundry.main.dataset.4b655e46-b08c-4dcb-9c26-b882215f2249';
+  const branch = 'pilot/schema';
+  const key = randomBytes(32).toString('base64url');
+  const fixture = await privateCarFixture(ontology, buildOntologySnapshot({
+    id: 'schema-registration',
+    datasetTables: { data: { columns: [{ name: 'originalId', type: 'long' }], rows: [{ originalId: 7 }] } },
+    datasetFileChanges: { data: [{ path: 'original.csv', bytes: new TextEncoder().encode('originalId\n7\n'),
+      updatedTime: '2026-01-01T00:00:00Z' }] },
+  }), key);
+  const b2 = fakeB2();
+  let pauseRead: { transactionRid: string; reached: () => void; resume: Promise<void> } | undefined;
+  const egress = { ...b2, outbound: async (request: Request) => {
+    if (request.method === 'GET' && pauseRead
+        && new URL(request.url).pathname.includes('/foundry-dataset-transactions/' + dataset + '/' + pauseRead.transactionRid + '/')) {
+      const pause = pauseRead;
+      pauseRead = undefined;
+      pause.reached();
+      await pause.resume;
+    }
+    return b2.outbound(request);
+  } };
+  b2.objects.set('/bucket/ipld/' + fixture.storeKey, fixture.encrypted);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const secondReader = { ...carReader, clientId: 'schema-reader' };
+  const issue = (identity, scope) => new SignJWT({ scope, client_id: identity.clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'dataset-schema', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(identity.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const snapshot = {
+    basisCid: fixture.snapshot.basisCid, table: 'data', parentTransactionRid: null,
+    transactionMetadata: { transactionType: 'SNAPSHOT', createdTime: '2026-01-01T00:00:00Z' },
+  };
+  const bindings = {
+    ...fixture.configuration,
+    FOUNDRY_DATASET_TRANSACTION_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'dataset-schema' }] }),
+    FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify({ [snapshot.basisCid]: [carReader, secondReader] }),
+    FOUNDRY_SQL_DATASETS: JSON.stringify([{
+      rid: dataset, path: '/Pilot/Schema', readers: [carReader, secondReader], writers: [carReader],
+      branches: { master: snapshot, [branch]: snapshot },
+    }]),
+  };
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'dataset-schema-'));
+  let running: Awaited<ReturnType<typeof start>> | undefined;
+  t.after(async () => {
+    await running?.mf.dispose();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const both = 'api:datasets-read api:datasets-write';
+  const [owner, reader, readOnly] = await Promise.all([
+    issue(carReader, both), issue(secondReader, both), issue(carReader, 'api:datasets-read'),
+  ]);
+  const client = (jwt: string) => createPlatformClient('https://yataverse.com', async () => jwt, undefined,
+    (input, init) => running!.mf.dispatchFetch(input, init));
+  const sdk = client(owner);
+  running = await start(bindings, egress, directory);
+  const original = await Datasets.getSchema(sdk, dataset);
+  const lab = await Datasets.getSchema(sdk, dataset, { branchName: branch });
+  assert.deepEqual(original.schema.fieldSchemaList, [{ name: 'originalId', type: 'LONG', nullable: true }]);
+
+  const uploaded = await Files.upload(sdk, dataset, 'latest.csv', new Blob(['id\n9\n'], { type: 'application/octet-stream' }));
+  await assert.rejects(Datasets.getSchema(sdk, dataset), { errorName: 'SchemaNotFound' });
+  const marker = 'verified-schema-acl-receipt';
+  const shape = { fieldSchemaList: [
+    { name: 'id', type: 'LONG', nullable: false, customMetadata: { tags: ['identifier'], description: marker } },
+    { name: 'attributes', type: 'STRUCT', nullable: true, subSchemas: [
+      { name: 'bytes', type: 'BINARY', nullable: true },
+      { name: 'tags', type: 'ARRAY', nullable: false, arraySubtype: { type: 'STRING', nullable: false } },
+      { name: 'balances', type: 'MAP', nullable: true, mapKeyType: { type: 'STRING', nullable: false },
+        mapValueType: { type: 'DECIMAL', nullable: true, precision: 24, scale: 4 } },
+    ] },
+  ] } as const;
+  const schema = structuredClone(shape) as unknown as Parameters<typeof Datasets.putSchema>[2]['schema'];
+  await assert.rejects(Datasets.putSchema(client(readOnly), dataset, { schema }),
+    { errorName: 'PutDatasetSchemaPermissionDenied', parameters: { datasetRid: dataset } });
+  await assert.rejects(Datasets.putSchema(client(reader), dataset, { schema }),
+    { errorName: 'PutDatasetSchemaPermissionDenied', parameters: { datasetRid: dataset } });
+  await assert.rejects(Datasets.putSchema(sdk, dataset, { schema, branchName: 'missing' }),
+    { errorName: 'BranchNotFound', parameters: { datasetRid: dataset, branchName: 'missing' } });
+  await assert.rejects(Datasets.putSchema(sdk, dataset, { schema: { fieldSchemaList: [...schema.fieldSchemaList, schema.fieldSchemaList[0]] } }),
+    { errorName: 'InvalidSchema' });
+  const browser = await running.mf.dispatchFetch('https://yataverse.com/api/v2/datasets/' + dataset + '/putSchema', {
+    method: 'PUT', headers: { origin: 'http://localhost:5173', authorization: 'Bearer ' + owner },
+  });
+  assert.equal((await browser.json()).errorName, 'BrowserDatasetWriteNotAllowed');
+
+  const first = await Datasets.putSchema(sdk, dataset, { schema, dataframeReader: 'CSV' });
+  assert.equal(first.branchName, 'master');
+  assert.equal(first.endTransactionRid, uploaded.transactionRid);
+  assert.deepEqual(first.schema, schema);
+  assert.match(first.versionId, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(await Datasets.putSchema(sdk, dataset, { schema, dataframeReader: 'CSV' }), first);
+  const otherReader = await Datasets.putSchema(sdk, dataset, { schema, dataframeReader: 'PARQUET' });
+  assert.notEqual(otherReader.versionId, first.versionId);
+  assert.deepEqual(await Datasets.getSchema(client(reader), dataset), otherReader);
+  assert.deepEqual(await Datasets.getSchema(client(reader), dataset, { versionId: first.versionId }), first);
+  assert.deepEqual(await Datasets.getSchema(sdk, dataset, { branchName: branch }), lab);
+  await assert.rejects(Datasets.getSchema(sdk, dataset, { branchName: branch, versionId: first.versionId }),
+    { errorName: 'SchemaNotFound' });
+  assert.deepEqual(await Datasets.getSchema(sdk, dataset, { endTransactionRid: original.endTransactionRid }), original);
+
+  const pending = await Transactions.create(sdk, dataset, { transactionType: 'UPDATE' });
+  await assert.rejects(Datasets.putSchema(sdk, dataset, { schema, endTransactionRid: pending.rid }),
+    { errorName: 'DatasetViewNotFound', parameters: { datasetRid: dataset, branch: 'master' } });
+  await Transactions.abort(sdk, dataset, pending.rid);
+
+  const labSaved = await Datasets.putSchema(sdk, dataset, { branchName: branch, endTransactionRid: lab.endTransactionRid, schema });
+  const view = createHash('sha256').update(JSON.stringify([branch, lab.endTransactionRid, snapshot.basisCid, snapshot.table])).digest('hex');
+  const coord = (await running.mf.getDurableObjectNamespace('FOUNDRY_DATASET_REVISIONS')).getByName(JSON.stringify([ontology, dataset]));
+  const record = await coord.getDatasetSchema(view, labSaved.versionId);
+  assert.equal(record.envelope.split('.').length, 5);
+  assert.ok(!record.envelope.includes(marker));
+  await running.mf.dispose();
+  running = undefined;
+  running = await start(bindings, egress, directory);
+  assert.deepEqual(await Datasets.getSchema(client(reader), dataset, { versionId: first.versionId }), first);
+  const batch = await Datasets.getSchemaBatch(client(reader), [{ datasetRid: dataset, branchName: branch, versionId: labSaved.versionId }]);
+  assert.deepEqual(batch.data, { [dataset]: labSaved });
+
+  const reached = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  pauseRead = { transactionRid: uploaded.transactionRid!, reached: reached.resolve, resume: resume.promise };
+  const stale = running.mf.dispatchFetch('https://yataverse.com/api/v2/datasets/' + dataset + '/putSchema', {
+    method: 'PUT', headers: { authorization: 'Bearer ' + owner, 'content-type': 'application/json' },
+    body: JSON.stringify({ schema, dataframeReader: 'AVRO' }),
+  });
+  try {
+    await reached.promise;
+    await Files.upload(sdk, dataset, 'new-head.csv', new Blob(['id\n5\n'], { type: 'application/octet-stream' }));
+  } finally {
+    resume.resolve();
+  }
+  const staleResponse = await stale;
+  assert.equal(staleResponse.status, 404);
+  assert.equal((await staleResponse.json()).errorName, 'DatasetViewNotFound');
+  assert.deepEqual(await Datasets.getSchema(sdk, dataset, { endTransactionRid: uploaded.transactionRid }), otherReader);
+
+  await running.mf.dispose();
+  running = undefined;
+  running = await start({ ...bindings, FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify({ [snapshot.basisCid]: [carReader] }) }, b2, directory);
+  await assert.rejects(Datasets.getSchema(client(reader), dataset, { endTransactionRid: uploaded.transactionRid }),
+    { errorName: 'DatasetNotFound' });
+  assert.deepEqual((await Datasets.getSchemaBatch(client(reader), [{ datasetRid: dataset }])).data, {});
 });
 
 test('Foundry Dataset SQL resolves verified tables by path, RID, branch and transaction with per-input authorization', { timeout: 20000 }, async t => {
