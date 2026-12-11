@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPlatformClient } from '@osdk/client';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
+import { assertSavedSqlFormats } from './foundry/saved-sql-fixture.mts';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import http2 from 'node:http2';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../src/ontology.mts';
@@ -1000,8 +1001,8 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   assert.equal(stRes.status, 200);
   assert.equal((await stRes.json()).status.type, 'succeeded');
 
-  // getResults (JSON)
-  const jsonRes = await fetch(`${srv.url}api/v2/sqlQueries/${qid}/getResults`, { headers: { authorization: `Bearer ${osdkToken}` } });
+  // Yataverse JSON extension
+  const jsonRes = await fetch(`${srv.url}api/v2/sqlQueries/${qid}/getResults?format=json`, { headers: { authorization: `Bearer ${osdkToken}` } });
   assert.equal(jsonRes.status, 200);
   assert.deepEqual((await jsonRes.json()).rows, [{ employeeId: 'e1', salary: 150000 }]);
 
@@ -1015,6 +1016,7 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
 
   // The Platform SDK receives the Arrow stream directly from executeOntology.
   const localSql = createPlatformClient(srv.url, async () => osdkToken);
+  await assertSavedSqlFormats(localSql, localSql, "FROM Employee WHERE employeeId = 'e1'");
   const direct = await SqlQueries.executeOntology(localSql, {
     ontologyIdentifier: model.rid,
     query: "SELECT employeeId, ':floor ?' AS marker FROM Employee WHERE salary >= :floor ORDER BY employeeId",
@@ -1167,13 +1169,6 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   }
   assert.equal(store.all('Employee').find((row) => row.employeeId === 'e1').salary, 150000);
 
-  // cancel -> getStatus canceled -> getResults 400
-  const cancelRes = await fetch(`${srv.url}api/v2/sqlQueries/${qid}/cancel`, { method: 'POST', headers: authH });
-  assert.equal(cancelRes.status, 200);
-  assert.equal((await cancelRes.json()).status.type, 'canceled');
-  const afterCancel = await fetch(`${srv.url}api/v2/sqlQueries/${qid}/getResults`, { headers: { authorization: `Bearer ${osdkToken}` } });
-  assert.equal(afterCancel.status, 400);
-
   // Published Ontology SQL Function via /api/v2/ontologies/:ont/queries/:fn/execute
   const fnExecRes = await fetch(`${srv.url}api/v2/ontologies/hr-test/queries/topEarners/execute`, {
     method: 'POST',
@@ -1213,7 +1208,7 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
     .setIssuedAt()
     .setExpirationTime('5m')
     .sign(privateKey);
-  const jwt = await issueScope('api:ontologies-read');
+  const jwt = await issueScope('api:ontologies-read api:sql-queries-execute api:sql-queries-read');
 
   const wExec = await handleWorker(
     new Request('https://yataverse.com/api/v2/sqlQueries/execute', {
@@ -1246,7 +1241,7 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   ]);
 
   const directSqlBody = { query: `SELECT employeeId FROM \`${EMP_RID}\` ORDER BY employeeId`, ontologyIdentifier: ontRid, rowLimit: 1 };
-  for (const bearer of [jwt, await issueScope('api:sql-queries-execute')]) {
+  for (const bearer of [await issueScope('api:ontologies-read'), await issueScope('api:sql-queries-execute')]) {
     const insufficientScope = await handleWorker(
       new Request('https://yataverse.com/api/v2/sqlQueries/executeOntology?preview=true', {
         method: 'POST',

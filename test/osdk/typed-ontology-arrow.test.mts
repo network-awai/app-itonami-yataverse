@@ -366,6 +366,7 @@ test('Foundry long and Ontology SQL BIGINT retain signed 64-bit values through A
   assert.equal(legacy.status, 200);
   const { queryId } = await legacy.json();
   const resultsUrl = new URL(`api/v2/sqlQueries/${queryId}/getResults`, server.url);
+  resultsUrl.searchParams.set('format', 'json');
   const json = await fetch(resultsUrl, { headers: { authorization } });
   assert.deepEqual((await json.json()).rows, [{ total, small: 1 }]);
   resultsUrl.searchParams.set('format', 'arrow');

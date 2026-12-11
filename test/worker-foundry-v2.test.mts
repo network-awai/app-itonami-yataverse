@@ -20,6 +20,7 @@ import * as LinkedObjectV2 from '@osdk/foundry.ontologies/v2/LinkedObjectV2';
 import { aggregate as aggregateObjects, count as countObjects, get as getObject, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import * as OntologyInterface from '@osdk/foundry.ontologies/OntologyInterface';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
+import { assertSavedSqlFormats } from './foundry/saved-sql-fixture.mts';
 import { decodeArrowIpcStream } from '../src/ontology-flight-sql.mts';
 import { handle } from '../worker/src/index.mts';
 import type { WorkerStagedActionContext } from '../worker/src/foundry-staged-actions.mts';
@@ -221,7 +222,7 @@ test('Worker private Ontology CARs require a matching grant and an authenticated
   const key = 'ipld/' + fixture.storeKey;
   store.objects.set(key, fixture.encrypted);
   const bindings = { ...ENV, ...env, ...fixture.configuration, MAX_BLOCK_BYTES: '16777216' };
-  const scope = 'api:ontologies-read api:sql-queries-execute';
+  const scope = 'api:ontologies-read api:sql-queries-execute api:sql-queries-read';
   const reader = await token({ ...carReader, scope });
   const sibling = await token({ ...carReader, clientId: 'other-app', scope });
   const other = await token({ ...carReader, subject: 'other-user', scope });
@@ -296,20 +297,35 @@ test('stored Worker SQL results require the original OAuth client and a currentl
     for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
   }
   const bindings = { ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: first.basisCid };
-  const owner = await token({ subject: 'sql-reader', clientId: 'client-a' });
-  const otherClient = await token({ subject: 'sql-reader', clientId: 'client-b' });
-  const otherSubject = await token({ subject: 'another-reader', clientId: 'client-a' });
+  const both = 'api:sql-queries-execute api:sql-queries-read';
+  const reader = { subject: 'sql-reader', clientId: 'client-a' };
+  const owner = await token({ ...reader, scope: both });
+  const executeOnly = await token({ ...reader, scope: 'api:sql-queries-execute' });
+  const readOnly = await token({ ...reader, scope: 'api:sql-queries-read' });
+  const ontologyOnly = await token(reader);
+  const otherClient = await token({ ...reader, clientId: 'client-b', scope: both });
+  const otherSubject = await token({ ...reader, subject: 'another-reader', scope: both });
+  const sdk = (bearer: string) => createPlatformClient('https://yataverse.com', async () => bearer, undefined,
+    (input, init) => handle(new Request(input, init), bindings, { fetchImpl: store.fetchImpl, now: NOW }));
+  await assertSavedSqlFormats(sdk(executeOnly), sdk(readOnly), "FROM Child WHERE id = 'old'");
   const endpoint = 'https://yataverse.com/api/v2/sqlQueries';
   const dispatch = (path, bearer = owner, options: RequestInit = {}, active = bindings) =>
     handle(new Request(endpoint + path, {
       ...options, headers: { authorization: `Bearer ${bearer}`, ...options.headers },
     }), active, { fetchImpl: store.fetchImpl, now: NOW });
+  const query = "SELECT id, label FROM Child WHERE id = 'old'";
+  for (const bearer of [readOnly, ontologyOnly]) {
+    await assert.rejects(SqlQueries.execute(sdk(bearer), { query }), { errorName: 'ExecuteSqlQueryPermissionDenied' });
+  }
   const execution = await dispatch('/execute', owner, {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ query: "SELECT id, label FROM Child WHERE id = 'old'" }),
+    body: JSON.stringify({ query }),
   });
   assert.equal(execution.status, 200);
   const { queryId } = await execution.json();
+  await assert.rejects(SqlQueries.getStatus(sdk(executeOnly), queryId), { errorName: 'GetStatusSqlQueryPermissionDenied' });
+  await assert.rejects(SqlQueries.getResults(sdk(executeOnly), queryId), { errorName: 'GetResultsSqlQueryPermissionDenied' });
+  await assert.rejects(SqlQueries.cancel(sdk(readOnly), queryId), { errorName: 'CancelSqlQueryPermissionDenied' });
   const operations = [
     ['getStatus', 'GET'], ['getResults', 'GET'], ['cancel', 'POST'],
   ] as const;
@@ -331,18 +347,18 @@ test('stored Worker SQL results require the original OAuth client and a currentl
   const oldStillApproved = {
     ...bindings, FOUNDRY_SNAPSHOT_CID: replacement.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: first.basisCid,
   };
-  const result = await dispatch(`/${queryId}/getResults`, owner, {}, oldStillApproved);
+  const result = await dispatch(`/${queryId}/getResults?format=json`, owner, {}, oldStillApproved);
   assert.equal(result.status, 200);
   assert.deepEqual((await result.json()).rows, [{ id: 'old', label: 'before' }]);
   const arrow = await dispatch(`/${queryId}/getResults?format=arrow`, owner);
   assert.equal(arrow.status, 200);
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await arrow.arrayBuffer())).rows, [{ id: 'old', label: 'before' }]);
   const canceled = await dispatch(`/${queryId}/cancel`, owner, { method: 'POST' });
-  assert.equal(canceled.status, 200);
-  assert.equal((await canceled.json()).status.type, 'canceled');
+  assert.equal(canceled.status, 204);
+  assert.equal(await canceled.text(), '');
   const afterCancel = await dispatch(`/${queryId}/getResults`, owner);
-  assert.equal(afterCancel.status, 400);
-  assert.equal((await afterCancel.json()).errorName, 'SqlQueryCanceled');
+  assert.equal(afterCancel.status, 200);
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await afterCancel.arrayBuffer())).rows, [{ id: 'old', label: 'before' }]);
 });
 
 test('Foundry v2 lists and resolves the configured ontology by name and RID', async () => {

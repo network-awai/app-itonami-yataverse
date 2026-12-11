@@ -64,7 +64,7 @@ import {
   TEMPORARY_OBJECT_SET_TTL_MS, validateTemporaryObjectSetQuery,
 } from './temporary-object-set.mts';
 import { DEFAULT_SQL_LIMITS, executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlFunctionMetadata, sqlJsonRows, SqlError } from '../ontology-sql.mts';
-import { ARROW_IPC_MIME, encodeArrowIpcStream } from '../ontology-flight-sql.mts';
+import { savedSqlFormat, serializeSavedSql, validateSavedSqlFormat, type SavedSqlFormat } from '../foundry-saved-sql.mts';
 import {
   executeFoundryOntologySql, ONTOLOGY_SQL_CONTENT_TYPE, parseOntologySqlRequest, requireOntologySqlPreview,
 } from '../foundry-ontology-sql.mts';
@@ -235,6 +235,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     status: 'succeeded' | 'failed' | 'canceled';
     columns: string[];
     columnTypes?: Map<string, SqlArrowType>;
+    serializationFormat: SavedSqlFormat;
     rows: Json[];
     rowCount: number;
     basisCid: string;
@@ -826,6 +827,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         if (typeof body.query !== 'string' || !body.query.trim()) {
           throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidSqlQuery');
         }
+        const serializationFormat = savedSqlFormat(body.serializationFormat);
+        if (!serializationFormat) throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidSerializationFormat');
         const selectedStore = typeof body.ontology === 'string' ? resolveStore(body.ontology) : undefined;
         const sqlSnap = buildSqlSnapshot(selectedStore);
         const queryId = randomUUID();
@@ -839,8 +842,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             fallbackBranchIds: body.fallbackBranchIds,
             scenario: body.scenario,
           });
+          validateSavedSqlFormat(serializationFormat, res);
           saveSqlQuery({
             queryId,
+            serializationFormat,
             status: 'succeeded',
             columns: res.columns,
             columnTypes: res.columnTypes,
@@ -861,6 +866,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           if (err instanceof SqlError) {
             saveSqlQuery({
               queryId,
+              serializationFormat,
               status: 'failed',
               columns: [],
               rows: [],
@@ -899,9 +905,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         }
         if (sub === 'cancel') {
           if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
-          entry.status = 'canceled';
-          entry.rows = [];
-          return [200, { queryId, type: 'canceled', status: { type: 'canceled' } }];
+          // This executor finishes before returning a query ID.
+          return [204, null];
         }
         if (sub === 'getResults') {
           if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
@@ -914,10 +919,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
               errorMessage: entry.errorMessage,
             }];
           }
-          const accept = String(request.headers.accept ?? '').toLowerCase();
-          if (accept.includes(ARROW_IPC_MIME) || url.searchParams.get('format') === 'arrow') {
-            const ipc = encodeArrowIpcStream({ columns: entry.columns, rows: entry.rows, columnTypes: entry.columnTypes });
-            return [200, { __rawBody: ipc, __contentType: ARROW_IPC_MIME }];
+          if (url.searchParams.get('format') !== 'json') {
+            const { bytes, contentType } = serializeSavedSql(entry.serializationFormat, entry);
+            return [200, { __rawBody: bytes, __contentType: contentType }];
           }
           const rows = sqlJsonRows(entry.rows);
           return [200, {
@@ -1461,7 +1465,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
       if (!url.pathname.startsWith(API)) { send(404, { errorCode: 'NOT_FOUND', errorName: 'RouteNotFound', parameters: {} }); return; }
       const [code, body] = await route(request, url, execution);
-      if (body?.__streamBody instanceof ReadableStream) {
+      if (code === 204) {
+        status = code;
+        response.writeHead(code, { 'cache-control': 'no-store', ...cors });
+        response.end();
+      } else if (body?.__streamBody instanceof ReadableStream) {
         status = code;
         response.writeHead(code, {
           'content-type': FUNCTION_EVENT_STREAM,
