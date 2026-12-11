@@ -12,7 +12,7 @@ import { on, once } from 'node:events';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
-import { list as listObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
+import { list as listObjects, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
 import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
 import WebSocket from 'ws';
@@ -1032,6 +1032,27 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   const delegatedPlatform = createPlatformClient('https://yataverse.com', async () => delegated, undefined, fetcher);
   await assert.rejects(getObjects(getNext, delegatedPlatform), { errorName: 'InvalidPageToken' });
   await assert.rejects(getLinks({ ...linkNext, select: ['id'] }), { errorName: 'InvalidPageToken' });
+  const runSearch = (body: Parameters<typeof searchObjects>[3], client = platform) =>
+    searchObjects(client, ontology, 'Child', body, { executeInMemoryOnly: true });
+  const searchOptions: Parameters<typeof searchObjects>[3] = {
+    where: { type: 'not', value: { type: 'eq', field: 'label', value: 'excluded' } },
+    orderBy: { orderType: 'fields', fields: [{ field: 'id', direction: 'ASC' }] },
+    select: [], selectV2: [{ type: 'property', apiName: 'label' }],
+    excludeRid: true, pageSize: 1, snapshot: true,
+  };
+  const [searchFirst, liveSearchFirst] = await Promise.all([
+    runSearch(searchOptions), runSearch({ ...searchOptions, snapshot: false }),
+  ]);
+  for (const page of [searchFirst, liveSearchFirst]) {
+    assert.deepEqual(page.data.map(row => [row.__primaryKey, row.label, row.__rid]), [['common', 'unchanged', undefined]]);
+    assert.equal(page.totalCount, '2');
+    assert.ok(page.nextPageToken);
+  }
+  assert.match(searchFirst.nextPageToken!, /^ys1\./);
+  const nextSearch = { ...searchOptions, pageToken: searchFirst.nextPageToken };
+  const nextLiveSearch = { ...searchOptions, snapshot: false, pageToken: liveSearchFirst.nextPageToken };
+  await assert.rejects(runSearch(nextSearch, delegatedPlatform), { errorName: 'InvalidPageToken' });
+  await assert.rejects(runSearch({ ...nextSearch, excludeRid: false }), { errorName: 'InvalidPageToken' });
   const scenarioOptions = { $snapshot: true, $pageSize: 1, $orderBy: { id: 'desc' } } as const;
   const scenarioFirst = await scenario(child).fetchPage(scenarioOptions);
   assert.equal(scenarioFirst.data[0].label, 'old');
@@ -1086,6 +1107,11 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   }
   assert.deepEqual((await getObjects({ ...getOptions, snapshot: false, pageSize: 2 })).data.map(row => row.label), ['unchanged', 'new']);
   await assert.rejects(getLinks({ ...getOptions, snapshot: false }), { statusCode: 404, errorName: 'ObjectNotFound' });
+  const [searchNext, liveSearchNext] = await Promise.all([runSearch(nextSearch), runSearch(nextLiveSearch)]);
+  assert.deepEqual(searchNext.data.map(row => row.label), ['old']);
+  assert.deepEqual(liveSearchNext.data.map(row => row.label), ['new']);
+  assert.equal(searchNext.nextPageToken, undefined);
+  assert.equal(liveSearchNext.nextPageToken, undefined);
   const revisions = await mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
   const coordinator = revisions.get(revisions.idFromName(`main:${ontology}`));
   const mainState = await coordinator.getMainState();
@@ -1105,6 +1131,8 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   const blockedPlatform = createPlatformClient('https://yataverse.com', async () => read, undefined,
     (input, init) => deniesOld.mf.dispatchFetch(input, init));
   await assert.rejects(getLinks(linkNext, blockedPlatform), { statusCode: 451 });
+  await assert.rejects(runSearch(nextSearch, blockedPlatform), { statusCode: 451 });
+  assert.deepEqual((await runSearch(nextLiveSearch, blockedPlatform)).data.map(row => row.label), ['new']);
   assert.equal((await scenario(child).fetchOne('old')).label, 'old');
   await scenario.EXPERIMENTAL_DO_NOT_USE_rebase();
   assert.equal((await scenario(child).fetchOne('new')).label, 'new');
@@ -1129,6 +1157,7 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   assert.equal((await sdk(read)(child).fetchOne('common')).label, 'retained');
   assert.deepEqual((await sdk(read)(child).fetchPage(next)).data.map(row => row.label), ['old']);
   assert.equal((await getLinks(linkNext)).data[0].label, 'old');
+  assert.equal((await runSearch(nextSearch)).data[0].label, 'old');
   b2.objects.delete(storedPage[0]);
   await assert.rejects(sdk(read)(child).fetchPage(next), { errorName: 'ConsistentSnapshotError' });
 

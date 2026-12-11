@@ -6,7 +6,7 @@ import { findLink, order, page, traverse, type EvalContext, type Hit, type Objec
 import { StoreError, type OntologyStore } from './store.mts';
 
 type Json = Record<string, any>;
-export type ObjectSetPage = 'loadObjects' | 'loadObjectsMultipleObjectTypes' | 'loadObjectsOrInterfaces';
+export type ObjectSetPage = 'loadObjects' | 'loadObjectsMultipleObjectTypes' | 'loadObjectsOrInterfaces' | 'searchObjects';
 
 export function orderByFromQuery(url: URL): Json | undefined {
   const raw = url.searchParams.get('orderBy');
@@ -71,10 +71,23 @@ export function loadObjectsPage(
     });
     if (names.length) select = names;
   } else {
-    select = selection(model, types, body);
+    const [typeName] = types;
+    const type = typeName && model.objectTypes[typeName];
+    const selectors = operation === 'searchObjects' && type && Array.isArray(body.selectV2)
+      ? body.selectV2.map((entry: Json) => {
+        if (entry.type === 'primaryKeyProperty') return { type: 'property', apiName: type.primaryKey };
+        if (entry.type === 'titleProperty') return { type: 'property', apiName: type.titleProperty };
+        return entry;
+      })
+      : body.selectV2;
+    select = selection(model, types, selectors === body.selectV2 ? body : { ...body, selectV2: selectors });
+    if (operation === 'searchObjects' && body.orderBy?.fields?.length) {
+      selection(model, types, { select: body.orderBy.fields.map(({ field }: { field: string }) => field.split('.').pop()) });
+    }
   }
   const sorted = order(hits, model, body.orderBy, scope);
   const context = [pathKey, body.objectSet, body.orderBy ?? null, select ?? null, body.pageSize ?? null, model.id];
+  if (operation === 'searchObjects') context.push(body.excludeRid === true, body.loadOntologyDefinedDerivedProperties === true);
   const result = materialize ? { data: sorted } : page(sorted, body.pageSize, body.pageToken, context);
   const excludeRid = body.excludeRid === true;
   const out: Json & { data: Json[] } = {
@@ -84,7 +97,7 @@ export function loadObjectsPage(
         ? (select ?? Object.keys(scope!.type.properties)).flatMap(name => Object.hasOwn(mapping, name) ? [mapping[name]] : [])
         : mapping ? undefined : select;
       const row = wireObject(model, hit.type, hit.row, concreteSelection, excludeRid);
-      if (operation === 'loadObjects') return row;
+      if (operation === 'loadObjects' || operation === 'searchObjects') return row;
       const { __apiName, __primaryKey, __rid, __title, ...concrete } = row;
       const properties = scope && operation === 'loadObjectsOrInterfaces' && !(includeAllBaseObjectProperties && !select)
         ? Object.fromEntries(Object.entries(interfaceRow(scope, hit.type, hit.row)).filter(([name]) => !select || select.includes(name)))
@@ -98,7 +111,7 @@ export function loadObjectsPage(
     totalCount: String(sorted.length),
   };
   if (result.nextPageToken) out.nextPageToken = result.nextPageToken;
-  if (operation !== 'loadObjectsOrInterfaces') out.propertySecurities = [];
+  if (operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes') out.propertySecurities = [];
   if (operation === 'loadObjectsMultipleObjectTypes') {
     out.interfaceToObjectTypeMappings = {};
     out.interfaceToObjectTypeMappingsV2 = scope ? {

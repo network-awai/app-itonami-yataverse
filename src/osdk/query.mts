@@ -216,14 +216,12 @@ function tryPkFastPath(
   };
 }
 
-function validateInterfaceFilter(where: Json, scope: InterfaceScope): void {
+export function validateFilterFields(where: Json, type: ObjectTypeModel): void {
   if (where.type === 'and' || where.type === 'or') {
-    for (const child of where.value) validateInterfaceFilter(child, scope);
+    for (const child of where.value) validateFilterFields(child, type);
   } else if (where.type === 'not') {
-    validateInterfaceFilter(where.value, scope);
-  } else {
-    matches(where, {}, scope.type);
-  }
+    validateFilterFields(where.value, type);
+  } else matches(where, {}, type);
 }
 
 function followInterfaceLink(source: ObjectSetResult, ctx: EvalContext, apiName: string): ObjectSetResult {
@@ -290,7 +288,7 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
       }
       const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
       const scope = inner.scope;
-      if (scope) validateInterfaceFilter(objectSet.where, scope);
+      if (scope) validateFilterFields(objectSet.where, scope.type);
       return { ...inner, hits: inner.hits.filter(hit => scope
         ? matches(objectSet.where, interfaceRow(scope, hit.type, hit.row), scope.type)
         : matches(objectSet.where, hit.row, store.model.objectTypes[hit.type])) };

@@ -134,6 +134,29 @@ server keeps the same result in bounded process memory.
 
 [Foundry snapshot pagination](https://www.palantir.com/docs/foundry/api/general/overview/paging)
 
+## Search Objects
+
+The authenticated Worker handles
+`POST /api/v2/ontologies/{ontology}/objects/{objectType}/search` with the
+`api:ontologies-read` scope. Search uses the same verified CAR and typed
+filter evaluation as Object Sets. It accepts comparison, null, membership,
+boolean and term filters, field ordering, and property projection through
+`select` or plain property, primary-key and title selectors in `selectV2`.
+The initial request can select a named branch or an owned Scenario. Search
+also works on the OAuth Android catalogs and the OntologySnapshot catalog.
+
+For CAR object types, `snapshot=true` retains the original search result
+under the same cursor limits and CID checks as Object Sets. A live search
+reads the current revision on each page and may shift results when rows
+change. Either cursor must be used by the same caller with the same query and
+scope. The Worker performs the search in memory and supports
+`executeInMemoryOnly`.
+
+Relevance ranking, vector and geo filters, regular expressions, struct
+selectors and reducers, and reference signing are outside this coverage.
+Text analysis and error behavior still need comparison with a live tenant.
+[Foundry Search Objects](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-objects/search-objects)
+
 ## Attachments from published CARs
 
 An object type can declare `attachment` or `array<attachment>` attributes.
