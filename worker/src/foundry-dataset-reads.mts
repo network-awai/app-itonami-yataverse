@@ -1,8 +1,8 @@
 import type { Transaction } from '@osdk/foundry.datasets';
 import type { DatasetFieldSchema } from '@osdk/foundry.core/v2';
 import { isDatasetBranch, isDatasetRid, isDatasetTransactionRid } from '../../src/foundry-dataset-reference.mts';
-import { datasetSqlTable, type DatasetTable } from '../../src/foundry-dataset-tables.mts';
-import { savedSqlFormat, serializeSavedSql, validateSavedSqlFormat } from '../../src/foundry-saved-sql.mts';
+import { datasetSqlTable, datasetTableMaxRows, type DatasetTable } from '../../src/foundry-dataset-tables.mts';
+import { savedSqlFormat, serializeSavedSql, validateSavedSqlFormat, type SavedSqlFormat } from '../../src/foundry-saved-sql.mts';
 import { readTypedSqlValue } from '../../src/ontology-sql-map.mts';
 import { SqlError } from '../../src/ontology-sql.mts';
 import type { ScalarArrowType, SqlArrowType } from '../../src/ontology-sql-types.mts';
@@ -27,7 +27,6 @@ export type DatasetReader = { subject: string; clientId?: string };
 export type DatasetSnapshot = NonNullable<Awaited<ReturnType<DatasetResolver['read']>>>;
 
 const maxSchemaBatchSize = 1_000;
-const maxRows = 10_000;
 const maxOutputBytes = 4 * 1024 * 1024;
 const schemaTypes: Record<Exclude<ScalarArrowType, 'Null'>, DatasetFieldSchema['type']> = {
   Bool: 'BOOLEAN', Utf8: 'STRING', Int8: 'BYTE', Int16: 'SHORT', Int32: 'INTEGER', Int64: 'LONG',
@@ -206,24 +205,39 @@ export async function readFoundryDatasetSchemaBatch(url: URL, body: Uint8Array, 
   return Response.json({ data });
 }
 
-function tableResponse(datasetRid: string, dataset: DatasetTable, url: URL) {
-  const format = savedSqlFormat(url.searchParams.get('format'));
+function invalidTableSelection(url: URL) {
+  return new StoreError(400, 'INVALID_ARGUMENT', 'InvalidParameterCombination', {
+    validCombinations: ['format, columns?, rowLimit?'], providedParameters: [...url.searchParams.keys()],
+  });
+}
+
+function rowLimit(url: URL) {
+  const raw = url.searchParams.get('rowLimit');
+  if (raw === null) return undefined;
+  const limit = Number(raw);
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(limit)) throw invalidTableSelection(url);
+  return limit;
+}
+
+function invalidTableRange(url: URL) {
+  return new StoreError(400, 'INVALID_ARGUMENT', 'InvalidParameterCombination', {
+    validCombinations: ['endTransactionRid', 'startTransactionRid and endTransactionRid selecting a supported transaction range'],
+    providedParameters: [...url.searchParams.keys()],
+  });
+}
+
+function tableResponse(datasetRid: string, dataset: DatasetTable, url: URL, format: SavedSqlFormat, limit?: number) {
   const types = datasetSqlTable(datasetRid, dataset).columnTypes!;
   const requested = url.searchParams.getAll('columns');
   // Generated SDKs repeat the key. Foundry's REST example uses a comma-separated value.
   const projection = !requested.length || (requested.length === 1 && requested[0] === '')
     ? dataset.columns.map(({ name }) => name)
     : requested.length === 1 && !types.has(requested[0]) ? requested[0].split(',') : requested;
-  const rawLimit = url.searchParams.get('rowLimit');
-  const rowLimit = rawLimit === null ? dataset.rows.length : Number(rawLimit);
-  if (!format || (rawLimit !== null && (!/^\d+$/.test(rawLimit) || !Number.isSafeInteger(rowLimit)))
-      || new Set(projection).size !== projection.length || projection.some(column => !types.has(column))) {
-    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidParameterCombination', {
-      validCombinations: ['format, columns?, rowLimit?'], providedParameters: [...url.searchParams.keys()],
-    });
+  if (new Set(projection).size !== projection.length || projection.some(column => !types.has(column))) {
+    throw invalidTableSelection(url);
   }
-  const count = Math.min(rowLimit, dataset.rows.length);
-  if (count > maxRows) throw new StoreError(400, 'INVALID_ARGUMENT', 'ReadTableRowLimitExceeded', { datasetRid });
+  const count = Math.min(limit ?? dataset.rows.length, dataset.rows.length);
+  if (count > datasetTableMaxRows) throw new StoreError(400, 'INVALID_ARGUMENT', 'ReadTableRowLimitExceeded', { datasetRid });
   const columnTypes = new Map(projection.map(column => [column, types.get(column)!]));
   try {
     const result = { columns: projection, columnTypes, rows: [] as Record<string, unknown>[] };
@@ -274,12 +288,7 @@ export async function readFoundryDataset(
       providedParameters: [...url.searchParams.keys()],
     });
   }
-  if (startTransactionRid !== undefined && startTransactionRid !== transactionRid) {
-    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidParameterCombination', {
-      validCombinations: ['endTransactionRid', 'startTransactionRid and endTransactionRid selecting the same transaction'],
-      providedParameters: [...url.searchParams.keys()],
-    });
-  }
+  if (startTransactionRid !== undefined && transactionRid === undefined) throw invalidTableRange(url);
 
   const resource = await readableDataset(resolver, datasetRid);
   if (!resource) throw missingDataset();
@@ -315,8 +324,19 @@ export async function readFoundryDataset(
   }
   if (operation === 'branches') return Response.json({ name: selected.branchName, transactionRid: selected.endTransactionRid });
   if (operation === 'readTable') {
-    if (!selected.table) throw new StoreError(400, 'INVALID_ARGUMENT', 'DatasetReadNotSupported', { datasetRid });
-    return tableResponse(datasetRid, selected.table, url);
+    const format = savedSqlFormat(url.searchParams.get('format'));
+    if (!format) throw invalidTableSelection(url);
+    const limit = rowLimit(url);
+    const multiTransaction = startTransactionRid !== undefined && startTransactionRid !== transactionRid;
+    let table = selected.table;
+    if (!table || multiTransaction) {
+      const csv = await resolver.csvTable(resource, selected,
+        startTransactionRid === undefined ? undefined : { start: startTransactionRid, url });
+      if (csv) table = csv.decode(limit);
+      else if (multiTransaction) throw invalidTableRange(url);
+    }
+    if (!table) throw new StoreError(400, 'INVALID_ARGUMENT', 'DatasetReadNotSupported', { datasetRid });
+    return tableResponse(datasetRid, table, url, format, limit);
   }
 
   const schema = await datasetSchema(datasetRid, selected, url.searchParams.get('versionId') ?? undefined, schemaRegistry);

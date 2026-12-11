@@ -1129,6 +1129,146 @@ test('official SDK registers and reads Dataset schemas pinned to an authorized c
   assert.deepEqual((await Datasets.getSchemaBatch(client(reader), [{ datasetRid: dataset }])).data, {});
 });
 
+test('official SDK reads committed CSV dataset files as tables and saved SQL inputs', { timeout: 20000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.4d3ce075-5d95-4cd1-afd6-feb1b59d4a72';
+  const rid = 'ri.foundry.main.dataset.4b655e46-b08c-4dcb-9c26-b882215f2249';
+  const rootRid = 'ri.foundry.main.transaction.47532637-2f94-438c-b13c-da44b3a09679';
+  const anchorRid = 'ri.foundry.main.transaction.ea2d5982-9815-4ad0-b7c0-f0a03f0cad14';
+  const secondReader = { ...carReader, clientId: 'csv-read-access' };
+  const snapshotKey = randomBytes(32).toString('base64url');
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  function input(id: string, path: string, value: string) {
+    return privateCarFixture(ontology, buildOntologySnapshot({ id, datasetFileChanges: { rows: [
+      { path, bytes: bytes(value), updatedTime: '2026-01-01T00:00:00Z' },
+    ] } }), snapshotKey);
+  }
+  const [root, anchor] = await Promise.all([
+    input('csv-root', '01.csv', '1,legacy,true,1.25\n'),
+    input('csv-anchor', '02.csv', '2,,false,-2.0001\r\n'),
+  ]);
+  const b2 = fakeB2();
+  for (const item of [root, anchor]) b2.objects.set('/bucket/ipld/' + item.storeKey, item.encrypted);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = identity => new SignJWT({ scope: accessScopes + ' api:datasets-read api:datasets-write', client_id: identity.clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'csv-dataset', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(identity.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const [owner, observer] = await Promise.all([issue(carReader), issue(secondReader)]);
+  const readerList = [carReader, secondReader];
+  const snapshotReaders = { [root.snapshot.basisCid]: readerList, [anchor.snapshot.basisCid]: readerList };
+  const bindings = {
+    ...anchor.configuration,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'csv-dataset' }] }),
+    FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: root.snapshot.basisCid,
+    FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify(snapshotReaders),
+    FOUNDRY_DATASET_TRANSACTION_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SQL_RESULT_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SQL_DATASETS: JSON.stringify([{
+      rid, path: '/Pilot/CSV', readers: readerList, writers: [carReader],
+      branches: { master: { basisCid: anchor.snapshot.basisCid, table: 'rows', transactionRid: anchorRid,
+        parentTransactionRid: rootRid, transactionMetadata: { transactionType: 'APPEND', createdTime: '2026-01-02T00:00:00Z' } } },
+      transactions: { [rootRid]: { basisCid: root.snapshot.basisCid, table: 'rows', branch: 'master',
+        parentTransactionRid: null, transactionMetadata: { transactionType: 'SNAPSHOT', createdTime: '2026-01-01T00:00:00Z' } } },
+    }]),
+  };
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'csv-dataset-'));
+  let running: Awaited<ReturnType<typeof start>> | undefined;
+  let coordinator: Awaited<ReturnType<typeof startFunctionExecutionCoordinator>> | undefined;
+  t.after(async () => {
+    await running?.mf.dispose();
+    await coordinator?.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const client = (jwt = owner) => createPlatformClient('https://yataverse.com', async () => jwt, undefined,
+    (input, init) => running!.mf.dispatchFetch(input, init));
+  const sdk = client();
+  const sqlReader = client(observer);
+  running = await start(bindings, b2, directory);
+  const fixture = '9223372036854775807,"hello, ""world""\ncontinued",true,12345678901234567890.1250\r\n4,"",false,0\r\n';
+  const upload = (path: string, value: string, transactionType: 'APPEND' | 'SNAPSHOT') =>
+    Files.upload(sdk, rid, path, new Blob([value], { type: 'application/octet-stream' }), { transactionType });
+  const written = await upload('03.csv', fixture, 'APPEND');
+  const end = written.transactionRid!;
+  const schema: Parameters<typeof Datasets.putSchema>[2]['schema'] = { fieldSchemaList: [
+    { name: 'id', type: 'LONG', nullable: false },
+    { name: 'note', type: 'STRING', nullable: true },
+    { name: 'flag', type: 'BOOLEAN', nullable: false },
+    { name: 'amount', type: 'DECIMAL', nullable: false, precision: 24, scale: 4 },
+  ] };
+  await assert.rejects(Datasets.readTable(sdk, rid, { format: 'ARROW', columns: [] }),
+    { errorName: 'DatasetReadNotSupported' });
+  await Datasets.putSchema(sdk, rid, { schema, dataframeReader: 'CSV' });
+  const read = async (options: Partial<Parameters<typeof Datasets.readTable>[2]> = {}, platform = sdk) =>
+    decodeArrowIpcStream(new Uint8Array(await (await Datasets.readTable(platform, rid,
+      { format: 'ARROW', columns: [], ...options })).arrayBuffer())).rows;
+  const all = await read();
+  assert.deepEqual(all.map(row => [row.id, row.note, row.flag]), [
+    [1, 'legacy', true], [2, null, false], ['9223372036854775807', 'hello, "world"\ncontinued', true], [4, '', false],
+  ]);
+  assert.equal(all[2].amount, '12345678901234567890.1250');
+  assert.deepEqual(await read({ startTransactionRid: anchorRid, endTransactionRid: end, columns: ['id'] }),
+    [{ id: 2 }, { id: '9223372036854775807' }, { id: 4 }]);
+  assert.deepEqual(await read({ startTransactionRid: end, endTransactionRid: end, columns: ['id'], rowLimit: 1 }),
+    [{ id: '9223372036854775807' }]);
+  const csv = await Datasets.readTable(sdk, rid, { endTransactionRid: end, format: 'CSV', columns: ['note'] });
+  assert.match(await csv.text(), /"hello, ""world""\ncontinued"/);
+
+  const query = 'SELECT id, note FROM `/Pilot/CSV` WHERE flag = TRUE ORDER BY id';
+  const submit = async (sql: string) => {
+    const result = await SqlQueries.execute(sqlReader, { query: sql });
+    assert.equal(result.type, 'succeeded');
+    return result.queryId;
+  };
+  const readResult = async (id: string) =>
+    decodeArrowIpcStream(new Uint8Array(await (await SqlQueries.getResults(sqlReader, id)).arrayBuffer())).rows;
+  const saved = await submit(query);
+  assert.deepEqual(await readResult(saved), [{ id: 1, note: 'legacy' },
+    { id: '9223372036854775807', note: 'hello, "world"\ncontinued' }]);
+  const revised = { fieldSchemaList: schema.fieldSchemaList.map(field => ({ ...field, customMetadata: { revised: true } })) };
+  await Datasets.putSchema(sdk, rid, { schema: revised, dataframeReader: 'CSV' });
+  await assert.rejects(SqlQueries.getStatus(sqlReader, saved), { errorName: 'ReadQueryInputsPermissionDenied' });
+  const pinned = await submit('SELECT id FROM `/Pilot/CSV` VERSION AS OF `' + end + '` WHERE id = 4');
+  assert.deepEqual(await readResult(pinned), [{ id: 4 }]);
+
+  await upload('not-typed.csv', 'invalid,broken,true,0\n', 'SNAPSHOT');
+  await Datasets.putSchema(sdk, rid, { schema, dataframeReader: 'CSV' });
+  const invalid = await running.mf.dispatchFetch('https://yataverse.com/api/v2/datasets/' + rid + '/readTable?format=ARROW',
+    { headers: { authorization: 'Bearer ' + owner } });
+  assert.equal(invalid.status, 500);
+  assert.equal((await invalid.json()).errorName, 'ReadTableError');
+
+  const coordinatorKey = randomBytes(32).toString('base64url');
+  coordinator = await startFunctionExecutionCoordinator({ directory: join(directory, 'sql-coordinator'), key: coordinatorKey });
+  const egress = { ...b2, outbound: async (request: Request) => {
+    const url = new URL(request.url);
+    if (url.hostname !== 'csv-coordinator.yataverse.test') return b2.outbound(request);
+    return fetch(new URL(url.pathname, coordinator!.url), {
+      method: request.method, headers: request.headers, body: await request.arrayBuffer(),
+    });
+  } };
+  await running.mf.dispose();
+  running = undefined;
+  running = await start({
+    ...bindings,
+    FOUNDRY_SQL_ASYNC_ENABLED: 'true',
+    FOUNDRY_EXECUTION_COORDINATOR_URL: 'https://csv-coordinator.yataverse.test',
+    FOUNDRY_EXECUTION_COORDINATOR_KEY: coordinatorKey,
+  }, egress, directory);
+  const asyncQuery = await SqlQueries.execute(sqlReader, { query: 'SELECT id FROM `/Pilot/CSV` VERSION AS OF `' + end + '` WHERE id = 4' });
+  assert.equal(asyncQuery.type, 'running');
+  assert.deepEqual(await readResult(asyncQuery.queryId), [{ id: 4 }]);
+
+  await running.mf.dispose();
+  running = undefined;
+  running = await start({ ...bindings, FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify({
+    ...snapshotReaders, [root.snapshot.basisCid]: [carReader],
+  }) }, b2, directory);
+  assert.deepEqual(await read({ endTransactionRid: end, columns: ['id'], rowLimit: 1 }), [{ id: 1 }]);
+  await assert.rejects(Datasets.readTable(sqlReader, rid, { endTransactionRid: end, format: 'ARROW', columns: [] }),
+    { errorName: 'TransactionNotFound' });
+  await assert.rejects(SqlQueries.getResults(sqlReader, pinned), { errorName: 'ReadQueryInputsPermissionDenied' });
+});
+
 test('Foundry Dataset SQL resolves verified tables by path, RID, branch and transaction with per-input authorization', { timeout: 20000 }, async t => {
   const ontology = 'ri.ontology.main.ontology.4d3ce075-5d95-4cd1-afd6-feb1b59d4a72';
   const orders = 'ri.foundry.main.dataset.4b655e46-b08c-4dcb-9c26-b882215f2249';

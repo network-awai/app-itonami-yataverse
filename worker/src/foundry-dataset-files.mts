@@ -10,6 +10,8 @@ import { supportsReadQuery } from './foundry-object-sets.mts';
 
 export const datasetFilesRoute = /^\/api\/v2\/datasets\/([^/]+)\/files(?:\/([^/]+)(\/content)?)?$/;
 
+export type DatasetFileRange = { start: string; url: URL };
+
 type FileVersion = Extract<DatasetFileChange, { bytes: Uint8Array }> & { transactionRid: string };
 
 export function fileContentPermissionParameters(route: RegExpExecArray) {
@@ -40,7 +42,7 @@ function fileHistoryUnavailable(datasetRid: string) {
   return new StoreError(503, 'UNAVAILABLE', 'DatasetFileHistoryUnavailable', { datasetRid });
 }
 
-function fileTransactions(resource: DatasetResource, end: string, range?: { start: string; url: URL }) {
+function fileTransactions(resource: DatasetResource, end: string, range?: DatasetFileRange) {
   const start = range?.start;
   const contributing: string[] = [];
   let reset = false;
@@ -61,9 +63,13 @@ function fileTransactions(resource: DatasetResource, end: string, range?: { star
 }
 
 export async function datasetFileView(resolver: DatasetResolver, resource: DatasetResource, end: string,
-  range?: { start: string; url: URL },
+  range?: DatasetFileRange,
 ) {
   const datasetRid = resource.rid;
+  if (range && !await resolver.read(resource, undefined, range.start).catch(error => denyHidden(error, true))) {
+    if ((await visibleBranches(resolver, resource).next()).done) throw notFound('DatasetNotFound', { datasetRid });
+    throw notFound('TransactionNotFound', { datasetRid, transactionRid: range.start });
+  }
   const versions = fileTransactions(resource, end, range);
   const files = new Map<string, FileVersion>();
   const bindings = [];
@@ -132,7 +138,6 @@ export async function readFoundryDatasetFiles(
   if (!selected) return missingSelection('TransactionNotFound', { transactionRid: end! });
   if (end !== undefined && branchName !== undefined &&
       !Array.from(transactionLineage(resource, head!.endTransactionRid)).some(entry => entry.rid === end)) throw invalidRange(url);
-  if (start !== undefined && !(await read(undefined, start))) return missingSelection('TransactionNotFound', { transactionRid: start });
 
   const { files, bindings } = await datasetFileView(resolver, resource, selected.endTransactionRid,
     start === undefined ? undefined : { start, url });

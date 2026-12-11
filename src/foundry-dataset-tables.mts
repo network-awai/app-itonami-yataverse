@@ -8,6 +8,7 @@ type DatasetColumn = { name: string; type: string };
 export type DatasetTable = { columns: DatasetColumn[]; rows: Record<string, unknown>[] };
 
 type Fail = (code: string, message: string) => never;
+export const datasetTableMaxRows = 10_000;
 const maxTables = 64;
 const maxColumns = 256;
 const integerBounds = new Map<string, [number, number]>([
