@@ -101,6 +101,18 @@ test('Worker attachment upload enforces staging expiry, size, budget and encrypt
   elapsed++;
   assert.equal((await dispatch(attachment)).status, 404);
   assert.equal((await dispatch(attachment + '/content')).status, 404);
+
+  const existing = new Set(store.objects.keys());
+  let allowedMiB = 8;
+  const partial = await dispatch('upload?filename=partial.bin', owner, {
+    method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: new Uint8Array(8 * 1024 * 1024 + 1),
+  }, { ...bindings, WRITE_MIB_LIMITER: { limit: async () => ({ success: allowedMiB-- > 0 }) } });
+  assert.equal(partial.status, 429);
+  const abandoned = [...store.objects.keys()].filter(key => !existing.has(key));
+  assert.equal(abandoned.length, 1);
+  assert.match(abandoned[0], /\/upload-[a-f0-9-]+\/0$/);
+  const abandonedRid = 'ri.attachments.main.attachment.' + abandoned[0].split('/').at(-2);
+  assert.equal((await dispatch(abandonedRid)).status, 404);
 });
 
 test('Worker refuses scenario-scoped catalog, Function and Action requests without executing against main', async () => {

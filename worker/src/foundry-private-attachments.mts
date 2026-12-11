@@ -82,7 +82,7 @@ export function workerPrivateAttachments(
       const { store, key } = await configuration();
       const rid = ridPrefix + 'upload-' + crypto.randomUUID();
       const reader = request.body?.getReader();
-      const buffer = new Uint8Array(chunkSize);
+      let buffer = new Uint8Array(0);
       let buffered = 0;
       let total = 0;
       let chunks = 0;
@@ -110,6 +110,11 @@ export function workerPrivateAttachments(
             let offset = 0;
             while (offset < value.byteLength) {
               const count = Math.min(chunkSize - buffered, value.byteLength - offset);
+              if (buffered + count > buffer.byteLength) {
+                const grown = new Uint8Array(Math.min(chunkSize, Math.max(buffered + count, 2 * buffer.byteLength)));
+                grown.set(buffer.subarray(0, buffered));
+                buffer = grown;
+              }
               buffer.set(value.subarray(offset, offset + count), buffered);
               buffered += count;
               offset += count;
