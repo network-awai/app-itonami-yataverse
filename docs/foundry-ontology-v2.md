@@ -122,6 +122,12 @@ Authenticated CAR traversal continues to check the original CID policy.
 [List Objects](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-objects/list-objects) ·
 [List Linked Objects](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/linked-objects/list-linked-objects)
 
+With `snapshot=false` or the default, the authenticated CAR GET lists
+read the current publication, branch or Scenario on every page. An edit can
+shift an offset and therefore repeat or skip rows. New cursors are scoped to
+the OAuth caller, query and selected view. Cursors issued before this change
+can continue while their original CAR and edit revision still match.
+
 For a result with additional pages, the Worker retains up to 4 MiB of result
 and cursor state for ten minutes. It encrypts the record with the existing
 `FOUNDRY_TEMPORARY_OBJECT_SET_KEY` and stores the ciphertext under

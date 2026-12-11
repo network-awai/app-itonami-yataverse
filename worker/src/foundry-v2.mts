@@ -468,13 +468,14 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       const scenarioScope = scenarioRid === null ? undefined
         : await scopedScenario(scenarioRid, query.branch, env, scenarios, loadSnapshot);
       const loadScope = () => scenarioScope ?? publishedCarScope(env, query.branch, loadSnapshot, ontology);
+      const principal = [claims.sub, claims.client_id];
       if (listing && wantsSnapshotPage(body)) {
         return reply(await consistentPage(body, query.branch, async () => {
           const scope = await loadScope();
-          return { result: readCarObject(ontology, scope, query.url, pathParts, scenarioRid, body, true), cids: [scope.snapshot.basisCid] };
+          return { result: readCarObject(ontology, scope, query.url, pathParts, scenarioRid, body, principal, true), cids: [scope.snapshot.basisCid] };
         }));
       }
-      return reply(readCarObject(ontology, await loadScope(), query.url, pathParts, scenarioRid, body));
+      return reply(readCarObject(ontology, await loadScope(), query.url, pathParts, scenarioRid, body, principal));
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
       throw failure;
@@ -943,7 +944,7 @@ function carView(ontology, scope) {
   return schema.view(carTables(ontology, scope, schema), true);
 }
 
-function readCarObject(ontology, scope, url, pathParts, scenarioRid, body, materialize = false) {
+function readCarObject(ontology, scope, url, pathParts, scenarioRid, body, principal, materialize = false) {
   let typeName, primaryKey, linkName, targetKey;
   try {
     [typeName, primaryKey, linkName, targetKey] = pathParts.map(part => part === undefined ? undefined : decodeURIComponent(part));
@@ -979,8 +980,12 @@ function readCarObject(ontology, scope, url, pathParts, scenarioRid, body, mater
     return wire(target);
   }
   const ordered = order(targets.map(row => ({ type: resultType, row })), model, orderBy);
-  const pageContext = [url.pathname, scope.snapshot.basisCid, scope.branchName, scenarioRid, scope.revision, fields, orderBy, excludeRid, pageSize ?? null];
-  const result = materialize ? { data: ordered } : page(ordered, pageSize, pageToken, pageContext);
+  const pageContext = [url.pathname, ontology.rid, principal, scope.branchName, scenarioRid,
+    body.select, body.derivedProperties, orderBy, excludeRid, pageSize ?? null];
+  // Accept an older live cursor only while its original CAR and edit revision are current.
+  const previousContext = [url.pathname, scope.snapshot.basisCid, scope.branchName, scenarioRid,
+    scope.revision, fields, orderBy, excludeRid, pageSize ?? null];
+  const result = materialize ? { data: ordered } : page(ordered, pageSize, pageToken, pageContext, previousContext);
   return { ...result, totalCount: String(ordered.length), data: projectSnapshotRows(result.data, hit => wire(hit.row), materialize) };
 }
 

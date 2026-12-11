@@ -1060,6 +1060,13 @@ test('official SDKs read CAR links through Object Sets, link pages and a pinned 
     { ...listOptions, pageToken: first.nextPageToken });
   assert.deepEqual(second.data.map(row => row.label), ['Floor 1']);
   assert.equal(second.nextPageToken, undefined);
+  const liveOptions = { ...listOptions, snapshot: false };
+  const liveFirst = await LinkedObjectV2.listLinkedObjects(platform, rid, 'Device', source, 'rooms', liveOptions);
+  assert.deepEqual(liveFirst.data.map(row => row.label), ['Lab floor']);
+  assert.match(liveFirst.nextPageToken!, /^y1\./);
+  const liveNext = { ...liveOptions, pageToken: liveFirst.nextPageToken };
+  await assert.rejects(LinkedObjectV2.listLinkedObjects(platform, rid, 'Device', source, 'rooms', { ...liveNext, branch: undefined }),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
   const annex = await LinkedObjectV2.getLinkedObject(platform, rid, 'Device', source, 'rooms', 'floor/2', { branch, select: ['number'], excludeRid: true });
   assert.equal(annex.number, 2);
   assert.equal(annex.label, undefined);
@@ -1093,6 +1100,10 @@ test('official SDKs read CAR links through Object Sets, link pages and a pinned 
 
   bindings = { ...initial, FOUNDRY_SNAPSHOT_CID: replacement.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: snapshot.basisCid };
   assert.equal((await (await getLink()).json()).data[0].label, 'Lab floor');
+  assert.deepEqual((await LinkedObjectV2.listLinkedObjects(platform, rid, 'Device', source, 'rooms', liveNext)).data.map(row => row.label),
+    ['New floor']);
+  bindings = { ...bindings, READ_DENY_CIDS: replacement.blockCids.registry };
+  await assert.rejects(LinkedObjectV2.listLinkedObjects(platform, rid, 'Device', source, 'rooms', liveNext), { statusCode: 451 });
   bindings = { ...bindings, READ_DENY_CIDS: snapshot.blockCids.registry };
   assert.equal((await getLink()).status, 451);
   bindings = { ...initial, FOUNDRY_SNAPSHOT_CID: replacement.basisCid };

@@ -19,6 +19,7 @@ import WebSocket from 'ws';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
+import { page } from '../../src/osdk/query.mts';
 import { fakeB2, start } from './harness.mts';
 import { DEFAULT_LIMITS } from '../../worker/src/agent-identity.mts';
 
@@ -923,6 +924,7 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
     connectors: [{ id: 'parents', objectType: 'Parent' }, { id: 'children', objectType: 'Child' }],
     facts: [
       { connectorId: 'parents', id: 'p' },
+      { connectorId: 'parents', id: 'stable' },
       ...(!parentBasisCid ? [{ connectorId: 'parents', id: 'archived' }] : []),
       { connectorId: 'children', id: 'common', label: 'unchanged' },
       { connectorId: 'children', id, label: id },
@@ -931,6 +933,7 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
       sourceObjectType: 'Parent', targetObjectType: 'Child', sourceRelationApiName: 'children', targetRelationApiName: 'parent',
       links: [
         { source: 'p', target: id },
+        { source: 'stable', target: id }, { source: 'stable', target: 'common' },
         ...(!parentBasisCid ? [{ source: 'archived', target: id }, { source: 'archived', target: 'common' }] : []),
       ],
     }],
@@ -1032,6 +1035,29 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   const delegatedPlatform = createPlatformClient('https://yataverse.com', async () => delegated, undefined, fetcher);
   await assert.rejects(getObjects(getNext, delegatedPlatform), { errorName: 'InvalidPageToken' });
   await assert.rejects(getLinks({ ...linkNext, select: ['id'] }), { errorName: 'InvalidPageToken' });
+  const liveOptions = { ...getOptions, snapshot: false };
+  const getStableLinks = (query, client = platform) => listLinkedObjects(client, ontology, 'Parent', 'stable', 'children', query);
+  const [liveFirst, liveLinkFirst, deletedSourceFirst] = await Promise.all([
+    getObjects(liveOptions), getStableLinks({ ...liveOptions, snapshot: undefined }), getLinks(liveOptions),
+  ]);
+  for (const response of [liveFirst, liveLinkFirst, deletedSourceFirst]) {
+    assert.deepEqual(response.data.map(row => row.label), ['unchanged']);
+    assert.equal(response.totalCount, '2');
+    assert.match(response.nextPageToken!, /^y1\./);
+  }
+  const nextLive = { ...liveOptions, pageToken: liveFirst.nextPageToken };
+  const nextLiveLink = { ...liveOptions, snapshot: undefined, pageToken: liveLinkFirst.nextPageToken };
+  const otherClientToken = await issue('reader', 'other-client', readScope);
+  const otherClient = createPlatformClient('https://yataverse.com', async () => otherClientToken, undefined, fetcher);
+  await assert.rejects(getObjects(nextLive, delegatedPlatform), { errorName: 'InvalidPageToken' });
+  await assert.rejects(getStableLinks(nextLiveLink, otherClient), { errorName: 'InvalidPageToken' });
+  await assert.rejects(getObjects({ ...nextLive, excludeRid: false }), { errorName: 'InvalidPageToken' });
+  await assert.rejects(getStableLinks({ ...nextLiveLink, pageSize: 2 }), { errorName: 'InvalidPageToken' });
+  const legacyContext = [`/api/v2/ontologies/${ontology}/objects/Parent/stable/links/children`,
+    initial.basisCid, undefined, null, undefined, ['label'], { fields: [{ field: 'id', direction: 'asc' }] }, true, '1'];
+  const legacyToken = page(['common', 'old'], 1, undefined, legacyContext).nextPageToken;
+  assert.ok(legacyToken);
+  assert.deepEqual((await getStableLinks({ ...liveOptions, pageToken: legacyToken })).data.map(row => row.label), ['old']);
   const runSearch = (body: Parameters<typeof searchObjects>[3], client = platform) =>
     searchObjects(client, ontology, 'Child', body, { executeInMemoryOnly: true });
   const searchOptions: Parameters<typeof searchObjects>[3] = {
@@ -1056,7 +1082,21 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   const scenarioOptions = { $snapshot: true, $pageSize: 1, $orderBy: { id: 'desc' } } as const;
   const scenarioFirst = await scenario(child).fetchPage(scenarioOptions);
   assert.equal(scenarioFirst.data[0].label, 'old');
+  const scenarioLink = new URL(`https://yataverse.com/api/v2/ontologies/${ontology}/objects/Parent/stable/links/children`);
+  scenarioLink.search = new URLSearchParams({
+    scenarioRid: scenario.getScenarioReference(), orderBy: 'id:desc', pageSize: '1',
+  }).toString();
+  const getLiveScenario = async () => {
+    const response = await fetcher(scenarioLink, { headers: { authorization: `Bearer ${write}` } });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const scenarioLiveFirst = await getLiveScenario();
+  assert.equal(scenarioLiveFirst.data[0].label, 'old');
+  assert.match(scenarioLiveFirst.nextPageToken, /^y1\./);
   await scenario(edit).applyAction({ object: 'common', label: 'scenario edit' });
+  scenarioLink.searchParams.set('pageToken', scenarioLiveFirst.nextPageToken);
+  assert.equal((await getLiveScenario()).data[0].label, 'scenario edit');
   const scenarioNext = { ...scenarioOptions, $nextPageToken: scenarioFirst.nextPageToken! };
   assert.equal((await scenario(child).fetchPage(scenarioNext)).data[0].label, 'unchanged');
   assert.equal((await scenario(child).fetchOne('common')).label, 'scenario edit');
@@ -1106,7 +1146,13 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
     assert.equal(page.nextPageToken, undefined);
   }
   assert.deepEqual((await getObjects({ ...getOptions, snapshot: false, pageSize: 2 })).data.map(row => row.label), ['unchanged', 'new']);
-  await assert.rejects(getLinks({ ...getOptions, snapshot: false }), { statusCode: 404, errorName: 'ObjectNotFound' });
+  for (const response of await Promise.all([getObjects(nextLive), getStableLinks(nextLiveLink)])) {
+    assert.deepEqual(response.data.map(row => row.label), ['new']);
+    assert.equal(response.nextPageToken, undefined);
+  }
+  await assert.rejects(getLinks({ ...liveOptions, pageToken: deletedSourceFirst.nextPageToken }),
+    { statusCode: 404, errorName: 'ObjectNotFound' });
+  await assert.rejects(getStableLinks({ ...liveOptions, pageToken: legacyToken }), { errorName: 'InvalidPageToken' });
   const [searchNext, liveSearchNext] = await Promise.all([runSearch(nextSearch), runSearch(nextLiveSearch)]);
   assert.deepEqual(searchNext.data.map(row => row.label), ['old']);
   assert.deepEqual(liveSearchNext.data.map(row => row.label), ['new']);
@@ -1131,6 +1177,7 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   const blockedPlatform = createPlatformClient('https://yataverse.com', async () => read, undefined,
     (input, init) => deniesOld.mf.dispatchFetch(input, init));
   await assert.rejects(getLinks(linkNext, blockedPlatform), { statusCode: 451 });
+  assert.deepEqual((await getStableLinks(nextLiveLink, blockedPlatform)).data.map(row => row.label), ['new']);
   await assert.rejects(runSearch(nextSearch, blockedPlatform), { statusCode: 451 });
   assert.deepEqual((await runSearch(nextLiveSearch, blockedPlatform)).data.map(row => row.label), ['new']);
   assert.equal((await scenario(child).fetchOne('old')).label, 'old');
@@ -1157,6 +1204,7 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   assert.equal((await sdk(read)(child).fetchOne('common')).label, 'retained');
   assert.deepEqual((await sdk(read)(child).fetchPage(next)).data.map(row => row.label), ['old']);
   assert.equal((await getLinks(linkNext)).data[0].label, 'old');
+  assert.equal((await getStableLinks(nextLiveLink)).data[0].label, 'new');
   assert.equal((await runSearch(nextSearch)).data[0].label, 'old');
   b2.objects.delete(storedPage[0]);
   await assert.rejects(sdk(read)(child).fetchPage(next), { errorName: 'ConsistentSnapshotError' });
