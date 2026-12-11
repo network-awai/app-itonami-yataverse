@@ -2,6 +2,8 @@ import type { QueryFunction } from '../../src/osdk/async-query.mts';
 
 export const globalName = 'globalPrice';
 export const globalRid = 'ri.function-registry.main.function.global-price';
+export const deferredName = 'deferredPrice';
+export const deferredRid = 'ri.function-registry.main.function.deferred-price';
 export const scopedName = 'scopedPrice';
 export const scopedRid = 'ri.function-registry.main.function.scoped-price';
 export const sqlName = 'publishedPriceQuery';
@@ -10,7 +12,7 @@ export const branchRid = 'ri.branch..branch.function-prices';
 export const sqlPriceFunction = { apiName: sqlName, rid: sqlRid, sql: 'SELECT 5 AS price' };
 export const preview = { preview: true } as const;
 
-export function priceFunctions(ontology: string): QueryFunction[] {
+export function priceFunctions(ontology: string, canceled = () => {}): QueryFunction[] {
   const metadata = {
     apiName: globalName,
     rid: globalRid,
@@ -22,6 +24,25 @@ export function priceFunctions(ontology: string): QueryFunction[] {
     { ...metadata, version: '1.10.0', publishedAt: '2026-02-01T00:00:00Z', execute: ({ price }) => Number(price) + 10 },
     { ...metadata, version: '2.0.0-beta', publishedAt: '2026-03-01T00:00:00Z', execute: ({ price }) => Number(price) + 20 },
     { ...metadata, version: '3.0.0', branch: branchRid, execute: ({ price }) => Number(price) + 30 },
+    {
+      ...metadata, version: '1.0.0', apiName: deferredName, rid: deferredRid,
+      async execute({ price }, signal) {
+        if (price === -1) throw new Error('private function error');
+        await new Promise<void>(resolve => {
+          const onAbort = () => {
+            clearTimeout(timer);
+            canceled();
+            resolve();
+          };
+          const timer = setTimeout(() => {
+            signal.removeEventListener('abort', onAbort);
+            resolve();
+          }, price === -2 ? 5_000 : 500);
+          signal.addEventListener('abort', onAbort, { once: true });
+        });
+        return Number(price) * 2;
+      },
+    },
     { ...metadata, version: '1.0.0', apiName: scopedName, rid: scopedRid, ontology, execute: ({ price }) => price },
   ];
 }

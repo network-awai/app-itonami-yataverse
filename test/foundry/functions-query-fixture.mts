@@ -4,7 +4,8 @@ import type { createPlatformClient } from '@osdk/client';
 
 // Use the Platform SDK version pinned transitively by the audited OSDK.
 export const Query = await import(createRequire(import.meta.resolve('@osdk/client')).resolve('@osdk/foundry.functions/Query'));
-import { branchRid, globalName, globalRid, preview, scopedName, scopedRid, sqlName, sqlRid } from './functions-query-model.mts';
+export const Execution = await import(createRequire(import.meta.resolve('@osdk/client')).resolve('@osdk/foundry.functions/Execution'));
+import { branchRid, deferredName, deferredRid, globalName, globalRid, preview, scopedName, scopedRid, sqlName, sqlRid } from './functions-query-model.mts';
 export * from './functions-query-model.mts';
 
 export async function assertFunctionsV2(platform: ReturnType<typeof createPlatformClient>) {
@@ -42,4 +43,45 @@ export async function assertFunctionsV2(platform: ReturnType<typeof createPlatfo
     { statusCode: 400, errorName: 'InvalidQueryParameters' });
   await assert.rejects(Query.execute(platform, scopedName, { parameters: { price: 5 } }, preview),
     { statusCode: 404, errorName: 'QueryTypeNotFound' });
+}
+
+export async function assertAsyncFunctionsV2(platform: ReturnType<typeof createPlatformClient>, ontology: string) {
+  async function start(price: number) {
+    const submitted = await Query.executeAsync(platform, deferredName, { parameters: { price } }, preview);
+    assert.equal(submitted.type, 'submitted');
+    assert.match(submitted.executionId, /^[0-9a-f-]+$/);
+    return submitted.executionId;
+  }
+  const id = await start(14);
+  assert.deepEqual(await Execution.getResult(platform, id, { timeout: 0 }, preview), { type: 'running' });
+  assert.deepEqual(await Execution.getResult(platform, id, { timeout: 3 }, preview), { type: 'succeeded', value: 28 });
+  assert.deepEqual(await Execution.cancel(platform, id, preview), { id });
+  assert.deepEqual(await Execution.getResult(platform, id, { timeout: 400 }, preview), { type: 'succeeded', value: 28 });
+  await assert.rejects(Execution.getResult(platform, id, { timeout: -1 }, preview),
+    { statusCode: 400, errorName: 'InvalidGetResultExecutionRequest' });
+
+  const failed = await start(-1);
+  await assert.rejects(Execution.getResult(platform, failed, { timeout: 3 }, preview), error => {
+    assert.equal(error.statusCode, 400);
+    assert.equal(error.errorName, 'AsyncQueryRuntimeError');
+    assert.equal(error.parameters.functionRid, deferredRid);
+    assert.doesNotMatch(JSON.stringify(error), /private function error/);
+    return true;
+  });
+
+  const canceled = await start(-2);
+  const outcome = Execution.getResult(platform, canceled, { timeout: 3 }, preview);
+  const checkCanceled = assert.rejects(outcome, { statusCode: 400, errorName: 'AsyncQueryCanceled' });
+  assert.deepEqual(await Execution.cancel(platform, canceled, preview), { id: canceled });
+  await checkCanceled;
+  assert.deepEqual(await Execution.cancel(platform, canceled, preview), { id: canceled });
+  await assert.rejects(Execution.cancel(platform, 'unknown-execution', preview),
+    { statusCode: 404, errorName: 'ExecutionNotFound' });
+
+  const sql = await Query.executeAsync(platform, sqlName, { ontology, parameters: {} }, preview);
+  assert.deepEqual(sql, { type: 'completed', value: [{ price: 5 }] });
+  const scoped = await Query.executeAsync(platform, scopedName, { ontology, parameters: { price: 5 } }, preview);
+  assert.equal(scoped.type, 'submitted');
+  assert.deepEqual(await Execution.getResult(platform, scoped.executionId, { timeout: 3 }, preview), { type: 'succeeded', value: 5 });
+  return id;
 }

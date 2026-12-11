@@ -87,7 +87,7 @@ export function asyncQueryNeedsStreaming(query: AsyncQuery): never {
   throw new StoreError(400, 'INVALID_ARGUMENT', 'StreamingQueryRequiresStreamingExecute', { queryApiName: query.apiName });
 }
 
-function requireQueryParameters(query: HostedQuery, parameters: Record<string, unknown>) {
+export function requireQueryParameters(query: HostedQuery, parameters: Record<string, unknown>) {
   for (const [name, parameter] of Object.entries(query.parameters)) {
     if (parameter.required && !Object.hasOwn(parameters, name)) {
       throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidQueryParameters', { parameter: name });

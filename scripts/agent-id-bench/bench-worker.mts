@@ -7,9 +7,10 @@ import { AgentIdLedger as Ledger } from '../../worker/src/agent-id-ledger-do.mts
 export { FoundryScenarioRevision } from '../../worker/src/foundry-scenario-revision-do.mts';
 
 let streamStatus = { started: false, canceled: false, finalized: false };
+let functionCancelCount = 0;
 const entry = createWorker({
   stagedActions: hostedStagedActions(),
-  functions: priceFunctions('yataverse'),
+  functions: priceFunctions('yataverse', () => { functionCancelCount++; }),
   streamingFunctions: [{
     apiName: 'sampleBatches', rid: 'ri.function-registry.main.function.sample-batches', version: '1.0.0', ontology: 'yataverse',
     parameters: { mode: { dataType: { type: 'string' }, required: true } }, elementType: { type: 'string' },
@@ -61,6 +62,7 @@ export default {
       case '/bench/alarm-at': return Response.json({ at: await stub(env).alarmAt() });
       case '/bench/issue-many': return Response.json(await stub(env).issueMany(body.times, body.limits));
       case '/bench/charge-many': return Response.json(await stub(env).chargeMany(body.list));
+      case '/bench/function-canceled': return Response.json(functionCancelCount);
       case '/bench/stream-canceled': return Response.json(streamStatus);
       case '/bench/metrics': return Response.json(await stub(env).metrics(Date.now()));
       default: return entry.fetch(request, env, ctx);
