@@ -14,7 +14,7 @@ import { get as getOntologyQueryType, getByRidBatch as getOntologyQueryTypeBatch
 // Use the Platform SDK version pinned transitively by the audited OSDK.
 export const Query = await import(createRequire(import.meta.resolve('@osdk/client')).resolve('@osdk/foundry.functions/Query'));
 export const Execution = await import(createRequire(import.meta.resolve('@osdk/client')).resolve('@osdk/foundry.functions/Execution'));
-import { branchRid, deferredName, deferredRid, globalName, globalRid, preview, rangedHostedName, scopedName, scopedRid, sqlName, sqlRid } from './functions-query-model.mts';
+import { branchRid, deferredName, deferredRid, foreignBranchRid, globalName, globalRid, preview, rangedHostedName, scopedName, scopedRid, sqlName, sqlRid } from './functions-query-model.mts';
 export * from './functions-query-model.mts';
 
 export async function assertFunctionsV2(platform: ReturnType<typeof createPlatformClient>) {
@@ -127,6 +127,18 @@ export async function assertOntologyQueryCatalog(platform: ReturnType<typeof cre
   ]);
   const branchPage = await listOntologyQueryTypes(platform, ontology, { branch: branchRid });
   assert.deepEqual(branchPage.data.map(entry => [entry.apiName, entry.version]), [[rangedHostedName, '1.20.0']]);
+  assert.deepEqual(await getOntologyQueryType(platform, ontology, rangedHostedName, { branch: branchRid, version: '1.20.0' }),
+    branchPage.data[0]);
+  for (const name of ['missing', sqlName, globalName, 'foreignScopedPrice']) {
+    await assert.rejects(getOntologyQueryType(platform, ontology, name, { branch: branchRid }),
+      { statusCode: 404, errorName: 'QueryTypeNotFound' });
+  }
+  await assert.rejects(getOntologyQueryType(platform, ontology, rangedHostedName, { branch: branchRid, version: '1.2.0' }),
+    { statusCode: 404, errorName: 'QueryTypeNotFound' });
+  for (const branch of ['missing', foreignBranchRid]) {
+    await assert.rejects(getOntologyQueryType(platform, ontology, 'foreignScopedPrice', { branch }),
+      { statusCode: 404, errorName: 'OntologyBranchNotFound' });
+  }
   const branchMetadata = await OntologiesV2.getFullMetadata(platform, ontology, { ...preview, branch: branchRid });
   assert.deepEqual(branchMetadata.queryTypes, { [rangedHostedName]: branchPage.data[0] });
   const exact = rangedHostedName + ':1.20.0';

@@ -1148,20 +1148,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const scope = [pagePath, model.rid, options.profile, branch];
       return [200, readQueryTypeCatalog(queryTypeSources(branch), url, scope, requests)];
     }
-    if (collection === 'queryTypes' && get) {
-      if (a !== undefined && b === undefined) {
-        const version = url.searchParams.get('version') ?? undefined;
-        const hosted = hostedQueries.get([owner.model.apiName, owner.model.rid], a, branchQuery ?? undefined,
-          { kind: 'ontologyQuery', version });
-        if (hosted) return [200, hostedOntologyQueryType(hosted)];
-      }
-      branchOverlay(branchQuery ?? undefined);
-      if (a !== undefined && b === undefined) {
-        const version = url.searchParams.get('version') ?? undefined;
-        const f = sqlFunction(a, version);
-        if (!f) throw queryNotFound(a);
-        return [200, ontologySqlFunctionMetadata(f)];
-      }
+    if (collection === 'queryTypes' && get && a !== undefined && b === undefined) {
+      const lookup = queryTypeLookup(queryTypeSources(branchQuery ?? undefined));
+      const metadata = lookup(a, url.searchParams.get('version') ?? undefined);
+      if (!metadata) throw queryNotFound(a);
+      return [200, metadata];
     }
     if (collection === 'queries' && post && a !== undefined && b === 'execute' && c === undefined) {
       const execution = ontologyQueryExecution(url.searchParams);
