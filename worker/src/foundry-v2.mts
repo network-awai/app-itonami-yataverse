@@ -2,7 +2,7 @@ import { createLocalJWKSet, jwtVerify } from 'jose';
 import { androidListingQuery, androidOntologyByIdentifier, androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
 import { carObjectSetSchema } from './foundry-car-object-sets.mts';
 import { mergeCarLinkEdits, projectCarLinkTables } from './foundry-car-link-edits.mts';
-import { objectSetRead, queryObjectSet, readAggregateObjectsRequest, readCountObjectsRequest, readObjectSetRequest, readSearchObjectsRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet, validateSearchFields } from './foundry-object-sets.mts';
+import { objectSetRead, queryObjectSet, readAggregateObjectsRequest, readBulkObjectLinksRequest, readCountObjectsRequest, readObjectSetRequest, readSearchObjectsRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet, validateSearchFields } from './foundry-object-sets.mts';
 import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
 import { workerSnapshotPages } from './foundry-snapshot-pages.mts';
 import { SCENARIO_REVISION_FEED_PATH, workerScenarios } from './foundry-scenarios.mts';
@@ -28,7 +28,7 @@ import { pkKey, StoreError } from '../../src/osdk/store.mts';
 import { applyOverlayToTables, findOntologyBranch } from '../../src/ontology.mts';
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
 import { interfaceMetadata, requireInterface, requireInterfaceLink } from '../../src/osdk/interface-sets.mts';
-import { loadObjectLinksPage, loadObjectsPage, objectListingQuery, selection } from '../../src/osdk/object-set-reads.mts';
+import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, objectListingQuery, selection } from '../../src/osdk/object-set-reads.mts';
 import { fullMetadata, wireObject } from '../../src/osdk/object-wire.mts';
 import { aggregate, evaluateObjectSet, findLink, order, page, parseObjectRid } from '../../src/osdk/query.mts';
 import { actionTypeV2, linkTypeMappings } from '../../src/osdk/actions.mts';
@@ -48,6 +48,12 @@ export const FOUNDRY_ONTOLOGIES = '/api/v2/ontologies';
 export const FOUNDRY_SUBSCRIPTIONS = '/api/v2/ontologySubscriptions';
 export const FOUNDRY_SQL_QUERIES = '/api/v2/sqlQueries';
 const MAIN_PUBLICATION = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/publications\/main$/;
+const directObjectReads = {
+  search: { operation: 'searchObjects', read: readSearchObjectsRequest },
+  count: { operation: 'countObjects', read: readCountObjectsRequest },
+  aggregate: { operation: 'aggregateObjects', read: readAggregateObjectsRequest },
+  loadLinks: { operation: 'loadLinksByType', read: readBulkObjectLinksRequest },
+} as const;
 const MAX_CACHED_SQL_QUERIES = 64;
 const MAX_INTERFACE_SCAN_ROWS = 50_000;
 const WORKER_FOUNDRY_SQL_LIMITS = Object.freeze({
@@ -176,9 +182,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const streamTimeSeries = timeSeries && ['streamPoints', 'streamValues'].includes(timeSeries[5]);
   const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
   const objectRead = request.method === 'POST'
-    && /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/(search|aggregate|count)$/.exec(url.pathname);
+    && /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/(search|aggregate|count|loadLinks)$/.exec(url.pathname);
   const objectSearch = objectRead?.[3] === 'search';
-  const objectCount = objectRead?.[3] === 'count';
+  const objectLinks = objectRead?.[3] === 'loadLinks';
   const carObject = !objectRead && !androidOntology && !objects && !links
     && /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)(?:\/([^/]+)(?:\/links\/([^/]+)(?:\/([^/]+))?)?)?$/.exec(url.pathname);
   const action = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actions\/([a-zA-Z0-9_.-]+)\/(apply|applyBatch)$/.exec(url.pathname);
@@ -188,7 +194,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const query = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queries\/([a-zA-Z0-9_-]+)\/execute$/.exec(url.pathname);
   const queryType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queryTypes\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
   const load = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectSets\/([^/]+)$/.exec(url.pathname);
-  const loadOperation = objectRead ? (objectSearch ? 'searchObjects' : objectCount ? 'countObjects' : 'aggregateObjects')
+  const loadOperation = objectRead ? directObjectReads[objectRead[3]].operation
     : load && objectSetRead(['objectSets', load[2]]);
   const createTemporary = load?.[2] === 'createTemporary';
   const getTemporary = load?.[2].startsWith(TEMPORARY_OBJECT_SET_RID_PREFIX);
@@ -533,8 +539,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
         if (limited) return error(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'TemporaryObjectSetWriteLimited', limited[2]);
       }
       const operation = createTemporary ? 'createTemporary' : loadOperation;
-      const readObjects = objectSearch ? readSearchObjectsRequest : objectCount ? readCountObjectsRequest : readAggregateObjectsRequest;
-      const body = objectRead ? await readObjects(request, query.url, decodeObjectType(objectRead[2]), readCapped)
+      const body = objectRead
+        ? await directObjectReads[objectRead[3]].read(request, query.url, decodeObjectType(objectRead[2]), readCapped)
         : await readObjectSetRequest(request, query.url, operation, async (source, limit) => {
           const bytes = await readCapped(source, limit);
           if (bytes && createTemporary) {
@@ -550,7 +556,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       const catalog = !androidOntology && usesSnapshotMetadata(objectSet, snapshotModel(ontology), ontologySnapshot.apiName);
       if (catalog && !scope && query.branch !== undefined && query.branch !== 'main' && query.branch !== 'master') return unsupportedQuery();
       const cids = new Set<string>();
-      const paginated = !createTemporary && !['aggregate', 'aggregateObjects', 'countObjects', 'loadLinks'].includes(readOperation);
+      const paginated = !createTemporary && !['aggregate', 'aggregateObjects', 'countObjects', 'loadLinks', 'loadLinksByType'].includes(readOperation);
       const snapshot = paginated && wantsSnapshotPage(body);
       // Bind live traversal to the original request, before replacing references with CID-specific selectors.
       const requestKey = paginated && !snapshot && !objectSearch ? pageRequestKey(pageScope(query.branch), body) : undefined;
@@ -563,23 +569,27 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
         } : loadSnapshot;
         if (scope && materialize) cids.add(scope.snapshot.basisCid);
         if (androidOntology) {
-          return queryObjectSet(androidOntology.catalog.store, readOperation, resolved, pagination(searchPath ?? url.pathname), materialize);
+          const path = objectLinks ? JSON.stringify(pageScope(query.branch)) : searchPath ?? url.pathname;
+          return queryObjectSet(androidOntology.catalog.store, readOperation, resolved, pagination(path), materialize);
         }
         if (catalog) {
           if (usesInterfaceObjectSet(objectSet)) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedMixedObjectSetScopes');
           if (scope) {
-            if (readOperation === 'loadLinks') {
+            if (readOperation === 'loadLinks' || objectLinks) {
               throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'scenarioRid' });
             }
             const path = searchPath ?? `${url.pathname}|${scenarioRid}|${scope.snapshot.basisCid}`;
             return readSnapshotObjectSet(ontology, readOperation, resolved, pagination(path), scope.snapshot.basisCid,
               cid => cid === scope.snapshot.basisCid ? cid : undefined, () => undefined, () => scope.snapshot, materialize);
           }
-          return readSnapshotObjectSet(ontology, readOperation, resolved, pagination(searchPath ?? url.pathname), approvedSnapshot(env),
+          const path = objectLinks ? JSON.stringify([...pageScope(query.branch), approvedSnapshot(env)]) : searchPath ?? url.pathname;
+          return readSnapshotObjectSet(ontology, readOperation, resolved, pagination(path), approvedSnapshot(env),
             (cid) => approvedSnapshot(env, cid), (cid) => approvedParent(env, cid), read, materialize);
         }
         const carScope = scope ?? await publishedCarScope(env, query.branch, read, ontology);
-        const path = searchPath ?? JSON.stringify([url.pathname, scenarioRid, carScope.snapshot.basisCid, carScope.branchName, carScope.revision]);
+        const path = objectLinks
+          ? JSON.stringify([...pageScope(query.branch), carScope.snapshot.basisCid, carScope.branchName, carScope.revision])
+          : searchPath ?? JSON.stringify([url.pathname, scenarioRid, carScope.snapshot.basisCid, carScope.branchName, carScope.revision]);
         return readCarObjectSet(ontology, carScope, readOperation, resolved, pagination(path), materialize);
       };
       if (createTemporary) {
@@ -1038,6 +1048,9 @@ function readCarObject(ontology, scope, url, pathParts, scenarioRid, body, princ
 function readCarObjectSet(ontology, scope, operation, body, pagination, materialize = false) {
   const { context } = carView(ontology, scope);
   const { store } = context;
+  if (operation === 'loadLinksByType') {
+    return loadBulkObjectLinks(store.model, store, body.objectSet.objectType, body.bulkLinks, pagination, context.followLink);
+  }
   if (operation === 'searchObjects' || operation === 'aggregateObjects') validateSearchFields(store, body.objectSet);
   const result = evaluateObjectSet(body.objectSet, context);
   if (operation === 'countObjects') return { count: result.hits.length };

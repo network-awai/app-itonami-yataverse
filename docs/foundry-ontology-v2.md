@@ -193,6 +193,27 @@ Foundry tenant.
 [Foundry Aggregate Objects](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-objects/aggregate-objects) ·
 [Date and time grouping in OSDK](https://www.palantir.com/docs/foundry/ontology-sdk/typescript-osdk#datetime-grouping)
 
+## Load links by object type
+
+The OAuth Worker and loopback server accept
+`POST /api/v2/ontologies/{ontology}/objects/{objectType}/loadLinks`.
+The request supplies up to 5,000 distinct source primary keys and between
+1 and 50 concrete link names. The response groups links by source and includes
+only `__apiName` and `__primaryKey` on each source and target locator. Missing
+sources and sources without links are omitted.
+
+Pages are sized in links. A source can reappear on the next page. Keep the
+same ordered source keys, link names, and page size for continuation.
+The Worker binds the cursor to the authenticated caller and the current
+publication and edit revision. Authorized CAR branches and Scenarios use
+the same visibility and CID checks as other object reads. The snapshot
+catalog permits only published sources and their authorized parent links.
+
+The loopback route supports configured branches and Scenarios. Exact
+page sizing, cursor lifetime, and link ordering still need comparison with a
+live Foundry tenant. The optional `computeUsage` field is currently omitted.
+[Palantir Platform SDK load links](https://github.com/palantir/foundry-platform-python/blob/develop/foundry_sdk/v2/ontologies/ontology_object.py)
+
 ## Attachments from published CARs
 
 An object type can declare `attachment` or `array<attachment>` attributes.

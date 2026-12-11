@@ -16,7 +16,7 @@ import { createClient, createPlatformClient, createScenario, withScenario } from
 import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
 import { OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
 import * as LinkedObjectV2 from '@osdk/foundry.ontologies/v2/LinkedObjectV2';
-import { aggregate as aggregateObjects, count as countObjects, get as getObject, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
+import { aggregate as aggregateObjects, count as countObjects, get as getObject, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import * as OntologyInterface from '@osdk/foundry.ontologies/OntologyInterface';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { decodeArrowIpcStream } from '../src/ontology-flight-sql.mts';
@@ -284,6 +284,15 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
     source: { $apiName: 'OntologySnapshot', $primaryKey: snapshot.basisCid },
     target: { $apiName: 'OntologySnapshot', $primaryKey: parent.basisCid },
   }]);
+  const snapshotBulk = (settings = bindings) => loadLinksByType(createPlatformClient('https://yataverse.com', async () =>
+    bearer, undefined, (input, init) => handle(new Request(input, init), settings, deps)), rid, 'OntologySnapshot', {
+    primaryKeys: [snapshot.basisCid, parent.basisCid], links: ['parentSnapshot'],
+  });
+  assert.deepEqual(await snapshotBulk(), { data: [{
+    sourceObject: { __apiName: 'OntologySnapshot', __primaryKey: snapshot.basisCid },
+    linkedObjects: [{ linkType: 'parentSnapshot', targetObject: { __apiName: 'OntologySnapshot', __primaryKey: parent.basisCid } }],
+  }] });
+  await assert.rejects(snapshotBulk({ ...bindings, READ_DENY_CIDS: parent.blockCids.facts }), { statusCode: 451 });
   const snapshotObjectSetRequest = (operation, body) => new Request(base + '/yataverse/objectSets/' + operation, {
     method: 'POST',
     headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
@@ -1145,6 +1154,7 @@ test('official SDKs read CAR links through Object Sets, link pages and a pinned 
     connectors: [{ id: 'devices', objectType: device.apiName }, { id: 'rooms', objectType: 'Room' }],
     facts: [
       { connectorId: 'devices', id: source, label: 'Source' }, { connectorId: 'devices', id: 'b', label: 'Unlinked' },
+      { connectorId: 'devices', id: 'loadLinks', label: 'Lookup sentinel' },
       { connectorId: 'rooms', id: 'one', label: 'Floor 1', number: 1 },
       { connectorId: 'rooms', id: 'floor/2', label: 'Floor 2', number: 2 },
       { connectorId: 'rooms', id: 'three', label: 'Floor 3', number: 3 },
@@ -1231,6 +1241,45 @@ test('official SDKs read CAR links through Object Sets, link pages and a pinned 
   for await (const entry of branchClient(device).experimental_asyncIterLinks(['rooms'])) loaded.push(entry.target.$primaryKey);
   assert.deepEqual(loaded.sort(), ['floor/2', 'one']);
 
+  const bulk = { primaryKeys: [source, 'b', 'absent', source], links: ['rooms'], pageSize: 1 };
+  const locator = (type, key) => ({ __apiName: type, __primaryKey: key });
+  const group = (target) => ({
+    sourceObject: locator('Device', source),
+    linkedObjects: [{ linkType: 'rooms', targetObject: locator('Room', target) }],
+  });
+  const bulkFirst = await loadLinksByType(platform, rid, 'Device', bulk, { branch, preview: true, executeInMemoryOnly: true });
+  assert.equal(bulkFirst.data.length, 1);
+  const targets = bulkFirst.data[0].linkedObjects.map(entry => entry.targetObject?.__primaryKey);
+  assert.deepEqual(bulkFirst.data, [group(targets[0])]);
+  assert.ok(bulkFirst.nextPageToken);
+  const bulkNext = { ...bulk, pageToken: bulkFirst.nextPageToken };
+  const bulkSecond = await loadLinksByType(platform, rid, 'Device', bulkNext, { branch, preview: true });
+  assert.equal(bulkSecond.nextPageToken, undefined);
+  targets.push(...bulkSecond.data[0].linkedObjects.map(entry => entry.targetObject?.__primaryKey));
+  assert.deepEqual(bulkSecond.data, [group(targets[1])]);
+  assert.deepEqual(targets.sort(), ['floor/2', 'one']);
+  assert.equal((await loadLinksByType(platform, rid, 'Device', { ...bulk, pageSize: 5 })).data[0].linkedObjects.length, 3);
+  assert.deepEqual((await loadLinksByType(platform, rid, 'Device', { primaryKeys: ['b', 'absent'], links: ['rooms'] })).data, []);
+  await assert.rejects(loadLinksByType(platform, rid, 'Device', { primaryKeys: ['absent'], links: ['unknown'] }),
+    { statusCode: 404, errorName: 'LinkTypeNotFound' });
+  await assert.rejects(loadLinksByType(platform, rid, 'Device', { ...bulk, primaryKeys: [] }),
+    { statusCode: 400, errorName: 'InvalidPrimaryKeys' });
+  await assert.rejects(loadLinksByType(platform, rid, 'Device', bulkNext, { preview: true }),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
+  await assert.rejects(loadLinksByType(platform, rid, 'Device', { ...bulkNext, primaryKeys: [source] }, { branch, preview: true }),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
+  const otherPlatform = createPlatformClient(origin, async () => other, undefined, fetcher);
+  await assert.rejects(loadLinksByType(otherPlatform, rid, 'Device', bulkNext, { branch, preview: true }),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
+  assert.equal((await getObject(platform, rid, 'Device', 'loadLinks', {})).__primaryKey, 'loadLinks');
+
+  const scopedBulk = (credential = readerToken) => fetcher(`${base}/yataverse/objects/Device/loadLinks?preview=true&scenarioRid=${scenarioRid}`, {
+    method: 'POST', headers: { authorization: `Bearer ${credential}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ ...bulk, pageSize: 5 }),
+  });
+  assert.equal((await (await scopedBulk()).json()).data[0].linkedObjects.length, 2);
+  assert.equal((await (await scopedBulk(other)).json()).errorName, 'OntologyScenarioNotFound');
+
   const listOptions = { branch, select: ['label'], orderBy: 'number:desc', pageSize: 1, excludeRid: true, snapshot: true };
   const first = await LinkedObjectV2.listLinkedObjects(platform, rid, 'Device', source, 'rooms', listOptions);
   assert.deepEqual(first.data.map(row => [row.__primaryKey, row.label, row.number, row.__rid]), [['floor/2', 'Lab floor', undefined, undefined]]);
@@ -1289,6 +1338,8 @@ test('official SDKs read CAR links through Object Sets, link pages and a pinned 
 
   bindings = { ...initial, FOUNDRY_SNAPSHOT_CID: replacement.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: snapshot.basisCid };
   assert.equal((await (await getLink()).json()).data[0].label, 'Lab floor');
+  await assert.rejects(loadLinksByType(platform, rid, 'Device', bulkNext, { branch, preview: true }),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
   assert.deepEqual((await LinkedObjectV2.listLinkedObjects(platform, rid, 'Device', source, 'rooms', liveNext)).data.map(row => row.label),
     ['New floor']);
   assert.deepEqual((await OntologyObjectSets.loadObjectsOrInterfaces(platform, rid, branchSetNext, { preview: true, branch }))
@@ -1297,6 +1348,7 @@ test('official SDKs read CAR links through Object Sets, link pages and a pinned 
   await assert.rejects(LinkedObjectV2.listLinkedObjects(platform, rid, 'Device', source, 'rooms', liveNext), { statusCode: 451 });
   bindings = { ...bindings, READ_DENY_CIDS: snapshot.blockCids.registry };
   assert.equal((await getLink()).status, 451);
+  assert.equal((await scopedBulk()).status, 451);
   bindings = { ...initial, FOUNDRY_SNAPSHOT_CID: replacement.basisCid };
   assert.equal((await (await getLink()).json()).errorName, 'OntologyScenarioNotFound');
 });

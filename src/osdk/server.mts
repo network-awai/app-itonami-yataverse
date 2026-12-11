@@ -23,7 +23,7 @@ import { actionEdits, actionTypeV2, editsResponse, validateAction } from './acti
 import { syntheticRows } from './seed.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
-import { selection, loadObjectsPage, loadObjectLinksPage, objectListingQuery } from './object-set-reads.mts';
+import { selection, loadObjectsPage, loadBulkObjectLinks, loadObjectLinksPage, objectListingQuery, parseBulkObjectLinks } from './object-set-reads.mts';
 import { localSnapshotPages, projectSnapshotRows, readSnapshotPage, wantsSnapshotPage } from './object-set-snapshot.mts';
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
 import { subscriptionKey, subscriptionSelection } from './subscription-wire.mts';
@@ -526,13 +526,17 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidQueryParameter', { parameter: name });
       }
     }
-    if (url.searchParams.has('transactionId') || (branchQuery && !scenarioQuery)) {
-      throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: branchQuery && !scenarioQuery ? 'branch' : 'transactionId' });
-    }
     const parts = url.pathname.slice(API.length).split('/').map((part) => {
       try { return decodeURIComponent(part); } catch { throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidPath'); }
     });
     const method = request.method ?? 'GET';
+    const bulkLinks = method === 'POST' && parts.length === 5 && parts[0] === 'ontologies'
+      && parts[2] === 'objects' && parts[4] === 'loadLinks';
+    if (url.searchParams.has('transactionId') || (branchQuery && !scenarioQuery && !bulkLinks)) {
+      throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', {
+        parameter: branchQuery && !scenarioQuery && !bulkLinks ? 'branch' : 'transactionId',
+      });
+    }
 
     // Foundry v2 SQL Query API: /api/v2/sqlQueries/...
     if (parts[0] === 'sqlQueries') {
@@ -872,6 +876,16 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return [200, aggregate(evaluate(store, objectSet), model, body)];
       }
       if (post && c === undefined && b === 'count') return [200, { count: store.all(a).length }];
+      if (bulkLinks) {
+        const params = new URL(url);
+        params.searchParams.delete('scenarioRid');
+        params.searchParams.delete('branch');
+        const body = parseBulkObjectLinks(await readJson(request), params);
+        verifyScenario();
+        const overlay = scenario ? undefined : branchOverlay(branchQuery ?? undefined);
+        const branchStore = overlay ? sqlObjectSetView(model, applyOverlayToTables(buildSqlSnapshot(owner), overlay)).context.store : store;
+        return [200, loadBulkObjectLinks(model, branchStore, a, body, [pagePath, branchQuery, options.profile, store.version])];
+      }
       if (get && b === undefined) return [200, await listFromHits(store, url, () => ({
         hits: store.all(a).map(row => ({ type: a, row })), typeNames: [a],
       }))];
