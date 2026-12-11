@@ -1,5 +1,6 @@
 import { ontologySnapshot, parentSnapshotLink } from '../../ontology/yataverse.mts';
 import type { OntologyModel } from '../../src/osdk/model.mts';
+import type { ObjectSetPagination } from '../../src/osdk/object-set-reads.mts';
 import { evaluateObjectSet, objectRid, parseObjectRid, type Hit } from '../../src/osdk/query.mts';
 import { OntologyStore, StoreError } from '../../src/osdk/store.mts';
 import { queryObjectSet, type ObjectSetRead, validateSearchFields } from './foundry-object-sets.mts';
@@ -63,7 +64,7 @@ export function snapshotModel(ontology: OntologyIdentity): OntologyModel {
 }
 
 export async function readSnapshotObjectSet(
-  ontology: OntologyIdentity, operation: ObjectSetRead, body: Json, path: string,
+  ontology: OntologyIdentity, operation: ObjectSetRead, body: Json, pagination: ObjectSetPagination,
   primary: string | undefined, approvedKey: (cid: string) => string | undefined,
   approvedParent: (cid: string) => string | undefined, read: ReadSnapshot, materialize = false,
 ): Promise<Json> {
@@ -157,5 +158,5 @@ export async function readSnapshotObjectSet(
   if (operation === 'loadLinks' && Array.isArray(body.links) && body.links.includes(parentSnapshotLink.apiName)) {
     await loadParents(evaluateObjectSet(objectSet, context).hits);
   }
-  return queryObjectSet(store, operation, { ...body, objectSet }, path, materialize);
+  return queryObjectSet(store, operation, { ...body, objectSet }, pagination, materialize);
 }

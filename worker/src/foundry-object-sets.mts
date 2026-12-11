@@ -1,4 +1,4 @@
-import { loadObjectLinksPage, loadObjectsPage } from '../../src/osdk/object-set-reads.mts';
+import { loadObjectLinksPage, loadObjectsPage, type ObjectSetPagination } from '../../src/osdk/object-set-reads.mts';
 import { aggregate, evaluateObjectSet, validateFilterFields, type ReadOntologyStore } from '../../src/osdk/query.mts';
 import { field, record, scalar, supportsObjectSet, supportsWhere } from '../../src/osdk/object-set-validation.mts';
 import { StoreError, type OntologyStore } from '../../src/osdk/store.mts';
@@ -158,12 +158,15 @@ export function validateSearchFields(store: ReadOntologyStore, objectSet: Json):
   }
 }
 
-export function queryObjectSet(store: OntologyStore, operation: ObjectSetRead, body: Json, path: string, materialize = false): Json {
+export function queryObjectSet(store: OntologyStore, operation: ObjectSetRead, body: Json, pagination: ObjectSetPagination, materialize = false): Json {
   if (operation === 'searchObjects') validateSearchFields(store, body.objectSet);
   const result = evaluateObjectSet(body.objectSet, { store, temporary: new Map() });
   if (operation === 'aggregate') return aggregate(result, store.model, body);
-  if (operation === 'loadLinks') return loadObjectLinksPage(store.model, store, result.hits, body, path);
-  return loadObjectsPage(store.model, result, body, path, operation, materialize);
+  if (operation === 'loadLinks') {
+    const path = typeof pagination === 'string' ? pagination : pagination.previousPath;
+    return loadObjectLinksPage(store.model, store, result.hits, body, path);
+  }
+  return loadObjectsPage(store.model, result, body, pagination, operation, materialize);
 }
 
 export async function resolveObjectSetReferences(

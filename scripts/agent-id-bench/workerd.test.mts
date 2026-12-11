@@ -12,6 +12,7 @@ import { on, once } from 'node:events';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
+import { OntologyObjectSets } from '@osdk/foundry.ontologies';
 import { list as listObjects, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
 import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
@@ -246,7 +247,9 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       unauthorized.terminate();
     }
     assert.equal((await scoped(read)(item).fetchOne('a')).version, 17);
-    await assert.rejects(scoped(read)(item).fetchPage({ ...options, $nextPageToken: page.nextPageToken }), { errorName: 'InvalidPageToken' });
+    const afterEdit = await scoped(read)(item).fetchPage({ ...options, $nextPageToken: page.nextPageToken });
+    assert.deepEqual(afterEdit.data.map(row => row.$primaryKey), ['b']);
+    assert.equal(afterEdit.nextPageToken, undefined);
     assert.deepEqual((await scoped(read)(item).where({ id: 'rolled-back' }).fetchPage()).data, []);
     await scoped(write)(addDevice).applyAction([{ id: 'c', label: 'Created' }, { id: 'd', label: 'Deleted' }], { $returnEdits: true });
     await scoped(write)(removeDevice).applyAction({ device: 'd' });
@@ -279,7 +282,11 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
     assert.equal(changed.version, 17);
     assert.equal((await scoped(read)(item).fetchOne('c')).label, 'Created');
     assert.equal((await client(read)(item).fetchOne('a')).version, 0);
-    await assert.rejects(scoped(read)(item).fetchPage({ ...options, $nextPageToken: page.nextPageToken }), { errorName: 'InvalidPageToken' });
+    const afterRebase = await scoped(read)(item).fetchPage({ ...options, $nextPageToken: page.nextPageToken });
+    assert.equal(afterRebase.data[0].$primaryKey, 'b');
+    assert.ok(afterRebase.nextPageToken);
+    assert.deepEqual((await scoped(read)(item).fetchPage({ ...options, $nextPageToken: afterRebase.nextPageToken })).data
+      .map(row => row.$primaryKey), ['c']);
     const namespace = await running.mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
     const record = await readRevision(namespace.get(namespace.idFromName(rid)));
     assert.equal(record.expiresAt, expiresAt.getTime());
@@ -354,8 +361,8 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       } finally {
         await watch.unsubscribe();
       }
-      await assert.rejects(readers(item).fetchPage({ ...options, $nextPageToken: previousPage.nextPageToken }),
-        { errorName: 'InvalidPageToken' });
+      assert.deepEqual((await readers(item).fetchPage({ ...options, $nextPageToken: previousPage.nextPageToken })).data
+        .map(row => row.$primaryKey), ['b']);
       const committed = await readRevision(mainCoordinator);
       assert.equal(committed.expiresAt, null);
       assert.match(committed.envelope, /^[A-Za-z0-9_-]+\.\.[A-Za-z0-9_-]+\./);
@@ -367,6 +374,8 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       assert.deepEqual((await readers(item).where({ id: 'aborted' }).fetchPage()).data, []);
       await main(addDevice).applyAction([{ id: 'c', label: 'User-created' }, { id: 'd', label: 'Other' }]);
       await main(removeDevice).applyAction({ device: 'b' });
+      assert.deepEqual((await readers(item).fetchPage({ ...options, $nextPageToken: previousPage.nextPageToken })).data
+        .map(row => row.$primaryKey), ['c']);
       assert.equal((await preEdit(item).fetchOne('a')).version, 0);
       assert.equal((await preEdit(item).fetchOne('b')).label, 'second');
       assert.equal((await client(read, branch)(item).fetchOne('a')).version, 7);
@@ -1049,6 +1058,32 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   const nextLiveLink = { ...liveOptions, snapshot: undefined, pageToken: liveLinkFirst.nextPageToken };
   const otherClientToken = await issue('reader', 'other-client', readScope);
   const otherClient = createPlatformClient('https://yataverse.com', async () => otherClientToken, undefined, fetcher);
+  const setOptions = {
+    objectSet: { type: 'base' as const, objectType: child.apiName }, select: ['label'], selectV2: [],
+    orderBy: { fields: [{ field: 'id', direction: 'asc' }] }, pageSize: 1, excludeRid: true,
+  };
+  const load = [
+    (body, client = platform) => OntologyObjectSets.load(client, ontology, body),
+    (body, client = platform) => OntologyObjectSets.loadMultipleObjectTypes(client, ontology, body, { preview: true }),
+    (body, client = platform) => OntologyObjectSets.loadObjectsOrInterfaces(client, ontology, body, { preview: true }),
+  ];
+  const liveSetPages = await Promise.all(load.map(loadPage => loadPage({ ...setOptions, snapshot: false })));
+  const pinnedSetPages = await Promise.all(load.map(loadPage => loadPage({ ...setOptions, snapshot: true })));
+  const liveSetOptions = liveSetPages.map(response => ({ ...setOptions, pageToken: response.nextPageToken }));
+  const pinnedSetOptions = pinnedSetPages.map(response => ({ ...setOptions, snapshot: true, pageToken: response.nextPageToken }));
+  for (const response of [...liveSetPages, ...pinnedSetPages]) {
+    assert.deepEqual(response.data.map(row => row.label), ['unchanged']);
+    assert.equal(response.totalCount, '2');
+    assert.ok(response.nextPageToken);
+  }
+  await assert.rejects(load[0](liveSetOptions[0], otherClient), { errorName: 'InvalidPageToken' });
+  await assert.rejects(load[1](liveSetOptions[0]), { errorName: 'InvalidPageToken' });
+  await assert.rejects(load[2]({ ...liveSetOptions[2], select: ['id'] }), { errorName: 'InvalidPageToken' });
+  const legacyPath = JSON.stringify([`/api/v2/ontologies/${ontology}/objectSets/loadObjects`, null, initial.basisCid, undefined, undefined]);
+  const legacySetContext = [legacyPath, setOptions.objectSet, setOptions.orderBy, setOptions.select, setOptions.pageSize, 'yataverse'];
+  const legacySetToken = page(['common', 'old'], 1, undefined, legacySetContext).nextPageToken;
+  assert.ok(legacySetToken);
+  assert.deepEqual((await load[0]({ ...setOptions, pageToken: legacySetToken })).data.map(row => row.label), ['old']);
   await assert.rejects(getObjects(nextLive, delegatedPlatform), { errorName: 'InvalidPageToken' });
   await assert.rejects(getStableLinks(nextLiveLink, otherClient), { errorName: 'InvalidPageToken' });
   await assert.rejects(getObjects({ ...nextLive, excludeRid: false }), { errorName: 'InvalidPageToken' });
@@ -1163,9 +1198,14 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   const mainState = await coordinator.getMainState();
   assert.equal(mainState.revision, null);
   assert.equal(await coordinator.compareAndSet(null, { revision: randomUUID(), envelope: 'stale', expiresAt: null }), 'conflict');
-  await assert.rejects(sdk(read)(child).fetchPage({
+  assert.deepEqual((await sdk(read)(child).fetchPage({
     $pageSize: 1, $orderBy: { id: 'asc' }, $nextPageToken: oldPage.nextPageToken,
-  }), { errorName: 'InvalidPageToken' });
+  })).data.map(row => row.label), ['new']);
+  for (const [i, loadPage] of load.entries()) {
+    assert.deepEqual((await loadPage(liveSetOptions[i])).data.map(row => row.label), ['new']);
+    assert.deepEqual((await loadPage(pinnedSetOptions[i])).data.map(row => row.label), ['old']);
+  }
+  await assert.rejects(load[0]({ ...setOptions, pageToken: legacySetToken }), { errorName: 'InvalidPageToken' });
   assert.deepEqual((await sdk(read)(child).fetchPage(next)).data.map(row => row.label), ['old']);
   const deniesOld = await start({ ...config, FOUNDRY_SNAPSHOT_CID: replacement.basisCid,
     FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: initial.basisCid, READ_DENY_CIDS: initial.blockCids.facts }, b2);
@@ -1178,6 +1218,8 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
     (input, init) => deniesOld.mf.dispatchFetch(input, init));
   await assert.rejects(getLinks(linkNext, blockedPlatform), { statusCode: 451 });
   assert.deepEqual((await getStableLinks(nextLiveLink, blockedPlatform)).data.map(row => row.label), ['new']);
+  assert.deepEqual((await load[1](liveSetOptions[1], blockedPlatform)).data.map(row => row.label), ['new']);
+  await assert.rejects(load[1](pinnedSetOptions[1], blockedPlatform), { statusCode: 451 });
   await assert.rejects(runSearch(nextSearch, blockedPlatform), { statusCode: 451 });
   assert.deepEqual((await runSearch(nextLiveSearch, blockedPlatform)).data.map(row => row.label), ['new']);
   assert.equal((await scenario(child).fetchOne('old')).label, 'old');
@@ -1205,6 +1247,7 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   assert.deepEqual((await sdk(read)(child).fetchPage(next)).data.map(row => row.label), ['old']);
   assert.equal((await getLinks(linkNext)).data[0].label, 'old');
   assert.equal((await getStableLinks(nextLiveLink)).data[0].label, 'new');
+  assert.equal((await load[2](liveSetOptions[2])).data[0].label, 'new');
   assert.equal((await runSearch(nextSearch)).data[0].label, 'old');
   b2.objects.delete(storedPage[0]);
   await assert.rejects(sdk(read)(child).fetchPage(next), { errorName: 'ConsistentSnapshotError' });

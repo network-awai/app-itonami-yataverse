@@ -680,7 +680,8 @@ test('official OSDK reads and aggregates Interface Object Sets from the approved
     ],
   };
   const snapshot = buildOntologySnapshot(input);
-  const replacement = buildOntologySnapshot({ ...input, facts: input.facts.slice(0, 1) });
+  const replacement = buildOntologySnapshot({ ...input,
+    facts: input.facts.map(row => row.serial === 'a' ? { ...row, display: 'Aardvark' } : row) });
   const store = fakeStore();
   for (const [cid, bytes] of [...snapshot.blocks, ...replacement.blocks]) store.objects.set('ipld/' + cid, bytes);
   const bindings = {
@@ -714,8 +715,8 @@ test('official OSDK reads and aggregates Interface Object Sets from the approved
   const continuation = { ...opts, $nextPageToken: first.nextPageToken };
   const second = await parts.fetchPage(continuation);
   assert.deepEqual([...first.data, ...second.data].map(row => row.label), ['Beta', 'Alpha']);
-  await assert.rejects(connection({ ...bindings, FOUNDRY_SNAPSHOT_CID: replacement.basisCid })(namedPart).fetchPage(continuation),
-    error => error.errorName === 'InvalidPageToken');
+  const replacementBindings = { ...bindings, FOUNDRY_SNAPSHOT_CID: replacement.basisCid };
+  assert.deepEqual((await connection(replacementBindings)(namedPart).fetchPage(continuation)).data.map(row => row.label), ['Aardvark']);
 
   const multiple = await OntologyObjectSets.loadMultipleObjectTypes(platform(), rid, {
     objectSet: definition, select: ['label'], selectV2: [],
@@ -756,6 +757,22 @@ test('official OSDK reads and aggregates Interface Object Sets from the approved
     objectSet: { type: 'reference', reference: objectSetRid }, select: ['label'], selectV2: [],
   }, { preview: true });
   assert.deepEqual(saved.data.map(row => row.label), ['Beta', 'Alpha']);
+  const savedOptions = {
+    objectSet: { type: 'reference' as const, reference: objectSetRid },
+    select: ['label'], selectV2: [], pageSize: 1, orderBy: { fields: [{ field: 'label', direction: 'desc' }] },
+  };
+  const savedFirst = await OntologyObjectSets.loadObjectsOrInterfaces(platform(), rid, savedOptions, { preview: true });
+  assert.equal(savedFirst.data[0].label, 'Beta');
+  assert.ok(savedFirst.nextPageToken);
+  const savedNext = { ...savedOptions, pageToken: savedFirst.nextPageToken };
+  const updatedPlatform = createPlatformClient('https://yataverse.com', async () => bearer, undefined, fetcher(replacementBindings));
+  assert.deepEqual((await OntologyObjectSets.loadObjectsOrInterfaces(updatedPlatform, rid, savedNext, { preview: true }))
+    .data.map(row => row.label), ['Aardvark']);
+  await assert.rejects(OntologyObjectSets.loadObjectsOrInterfaces(updatedPlatform, rid, { ...savedNext, objectSet: definition }, { preview: true }),
+    { errorName: 'InvalidPageToken' });
+  const deniedPlatform = createPlatformClient('https://yataverse.com', async () => bearer, undefined,
+    fetcher({ ...replacementBindings, READ_DENY_CIDS: replacement.blockCids.registry }));
+  await assert.rejects(OntologyObjectSets.loadObjectsOrInterfaces(deniedPlatform, rid, savedNext, { preview: true }), { statusCode: 451 });
   const savedMetrics = await OntologyObjectSets.aggregate(platform(), rid, {
     objectSet: { type: 'reference', reference: objectSetRid },
     aggregation: [{ type: 'avg', propertyIdentifier: { type: 'property', apiName: 'score' }, name: 'mean' }],
@@ -1067,6 +1084,16 @@ test('official SDKs read CAR links through Object Sets, link pages and a pinned 
   const liveNext = { ...liveOptions, pageToken: liveFirst.nextPageToken };
   await assert.rejects(LinkedObjectV2.listLinkedObjects(platform, rid, 'Device', source, 'rooms', { ...liveNext, branch: undefined }),
     { statusCode: 400, errorName: 'InvalidPageToken' });
+  const branchSetOptions = {
+    objectSet: { type: 'base' as const, objectType: 'Room' }, select: ['label'], selectV2: [], pageSize: 1,
+    orderBy: { fields: [{ field: 'number', direction: 'desc' }] },
+  };
+  const branchSetPage = await OntologyObjectSets.loadObjectsOrInterfaces(platform, rid, branchSetOptions, { preview: true, branch });
+  assert.deepEqual(branchSetPage.data.map(row => row.label), ['Lab floor']);
+  assert.ok(branchSetPage.nextPageToken);
+  const branchSetNext = { ...branchSetOptions, pageToken: branchSetPage.nextPageToken };
+  await assert.rejects(OntologyObjectSets.loadObjectsOrInterfaces(platform, rid, branchSetNext, { preview: true }),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
   const annex = await LinkedObjectV2.getLinkedObject(platform, rid, 'Device', source, 'rooms', 'floor/2', { branch, select: ['number'], excludeRid: true });
   assert.equal(annex.number, 2);
   assert.equal(annex.label, undefined);
@@ -1102,6 +1129,8 @@ test('official SDKs read CAR links through Object Sets, link pages and a pinned 
   assert.equal((await (await getLink()).json()).data[0].label, 'Lab floor');
   assert.deepEqual((await LinkedObjectV2.listLinkedObjects(platform, rid, 'Device', source, 'rooms', liveNext)).data.map(row => row.label),
     ['New floor']);
+  assert.deepEqual((await OntologyObjectSets.loadObjectsOrInterfaces(platform, rid, branchSetNext, { preview: true, branch }))
+    .data.map(row => row.label), ['New floor']);
   bindings = { ...bindings, READ_DENY_CIDS: replacement.blockCids.registry };
   await assert.rejects(LinkedObjectV2.listLinkedObjects(platform, rid, 'Device', source, 'rooms', liveNext), { statusCode: 451 });
   bindings = { ...bindings, READ_DENY_CIDS: snapshot.blockCids.registry };

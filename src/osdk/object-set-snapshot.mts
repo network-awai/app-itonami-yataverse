@@ -53,7 +53,7 @@ export function wantsSnapshotPage(body: Json): boolean {
   return body.snapshot === true || (typeof body.pageToken === 'string' && body.pageToken.startsWith('ys1.'));
 }
 
-function requestKey(scope: readonly unknown[], body: Json): string {
+export function pageRequestKey(scope: readonly unknown[], body: Json): string {
   const { pageToken, snapshot, ...query } = body;
   const canonical = JSON.stringify([scope, query], (_key, value) =>
     value && typeof value === 'object' && !Array.isArray(value)
@@ -70,7 +70,7 @@ function snapshotPage(entry: PageSnapshot, pageSize: unknown, cursor?: string): 
 }
 
 export async function readSnapshotPage({ body, scope, now, store, materialize, authorize }: SnapshotOptions): Promise<SnapshotResult> {
-  const key = requestKey(scope, body);
+  const key = pageRequestKey(scope, body);
   if (body.pageToken !== undefined && body.pageToken !== null && body.pageToken !== '') {
     const match = typeof body.pageToken === 'string' && snapshotToken.exec(body.pageToken);
     if (!match || body.snapshot === false) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageToken');
