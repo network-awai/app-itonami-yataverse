@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { createClient } from '@osdk/client';
+import { createClient, createPlatformClient } from '@osdk/client';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction } from '@osdk/api/unstable';
 import { startOsdkServer } from '../../src/osdk/server.mts';
+import { Query, preview } from '../foundry/functions-query-fixture.mts';
 import { deleteProbe } from './load.mts';
 
 test('official OSDK consumes SQL Function SSE with versioned output and a terminal runtime error', async t => {
@@ -87,6 +88,7 @@ test('official OSDK receives hosted Function values during execution and disconn
   const model = deleteProbe();
   const token = randomBytes(32).toString('base64url');
   const nextBatch = Promise.withResolvers<void>();
+  const nextEventBatch = Promise.withResolvers<void>();
   const finalized = Promise.withResolvers<void>();
   const aborted = Promise.withResolvers<void>();
   const apiName = 'hostedSamples';
@@ -109,7 +111,7 @@ test('official OSDK receives hosted Function values during execution and disconn
       }
       yield 'first';
       if (mode === 'error') throw new Error('internal exception detail');
-      await nextBatch.promise;
+      await (mode === 'events' ? nextEventBatch.promise : nextBatch.promise);
       yield 'second';
     },
   };
@@ -121,7 +123,7 @@ test('official OSDK receives hosted Function values during execution and disconn
       { ...definition, apiName: 'globalSamples', ontology: undefined, async *execute() { yield 'global'; } },
     ],
   });
-  t.after(() => { nextBatch.resolve(); aborted.resolve(); });
+  t.after(() => { nextBatch.resolve(); nextEventBatch.resolve(); aborted.resolve(); });
   t.after(() => server.close());
   const sdk = createClient(server.url, model.rid, async () => token);
   const iterator = sdk(streamingFunction).executeStreamingFunction(func, { mode: 'multiple' })[Symbol.asyncIterator]();
@@ -129,6 +131,13 @@ test('official OSDK receives hosted Function values during execution and disconn
   nextBatch.resolve();
   assert.deepEqual(await iterator.next(), { done: false, value: 'second' });
   assert.equal((await iterator.next()).done, true);
+  const platform = createPlatformClient(server.url, async () => token);
+  const events = await Query.streamingExecuteEvents(platform, apiName, {
+    ontology: model.apiName, parameters: { mode: 'events' },
+  }, preview);
+  assert.deepEqual(await events.next(), { done: false, value: { type: 'data', value: ['first'] } });
+  nextEventBatch.resolve();
+  assert.deepEqual(await Array.fromAsync(events), [{ type: 'data', value: ['second'] }]);
   assert.deepEqual(await Array.fromAsync(sdk(streamingFunction).executeStreamingFunction(func, { mode: 'empty' })), []);
   const branchSdk = createClient(server.url, model.rid, async () => token, { UNSTABLE_DO_NOT_USE_BRANCH: branch });
   const versioned = { ...func, isFixedVersion: true, version: '2.0.0' } as const;

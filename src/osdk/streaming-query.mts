@@ -1,6 +1,6 @@
 import { StoreError } from './store.mts';
 
-export const STREAMING_QUERY_ROUTE = /^\/api\/v2\/functions\/queries\/([A-Za-z0-9_-]+)\/streamingExecute$/;
+export const STREAMING_QUERY_ROUTE = /^\/api\/v2\/functions\/queries\/([A-Za-z0-9_-]+)\/(streamingExecute(?:Events)?)$/;
 export const FUNCTIONS_EXECUTE_SCOPE = 'api:functions-execute';
 export const FUNCTION_EVENT_STREAM = 'text/event-stream';
 
