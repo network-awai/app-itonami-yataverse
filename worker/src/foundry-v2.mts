@@ -47,11 +47,12 @@ import { OntologyStore, pkKey, StoreError, type PrimaryKey } from '../../src/osd
 import { applyOverlayToTables, findOntologyBranch } from '../../src/ontology.mts';
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
 import { interfaceMetadata, requireInterface, requireInterfaceLink } from '../../src/osdk/interface-sets.mts';
+import { actionMetadataBatchKeys, actionMetadataQuery, actionMetadataRoute, readActionMetadata } from '../../src/osdk/action-metadata.mts';
 import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, objectListingQuery, selection } from '../../src/osdk/object-set-reads.mts';
 import { metadataOptions, metadataSelection, ontologyFullMetadata, selectedQueryMetadata, type MetadataSelection } from '../../src/osdk/ontology-metadata.mts';
 import { fullMetadata, objectNotFoundParameters, objectTypeRid, objectTypeV2, ontologyV2, wireObject } from '../../src/osdk/object-wire.mts';
 import { aggregate, evaluateObjectSet, findLink, order, page, parseObjectRid, type EvalContext } from '../../src/osdk/query.mts';
-import { actionTypeFullMetadata, actionTypeV2, editsResponse, linkTypeMappings } from '../../src/osdk/actions.mts';
+import { editsResponse, linkTypeMappings } from '../../src/osdk/actions.mts';
 import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
 import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAction, listAwaiPublicResources, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
@@ -242,7 +243,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const action = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actions\/([a-zA-Z0-9_.-]+)\/(apply|applyBatch)$/.exec(url.pathname);
   const scenarioAction = action && scenarioRid !== null && action[2] !== importCarAction.apiName;
   const mainAction = action && scenarioRid === null && action[2] !== importCarAction.apiName && env.FOUNDRY_MAIN_WRITER_CLIENT_ID;
-  const actionType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actionTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(fullMetadata))?)?$/.exec(url.pathname);
+  const actionType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(actionTypes|actionTypesFullMetadata)(?:\/([a-zA-Z0-9_.-]+)(?:\/([a-zA-Z0-9_.-]+))?)?$/.exec(url.pathname);
+  const actionMetadata = actionType && actionMetadataRoute(actionType.slice(2).filter(part => part !== undefined), request.method);
   const query = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queries\/([a-zA-Z0-9_-]+)\/execute$/.exec(url.pathname);
   const queryType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queryTypes\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
   const load = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectSets\/([^/]+)$/.exec(url.pathname);
@@ -255,11 +257,11 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(fullMetadata))?)?$/.exec(url.pathname);
   const fullOntology = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(fullMetadata|metadata)$/.exec(url.pathname);
   const selectiveMetadata = fullOntology?.[2] === 'metadata';
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !conjure && !stream && !publicationRoute && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !fullOntology && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !action && !actionType) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !conjure && !stream && !publicationRoute && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !fullOntology && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !action && !actionMetadata) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = selectiveMetadata || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
-  const methods = publicationRoute ? ['GET', 'PUT'] : [functionRoute?.method ?? (conjure ? conjureLinksMethod(conjure) : method)];
+  const methods = publicationRoute ? ['GET', 'PUT'] : [functionRoute?.method ?? actionMetadata?.method ?? (conjure ? conjureLinksMethod(conjure) : method)];
   if (!methods.includes(request.method)) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: methods.join(', ') });
   }
@@ -732,6 +734,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       throw failure;
     }
   }
+  if (actionMetadata) {
+    return readCarActionMetadata(ontology, approvedSnapshot(env), loadSnapshot, url,
+      actionMetadata, request, readCapped, androidOntology?.catalog.model);
+  }
   if (androidOntology) {
     try {
       if (selectiveMetadata) {
@@ -762,9 +768,6 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     return readCarMetadata(ontology, approvedSnapshot(env), loadSnapshot, url, {
       interfaceName: interfaceTypes[2], outgoing: Boolean(interfaceTypes[3]), linkName: interfaceTypes[4],
     });
-  }
-  if (actionType) {
-    return readCarActionMetadata(ontology, approvedSnapshot(env), loadSnapshot, url, actionType[2], Boolean(actionType[3]));
   }
   const actionName = action?.[2];
   if (scenarioAction || mainAction) {
@@ -1616,34 +1619,36 @@ function readCarObjectSet(ontology, scope, operation, body, pagination, material
   return loadObjectsPage(store.model, result, body, pagination, operation, materialize);
 }
 
-async function readCarActionMetadata(ontology, cid, loadSnapshot, url, actionName, expand) {
+async function readCarActionMetadata(ontology, cid, loadSnapshot, url, route, request, readCapped, catalogModel) {
   try {
-    const { url: options, branch } = carReadQuery(url);
-    if (!supportsReadQuery(options, actionName ? [] : ['pageSize', 'pageToken'])) return unsupportedQuery();
-    if (actionName === importCarAction.apiName && isMainBranch(branch)) {
-      return expand ? error(404, 'NOT_FOUND', 'ActionTypeNotFound', {}, { actionType: actionName }) : reply(importCarAction);
+    const { branch } = carReadQuery(url);
+    const types = actionMetadataQuery(url, route);
+    let keys: string[] = [];
+    if (route.kind === 'batch') {
+      let body: unknown;
+      try {
+        body = await readBoundedJson(request, readCapped, 128 * 1024);
+      } catch (failure) {
+        if (failure instanceof SyntaxError || failure instanceof TypeError) return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
+        throw failure;
+      }
+      keys = actionMetadataBatchKeys(body, route.field);
     }
-    let model;
-    if (cid) {
+    const main = isMainBranch(branch);
+    const builtIns = main && !catalogModel ? [importCarAction] : [];
+    const context = [url.pathname, cid, branch, url.searchParams.get('pageSize')];
+    let model = catalogModel;
+    if (route.kind === 'get' && builtIns.some(action => action[route.field === 'actionType' ? 'apiName' : 'rid'] === route.key)) {
+      return reply(readActionMetadata(route, url, undefined, builtIns, context, true, types, keys));
+    }
+    if (!catalogModel && cid) {
       const snapshot = await loadApprovedCar(cid, loadSnapshot);
       const overlay = scenarioBranch(snapshot, branch);
       ({ model } = carObjectSetSchema(ontology, branchRegistry(snapshot, overlay), MAX_INTERFACE_SCAN_ROWS));
-    } else if (!isMainBranch(branch)) {
+    } else if (!main) {
       throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
     }
-    if (actionName) {
-      const available = model && findCarAction({ model }, actionName);
-      if (!available || (expand && available.execution === 'staged')) {
-        return error(404, 'NOT_FOUND', 'ActionTypeNotFound', {}, { actionType: actionName });
-      }
-      return reply(expand ? actionTypeFullMetadata(model, available) : actionTypeV2(model, available));
-    }
-    const actions = model ? Object.values(model.actionTypes).map(action => actionTypeV2(model, action)) : [];
-    const standalone = isMainBranch(branch) ? { [importCarAction.apiName]: importCarAction } : {};
-    const definitions = { ...Object.fromEntries(actions.map(action => [action.apiName, action])), ...standalone };
-    const pageSize = options.searchParams.get('pageSize');
-    return reply(page(Object.values(definitions).sort((a, b) => a.apiName.localeCompare(b.apiName)),
-      pageSize, options.searchParams.get('pageToken'), [url.pathname, cid, branch, pageSize]));
+    return reply(readActionMetadata(route, url, model, builtIns, context, true, types, keys));
   } catch (failure) {
     if (!(failure instanceof StoreError)) throw failure;
     return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);

@@ -309,12 +309,39 @@ test('Worker selects Ontology metadata and expands only modeled Action rules wit
   assert.equal(full.status, 200);
   assert.deepEqual(await full.json(), body.actionTypesFullMetadata[setLabel.apiName]);
   assert.equal((await send('/actionTypes/' + staged.apiName + '/fullMetadata', bearer)).status, 404);
+  const actionRid = body.actionTypes[setLabel.apiName].rid;
+  const byRid = await send('/actionTypes/byRid/' + actionRid + '?branch=lab', bearer);
+  assert.equal(byRid.status, 200);
+  assert.deepEqual(await byRid.json(), body.actionTypes[setLabel.apiName]);
+  const byRidBatch = await send('/actionTypes/getByRidBatch?branch=lab', bearer, {
+    requests: [{ actionTypeRid: 'ri.actions.main.action-type.missing' }, { actionTypeRid: actionRid }],
+  });
+  assert.equal(byRidBatch.status, 200);
+  assert.deepEqual(await byRidBatch.json(), { data: [body.actionTypes[setLabel.apiName]] });
+  const fullRequests = { requests: [
+    { actionType: staged.apiName }, { actionType: setLabel.apiName }, { actionType: 'unknown' },
+  ] };
+  const fullBatch = await send('/actionTypes/getFullMetadataBatch?branch=lab', bearer, fullRequests);
+  assert.equal(fullBatch.status, 200);
+  assert.deepEqual(await fullBatch.json(), { data: [body.actionTypesFullMetadata[setLabel.apiName]] });
+  const fullList = await send('/actionTypesFullMetadata?branch=lab&objectTypeApiNames=Child&pageSize=1', bearer);
+  assert.equal(fullList.status, 200);
+  assert.deepEqual(await fullList.json(), { data: [body.actionTypesFullMetadata[setLabel.apiName]] });
+  assert.equal((await send('/actionTypes/getFullMetadataBatch', await token({ scope: 'other' }), fullRequests)).status, 403);
+  for (const requests of [[], [{ actionType: 1 }], Array.from({ length: 101 }, () => ({ actionType: setLabel.apiName }))]) {
+    const invalidBatch = await send('/actionTypes/getFullMetadataBatch', bearer, { requests });
+    assert.equal(invalidBatch.status, 400);
+    assert.equal((await invalidBatch.json()).errorName, 'InvalidBatchRequest');
+  }
   const pageUrl = '/actionTypes?branch=lab&pageSize=1';
   const first = await (await send(pageUrl, bearer)).json();
   assert.equal(first.data.length, 1);
   assert.ok(first.nextPageToken);
   const tail = await (await send(pageUrl + '&pageToken=' + encodeURIComponent(first.nextPageToken), bearer)).json();
   assert.notEqual(first.data[0].apiName, tail.data[0].apiName);
+  const wrongBranch = await send('/actionTypes?pageSize=1&pageToken=' + encodeURIComponent(first.nextPageToken), bearer);
+  assert.equal(wrongBranch.status, 400);
+  assert.equal((await wrongBranch.json()).errorName, 'InvalidPageToken');
   assert.equal((await send('/metadata', await token({ scope: 'other' }), selected)).status, 403);
   assert.equal((await send('/metadata?branch=unknown', bearer, selected)).status, 404);
   const invalid = await send('/metadata', bearer, { ...selected, actionTypes: [null] });

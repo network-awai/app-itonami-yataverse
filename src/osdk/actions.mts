@@ -302,6 +302,22 @@ export function operations(action: ActionTypeModel, model: OntologyModel): Json[
   });
 }
 
+export function actionTypeRid(model: Pick<OntologyModel, 'id'>, name: string): string {
+  return `ri.actions.yataverse.action-type.${model.id}.${name}`;
+}
+
+function actionParameterDataType(dataType: WireDataType): WireDataType {
+  if (dataType.type === 'object') {
+    const { objectApiName, objectTypeApiName } = dataType;
+    return { ...dataType, objectApiName: objectApiName ?? objectTypeApiName,
+      objectTypeApiName: objectTypeApiName ?? objectApiName };
+  }
+  if (dataType.type === 'array' && dataType.subType) {
+    return { ...dataType, subType: actionParameterDataType(dataType.subType as WireDataType) };
+  }
+  return dataType;
+}
+
 export function actionTypeV2(model: OntologyModel, action: ActionTypeModel): Json {
   return {
     apiName: action.apiName,
@@ -309,12 +325,12 @@ export function actionTypeV2(model: OntologyModel, action: ActionTypeModel): Jso
     ...(action.description ? { description: action.description } : {}),
     status: 'ACTIVE',
     parameters: Object.fromEntries(Object.entries(action.parameters).map(([name, param]) => [name, {
-      dataType: param.dataType,
+      dataType: actionParameterDataType(param.dataType),
       required: param.required,
       displayName: param.displayName || name,
       ...(param.description ? { description: param.description } : {}),
     }])),
-    rid: `ri.actions.yataverse.action-type.${model.id}.${action.apiName}`,
+    rid: actionTypeRid(model, action.apiName),
     operations: operations(action, model),
   };
 }

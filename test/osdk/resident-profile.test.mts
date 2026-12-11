@@ -182,6 +182,21 @@ test('resident server: object types and actions outside the profile are 404 ever
     assert.equal(action.status, 200);
     assert.deepEqual(action.body, selected.body.actionTypesFullMetadata['preview-order-draft']);
     assert.equal((await api.get('actionTypes/constructor/fullMetadata')).status, 404);
+    const fullBatch = await api.post('actionTypes/getFullMetadataBatch', {
+      requests: [{ actionType: 'create-order-draft' }, { actionType: 'preview-order-draft' }],
+    });
+    assert.equal(fullBatch.status, 200);
+    assert.deepEqual(fullBatch.body.data, [action.body]);
+    const hiddenRid = 'ri.actions.yataverse.action-type.' + model.id + '.create-order-draft';
+    const byRid = await api.post('actionTypes/getByRidBatch', {
+      requests: [{ actionTypeRid: hiddenRid }, { actionTypeRid: action.body.actionType.rid }],
+    });
+    assert.equal(byRid.status, 200);
+    assert.deepEqual(byRid.body.data, [action.body.actionType]);
+    assert.equal((await api.get('actionTypes/byRid/' + hiddenRid)).status, 404);
+    const fullList = await api.get('actionTypesFullMetadata');
+    assert.equal(fullList.status, 200);
+    assert.deepEqual(fullList.body.data, [action.body]);
     assert.equal((await api.post('metadata', { ...selection, objectTypes: false })).status, 400);
     const before = snapshot(server, model.id);
     for (const type of ['OrderDraft', 'Position']) {
