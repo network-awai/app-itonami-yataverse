@@ -1,3 +1,6 @@
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { asyncQueryMetadata, asyncQueryNeedsStreaming, registerAsyncQueries, streamAsyncQuery, type AsyncQuery } from './async-query.mts';
 // Loopback Foundry Ontology API v2 server for the official @osdk/client.
 //
 // Binds 127.0.0.1 only, checks the Host header (DNS-rebinding guard) and a
@@ -71,6 +74,8 @@ export interface OsdkServerOptions {
   sqlFunctions?: Json[];
   /** Trusted host functions backing explicitly registered loopback Action types. */
   stagedActions?: StagedAction[];
+  /** Trusted TypeScript Functions that produce results as an AsyncIterable. */
+  streamingFunctions?: readonly AsyncQuery[];
   /** Optional M:N relations projected into /api/v2/sqlQueries. */
   relations?: Json[];
   /** Optional interfaces projected into /api/v2/sqlQueries. */
@@ -566,6 +571,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
   }
 
+  const streamingFunctions = registerAsyncQueries(options.streamingFunctions ?? []);
+
   const stagedActions = new Map<OntologyStore, Map<string, StagedAction>>();
   for (const binding of options.stagedActions ?? []) {
     const owner = resolveStore(binding.ontology);
@@ -659,11 +666,17 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       requireStreamingQueryPreview(url);
       const input = parseStreamingQueryRequest(await readJson(request));
       verifyExecution();
-      if (input.ontology === undefined) throw queryNotFound(streamingQuery[1]);
-      const owner = resolveStore(input.ontology);
+      const owner = input.ontology === undefined ? undefined : resolveStore(input.ontology);
       if (transaction && (transaction.id !== transactionQuery || transaction.owner !== owner || input.branch !== undefined)) {
         throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
       }
+      const identities = owner ? [owner.model.apiName, owner.model.rid] : [undefined];
+      const hosted = streamingFunctions.get(identities, streamingQuery[1], input.branch, input);
+      if (hosted) {
+        if (transaction) throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+        return [200, { __streamBody: streamAsyncQuery(hosted, input.parameters) }];
+      }
+      if (!owner) throw queryNotFound(streamingQuery[1]);
       const query = selectStreamingQuery(sqlFunctionVersions.values(), streamingQuery[1], input);
       if (!query) throw queryNotFound(streamingQuery[1]);
       const snapshot = functionSnapshot(transaction ? stagedView(transaction) : owner, input.branch);
@@ -1013,6 +1026,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       return [200, { data: [] }];
     }
     if (collection === 'queryTypes' && get) {
+      if (a !== undefined && b === undefined) {
+        const version = url.searchParams.get('version') ?? undefined;
+        const hosted = streamingFunctions.get([owner.model.apiName, owner.model.rid], a, branchQuery ?? undefined,
+          { version, latestVersionResolution: 'SEMANTIC_VERSION' });
+        if (hosted) return [200, asyncQueryMetadata(hosted)];
+      }
       branchOverlay(branchQuery ?? undefined);
       if (a === undefined) {
         return [200, { data: [...sqlFunctionsMap.values()].map((f) => ({
@@ -1039,7 +1058,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
     }
     if (collection === 'queries' && post && a !== undefined && b === 'execute' && c === undefined) {
-      const f = sqlFunction(a, url.searchParams.get('version') ?? undefined);
+      const version = url.searchParams.get('version') ?? undefined;
+      const hosted = streamingFunctions.get([owner.model.apiName, owner.model.rid], a, branchQuery ?? undefined,
+        { version, latestVersionResolution: 'SEMANTIC_VERSION' });
+      if (hosted) asyncQueryNeedsStreaming(hosted);
+      const f = sqlFunction(a, version);
       if (!f) throw queryNotFound(a);
       const body = await readJson(request);
       refreshScope();
@@ -1336,7 +1359,16 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
       if (!url.pathname.startsWith(API)) { send(404, { errorCode: 'NOT_FOUND', errorName: 'RouteNotFound', parameters: {} }); return; }
       const [code, body] = await route(request, url, execution);
-      if (body && body.__rawBody instanceof Uint8Array) {
+      if (body?.__streamBody instanceof ReadableStream) {
+        status = code;
+        response.writeHead(code, {
+          'content-type': FUNCTION_EVENT_STREAM,
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+          ...cors,
+        });
+        await pipeline(Readable.fromWeb(body.__streamBody), response);
+      } else if (body && body.__rawBody instanceof Uint8Array) {
         status = code;
         response.writeHead(code, {
           'content-type': body.__contentType ?? 'application/octet-stream',
@@ -1351,6 +1383,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         send(code, body);
       }
     } catch (error) {
+      if (response.destroyed || response.headersSent) {
+        response.destroy();
+        return;
+      }
       if (error instanceof StoreError) {
         send(error.status, { errorCode: error.errorCode, errorName: error.errorName, errorInstanceId: randomUUID(), parameters: error.parameters });
       } else {

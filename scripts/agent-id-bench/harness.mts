@@ -33,11 +33,12 @@ export function fakeB2() {
   return { objects, calls, outbound };
 }
 
-export async function start(extra = {}, b2 = fakeB2(), durableObjectsPersist?: string) {
+export async function start(extra = {}, b2 = fakeB2(), durableObjectsPersist?: string, directSocket = false) {
   const mf = new Miniflare({
     modules: true, script: await workerScript(),
     compatibilityDate: '2026-08-06' /* newest this workerd supports; production uses 2026-11-01 */,
-    compatibilityFlags: ['nodejs_compat'],
+    compatibilityFlags: ['nodejs_compat', 'enable_request_signal'],
+    ...(directSocket ? { unsafeDirectSockets: [{ host: '127.0.0.1', port: 0, proxy: false }] } : {}),
     durableObjects: {
       AGENT_ID_LEDGER: { className: 'AgentIdLedger', useSQLite: true },
       FOUNDRY_SCENARIO_REVISIONS: { className: 'FoundryScenarioRevision', useSQLite: true },
@@ -54,7 +55,7 @@ export async function start(extra = {}, b2 = fakeB2(), durableObjectsPersist?: s
       B2_ENDPOINT: 'https://s3.us-west-004.backblazeb2.com', B2_BUCKET: 'bucket', B2_KEY_ID: 'kid', B2_APP_KEY: 'secret', B2_PREFIX: 'ipld/',
       MAX_BLOCK_BYTES: String(1 << 20), ...extra,
     },
-  });
+ });
   const post = async (path, body) => (await mf.dispatchFetch(`http://bench${path}`, { method: 'POST', body: JSON.stringify(body) })).json();
   const get = async (path) => (await mf.dispatchFetch(`http://bench${path}`)).json();
   return { mf, b2, post, get };

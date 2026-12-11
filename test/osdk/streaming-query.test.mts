@@ -82,3 +82,85 @@ test('official OSDK consumes SQL Function SSE with versioned output and a termin
     assert.equal((await response.json()).errorName, name);
   }
 });
+
+test('official OSDK receives hosted Function values during execution and disconnect aborts the producer', { timeout: 10000 }, async t => {
+  const model = deleteProbe();
+  const token = randomBytes(32).toString('base64url');
+  const nextBatch = Promise.withResolvers<void>();
+  const finalized = Promise.withResolvers<void>();
+  const aborted = Promise.withResolvers<void>();
+  const apiName = 'hostedSamples';
+  const func = { type: 'query', apiName } as const;
+  const branch = 'ri.branch..branch.samples';
+  const definition = {
+    apiName, rid: 'ri.function-registry.main.function.hosted-samples', version: '1.0.0', ontology: model.rid,
+    parameters: { mode: { dataType: { type: 'string' }, required: true } }, elementType: { type: 'string' },
+    async *execute({ mode }: Readonly<Record<string, unknown>>, signal: AbortSignal) {
+      if (mode === 'empty') return;
+      if (mode === 'cancel') {
+        try {
+          signal.addEventListener('abort', () => aborted.resolve(), { once: true });
+          yield 'first';
+          await aborted.promise;
+          return;
+        } finally {
+          finalized.resolve();
+        }
+      }
+      yield 'first';
+      if (mode === 'error') throw new Error('internal exception detail');
+      await nextBatch.promise;
+      yield 'second';
+    },
+  };
+  const server = await startOsdkServer({
+    models: [model], token, seed: false,
+    streamingFunctions: [
+      definition,
+      { ...definition, branch, version: '2.0.0', async *execute() { yield 'branch'; } },
+      { ...definition, apiName: 'globalSamples', ontology: undefined, async *execute() { yield 'global'; } },
+    ],
+  });
+  t.after(() => { nextBatch.resolve(); aborted.resolve(); });
+  t.after(() => server.close());
+  const sdk = createClient(server.url, model.rid, async () => token);
+  const iterator = sdk(streamingFunction).executeStreamingFunction(func, { mode: 'multiple' })[Symbol.asyncIterator]();
+  assert.deepEqual(await iterator.next(), { done: false, value: 'first' });
+  nextBatch.resolve();
+  assert.deepEqual(await iterator.next(), { done: false, value: 'second' });
+  assert.equal((await iterator.next()).done, true);
+  assert.deepEqual(await Array.fromAsync(sdk(streamingFunction).executeStreamingFunction(func, { mode: 'empty' })), []);
+  const branchSdk = createClient(server.url, model.rid, async () => token, { UNSTABLE_DO_NOT_USE_BRANCH: branch });
+  const versioned = { ...func, isFixedVersion: true, version: '2.0.0' } as const;
+  assert.deepEqual(await Array.fromAsync(branchSdk(streamingFunction).executeStreamingFunction(versioned, { mode: 'multiple' })), ['branch']);
+  await assert.rejects(Array.fromAsync(sdk(streamingFunction).executeStreamingFunction(versioned, { mode: 'multiple' })),
+    { statusCode: 404, errorName: 'QueryTypeNotFound' });
+
+  const request = (parameters: object, extra: { apiName?: string; omitOntology?: boolean; signal?: AbortSignal } = {}) =>
+    fetch(new URL(`/api/v2/functions/queries/${extra.apiName ?? apiName}/streamingExecute?preview=true`, server.url), {
+      method: 'POST',
+      headers: { 'authorization': `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ontology: extra.omitOntology ? undefined : model.rid, parameters }),
+      signal: extra.signal,
+    });
+  const failure = await request({ mode: 'error' });
+  const frames = (await failure.text()).trim().split('\n\n').map(frame => JSON.parse(frame.slice('data: '.length)));
+  assert.deepEqual(frames[0], { type: 'data', value: ['first'] });
+  assert.equal(frames.length, 2);
+  assert.equal(frames[1].type, 'error');
+  assert.equal(frames[1].errorName, 'QueryRuntimeError');
+  assert.equal(frames[1].errorDescription, undefined);
+  const invalid = await request({});
+  assert.equal(invalid.status, 400);
+  assert.equal((await invalid.json()).errorName, 'InvalidQueryParameters');
+  const global = await request({ mode: 'multiple' }, { apiName: 'globalSamples', omitOntology: true });
+  assert.equal(await global.text(), 'data: {"type":"data","value":["global"]}\n\n');
+
+  const controller = new AbortController();
+  const early = await request({ mode: 'cancel' }, { signal: controller.signal });
+  const reader = early.body!.getReader();
+  assert.match(new TextDecoder().decode((await reader.read()).value), /"value":\["first"\]/);
+  controller.abort();
+  await aborted.promise;
+  await finalized.promise;
+});

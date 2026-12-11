@@ -1,3 +1,4 @@
+import { registerAsyncQueries, type AsyncQuery } from '../../src/osdk/async-query.mts';
 // yataverse.com bytes-plane Worker: verified block reads and authenticated block writes,
 // with Backblaze B2 (S3-compatible API) as the block store.
 //
@@ -1048,7 +1049,7 @@ async function handleCore(request, env, deps = {}) {
       } catch (failure) {
         return storeFailure(failure);
       }
-    }, deps.fetchImpl, () => b2(env, deps), deps.now, deps.stagedActions);
+    }, deps.fetchImpl, () => b2(env, deps), deps.now, deps.stagedActions, deps.streamingQueries);
   }
   if (url.pathname.startsWith('/agent-id/')) {
     const agent = agentIdentityConfig(env);
@@ -1192,8 +1193,12 @@ export async function handleLogged(request, env, deps = {}) {
   }
 }
 
-export function createWorker({ stagedActions }: { stagedActions?: readonly WorkerStagedAction[] } = {}) {
-  return { fetch: (request, env) => handleLogged(request, env, { stagedActions }) };
+export function createWorker({ stagedActions, streamingFunctions = [] }: {
+  stagedActions?: readonly WorkerStagedAction[];
+  streamingFunctions?: readonly AsyncQuery[];
+} = {}) {
+  const streamingQueries = registerAsyncQueries(streamingFunctions);
+  return { fetch: (request, env) => handleLogged(request, env, { stagedActions, streamingQueries }) };
 }
 
 export default createWorker();

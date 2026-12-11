@@ -1,3 +1,4 @@
+import { asyncQueryMetadata, asyncQueryNeedsStreaming, streamAsyncQuery, type AsyncQueryRegistry } from '../../src/osdk/async-query.mts';
 import {
   FUNCTION_EVENT_STREAM, FUNCTIONS_EXECUTE_SCOPE, STREAMING_QUERY_ROUTE, functionDataEvent, functionErrorEvent,
   parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview, selectStreamingQuery,
@@ -118,6 +119,7 @@ function configuredKeys(env) {
 
 export async function handleFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now,
   stagedActions: readonly WorkerStagedAction[] = [],
+  streamingQueries?: AsyncQueryRegistry,
 ) {
   const origin = request.headers.get('origin');
   const headers = new Headers({ vary: 'Origin', 'cache-control': 'no-store' });
@@ -160,7 +162,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     headers.set('access-control-max-age', '600');
     return new Response(null, { status: 204, headers });
   }
-  const response = await serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now, stagedActions);
+  const response = await serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now, stagedActions, streamingQueries);
   if (response.status === 101) return response;
   const responseHeaders = new Headers(response.headers);
   for (const [key, value] of headers) responseHeaders.set(key, value);
@@ -179,7 +181,7 @@ type StagedRead = {
 };
 
 async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now,
-  stagedActions: readonly WorkerStagedAction[], staged?: StagedRead,
+  stagedActions: readonly WorkerStagedAction[], streamingQueries?: AsyncQueryRegistry, staged?: StagedRead,
 ) {
   if (!staged && (url.searchParams.has('transactionId') || /^\/api\/v2\/ontologies\/[^/]+\/transactions(?:\/|$)/.test(url.pathname))) {
     return error(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
@@ -792,7 +794,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
             binding, bindings, body, initialScope: scope, state, request, env: publicationConfig,
             ontology, readCapped, loadSnapshot, canUse: (store, rid) => canUseAttachment(store, scope.snapshot.attachments, uploads, rid),
             read: (nested, nestedUrl, transaction) => serveFoundryOntologies(nested, nestedUrl, publicationConfig,
-              readCapped, loadSnapshot, importCar, fetchImpl, openStore, now, stagedActions, transaction),
+              readCapped, loadSnapshot, importCar, fetchImpl, openStore, now, stagedActions, streamingQueries, transaction),
           });
         }
         const { output, edits, changes, linkEdits } = await plan(scope);
@@ -868,11 +870,19 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
         throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
       }
       const input = parseStreamingQueryRequest(body);
-      if (input.ontology === undefined) throw queryNotFound(name);
-      if (input.ontology !== ontology.rid && input.ontology !== ontology.apiName) {
+      if (input.ontology !== undefined && input.ontology !== ontology.rid && input.ontology !== ontology.apiName) {
         throw new StoreError(404, 'NOT_FOUND', 'OntologyNotFound');
       }
       if (staged && input.branch !== undefined) throw transactionNotFound();
+      const identity = input.ontology === undefined ? [undefined] : [ontology.rid, ontology.apiName];
+      const hosted = streamingQueries?.get(identity, name, input.branch, input);
+      if (hosted) {
+        if (staged) throw transactionNotFound();
+        return new Response(streamAsyncQuery(hosted, input.parameters, request.signal), {
+          headers: { 'content-type': FUNCTION_EVENT_STREAM, 'cache-control': 'no-store' },
+        });
+      }
+      if (input.ontology === undefined) throw queryNotFound(name);
       let result;
       if (builtInQueries.some(item => item.apiName === name)) {
         const definition = selectStreamingQuery(builtInQueries, name, input);
@@ -908,6 +918,12 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       const { url: options, branch } = carReadQuery(url);
       if (!supportsReadQuery(options, ['version'])) return unsupportedQuery();
       const version = options.searchParams.get('version') ?? undefined;
+      const hosted = streamingQueries?.get([ontology.rid, ontology.apiName], functionName, branch,
+        { version, latestVersionResolution: 'SEMANTIC_VERSION' });
+      if (hosted) {
+        if (queryType) return reply(asyncQueryMetadata(hosted));
+        asyncQueryNeedsStreaming(hosted);
+      }
       const definition = builtInQueries.find(item => item.apiName === functionName);
       if (definition) {
         if (version !== undefined && version !== definition.version) throw queryNotFound(functionName);

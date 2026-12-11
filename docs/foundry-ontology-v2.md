@@ -705,6 +705,15 @@ transaction's SDK credentials. Query versions default to the latest stable
 semantic version. Publish-time resolution across multiple registered versions
 uses their `publishedAt` timestamps.
 
+The server entry point can register trusted TypeScript Functions through
+`streamingFunctions` on `startOsdkServer` or `createWorker`. Register their
+Function RID, version, parameter metadata, result element type, and optional
+Ontology and branch. The Function returns an `AsyncIterable`. Each yielded
+value becomes an SSE data batch immediately, and the execution signal is
+aborted when the consumer disconnects. Scoped registrations also expose
+Query Type metadata for the OSDK. Omit the registration's Ontology to expose
+a global Function for REST calls that omit the Ontology in the request.
+
 [Palantir Streaming Execute Query](https://www.palantir.com/docs/foundry/api/functions-v2-resources/queries/streaming-execute-query)
 
 ## Awai VM forecasts and public-site registry
