@@ -4,7 +4,7 @@ import { datasetTableMaxRows, normalizeDatasetTables, type DatasetTable } from '
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { nativeSqlType } from '../../src/ontology-sql-types.mts';
 import { StoreError } from '../../src/osdk/store.mts';
-import { datasetScalarFields } from './foundry-dataset-schemas.mts';
+import { datasetFileSqlType } from './foundry-dataset-schemas.mts';
 
 const maxExpandedBytes = 16 * 1024 * 1024;
 type ArrowField = {
@@ -23,22 +23,6 @@ const badParquet = (datasetRid: string) =>
   new StoreError(500, 'INTERNAL', 'ReadTableError', { datasetRid, message: 'Parquet data does not match the registered schema.' });
 const tooManyRows = (datasetRid: string) =>
   new StoreError(400, 'INVALID_ARGUMENT', 'ReadTableRowLimitExceeded', { datasetRid });
-
-function sqlType(field: DatasetFieldSchema, datasetRid: string): string {
-  switch (field.type) {
-    case 'DECIMAL': return `decimal(${field.precision ?? 10},${field.scale ?? 0})`;
-    case 'ARRAY': return `array<${sqlType(field.arraySubtype!, datasetRid)}>`;
-    case 'MAP': return `map<${sqlType(field.mapKeyType!, datasetRid)},${sqlType(field.mapValueType!, datasetRid)}>`;
-    case 'STRUCT':
-      return `struct<${field.subSchemas!.map(child =>
-        '`' + child.name!.replaceAll('`', '``') + '`:' + sqlType(child, datasetRid)).join(',')}>`;
-    default: {
-      const type = datasetScalarFields[field.type];
-      if (!type) throw unsupported(datasetRid);
-      return type;
-    }
-  }
-}
 
 function readField(physical: ArrowField | undefined, field: DatasetFieldSchema, datasetRid: string): ReadValue {
   const invalid = () => badParquet(datasetRid);
@@ -73,7 +57,7 @@ function readField(physical: ArrowField | undefined, field: DatasetFieldSchema, 
       if (!(value instanceof Map)) throw invalid();
       return Array.from(value, ([k, v]) => [key(k), entry(v)]);
     };
-  } else if (physical.type !== nativeSqlType(sqlType(field, datasetRid))) {
+  } else if (physical.type !== nativeSqlType(datasetFileSqlType(field, datasetRid))) {
     throw invalid();
   }
   return value => {
@@ -127,7 +111,7 @@ function validateGroups(file: ParquetFile, limit: number, datasetRid: string, bu
 export async function decodeParquetDataset(datasetRid: string, fields: DatasetFieldSchema[], files: readonly { bytes: Uint8Array }[],
   rowLimit?: number,
 ): Promise<DatasetTable> {
-  const columns = fields.map(field => ({ name: field.name!, type: sqlType(field, datasetRid) }));
+  const columns = fields.map(field => ({ name: field.name!, type: datasetFileSqlType(field, datasetRid) }));
   if (!columns.length) throw unsupported(datasetRid);
   try { await initDecoder(); }
   catch { throw new StoreError(503, 'UNAVAILABLE', 'DatasetParquetUnavailable'); }
