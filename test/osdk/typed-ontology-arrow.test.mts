@@ -92,6 +92,44 @@ test('Arrow IPC writes signed 64-bit and sub-millisecond values without rounding
   }), { code: 'sql-arrow-value-out-of-range' });
 });
 
+test('Ontology SQL counts, slices and matches Unicode code points with stable Arrow types', async (t) => {
+  const model = deleteProbe();
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [
+    { itemId: 'unicode', label: 'A💡𠮷e\u0301' },
+    { itemId: 'empty', label: '' },
+    { itemId: 'null' },
+  ] });
+  const platform = createPlatformClient(server.url, async () => token);
+  const run = async (query: string) => {
+    const response = await SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+
+  const select = `SELECT LENGTH(label) AS n, CHAR_LENGTH(label) AS n1, CHARACTER_LENGTH(label) AS n2,
+    SUBSTRING(label, 2, 2) AS middle, SUBSTR(label, -2, 2) AS tail,
+    label LIKE 'A__e_' AS matches FROM ProbeItem WHERE itemId = `;
+  const schema = ['Int32', 'Int32', 'Int32', 'Utf8', 'Utf8', 'Bool'];
+  for (const [key, row] of [
+    ['unicode', { n: 5, n1: 5, n2: 5, middle: '💡𠮷', tail: 'e\u0301', matches: true }],
+    ['empty', { n: 0, n1: 0, n2: 0, middle: '', tail: '', matches: false }],
+    ['null', { n: null, n1: null, n2: null, middle: null, tail: null, matches: null }],
+    ['absent', undefined],
+  ] as const) {
+    const result = await run(`${select}'${key}'`);
+    assert.deepEqual(result.schema.map(field => field.type), schema);
+    assert.deepEqual(result.rows, row ? [row] : []);
+  }
+  const patterns = await run(`SELECT '💡A' ILIKE '_a' AS insensitive,
+    '💡' NOT LIKE '__' AS single, 'x💡_' LIKE '%_!_' ESCAPE '!' AS escaped,
+    SUBSTR('💡𠮷', -3, 2) AS clipped, SUBSTRING('💡𠮷', 2) AS remaining`);
+  assert.deepEqual(patterns.rows, [
+    { insensitive: true, single: true, escaped: true, clipped: '💡', remaining: '𠮷' },
+  ]);
+});
+
 test('declared lists and nested lists preserve nulls, element types and SQL array operations', async (t) => {
   const model = deleteProbe();
   const array = (subType: object) => ({ type: 'array', subType });

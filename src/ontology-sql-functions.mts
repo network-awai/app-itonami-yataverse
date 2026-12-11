@@ -165,15 +165,16 @@ export function compileBoundedRegex(pattern, ErrorCtor) {
  */
 export function likeMatch(value, pattern, { escapeChar = null, caseInsensitive = false } = {}) {
   if (value === null || value === undefined || pattern === null || pattern === undefined) return null;
-  const s = caseInsensitive ? String(value).toLowerCase() : String(value);
-  const p = caseInsensitive ? String(pattern).toLowerCase() : String(pattern);
-  const esc = escapeChar !== null && escapeChar !== undefined && escapeChar !== '' ? String(escapeChar)[0] : null;
+  // SQL's single-character wildcard consumes one code point.
+  const s = [...(caseInsensitive ? String(value).toLowerCase() : String(value))];
+  const p = [...(caseInsensitive ? String(pattern).toLowerCase() : String(pattern))];
+  const esc = escapeChar == null ? undefined : [...String(escapeChar)][0];
 
   // Tokenize pattern into literal / anyChar (_) / wildcard (%)
   const toks = [];
   for (let i = 0; i < p.length; i++) {
     const ch = p[i];
-    if (esc !== null && ch === esc) {
+    if (ch === esc) {
       if (i + 1 < p.length) {
         toks.push({ kind: 'lit', ch: p[i + 1] });
         i += 1;
@@ -460,7 +461,7 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor) {
     case 'CHAR_LENGTH':
     case 'CHARACTER_LENGTH': {
       const v0 = args[0];
-      return v0 == null ? null : String(v0).length;
+      return v0 == null ? null : [...String(v0)].length;
     }
     case 'TRIM': {
       if (args[0] == null) return null;
@@ -536,25 +537,17 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor) {
     case 'SUBSTR':
     case 'SUBSTRING': {
       if (args[0] == null || args[1] == null) return null;
-      const str = String(args[0]);
+      const characters = [...String(args[0])];
       const pos = Math.trunc(Number(args[1]));
       if (!Number.isFinite(pos)) return null;
-      // 1-based SQL semantics: pos=1 or pos=0 -> index 0; pos<0 -> str.length + pos
-      let start = pos > 0 ? pos - 1 : (pos < 0 ? str.length + pos : 0);
+      const start = pos > 0 ? pos - 1 : (pos < 0 ? characters.length + pos : 0);
       if (n >= 3) {
         if (args[2] == null) return null;
         const len = Math.trunc(Number(args[2]));
         if (!Number.isFinite(len) || len <= 0) return '';
-        if (start < 0) {
-          const adjLen = len + start;
-          if (adjLen <= 0) return '';
-          start = 0;
-          return str.slice(start, start + adjLen);
-        }
-        return str.slice(start, start + len);
+        return characters.slice(Math.max(0, start), Math.max(0, start + len)).join('');
       }
-      if (start < 0) start = 0;
-      return str.slice(start);
+      return characters.slice(Math.max(0, start)).join('');
     }
     case 'REPLACE': {
       if (args[0] == null || args[1] == null) return null;
