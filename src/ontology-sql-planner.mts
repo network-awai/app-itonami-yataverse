@@ -1410,6 +1410,7 @@ export function compileQueryPlan(
       throw new ErrorCtor(
         'sql-unknown-table',
         `${tableName} (available: ${[...avail].join(', ')})`,
+        { tableName },
       );
     }
     return t;

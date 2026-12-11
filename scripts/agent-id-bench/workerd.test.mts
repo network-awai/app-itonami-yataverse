@@ -371,6 +371,12 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
     assert.equal((await scoped(read)(item).fetchOne('a')).label, 'new');
     assert.deepEqual(await scoped(read).getEditedEntityTypes(), { objectTypes: ['Device'], linkTypes: [] });
     const platform = createPlatformClient('https://yataverse.com', async () => write, undefined, fetcher);
+    const missingType = 'ri.ontology.main.object-type.00000000-0000-4000-8000-000000000000';
+    await assert.rejects(SqlQueries.executeOntology(platform, {
+      ontologyIdentifier: identifier, scenarioRid: rid, query: `SELECT * FROM ${missingType}`,
+    }, { preview: true }), {
+      statusCode: 404, errorCode: 'NOT_FOUND', errorName: 'OntologyObjectTypeNotFound', parameters: { objectTypeRid: missingType },
+    });
     const result = await SqlQueries.executeOntology(platform, {
       ontologyIdentifier: identifier, scenarioRid: rid, query: "SELECT label, version FROM Device WHERE id = 'a'",
     }, { preview: true });

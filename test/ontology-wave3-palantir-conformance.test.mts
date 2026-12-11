@@ -30,6 +30,7 @@ import { handle as handleWorker } from '../worker/src/index.mts';
 import { ENV, NOW, fakeStore } from './worker-fixtures.mts';
 
 const EMP_RID = 'ri.ontology.main.object-type.11111111-2222-4333-8444-555555555555';
+const MISSING_RID = 'ri.ontology.main.object-type.00000000-0000-4000-8000-000000000000';
 const DEPT_RID = 'ri.ontology.main.object-type.22222222-3333-4444-8555-666666666666';
 const PERSON_RID = 'ri.ontology.main.object-type.33333333-4444-4555-8666-777777777777';
 const CAR_RID = 'ri.ontology.main.object-type.44444444-5555-4666-8777-888888888888';
@@ -1027,6 +1028,19 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   assert.equal(direct.headers.get('cache-control'), 'no-store');
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await direct.arrayBuffer())).rows,
     [{ employeeId: 'e1', marker: ':floor ?' }]);
+  for (const [query, dryRun] of [
+    [`SELECT * FROM ${MISSING_RID}`, false],
+    ['SELECT * FROM "' + MISSING_RID + '"', true],
+    [`DECLARE @absent ${MISSING_RID}; SELECT * FROM @absent`, false],
+    [`SELECT e.employeeId FROM Employee e JOIN ${MISSING_RID} absent ON e.employeeId = absent.id`, false],
+  ] as const) {
+    await assert.rejects(SqlQueries.executeOntology(localSql, { ontologyIdentifier: model.rid, query, dryRun }, { preview: true }), {
+      statusCode: 404, errorCode: 'NOT_FOUND', errorName: 'OntologyObjectTypeNotFound', parameters: { objectTypeRid: MISSING_RID },
+    });
+  }
+  await assert.rejects(SqlQueries.executeOntology(localSql, { query: 'SELECT * FROM unknown_table' }, { preview: true }), {
+    statusCode: 500, errorCode: 'INTERNAL', errorName: 'OntologyQueryFailed',
+  });
 
   const positional = await SqlQueries.executeOntology(localSql, {
     ontologyIdentifier: model.apiName,
@@ -1140,7 +1154,7 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
       },
     ]),
   };
-  const jwt = await new SignJWT({ scope: 'api:ontologies-read', client_id: 'w3-tester' })
+  const issueScope = (scope: string) => new SignJWT({ scope, client_id: 'w3-tester' })
     .setProtectedHeader({ alg: 'ES256', kid: 'w3', typ: 'at+jwt' })
     .setIssuer('https://auth.awai.network')
     .setAudience('https://yataverse.com')
@@ -1148,6 +1162,7 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
     .setIssuedAt()
     .setExpirationTime('5m')
     .sign(privateKey);
+  const jwt = await issueScope('api:ontologies-read');
 
   const wExec = await handleWorker(
     new Request('https://yataverse.com/api/v2/sqlQueries/execute', {
@@ -1180,31 +1195,45 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   ]);
 
   const directSqlBody = { query: `SELECT employeeId FROM \`${EMP_RID}\` ORDER BY employeeId`, ontologyIdentifier: ontRid, rowLimit: 1 };
-  const insufficientScope = await handleWorker(
-    new Request('https://yataverse.com/api/v2/sqlQueries/executeOntology?preview=true', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${jwt}`, 'content-type': 'application/json' },
-      body: JSON.stringify(directSqlBody),
-    }),
-    bindings,
-    { now: NOW, fetchImpl: blockStore.fetchImpl },
-  );
-  assert.equal(insufficientScope.status, 403);
-  assert.equal((await insufficientScope.json()).errorName, 'ExecuteOntologySqlQueryPermissionDenied');
+  for (const bearer of [jwt, await issueScope('api:sql-queries-execute')]) {
+    const insufficientScope = await handleWorker(
+      new Request('https://yataverse.com/api/v2/sqlQueries/executeOntology?preview=true', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
+        body: JSON.stringify(directSqlBody),
+      }),
+      bindings,
+      { now: NOW, fetchImpl: blockStore.fetchImpl },
+    );
+    assert.equal(insufficientScope.status, 403);
+    assert.equal(insufficientScope.headers.get('www-authenticate'),
+      'Bearer error="insufficient_scope", scope="api:ontologies-read api:sql-queries-execute"');
+    const body = await insufficientScope.json();
+    assert.equal(body.errorName, 'ExecuteOntologySqlQueryPermissionDenied');
+    assert.equal(body.errorCode, 'PERMISSION_DENIED');
+    assert.deepEqual(body.parameters, {});
+  }
 
-  const sqlToken = await new SignJWT({ scope: 'api:ontologies-read api:sql-queries-execute', client_id: 'w3-tester' })
-    .setProtectedHeader({ alg: 'ES256', kid: 'w3', typ: 'at+jwt' })
-    .setIssuer('https://auth.awai.network')
-    .setAudience('https://yataverse.com')
-    .setSubject('w3-tester')
-    .setIssuedAt()
-    .setExpirationTime('5m')
-    .sign(privateKey);
+  const sqlToken = await issueScope('api:ontologies-read api:sql-queries-execute');
   const workerSql = createPlatformClient('https://yataverse.com', async () => sqlToken, undefined,
     (input, init) => handleWorker(new Request(input, init), bindings, { now: NOW, fetchImpl: blockStore.fetchImpl }));
-  const workerDirect = await SqlQueries.executeOntology(workerSql, directSqlBody, { preview: true });
+  const workerDirect = await SqlQueries.executeOntology(workerSql, {
+    ...directSqlBody, query: `SELECT e.employeeId FROM ${EMP_RID} e ORDER BY e.employeeId`,
+  }, { preview: true });
   assert.equal(workerDirect.headers.get('content-type'), ARROW_IPC_MIME);
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await workerDirect.arrayBuffer())).rows, [{ employeeId: 'emp-1' }]);
+  await assert.rejects(SqlQueries.executeOntology(workerSql, {
+    ontologyIdentifier: ontRid, query: `SELECT * FROM ${MISSING_RID}`,
+  }, { preview: true }), {
+    statusCode: 404, errorCode: 'NOT_FOUND', errorName: 'OntologyObjectTypeNotFound', parameters: { objectTypeRid: MISSING_RID },
+  });
+  const crossJoins = Array.from({ length: 11 }, (_, i) => `CROSS JOIN Employee t${i}`).join(' ');
+  await assert.rejects(SqlQueries.executeOntology(workerSql, {
+    ontologyIdentifier: ontRid, query: `SELECT COUNT(*) FROM Employee e ${crossJoins}`,
+  }, { preview: true }), {
+    statusCode: 400, errorCode: 'INVALID_ARGUMENT', errorName: 'OntologyQueryNestedObjectSetTooLarge',
+    parameters: { nestedObjectSetSize: 50_001, maxAllowedNestedObjectSetSize: 50_000 },
+  });
   const workerMap = await SqlQueries.executeOntology(workerSql, {
     ontologyIdentifier: ontRid,
     query: "SELECT milestones, ELEMENT_AT(milestones, 12).label AS label FROM employee WHERE employeeId = 'emp-1'",

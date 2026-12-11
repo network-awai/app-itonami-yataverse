@@ -654,6 +654,16 @@ test('official SDK Worker Object Set reads paginate, project, aggregate, and tra
   const stages = { type: 'object', apiName: 'AndroidReleaseStage' } as any;
   const all = await client(stages).fetchPage();
   assert.ok(all.data.length >= 2);
+  const stageMetadata = await get(`/${ontology}/objectTypes/AndroidReleaseStage/fullMetadata?preview=true`, authorization);
+  assert.equal(stageMetadata.status, 200);
+  const stageRid = (await stageMetadata.json()).objectType.rid;
+  const sqlBearer = await token({ scope: 'api:ontologies-read api:sql-queries-execute' });
+  const sqlPlatform = createPlatformClient('https://yataverse.com', async () => sqlBearer, undefined, fetcher);
+  const catalogSql = await SqlQueries.executeOntology(sqlPlatform, {
+    ontologyIdentifier: ontology, query: `SELECT stageId FROM ${stageRid} ORDER BY stageId`, rowLimit: 1,
+  }, { preview: true });
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await catalogSql.arrayBuffer())).rows,
+    [{ stageId: all.data.map(row => row.stageId).sort()[0] }]);
   const objectSet = client(stages).where({ stageId: { $in: all.data.map(row => row.$primaryKey) } });
   const sort = { $orderBy: { stageId: 'desc' as const }, $select: ['stageId'] as const, $pageSize: 1 as const };
   const first = await objectSet.fetchPage(sort);

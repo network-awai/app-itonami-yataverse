@@ -32,7 +32,7 @@ import { applyOverlayToTables, findOntologyBranch } from '../../src/ontology.mts
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
 import { interfaceMetadata, requireInterface, requireInterfaceLink } from '../../src/osdk/interface-sets.mts';
 import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, objectListingQuery, selection } from '../../src/osdk/object-set-reads.mts';
-import { fullMetadata, wireObject } from '../../src/osdk/object-wire.mts';
+import { fullMetadata, objectTypeRid, wireObject } from '../../src/osdk/object-wire.mts';
 import { aggregate, evaluateObjectSet, findLink, order, page, parseObjectRid, type EvalContext } from '../../src/osdk/query.mts';
 import { actionTypeV2, editsResponse, linkTypeMappings } from '../../src/osdk/actions.mts';
 import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
@@ -272,10 +272,12 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     return error(401, 'UNAUTHORIZED', 'Unauthorized', { 'www-authenticate': 'Bearer error="invalid_token"' });
   }
   const scopes = typeof claims.scope === 'string' ? claims.scope.split(' ') : [];
-  const requiredScope = attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope;
-  if (!scopes.includes(requiredScope)) {
-    return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
-      'www-authenticate': `Bearer error="insufficient_scope", scope="${requiredScope}"`,
+  const requiredScopes = sqlExecuteOntology ? [readScope, ONTOLOGY_SQL_EXECUTE_SCOPE]
+    : [attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope];
+  if (requiredScopes.some(scope => !scopes.includes(scope))) {
+    const name = sqlExecuteOntology ? 'ExecuteOntologySqlQueryPermissionDenied' : 'PermissionDenied';
+    return error(403, 'PERMISSION_DENIED', name, {
+      'www-authenticate': `Bearer error="insufficient_scope", scope="${requiredScopes.join(' ')}"`,
     });
   }
   const publicationConfig = env;
@@ -412,11 +414,6 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     return error(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', {}, { parameter: 'scenarioRid' });
   }
   if (sqlExecuteOntology) {
-    if (!scopes.includes(ONTOLOGY_SQL_EXECUTE_SCOPE)) {
-      return error(403, 'PERMISSION_DENIED', 'ExecuteOntologySqlQueryPermissionDenied', {
-        'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope} ${ONTOLOGY_SQL_EXECUTE_SCOPE}"`,
-      });
-    }
     return handleExecuteOntologySql({ request, url, env, ontology, readCapped, loadSnapshot, openStore, now, subject: claims.sub });
   }
   if (isSqlRoute) {
@@ -1584,9 +1581,12 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
     }
     let snapshot;
     if (catalog) {
-      const tables = new Map(Object.values(catalog.model.objectTypes).map(type => [
-        type.apiName.toLowerCase(), sqlTableFromObjectRows(type.apiName, type, catalog.store.all(type.apiName)),
-      ]));
+      const tables = new Map<string, ReturnType<typeof sqlTableFromObjectRows>>();
+      for (const type of Object.values(catalog.model.objectTypes)) {
+        const table = sqlTableFromObjectRows(type.apiName, type, catalog.store.all(type.apiName));
+        tables.set(type.apiName.toLowerCase(), table);
+        tables.set(objectTypeRid(catalog.model, type.apiName).toLowerCase(), table);
+      }
       snapshot = { basisCid: catalog.model.rid, tables };
     } else {
       const cid = scope?.snapshot.basisCid ?? approvedSnapshot(env);
