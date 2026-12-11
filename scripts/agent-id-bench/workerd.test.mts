@@ -39,6 +39,7 @@ import { assertPrivateCarRoutes, carReader, privateCarFixture } from '../../test
 import { accessScopes, assertPrivateAccessView, privateAccessFixture, restrictedReader } from '../../test/foundry/private-access-view-fixture.mts';
 import { assertPrivateMarkings, privateMarkingsFixture } from '../../test/foundry/private-property-markings-fixture.mts';
 import { assertPrivateBranches, branchScopes, privateBranchesFixture } from '../../test/foundry/private-branch-fixture.mts';
+import { assertPrivateScenario, createScenarioRevisionFixture, editScenarioFixture, privateScenarioFixture, scenarioOtherClient, scenarioOtherSubject, scenarioScopes } from '../../test/foundry/private-scenario-fixture.mts';
 import { DEFAULT_LIMITS } from '../../worker/src/agent-identity.mts';
 import { child as stagedChild, functionBranchRid, setLabel as stagedSetLabel, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from '../../test/foundry/worker-staged-fixture.mts';
 
@@ -121,6 +122,41 @@ test('official SDKs isolate private branch rows, cells and markings through work
   t.after(() => mf.dispose());
   const fetcher: typeof fetch = (input, init) => mf.dispatchFetch(input, init);
   await assertPrivateBranches(fetcher, fixture.ontologyRid, await issue(restrictedReader.clientId), await issue(carReader.clientId));
+});
+
+test('official SDK reauthorizes the selected private Scenario revision through workerd', { timeout: 18000 }, async t => {
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'private-scenario-'));
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = ({ clientId, subject }: { clientId: string; subject: string }) =>
+    new SignJWT({ scope: scenarioScopes, client_id: clientId })
+      .setProtectedHeader({ alg: 'ES256', kid: 'private-scenario', typ: 'at+jwt' })
+      .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+      .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const full = await issue(carReader);
+  const restricted = await issue(restrictedReader);
+  const otherClient = await issue(scenarioOtherClient);
+  const otherSubject = await issue(scenarioOtherSubject);
+  const fixture = await privateScenarioFixture('ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222');
+  const b2 = fakeB2();
+  b2.objects.set('/bucket/ipld/' + fixture.storeKey, fixture.encrypted);
+  const initial = {
+    ...fixture.configuration,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'private-scenario' }] }),
+  };
+  let running = await start(initial, b2, directory);
+  t.after(async () => { await running.mf.dispose(); await rm(directory, { recursive: true, force: true }); });
+  const fetcher: typeof fetch = (input, init) => running.mf.dispatchFetch(input, init);
+  const scenarioRid = await createScenarioRevisionFixture(fetcher, fixture.ontologyRid, full);
+  const namespace = await running.mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
+  const stored = await readRevision(namespace.get(namespace.idFromName(scenarioRid)));
+  assert.ok(stored?.revision);
+  await running.mf.dispose();
+  running = await start({ ...initial, FOUNDRY_PRIVATE_SNAPSHOTS: fixture.config(scenarioRid, stored.revision) }, b2, directory);
+  const { body, pageToken } = await assertPrivateScenario(fetcher, fixture.ontologyRid, scenarioRid, { full, restricted, otherClient, otherSubject });
+  await editScenarioFixture(fetcher, fixture.ontologyRid, full, scenarioRid);
+  const platform = createPlatformClient('https://yataverse.com', async () => restricted, undefined, fetcher);
+  await assert.rejects(OntologyObjectSets.load(platform, fixture.ontologyRid, { ...body, pageToken }, { scenarioRid }),
+    { errorName: 'RestrictedOntologySnapshot' });
 });
 
 test('workerd scopes stored SQL results and cancellation to the OAuth client', { timeout: 15000 }, async t => {

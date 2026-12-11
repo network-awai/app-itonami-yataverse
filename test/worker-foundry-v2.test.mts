@@ -29,6 +29,8 @@ import { assertPrivateCarRoutes, carReader, privateCarFixture } from './foundry/
 import { accessScopes, assertPrivateAccessView, privateAccessFixture, restrictedReader } from './foundry/private-access-view-fixture.mts';
 import { assertPrivateMarkings, privateMarkingsFixture } from './foundry/private-property-markings-fixture.mts';
 import { assertPrivateBranches, branchRid as privateBranchRid, branchScopes, privateBranchesFixture } from './foundry/private-branch-fixture.mts';
+import { assertPrivateScenario, createScenarioRevisionFixture, editScenarioFixture, privateScenarioFixture, scenarioOtherClient, scenarioOtherSubject, scenarioScopes } from './foundry/private-scenario-fixture.mts';
+import type { ScenarioRevision } from '../worker/src/foundry-scenarios.mts';
 import { sealPrivateOntologyCar } from '../src/osdk/private-ontology-car.mts';
 
 const base = 'https://yataverse.com/api/v2/ontologies';
@@ -371,6 +373,59 @@ test('Worker authenticates each private CAR branch and reauthorizes stored branc
     { errorName: 'InvalidPageToken' });
   await assert.rejects(OntologyObjectSets.load(platform, rid, body, { branch: privateBranchRid }),
     { errorName: 'RestrictedOntologySnapshot' });
+});
+
+test('Worker binds private Scenario reads to the authenticated stored revision', async () => {
+  const fixture = await privateScenarioFixture(rid);
+  const store = fakeStore();
+  store.objects.set('ipld/' + fixture.storeKey, fixture.encrypted);
+  const revisions = new Map<string, ScenarioRevision>();
+  let bindings = {
+    ...ENV, ...env, ...fixture.configuration, MAX_BLOCK_BYTES: '16777216',
+    FOUNDRY_SCENARIO_REVISIONS: {
+      getByName: (name: string) => ({
+        getRevision: async () => revisions.get(name) ?? null,
+        compareAndSet: async (expected: string | null, next: ScenarioRevision) => {
+          if (expected !== (revisions.get(name)?.revision ?? null)) return 'conflict';
+          revisions.set(name, next);
+          return 'committed';
+        },
+      }),
+    },
+  };
+  let beforePageRead: (() => Promise<void>) | undefined;
+  const fetcher: typeof fetch = (input, init) => handle(new Request(input, init), bindings, {
+    now: NOW,
+    fetchImpl: async (url, options) => {
+      if (beforePageRead && options.method === 'GET' && new URL(url).pathname.includes('/foundry-temporary-object-sets/pages/')) {
+        const edit = beforePageRead;
+        beforePageRead = undefined;
+        await edit();
+      }
+      return store.fetchImpl(url, options);
+    },
+  });
+  const full = await token({ ...carReader, scope: scenarioScopes });
+  const restricted = await token({ ...restrictedReader, scope: scenarioScopes });
+  const otherClient = await token({ ...scenarioOtherClient, scope: scenarioScopes });
+  const otherSubject = await token({ ...scenarioOtherSubject, scope: scenarioScopes });
+  const scenarioRid = await createScenarioRevisionFixture(fetcher, rid, full);
+  const original = revisions.get(scenarioRid)!.revision;
+  bindings = { ...bindings, FOUNDRY_PRIVATE_SNAPSHOTS: fixture.config(scenarioRid, original) };
+  const { body, pageToken } = await assertPrivateScenario(fetcher, rid, scenarioRid, { full, restricted, otherClient, otherSubject });
+
+  const platform = createPlatformClient('https://yataverse.com', async () => restricted, undefined, fetcher);
+  beforePageRead = () => editScenarioFixture(fetcher, rid, full, scenarioRid);
+  await assert.rejects(OntologyObjectSets.load(platform, rid, { ...body, pageToken }, { scenarioRid }),
+    { errorName: 'RestrictedOntologySnapshot' });
+  assert.equal(beforePageRead, undefined);
+  const revised = revisions.get(scenarioRid)!.revision;
+  assert.notEqual(revised, original);
+  bindings = { ...bindings, FOUNDRY_PRIVATE_SNAPSHOTS: fixture.config(scenarioRid, revised) };
+  await assert.rejects(OntologyObjectSets.load(platform, rid, { ...body, pageToken }, { scenarioRid }),
+    { errorName: 'InvalidPageToken' });
+  const latest = await OntologyObjectSets.load(platform, rid, body, { scenarioRid });
+  assert.equal(latest.data[0].label, 'revised');
 });
 
 test('stored Worker SQL results require the original OAuth client and a currently readable CAR', async () => {

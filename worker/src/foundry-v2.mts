@@ -23,7 +23,7 @@ import { mergeCarLinkEdits, projectCarLinkTables, wireCarLink } from './foundry-
 import { objectSetRead, queryObjectSet, readAggregateObjectsRequest, readBulkObjectLinksRequest, readCountObjectsRequest, readObjectSetRequest, readSearchObjectsRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet, validateSearchFields } from './foundry-object-sets.mts';
 import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
 import { workerSnapshotPages } from './foundry-snapshot-pages.mts';
-import { requirePrivateSnapshotReader, type SnapshotBranchSelection } from './foundry-private-snapshots.mts';
+import { requirePrivateSnapshotReader, type SnapshotBranchSelection, type SnapshotScenarioSelection } from './foundry-private-snapshots.mts';
 import { accessViewRevision, matchingPrivateAccessBranch, requireUnrestrictedSnapshot } from './foundry-private-access-view.mts';
 import { SCENARIO_REVISION_FEED_PATH, workerScenarios } from './foundry-scenarios.mts';
 import { serveScenarioSubscriptions } from './foundry-scenario-subscriptions.mts';
@@ -337,7 +337,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const snapshotReader = {
     ontologyRid: ontology.rid, subject: claims.sub, clientId: typeof claims.client_id === 'string' ? claims.client_id : undefined,
   };
-  const loadSnapshot = (cid: string, branch?: SnapshotBranchSelection) => readSnapshot(cid, snapshotReader, branch);
+  const loadSnapshot = (cid: string, branch?: SnapshotBranchSelection, scenario?: SnapshotScenarioSelection) =>
+    readSnapshot(cid, snapshotReader, branch, scenario);
   const publicationConfig = env;
   const uploads = workerPrivateAttachments(openStore, env.FOUNDRY_ATTACHMENT_KEY, readCapped, ontology.rid,
     { subject: claims.sub, clientId: typeof claims.client_id === 'string' ? claims.client_id : undefined }, now);
@@ -420,18 +421,30 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const subjectScenarios = () => workerScenarios(openStore, env.FOUNDRY_SCENARIO_KEY, readCapped,
     claims.sub, ontology.rid, now, env.FOUNDRY_SCENARIO_REVISIONS);
   const privateAccessRevision = accessViewRevision(env.FOUNDRY_PRIVATE_SNAPSHOTS);
-  const pageScope = (branch: string | undefined) => [claims.sub, claims.client_id,
-    androidOntology?.catalog.model.rid ?? ontology.rid, url.pathname, branch, scenarioRid, url.searchParams.get('preview'),
-    ...(staged ? [staged.id] : []), ...(privateAccessRevision ? [privateAccessRevision] : [])];
-  function consistentPage(body: Record<string, unknown>, branch: string | undefined, materialize: Parameters<typeof readSnapshotPage>[0]['materialize']) {
+  const pageScope = (branch: string | undefined, scenarioScope?) => [
+    claims.sub, claims.client_id, androidOntology?.catalog.model.rid ?? ontology.rid, url.pathname, branch, scenarioRid,
+    url.searchParams.get('preview'), ...(staged ? [staged.id] : []), ...(privateAccessRevision ? [privateAccessRevision] : []),
+    ...scenarioPageScope(scenarioScope),
+  ];
+  function consistentPage(body: Record<string, unknown>, branch: string | undefined,
+    materialize: Parameters<typeof readSnapshotPage>[0]['materialize'], scenarioScope?,
+  ) {
     const store = workerSnapshotPages(openStore, env.FOUNDRY_TEMPORARY_OBJECT_SET_KEY, readCapped, async bytes => {
       const limited = await admitWriteRequest(request, env) ?? await admitWriteBytes(request, env, bytes);
       if (limited) throw new StoreError(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'SnapshotPaginationLimited');
     });
     return readSnapshotPage({
-      body, scope: pageScope(branch),
+      body, scope: pageScope(branch, scenarioScope),
       now: () => now().getTime(), store, materialize,
       authorize: async pinnedCids => {
+        const pinned = scenarioScope?.snapshot.accessViewScenario;
+        if (pinned) {
+          const current = await scopedScenario(pinned.rid, branch, env, subjectScenarios(), loadSnapshot);
+          if (current.snapshot.accessViewScenario?.revision !== pinned.revision
+              || current.snapshot.basisCid !== scenarioScope.snapshot.basisCid
+              || pinnedCids.some(cid => cid !== current.snapshot.basisCid)) throw staleSnapshot();
+          return;
+        }
         for (const cid of pinnedCids) {
           if (!approvedSnapshot(env, cid) && approvedParent(env, approvedSnapshot(env)) !== cid) throw staleSnapshot();
           await loadApprovedCar(cid, loadSnapshot, branch);
@@ -575,6 +588,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         }
         if (!createScenario && !rebaseScenario) {
           const scope = await scopedScenario(scenarioRoute[2], undefined, env, scenarios, loadSnapshot);
+          requireUnrestrictedSnapshot(scope.snapshot);
           const model = carObjectSetSchema(ontology, branchRegistry(scope.snapshot, scope.branch), MAX_INTERFACE_SCAN_ROWS).model;
           return reply({
             objectTypes: [...new Set((scope.scenarioEdits ?? []).map(edit => edit.objectType))].sort(),
@@ -647,12 +661,12 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       const scenarioScope = scenarioRid === null ? undefined
         : await scopedScenario(scenarioRid, query.branch, env, scenarios, loadSnapshot);
       const loadScope = () => staged?.read() ?? scenarioScope ?? publishedCarScope(env, query.branch, loadSnapshot, ontology);
-      const principal = staged ? [claims.sub, claims.client_id, staged.id] : [claims.sub, claims.client_id];
+      const principal = [claims.sub, claims.client_id, ...(staged ? [staged.id] : []), ...scenarioPageScope(scenarioScope)];
       if (!staged && listing && wantsSnapshotPage(body)) {
         return reply(await consistentPage(body, query.branch, async () => {
           const scope = await loadScope();
           return { result: readCarObject(ontology, scope, query.url, pathParts, scenarioRid, body, principal, true), cids: [scope.snapshot.basisCid] };
-        }));
+        }, scenarioScope));
       }
       return reply(readCarObject(ontology, await loadScope(), query.url, pathParts, scenarioRid, body, principal));
     } catch (failure) {
@@ -704,7 +718,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       const paginated = !createTemporary && !['aggregate', 'aggregateObjects', 'countObjects', 'loadLinks', 'loadLinksByType'].includes(readOperation);
       const snapshot = !staged && paginated && wantsSnapshotPage(body);
       // Bind live traversal to the original request, before replacing references with CID-specific selectors.
-      const requestKey = paginated && !snapshot && !objectSearch ? pageRequestKey(pageScope(query.branch), body) : undefined;
+      const requestKey = paginated && !snapshot && !objectSearch ? pageRequestKey(pageScope(query.branch, scope), body) : undefined;
       const pagination = (previousPath: string) => requestKey ? { requestKey, previousPath } : previousPath;
       const searchPath = objectSearch
         ? JSON.stringify([url.pathname, claims.sub, claims.client_id, scenarioRid, query.branch, ...(staged ? [staged.id] : [])])
@@ -747,7 +761,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         return reply(await consistentPage(body, query.branch, async () => {
           const result = await evaluatePage(true);
           return { result: result as { data: Record<string, unknown>[] }, cids: [...cids] };
-        }));
+        }, scope));
       }
       return reply(await evaluatePage(false));
     } catch (failure) {
@@ -836,6 +850,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
           async rid => {
             if (rid === scenarioRid) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioMerge', { scenarioRid: rid });
             const source = await scopedScenario(rid, undefined, env, scenarios, loadSnapshot);
+            requireUnrestrictedSnapshot(source.snapshot);
             const base = carView(ontology, { ...source, edits: source.baseEdits, linkEdits: source.baseLinkEdits }).context;
             const changes = carScenarioChanges(base, source.scenarioEdits ?? [], source.scenarioLinkEdits ?? []);
             for (const change of changes.changes) {
@@ -1213,13 +1228,14 @@ function snapshotError(failure) {
   return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
 }
 
-async function loadApprovedCar(cid, loadSnapshot, branch?: string) {
+async function loadApprovedCar(cid, loadSnapshot, branch?: string, scenario?: SnapshotScenarioSelection) {
   if (!cid) throw new StoreError(503, 'UNAVAILABLE', 'SnapshotUnavailable');
   let snapshot;
   try {
-    snapshot = await loadSnapshot(cid, branch);
+    snapshot = await loadSnapshot(cid, branch, scenario);
   } catch (failure) {
-    if (failure instanceof StoreError && ['SnapshotPermissionDenied', 'RestrictedOntologySnapshot'].includes(failure.errorName)) throw failure;
+    if (failure instanceof StoreError &&
+        ['SnapshotPermissionDenied', 'RestrictedOntologySnapshot', 'ScenarioBranchMismatch'].includes(failure.errorName)) throw failure;
     if (failure?.status === 451) throw new StoreError(451, 'PERMISSION_DENIED', 'SnapshotUnavailable');
     throw new StoreError(503, 'UNAVAILABLE', 'SnapshotUnavailable');
   }
@@ -1258,15 +1274,24 @@ function scenarioBranch(snapshot, branch) {
   return resolved;
 }
 
-async function scopedScenario(rid, requestedBranch, env, scenarios, loadSnapshot) {
-  const saved = await scenarios.get(rid);
-  return scenarioCarScope(rid, requestedBranch, env, saved, loadSnapshot);
+function scenarioPageScope(scope?): unknown[] {
+  const selected = scope?.snapshot.accessViewScenario;
+  return selected ? [[selected.rid, selected.revision, scope.snapshot.basisCid]] : [];
 }
 
-async function scenarioCarScope(rid, requestedBranch, env, saved, loadSnapshot) {
+async function scopedScenario(rid, requestedBranch, env, scenarios, loadSnapshot) {
+  const saved = await scenarios.get(rid);
+  return scenarioCarScope(rid, requestedBranch, env, saved, loadSnapshot, { rid, requestedBranch, state: saved });
+}
+
+async function scenarioCarScope(rid, requestedBranch, env, saved, loadSnapshot, selection?: SnapshotScenarioSelection) {
   const cid = approvedSnapshot(env, saved.basisCid);
   if (!cid) throw scenarioNotFound(rid);
-  const snapshot = await loadApprovedCar(cid, loadSnapshot);
+  const snapshot = await loadApprovedCar(cid, loadSnapshot, undefined, selection);
+  if (snapshot.accessViewScenario) {
+    return { snapshot, branchName: snapshot.accessViewBranch?.name, revision: snapshot.accessViewScenario.revision,
+      linkEdits: [...(saved.baseLinkEdits ?? []), ...(saved.linkEdits ?? [])] };
+  }
   requireUnrestrictedSnapshot(snapshot);
   const branch = scenarioBranch(snapshot, saved.branch);
   if (requestedBranch !== undefined && scenarioBranch(snapshot, requestedBranch) !== branch) {
