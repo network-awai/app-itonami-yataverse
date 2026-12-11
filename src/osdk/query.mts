@@ -2,17 +2,28 @@
 // pagination for the Foundry Ontology API v2 request shapes that
 // @osdk/client 2.x sends.
 import { createHash } from 'node:crypto';
+import { withDerivedProperties } from './derived-properties.mts';
 import { interfaceRow, requireInterface, requireInterfaceLink, type InterfaceScope } from './interface-sets.mts';
-import type { LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
+import type { LinkModel, ObjectTypeModel, OntologyModel, PropertyModel } from './model.mts';
 import { type OntologyStore, StoreError, pkKey, type PrimaryKey, type Row } from './store.mts';
 import { objectSetNotFound } from './temporary-object-set.mts';
 
-export interface Hit { type: string; row: Row }
+export interface Hit { type: string; row: Row; derived?: Row }
 export interface ObjectSetResult {
   types: Set<string>;
   hits: Hit[];
   scope?: InterfaceScope;
   includeAllBaseObjectProperties?: boolean;
+  derivedProperties?: Record<string, PropertyModel>;
+}
+
+export function objectSetRow(hit: Hit, scope?: InterfaceScope): Row {
+  const row = scope ? interfaceRow(scope, hit.type, hit.row) : hit.row;
+  return hit.derived ? { ...row, ...hit.derived } : row;
+}
+
+function objectSetType(type: ObjectTypeModel, result: ObjectSetResult): ObjectTypeModel {
+  return result.derivedProperties ? { ...type, properties: { ...type.properties, ...result.derivedProperties } } : type;
 }
 
 type Json = Record<string, any>;
@@ -143,6 +154,7 @@ export interface EvalContext {
   interfaces?: readonly InterfaceScope[];
   followLink?: (link: LinkModel, source: Row) => Row[];
   validateFilterSchema?: boolean;
+  allowDerivedProperties?: boolean;
   temporary: Pick<Map<string, Json>, 'get'>;
 }
 
@@ -289,33 +301,46 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
       }
       const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
       const scope = inner.scope;
-      if (scope) validateFilterFields(objectSet.where, scope.type);
-      else if (ctx.validateFilterSchema) {
-        for (const type of inner.types) validateFilterFields(objectSet.where, store.type(type));
+      if (scope) validateFilterFields(objectSet.where, objectSetType(scope.type, inner));
+      else if (ctx.validateFilterSchema || inner.derivedProperties) {
+        for (const type of inner.types) validateFilterFields(objectSet.where, objectSetType(store.type(type), inner));
       }
-      return { ...inner, hits: inner.hits.filter(hit => scope
-        ? matches(objectSet.where, interfaceRow(scope, hit.type, hit.row), scope.type)
-        : matches(objectSet.where, hit.row, store.model.objectTypes[hit.type])) };
+      const filterTypes = new Map<string, ObjectTypeModel>();
+      return { ...inner, hits: inner.hits.filter(hit => {
+        let type = filterTypes.get(hit.type);
+        if (!type) {
+          type = objectSetType(scope?.type ?? store.model.objectTypes[hit.type], inner);
+          filterTypes.set(hit.type, type);
+        }
+        return matches(objectSet.where, objectSetRow(hit, scope), type);
+      }) };
+    }
+    case 'withProperties': {
+      if (ctx.allowDerivedProperties === false) throw bad('UnsupportedObjectSet');
+      return withDerivedProperties(objectSet.derivedProperties, evaluateObjectSet(objectSet.objectSet, ctx, depth + 1), ctx);
     }
     case 'asType': {
       const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
       const entity = objectSet.entityType;
       if (Object.hasOwn(store.model.objectTypes, entity)) {
-        return { types: new Set([entity]), hits: inner.hits.filter(hit => hit.type === entity) };
+        return { derivedProperties: inner.derivedProperties, types: new Set([entity]), hits: inner.hits.filter(hit => hit.type === entity) };
       }
       const scope = requireInterface(ctx.interfaces, entity);
       return {
-        scope, types: new Set([...inner.types].filter(type => scope.mappings.has(type))),
+        scope, derivedProperties: inner.derivedProperties, types: new Set([...inner.types].filter(type => scope.mappings.has(type))),
         hits: inner.hits.filter(hit => scope.mappings.has(hit.type)),
       };
     }
     case 'asBaseObjectTypes': {
-      const { types, hits } = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
-      return { types, hits };
+      const { types, hits, derivedProperties } = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
+      return { types, hits, derivedProperties };
     }
     case 'union': case 'intersect': case 'subtract': {
       const parts = (objectSet.objectSets as Json[]).map((item) => evaluateObjectSet(item, ctx, depth + 1));
       if (!parts.length) return { types: new Set(), hits: [] };
+      if (parts.some(part => part.derivedProperties && Object.keys(part.derivedProperties).length)) {
+        throw bad('UnsupportedDerivedPropertySetOperation');
+      }
       const key = (hit: Hit) => `${hit.type}\0${pkKey(hit.row[store.model.objectTypes[hit.type].primaryKey])}`;
       const types = new Set(parts.flatMap((part) => [...part.types]));
       const [first, ...rest] = parts;
@@ -360,7 +385,8 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
 
 export function order(hits: Hit[], model: OntologyModel, orderBy: Json | undefined, scope?: InterfaceScope): Hit[] {
   const fields: Array<{ field: string; direction?: string }> = orderBy?.fields ?? [];
-  const projected = scope && new Map(hits.map(hit => [hit, interfaceRow(scope, hit.type, hit.row)]));
+  const projected = scope || hits.some(hit => hit.derived)
+    ? new Map(hits.map(hit => [hit, objectSetRow(hit, scope)])) : undefined;
   const sorted = [...hits];
   sorted.sort((a, b) => {
     for (const { field, direction } of fields) {
@@ -448,7 +474,7 @@ function aggregationField(spec: Json, type: ObjectTypeModel): string {
   return field;
 }
 
-function metric(spec: Json, rows: Row[], type: ObjectTypeModel): unknown {
+export function propertyMetric(spec: Json, rows: Row[], type: ObjectTypeModel): unknown {
   if (spec.type === 'count') return rows.length;
   const field = aggregationField(spec, type);
   const values = rows.map((row) => row[field]).filter((value) => value !== undefined);
@@ -548,9 +574,11 @@ function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean;
   }
 }
 
-export function aggregate({ hits, scope, types }: ObjectSetResult, model: OntologyModel, body: Json): Json {
+export function aggregate(result: ObjectSetResult, model: OntologyModel, body: Json): Json {
+  const { hits, scope, types } = result;
   const typeName = scope ? undefined : single(hits, 'aggregate') ?? (types.size === 1 ? [...types][0] : undefined);
-  const type = scope?.type ?? (typeName ? model.objectTypes[typeName] : undefined);
+  const inputType = scope?.type ?? (typeName ? model.objectTypes[typeName] : undefined);
+  const type = inputType && objectSetType(inputType, result);
   const aggregations: Json[] = body.aggregation ?? [];
   const groupBy: Json[] = body.groupBy ?? [];
   if (type) {
@@ -572,7 +600,7 @@ export function aggregate({ hits, scope, types }: ObjectSetResult, model: Ontolo
     return { accuracy: 'ACCURATE', data: [{ group: {}, metrics: aggregations.filter(spec => spec.type === 'count')
       .map(spec => ({ name: spec.name ?? 'count', value: 0 })) }] };
   }
-  const rowsOf = scope ? hits.map(hit => interfaceRow(scope, hit.type, hit.row)) : hits.map(hit => hit.row);
+  const rowsOf = hits.map(hit => objectSetRow(hit, scope));
   const names = aggregations.map((spec, i) => spec.name ?? (spec.type === 'count' ? 'count' : `${spec.field ?? i}.${spec.type}`));
   const buckets = new Map<string, { group: Json; rows: Row[] }>();
   if (!groupBy.length) buckets.set('', { group: {}, rows: rowsOf });
@@ -598,7 +626,7 @@ export function aggregate({ hits, scope, types }: ObjectSetResult, model: Ontolo
   }
   let data = [...buckets.values()].map(({ group, rows }) => ({
     group,
-    metrics: aggregations.map((spec, i) => ({ name: names[i], value: type ? metric(spec, rows, type) : rows.length })),
+    metrics: aggregations.map((spec, i) => ({ name: names[i], value: type ? propertyMetric(spec, rows, type) : rows.length })),
   }));
   const ordered = aggregations.findIndex((spec) => spec.direction);
   if (ordered >= 0) {

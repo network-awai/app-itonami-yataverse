@@ -1,5 +1,6 @@
 import { ontologySnapshot, parentSnapshotLink } from '../../ontology/yataverse.mts';
 import type { OntologyModel } from '../../src/osdk/model.mts';
+import { derivedLinkDepth } from '../../src/osdk/object-set-validation.mts';
 import { loadBulkObjectLinks, type ObjectSetPagination } from '../../src/osdk/object-set-reads.mts';
 import { evaluateObjectSet, findLink, objectRid, parseObjectRid, type Hit } from '../../src/osdk/query.mts';
 import { OntologyStore, pkKey, StoreError, type PrimaryKey } from '../../src/osdk/store.mts';
@@ -96,11 +97,19 @@ export function snapshotLinkCatalog(
     }
   }
 
-  async function loadParents(hits: Hit[]): Promise<void> {
+  async function loadParents(hits: Hit[]): Promise<Hit[]> {
+    const parents = new Set<string>();
     for (const hit of hits) {
       const parent = hit.row[parentProperty];
-      if (typeof parent === 'string') await load(parent);
+      if (typeof parent === 'string') parents.add(parent);
     }
+    const resolved: Hit[] = [];
+    for (const parent of parents) {
+      await load(parent);
+      const row = store.get(typeName, parent);
+      if (row) resolved.push({ type: typeName, row });
+    }
+    return resolved;
   }
 
   async function disclosed(keys: string[]): Promise<Json> {
@@ -167,6 +176,15 @@ export async function readSnapshotObjectSet(
         return { ...set, objectSet: await prepare(set.objectSet) };
       case 'asBaseObjectTypes':
         return { ...set, objectSet: await prepare(set.objectSet) };
+      case 'withProperties': {
+        const objectSet = await prepare(set.objectSet);
+        const depth = Math.max(0, ...Object.values(set.derivedProperties as Record<string, Json>).map(derivedLinkDepth));
+        if (depth) {
+          let hits = evaluateObjectSet(objectSet, context).hits;
+          for (let level = 0; level < depth && hits.length; level++) hits = await loadParents(hits);
+        }
+        return { ...set, objectSet };
+      }
       case 'union': case 'intersect': case 'subtract': {
         const objectSets = [];
         for (const item of set.objectSets) objectSets.push(await prepare(item));

@@ -1,6 +1,6 @@
 import { interfacePropertyMappings, interfaceRow } from './interface-sets.mts';
 import { projectSnapshotRows } from './object-set-snapshot.mts';
-import type { OntologyModel } from './model.mts';
+import type { OntologyModel, PropertyModel } from './model.mts';
 import { wireObject } from './object-wire.mts';
 import { findLink, MAX_PAGE_SIZE, order, page, pageIterable, traverse, type EvalContext, type Hit, type ObjectSetResult, type ReadOntologyStore } from './query.mts';
 import { pkKey, StoreError, type OntologyStore } from './store.mts';
@@ -45,20 +45,23 @@ function selectedNames(body: Json): string[] {
   ].filter((name): name is string => typeof name === 'string');
 }
 
-export function selection(model: OntologyModel, types: Iterable<string>, body: Json): string[] | undefined {
+export function selection(model: OntologyModel, types: Iterable<string>, body: Json,
+  derivedProperties?: Record<string, PropertyModel>): string[] | undefined {
   const names = selectedNames(body);
   if (!names.length) return undefined;
   for (const typeName of types) {
     const type = model.objectTypes[typeName];
     for (const name of names) {
-      if (!Object.hasOwn(type.properties, name)) throw new StoreError(400, 'INVALID_ARGUMENT', 'PropertiesNotFound', { objectType: typeName, properties: [name] });
+      if (!Object.hasOwn(type.properties, name) && !(derivedProperties && Object.hasOwn(derivedProperties, name))) {
+        throw new StoreError(400, 'INVALID_ARGUMENT', 'PropertiesNotFound', { objectType: typeName, properties: [name] });
+      }
     }
   }
   return names;
 }
 
 export function loadObjectsPage(
-  model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties }: ObjectSetResult,
+  model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties, derivedProperties }: ObjectSetResult,
   body: Json, pagination: ObjectSetPagination, operation: ObjectSetPage, materialize = false,
 ): Json & { data: Json[] } {
   if (scope && operation === 'loadObjects') {
@@ -67,7 +70,8 @@ export function loadObjectsPage(
   let select: string[] | undefined;
   if (scope) {
     const names = selectedNames(body);
-    const missing = names.filter(name => !Object.hasOwn(scope.type.properties, name));
+    const missing = names.filter(name => !Object.hasOwn(scope.type.properties, name)
+      && !(derivedProperties && Object.hasOwn(derivedProperties, name)));
     if (missing.length) throw new StoreError(400, 'INVALID_ARGUMENT', 'PropertiesNotFound', {
       interfaceType: scope.type.apiName, properties: missing,
     });
@@ -82,7 +86,7 @@ export function loadObjectsPage(
         return entry;
       })
       : body.selectV2;
-    select = selection(model, types, selectors === body.selectV2 ? body : { ...body, selectV2: selectors });
+    select = selection(model, types, selectors === body.selectV2 ? body : { ...body, selectV2: selectors }, derivedProperties);
     if (operation === 'searchObjects' && body.orderBy?.fields?.length) {
       selection(model, types, { select: body.orderBy.fields.map(({ field }: { field: string }) => field.split('.').pop()) });
     }
@@ -98,18 +102,20 @@ export function loadObjectsPage(
   const excludeRid = body.excludeRid === true;
   const out: Json & { data: Json[] } = {
     data: projectSnapshotRows(result.data, (hit) => {
+      const derived = hit.derived && select
+        ? Object.fromEntries(Object.entries(hit.derived).filter(([name]) => select.includes(name))) : hit.derived;
       const mapping = scope?.mappings.get(hit.type);
       const concreteSelection = mapping && !(includeAllBaseObjectProperties && !select)
         ? (select ?? Object.keys(scope!.type.properties)).flatMap(name => Object.hasOwn(mapping, name) ? [mapping[name]] : [])
         : mapping ? undefined : select;
       const row = wireObject(model, hit.type, hit.row, concreteSelection, excludeRid);
-      if (operation === 'loadObjects' || operation === 'searchObjects') return row;
+      if (operation === 'loadObjects' || operation === 'searchObjects') return derived ? { ...row, ...derived } : row;
       const { __apiName, __primaryKey, __rid, __title, ...concrete } = row;
       const properties = scope && operation === 'loadObjectsOrInterfaces' && !(includeAllBaseObjectProperties && !select)
         ? Object.fromEntries(Object.entries(interfaceRow(scope, hit.type, hit.row)).filter(([name]) => !select || select.includes(name)))
         : concreteSelection?.length === 0 ? { [model.objectTypes[hit.type].primaryKey]: __primaryKey } : concrete;
       return {
-        ...properties, $apiName: __apiName, $primaryKey: __primaryKey,
+        ...properties, ...derived, $apiName: __apiName, $primaryKey: __primaryKey,
         ...(__rid === undefined ? {} : { $rid: __rid }),
         ...(__title === undefined ? {} : { $title: __title }),
       };

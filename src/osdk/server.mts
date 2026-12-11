@@ -314,10 +314,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     };
     visit(objectSet, 0);
   };
-  const evaluate = (store: OntologyStore, objectSet: Json) => {
+  const evaluate = (store: OntologyStore, objectSet: Json, allowDerivedProperties = true) => {
     const view = viewOf(store);
     guardObjectSet(view, objectSet);
-    const result = evaluateObjectSet(objectSet, ctxFor(store));
+    const result = evaluateObjectSet(objectSet, { ...ctxFor(store), allowDerivedProperties });
     if (view.modes) {
       for (const type of result.types) typeIn(view, store, type);
     }
@@ -1460,7 +1460,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
               selector ?? null, item.objectSet, [...new Set(propertySet)].sort(), item.referenceSet ?? [],
               includeRids, item.objectLoadingResponseOptions?.includePropertySecurities === true,
             ]);
-            const result = evaluate(scopedStore, item.objectSet);
+            const result = evaluate(scopedStore, item.objectSet, false);
             const retained = existing.get(requestKey)?.pop();
             if (retained) {
               next.set(retained.id, retained);

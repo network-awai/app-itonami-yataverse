@@ -1010,6 +1010,12 @@ test('official SDK persists Worker link Actions and merges an explicit Scenario 
   await source(add).applyAction({ parent: 1, child: 'c1' });
   const parent = { type: 'object', apiName: 'Parent' } as const;
   const child = { type: 'object', apiName: 'Child' } as const;
+  const definition = { childCount: base => base.pivotTo('children').aggregate('$count') };
+  const scopedCount = await source(parent).withProperties(definition).where({ childCount: { $gt: 0 } })
+    .fetchPage({ $select: ['childCount'] });
+  assert.deepEqual(scopedCount.data.map(row => [row.$primaryKey, row.childCount]), [[1, 1]]);
+  const mainCount = await main(parent).withProperties(definition).fetchOne(1, { $select: ['childCount'] });
+  assert.equal(mainCount.childCount, 0);
   const parentLocator = { $apiName: 'Parent', $primaryKey: 1 };
   const firstLink = { source: parentLocator, target: { $apiName: 'Child', $primaryKey: 'c1' }, linkType: 'children' };
   assert.deepEqual((await source.getEditedLinks(parent, 'children')).data, [firstLink]);

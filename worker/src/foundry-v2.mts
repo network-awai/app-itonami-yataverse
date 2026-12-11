@@ -1537,7 +1537,7 @@ function usesSnapshotMetadata(set, model, apiName) {
     case 'base': return set.objectType === apiName;
     case 'static': return set.objects.some(rid => parseObjectRid(model, rid)?.type === apiName);
     case 'asType': return set.entityType === apiName || usesSnapshotMetadata(set.objectSet, model, apiName);
-    case 'filter': case 'searchAround': case 'interfaceLinkSearchAround': case 'asBaseObjectTypes':
+    case 'filter': case 'searchAround': case 'interfaceLinkSearchAround': case 'asBaseObjectTypes': case 'withProperties':
       return usesSnapshotMetadata(set.objectSet, model, apiName);
     case 'union': case 'intersect': case 'subtract':
       return set.objectSets.some(child => usesSnapshotMetadata(child, model, apiName));
@@ -1616,18 +1616,21 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
       for (const [name, definition] of sqlRequest.tableProviders) {
         const resolved = await resolveObjectSetReferences(definition, loadReference, catalog ? undefined : metadataType.apiName);
         if (!catalog && usesSnapshotMetadata(resolved, metadataModel, metadataType.apiName)) {
+          const metadataSchema = evaluateObjectSet(resolved, {
+            store: new OntologyStore(metadataModel), temporary: new Map(), validateFilterSchema: true,
+          }).derivedProperties;
+          const tableType = { ...metadataType, properties: { ...metadataType.properties, ...metadataSchema } };
           if (sqlRequest.dryRun) {
-            evaluateObjectSet(resolved, { store: new OntologyStore(metadataModel), temporary: new Map(), validateFilterSchema: true });
-            fixedTables.set(name, sqlTableFromObjectRows(name, metadataType, []));
+            fixedTables.set(name, sqlTableFromObjectRows(name, tableType, []));
             continue;
           }
-          const select = Object.keys(metadataType.properties);
+          const select = Object.keys(tableType.properties);
           const pinnedCid = scenarioRid === undefined ? undefined : scope?.snapshot.basisCid;
           const result = await readSnapshotObjectSet(ontology, 'loadObjects', { objectSet: resolved, select, excludeRid: true },
             url.pathname, pinnedCid ?? approvedSnapshot(env),
             cid => pinnedCid ? (cid === pinnedCid ? cid : undefined) : approvedSnapshot(env, cid),
             cid => pinnedCid ? undefined : approvedParent(env, cid), loadBasis);
-          fixedTables.set(name, sqlTableFromObjectRows(name, metadataType, result.data));
+          fixedTables.set(name, sqlTableFromObjectRows(name, tableType, result.data));
         } else {
           definitions.set(name, resolved);
         }

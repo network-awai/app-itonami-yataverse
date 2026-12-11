@@ -171,6 +171,26 @@ selectors and reducers, and reference signing are outside this coverage.
 Text analysis and error behavior still need comparison with a live tenant.
 [Foundry Search Objects](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-objects/search-objects)
 
+## Runtime derived properties
+
+The TypeScript OSDK sends `withProperties` as part of an Object Set. The
+loopback server and OAuth Worker evaluate the definitions against the current
+authorized rows and links. The results can be selected, filtered, ordered,
+paged, and aggregated without changing the underlying objects. A branch or
+Scenario uses that view's links. SQL table providers expose the computed names
+as columns, including when validating a dry run.
+
+The adapter handles direct values, single-link values, filtered and chained
+link aggregations, and the numeric and date expressions emitted by the pinned
+`@osdk/client` 2.96.0. The Interface REST response can project computed
+values. The pinned client's Interface conversion omits runtime aliases from
+the returned Interface instance. Derived Interface link traversal needs
+separate verification. Foundry subscriptions exclude sets with
+`withProperties`.
+
+[Palantir OSDK derived properties](https://palantir.github.io/osdk-ts/sdk/derived-properties) ·
+[Palantir OSDK subscriptions](https://palantir.github.io/osdk-ts/sdk/subscriptions)
+
 ## Aggregate Objects
 
 The authenticated Worker implements

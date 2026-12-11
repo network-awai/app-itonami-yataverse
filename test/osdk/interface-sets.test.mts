@@ -188,6 +188,80 @@ test('official OSDK pivots through mapped Interface links on loopback', async (t
   }, { preview: true }), error => error.errorName === 'InterfaceLinkTypeNotFound');
 });
 
+test('official OSDK computes request-scoped derived properties over linked rows', async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const model = deleteProbe();
+  const storeRows = {
+    ProbeParent: [
+      { parentId: 'a', label: 'A' }, { parentId: 'b', label: 'B' }, { parentId: 'c', label: 'C' },
+    ],
+    ProbeItem: [
+      { itemId: 'a1', parentId: 'a', label: 'One', weight: 2 },
+      { itemId: 'a2', parentId: 'a', label: 'Two', weight: 3 },
+      { itemId: 'b1', parentId: 'b', label: 'One', weight: 7 },
+    ],
+  };
+  const server = await startOsdkServer({ models: [model], token, seed: false, interfaces: declarations });
+  t.after(() => server.close());
+  const store = server.stores.get(model.id)!;
+  store.replaceAll(storeRows);
+  const client = createClient(server.url, model.rid, async () => token);
+  const parent = { type: 'object', apiName: 'ProbeParent' } as const;
+  const item = { type: 'object', apiName: 'ProbeItem' } as const;
+  const parents = client(parent).withProperties({
+    itemCount: base => base.pivotTo('items').aggregate('$count'),
+    heavyCount: base => base.pivotTo('items').where({ weight: { $gt: 2 } }).aggregate('$count'),
+    itemNames: base => base.pivotTo('items').aggregate('label:collectSet', { limit: 5 }),
+    total: base => base.pivotTo('items').aggregate('weight:sum').add(base.pivotTo('items').aggregate('$count')),
+  });
+  const ordered = parents.where({ itemCount: { $gt: 0 } });
+  const options = { $select: ['label', 'itemCount', 'heavyCount', 'itemNames', 'total'], $orderBy: { itemCount: 'desc' }, $pageSize: 1 } as const;
+  const first = await ordered.fetchPage(options);
+  assert.ok(first.nextPageToken);
+  const next = await ordered.fetchPage({ ...options, $nextPageToken: first.nextPageToken });
+  assert.deepEqual([...first.data, ...next.data].map(value =>
+    [value.label, value.itemCount, value.heavyCount, value.itemNames, value.total]), [
+    ['A', 2, 1, ['One', 'Two'], 7], ['B', 1, 1, ['One'], 8],
+  ]);
+  const one = await client(item).withProperties({
+    parentLabel: base => base.pivotTo('parent').selectProperty('label'),
+    doubled: base => base.selectProperty('weight').add(base.selectProperty('weight')),
+  }).fetchOne('a1', { $select: ['parentLabel', 'doubled'] });
+  assert.deepEqual([one.parentLabel, one.doubled], ['A', 4]);
+  const totals = await ordered.aggregate({ $select: { 'itemCount:sum': 'unordered' } });
+  assert.equal(totals.itemCount.sum, 3);
+  await assert.rejects(client(parent).withProperties({ label: base => base.selectProperty('label') }).fetchPage(),
+    { statusCode: 400, errorName: 'DerivedPropertyNameConflict' });
+  assert.deepEqual(store.all('ProbeParent'), storeRows.ProbeParent);
+  const platform = createPlatformClient(server.url, async () => token);
+  const parts = await OntologyObjectSets.loadObjectsOrInterfaces(platform, model.rid, {
+    objectSet: {
+      type: 'filter', where: { type: 'eq', propertyIdentifier: { type: 'property', apiName: 'copiedName' }, value: 'A' },
+      objectSet: { type: 'withProperties', objectSet: interfaceBase, derivedProperties: { copiedName: { type: 'property', apiName: 'name' } } },
+    },
+    select: ['copiedName'], selectV2: [],
+  }, { preview: true });
+  assert.deepEqual(parts.data.map(part => part.copiedName), ['A']);
+  const sqlBody = {
+    ontologyIdentifier: model.rid, query: 'SELECT parentId, itemCount FROM selected ORDER BY parentId',
+    tableProviders: {
+      selected: {
+        type: 'withProperties', objectSet: { type: 'base', objectType: parent.apiName },
+        derivedProperties: { itemCount: {
+          type: 'selection', objectSet: { type: 'searchAround', link: 'items', objectSet: { type: 'methodInput' } },
+          operation: { type: 'count' },
+        } },
+      },
+    },
+  } as const;
+  const result = await SqlQueries.executeOntology(platform, sqlBody, { preview: true });
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await result.arrayBuffer())).rows, [
+    { parentId: 'a', itemCount: 2 }, { parentId: 'b', itemCount: 1 }, { parentId: 'c', itemCount: 0 },
+  ]);
+  const dry = await SqlQueries.executeOntology(platform, { ...sqlBody, dryRun: true }, { preview: true });
+  assert.equal(decodeArrowIpcStream(new Uint8Array(await dry.arrayBuffer())).rowCount, 0);
+});
+
 test('official OSDK subscriptions track changes to pivot targets outside the edited rows', { timeout: 5000 }, async (t) => {
   const token = randomBytes(32).toString('base64url');
   const model = deleteProbe();

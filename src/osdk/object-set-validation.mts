@@ -34,6 +34,73 @@ export function supportsWhere(where: unknown, depth: number, maxDepth = 12): boo
     'containsAllTermsInOrderPrefixLastTerm'].includes(type) && typeof value === 'string';
 }
 
+const derivedAggregations = new Set([
+  'get', 'sum', 'avg', 'min', 'max', 'exactDistinct', 'approximateDistinct',
+  'approximatePercentile', 'collectList', 'collectSet',
+]);
+
+function supportsDerivedSource(source: unknown, depth: number): boolean {
+  if (!record(source) || depth > 12) return false;
+  switch (source.type) {
+    case 'methodInput': return true;
+    case 'searchAround': return typeof source.link === 'string' && supportsDerivedSource(source.objectSet, depth + 1);
+    case 'filter': return supportsWhere(source.where, depth) && supportsDerivedSource(source.objectSet, depth + 1);
+    default: return false;
+  }
+}
+
+function supportsDerivedExpression(expression: unknown, depth: number): boolean {
+  if (!record(expression) || depth > 12) return false;
+  const valid = (operand: unknown) => supportsDerivedExpression(operand, depth + 1);
+  switch (expression.type) {
+    case 'property': return typeof expression.apiName === 'string';
+    case 'absoluteValue': case 'negate': return valid(expression.property);
+    case 'extract': return ['DAYS', 'MONTHS', 'QUARTERS', 'YEARS'].includes(expression.part) && valid(expression.property);
+    case 'subtract': case 'divide': return valid(expression.left) && valid(expression.right);
+    case 'greatest': case 'least': case 'add': case 'multiply':
+      return Array.isArray(expression.properties) && expression.properties.length >= 2
+        && expression.properties.length <= 16 && expression.properties.every(valid);
+    case 'selection': {
+      const op = expression.operation;
+      if (!record(op) || !supportsDerivedSource(expression.objectSet, depth + 1)) return false;
+      if (op.type === 'count') return true;
+      if (!derivedAggregations.has(op.type) || typeof op.selectedPropertyApiName !== 'string') return false;
+      if (op.type === 'approximatePercentile') return typeof op.approximatePercentile === 'number'
+        && op.approximatePercentile >= 0 && op.approximatePercentile <= 1;
+      if (op.type === 'collectList' || op.type === 'collectSet') return Number.isInteger(op.limit) && op.limit >= 1 && op.limit <= 100;
+      return true;
+    }
+    default: return false;
+  }
+}
+
+export function supportsDerivedProperties(definitions: unknown): definitions is Json {
+  if (!record(definitions)) return false;
+  const entries = Object.entries(definitions);
+  return entries.length <= 32 && entries.every(([name, value]) =>
+    /^[a-zA-Z_][a-zA-Z0-9_]{0,127}$/.test(name) && !name.startsWith('__')
+      && name !== 'constructor' && name !== 'prototype' && supportsDerivedExpression(value, 0));
+}
+
+export function derivedLinkDepth(expression: Json): number {
+  switch (expression.type) {
+    case 'selection': {
+      let depth = 0;
+      for (let source = expression.objectSet; source.type !== 'methodInput'; source = source.objectSet) {
+        if (source.type === 'searchAround') depth++;
+      }
+      return depth;
+    }
+    case 'subtract': case 'divide':
+      return Math.max(derivedLinkDepth(expression.left), derivedLinkDepth(expression.right));
+    case 'absoluteValue': case 'negate': case 'extract':
+      return derivedLinkDepth(expression.property);
+    case 'greatest': case 'least': case 'add': case 'multiply':
+      return Math.max(...expression.properties.map(derivedLinkDepth));
+    default: return 0;
+  }
+}
+
 export function supportsObjectSet(set: unknown, depth = 0): boolean {
   if (!record(set) || depth > 12) return false;
   switch (set.type) {
@@ -44,6 +111,7 @@ export function supportsObjectSet(set: unknown, depth = 0): boolean {
       && set.objects.every((rid) => typeof rid === 'string');
     case 'reference': return typeof set.reference === 'string';
     case 'filter': return supportsWhere(set.where, depth) && supportsObjectSet(set.objectSet, depth + 1);
+    case 'withProperties': return supportsDerivedProperties(set.derivedProperties) && supportsObjectSet(set.objectSet, depth + 1);
     case 'searchAround': return typeof set.link === 'string' && supportsObjectSet(set.objectSet, depth + 1);
     case 'interfaceLinkSearchAround': return typeof set.interfaceLink === 'string' && set.interfaceLink.length > 0
       && supportsObjectSet(set.objectSet, depth + 1);
