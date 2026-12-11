@@ -10,6 +10,7 @@ import {
 import {
   functionValueTypeRoute, readFunctionValueType, registerFunctionValueTypes, type FunctionValueType,
 } from './function-value-types.mts';
+import { remoteFunctionExecutions } from './remote-function-executions.mts';
 import { functionsQueryRoute, readFunctionsQueryMetadata, requireFunctionsQueryPreview } from './functions-query.mts';
 // Loopback Foundry Ontology API v2 server for the official @osdk/client.
 //
@@ -90,6 +91,8 @@ export interface OsdkServerOptions {
   functions?: readonly QueryFunction[];
   /** Published Value Type metadata for the spaces served by this loopback server. */
   valueTypes?: readonly FunctionValueType[];
+  /** Trusted HTTPS node endpoint used to share asynchronous Function state. */
+  executionCoordinator?: { url: string; key: string };
   /** Optional M:N relations projected into /api/v2/sqlQueries. */
   relations?: Json[];
   /** Optional interfaces projected into /api/v2/sqlQueries. */
@@ -585,7 +588,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
   }
 
-  const functionExecutions = createFunctionExecutions();
+  const localFunctionExecutions = createFunctionExecutions();
+  const coordinator = options.executionCoordinator;
+  const functionExecutions = coordinator ? remoteFunctionExecutions(coordinator.url, coordinator.key) : localFunctionExecutions;
+  const executionOwner = 'loopback:' + attachmentOwner;
   const functionValueTypes = registerFunctionValueTypes(options.valueTypes);
   const servedOntologyRids = new Set(options.models.map(model => model.rid));
   const hostedQueries = registerHostedQueries([...(options.functions ?? []), ...(options.streamingFunctions ?? [])]);
@@ -689,8 +695,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       requireFunctionExecutionPreview(url);
       if (transaction) throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
       const { id, cancel } = functionExecution;
-      return [200, cancel ? functionExecutions.cancel(id, 'loopback') : await functionExecutions.result(
-        id, 'loopback', parseFunctionResultTimeout(await readJson(request)),
+      return [200, cancel ? await functionExecutions.cancel(id, executionOwner) : await functionExecutions.result(
+        id, executionOwner, parseFunctionResultTimeout(await readJson(request)),
       )];
     }
     const functionRoute = functionsQueryRoute(url.pathname);
@@ -712,7 +718,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         if (hosted) {
           if (isAsyncQuery(hosted)) asyncQueryNeedsStreaming(hosted);
           requireQueryParameters(hosted, input.parameters);
-          return [200, functionExecutions.submit('loopback', { functionRid: hosted.rid, functionVersion: hosted.version },
+          return [200, await functionExecutions.submit(executionOwner, { functionRid: hosted.rid, functionVersion: hosted.version },
             async signal => (await executeQueryFunction(hosted, input.parameters, signal)).value)];
         }
         const query = owner && selectStreamingQuery(sqlFunctionVersions.values(), functionRoute.apiName, input);
@@ -1671,7 +1677,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   const close = async () => {
     try {
       clearInterval(attachmentSweep);
-      functionExecutions.close();
+      localFunctionExecutions.close();
       for (const execution of stagedCredentials.values()) execution.active = false;
       stagedCredentials.clear();
       for (const transaction of activeTransactions) transaction.close();

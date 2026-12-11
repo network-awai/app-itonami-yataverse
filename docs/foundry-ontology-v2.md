@@ -791,3 +791,32 @@ its `measurements` and `evidence` links. It uses the existing ontology read
 scope. The Worker serves the reviewed, source-controlled catalog. The
 [local shipment catalog](../examples/android-os/README.md#7735hs-出荷工程の計測)
 can also load additional local captures for a release.
+
+## Shared Functions execution state
+
+Functions v2 asynchronous execution can share state between Workers through a
+Yataverse node. On the node, supply a 32-byte base64url
+FOUNDRY_EXECUTION_COORDINATOR_KEY secret and start the coordinator:
+
+    node scripts/osdk/serve-function-executions.mts --data-dir /path/to/private-data --port 8790
+
+Place the loopback listener behind the node's trusted HTTPS ingress. Supply its
+HTTPS origin as FOUNDRY_EXECUTION_COORDINATOR_URL and the same coordinator
+secret as FOUNDRY_EXECUTION_COORDINATOR_KEY on each participating Worker or
+loopback server. Keep this server-to-server secret separate from OAuth tokens.
+The coordinator stores results in a private SQLite directory on the node. A
+Worker sends the authenticated execution identity and metadata over that
+channel. Requests carrying an end user's token still enter through the
+Functions API.
+
+The coordinator commits one terminal outcome per execution. An authorized
+cancellation may arrive at any participating Worker, and the original
+invocation checks for it before committing a result. Terminal results survive
+a coordinator restart on the same disk and expire after five minutes. A
+Function is bounded to 25 seconds. If its executing Worker stops before
+committing a result, the coordinator reports a timeout at the deadline.
+
+With both settings absent, newly submitted executions use the local registry.
+Configure both values together to enable the shared registry. A configured but
+unreachable coordinator returns a service error. Select the shared registry
+before serving new submissions through multiple instances.
