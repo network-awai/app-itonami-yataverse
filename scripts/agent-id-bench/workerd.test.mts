@@ -778,6 +778,30 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
     const branchNeighbor = await scoped(read)(item).nearestNeighbors([1, 0], 1, 'embedding')
       .fetchPage({ $orderBy: 'relevance', $select: ['embedding'] });
     assert.deepEqual(branchNeighbor.data.map(row => [row.$primaryKey, row.embedding]), [['b', [0.5, 0]]]);
+    const securedOptions = { $loadPropertySecurityMetadata: true, $select: ['embedding'] } as const;
+    const secured = await scoped(read)(item).fetchOne('a', securedOptions);
+    const unavailable = [{ type: 'errorComputingSecurity' }];
+    assert.equal(secured.$primaryKey, 'a');
+    assert.deepEqual(secured.embedding, [4, 0]);
+    assert.deepEqual(secured.$propertySecurities.embedding, [unavailable, unavailable]);
+    assert.equal(Object.hasOwn(secured.$propertySecurities, 'version'), false);
+    await assert.rejects(scoped(other)(item).fetchOne('a', securedOptions),
+      { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+    const securePage = {
+      $loadPropertySecurityMetadata: true, $pageSize: 1, $select: ['revisionNumber'],
+      $orderBy: { revisionNumber: 'desc' },
+    } as const;
+    const views = scoped(read)({ type: 'interface', apiName: 'VersionedDevice' } as const);
+    const firstSecure = await views.fetchPage(securePage);
+    assert.equal(firstSecure.data[0].revisionNumber, 7);
+    assert.deepEqual(firstSecure.data[0].$propertySecurities.revisionNumber, unavailable);
+    assert.ok(firstSecure.nextPageToken);
+    await assert.rejects(views.fetchPage({
+      ...securePage, $loadPropertySecurityMetadata: false, $nextPageToken: firstSecure.nextPageToken,
+    }), { statusCode: 400, errorName: 'InvalidPageToken' });
+    const nextSecure = await views.fetchPage({ ...securePage, $nextPageToken: firstSecure.nextPageToken });
+    assert.equal(nextSecure.data[0].revisionNumber, 0);
+    assert.deepEqual(nextSecure.data[0].$propertySecurities.revisionNumber, unavailable);
     const mainNeighbor = await client(read)(item).nearestNeighbors([1, 0], 1, 'embedding').fetchPage({ $orderBy: 'relevance' });
     assert.deepEqual(mainNeighbor.data.map(row => [row.$primaryKey, row.$score, row.embedding]), [['a', 1, undefined]]);
     const options = { $pageSize: 1, $orderBy: { id: 'asc' } } as const;
@@ -910,6 +934,7 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       READ_DENY_CIDS: latest.blockCids.facts });
     await assert.rejects(scoped(write).EXPERIMENTAL_DO_NOT_USE_rebase(), { statusCode: 451 });
     await assert.rejects(scoped(read).EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item), { statusCode: 451 });
+    await assert.rejects(client(read)(item).fetchOne('a', securedOptions), { statusCode: 451 });
     const unchanged = await fetcher(`https://yataverse.com/api/v2/ontologies/${identifier}/objects/Device/a?scenarioRid=${rid}`,
       { headers: { authorization: `Bearer ${read}` } });
     assert.equal(unchanged.status, 200);

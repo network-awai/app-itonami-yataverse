@@ -30,12 +30,13 @@ const rows = {
 test('official OSDK reads and casts Interface sets and the Platform SDK queries them as SQL providers', async (t) => {
   const token = randomBytes(32).toString('base64url');
   const model = deleteProbe();
+  model.objectTypes.ProbeItem.properties.tags = { dataType: { type: 'array', subType: { type: 'string' } } };
   const server = await startOsdkServer({
     models: [model], token, seed: false, interfaces: declarations,
     branches: { beta: { modifies: [{ objectType: 'ProbeItem', primaryKey: 'i', properties: { label: 'Item branch' } }] } },
   });
   t.after(() => server.close());
-  server.stores.get(model.id)!.replaceAll(rows);
+  server.stores.get(model.id)!.replaceAll({ ...rows, ProbeItem: [{ ...rows.ProbeItem[0], tags: ['one', 'two'] }] });
   const client = createClient(server.url, model.rid, async () => token);
   const platform = createPlatformClient(server.url, async () => token);
   const metadata = await OntologyInterface.get(platform, model.rid, component.apiName, { preview: true });
@@ -46,6 +47,17 @@ test('official OSDK reads and casts Interface sets and the Platform SDK queries 
 
   const result = await client(component).where({ name: { $startsWith: 'I' } }).fetchPage({ $select: ['identifier', 'name'] });
   assert.deepEqual(result.data.map(value => [value.identifier, value.name, value.$primaryKey]), [['i', 'Item', 'i']]);
+  const probe = client({ type: 'object', apiName: 'ProbeItem' } as const);
+  assert.equal((await probe.fetchOne('i')).$propertySecurities, undefined);
+  const secured = await probe.fetchOne('i', { $select: ['label', 'tags'], $loadPropertySecurityMetadata: true });
+  const unavailable = [{ type: 'errorComputingSecurity' }];
+  assert.equal(secured.$primaryKey, 'i');
+  assert.equal(secured.label, 'Item');
+  assert.deepEqual(secured.tags, ['one', 'two']);
+  assert.deepEqual(secured.$propertySecurities.label, unavailable);
+  assert.deepEqual(secured.$propertySecurities.tags, [unavailable, unavailable]);
+  assert.equal(secured.weight, undefined);
+  assert.equal(Object.hasOwn(secured.$propertySecurities, 'weight'), false);
   const first = await client(component).fetchPage({ $pageSize: 1, $orderBy: { name: 'desc' } });
   assert.ok(first.nextPageToken);
   const next = await client(component).fetchPage({ $pageSize: 1, $orderBy: { name: 'desc' }, $nextPageToken: first.nextPageToken });
@@ -108,13 +120,21 @@ test('official OSDK reads and casts Interface sets and the Platform SDK queries 
   await assert.rejects(exec(query, {
     type: 'filter', objectSet: interfaceBase, where: { type: 'eq', field: 'weight', value: 1 },
   }), error => error.errorName === 'PropertyNotFound');
-  const options = { $snapshot: true, $pageSize: 1, $orderBy: { name: 'desc' }, $select: ['identifier', 'name'] } as const;
+  const options = {
+    $snapshot: true, $pageSize: 1, $orderBy: { name: 'desc' },
+    $select: ['identifier', 'name'], $loadPropertySecurityMetadata: true,
+  } as const;
   const pinned = await client(component).fetchPage(options);
+  assert.deepEqual(pinned.data[0].$propertySecurities.name, unavailable);
+  await assert.rejects(client(component).fetchPage({
+    ...options, $loadPropertySecurityMetadata: false, $nextPageToken: pinned.nextPageToken,
+  }), { statusCode: 400, errorName: 'InvalidPageToken' });
   server.stores.get(model.id)!.commit([{
     type: 'modifyObject', objectType: 'ProbeItem', primaryKey: 'i', values: { label: 'Changed' },
   }]);
   const continuation = await client(component).fetchPage({ ...options, $nextPageToken: pinned.nextPageToken });
   assert.deepEqual(continuation.data.map(row => [row.$apiName, row.identifier, row.name]), [['Component', 'i', 'Item']]);
+  assert.deepEqual(continuation.data[0].$propertySecurities.name, unavailable);
 });
 
 test('Interface scope respects the resident object type allowlist', async (t) => {

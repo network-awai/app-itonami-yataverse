@@ -60,10 +60,28 @@ export function selection(model: OntologyModel, types: Iterable<string>, body: J
   return names;
 }
 
+const unwrappedObjectMetadata = new Set(['__apiName', '__rid', '__score', '$apiName', '$rid', '$score']);
+
+function secureProjectedValues(row: Json): Json {
+  const secured = (value: unknown) => ({ value, propertySecurityIndex: 0 });
+  for (const [name, value] of Object.entries(row)) {
+    if (unwrappedObjectMetadata.has(name)) continue;
+    if (value == null) delete row[name];
+    else row[name] = Array.isArray(value) ? value.map(secured) : secured(value);
+  }
+  return row;
+}
+
 export function loadObjectsPage(
   model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties, derivedProperties, hasRelevance }: ObjectSetResult,
   body: Json, pagination: ObjectSetPagination, operation: ObjectSetPage, materialize = false,
 ): Json & { data: Json[] } {
+  const carriesPropertySecurities = operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes';
+  const loadSecurities = body.loadPropertySecurities === true;
+  if (body.loadPropertySecurities !== undefined && body.loadPropertySecurities !== false
+      && (!carriesPropertySecurities || !loadSecurities)) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSet');
+  }
   if (scope && operation === 'loadObjects') {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
   }
@@ -97,38 +115,41 @@ export function loadObjectsPage(
   const path = live ? pagination.previousPath : pagination;
   const previousContext = [path, body.objectSet, body.orderBy ?? null, select ?? null, body.pageSize ?? null, model.id];
   if (operation === 'searchObjects') previousContext.push(body.excludeRid === true, body.loadOntologyDefinedDerivedProperties === true);
+  if (loadSecurities) previousContext.push(true);
   const context = live ? ['objectSet', pagination.requestKey] : previousContext;
   const result = materialize ? { data: sorted }
     : page(sorted, body.pageSize, body.pageToken, context, live ? previousContext : undefined);
   const excludeRid = body.excludeRid === true;
-  const out: Json & { data: Json[] } = {
-    data: projectSnapshotRows(result.data, (hit) => {
-      const derived = hit.derived && select
-        ? Object.fromEntries(Object.entries(hit.derived).filter(([name]) => select.includes(name))) : hit.derived;
-      const mapping = scope?.mappings.get(hit.type);
-      const interfaceSelection = scope && (select ?? Object.keys(scope.type.properties)
-        .filter(name => scope.type.properties[name].dataType.type !== 'vector'));
-      const concreteSelection = mapping && !(includeAllBaseObjectProperties && !select)
-        ? interfaceSelection!.flatMap(name => Object.hasOwn(mapping, name) ? [mapping[name]] : [])
-        : mapping ? undefined : select;
-      const row = wireObject(model, hit.type, hit.row, concreteSelection, excludeRid);
-      if (includeScore && hit.score !== undefined && (operation === 'loadObjects' || operation === 'searchObjects')) row.__score = hit.score;
-      if (operation === 'loadObjects' || operation === 'searchObjects') return derived ? { ...row, ...derived } : row;
-      const { __apiName, __primaryKey, __rid, __title, ...concrete } = row;
-      const properties = scope && operation === 'loadObjectsOrInterfaces' && !(includeAllBaseObjectProperties && !select)
-        ? Object.fromEntries(Object.entries(interfaceRow(scope, hit.type, hit.row)).filter(([name]) => interfaceSelection!.includes(name)))
-        : concreteSelection?.length === 0 ? { [model.objectTypes[hit.type].primaryKey]: __primaryKey } : concrete;
-      return {
-        ...properties, ...derived, $apiName: __apiName, $primaryKey: __primaryKey,
-        ...(includeScore && hit.score !== undefined ? { $score: hit.score } : {}),
-        ...(__rid === undefined ? {} : { $rid: __rid }),
-        ...(__title === undefined ? {} : { $title: __title }),
-      };
-    }, materialize),
-    totalCount: String(sorted.length),
+  const project = (hit: Hit): Json => {
+    const derived = hit.derived && select
+      ? Object.fromEntries(Object.entries(hit.derived).filter(([name]) => select.includes(name))) : hit.derived;
+    const mapping = scope?.mappings.get(hit.type);
+    const interfaceSelection = scope && (select ?? Object.keys(scope.type.properties)
+      .filter(name => scope.type.properties[name].dataType.type !== 'vector'));
+    const concreteSelection = mapping && !(includeAllBaseObjectProperties && !select)
+      ? interfaceSelection!.flatMap(name => Object.hasOwn(mapping, name) ? [mapping[name]] : [])
+      : mapping ? undefined : select;
+    const row = wireObject(model, hit.type, hit.row, concreteSelection, excludeRid);
+    if (includeScore && hit.score !== undefined && (operation === 'loadObjects' || operation === 'searchObjects')) row.__score = hit.score;
+    if (operation === 'loadObjects' || operation === 'searchObjects') return derived ? { ...row, ...derived } : row;
+    const { __apiName, __primaryKey, __rid, __title, ...concrete } = row;
+    const properties = scope && operation === 'loadObjectsOrInterfaces' && !(includeAllBaseObjectProperties && !select)
+      ? Object.fromEntries(Object.entries(interfaceRow(scope, hit.type, hit.row)).filter(([name]) => interfaceSelection!.includes(name)))
+      : concreteSelection?.length === 0 ? { [model.objectTypes[hit.type].primaryKey]: __primaryKey } : concrete;
+    return {
+      ...properties, ...derived, $apiName: __apiName, $primaryKey: __primaryKey,
+      ...(includeScore && hit.score !== undefined ? { $score: hit.score } : {}),
+      ...(__rid === undefined ? {} : { $rid: __rid }),
+      ...(__title === undefined ? {} : { $title: __title }),
+    };
   };
+  const data = projectSnapshotRows(result.data, loadSecurities ? hit => secureProjectedValues(project(hit)) : project, materialize);
+  const out: Json & { data: Json[] } = { data, totalCount: String(sorted.length) };
   if (result.nextPageToken) out.nextPageToken = result.nextPageToken;
-  if (operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes') out.propertySecurities = [];
+  if (carriesPropertySecurities) {
+    // Read scope comes from the server's existing view; it does not supply per-value markings.
+    out.propertySecurities = loadSecurities && data.length ? [{ disjunction: [{ type: 'errorComputingSecurity' }] }] : [];
+  }
   if (operation === 'loadObjectsMultipleObjectTypes') {
     out.interfaceToObjectTypeMappings = {};
     out.interfaceToObjectTypeMappingsV2 = scope ? {
