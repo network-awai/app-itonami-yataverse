@@ -284,16 +284,17 @@ test('workerd streams hosted Function batches to the official SDK and cancels di
   assert.fail('workerd did not cancel the active Function producer after the HTTP client aborted: ' + JSON.stringify(status));
 });
 
-test('Worker preserves signed BIGINT from a verified CAR and Foundry long parameters', async t => {
+test('Worker preserves typed SQL scalars from a verified CAR and Foundry parameters', async t => {
   const high = '9223372036854775807';
   const low = '-9223372036854775808';
   const snapshot = buildOntologySnapshot({
     id: 'bigint-car',
-    objectTypes: [{ id: 'Measurement', key: ['id'], attributes: { id: 'string', reading: 'long', amount: 'decimal(22,3)' } }],
+    objectTypes: [{ id: 'Measurement', key: ['id'], attributes: { id: 'string', reading: 'long', amount: 'decimal(22,3)', observed: 'timestamp' } }],
     connectors: [{ id: 'readings', objectType: 'Measurement' }],
     facts: [
-      { connectorId: 'readings', id: 'high', reading: high, amount: '9007199254740993.125' },
-      { connectorId: 'readings', id: 'low', reading: low, amount: '0.000' },
+      { connectorId: 'readings', id: 'high', reading: high, amount: '9007199254740993.125',
+        observed: '2024-06-30T21:15:03.007005-04:00' },
+      { connectorId: 'readings', id: 'low', reading: low, amount: '0.000', observed: '2024-01-15T00:00:00Z' },
     ],
   });
   const b2 = fakeB2();
@@ -381,6 +382,18 @@ test('Worker preserves signed BIGINT from a verified CAR and Foundry long parame
       ? [{ rounded: '9007199254740993.13', ceiling: '9007199254740994', floor: '-9007199254740994', remainder: '-1.125' }]
       : []);
   }
+
+  const calendar = await SqlQueries.executeOntology(platform, {
+    ontologyIdentifier: ontology,
+    query: `SELECT DATE_FORMAT(observed, 'yyyy-MM-dd''T''HH:mm:ss.SSSSSSXXX') AS stamp,
+      QUARTER(observed) AS period, TIMESTAMP '1969-12-31 23:59:59.999999Z' AS prior
+      FROM Measurement WHERE id = 'high'`,
+  }, { preview: true });
+  const dates = decodeArrowIpcStream(new Uint8Array(await calendar.arrayBuffer()));
+  assert.deepEqual(dates.schema.map(field => field.type), ['Utf8', 'Int32', 'TimestampMicrosecond']);
+  assert.deepEqual(dates.rows, [{
+    stamp: '2024-07-01T01:15:03.007005Z', period: 3, prior: '1969-12-31T23:59:59.999999Z',
+  }]);
 });
 
 test('Worker runs the official WriteableClient inside an authorized staged Action', { timeout: 30_000 }, async t => {

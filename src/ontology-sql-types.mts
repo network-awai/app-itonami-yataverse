@@ -265,7 +265,7 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
       if (value === null) return 'Null';
       if (value instanceof SqlDecimal) return value.type;
       if (typeof value === 'bigint') return 'Int64';
-      if (typeof value === 'string') return 'Utf8';
+      if (typeof value === 'string') return expr.arrowType === 'Date32' || expr.arrowType === 'TimestampMicrosecond' ? expr.arrowType : 'Utf8';
       if (typeof value === 'boolean') return 'Bool';
       // Precision-qualified and other unresolved numerical literal types still use value inference.
       return expr.arrowType;
@@ -334,6 +334,8 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
         }
         return structOf(fields);
       }
+      if (expr.fn === 'DATE_FORMAT') return 'Utf8';
+      if (expr.fn === 'QUARTER') return 'Int32';
       if (expr.fn === 'SPLIT') return listOf('Utf8');
       if (['LENGTH', 'CHAR_LENGTH', 'CHARACTER_LENGTH'].includes(expr.fn)) return 'Int32';
       if (['SUBSTR', 'SUBSTRING', 'TRIM', 'LTRIM', 'RTRIM', 'URL_ENCODE', 'URL_DECODE', 'ARRAY_JOIN'].includes(expr.fn)) return 'Utf8';

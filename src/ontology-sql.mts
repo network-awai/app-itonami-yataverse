@@ -22,6 +22,7 @@
 // identifiers, caller limit escalation, timeouts, and scans/results exceeding bounds.
 
 import { commonSqlType, containsSqlInt64, containsSqlMap, expressionSqlType, listElementType, MAX_ARROW_NESTING, nativeSqlType, type SqlArrowType } from './ontology-sql-types.mts';
+import { parseSqlCalendar, sqlCalendarText } from './ontology-sql-datetime.mts';
 import { lookupSqlMapKey, readTypedSqlValue, SqlMap } from './ontology-sql-map.mts';
 import {
   calculateDecimal, calculateDecimalAggregate, castDecimal, decimalFromLiteral, decimalFromText,
@@ -586,6 +587,15 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
     if (t.type === 'word' && t.upper === 'FALSE') { next(); return { kind: 'literal', value: false }; }
     if (t.type === 'word' && t.upper === 'NULL') { next(); return { kind: 'literal', value: null }; }
 
+    if (dialect === 'palantir' && t.type === 'word' && (t.upper === 'DATE' || t.upper === 'TIMESTAMP') && peek(1).type === 'string') {
+      next();
+      const literal = next();
+      const dateOnly = t.upper === 'DATE';
+      const parsed = parseSqlCalendar(literal.value, dateOnly);
+      if (!parsed) bad('sql-syntax-error', 'invalid ' + t.upper + ' literal');
+      return { kind: 'literal', value: sqlCalendarText(parsed, dateOnly), arrowType: dateOnly ? 'Date32' : 'TimestampMicrosecond' };
+    }
+
     // Zero-arg SQL date/time keywords without parentheses
     if (t.type === 'word' && (t.upper === 'CURRENT_DATE' || t.upper === 'CURRENT_TIMESTAMP') && !isPunc('(', 1)) {
       next();
@@ -758,6 +768,8 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
               bad('sql-syntax-error', 'ROUND() requires 1 or 2 arguments');
             }
           }
+          if (fn === 'DATE_FORMAT' && args.length !== 2) bad('sql-syntax-error', 'DATE_FORMAT() requires exactly 2 arguments');
+          if (fn === 'QUARTER' && args.length !== 1) bad('sql-syntax-error', 'QUARTER() requires exactly 1 argument');
           if (fn === 'GET' && args.length !== 2) bad('sql-syntax-error', 'GET() requires exactly 2 arguments');
           if (fn === 'ARRAY_JOIN' && args.length !== 2 && args.length !== 3) {
             bad('sql-syntax-error', 'ARRAY_JOIN() requires 2 or 3 arguments');
@@ -1779,7 +1791,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
         evalArgs[i] = value;
       }
       return evalScalarFunction(expr.fn, evalArgs, compareValues, SqlError,
-        ctx?.limits?.maxOutputBytes ?? DEFAULT_SQL_LIMITS.maxOutputBytes, expr.sourceElementType);
+        ctx?.limits?.maxOutputBytes ?? DEFAULT_SQL_LIMITS.maxOutputBytes, expr.sourceType ?? expr.sourceElementType);
     }
     case 'agg': {
       if (!groupRows) bad('sql-aggregate-not-allowed-here', expr.fn);

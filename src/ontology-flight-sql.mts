@@ -540,9 +540,9 @@ function writeFixedValue(view, offset, field, value) {
     return;
   }
   if (type === 'Date32') {
-    const days = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    const days = typeof value === 'string' && /^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}$/.test(value)
       ? Date.parse(value) / MILLIS_PER_DAY : Number.NaN;
-    if (!Number.isInteger(days) || new Date(days * MILLIS_PER_DAY).toISOString().slice(0, 10) !== value) {
+    if (!Number.isInteger(days) || new Date(days * MILLIS_PER_DAY).toISOString().split('T', 1)[0] !== value) {
       throw new SqlError('sql-arrow-invalid-date', 'result value is not a valid ISO date');
     }
     view.setInt32(offset, days, true);
@@ -550,7 +550,7 @@ function writeFixedValue(view, offset, field, value) {
   }
   if (type === 'TimestampMicrosecond') {
     const match = typeof value === 'string'
-      ? /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:?\d{2})$/.exec(value)
+      ? /^((?:\d{4}|[+-]\d{6})-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:?\d{2})$/.exec(value)
       : null;
     const millis = match ? Date.parse(`${match[1]}T${match[2]}${match[4]}`) : Number.NaN;
     if (!match || !Number.isFinite(millis)) {
@@ -584,7 +584,7 @@ function readFixedValue(view, offset, field) {
     }
     case 'Float32': return view.getFloat32(offset, true);
     case 'Float64': return view.getFloat64(offset, true);
-    case 'Date32': return new Date(view.getInt32(offset, true) * MILLIS_PER_DAY).toISOString().slice(0, 10);
+    case 'Date32': return new Date(view.getInt32(offset, true) * MILLIS_PER_DAY).toISOString().split('T', 1)[0];
     case 'TimestampMicrosecond': {
       const micros = view.getBigInt64(offset, true);
       const remainder = (micros % 1_000_000n + 1_000_000n) % 1_000_000n;
