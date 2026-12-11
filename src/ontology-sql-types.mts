@@ -331,7 +331,7 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
       }
       if (expr.fn === 'SPLIT') return listOf('Utf8');
       if (['LENGTH', 'CHAR_LENGTH', 'CHARACTER_LENGTH'].includes(expr.fn)) return 'Int32';
-      if (['SUBSTR', 'SUBSTRING', 'TRIM', 'LTRIM', 'RTRIM'].includes(expr.fn)) return 'Utf8';
+      if (['SUBSTR', 'SUBSTRING', 'TRIM', 'LTRIM', 'RTRIM', 'URL_ENCODE', 'URL_DECODE'].includes(expr.fn)) return 'Utf8';
       if (expr.fn === 'ARRAY') return listOf(expr.args.map(typeOf).reduce(commonSqlType, 'Null'));
       if (expr.fn === 'ARRAY_CONTAINS' || expr.fn === 'MAP_CONTAINS_KEY') return 'Bool';
       if (expr.fn === 'SIZE' || expr.fn === 'CARDINALITY') return 'Int32';

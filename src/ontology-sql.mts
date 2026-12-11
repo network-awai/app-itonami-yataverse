@@ -749,6 +749,9 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
             do { args.push(parseOr(depth + 1)); } while (isPunc(',') && next());
           }
           expectPunc(')');
+          if ((fn === 'URL_ENCODE' || fn === 'URL_DECODE') && args.length !== 1) {
+            bad('sql-syntax-error', `${fn}() requires exactly 1 argument`);
+          }
           return { kind: 'call', fn, args };
         }
 

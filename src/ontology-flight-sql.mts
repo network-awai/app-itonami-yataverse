@@ -41,7 +41,7 @@ const fixedWidths = new Map([
 ]);
 
 const textEncoder = new TextEncoder();
-const textDecoder = new TextDecoder('utf-8', { fatal: true });
+const textDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 function align8(n) {
   return (n + 7) & ~7;
