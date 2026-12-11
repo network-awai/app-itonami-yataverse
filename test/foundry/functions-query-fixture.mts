@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import type { createPlatformClient } from '@osdk/client';
+import { join } from 'node:path';
+import type { TestContext } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import type { createClient, createPlatformClient } from '@osdk/client';
+import { OntologiesV2 } from '@osdk/foundry.ontologies';
+import { generateClientSdkVersionTwoPointZero } from '@osdk/generator';
+import { build } from 'esbuild';
 import { execute as executeOntologyQuery } from '@osdk/foundry.ontologies/Query';
 import { get as getOntologyQueryType, getByRidBatch as getOntologyQueryTypeBatch, list as listOntologyQueryTypes } from '@osdk/foundry.ontologies/QueryType';
 
@@ -95,6 +102,15 @@ export async function assertOntologyQueryCatalog(platform: ReturnType<typeof cre
   const hosted = await getOntologyQueryType(platform, ontology, rangedHostedName);
   assert.equal(hosted.version, '2.0.0-beta.1');
   assert.deepEqual(all.find(entry => entry.apiName === rangedHostedName), hosted);
+  const full = await OntologiesV2.getFullMetadata(platform, ontology, preview);
+  assert.deepEqual(full.queryTypes, Object.fromEntries(all.map(entry => [entry.apiName, entry])));
+  const selected = await OntologiesV2.loadMetadata(platform, ontology, {
+    objectTypes: [], linkTypes: [], actionTypes: [], interfaceTypes: [],
+    queryTypes: [rangedHostedName, rangedHostedName + ':1.2.0', 'missing'],
+  }, preview);
+  assert.deepEqual(Object.keys(selected.queryTypes).sort(), [rangedHostedName, rangedHostedName + ':1.2.0']);
+  assert.deepEqual(selected.queryTypes[rangedHostedName], hosted);
+  assert.equal(selected.queryTypes[rangedHostedName + ':1.2.0'].version, '1.2.0');
   const batch = (requests: Array<{ queryTypeRid: string; functionVersion?: string }>, branch?: string) =>
     getOntologyQueryTypeBatch(platform, ontology, { requests }, { ...preview, branch });
   assert.deepEqual((await batch([
@@ -110,11 +126,33 @@ export async function assertOntologyQueryCatalog(platform: ReturnType<typeof cre
   ]);
   const branchPage = await listOntologyQueryTypes(platform, ontology, { branch: branchRid });
   assert.deepEqual(branchPage.data.map(entry => [entry.apiName, entry.version]), [[rangedHostedName, '1.20.0']]);
+  const branchMetadata = await OntologiesV2.getFullMetadata(platform, ontology, { ...preview, branch: branchRid });
+  assert.deepEqual(branchMetadata.queryTypes, { [rangedHostedName]: branchPage.data[0] });
+  await assert.rejects(OntologiesV2.getFullMetadata(platform, ontology, { ...preview, branch: 'missing' }),
+    { statusCode: 404, errorName: 'OntologyBranchNotFound' });
   assert.deepEqual((await batch([{ queryTypeRid: hosted.rid }, { queryTypeRid: sqlRid }], branchRid)).data, branchPage.data);
   await assert.rejects(listOntologyQueryTypes(platform, ontology, { branch: branchRid, pageSize: 1, pageToken: first.nextPageToken }),
     { statusCode: 400, errorName: 'InvalidPageToken' });
   await assert.rejects(batch(Array.from({ length: 101 }, () => ({ queryTypeRid: hosted.rid }))),
     { statusCode: 400, errorName: 'InvalidBatchRequest' });
+  return full;
+}
+
+export async function assertGeneratedQuerySdk(
+  t: TestContext, full: Awaited<ReturnType<typeof assertOntologyQueryCatalog>>, client: ReturnType<typeof createClient>,
+) {
+  const scratch = join(import.meta.dirname, '..', '..', '.agent-output');
+  await fs.mkdir(scratch, { recursive: true });
+  const directory = await fs.mkdtemp(join(scratch, 'query-sdk-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const sdk = join(directory, 'sdk');
+  await generateClientSdkVersionTwoPointZero(full, 'query-proof', fs, sdk, 'module');
+  const bundle = join(directory, 'sdk.js');
+  await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
+  const generated = await import(pathToFileURL(bundle).href);
+  assert.equal(generated[rangedHostedName].version, '2.0.0-beta.1');
+  assert.equal(await client(generated[rangedHostedName]).executeFunction({ price: 0 }), 199);
+  assert.deepEqual(await client(generated[sqlName]).executeFunction({}), [{ price: 5 }]);
 }
 
 export async function assertAsyncFunctionsV2(platform: ReturnType<typeof createPlatformClient>, ontology: string) {

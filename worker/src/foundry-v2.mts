@@ -50,7 +50,7 @@ import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts
 import { interfaceMetadata, requireInterface, requireInterfaceLink } from '../../src/osdk/interface-sets.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from '../../src/osdk/action-metadata.mts';
 import {
-  queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
+  queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, queryTypeMetadataEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
 } from '../../src/osdk/ontology-query-catalog.mts';
 import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, objectListingQuery, selection } from '../../src/osdk/object-set-reads.mts';
 import { metadataOptions, metadataSelection, ontologyFullMetadata, selectedQueryMetadata, type MetadataSelection } from '../../src/osdk/ontology-metadata.mts';
@@ -1109,13 +1109,16 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       }
     }
     return readCarMetadata(ontology, cid, loadSnapshot, url, {
-      ontologyQueries: fullOntology ? builtInQueries : undefined,
       objectTypes: Boolean(metadata), objectName: metadata?.[2], fullObject: Boolean(metadata?.[3]),
       selected,
-      loadQueries: async (snapshot, branch, requested?: MetadataSelection['queryTypes']) => {
-        const { allFns, publishedFns } = await publishedSqlFunctionScope({ env, loadSnapshot, scopedSnapshot: () => ({ snapshot }) });
-        const names = requested ?? new Set<string>(publishedFns.map(definition => definition.apiName));
-        return selectedQueryMetadata(names, (name, version) => {
+      loadQueries: fullOntology ? async (snapshot, branch, requested?: MetadataSelection['queryTypes']) => {
+        const { allFns } = await publishedSqlFunctionScope({ env, loadSnapshot, scopedSnapshot: () => ({ snapshot }) });
+        if (requested === undefined) {
+          const { overlay, sources } = workerQueryTypeSources({ ontology, branch, snapshot, allFns, hostedQueries, builtInQueries });
+          return { overlay, queries: Object.fromEntries(queryTypeMetadataEntries(sources)) };
+        }
+        const overlay = scenarioBranch(snapshot, branch);
+        const queries = selectedQueryMetadata(requested, (name, version) => {
           const hosted = hostedQueries?.get([ontology.rid, ontology.apiName], name, branch, { kind: 'ontologyQuery', version });
           if (hosted) return hostedOntologyQueryType(hosted);
           const builtIn = builtInQueries.find(definition => definition.apiName === name);
@@ -1123,7 +1126,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
           const rawFn = selectPublishedSqlFunction(allFns, name, version);
           return rawFn && ontologySqlFunctionMetadata(publishedSqlDefinition(rawFn));
         });
-      },
+        return { overlay, queries };
+      } : undefined,
     });
   }
   if (links) {
@@ -1626,6 +1630,32 @@ function readCarObjectSet(ontology, scope, operation, body, pagination, material
   return loadObjectsPage(store.model, result, body, pagination, operation, materialize);
 }
 
+function workerQueryTypeSources({ ontology, branch, snapshot, allFns, hostedQueries, builtInQueries }) {
+  const main = isMainBranch(branch);
+  const hosted = hostedQueries?.ontologyCatalog([ontology.rid, ontology.apiName], branch) ?? [];
+  const overlay = !main && snapshot ? findOntologyBranch(snapshot.branches, branch) : undefined;
+  const sqlVisible = main || Boolean(overlay);
+  if (!sqlVisible && !hosted.length) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
+  const reserved = new Set(builtInQueries.map(definition => definition.apiName));
+  const sql = sqlVisible ? allFns.flatMap(definition => {
+    if (typeof definition?.apiName !== 'string' || (!main && reserved.has(definition.apiName))) return [];
+    return [{ ...definition, rid: definition.rid ?? `ri.function-registry.main.function.${definition.apiName}` }];
+  }) : [];
+  const sources = [
+    { entries: queryTypeEntries(hosted, hostedOntologyQueryType) },
+    { entries: main ? queryTypeEntries(builtInQueries, definition => ({ ...definition, typeReferences: definition.typeReferences ?? {} })) : [] },
+    { entries: queryTypeEntries(sql, definition => {
+      try {
+        return ontologySqlFunctionMetadata(defineOntologySqlFunction(definition));
+      } catch (failure) {
+        if (failure instanceof SqlError) return undefined;
+        throw failure;
+      }
+    }), missingSemanticVersion: 'first' as const },
+  ];
+  return { overlay, sources };
+}
+
 async function readCarQueryTypeCatalog({
   route, url, request, readCapped, ontology, env, loadSnapshot, hostedQueries, builtInQueries, android, staged, scope,
 }) {
@@ -1640,29 +1670,11 @@ async function readCarQueryTypeCatalog({
       if (!main) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
       return reply(readQueryTypeCatalog([], url, scope, requests));
     }
-    const hosted = hostedQueries?.ontologyCatalog([ontology.rid, ontology.apiName], branch) ?? [];
     const { snapshot, allFns } = await publishedSqlFunctionScope({
       env, loadSnapshot, scopedSnapshot: staged ? () => staged.read() : undefined,
     });
-    const sqlVisible = main || Boolean(snapshot && findOntologyBranch(snapshot.branches, branch));
-    if (!sqlVisible && !hosted.length) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
-    const reserved = new Set(builtInQueries.map(definition => definition.apiName));
-    const sql = sqlVisible ? allFns.flatMap(definition => {
-      if (typeof definition?.apiName !== 'string' || (!main && reserved.has(definition.apiName))) return [];
-      return [{ ...definition, rid: definition.rid ?? `ri.function-registry.main.function.${definition.apiName}` }];
-    }) : [];
-    return reply(readQueryTypeCatalog([
-      { entries: queryTypeEntries(hosted, hostedOntologyQueryType) },
-      { entries: main ? queryTypeEntries(builtInQueries, definition => ({ ...definition, typeReferences: definition.typeReferences ?? {} })) : [] },
-      { entries: queryTypeEntries(sql, definition => {
-        try {
-          return ontologySqlFunctionMetadata(defineOntologySqlFunction(definition));
-        } catch (failure) {
-          if (failure instanceof SqlError) return undefined;
-          throw failure;
-        }
-      }), missingSemanticVersion: 'first' },
-    ], url, [...scope, snapshot?.basisCid], requests));
+    const { sources } = workerQueryTypeSources({ ontology, branch, snapshot, allFns, hostedQueries, builtInQueries });
+    return reply(readQueryTypeCatalog(sources, url, [...scope, snapshot?.basisCid], requests));
   } catch (failure) {
     if (failure instanceof SyntaxError) return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
     if (!(failure instanceof StoreError)) throw failure;
@@ -1705,27 +1717,25 @@ async function readCarActionMetadata(ontology, cid, loadSnapshot, url, route, re
 }
 
 async function readCarMetadata(ontology, cid, loadSnapshot, url, {
-  interfaceName, outgoing, linkName, objectTypes, objectName, fullObject, ontologyQueries, selected, loadQueries,
+  interfaceName, outgoing, linkName, objectTypes, objectName, fullObject, selected, loadQueries,
 }) {
-  const paginated = !ontologyQueries && (outgoing ? !linkName : !interfaceName && !objectName);
-  const supported = selected ? ['branch'] : ontologyQueries ? ['branch', 'includeActionTypeFullMetadata', 'includeDatasources']
+  const paginated = !loadQueries && (outgoing ? !linkName : !interfaceName && !objectName);
+  const supported = selected ? ['branch'] : loadQueries ? ['branch', 'includeActionTypeFullMetadata', 'includeDatasources']
     : paginated ? ['pageSize', 'pageToken', 'branch'] : ['branch'];
   if (!supportsReadQuery(url, supported)) return unsupportedQuery();
   try {
     const snapshot = await loadApprovedCar(cid, loadSnapshot);
     const branchName = url.searchParams.get('branch') ?? undefined;
-    const branch = scenarioBranch(snapshot, branchName);
+    const queryMetadata = loadQueries && await loadQueries(snapshot, branchName, selected?.queryTypes);
+    const branch = queryMetadata ? queryMetadata.overlay : scenarioBranch(snapshot, branchName);
     const { model, interfaces } = carObjectSetSchema(ontology, branchRegistry(snapshot, branch), MAX_INTERFACE_SCAN_ROWS);
-    if (ontologyQueries) {
+    if (queryMetadata) {
       const metadata = ontologyV2(ontology, snapshot.blockCids.registry);
       const flags = selected ? { actions: selected.includeActionTypeFullMetadata, datasources: true } : metadataOptions(url);
-      const builtIns = !selected && isMainBranch(branchName)
-        ? Object.fromEntries(ontologyQueries.map(definition => [definition.apiName, definition])) : {};
-      const queries = { ...builtIns, ...await loadQueries(snapshot, branchName, selected?.queryTypes) };
       return reply(ontologyFullMetadata(metadata, model, interfaces, flags, {
         objects: { [ontologySnapshot.apiName]: snapshotTypeMetadata() },
         actions: !selected || isMainBranch(branchName) ? { [importCarAction.apiName]: importCarAction } : {},
-        queries,
+        queries: queryMetadata.queries,
       }, selected));
     }
     if (objectName) {
@@ -2204,7 +2214,7 @@ async function publishedSqlFunctionScope({ env, loadSnapshot, scopedSnapshot = u
   // continue to supply names that the published snapshot does not define.
   const allFns = [...publishedFns, ...configuredFns.filter(definition =>
     !publishedNames.has(typeof definition?.apiName === 'string' ? definition.apiName.trim() : definition?.apiName))];
-  return { snapshot, visible, allFns, publishedFns };
+  return { snapshot, visible, allFns };
 }
 
 function publishedSqlDefinition(definition) {

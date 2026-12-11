@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import test from 'node:test';
 import { createClient, createPlatformClient } from '@osdk/client';
 import { startOsdkServer } from '../../src/osdk/server.mts';
-import { assertAsyncFunctionsV2, assertFunctionsV2, assertOntologyQueryCatalog, assertOntologyQueryVersions, globalName, priceFunctions, scopedName, sqlPriceFunction } from '../foundry/functions-query-fixture.mts';
+import { assertAsyncFunctionsV2, assertFunctionsV2, assertGeneratedQuerySdk, assertOntologyQueryCatalog, assertOntologyQueryVersions, globalName, priceFunctions, scopedName, sqlPriceFunction } from '../foundry/functions-query-fixture.mts';
 import { assertFunctionValueTypes } from '../foundry/function-value-types-fixture.mts';
 import { valueTypeCatalog } from '../foundry/function-value-types-model.mts';
 import { deleteProbe } from './load.mts';
@@ -19,10 +19,11 @@ test('official Platform SDK reads and executes preview Functions v2 through loop
   const platform = createPlatformClient(server.url, async () => token);
   await assertFunctionsV2(platform);
   await assertOntologyQueryVersions(platform, ontology.rid);
-  await assertOntologyQueryCatalog(platform, ontology.rid);
+  const full = await assertOntologyQueryCatalog(platform, ontology.rid);
   await assertAsyncFunctionsV2(platform, ontology.rid);
   await assertFunctionValueTypes(platform);
   const sdk = createClient(server.url, ontology.rid, async () => token);
+  await assertGeneratedQuerySdk(t, full, sdk);
   assert.equal(await sdk({ type: 'query', apiName: scopedName } as any).executeFunction({ price: 5 }), 5);
   const response = await fetch(new URL(`/api/v2/functions/queries/${globalName}/execute?preview=true&transactionId=foreign`, server.url), {
     method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: '{}',
