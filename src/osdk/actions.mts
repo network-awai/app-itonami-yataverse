@@ -1,6 +1,7 @@
 // applyAction for maker-defined action types: parameter validation,
 // submission criteria (ontology IR conditions plus optional loopback
 // overlays), and create / modify / delete object edits.
+import { compareSqlTimestamps, parseSqlTimestamp, SqlTimestamp } from '../ontology-sql-datetime.mts';
 import { isLinkActionRule, type ActionTypeModel, type ApplyScenarioRuleModel, type IrCondition,
   type LinkActionRuleModel, type OntologyModel, type WireDataType } from './model.mts';
 import { type OntologyStore, StoreError, coerceValue, type Change, type Edit, type PrimaryKey, type Row } from './store.mts';
@@ -93,17 +94,24 @@ function conditionValue(side: Json, values: Record<string, unknown>, readPropert
 }
 
 function compare(operator: string, left: unknown, right: unknown): boolean {
+  const timestampOrder = left instanceof SqlTimestamp || right instanceof SqlTimestamp
+    ? compareSqlTimestamps(left, right) : undefined;
+  const aValue = timestampOrder ?? left;
+  const bValue = timestampOrder === undefined ? right : 0;
+  const equals = () => timestampOrder === undefined
+    ? JSON.stringify(left ?? null) === JSON.stringify(right ?? null) : timestampOrder === 0;
   switch (operator) {
-    case 'EQUALS': return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
-    case 'NOT_EQUALS': return JSON.stringify(left ?? null) !== JSON.stringify(right ?? null);
-    case 'GREATER_THAN': return left != null && right != null && (left as number) > (right as number);
-    case 'GREATER_THAN_OR_EQUALS': return left != null && right != null && (left as number) >= (right as number);
-    case 'LESS_THAN': return left != null && right != null && (left as number) < (right as number);
-    case 'LESS_THAN_OR_EQUALS': return left != null && right != null && (left as number) <= (right as number);
+    case 'EQUALS': return equals();
+    case 'NOT_EQUALS': return !equals();
+    case 'GREATER_THAN': return aValue != null && bValue != null && (aValue as number) > (bValue as number);
+    case 'GREATER_THAN_OR_EQUALS': return aValue != null && bValue != null && (aValue as number) >= (bValue as number);
+    case 'LESS_THAN': return aValue != null && bValue != null && (aValue as number) < (bValue as number);
+    case 'LESS_THAN_OR_EQUALS': return aValue != null && bValue != null && (aValue as number) <= (bValue as number);
     case 'INTERSECTS': {
       const a = Array.isArray(left) ? left : [left];
       const b = Array.isArray(right) ? right : [right];
-      return a.some((item) => b.includes(item));
+      return a.some(item => b.some(other => item === other || Object.is(item, other)
+        || ((item instanceof SqlTimestamp || other instanceof SqlTimestamp) && compareSqlTimestamps(item, other) === 0)));
     }
     case 'MATCHES':
       return typeof left === 'string' && typeof right === 'string' && right.length <= 200 && new RegExp(`^(?:${right})$`, 'u').test(left);
@@ -188,14 +196,18 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     if (dataType?.type !== 'object') throw new Error(`${parameterId} is not an object parameter`);
     const typeName = String(dataType.objectTypeApiName);
     const type = store.type(typeName);
-    if (!type.properties[propertyTypeId]) throw new Error(`${typeName} has no property ${propertyTypeId}`);
+    const property = type.properties[propertyTypeId];
+    if (!property) throw new Error(`${typeName} has no property ${propertyTypeId}`);
     const pk = values[parameterId] as PrimaryKey | undefined;
-    return pk === undefined ? undefined : store.get(typeName, pk)?.[propertyTypeId];
+    const value = pk === undefined ? undefined : store.get(typeName, pk)?.[propertyTypeId];
+    return property.dataType.type === 'timestamp' ? parseSqlTimestamp(value) ?? value : value;
   };
+  const criterionValues = action.criteria.length ? Object.fromEntries(Object.entries(values).map(([name, value]) =>
+    [name, action.parameters[name]?.dataType.type === 'timestamp' ? parseSqlTimestamp(value) ?? value : value])) : values;
   const submissionCriteria = action.criteria.map((criterion) => {
     let ok: boolean;
     try {
-      ok = valid ? evaluateCondition(criterion.condition, values, readProperty) : true;
+      ok = valid ? evaluateCondition(criterion.condition, criterionValues, readProperty) : true;
     } catch {
       ok = false; // unsupported condition: fail closed
     }

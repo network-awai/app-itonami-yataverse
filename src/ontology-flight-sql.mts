@@ -3,6 +3,7 @@
 
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { commonSqlType, mapOf, MAX_ARROW_NESTING, validStructFieldNames, type SqlArrowType } from './ontology-sql-types.mts';
+import { parseSqlTimestamp, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { castDecimal, decimalType, SqlDecimal } from './ontology-sql-decimal.mts';
 import { checkSqlMapKey, sqlMapEntries, type SqlMapKey } from './ontology-sql-map.mts';
 import { stringifySqlJson } from './ontology-sql-int64.mts';
@@ -304,6 +305,7 @@ function inferMapComponent(value: unknown, depth: number): SqlArrowType | undefi
   if (typeof value === 'boolean') return 'Bool';
   if (typeof value === 'bigint') return 'Int64';
   if (value instanceof SqlDecimal) return value.type;
+  if (value instanceof SqlTimestamp) return 'TimestampMicrosecond';
   if (typeof value === 'number') return Number.isSafeInteger(value) ? 'Int64' : 'Float64';
   if (value instanceof Map) {
     let key: SqlArrowType | undefined = 'Null';
@@ -352,7 +354,7 @@ export function inferArrowSchema(columns, rows, columnTypes = undefined) {
     for (let i = 0; i < rows.length; i++) {
       const v = rows[i]?.[name];
       if (v === null || v === undefined) { sawNull = true; continue; }
-      if (inferredComplex !== undefined) inferredComplex = v instanceof Map || v instanceof SqlDecimal
+      if (inferredComplex !== undefined) inferredComplex = v instanceof Map || v instanceof SqlDecimal || v instanceof SqlTimestamp
         ? commonSqlType(inferredComplex, inferMapComponent(v, 0)) : undefined;
       const t = typeof v;
       if (t === 'boolean') sawBool = true;
@@ -549,15 +551,9 @@ function writeFixedValue(view, offset, field, value) {
     return;
   }
   if (type === 'TimestampMicrosecond') {
-    const match = typeof value === 'string'
-      ? /^((?:\d{4}|[+-]\d{6})-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:?\d{2})$/.exec(value)
-      : null;
-    const millis = match ? Date.parse(`${match[1]}T${match[2]}${match[4]}`) : Number.NaN;
-    if (!match || !Number.isFinite(millis)) {
-      throw new SqlError('sql-arrow-invalid-timestamp', 'result value is not an ISO timestamp with a UTC offset');
-    }
-    const micros = (match[3] ?? '').padEnd(6, '0').slice(0, 6);
-    view.setBigInt64(offset, BigInt(millis) * 1_000n + BigInt(micros), true);
+    const timestamp = parseSqlTimestamp(value);
+    if (!timestamp) throw new SqlError('sql-arrow-invalid-timestamp', 'result value is not a timestamp');
+    view.setBigInt64(offset, timestamp.microsSinceEpoch, true);
     return;
   }
   const float = typeof value === 'number' || (typeof value === 'string' && value.trim()) ? Number(value) : Number.NaN;

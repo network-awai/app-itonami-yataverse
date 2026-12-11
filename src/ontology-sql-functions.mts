@@ -4,7 +4,7 @@
 // Zero external dependencies. Fail-closed on ReDoS-prone regex patterns and invalid casts.
 
 import { castDecimal, decimalIntegral, parseDecimalType, roundDecimal, SqlDecimal } from './ontology-sql-decimal.mts';
-import { formatSqlCalendar, parseSqlCalendar, sqlCalendarText } from './ontology-sql-datetime.mts';
+import { formatSqlCalendar, parseSqlCalendar, parseSqlTimestamp, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { fitsInt64, parseInt64, stringifySqlJson } from './ontology-sql-int64.mts';
 import { listElementType, ontologyTypeName, parseOntologyType, validStructFieldNames, type SqlArrowType } from './ontology-sql-types.mts';
 import { isSqlFloatingType, sparkFloatText } from './ontology-sql-float-text.mts';
@@ -231,6 +231,7 @@ const ISO_DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ISO_TS_SPACE_RE = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}(?:\.\d+)?)(Z|[+-]\d{2}:?\d{2})?$/;
 
 export function parseSqlDate(val) {
+  if (val instanceof SqlTimestamp) val = val.toString();
   if (val === null || val === undefined) return null;
   if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val;
   if (typeof val === 'number') {
@@ -342,7 +343,7 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
       if (isSqlFloatingType(sourceType) && (typeof val === 'number' || typeof val === 'bigint' || val instanceof SqlDecimal)) {
         return sparkFloatText(Number(val), sourceType);
       }
-      if (val instanceof SqlDecimal) return val.toString();
+      if (val instanceof SqlDecimal || val instanceof SqlTimestamp) return val.toString();
       if (typeof val === 'object') return stringifySqlJson(val);
       return String(val);
 
@@ -398,17 +399,13 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
     }
 
     case 'DATE': {
-      const d = parseSqlDate(val);
+      const d = val instanceof SqlTimestamp ? parseSqlCalendar(val)?.date : parseSqlDate(val);
       if (!d) return fail('invalid date');
       return formatIsoDate(d);
     }
 
     case 'TIMESTAMP': {
-      const instant = parseSqlCalendar(val);
-      if (instant) return sqlCalendarText(instant, false);
-      const d = parseSqlDate(val);
-      if (!d) return fail('invalid timestamp');
-      return formatIsoTimestamp(d);
+      return parseSqlTimestamp(val) ?? parseSqlTimestamp(parseSqlDate(val)) ?? fail('invalid timestamp');
     }
 
     default:
@@ -949,7 +946,7 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
       let length = 0;
       for (const value of values) {
         if (value == null && n === 2) continue;
-        if (value !== null && typeof value === 'object' && !(value instanceof SqlDecimal)) {
+        if (value !== null && typeof value === 'object' && !(value instanceof SqlDecimal) && !(value instanceof SqlTimestamp)) {
           throw new ErrorCtor('sql-syntax-error', 'ARRAY_JOIN requires scalar array elements');
         }
         const part: string = value == null ? replacement : castValue(value, 'STRING', false, ErrorCtor, sourceType);

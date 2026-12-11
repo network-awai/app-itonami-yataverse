@@ -1,3 +1,4 @@
+import { compareSqlTimestamps } from '../ontology-sql-datetime.mts';
 import type { ObjectTypeModel, WireDataType } from './model.mts';
 import { supportsDerivedProperties } from './object-set-validation.mts';
 import { findLink, matches, objectSetRow, propertyMetric, traverse, validateFilterFields, type EvalContext, type Hit, type ObjectSetResult } from './query.mts';
@@ -132,7 +133,7 @@ function compileExpression(node: Json, type: ObjectTypeModel, input: ObjectSetRe
         const dates = values.filter((value): value is string => typeof value === 'string');
         return dates.reduce<string | undefined>((selected, value) => {
           if (selected === undefined) return value;
-          const delta = Date.parse(value) - Date.parse(selected);
+          const delta = compareSqlTimestamps(value, selected) ?? Date.parse(value) - Date.parse(selected);
           return (node.type === 'least' ? delta < 0 : delta > 0) ? value : selected;
         }, undefined);
       },

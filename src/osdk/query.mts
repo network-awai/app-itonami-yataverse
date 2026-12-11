@@ -2,12 +2,13 @@
 // pagination for the Foundry Ontology API v2 request shapes that
 // @osdk/client 2.x sends.
 import { createHash } from 'node:crypto';
+import { parseSqlTimestamp } from '../ontology-sql-datetime.mts';
 import { int64ToJson, parseInt64 } from '../ontology-sql-int64.mts';
 import { withDerivedProperties } from './derived-properties.mts';
 import { nearestNeighbors } from './nearest-neighbors.mts';
 import { compileGeoFilter, geoPropertyValue, isGeoFilter, isGeoProperty } from './geo-filters.mts';
 import { interfaceRow, requireInterface, requireInterfaceLink, type InterfaceScope } from './interface-sets.mts';
-import type { LinkModel, ObjectTypeModel, OntologyModel, PropertyModel } from './model.mts';
+import type { LinkModel, ObjectTypeModel, OntologyModel, PropertyModel, WireDataType } from './model.mts';
 import { type OntologyStore, StoreError, pkKey, type PrimaryKey, type Row } from './store.mts';
 import { objectSetNotFound } from './temporary-object-set.mts';
 
@@ -89,6 +90,11 @@ function fieldOf(clause: Json, type: ObjectTypeModel): string {
 }
 
 function comparable(a: unknown, b: unknown, dataType?: string): [number | string | bigint, number | string | bigint] {
+  if (dataType === 'timestamp') {
+    const lhs = parseSqlTimestamp(a);
+    const rhs = parseSqlTimestamp(b);
+    if (lhs && rhs) return [lhs.microsSinceEpoch, rhs.microsSinceEpoch];
+  }
   if (dataType === 'long') {
     const lhs = parseInt64(a);
     const rhs = parseInt64(b);
@@ -123,7 +129,8 @@ export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel
   const field = fieldOf(where, type);
   if (!Object.hasOwn(type.properties, field)) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
   const actual = row[field];
-  const propertyType = type.properties[field].dataType.type;
+  const dataType = type.properties[field].dataType;
+  const propertyType = dataType.type;
   const value = where.value;
   if (isGeoFilter(where.type)) {
     const filter = compileGeoFilter(where);
@@ -144,7 +151,7 @@ export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel
     case 'in': return Array.isArray(value) && value.some((item) => same(actual, item, propertyType));
     case 'isNull': return value === false ? actual !== undefined : actual === undefined;
     case 'contains':
-      return Array.isArray(actual) ? actual.some((item) => same(item, value))
+      return Array.isArray(actual) ? actual.some((item) => same(item, value, (dataType.subType as WireDataType | undefined)?.type))
         : typeof actual === 'string' && typeof value === 'string' && actual.includes(value);
     case 'startsWith': case 'containsAllTermsInOrderPrefixLastTerm':
       if (where.type === 'startsWith') return typeof actual === 'string' && actual.toLowerCase().startsWith(String(value).toLowerCase());
@@ -523,12 +530,13 @@ export function propertyMetric(spec: Json, rows: Row[], type: ObjectTypeModel): 
   if (spec.type === 'count') return rows.length;
   const field = aggregationField(spec, type);
   const values = rows.map((row) => row[field]).filter((value) => value !== undefined);
+  const kind = type.properties[field].dataType.type;
   switch (spec.type) {
     case 'exactDistinct': case 'approximateDistinct':
-      return new Set(values.map((value) => pkKey(value))).size;
+      return new Set(values.map(value => pkKey(kind === 'timestamp' ? parseSqlTimestamp(value)?.toString() ?? value : value))).size;
     case 'min': case 'max': {
       if (!values.length) return undefined;
-      const sorted = [...values].sort((a, b) => { const [x, y] = comparable(a, b); return x < y ? -1 : x > y ? 1 : 0; });
+      const sorted = [...values].sort((a, b) => { const [x, y] = comparable(a, b, kind); return x < y ? -1 : x > y ? 1 : 0; });
       return spec.type === 'min' ? sorted[0] : sorted[sorted.length - 1];
     }
     case 'sum': case 'avg': {
@@ -589,10 +597,11 @@ function durationBucket(spec: Json, value: unknown, isDate: boolean): string | u
 function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean; value: unknown } {
   const field = aggregationField(spec, type);
   const value = row[field];
+  const kind = type.properties[field].dataType.type;
   switch (spec.type) {
     case 'exact':
       if (value === undefined) return spec.includeNullValues ? { skip: false, value: null } : spec.defaultValue !== undefined ? { skip: false, value: spec.defaultValue } : { skip: true, value };
-      return { skip: false, value };
+      return { skip: false, value: kind === 'timestamp' ? parseSqlTimestamp(value)?.toString() ?? value : value };
     case 'fixedWidth': {
       if (typeof value !== 'number') return { skip: true, value };
       const width = Number(spec.fixedWidth);
@@ -608,8 +617,8 @@ function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean;
       for (const range of spec.ranges ?? []) {
         const lo = range.startValue;
         const hi = range.endValue;
-        const [v, l] = comparable(value, lo ?? value);
-        const [w, h] = comparable(value, hi ?? value);
+        const [v, l] = comparable(value, lo ?? value, kind);
+        const [w, h] = comparable(value, hi ?? value, kind);
         if ((lo === undefined || lo === null || v >= l) && (hi === undefined || hi === null || w < h)) return { skip: false, value: { startValue: lo, endValue: hi } };
       }
       return { skip: true, value };

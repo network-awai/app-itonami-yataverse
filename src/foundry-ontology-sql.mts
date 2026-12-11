@@ -103,7 +103,8 @@ function decodeParameters(parameters: unknown) {
   const values = Object.fromEntries(entries.map(([name, value]) => [name, parameterValue(value)]));
   const parameterTypes = Object.fromEntries(entries.flatMap(([name, raw]) => {
     const type = parameterType(raw);
-    return isSqlFloatingType(type) || (typeof type === 'object' && type.kind === 'List' && isSqlFloatingType(type.element))
+    return isSqlFloatingType(type) || type === 'TimestampMicrosecond'
+      || (typeof type === 'object' && type.kind === 'List' && (isSqlFloatingType(type.element) || type.element === 'TimestampMicrosecond'))
       ? [[name, type] as const] : [];
   }));
   return { parameters: values, parameterTypes };
