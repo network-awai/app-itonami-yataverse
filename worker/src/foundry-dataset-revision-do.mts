@@ -2,15 +2,33 @@ import { DurableObject } from 'cloudflare:workers';
 import type { Transaction } from '@osdk/foundry.datasets';
 
 type Open = Omit<Transaction, 'status' | 'closedTime'> & { status: 'OPEN' };
-type Aborted = Omit<Transaction, 'status' | 'closedTime'> & { status: 'ABORTED'; closedTime: string };
+type Closed = Omit<Transaction, 'status' | 'closedTime'> & { closedTime: string; status: 'ABORTED' | 'COMMITTED' };
+export type DatasetAnchor = { transactionRid: string; basisCid: string; table: string };
+export type DatasetPredecessor = { anchor: DatasetAnchor; parentTransactionRid: string };
+type Draft = DatasetPredecessor & { basisCid: string };
 export type DatasetTransactionRecord = {
   branch: string;
   owner: string;
-  transaction: Open | Aborted;
+  transaction: Open | Closed;
+  // Records created before file staging was added have no predecessor or draft.
+  predecessor?: DatasetPredecessor;
+  draft?: Draft;
 };
+
+export type PublishedDatasetTransaction = Draft & { branch: string; transaction: Closed };
 
 const transactionKey = (rid: string) => 'transaction/' + rid;
 const openKey = (branch: string) => 'open/' + branch;
+const headKey = (branch: string) => 'head/' + branch;
+const publishedKey = (rid: string) => 'published/' + rid;
+const closeTime = (record: DatasetTransactionRecord, now: string) =>
+  now < record.transaction.createdTime ? record.transaction.createdTime : now;
+
+function samePredecessor(left: DatasetPredecessor, right: DatasetPredecessor) {
+  return left.parentTransactionRid === right.parentTransactionRid
+    && left.anchor.transactionRid === right.anchor.transactionRid
+    && left.anchor.basisCid === right.anchor.basisCid && left.anchor.table === right.anchor.table;
+}
 
 /** SQLite coordinator shared by requests for one Dataset. */
 export class FoundryDatasetRevision extends DurableObject {
@@ -19,31 +37,72 @@ export class FoundryDatasetRevision extends DurableObject {
     return record?.owner === owner ? record : null;
   }
 
-  async create(record: DatasetTransactionRecord & { transaction: Open }): Promise<boolean> {
-    const lock = openKey(record.branch);
-    const key = transactionKey(record.transaction.rid);
+  async published(): Promise<{ heads: [string, string][]; transactions: PublishedDatasetTransaction[] }> {
     return this.ctx.storage.transaction(async txn => {
-      const existing = await txn.get([lock, key]);
-      if (existing.has(lock)) return false;
-      if (existing.has(key)) throw new Error('Duplicate Dataset transaction RID');
-      await txn.put({ [lock]: record.transaction.rid, [key]: record });
-      return true;
+      const heads = await txn.list<string>({ prefix: 'head/' });
+      const transactions = await txn.list<PublishedDatasetTransaction>({ prefix: 'published/' });
+      return { heads: [...heads].map(([key, rid]) => [key.slice(5), rid]), transactions: [...transactions.values()] };
     });
   }
 
-  async abort(rid: string, owner: string, closedTime: string): Promise<Aborted | null | 'ABORTED'> {
+  async create(record: DatasetTransactionRecord & { transaction: Open; predecessor: DatasetPredecessor }) {
+    const lock = openKey(record.branch);
+    const key = transactionKey(record.transaction.rid);
+    const head = headKey(record.branch);
+    return this.ctx.storage.transaction(async txn => {
+      const existing = await txn.get<string>([lock, key, head]);
+      if (existing.has(lock)) return 'open' as const;
+      if (existing.has(key)) throw new Error('Duplicate Dataset transaction RID');
+      if ((existing.get(head) ?? record.predecessor.anchor.transactionRid) !== record.predecessor.parentTransactionRid) {
+        return 'conflict' as const;
+      }
+      await txn.put({ [lock]: record.transaction.rid, [key]: record });
+      return 'created' as const;
+    });
+  }
+
+  /** Record a verified encrypted CAR, or publish it and advance the head together. */
+  async save(rid: string, owner: string, expectedDraft: string | null, draft: Draft, committedAt?: string) {
     const key = transactionKey(rid);
     return this.ctx.storage.transaction(async txn => {
       const record = await txn.get<DatasetTransactionRecord>(key);
       if (!record || record.owner !== owner) return null;
-      if (record.transaction.status === 'ABORTED') return 'ABORTED';
+      if (record.transaction.status !== 'OPEN') return record.transaction.status;
+      const lock = openKey(record.branch);
+      const head = headKey(record.branch);
+      const branch = await txn.get<string>([lock, head]);
+      if (branch.get(lock) !== rid) throw new Error('Inconsistent Dataset transaction lock');
+      if ((record.draft?.basisCid ?? null) !== expectedDraft
+          || (record.predecessor && !samePredecessor(record.predecessor, draft))
+          || (branch.get(head) ?? draft.anchor.transactionRid) !== draft.parentTransactionRid) return 'conflict' as const;
+      if (committedAt === undefined) {
+        const { anchor, parentTransactionRid } = draft;
+        await txn.put(key, { ...record, predecessor: { anchor, parentTransactionRid }, draft });
+        return 'staged' as const;
+      }
+      if (expectedDraft !== null && draft.basisCid !== expectedDraft) throw new Error('Inconsistent Dataset commit CAR');
+      const transaction: Closed = { ...record.transaction, status: 'COMMITTED', closedTime: closeTime(record, committedAt) };
+      const publication: PublishedDatasetTransaction = { ...draft, branch: record.branch, transaction };
+      await txn.put({
+        [key]: { branch: record.branch, owner, transaction },
+        [head]: rid,
+        [publishedKey(rid)]: publication,
+      });
+      await txn.delete(lock);
+      return transaction;
+    });
+  }
+
+  async abort(rid: string, owner: string, closedTime: string): Promise<Closed | null | Closed['status']> {
+    const key = transactionKey(rid);
+    return this.ctx.storage.transaction(async txn => {
+      const record = await txn.get<DatasetTransactionRecord>(key);
+      if (!record || record.owner !== owner) return null;
+      if (record.transaction.status !== 'OPEN') return record.transaction.status;
       const lock = openKey(record.branch);
       if (await txn.get(lock) !== rid) throw new Error('Inconsistent Dataset transaction lock');
-      const transaction: Aborted = {
-        ...record.transaction, status: 'ABORTED',
-        closedTime: closedTime < record.transaction.createdTime ? record.transaction.createdTime : closedTime,
-      };
-      await txn.put(key, { ...record, transaction });
+      const transaction: Closed = { ...record.transaction, status: 'ABORTED', closedTime: closeTime(record, closedTime) };
+      await txn.put(key, { branch: record.branch, owner, transaction });
       await txn.delete(lock);
       return transaction;
     });

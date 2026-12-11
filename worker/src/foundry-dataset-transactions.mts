@@ -1,25 +1,68 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Transaction } from '@osdk/foundry.datasets';
-import { isDatasetBranch, isDatasetTransactionRid, looksLikeDatasetResourceId } from '../../src/foundry-dataset-reference.mts';
+import {
+  isDatasetBranch, isDatasetFilePath, isDatasetTransactionRid, looksLikeDatasetResourceId,
+} from '../../src/foundry-dataset-reference.mts';
+import type { DatasetFileChange } from '../../src/ontology.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import {
   decodeSegment, denyHidden, notFound, readableDataset, visibleBranches, type DatasetResource, type DatasetResolver,
 } from './foundry-dataset-reads.mts';
-import type { FoundryDatasetRevision } from './foundry-dataset-revision-do.mts';
+import type {
+  DatasetPredecessor, DatasetTransactionRecord, FoundryDatasetRevision,
+} from './foundry-dataset-revision-do.mts';
+import {
+  datasetFileBytesLimit, datasetTransactionUnavailable, type DatasetTransactionCars,
+} from './foundry-dataset-cars.mts';
+import { datasetFileView } from './foundry-dataset-files.mts';
 import { datasetTransactionTypes } from './foundry-dataset-sql.mts';
 import type { SnapshotReader } from './foundry-private-snapshots.mts';
 import { supportsReadQuery } from './foundry-object-sets.mts';
 
 export const DATASETS_WRITE_SCOPE = 'api:datasets-write';
-export const datasetAbortRoute = /^\/api\/v2\/datasets\/([^/]+)\/transactions\/([^/]+)\/abort$/;
+export const datasetCloseRoute = /^\/api\/v2\/datasets\/([^/]+)\/transactions\/([^/]+)\/(abort|commit)$/;
+export const datasetUploadRoute = /^\/api\/v2\/datasets\/([^/]+)\/files\/([^/]+)\/upload$/;
 
-type Coordinator = Pick<FoundryDatasetRevision, 'create' | 'abort' | 'getTransaction'>;
+type Coordinator = Pick<FoundryDatasetRevision, 'create' | 'abort' | 'getTransaction' | 'published' | 'save'>;
 type Namespace = { getByName(name: string): Coordinator };
 type ReadBody = (source: Request, limit: number) => Promise<Uint8Array | null>;
+type FileChangeRequest = { mode: 'upload' | 'delete'; dataset: string; file: string };
 
-const unavailable = () => new StoreError(503, 'UNAVAILABLE', 'DatasetTransactionUnavailable');
+function checkedBranch(branch: string | null) {
+  if (branch === null) return undefined;
+  if (!isDatasetBranch(branch) || looksLikeDatasetResourceId.test(branch)) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidBranchName', { branchName: branch });
+  }
+  return branch;
+}
 
-export function datasetTransactionWriter(namespace: Namespace | undefined, reader: SnapshotReader) {
+const permission = (name: string, parameters: Record<string, string>) =>
+  new StoreError(403, 'PERMISSION_DENIED', name, parameters);
+const transactionMissing = (datasetRid: string, transactionRid: string) =>
+  notFound('TransactionNotFound', { datasetRid, transactionRid });
+const notOpen = (datasetRid: string, transactionRid: string, transactionStatus: Transaction['status']) =>
+  new StoreError(400, 'INVALID_ARGUMENT', 'TransactionNotOpen', { datasetRid, transactionRid, transactionStatus });
+const conflict = (datasetRid: string) =>
+  new StoreError(409, 'CONFLICT', 'DatasetTransactionConflict', { datasetRid });
+
+function predecessor(resource: DatasetResource, branch: string): DatasetPredecessor {
+  const pin = resource.branches.get(branch)!;
+  const { basisCid, table, transactionRid } = pin;
+  return { anchor: pin.managed?.anchor ?? { basisCid, table, transactionRid }, parentTransactionRid: transactionRid };
+}
+
+function currentPredecessor(resource: DatasetResource, record: DatasetTransactionRecord): DatasetPredecessor {
+  const selected = predecessor(resource, record.branch);
+  const expected = record.predecessor;
+  if (expected && (expected.anchor.basisCid !== selected.anchor.basisCid || expected.anchor.table !== selected.anchor.table
+      || expected.anchor.transactionRid !== selected.anchor.transactionRid ||
+      expected.parentTransactionRid !== selected.parentTransactionRid)) {
+    throw conflict(resource.rid);
+  }
+  return selected;
+}
+
+export function datasetTransactionWriter(namespace: Namespace | undefined, reader: SnapshotReader, cars: DatasetTransactionCars) {
   function actor(datasetRid: string) {
     return createHash('sha256').update(JSON.stringify([reader.ontologyRid, datasetRid, reader.subject, reader.clientId])).digest('hex');
   }
@@ -27,89 +70,190 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
     return resource.writers?.some(writer => writer.subject === reader.subject && writer.clientId === reader.clientId) ?? false;
   }
   function coordinator(datasetRid: string) {
-    if (!namespace) throw unavailable();
+    if (!namespace) throw datasetTransactionUnavailable();
     return namespace.getByName(JSON.stringify([reader.ontologyRid, datasetRid]));
   }
   async function rpc<T>(call: () => Promise<T>): Promise<T> {
     try { return await call(); }
-    catch { throw unavailable(); }
+    catch { throw datasetTransactionUnavailable(); }
   }
 
-  async function get(resource: DatasetResource, rid: string, resolver: DatasetResolver): Promise<Transaction | undefined> {
+  async function dataset(resolver: DatasetResolver, rid: string) {
+    const resource = await readableDataset(resolver, rid);
+    if (!resource) throw notFound('DatasetNotFound', { datasetRid: rid });
+    return resource;
+  }
+
+  async function readableBranch(resource: DatasetResource, branch: string, resolver: DatasetResolver) {
+    return resolver.read(resource, branch).catch(error => denyHidden(error, true));
+  }
+
+  async function find(resource: DatasetResource, rid: string, resolver: DatasetResolver) {
     if (!canWrite(resource) || !isDatasetTransactionRid(rid)) return undefined;
     const record = await rpc(() => coordinator(resource.rid).getTransaction(rid, actor(resource.rid)));
-    if (record && await resolver.read(resource, record.branch).catch(error => denyHidden(error, true))) {
-      return record.transaction;
+    if (record && await readableBranch(resource, record.branch, resolver)) return record;
+  }
+
+  async function openRecord(resource: DatasetResource, rid: string, resolver: DatasetResolver, permissionName: string) {
+    const datasetRid = resource.rid;
+    const pin = resource.transactions.get(rid);
+    if (pin && await resolver.read(resource, pin.branch, rid).catch(error => denyHidden(error, true))) {
+      if (!canWrite(resource)) throw permission(permissionName, { datasetRid, transactionRid: rid });
+      throw notOpen(datasetRid, rid, 'COMMITTED');
     }
+    const record = await find(resource, rid, resolver);
+    if (!record) {
+      if ((await visibleBranches(resolver, resource).next()).done) throw notFound('DatasetNotFound', { datasetRid });
+      throw transactionMissing(datasetRid, rid);
+    }
+    if (record.transaction.status !== 'OPEN') throw notOpen(datasetRid, rid, record.transaction.status);
+    return record;
   }
 
   return {
-    get,
-    async write(dataset: string, id: string | undefined, request: Request, url: URL, resolver: DatasetResolver,
-      read: ReadBody, now: () => Date,
-    ): Promise<Response> {
-      const datasetRid = decodeSegment(dataset);
-      const transactionRid = id === undefined ? undefined : decodeSegment(id);
-      const branchName = url.searchParams.get('branchName') ?? undefined;
-      if (transactionRid === undefined && branchName !== undefined &&
-          (!isDatasetBranch(branchName) || looksLikeDatasetResourceId.test(branchName))) {
-        throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidBranchName', { branchName });
-      }
-      if (!supportsReadQuery(url, transactionRid === undefined ? ['branchName'] : [])) {
-        throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameters');
-      }
-      const missing = () => notFound('DatasetNotFound', { datasetRid });
-      const resource = readableDataset(resolver, datasetRid);
-      if (!resource) throw missing();
+    published: (datasetRid: string) => rpc(() => coordinator(datasetRid).published()),
+
+    async get(resource: DatasetResource, rid: string, resolver: DatasetResolver): Promise<Transaction | undefined> {
+      const record = await find(resource, rid, resolver);
+      return record?.transaction.status === 'COMMITTED' ? undefined : record?.transaction;
+    },
+
+    async create(datasetSegment: string, request: Request, url: URL, resolver: DatasetResolver, read: ReadBody, now: () => Date) {
+      const datasetRid = decodeSegment(datasetSegment);
+      const branchName = checkedBranch(url.searchParams.get('branchName'));
+      if (!supportsReadQuery(url, ['branchName'])) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameters');
+      const resource = await dataset(resolver, datasetRid);
       const branch = branchName ?? resource.defaultBranch;
-      if (transactionRid === undefined) {
-        const head = await resolver.read(resource, branch).catch(error => denyHidden(error, true));
-        if (!head) {
-          if ((await visibleBranches(resolver, resource).next()).done) throw missing();
-          throw notFound('BranchNotFound', { datasetRid, branchName: branch });
+      if (!(await readableBranch(resource, branch, resolver))) {
+        if ((await visibleBranches(resolver, resource).next()).done) throw notFound('DatasetNotFound', { datasetRid });
+        throw notFound('BranchNotFound', { datasetRid, branchName: branch });
+      }
+      if (!canWrite(resource)) throw permission('CreateTransactionPermissionDenied', { datasetRid });
+      const bytes = await read(request, 4096);
+      if (!bytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
+      let body: unknown;
+      try { body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+      catch { throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody'); }
+      const input = body !== null && typeof body === 'object' && 'transactionType' in body ? body.transactionType : undefined;
+      const transactionType = datasetTransactionTypes.find(type => input === type);
+      if (!transactionType) {
+        throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidTransactionType', {
+          datasetRid, transactionType: typeof input === 'string' ? input.slice(0, 64) : undefined,
+        });
+      }
+      const transaction = {
+        rid: 'ri.foundry.yataverse.transaction.' + randomUUID(),
+        transactionType, status: 'OPEN' as const, createdTime: now().toISOString(),
+      };
+      const result = await rpc(() => coordinator(datasetRid).create({
+        branch, owner: actor(datasetRid), predecessor: predecessor(resource, branch), transaction,
+      }));
+      if (result === 'open') {
+        throw new StoreError(409, 'CONFLICT', 'OpenTransactionAlreadyExists', { datasetRid, branchName: branch });
+      }
+      if (result === 'conflict') throw conflict(datasetRid);
+      return Response.json(transaction);
+    },
+
+    async close(route: RegExpExecArray, url: URL, resolver: DatasetResolver, now: () => Date) {
+      const datasetRid = decodeSegment(route[1]);
+      const rid = decodeSegment(route[2]);
+      const commit = route[3] === 'commit';
+      if (!supportsReadQuery(url)) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameters');
+      const resource = await dataset(resolver, datasetRid);
+      const record = await openRecord(resource, rid, resolver,
+        commit ? 'CommitTransactionPermissionDenied' : 'AbortTransactionPermissionDenied');
+      const owner = actor(datasetRid);
+      if (!commit) {
+        const result = await rpc(() => coordinator(datasetRid).abort(rid, owner, now().toISOString()));
+        if (!result) throw transactionMissing(datasetRid, rid);
+        if (typeof result === 'string') throw notOpen(datasetRid, rid, result);
+        return Response.json(result);
+      }
+      const base = currentPredecessor(resource, record);
+      if (record.transaction.transactionType !== 'SNAPSHOT') await datasetFileView(resolver, resource, base.parentTransactionRid);
+      let basisCid = record.draft?.basisCid;
+      if (basisCid) {
+        await cars.load(datasetRid, rid, basisCid);
+      } else {
+        basisCid = await cars.save(datasetRid, rid, base.anchor.table, []);
+      }
+      const draft = { ...base, basisCid };
+      const result = await rpc(() => coordinator(datasetRid).save(rid, owner, record.draft?.basisCid ?? null, draft, now().toISOString()));
+      if (!result) throw transactionMissing(datasetRid, rid);
+      if (result === 'conflict') throw conflict(datasetRid);
+      if (result === 'staged') throw datasetTransactionUnavailable();
+      if (typeof result === 'string') throw notOpen(datasetRid, rid, result);
+      return Response.json(result);
+    },
+
+    async stage(operation: FileChangeRequest, request: Request, url: URL, resolver: DatasetResolver,
+      read: ReadBody, now: () => Date, charge: (bytes: number) => Promise<void>,
+    ) {
+      const datasetRid = decodeSegment(operation.dataset);
+      const filePath = decodeSegment(operation.file);
+      const upload = operation.mode === 'upload';
+      const rid = url.searchParams.get('transactionRid');
+      const branch = checkedBranch(url.searchParams.get('branchName'));
+      const type = url.searchParams.get('transactionType');
+      const invalidCombination = () => new StoreError(400, 'INVALID_ARGUMENT', 'InvalidParameterCombination', {
+        validCombinations: [upload ? 'transactionRid, branchName?, transactionType?' : 'transactionRid, branchName?'],
+        providedParameters: [...url.searchParams.keys()],
+      });
+      if (!supportsReadQuery(url, upload ? ['transactionRid', 'branchName', 'transactionType'] : ['transactionRid', 'branchName'])
+          || rid === null) throw invalidCombination();
+      if (!isDatasetFilePath(filePath)) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidFilePath', { filePath });
+      const resource = await dataset(resolver, datasetRid);
+      const operationName = upload ? 'UploadFilePermissionDenied' : 'DeleteFilePermissionDenied';
+      if (!canWrite(resource)) {
+        if ((await visibleBranches(resolver, resource).next()).done) throw notFound('DatasetNotFound', { datasetRid });
+        throw permission(operationName, { datasetRid, filePath });
+      }
+      let record = await openRecord(resource, rid, resolver, operationName);
+      const transactionType = record.transaction.transactionType;
+      if ((branch !== undefined && branch !== record.branch) || (type !== null && type !== transactionType)) throw invalidCombination();
+      if ((transactionType === 'DELETE') === upload) {
+        throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidTransactionType', { datasetRid, transactionRid: rid, transactionType });
+      }
+      const base = currentPredecessor(resource, record);
+      const parent = transactionType === 'SNAPSHOT' ? undefined : await datasetFileView(resolver, resource, base.parentTransactionRid);
+      const exists = parent?.files.has(filePath);
+      const missing = () => notFound('FileNotFoundOnBranch', { datasetRid, branchName: record.branch, path: filePath });
+      const duplicate = () => notFound('FileAlreadyExists', { datasetRid, transactionRid: rid, path: filePath });
+      if (!upload && !exists) throw missing();
+      if (transactionType === 'APPEND' && exists) throw duplicate();
+      let change: DatasetFileChange;
+      if (upload) {
+        if (request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/octet-stream') {
+          throw new StoreError(415, 'INVALID_ARGUMENT', 'UnsupportedMediaType');
         }
-        if (!canWrite(resource)) {
-          throw new StoreError(403, 'PERMISSION_DENIED', 'CreateTransactionPermissionDenied', { datasetRid });
-        }
-        const bytes = await read(request, 4096);
+        const bytes = await read(request, datasetFileBytesLimit);
         if (!bytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
-        let body: unknown;
-        try { body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
-        catch { throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody'); }
-        const input = body !== null && typeof body === 'object' && 'transactionType' in body ? body.transactionType : undefined;
-        const transactionType = datasetTransactionTypes.find(type => input === type);
-        if (!transactionType) {
-          throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidTransactionType', {
-            datasetRid, transactionType: typeof input === 'string' ? input.slice(0, 64) : undefined,
+        await charge(bytes.byteLength);
+        change = { path: filePath, bytes, updatedTime: now().toISOString() };
+      } else {
+        change = { path: filePath, deleted: true };
+      }
+      const owner = actor(datasetRid);
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const previous = record.draft?.basisCid;
+        const snapshot = previous ? await cars.load(datasetRid, rid, previous) : undefined;
+        const changes = snapshot ? snapshot.datasetFileChanges?.[base.anchor.table] : [];
+        if (!changes) throw datasetTransactionUnavailable();
+        if (changes.some(item => item.path === filePath)) throw (upload ? duplicate() : missing());
+        const basisCid = await cars.save(datasetRid, rid, base.anchor.table, [...changes, change]);
+        const result = await rpc(() => coordinator(datasetRid).save(rid, owner, previous ?? null, { ...base, basisCid }));
+        if (result === 'staged') {
+          return 'deleted' in change ? new Response(null, { status: 204 }) : Response.json({
+            path: filePath, transactionRid: rid, sizeBytes: String(change.bytes.byteLength), updatedTime: change.updatedTime,
           });
         }
-        const transaction = {
-          rid: 'ri.foundry.yataverse.transaction.' + randomUUID(),
-          transactionType, status: 'OPEN' as const, createdTime: now().toISOString(),
-        };
-        const created = await rpc(() => coordinator(datasetRid).create({ branch, owner: actor(datasetRid), transaction }));
-        if (!created) {
-          throw new StoreError(409, 'CONFLICT', 'OpenTransactionAlreadyExists', { datasetRid, branchName: branch });
-        }
-        return Response.json(transaction);
+        if (!result) throw transactionMissing(datasetRid, rid);
+        if (result !== 'conflict') throw notOpen(datasetRid, rid, typeof result === 'string' ? result : result.status);
+        record = await openRecord(resource, rid, resolver, operationName);
+        currentPredecessor(resource, record);
       }
-
-      if ((await visibleBranches(resolver, resource).next()).done) throw missing();
-      const parameters = { datasetRid, transactionRid };
-      const notOpen = (transactionStatus: Transaction['status']) =>
-        new StoreError(400, 'INVALID_ARGUMENT', 'TransactionNotOpen', { ...parameters, transactionStatus });
-      const pin = resource.transactions.get(transactionRid);
-      const committed = pin && await resolver.read(resource, pin.branch, transactionRid).catch(error => denyHidden(error, true));
-      if (committed) {
-        if (!canWrite(resource)) throw new StoreError(403, 'PERMISSION_DENIED', 'AbortTransactionPermissionDenied', parameters);
-        throw notOpen('COMMITTED');
-      }
-      const transaction = await get(resource, transactionRid, resolver);
-      if (!transaction) throw notFound('TransactionNotFound', parameters);
-      const result = await rpc(() => coordinator(datasetRid).abort(transactionRid, actor(datasetRid), now().toISOString()));
-      if (!result) throw notFound('TransactionNotFound', parameters);
-      if (result === 'ABORTED') throw notOpen(result);
-      return Response.json(result);
+      throw conflict(datasetRid);
     },
   };
 }

@@ -651,7 +651,7 @@ test('asynchronous saved SQL shares status, polling and cancellation across inde
 });
 
 
-test('Foundry Dataset transaction creation and abort survive restart through the official SDK', { timeout: 20000 }, async t => {
+test('Foundry Dataset transaction staging and lifecycle transitions survive restart through the official SDK', { timeout: 30000 }, async t => {
   const ontology = 'ri.ontology.main.ontology.4d3ce075-5d95-4cd1-afd6-feb1b59d4a72';
   const rid = 'ri.foundry.main.dataset.4b655e46-b08c-4dcb-9c26-b882215f2249';
   const oldHead = 'ri.foundry.main.transaction.47532637-2f94-438c-b13c-da44b3a09679';
@@ -664,6 +664,14 @@ test('Foundry Dataset transaction creation and abort survive restart through the
     }] },
   }), key);
   const b2 = fakeB2();
+  let badReadback: string | undefined;
+  const egress = { ...b2, outbound: async (request: Request) => {
+    if (badReadback && request.method === 'GET'
+        && new URL(request.url).pathname.includes('/foundry-dataset-transactions/' + rid + '/' + badReadback + '/')) {
+      return new Response('corrupted encrypted CAR');
+    }
+    return b2.outbound(request);
+  } };
   b2.objects.set('/bucket/ipld/' + fixture.storeKey, fixture.encrypted);
   const { privateKey, publicKey } = await generateKeyPair('ES256');
   const otherWriter = { ...carReader, clientId: 'same-subject-other-app' };
@@ -680,6 +688,7 @@ test('Foundry Dataset transaction creation and abort survive restart through the
   };
   const bindings = {
     ...fixture.configuration,
+    FOUNDRY_DATASET_TRANSACTION_KEY: randomBytes(32).toString('base64url'),
     FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'dataset-lifecycle' }] }),
     FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify({ [fixture.snapshot.basisCid]: readers }),
     FOUNDRY_SQL_DATASETS: JSON.stringify([{
@@ -700,7 +709,7 @@ test('Foundry Dataset transaction creation and abort survive restart through the
   const client = (jwt = token) => createPlatformClient('https://yataverse.com', async () => jwt, undefined,
     (input, init) => running!.mf.dispatchFetch(input, init));
   const sdk = client();
-  running = await start(bindings, b2, directory);
+  running = await start(bindings, egress, directory);
   const base = 'https://yataverse.com/api/v2/datasets/' + rid + '/transactions';
 
   const [publicReader, scopeReader, viewReader, differentWriter] = await Promise.all([
@@ -752,7 +761,7 @@ test('Foundry Dataset transaction creation and abort survive restart through the
 
   await running.mf.dispose();
   running = undefined;
-  running = await start(bindings, b2, directory);
+  running = await start(bindings, egress, directory);
   assert.deepEqual(await Transactions.get(sdk, rid, open.rid), open);
   await assert.rejects(Transactions.create(sdk, rid, { transactionType: 'UPDATE' }), { errorName: 'OpenTransactionAlreadyExists' });
   const aborted = await Transactions.abort(sdk, rid, open.rid);
@@ -773,6 +782,128 @@ test('Foundry Dataset transaction creation and abort survive restart through the
   const next = await Transactions.create(sdk, rid, { transactionType: 'DELETE' });
   assert.notEqual(next.rid, open.rid);
   assert.equal(next.status, 'OPEN');
+
+  await t.test('stages encrypted changes, publishes after CAR verification, and preserves historical files', async () => {
+    const authorizedReader = client(publicReader);
+    const branchHead = async () => (await Branches.get(authorizedReader, rid, 'master')).transactionRid;
+    const paths = async (options = {}) => (await Files.list(authorizedReader, rid, options)).data.map(file => file.path);
+    const upload = (tx: string, file: string, contents: string) =>
+      Files.upload(sdk, rid, file, new Blob([contents], { type: 'application/octet-stream' }), { transactionRid: tx });
+
+    await assert.rejects(Files.deleteFile(client(scopeReader), rid, 'base.txt', { transactionRid: next.rid }), {
+      errorName: 'DeleteFilePermissionDenied', parameters: { datasetRid: rid, filePath: 'base.txt' },
+    });
+    await assert.rejects(Files.deleteFile(client(differentWriter), rid, 'base.txt', { transactionRid: next.rid }),
+      { errorName: 'TransactionNotFound' });
+    await assert.rejects(upload(next.rid, 'incompatible', ''), { errorName: 'InvalidTransactionType' });
+    await assert.rejects(Files.deleteFile(sdk, rid, 'unregistered.txt', { transactionRid: next.rid }),
+      { errorName: 'FileNotFoundOnBranch' });
+
+    await Files.deleteFile(sdk, rid, 'base.txt', { transactionRid: next.rid, branchName: 'master' });
+    assert.equal(await branchHead(), oldHead);
+    assert.deepEqual(await paths(), ['base.txt']);
+    await running!.mf.dispose();
+    running = undefined;
+    running = await start(bindings, egress, directory);
+    assert.deepEqual(await Transactions.get(sdk, rid, next.rid), next);
+
+    badReadback = next.rid;
+    const failedCommit = await running!.mf.dispatchFetch(base + '/' + next.rid + '/commit', {
+      method: 'POST', headers: { authorization: 'Bearer ' + token },
+    });
+    assert.equal(failedCommit.status, 503);
+    assert.equal((await failedCommit.json()).errorName, 'DatasetTransactionUnavailable');
+    assert.equal(await branchHead(), oldHead);
+    assert.deepEqual(await paths(), ['base.txt']);
+    assert.equal((await Transactions.get(sdk, rid, next.rid)).status, 'OPEN');
+    badReadback = undefined;
+    const deletion = await Transactions.commit(sdk, rid, next.rid);
+    assert.equal(deletion.status, 'COMMITTED');
+    assert.equal(deletion.createdTime, next.createdTime);
+    assert.ok(Date.parse(deletion.closedTime!) >= Date.parse(next.createdTime));
+    assert.deepEqual(await Transactions.get(authorizedReader, rid, next.rid), deletion);
+    assert.equal(await branchHead(), next.rid);
+    assert.deepEqual(await paths(), []);
+    assert.deepEqual(await paths({ endTransactionRid: oldHead }), ['base.txt']);
+    await assert.rejects(Transactions.commit(sdk, rid, next.rid), { errorName: 'TransactionNotOpen',
+      parameters: { datasetRid: rid, transactionRid: next.rid, transactionStatus: 'COMMITTED' } });
+    await assert.rejects(Transactions.abort(sdk, rid, next.rid), { errorName: 'TransactionNotOpen' });
+
+    const txn = await Transactions.create(sdk, rid, { transactionType: 'APPEND' });
+    const tricky = 'subfolder/日本語 + %.dat';
+    const marker = 'confirmed-encrypted-fixture-payload';
+    badReadback = txn.rid;
+    const failedUpload = await running!.mf.dispatchFetch(
+      base.replace(/transactions$/, 'files/') + encodeURIComponent(tricky) + '/upload?transactionRid=' + txn.rid,
+      { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/octet-stream' }, body: marker },
+    );
+    assert.equal(failedUpload.status, 503);
+    assert.equal((await failedUpload.json()).errorName, 'DatasetTransactionUnavailable');
+    badReadback = undefined;
+    const uploaded = await Promise.all([upload(txn.rid, tricky, marker), upload(txn.rid, 'zero.bin', '')]);
+    assert.deepEqual(uploaded.map(file => [file.path, file.transactionRid, file.sizeBytes]),
+      [[tricky, txn.rid, String(marker.length)], ['zero.bin', txn.rid, '0']]);
+    await assert.rejects(upload(txn.rid, tricky, 'duplicate'), { errorName: 'FileAlreadyExists' });
+    assert.deepEqual(await paths(), []);
+    await assert.rejects(Files.list(authorizedReader, rid, { endTransactionRid: txn.rid }), { errorName: 'TransactionNotFound' });
+    const privateObjects = [...b2.objects].filter(([path]) => path.includes('/foundry-dataset-transactions/'));
+    assert.ok(privateObjects.length >= 3);
+    for (const [path, bytes] of privateObjects) {
+      assert.ok(path.includes(rid));
+      const envelope = Buffer.from(bytes).toString('ascii');
+      assert.equal(envelope.split('.').length, 5);
+      assert.ok(!envelope.includes(marker));
+    }
+
+    const sameTransaction = { startTransactionRid: txn.rid, endTransactionRid: txn.rid };
+    assert.equal((await Transactions.commit(sdk, rid, txn.rid)).status, 'COMMITTED');
+    assert.equal(await branchHead(), txn.rid);
+    assert.deepEqual(await paths(sameTransaction), [tricky, 'zero.bin']);
+    assert.equal(await (await Files.content(authorizedReader, rid, tricky)).text(), marker);
+    assert.equal((await (await Files.content(authorizedReader, rid, 'zero.bin')).arrayBuffer()).byteLength, 0);
+
+    const racing = await Transactions.create(sdk, rid, { transactionType: 'UPDATE' });
+    await upload(racing.rid, tricky, 'updated');
+    const results = await Promise.allSettled([
+      Transactions.commit(sdk, rid, racing.rid), Transactions.abort(sdk, rid, racing.rid),
+    ]);
+    const closed = await Transactions.get(sdk, rid, racing.rid);
+    assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+    if (closed.status === 'COMMITTED') {
+      assert.equal(await branchHead(), racing.rid);
+      assert.equal(await (await Files.content(authorizedReader, rid, tricky)).text(), 'updated');
+    } else {
+      assert.equal(closed.status, 'ABORTED');
+      assert.equal(await branchHead(), txn.rid);
+      assert.equal(await (await Files.content(authorizedReader, rid, tricky)).text(), marker);
+      await assert.rejects(Files.list(authorizedReader, rid, { endTransactionRid: racing.rid }), { errorName: 'TransactionNotFound' });
+    }
+
+    const replacement = await Transactions.create(sdk, rid, { transactionType: 'SNAPSHOT' });
+    const result = await upload(replacement.rid, tricky, 'replacement');
+    assert.equal(result.transactionRid, replacement.rid);
+    const published = await Transactions.commit(sdk, rid, replacement.rid);
+    await running!.mf.dispose();
+    running = undefined;
+    running = await start(bindings, egress, directory);
+    assert.deepEqual(await Transactions.get(authorizedReader, rid, replacement.rid), published);
+    assert.equal(await branchHead(), replacement.rid);
+    assert.deepEqual(await paths(), [tricky]);
+    assert.equal(await (await Files.content(authorizedReader, rid, tricky)).text(), 'replacement');
+    assert.equal(await (await Files.content(authorizedReader, rid, 'base.txt', { endTransactionRid: oldHead })).text(), 'published');
+    const publishedHistory = await Datasets.transactions(authorizedReader, rid, { preview: true });
+    assert.equal(publishedHistory.data[0].rid, replacement.rid);
+    assert.ok(publishedHistory.data.every(item => item.status === 'COMMITTED'));
+
+    const deniedBindings = { ...bindings, FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify({
+      [fixture.snapshot.basisCid]: [carReader, otherWriter, restricted],
+    }) };
+    await running!.mf.dispose();
+    running = undefined;
+    running = await start(deniedBindings, egress, directory);
+    await assert.rejects(Files.list(authorizedReader, rid), { errorName: 'DatasetNotFound' });
+    await assert.rejects(Transactions.get(authorizedReader, rid, replacement.rid), { errorName: 'DatasetNotFound' });
+  });
 });
 
 test('Foundry Dataset SQL resolves verified tables by path, RID, branch and transaction with per-input authorization', { timeout: 20000 }, async t => {

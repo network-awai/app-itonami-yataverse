@@ -40,7 +40,8 @@ function fileHistoryUnavailable(datasetRid: string) {
   return new StoreError(503, 'UNAVAILABLE', 'DatasetFileHistoryUnavailable', { datasetRid });
 }
 
-function fileTransactions(resource: DatasetResource, end: string, start: string | undefined, url: URL) {
+function fileTransactions(resource: DatasetResource, end: string, range?: { start: string; url: URL }) {
+  const start = range?.start;
   const contributing: string[] = [];
   let reset = false;
   for (const { rid, pin } of transactionLineage(resource, end)) {
@@ -55,8 +56,36 @@ function fileTransactions(resource: DatasetResource, end: string, start: string 
       reset = true;
     }
   }
-  if (start !== undefined) throw invalidRange(url);
+  if (range) throw invalidRange(range.url);
   throw fileHistoryUnavailable(resource.rid);
+}
+
+export async function datasetFileView(resolver: DatasetResolver, resource: DatasetResource, end: string,
+  range?: { start: string; url: URL },
+) {
+  const datasetRid = resource.rid;
+  const versions = fileTransactions(resource, end, range);
+  const files = new Map<string, FileVersion>();
+  const bindings = [];
+  for (const transactionRid of versions) {
+    const input = await resolver.read(resource, undefined, transactionRid).catch(error => denyHidden(error, true));
+    if (!input) {
+      if ((await visibleBranches(resolver, resource).next()).done) throw notFound('DatasetNotFound', { datasetRid });
+      throw notFound('TransactionNotFound', { datasetRid, transactionRid });
+    }
+    if (!input.fileChanges) throw fileHistoryUnavailable(datasetRid);
+    const pin = resource.transactions.get(transactionRid)!;
+    bindings.push([transactionRid, pin.basisCid, pin.table]);
+    const type = pin.metadata?.fields.transactionType;
+    for (const change of input.fileChanges) {
+      const deleted = 'deleted' in change;
+      if ((type !== undefined && (type === 'DELETE') !== deleted)
+          || (type === 'APPEND' && files.has(change.path))) throw fileHistoryUnavailable(datasetRid);
+      if (deleted) files.delete(change.path);
+      else files.set(change.path, { ...change, transactionRid });
+    }
+  }
+  return { files, bindings };
 }
 
 export async function readFoundryDatasetFiles(
@@ -87,7 +116,7 @@ export async function readFoundryDatasetFiles(
   }
 
   const missing = () => notFound('DatasetNotFound', { datasetRid });
-  const resource = readableDataset(resolver, datasetRid);
+  const resource = await readableDataset(resolver, datasetRid);
   if (!resource) throw missing();
   const read = (branch?: string, transactionRid?: string) =>
     resolver.read(resource, branch, transactionRid).catch(failure => denyHidden(failure, true));
@@ -105,24 +134,8 @@ export async function readFoundryDatasetFiles(
       !Array.from(transactionLineage(resource, head!.endTransactionRid)).some(entry => entry.rid === end)) throw invalidRange(url);
   if (start !== undefined && !(await read(undefined, start))) return missingSelection('TransactionNotFound', { transactionRid: start });
 
-  const versions = fileTransactions(resource, selected.endTransactionRid, start, url);
-  const files = new Map<string, FileVersion>();
-  const bindings = [];
-  for (const transactionRid of versions) {
-    const input = await read(undefined, transactionRid);
-    if (!input) return missingSelection('TransactionNotFound', { transactionRid });
-    if (!input.fileChanges) throw fileHistoryUnavailable(datasetRid);
-    const pin = resource.transactions.get(transactionRid)!;
-    bindings.push([transactionRid, pin.basisCid, pin.table]);
-    const type = pin.metadata?.fields.transactionType;
-    for (const change of input.fileChanges) {
-      const deleted = 'deleted' in change;
-      if ((type !== undefined && (type === 'DELETE') !== deleted)
-          || (type === 'APPEND' && files.has(change.path))) throw fileHistoryUnavailable(datasetRid);
-      if (deleted) files.delete(change.path);
-      else files.set(change.path, { ...change, transactionRid });
-    }
-  }
+  const { files, bindings } = await datasetFileView(resolver, resource, selected.endTransactionRid,
+    start === undefined ? undefined : { start, url });
   const metadata = ({ path, updatedTime, bytes, transactionRid }: FileVersion) =>
     ({ path, updatedTime, sizeBytes: String(bytes.byteLength), transactionRid });
   if (path !== undefined) {
