@@ -171,6 +171,25 @@ selectors and reducers, and reference signing are outside this coverage.
 Text analysis and error behavior still need comparison with a live tenant.
 [Foundry Search Objects](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-objects/search-objects)
 
+## Aggregate Objects
+
+The authenticated Worker implements
+`POST /api/v2/ontologies/{ontology}/objects/{objectType}/aggregate`
+with `api:ontologies-read`. It uses the same current CAR, branch or owned
+Scenario and CID checks as Object Set reads. Filters, metrics, grouping
+and accuracy share the Object Set aggregation engine.
+
+The engine supports exact, fixed-width, range and duration groups.
+Duration buckets return the start as an ISO date or timestamp. Fixed
+durations use the UTC epoch, and calendar buckets use UTC boundaries
+with weeks starting on Monday. Dates accept days and calendar units.
+Timestamps also accept milliseconds, seconds, minutes and hours.
+Weeks, months, quarters and years accept a width of one.
+Bucket alignment and approximate results still need comparison with a live
+Foundry tenant.
+[Foundry Aggregate Objects](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-objects/aggregate-objects) ·
+[Date and time grouping in OSDK](https://www.palantir.com/docs/foundry/ontology-sdk/typescript-osdk#datetime-grouping)
+
 ## Attachments from published CARs
 
 An object type can declare `attachment` or `array<attachment>` attributes.
