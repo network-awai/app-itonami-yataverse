@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { page } from './query.mts';
+import { remapPropertySecurities } from './property-security.mts';
 import { StoreError } from './store.mts';
 
 type Json = Record<string, any>;
@@ -63,8 +64,11 @@ export function pageRequestKey(scope: readonly unknown[], body: Json): string {
 
 function snapshotPage(entry: PageSnapshot, pageSize: unknown, cursor?: string): SnapshotResult {
   const result = page(entry.result.data, pageSize, cursor, [entry.id, entry.nonce, entry.requestKey]);
+  const storedSecurities = entry.result.propertySecurities;
+  const projected = Array.isArray(storedSecurities) && storedSecurities.length
+    ? remapPropertySecurities(result.data, storedSecurities) : { data: result.data };
   return {
-    ...entry.result, data: result.data,
+    ...entry.result, ...projected,
     ...(result.nextPageToken ? { nextPageToken: `ys1.${entry.id}.${result.nextPageToken}` } : {}),
   };
 }

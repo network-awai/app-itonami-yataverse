@@ -128,10 +128,41 @@ comes from its projected facts. Per-row source provenance is withheld. Direct me
 declared reference to the item. A configuration change invalidates stored
 SQL results and materialized page continuations for the former configuration.
 
+The operator can attach evaluated marking summaries to a row grant through
+its optional `markings` map. Each key names a property readable through
+that grant, including the primary key. Provide only outcomes for the
+configured reader and verified basis. For example:
+
+    {
+      "objectType": "Child",
+      "primaryKey": "old",
+      "properties": ["label", "aliases"],
+      "markings": {
+        "label": { "disjunction": [{ "conjunctive": ["marking-id"] }] },
+        "aliases": { "elements": [
+          { "disjunction": [{ "containerConjunctive": ["source-marking-id"] }] },
+          null
+        ] }
+      }
+    }
+
+A `disjunction` contains the known alternative marking summaries for a
+single value, or an entire array whose elements share the same summary. An
+`elements` list follows the order and length of the stored array. A `null`
+entry or omitted marking summary returns `errorComputingSecurity` when
+requested for a visible value. Each Object Set page includes only the
+marking summaries referenced by the values in that page. Markings on values
+computed by a query still require their own evaluated outcomes. A derived
+property with a declared CAR type exposes that type to the SDK, which can
+then decode the secured value.
+
 Restricted views apply to the immutable main basis. Branches, scenario
 overlays, main writeback, publication changes by restricted readers, and live
-subscriptions are unavailable in this mode. Per-value Foundry marking
-summaries still need a policy authority.
+subscriptions are unavailable in this mode. This configuration carries
+evaluated read outcomes and marking summaries from the deployment operator.
+
+[Foundry Object Set Load](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/ontology-object-sets/load-object-set) ·
+[Property security markings](https://www.palantir.com/docs/foundry/security/property-security-markings)
 
 Keep plaintext private CARs and their blocks outside public IPFS imports and
 mirrors. A previously published plaintext block may still be available from

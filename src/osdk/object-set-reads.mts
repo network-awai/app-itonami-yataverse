@@ -1,5 +1,6 @@
 import { interfacePropertyMappings, interfaceRow } from './interface-sets.mts';
 import { projectSnapshotRows } from './object-set-snapshot.mts';
+import { objectPropertySecurityTable, type PropertyMarkingLookup } from './property-security.mts';
 import type { OntologyModel, PropertyModel } from './model.mts';
 import { wireObject } from './object-wire.mts';
 import { findLink, MAX_PAGE_SIZE, order, page, pageIterable, traverse, type EvalContext, type Hit, type ObjectSetResult, type ReadOntologyStore } from './query.mts';
@@ -60,21 +61,9 @@ export function selection(model: OntologyModel, types: Iterable<string>, body: J
   return names;
 }
 
-const unwrappedObjectMetadata = new Set(['__apiName', '__rid', '__score', '$apiName', '$rid', '$score']);
-
-function secureProjectedValues(row: Json): Json {
-  const secured = (value: unknown) => ({ value, propertySecurityIndex: 0 });
-  for (const [name, value] of Object.entries(row)) {
-    if (unwrappedObjectMetadata.has(name)) continue;
-    if (value == null) delete row[name];
-    else row[name] = Array.isArray(value) ? value.map(secured) : secured(value);
-  }
-  return row;
-}
-
 export function loadObjectsPage(
   model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties, derivedProperties, hasRelevance }: ObjectSetResult,
-  body: Json, pagination: ObjectSetPagination, operation: ObjectSetPage, materialize = false,
+  body: Json, pagination: ObjectSetPagination, operation: ObjectSetPage, materialize = false, lookupMarkings?: PropertyMarkingLookup,
 ): Json & { data: Json[] } {
   const carriesPropertySecurities = operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes';
   const loadSecurities = body.loadPropertySecurities === true;
@@ -143,13 +132,14 @@ export function loadObjectsPage(
       ...(__title === undefined ? {} : { $title: __title }),
     };
   };
-  const data = projectSnapshotRows(result.data, loadSecurities ? hit => secureProjectedValues(project(hit)) : project, materialize);
+  const security = loadSecurities ? objectPropertySecurityTable(lookupMarkings) : undefined;
+  const data = projectSnapshotRows(result.data, security ? hit => {
+    const type = model.objectTypes[hit.type];
+    return security.secure(project(hit), hit, type.primaryKey, type.titleProperty);
+  } : project, materialize);
   const out: Json & { data: Json[] } = { data, totalCount: String(sorted.length) };
   if (result.nextPageToken) out.nextPageToken = result.nextPageToken;
-  if (carriesPropertySecurities) {
-    // Read scope comes from the server's existing view; it does not supply per-value markings.
-    out.propertySecurities = loadSecurities && data.length ? [{ disjunction: [{ type: 'errorComputingSecurity' }] }] : [];
-  }
+  if (carriesPropertySecurities) out.propertySecurities = security?.securities ?? [];
   if (operation === 'loadObjectsMultipleObjectTypes') {
     out.interfaceToObjectTypeMappings = {};
     out.interfaceToObjectTypeMappingsV2 = scope ? {
