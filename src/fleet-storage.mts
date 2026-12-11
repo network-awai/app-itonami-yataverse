@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { Readable } from 'node:stream';
+import { PassThrough, type Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import {
   CODEC_DAG_CBOR,
   cidFromBytes,
@@ -972,9 +973,12 @@ export async function packDirToFleet(params: {
     },
   );
 
-  // Store stream directly into Yataverse with ZERO temp tarball on disk.
+  // Attach a bounded consumer before placement probes. Node drains child stdout
+  // when the child exits, so a direct read after probing can lose buffered bytes.
+  const output = new PassThrough();
+  const transfer = pipeline(child.stdout, output);
   const manifestPromise = storeStreamToFleet({
-    stream: child.stdout,
+    stream: output,
     config: params.config,
     configDir: params.configDir,
     name: params.name,
@@ -986,7 +990,10 @@ export async function packDirToFleet(params: {
     manifestOut: undefined, // Write only after tar/ssh exits 0.
   });
 
-  const [manifest, exitResult] = await Promise.all([manifestPromise, exitPromise]);
+  const [manifest, exitResult] = await Promise.all([manifestPromise, exitPromise, transfer]).finally(() => {
+    output.destroy();
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+  });
   if (exitResult.code !== 0) {
     throw new Error(
       `Streaming archive failed (exit=${exitResult.code}, signal=${exitResult.signal}): ${stderrBuf.trim()}`,
