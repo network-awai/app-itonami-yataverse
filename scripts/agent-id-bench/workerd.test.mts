@@ -289,11 +289,11 @@ test('Worker preserves signed BIGINT from a verified CAR and Foundry long parame
   const low = '-9223372036854775808';
   const snapshot = buildOntologySnapshot({
     id: 'bigint-car',
-    objectTypes: [{ id: 'Measurement', key: ['id'], attributes: { id: 'string', reading: 'long' } }],
+    objectTypes: [{ id: 'Measurement', key: ['id'], attributes: { id: 'string', reading: 'long', amount: 'decimal(22,3)' } }],
     connectors: [{ id: 'readings', objectType: 'Measurement' }],
     facts: [
-      { connectorId: 'readings', id: 'high', reading: high },
-      { connectorId: 'readings', id: 'low', reading: low },
+      { connectorId: 'readings', id: 'high', reading: high, amount: '9007199254740993.125' },
+      { connectorId: 'readings', id: 'low', reading: low, amount: '0.000' },
     ],
   });
   const b2 = fakeB2();
@@ -365,6 +365,22 @@ test('Worker preserves signed BIGINT from a verified CAR and Foundry long parame
   const floatText = decodeArrowIpcStream(new Uint8Array(await floats.arrayBuffer()));
   assert.deepEqual(floatText.schema.map(field => field.type), ['Utf8', 'Utf8', 'Utf8']);
   assert.deepEqual(floatText.rows, [{ single_text: '1.2', negative_zero: '-0.0', joined: '1.0,4.25' }]);
+
+  const decimalQuery = `SELECT ROUND(amount, 2) AS rounded, CEIL(amount) AS ceiling,
+    FLOOR(-amount) AS floor, MOD(-amount, CAST(2 AS DECIMAL(2))) AS remainder FROM Measurement`;
+  for (const id of ['high', 'missing']) {
+    const response = await SqlQueries.executeOntology(platform, {
+      ontologyIdentifier: ontology,
+      query: decimalQuery + " WHERE id = '" + id + "'",
+    }, { preview: true });
+    const decimals = decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+    assert.deepEqual(decimals.schema.map(({ type, precision, scale, bitWidth }) => [type, precision, scale, bitWidth]), [
+      ['Decimal', 22, 2, 128], ['Decimal', 20, 0, 128], ['Decimal', 20, 0, 128], ['Decimal', 5, 3, 128],
+    ]);
+    assert.deepEqual(decimals.rows, id === 'high'
+      ? [{ rounded: '9007199254740993.13', ceiling: '9007199254740994', floor: '-9007199254740994', remainder: '-1.125' }]
+      : []);
+  }
 });
 
 test('Worker runs the official WriteableClient inside an authorized staged Action', { timeout: 30_000 }, async t => {
