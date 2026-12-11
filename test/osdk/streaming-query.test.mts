@@ -34,7 +34,11 @@ test('official OSDK consumes SQL Function SSE with versioned output and a termin
   assert.deepEqual(await Array.fromAsync(streaming.executeStreamingFunction(descriptor, {})), [{ sample: 2 }]);
   assert.deepEqual(await client(descriptor as any).executeFunction({}), [{ sample: 2 }]);
   const metadata = new URL(`/api/v2/ontologies/${model.rid}/queryTypes/${apiName}?version=1.2.0`, server.url);
-  assert.equal((await (await fetch(metadata, { headers: { authorization: `Bearer ${token}` } })).json()).version, '1.2.0');
+  const headers = { authorization: `Bearer ${token}` };
+  assert.equal((await (await fetch(metadata, { headers })).json()).version, '1.2.0');
+  metadata.search = '';
+  assert.equal((await (await fetch(metadata, { headers })).json()).version, '2.0.0-beta.1');
+  assert.deepEqual(await client({ type: 'query', apiName } as any).executeFunction({}), [{ sample: 9 }]);
 
   const endpoint = new URL(`/api/v2/functions/queries/${apiName}/streamingExecute?preview=true`, server.url);
   const fetchSse = (body = {}, url = endpoint, bearer = token) => fetch(url, {

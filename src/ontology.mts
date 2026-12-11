@@ -30,6 +30,7 @@ export const ONTOLOGY_BRANCHES_SCHEMA = 'yataverse.ontology.branches/v1';
 const ONTOLOGY_ATTACHMENTS_SCHEMA = 'yataverse.ontology.attachments/v1';
 const ONTOLOGY_MEDIA_SCHEMA = 'yataverse.ontology.media-items/v1';
 const ONTOLOGY_TIME_SERIES_SCHEMA = 'yataverse.ontology.time-series/v1';
+const ONTOLOGY_SQL_FUNCTIONS_SCHEMA = 'yataverse.ontology.sql-functions/v1';
 
 export const DEFAULT_BASE_IRI = 'https://awai.network/ns/ontology#';
 export const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
@@ -1905,6 +1906,34 @@ function normalizeSnapshotMediaItems(input, maxBytes, { allowBase64 = false } = 
   return new Map([...records].sort(([a], [b]) => compareCodeUnits(a, b)));
 }
 
+function normalizeSnapshotSqlFunctions(input) {
+  const isList = Array.isArray(input);
+  if (!isList && !isRecord(input)) bad('invalid-sql-functions', 'sqlFunctions must be an array or an object');
+  const versions = new Set();
+  const entries = Object.entries(input).map(([key, definition]) => {
+    assertSafeKey(key, 'sqlFunctions');
+    if (!isRecord(definition)) bad('invalid-sql-function', key);
+    const { sql, version, rid, description, publishedAt, parameters, output, typeReferences } = definition;
+    const apiName = typeof definition.apiName === 'string' ? definition.apiName.trim() : '';
+    if (!/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/.test(apiName) || typeof sql !== 'string' || !sql.trim()) {
+      bad('invalid-sql-function', key);
+    }
+    assertSafeKey(apiName, 'sqlFunctions.apiName');
+    if ((version !== undefined && (typeof version !== 'string' || !version.trim()))
+        || (rid !== undefined && (typeof rid !== 'string' || !rid.trim()))
+        || (description !== undefined && typeof description !== 'string')
+        || (publishedAt !== undefined && typeof publishedAt !== 'string')
+        || [parameters, output, typeReferences].some(value => value !== undefined && !isRecord(value))) {
+      bad('invalid-sql-function', apiName);
+    }
+    const identity = JSON.stringify([apiName, version ?? '1.0.0']);
+    if (versions.has(identity)) bad('duplicate-sql-function-version', identity);
+    versions.add(identity);
+    return [key, { ...definition, apiName }];
+  });
+  return isList ? entries.map(([, definition]) => definition) : Object.fromEntries(entries);
+}
+
 function normalizeSnapshotTimeSeries(input, maxPoints) {
   if (!Array.isArray(input) || input.length > maxPoints) bad('invalid-time-series', 'timeSeries must be a bounded array');
   const series = new Map();
@@ -2137,6 +2166,9 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     ? encodeBlock({ schema: ONTOLOGY_MEDIA_SCHEMA, version: 1, items: [...mediaItems.values()] }) : null;
   const timeSeriesBlock = timeSeries.size
     ? encodeBlock({ schema: ONTOLOGY_TIME_SERIES_SCHEMA, version: 1, series: [...timeSeries.values()] }) : null;
+  const sqlFunctions = input.sqlFunctions === undefined ? undefined : normalizeSnapshotSqlFunctions(input.sqlFunctions);
+  const sqlFunctionsBlock = sqlFunctions && Object.keys(sqlFunctions).length
+    ? encodeBlock({ schema: ONTOLOGY_SQL_FUNCTIONS_SCHEMA, version: 1, functions: sqlFunctions }) : null;
 
   const stats = {
     objectTypes: registry.objectTypes.length,
@@ -2168,12 +2200,14 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (attachmentsBlock) rootPayload.attachments = { cid: cidToBytes(attachmentsBlock.cid) };
   if (mediaBlock) rootPayload.mediaItems = { cid: cidToBytes(mediaBlock.cid) };
   if (timeSeriesBlock) rootPayload.timeSeries = { cid: cidToBytes(timeSeriesBlock.cid) };
+  if (sqlFunctionsBlock) rootPayload.sqlFunctions = { cid: cidToBytes(sqlFunctionsBlock.cid) };
   const rootBlock = encodeBlock(rootPayload);
   const blockListRaw = [rootBlock, registryBlock, factsBlock, quadsBlock, joinsBlock];
   if (branchesBlock) blockListRaw.push(branchesBlock);
   if (attachmentsBlock) blockListRaw.push(attachmentsBlock);
   if (mediaBlock) blockListRaw.push(mediaBlock);
   if (timeSeriesBlock) blockListRaw.push(timeSeriesBlock);
+  if (sqlFunctionsBlock) blockListRaw.push(sqlFunctionsBlock);
   const blocks = new Map();
   let totalBytes = 0;
   for (const b of blockListRaw) {
@@ -2205,6 +2239,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
       ...(attachmentsBlock ? { attachments: attachmentsBlock.cid } : {}),
       ...(mediaBlock ? { mediaItems: mediaBlock.cid } : {}),
       ...(timeSeriesBlock ? { timeSeries: timeSeriesBlock.cid } : {}),
+      ...(sqlFunctionsBlock ? { sqlFunctions: sqlFunctionsBlock.cid } : {}),
     },
     blocks,
     blockList,
@@ -2217,7 +2252,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     ...(mediaBlock ? { mediaItems } : {}),
     ...(timeSeriesBlock ? { timeSeries } : {}),
     ...(input.datasets && typeof input.datasets === 'object' ? { datasets: { ...input.datasets } } : {}),
-    ...(input.sqlFunctions ? { sqlFunctions: Array.isArray(input.sqlFunctions) ? [...input.sqlFunctions] : { ...input.sqlFunctions } } : {}),
+    ...(sqlFunctionsBlock ? { sqlFunctions } : {}),
     stats,
   };
   defineLazyCarBytes(snapshot, rootBlock.cid, blockList);
@@ -2253,6 +2288,7 @@ export function ontologySnapshotRootLinks(root) {
   if (Object.hasOwn(root, 'attachments')) children.attachments = extractLinkCid(root.attachments, 'attachments', requireDagCbor);
   if (Object.hasOwn(root, 'mediaItems')) children.mediaItems = extractLinkCid(root.mediaItems, 'mediaItems', requireDagCbor);
   if (Object.hasOwn(root, 'timeSeries')) children.timeSeries = extractLinkCid(root.timeSeries, 'timeSeries', requireDagCbor);
+  if (Object.hasOwn(root, 'sqlFunctions')) children.sqlFunctions = extractLinkCid(root.sqlFunctions, 'sqlFunctions', requireDagCbor);
   const parentBasisCid = root.parentBasis ? extractLinkCid(root.parentBasis, 'parentBasis', requireDagCbor) : null;
   return { children, parentBasisCid };
 }
@@ -2322,7 +2358,7 @@ export function verifyOntologySnapshot(
 
   const links = ontologySnapshotRootLinks(rootDecoded);
   const { registry: registryCid, facts: factsCid, quads: quadsCid, joins: joinsCid, branches: branchesCid,
-    attachments: attachmentsCid, mediaItems: mediaCid, timeSeries: timeSeriesCid } = links.children;
+    attachments: attachmentsCid, mediaItems: mediaCid, timeSeries: timeSeriesCid, sqlFunctions: sqlFunctionsCid } = links.children;
   const parentBasisCid = links.parentBasisCid;
 
   const expectedChildCids = new Set([resolvedRoot, ...Object.values(links.children)]);
@@ -2428,6 +2464,14 @@ export function verifyOntologySnapshot(
     }
     timeSeries = normalizeSnapshotTimeSeries(block.series, limits.maxQuads);
   }
+  let sqlFunctions;
+  if (sqlFunctionsCid) {
+    const block = fromDagCborSafe(verifiedBlocks.get(sqlFunctionsCid).value);
+    if (block?.schema !== ONTOLOGY_SQL_FUNCTIONS_SCHEMA || block.version !== 1) {
+      bad('invalid-sql-functions-block', sqlFunctionsCid);
+    }
+    sqlFunctions = normalizeSnapshotSqlFunctions(block.functions);
+  }
   verifySnapshotPropertyReferences(registry, factsDoc.facts, branches, attachments, mediaItems, timeSeries);
 
   const blockList = [...blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));
@@ -2450,6 +2494,7 @@ export function verifyOntologySnapshot(
       ...(attachmentsCid ? { attachments: attachmentsCid } : {}),
       ...(mediaCid ? { mediaItems: mediaCid } : {}),
       ...(timeSeriesCid ? { timeSeries: timeSeriesCid } : {}),
+      ...(sqlFunctionsCid ? { sqlFunctions: sqlFunctionsCid } : {}),
     },
     blocks,
     blockList,
@@ -2461,6 +2506,7 @@ export function verifyOntologySnapshot(
     ...(attachments ? { attachments } : {}),
     ...(mediaItems ? { mediaItems } : {}),
     ...(timeSeries ? { timeSeries } : {}),
+    ...(sqlFunctions ? { sqlFunctions } : {}),
     stats: {
       objectTypes: registry.objectTypes.length,
       connectors: registry.connectors.length,

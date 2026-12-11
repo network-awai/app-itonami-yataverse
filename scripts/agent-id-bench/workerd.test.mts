@@ -15,7 +15,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
-import { OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
+import { OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
 import { aggregate as aggregateObjects, list as listObjects, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
 import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
@@ -96,6 +96,73 @@ test('official Platform SDK reads and executes preview Functions v2 through work
     { statusCode: 403, errorName: 'PermissionDenied' });
   const ontologyReader = scopedClient('api:ontologies-read');
   await assert.rejects(Query.get(ontologyReader, globalName, preview), { statusCode: 403 });
+});
+
+test('official SDK reads and executes SQL Function versions pinned by an approved Ontology CAR', { timeout: 15000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const authorization = await new SignJWT({ scope: 'api:ontologies-read api:functions-read api:functions-execute', client_id: 'car-sql-reader' })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'car-sql' }).setIssuer('https://auth.awai.network')
+    .setAudience('https://yataverse.com').setSubject('car-sql-reader').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const name = 'readCarPrice';
+  const sql = amount => 'SELECT price + ' + amount + ' AS total FROM Reading';
+  const v1 = { apiName: name, rid: 'ri.function-registry.main.function.car-price', version: '1.0.0',
+    sql: sql(1), publishedAt: '2026-12-11T09:00:00Z',
+    output: { type: 'array', subType: { type: 'typeReference', typeId: 'Row' } },
+    typeReferences: { Row: { type: 'struct', fields: [{ name: 'total', fieldType: { type: 'integer' } }] } } };
+  const spec = {
+    id: 'published-sql-functions', includeDefaults: false,
+    objectTypes: [{ id: 'Reading', key: ['id'], attributes: { id: 'string', price: 'integer' } }],
+    connectors: [{ id: 'readings', objectType: 'Reading' }],
+    facts: [{ connectorId: 'readings', id: 'sample', price: 40 }],
+  };
+  const v2 = { ...v1, version: '2.0.0', sql: sql(2), publishedAt: '2026-12-11T08:00:00Z' };
+  const snapshot = buildOntologySnapshot({ ...spec, sqlFunctions: [v1, v2] });
+  const unapproved = buildOntologySnapshot({ ...spec, sqlFunctions: [{ ...v1, apiName: 'unapprovedQuery' }] });
+  const b2 = fakeB2();
+  for (const car of [snapshot, unapproved]) {
+    for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  }
+  const config = {
+    FOUNDRY_ONTOLOGY_RID: 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222',
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'car-sql' }] }),
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_SQL_FUNCTIONS: JSON.stringify([{ ...v1, version: '9.0.0', sql: sql(99) }, { apiName: 'legacyQuery', sql: sql(7) }]),
+  };
+  async function clients(extra = {}) {
+    const { mf } = await start({ ...config, ...extra }, b2);
+    const fetcher: typeof fetch = (input, init) => mf.dispatchFetch(input, init);
+    const client = createPlatformClient('https://yataverse.com', async () => authorization, undefined, fetcher);
+    return { mf, client };
+  }
+  async function verify(client: Awaited<ReturnType<typeof clients>>['client']) {
+    const latest = await Query.get(client, name, preview);
+    assert.equal(latest.version, '2.0.0');
+    assert.deepEqual(latest.typeReferences, v1.typeReferences);
+    assert.equal((await Query.getByRid(client, { ...preview, rid: v1.rid, version: v1.version })).version, '1.0.0');
+    assert.deepEqual(await Query.execute(client, name, {}, preview), { value: [{ total: 42 }] });
+    assert.deepEqual(await Query.execute(client, name, { version: v1.version }, preview), { value: [{ total: 41 }] });
+    assert.deepEqual(await Query.execute(client, name, { latestVersionResolution: 'PUBLISH_TIME' }, preview), { value: [{ total: 41 }] });
+    assert.deepEqual(await Query.execute(client, 'legacyQuery', {}, preview), { value: [{ total: 47 }] });
+    await assert.rejects(Query.get(client, 'unapprovedQuery', preview), { statusCode: 404 });
+    await assert.rejects(Query.execute(client, name, { branch: 'missing' }, preview), { statusCode: 404 });
+    const metadata = await OntologiesV2.getFullMetadata(client, config.FOUNDRY_ONTOLOGY_RID, preview);
+    assert.equal(metadata.queryTypes[name].version, '1.0.0');
+  }
+
+  const first = await clients();
+  try {
+    await verify(first.client);
+  } finally {
+    await first.mf.dispose();
+  }
+  const restarted = await clients();
+  t.after(() => restarted.mf.dispose());
+  await verify(restarted.client);
+  const denied = await clients({ READ_DENY_CIDS: snapshot.blockCids.sqlFunctions });
+  t.after(() => denied.mf.dispose());
+  await assert.rejects(Query.get(denied.client, name, preview), { statusCode: 451 });
+  await assert.rejects(Query.execute(denied.client, name, {}, preview), { statusCode: 451 });
+  assert.equal(b2.calls.put, 0);
 });
 
 test('independent workerd instances share Function execution results and cancellation through the node', { timeout: 25_000 }, async t => {

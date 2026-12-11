@@ -321,3 +321,33 @@ test('scanQuads enforces required visibility predicate and maxScanned bound', ()
     (e) => e instanceof OntologyError && e.code === 'scan-limit-exceeded',
   );
 });
+
+test('Ontology CAR binds SQL Function definitions and versions without changing legacy snapshots', () => {
+  const spec = { id: 'car-sql-roundtrip-oracle', includeDefaults: false,
+    objectTypes: [{ id: 'Reading', key: ['id'], attributes: { id: 'string' } }] };
+  const legacy = buildOntologySnapshot(spec);
+  assert.equal(legacy.basisCid, 'bafyreiccscwx554amrsq7iz6vltwewu4dusy7zjpilbwc4show3radbh2q');
+  assert.equal(buildOntologySnapshot({ ...spec, sqlFunctions: {} }).basisCid, legacy.basisCid);
+  assert.equal(verifyOntologySnapshot(legacy.carBytes).sqlFunctions, undefined);
+
+  const first = { apiName: 'readReading', version: '1.0.0', sql: 'SELECT id FROM Reading' };
+  const latest = { ...first, version: '2.0.0', description: 'latest publication',
+    output: { type: 'array', subType: { type: 'typeReference', typeId: 'Row' } },
+    typeReferences: { Row: { type: 'struct', fields: [{ name: 'id', fieldType: { type: 'string' } }] } } };
+  const lower = buildOntologySnapshot({ ...spec, sqlFunctions: [first] });
+  const higher = buildOntologySnapshot({ ...spec, sqlFunctions: [{ ...first, version: latest.version }] });
+  assert.notEqual(lower.basisCid, higher.basisCid);
+  const definitions = { previous: first, current: latest };
+  const snapshot = buildOntologySnapshot({ ...spec, sqlFunctions: definitions });
+  const read = verifyOntologySnapshot(snapshot.carBytes, { expectedBasisCid: snapshot.basisCid });
+  assert.equal(read.blockCids.sqlFunctions, snapshot.blockCids.sqlFunctions);
+  assert.deepEqual(read.sqlFunctions, definitions);
+  assert.deepEqual(verifyOntologySnapshot(lower.carBytes).sqlFunctions, [first]);
+
+  const incomplete = new Map(snapshot.blocks);
+  incomplete.delete(snapshot.blockCids.sqlFunctions);
+  assert.throws(() => verifyOntologySnapshot(incomplete, { rootCid: snapshot.basisCid }), { code: 'closure-incomplete' });
+  assert.throws(() => buildOntologySnapshot({ ...spec, sqlFunctions: [{ ...first, version: undefined }, first] }),
+    { code: 'duplicate-sql-function-version' });
+  assert.throws(() => buildOntologySnapshot({ ...spec, sqlFunctions: [{ ...first, version: 1 }] }), { code: 'invalid-sql-function' });
+});
