@@ -5,6 +5,7 @@ import { sqlCalendarText } from '../../src/ontology-sql-datetime.mts';
 import { decimalType, SqlDecimal } from '../../src/ontology-sql-decimal.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import { datasetFileSqlType } from './foundry-dataset-schemas.mts';
+import { avroCodecs, AvroReadLimit, decompressAvroBlock, type AvroCodec } from './foundry-dataset-avro-codecs.mts';
 
 const maxExpandedBytes = 16 * 1024 * 1024;
 const maxSchemaBytes = 64 * 1024;
@@ -12,10 +13,8 @@ const maxDecodedValues = 1_000_000;
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const magic = Uint8Array.of(0x4f, 0x62, 0x6a, 0x01);
 
-class AvroReadLimit extends Error {}
 type Read = (input: AvroInput) => unknown;
 type Schema = Record<string, unknown>;
-type Codec = 'null' | 'deflate' | 'snappy';
 
 function invalid(): never { throw new Error('Invalid Avro container'); }
 
@@ -267,23 +266,6 @@ function schemaReader(writer: unknown, field: DatasetFieldSchema, names: Map<str
   }
 }
 
-async function inflate(block: Uint8Array, remaining: number): Promise<Uint8Array> {
-  const stream = new Blob([block]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) return Buffer.concat(chunks, size);
-    size += value.length;
-    if (size > remaining) {
-      await reader.cancel();
-      throw new AvroReadLimit();
-    }
-    chunks.push(value);
-  }
-}
-
 function decodeSnappy(compressed: Uint8Array, budget: { values: number }, remaining: number): Uint8Array {
   const input = new AvroInput(compressed, budget);
   const size = input.unsignedVarint();
@@ -314,9 +296,9 @@ function decodeSnappy(compressed: Uint8Array, budget: { values: number }, remain
   return output;
 }
 
-async function expand(codec: Codec, block: Uint8Array, remaining: number, budget: { values: number }): Promise<Uint8Array> {
+async function expand(codec: AvroCodec, block: Uint8Array, remaining: number, budget: { values: number }): Promise<Uint8Array> {
   if (codec === 'null') return block;
-  if (codec === 'deflate') return inflate(block, remaining);
+  if (codec !== 'snappy') return decompressAvroBlock(codec, block, remaining);
   if (block.length < 5) return invalid();
   const data = decodeSnappy(block.subarray(0, block.length - 4), budget, remaining);
   const checksum = new DataView(block.buffer, block.byteOffset, block.length).getUint32(block.length - 4);
@@ -345,8 +327,9 @@ export async function decodeAvroDataset(datasetRid: string, fields: DatasetField
       const rawSchema = metadata.get('avro.schema');
       if (!rawSchema || rawSchema.length > maxSchemaBytes) return invalid();
       const rawCodec = metadata.get('avro.codec');
-      const codec = rawCodec === undefined ? 'null' : utf8.decode(rawCodec);
-      if (codec !== 'null' && codec !== 'deflate' && codec !== 'snappy') throw unsupported();
+      const name = rawCodec === undefined ? 'null' : utf8.decode(rawCodec);
+      const codec = avroCodecs.find(candidate => candidate === name);
+      if (!codec) throw unsupported();
       const read = schemaReader(JSON.parse(utf8.decode(rawSchema)), schema, new Map());
       const sync = input.take(16);
       while (input.remaining && rows.length < limit) {

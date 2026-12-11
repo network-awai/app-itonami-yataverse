@@ -1,4 +1,5 @@
-import { crc32 } from 'node:zlib';
+import { execFileSync } from 'node:child_process';
+import { constants, crc32, zstdCompressSync } from 'node:zlib';
 import avsc from 'avsc';
 import snappy from 'snappyjs';
 
@@ -52,13 +53,21 @@ function ledgerType() {
   });
 }
 
-type AvroCodec = 'null' | 'deflate' | 'snappy';
+type AvroCodec = 'null' | 'deflate' | 'snappy' | 'bzip2' | 'xz' | 'zstandard';
 type LedgerRow = {
   id: number | string; at: string; balance: string; day: string | null;
   owner: { label: string }; flags: boolean[]; tags: Map<string, number>;
 };
 
-export async function writeAvroLedger(row: LedgerRow, codec: AvroCodec): Promise<Buffer> {
+export async function writeAvroLedger(row: LedgerRow, codec: AvroCodec,
+  options: { truncateBlock?: boolean; largeWindow?: boolean } = {},
+): Promise<Buffer> {
+  const compress = (encoder: (bytes: Buffer) => Buffer) => (input: Buffer, callback) => {
+    let output: Buffer;
+    try { output = encoder(input); }
+    catch (error) { return callback(error); }
+    callback(null, options.truncateBlock ? output.subarray(0, -1) : output);
+  };
   const coefficient = BigInt(row.balance.replace('.', ''));
   const balance = Buffer.alloc(16);
   balance.writeBigInt64BE(coefficient >> 64n);
@@ -67,11 +76,18 @@ export async function writeAvroLedger(row: LedgerRow, codec: AvroCodec): Promise
     codec,
     codecs: {
       ...avsc.streams.BlockEncoder.getDefaultCodecs(),
-      snappy(input, callback) {
+      snappy: compress(input => {
         const checksum = Buffer.alloc(4);
         checksum.writeUInt32BE(crc32(input));
-        callback(null, Buffer.concat([snappy.compress(input), checksum]));
-      },
+        return Buffer.concat([snappy.compress(input), checksum]);
+      }),
+      bzip2: compress(input => execFileSync('bzip2', ['--stdout'], { input })),
+      xz: compress(input => execFileSync('xz', options.largeWindow
+        ? ['--stdout', '--lzma2=preset=0,dict=128MiB'] : ['--stdout'], { input })),
+      zstandard: compress(input => zstdCompressSync(input, { params: {
+        [constants.ZSTD_c_checksumFlag]: 1,
+        ...(options.largeWindow ? { [constants.ZSTD_c_windowLog]: 25, [constants.ZSTD_c_contentSizeFlag]: 0 } : {}),
+      } })),
     },
     writeHeader: 'always',
   });

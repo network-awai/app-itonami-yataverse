@@ -11,15 +11,18 @@ import { TERMS, POLICY } from '../../test/agent-identity-fixtures.mts';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const parquetModule = 'parquet-wasm/esm/parquet_wasm_bg.wasm';
 const parquetWasm = readFile(fileURLToPath(import.meta.resolve(parquetModule)));
+const xzWasm = readFile(new URL('../../worker/src/avro-xz-decompress.wasm', import.meta.url));
 let script = null;
 export async function workerScript() {
   if (script) return script;
   const out = await build({ entryPoints: [`${here}bench-worker.mts`], bundle: true, write: false, format: 'esm',
     platform: 'neutral', target: 'es2022', mainFields: ['browser', 'module', 'main'], conditions: ['workerd', 'worker', 'browser', 'import'],
     external: ['cloudflare:workers', 'node:*'], loader: { '.mts': 'ts' }, logLevel: 'error',
-    plugins: [{ name: 'compiled-parquet', setup(build) {
+    plugins: [{ name: 'compiled-dataset-decoders', setup(build) {
       build.onResolve({ filter: /^parquet-wasm\/esm\/parquet_wasm_bg\.wasm$/ },
         () => ({ path: './dataset-parquet.wasm', external: true }));
+      build.onResolve({ filter: /avro-xz-decompress\.wasm$/ },
+        () => ({ path: './avro-xz-decompress.wasm', external: true }));
     } }],
     banner: { js: "import { Buffer } from 'node:buffer'; globalThis.Buffer ??= Buffer;" },
     alias: { crypto: 'node:crypto', buffer: 'node:buffer', fs: 'node:fs' } });
@@ -45,6 +48,7 @@ export async function start(extra = {}, b2 = fakeB2(), durableObjectsPersist?: s
     modules: [
       { type: 'ESModule', path: 'bench-worker.js', contents: await workerScript() },
       { type: 'CompiledWasm', path: 'dataset-parquet.wasm', contents: await parquetWasm },
+      { type: 'CompiledWasm', path: 'avro-xz-decompress.wasm', contents: await xzWasm },
     ],
     compatibilityDate: '2026-08-06' /* newest this workerd supports; production uses 2026-11-01 */,
     compatibilityFlags: ['nodejs_compat', 'enable_request_signal'],
