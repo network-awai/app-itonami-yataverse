@@ -96,12 +96,13 @@ import { STREAMING_QUERY_ROUTE } from '../../src/osdk/streaming-query.mts';
 import { FOUNDRY_ONTOLOGIES, FOUNDRY_SQL_QUERIES, FOUNDRY_SUBSCRIPTIONS, handleFoundryOntologies } from './foundry-v2.mts';
 import type { WorkerStagedAction } from './foundry-staged-actions.mts';
 import { isPublicFoundryRequest } from './foundry-ontology.mts';
+import { readPrivateOntologySnapshot } from './foundry-private-snapshots.mts';
 import { FOUNDRY_MEDIA_SETS } from './foundry-media.mts';
 import { byteRange } from './byte-range.mts';
 import { errorLogFields } from './log-redact.mts';
 import { LLMS_TXT, LLMS_FULL_TXT } from './agent-docs.generated.mts';
 
-// Authenticated Foundry reads resolve only the deployment's pinned public CIDs.
+// Foundry reads resolve deployment-pinned CIDs and enforce their source's access boundary.
 const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({ ...WORKER_SNAPSHOT_LIMITS });
 
 const DEFAULT_FETCH_IMPL = (input, init) => fetch(input, init);
@@ -238,6 +239,7 @@ function b2(env, deps) {
     putTemporaryObjectSet: (id, bytes) => call('PUT', `foundry-temporary-object-sets/${id}`, {
       body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/jose' },
     }),
+    getPrivateOntologyCar: (cid) => call('GET', `foundry-private-ontology-cars/${cid}`),
     getPrivateAttachment: (key) => call('GET', `foundry-private-attachments/${key}`),
     putPrivateAttachment: (key, bytes) => call('PUT', `foundry-private-attachments/${key}`, {
       body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/octet-stream' },
@@ -1037,8 +1039,10 @@ async function handleCore(request, env, deps = {}) {
       || url.pathname.startsWith(FOUNDRY_MEDIA_SETS + '/')
       || url.pathname.startsWith(FOUNDRY_SUBSCRIPTIONS + '/')
       || url.pathname === FOUNDRY_SQL_QUERIES || url.pathname.startsWith(FOUNDRY_SQL_QUERIES + '/')) {
-    return handleFoundryOntologies(request, url, env, readCapped, (cid) => {
+    return handleFoundryOntologies(request, url, env, readCapped, async (cid, reader) => {
       const store = b2(env, deps);
+      const privateSnapshot = await readPrivateOntologySnapshot(env, cid, reader, () => store, readCapped, FOUNDRY_SNAPSHOT_LIMITS);
+      if (privateSnapshot) return privateSnapshot;
       return loadSnapshotFromStore(cid, {
         hasStore: Boolean(store),
         storeScope: snapshotStoreScope(env, deps.fetchImpl),
