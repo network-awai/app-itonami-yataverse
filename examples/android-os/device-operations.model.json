@@ -1,0 +1,3297 @@
+{
+  "id": "awai-device-operations",
+  "apiName": "awai-device-operations",
+  "rid": "ri.ontology.yataverse.ontology.awai-device-operations",
+  "displayName": "Awai 7735HS screens and unattended procedures",
+  "description": "Firmware, boot loader and diagnostic screens, their items and readings, procedures, steps, runs and hypotheses",
+  "source": {
+    "label": "examples/android-os/device-operations-ontology",
+    "path": "examples/android-os/device-operations-ontology/ontology.mts",
+    "sha256": "26ca462821ce45f03d7eff1ebe57689d228ab98c1975987de7f9dbf1f8fb9e76",
+    "makerVersion": "0.94.0",
+    "irSha256": "d3d1b6b8ad6d6fd5b22e89baaa60d6074c26438a7764f3bfd489683f03bc4c08",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "AwaiOpArtifact": {
+      "apiName": "AwaiOpArtifact",
+      "displayName": "Artifact",
+      "pluralDisplayName": "Artifacts",
+      "primaryKey": "artifactId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ArtifactId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "location": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Location"
+        },
+        "producedByProcessId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProducedByProcessId"
+        },
+        "signedSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SignedSha256"
+        },
+        "signer": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Signer"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        },
+        "unsignedSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnsignedSha256"
+        }
+      }
+    },
+    "AwaiOpGate": {
+      "apiName": "AwaiOpGate",
+      "displayName": "Gate",
+      "pluralDisplayName": "Gates",
+      "primaryKey": "gateId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "decidedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DecidedAt"
+        },
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Decision"
+        },
+        "gateId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "GateId"
+        },
+        "holder": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Holder"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        }
+      }
+    },
+    "AwaiOpHypothesis": {
+      "apiName": "AwaiOpHypothesis",
+      "displayName": "Hypothesis",
+      "pluralDisplayName": "Hypotheses",
+      "primaryKey": "hypothesisId",
+      "titleProperty": "statement",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "evidenceAgainst": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceAgainst"
+        },
+        "evidenceFor": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceFor"
+        },
+        "hypothesisId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HypothesisId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "statement": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Statement"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "testProcedureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TestProcedureId"
+        }
+      }
+    },
+    "AwaiOpItem": {
+      "apiName": "AwaiOpItem",
+      "displayName": "Screen item",
+      "pluralDisplayName": "Screen items",
+      "primaryKey": "itemId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ItemId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Note"
+        },
+        "opensScreenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OpensScreenId"
+        },
+        "position": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Position"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "values": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Values"
+        }
+      }
+    },
+    "AwaiOpMeasure": {
+      "apiName": "AwaiOpMeasure",
+      "displayName": "Measurement",
+      "pluralDisplayName": "Measurements",
+      "primaryKey": "measureId",
+      "titleProperty": "measureId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "endedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EndedAt"
+        },
+        "measureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "MeasureId"
+        },
+        "metric": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Metric"
+        },
+        "processId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProcessId"
+        },
+        "resource": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Resource"
+        },
+        "seconds": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Seconds"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StartedAt"
+        }
+      }
+    },
+    "AwaiOpProcedure": {
+      "apiName": "AwaiOpProcedure",
+      "displayName": "Procedure",
+      "pluralDisplayName": "Procedures",
+      "primaryKey": "procedureId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "changesFirmware": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ChangesFirmware"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "needsOwner": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "NeedsOwner"
+        },
+        "preconditions": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Preconditions"
+        },
+        "procedureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProcedureId"
+        },
+        "purpose": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Purpose"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        },
+        "tracker": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Tracker"
+        },
+        "writesDisk": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WritesDisk"
+        }
+      }
+    },
+    "AwaiOpProcess": {
+      "apiName": "AwaiOpProcess",
+      "displayName": "Process",
+      "pluralDisplayName": "Processes",
+      "primaryKey": "processId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Actor"
+        },
+        "afterProcessId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AfterProcessId"
+        },
+        "expect": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Expect"
+        },
+        "gateId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "GateId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "onFailure": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OnFailure"
+        },
+        "procedureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProcedureId"
+        },
+        "processId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProcessId"
+        },
+        "resource": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Resource"
+        },
+        "runbook": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Runbook"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Seq"
+        },
+        "sessionRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SessionRef"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        }
+      }
+    },
+    "AwaiOpProcessArtifact": {
+      "apiName": "AwaiOpProcessArtifact",
+      "displayName": "Process artifact",
+      "pluralDisplayName": "Process artifacts",
+      "primaryKey": "ioId",
+      "titleProperty": "ioId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ArtifactId"
+        },
+        "ioId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "IoId"
+        },
+        "processId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProcessId"
+        },
+        "role": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Role"
+        }
+      }
+    },
+    "AwaiOpReading": {
+      "apiName": "AwaiOpReading",
+      "displayName": "Item reading",
+      "pluralDisplayName": "Item readings",
+      "primaryKey": "readingId",
+      "titleProperty": "readingId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ItemId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObservedAt"
+        },
+        "readingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReadingId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "value": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Value"
+        }
+      }
+    },
+    "AwaiOpRun": {
+      "apiName": "AwaiOpRun",
+      "displayName": "Procedure run",
+      "pluralDisplayName": "Procedure runs",
+      "primaryKey": "runId",
+      "titleProperty": "runId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "finding": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Finding"
+        },
+        "procedureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProcedureId"
+        },
+        "result": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Result"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StartedAt"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        }
+      }
+    },
+    "AwaiOpScreen": {
+      "apiName": "AwaiOpScreen",
+      "displayName": "Screen",
+      "pluralDisplayName": "Screens",
+      "primaryKey": "screenId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "firmware": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Firmware"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "parentScreenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ParentScreenId"
+        },
+        "producer": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Producer"
+        },
+        "reachedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReachedBy"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AwaiOpSource": {
+      "apiName": "AwaiOpSource",
+      "displayName": "Source",
+      "pluralDisplayName": "Sources",
+      "primaryKey": "sourceId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "recordedOn": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RecordedOn"
+        },
+        "ref": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Ref"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "AwaiOpStep": {
+      "apiName": "AwaiOpStep",
+      "displayName": "Procedure step",
+      "pluralDisplayName": "Procedure steps",
+      "primaryKey": "stepId",
+      "titleProperty": "instruction",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Actor"
+        },
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Basis"
+        },
+        "expect": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Expect"
+        },
+        "input": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Input"
+        },
+        "instruction": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Instruction"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ItemId"
+        },
+        "onFailure": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OnFailure"
+        },
+        "procedureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProcedureId"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScreenId"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Seq"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StepId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "processUses",
+      "displayName": "ProcessUses",
+      "linkTypeId": "op-artifact-io",
+      "sourceType": "AwaiOpArtifact",
+      "targetType": "AwaiOpProcessArtifact",
+      "cardinality": "MANY",
+      "sourceKey": "artifactId",
+      "targetKey": "artifactId",
+      "foreignKeyProperty": "artifactId"
+    },
+    {
+      "apiName": "producedBy",
+      "displayName": "ProducedBy",
+      "linkTypeId": "op-process-produces",
+      "sourceType": "AwaiOpArtifact",
+      "targetType": "AwaiOpProcess",
+      "cardinality": "ONE",
+      "sourceKey": "producedByProcessId",
+      "targetKey": "processId",
+      "foreignKeyProperty": "producedByProcessId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-artifacts",
+      "sourceType": "AwaiOpArtifact",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "processes",
+      "displayName": "Processes",
+      "linkTypeId": "op-gate-processes",
+      "sourceType": "AwaiOpGate",
+      "targetType": "AwaiOpProcess",
+      "cardinality": "MANY",
+      "sourceKey": "gateId",
+      "targetKey": "gateId",
+      "foreignKeyProperty": "gateId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-gates",
+      "sourceType": "AwaiOpGate",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-hypotheses",
+      "sourceType": "AwaiOpHypothesis",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "testProcedure",
+      "displayName": "TestProcedure",
+      "linkTypeId": "op-procedure-hypotheses",
+      "sourceType": "AwaiOpHypothesis",
+      "targetType": "AwaiOpProcedure",
+      "cardinality": "ONE",
+      "sourceKey": "testProcedureId",
+      "targetKey": "procedureId",
+      "foreignKeyProperty": "testProcedureId"
+    },
+    {
+      "apiName": "opens",
+      "displayName": "Opens",
+      "linkTypeId": "op-item-opens",
+      "sourceType": "AwaiOpItem",
+      "targetType": "AwaiOpScreen",
+      "cardinality": "ONE",
+      "sourceKey": "opensScreenId",
+      "targetKey": "screenId",
+      "foreignKeyProperty": "opensScreenId"
+    },
+    {
+      "apiName": "readings",
+      "displayName": "Readings",
+      "linkTypeId": "op-item-readings",
+      "sourceType": "AwaiOpItem",
+      "targetType": "AwaiOpReading",
+      "cardinality": "MANY",
+      "sourceKey": "itemId",
+      "targetKey": "itemId",
+      "foreignKeyProperty": "itemId"
+    },
+    {
+      "apiName": "screen",
+      "displayName": "Screen",
+      "linkTypeId": "op-screen-items",
+      "sourceType": "AwaiOpItem",
+      "targetType": "AwaiOpScreen",
+      "cardinality": "ONE",
+      "sourceKey": "screenId",
+      "targetKey": "screenId",
+      "foreignKeyProperty": "screenId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-items",
+      "sourceType": "AwaiOpItem",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "steps",
+      "displayName": "Steps",
+      "linkTypeId": "op-item-steps",
+      "sourceType": "AwaiOpItem",
+      "targetType": "AwaiOpStep",
+      "cardinality": "MANY",
+      "sourceKey": "itemId",
+      "targetKey": "itemId",
+      "foreignKeyProperty": "itemId"
+    },
+    {
+      "apiName": "process",
+      "displayName": "Process",
+      "linkTypeId": "op-process-measures",
+      "sourceType": "AwaiOpMeasure",
+      "targetType": "AwaiOpProcess",
+      "cardinality": "ONE",
+      "sourceKey": "processId",
+      "targetKey": "processId",
+      "foreignKeyProperty": "processId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-measures",
+      "sourceType": "AwaiOpMeasure",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "processes",
+      "displayName": "Processes",
+      "linkTypeId": "op-procedure-processes",
+      "sourceType": "AwaiOpProcedure",
+      "targetType": "AwaiOpProcess",
+      "cardinality": "MANY",
+      "sourceKey": "procedureId",
+      "targetKey": "procedureId",
+      "foreignKeyProperty": "procedureId"
+    },
+    {
+      "apiName": "runs",
+      "displayName": "Runs",
+      "linkTypeId": "op-procedure-runs",
+      "sourceType": "AwaiOpProcedure",
+      "targetType": "AwaiOpRun",
+      "cardinality": "MANY",
+      "sourceKey": "procedureId",
+      "targetKey": "procedureId",
+      "foreignKeyProperty": "procedureId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-procedures",
+      "sourceType": "AwaiOpProcedure",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "steps",
+      "displayName": "Steps",
+      "linkTypeId": "op-procedure-steps",
+      "sourceType": "AwaiOpProcedure",
+      "targetType": "AwaiOpStep",
+      "cardinality": "MANY",
+      "sourceKey": "procedureId",
+      "targetKey": "procedureId",
+      "foreignKeyProperty": "procedureId"
+    },
+    {
+      "apiName": "tests",
+      "displayName": "Tests",
+      "linkTypeId": "op-procedure-hypotheses",
+      "sourceType": "AwaiOpProcedure",
+      "targetType": "AwaiOpHypothesis",
+      "cardinality": "MANY",
+      "sourceKey": "procedureId",
+      "targetKey": "testProcedureId",
+      "foreignKeyProperty": "testProcedureId"
+    },
+    {
+      "apiName": "afterProcess",
+      "displayName": "AfterProcess",
+      "linkTypeId": "op-process-after",
+      "sourceType": "AwaiOpProcess",
+      "targetType": "AwaiOpProcess",
+      "cardinality": "ONE",
+      "sourceKey": "afterProcessId",
+      "targetKey": "processId",
+      "foreignKeyProperty": "afterProcessId"
+    },
+    {
+      "apiName": "artifactUses",
+      "displayName": "ArtifactUses",
+      "linkTypeId": "op-process-io",
+      "sourceType": "AwaiOpProcess",
+      "targetType": "AwaiOpProcessArtifact",
+      "cardinality": "MANY",
+      "sourceKey": "processId",
+      "targetKey": "processId",
+      "foreignKeyProperty": "processId"
+    },
+    {
+      "apiName": "gate",
+      "displayName": "Gate",
+      "linkTypeId": "op-gate-processes",
+      "sourceType": "AwaiOpProcess",
+      "targetType": "AwaiOpGate",
+      "cardinality": "ONE",
+      "sourceKey": "gateId",
+      "targetKey": "gateId",
+      "foreignKeyProperty": "gateId"
+    },
+    {
+      "apiName": "measures",
+      "displayName": "Measures",
+      "linkTypeId": "op-process-measures",
+      "sourceType": "AwaiOpProcess",
+      "targetType": "AwaiOpMeasure",
+      "cardinality": "MANY",
+      "sourceKey": "processId",
+      "targetKey": "processId",
+      "foreignKeyProperty": "processId"
+    },
+    {
+      "apiName": "nextProcesses",
+      "displayName": "NextProcesses",
+      "linkTypeId": "op-process-after",
+      "sourceType": "AwaiOpProcess",
+      "targetType": "AwaiOpProcess",
+      "cardinality": "MANY",
+      "sourceKey": "processId",
+      "targetKey": "afterProcessId",
+      "foreignKeyProperty": "afterProcessId"
+    },
+    {
+      "apiName": "procedure",
+      "displayName": "Procedure",
+      "linkTypeId": "op-procedure-processes",
+      "sourceType": "AwaiOpProcess",
+      "targetType": "AwaiOpProcedure",
+      "cardinality": "ONE",
+      "sourceKey": "procedureId",
+      "targetKey": "procedureId",
+      "foreignKeyProperty": "procedureId"
+    },
+    {
+      "apiName": "produced",
+      "displayName": "Produced",
+      "linkTypeId": "op-process-produces",
+      "sourceType": "AwaiOpProcess",
+      "targetType": "AwaiOpArtifact",
+      "cardinality": "MANY",
+      "sourceKey": "processId",
+      "targetKey": "producedByProcessId",
+      "foreignKeyProperty": "producedByProcessId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-processes",
+      "sourceType": "AwaiOpProcess",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "artifact",
+      "displayName": "Artifact",
+      "linkTypeId": "op-artifact-io",
+      "sourceType": "AwaiOpProcessArtifact",
+      "targetType": "AwaiOpArtifact",
+      "cardinality": "ONE",
+      "sourceKey": "artifactId",
+      "targetKey": "artifactId",
+      "foreignKeyProperty": "artifactId"
+    },
+    {
+      "apiName": "process",
+      "displayName": "Process",
+      "linkTypeId": "op-process-io",
+      "sourceType": "AwaiOpProcessArtifact",
+      "targetType": "AwaiOpProcess",
+      "cardinality": "ONE",
+      "sourceKey": "processId",
+      "targetKey": "processId",
+      "foreignKeyProperty": "processId"
+    },
+    {
+      "apiName": "item",
+      "displayName": "Item",
+      "linkTypeId": "op-item-readings",
+      "sourceType": "AwaiOpReading",
+      "targetType": "AwaiOpItem",
+      "cardinality": "ONE",
+      "sourceKey": "itemId",
+      "targetKey": "itemId",
+      "foreignKeyProperty": "itemId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-readings",
+      "sourceType": "AwaiOpReading",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "procedure",
+      "displayName": "Procedure",
+      "linkTypeId": "op-procedure-runs",
+      "sourceType": "AwaiOpRun",
+      "targetType": "AwaiOpProcedure",
+      "cardinality": "ONE",
+      "sourceKey": "procedureId",
+      "targetKey": "procedureId",
+      "foreignKeyProperty": "procedureId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-runs",
+      "sourceType": "AwaiOpRun",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "childScreens",
+      "displayName": "ChildScreens",
+      "linkTypeId": "op-screen-children",
+      "sourceType": "AwaiOpScreen",
+      "targetType": "AwaiOpScreen",
+      "cardinality": "MANY",
+      "sourceKey": "screenId",
+      "targetKey": "parentScreenId",
+      "foreignKeyProperty": "parentScreenId"
+    },
+    {
+      "apiName": "items",
+      "displayName": "Items",
+      "linkTypeId": "op-screen-items",
+      "sourceType": "AwaiOpScreen",
+      "targetType": "AwaiOpItem",
+      "cardinality": "MANY",
+      "sourceKey": "screenId",
+      "targetKey": "screenId",
+      "foreignKeyProperty": "screenId"
+    },
+    {
+      "apiName": "openedBy",
+      "displayName": "OpenedBy",
+      "linkTypeId": "op-item-opens",
+      "sourceType": "AwaiOpScreen",
+      "targetType": "AwaiOpItem",
+      "cardinality": "MANY",
+      "sourceKey": "screenId",
+      "targetKey": "opensScreenId",
+      "foreignKeyProperty": "opensScreenId"
+    },
+    {
+      "apiName": "parentScreen",
+      "displayName": "ParentScreen",
+      "linkTypeId": "op-screen-children",
+      "sourceType": "AwaiOpScreen",
+      "targetType": "AwaiOpScreen",
+      "cardinality": "ONE",
+      "sourceKey": "parentScreenId",
+      "targetKey": "screenId",
+      "foreignKeyProperty": "parentScreenId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-screens",
+      "sourceType": "AwaiOpScreen",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "steps",
+      "displayName": "Steps",
+      "linkTypeId": "op-screen-steps",
+      "sourceType": "AwaiOpScreen",
+      "targetType": "AwaiOpStep",
+      "cardinality": "MANY",
+      "sourceKey": "screenId",
+      "targetKey": "screenId",
+      "foreignKeyProperty": "screenId"
+    },
+    {
+      "apiName": "artifacts",
+      "displayName": "Artifacts",
+      "linkTypeId": "op-source-artifacts",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpArtifact",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "gates",
+      "displayName": "Gates",
+      "linkTypeId": "op-source-gates",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpGate",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "hypotheses",
+      "displayName": "Hypotheses",
+      "linkTypeId": "op-source-hypotheses",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpHypothesis",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "items",
+      "displayName": "Items",
+      "linkTypeId": "op-source-items",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpItem",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "measures",
+      "displayName": "Measures",
+      "linkTypeId": "op-source-measures",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpMeasure",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "procedures",
+      "displayName": "Procedures",
+      "linkTypeId": "op-source-procedures",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpProcedure",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "processes",
+      "displayName": "Processes",
+      "linkTypeId": "op-source-processes",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpProcess",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "readings",
+      "displayName": "Readings",
+      "linkTypeId": "op-source-readings",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpReading",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "runs",
+      "displayName": "Runs",
+      "linkTypeId": "op-source-runs",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpRun",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "screens",
+      "displayName": "Screens",
+      "linkTypeId": "op-source-screens",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpScreen",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "steps",
+      "displayName": "Steps",
+      "linkTypeId": "op-source-steps",
+      "sourceType": "AwaiOpSource",
+      "targetType": "AwaiOpStep",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "item",
+      "displayName": "Item",
+      "linkTypeId": "op-item-steps",
+      "sourceType": "AwaiOpStep",
+      "targetType": "AwaiOpItem",
+      "cardinality": "ONE",
+      "sourceKey": "itemId",
+      "targetKey": "itemId",
+      "foreignKeyProperty": "itemId"
+    },
+    {
+      "apiName": "procedure",
+      "displayName": "Procedure",
+      "linkTypeId": "op-procedure-steps",
+      "sourceType": "AwaiOpStep",
+      "targetType": "AwaiOpProcedure",
+      "cardinality": "ONE",
+      "sourceKey": "procedureId",
+      "targetKey": "procedureId",
+      "foreignKeyProperty": "procedureId"
+    },
+    {
+      "apiName": "screen",
+      "displayName": "Screen",
+      "linkTypeId": "op-screen-steps",
+      "sourceType": "AwaiOpStep",
+      "targetType": "AwaiOpScreen",
+      "cardinality": "ONE",
+      "sourceKey": "screenId",
+      "targetKey": "screenId",
+      "foreignKeyProperty": "screenId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "op-source-steps",
+      "sourceType": "AwaiOpStep",
+      "targetType": "AwaiOpSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    }
+  ],
+  "actionTypes": {
+    "add-procedure-step": {
+      "apiName": "add-procedure-step",
+      "displayName": "Create Procedure step",
+      "parameterOrdering": [
+        "state",
+        "stepId",
+        "procedureId",
+        "seq",
+        "actor",
+        "screenId",
+        "itemId",
+        "instruction",
+        "input",
+        "expect",
+        "onFailure",
+        "basis",
+        "sourceId"
+      ],
+      "parameters": {
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Actor"
+        },
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Basis"
+        },
+        "expect": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Expect"
+        },
+        "input": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Input"
+        },
+        "instruction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Instruction"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ItemId"
+        },
+        "onFailure": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OnFailure"
+        },
+        "procedureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProcedureId"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Seq"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "verified",
+            "unverified"
+          ],
+          "displayName": "State"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StepId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiOpStep",
+          "propertyValues": {
+            "stepId": {
+              "type": "parameterId",
+              "parameterId": "stepId"
+            },
+            "procedureId": {
+              "type": "parameterId",
+              "parameterId": "procedureId"
+            },
+            "seq": {
+              "type": "parameterId",
+              "parameterId": "seq"
+            },
+            "actor": {
+              "type": "parameterId",
+              "parameterId": "actor"
+            },
+            "screenId": {
+              "type": "parameterId",
+              "parameterId": "screenId"
+            },
+            "itemId": {
+              "type": "parameterId",
+              "parameterId": "itemId"
+            },
+            "instruction": {
+              "type": "parameterId",
+              "parameterId": "instruction"
+            },
+            "input": {
+              "type": "parameterId",
+              "parameterId": "input"
+            },
+            "expect": {
+              "type": "parameterId",
+              "parameterId": "expect"
+            },
+            "onFailure": {
+              "type": "parameterId",
+              "parameterId": "onFailure"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "decide-gate": {
+      "apiName": "decide-gate",
+      "displayName": "Modify Gate",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "state",
+        "decision",
+        "decidedAt",
+        "sourceId"
+      ],
+      "parameters": {
+        "decidedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DecidedAt"
+        },
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Decision"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiOpGate",
+            "objectTypeApiName": "AwaiOpGate"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "open",
+            "passed",
+            "refused"
+          ],
+          "displayName": "State"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiOpGate",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "decision": {
+              "type": "parameterId",
+              "parameterId": "decision"
+            },
+            "decidedAt": {
+              "type": "parameterId",
+              "parameterId": "decidedAt"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "link-process-artifact": {
+      "apiName": "link-process-artifact",
+      "displayName": "Create Process artifact",
+      "parameterOrdering": [
+        "role",
+        "ioId",
+        "processId",
+        "artifactId"
+      ],
+      "parameters": {
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ArtifactId"
+        },
+        "ioId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IoId"
+        },
+        "processId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProcessId"
+        },
+        "role": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "input",
+            "output"
+          ],
+          "displayName": "Role"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiOpProcessArtifact",
+          "propertyValues": {
+            "ioId": {
+              "type": "parameterId",
+              "parameterId": "ioId"
+            },
+            "processId": {
+              "type": "parameterId",
+              "parameterId": "processId"
+            },
+            "artifactId": {
+              "type": "parameterId",
+              "parameterId": "artifactId"
+            },
+            "role": {
+              "type": "parameterId",
+              "parameterId": "role"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-artifact": {
+      "apiName": "record-artifact",
+      "displayName": "Create Artifact",
+      "parameterOrdering": [
+        "state",
+        "artifactId",
+        "label",
+        "kind",
+        "unsignedSha256",
+        "signedSha256",
+        "signer",
+        "location",
+        "producedByProcessId",
+        "sourceId"
+      ],
+      "parameters": {
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ArtifactId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Label"
+        },
+        "location": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Location"
+        },
+        "producedByProcessId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProducedByProcessId"
+        },
+        "signedSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SignedSha256"
+        },
+        "signer": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Signer"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "built",
+            "signed",
+            "staged",
+            "applied",
+            "superseded"
+          ],
+          "displayName": "State"
+        },
+        "unsignedSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnsignedSha256"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiOpArtifact",
+          "propertyValues": {
+            "artifactId": {
+              "type": "parameterId",
+              "parameterId": "artifactId"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "unsignedSha256": {
+              "type": "parameterId",
+              "parameterId": "unsignedSha256"
+            },
+            "signedSha256": {
+              "type": "parameterId",
+              "parameterId": "signedSha256"
+            },
+            "signer": {
+              "type": "parameterId",
+              "parameterId": "signer"
+            },
+            "location": {
+              "type": "parameterId",
+              "parameterId": "location"
+            },
+            "producedByProcessId": {
+              "type": "parameterId",
+              "parameterId": "producedByProcessId"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-gate": {
+      "apiName": "record-gate",
+      "displayName": "Create Gate",
+      "parameterOrdering": [
+        "kind",
+        "gateId",
+        "label",
+        "holder",
+        "state",
+        "decision",
+        "decidedAt",
+        "sourceId"
+      ],
+      "parameters": {
+        "decidedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DecidedAt"
+        },
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Decision"
+        },
+        "gateId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GateId"
+        },
+        "holder": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Holder"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "owner-approval",
+            "person-at-unit"
+          ],
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Label"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "State"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiOpGate",
+          "propertyValues": {
+            "gateId": {
+              "type": "parameterId",
+              "parameterId": "gateId"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "holder": {
+              "type": "parameterId",
+              "parameterId": "holder"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "decision": {
+              "type": "parameterId",
+              "parameterId": "decision"
+            },
+            "decidedAt": {
+              "type": "parameterId",
+              "parameterId": "decidedAt"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-item-reading": {
+      "apiName": "record-item-reading",
+      "displayName": "Create Item reading",
+      "parameterOrdering": [
+        "basis",
+        "readingId",
+        "unitId",
+        "itemId",
+        "value",
+        "observedAt",
+        "sourceId"
+      ],
+      "parameters": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed-device"
+          ],
+          "displayName": "Basis"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ItemId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObservedAt"
+        },
+        "readingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReadingId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "value": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Value"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiOpReading",
+          "propertyValues": {
+            "readingId": {
+              "type": "parameterId",
+              "parameterId": "readingId"
+            },
+            "unitId": {
+              "type": "parameterId",
+              "parameterId": "unitId"
+            },
+            "itemId": {
+              "type": "parameterId",
+              "parameterId": "itemId"
+            },
+            "value": {
+              "type": "parameterId",
+              "parameterId": "value"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-measure": {
+      "apiName": "record-measure",
+      "displayName": "Create Measurement",
+      "parameterOrdering": [
+        "metric",
+        "basis",
+        "measureId",
+        "processId",
+        "resource",
+        "seconds",
+        "startedAt",
+        "endedAt",
+        "sourceId"
+      ],
+      "parameters": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "session-transcript",
+            "file-times",
+            "tool-output"
+          ],
+          "displayName": "Basis"
+        },
+        "endedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EndedAt"
+        },
+        "measureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "MeasureId"
+        },
+        "metric": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "wait-for-holder",
+            "work",
+            "wall"
+          ],
+          "displayName": "Metric"
+        },
+        "processId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProcessId"
+        },
+        "resource": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Resource"
+        },
+        "seconds": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Seconds"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StartedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiOpMeasure",
+          "propertyValues": {
+            "measureId": {
+              "type": "parameterId",
+              "parameterId": "measureId"
+            },
+            "processId": {
+              "type": "parameterId",
+              "parameterId": "processId"
+            },
+            "resource": {
+              "type": "parameterId",
+              "parameterId": "resource"
+            },
+            "metric": {
+              "type": "parameterId",
+              "parameterId": "metric"
+            },
+            "seconds": {
+              "type": "parameterId",
+              "parameterId": "seconds"
+            },
+            "startedAt": {
+              "type": "parameterId",
+              "parameterId": "startedAt"
+            },
+            "endedAt": {
+              "type": "parameterId",
+              "parameterId": "endedAt"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-procedure-run": {
+      "apiName": "record-procedure-run",
+      "displayName": "Create Procedure run",
+      "parameterOrdering": [
+        "result",
+        "runId",
+        "procedureId",
+        "unitId",
+        "startedAt",
+        "finding",
+        "sourceId"
+      ],
+      "parameters": {
+        "finding": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Finding"
+        },
+        "procedureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProcedureId"
+        },
+        "result": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "pass",
+            "fail",
+            "aborted"
+          ],
+          "displayName": "Result"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StartedAt"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiOpRun",
+          "propertyValues": {
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "procedureId": {
+              "type": "parameterId",
+              "parameterId": "procedureId"
+            },
+            "unitId": {
+              "type": "parameterId",
+              "parameterId": "unitId"
+            },
+            "startedAt": {
+              "type": "parameterId",
+              "parameterId": "startedAt"
+            },
+            "result": {
+              "type": "parameterId",
+              "parameterId": "result"
+            },
+            "finding": {
+              "type": "parameterId",
+              "parameterId": "finding"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-process": {
+      "apiName": "record-process",
+      "displayName": "Create Process",
+      "parameterOrdering": [
+        "state",
+        "processId",
+        "procedureId",
+        "seq",
+        "label",
+        "actor",
+        "resource",
+        "kind",
+        "afterProcessId",
+        "gateId",
+        "runbook",
+        "expect",
+        "onFailure",
+        "sessionRef",
+        "sourceId"
+      ],
+      "parameters": {
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Actor"
+        },
+        "afterProcessId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AfterProcessId"
+        },
+        "expect": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Expect"
+        },
+        "gateId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GateId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Label"
+        },
+        "onFailure": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OnFailure"
+        },
+        "procedureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProcedureId"
+        },
+        "processId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProcessId"
+        },
+        "resource": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Resource"
+        },
+        "runbook": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Runbook"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Seq"
+        },
+        "sessionRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SessionRef"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "pending",
+            "ready",
+            "in-progress",
+            "done",
+            "failed"
+          ],
+          "displayName": "State"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiOpProcess",
+          "propertyValues": {
+            "processId": {
+              "type": "parameterId",
+              "parameterId": "processId"
+            },
+            "procedureId": {
+              "type": "parameterId",
+              "parameterId": "procedureId"
+            },
+            "seq": {
+              "type": "parameterId",
+              "parameterId": "seq"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "actor": {
+              "type": "parameterId",
+              "parameterId": "actor"
+            },
+            "resource": {
+              "type": "parameterId",
+              "parameterId": "resource"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "afterProcessId": {
+              "type": "parameterId",
+              "parameterId": "afterProcessId"
+            },
+            "gateId": {
+              "type": "parameterId",
+              "parameterId": "gateId"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "runbook": {
+              "type": "parameterId",
+              "parameterId": "runbook"
+            },
+            "expect": {
+              "type": "parameterId",
+              "parameterId": "expect"
+            },
+            "onFailure": {
+              "type": "parameterId",
+              "parameterId": "onFailure"
+            },
+            "sessionRef": {
+              "type": "parameterId",
+              "parameterId": "sessionRef"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-screen": {
+      "apiName": "record-screen",
+      "displayName": "Create Screen",
+      "parameterOrdering": [
+        "basis",
+        "screenId",
+        "label",
+        "producer",
+        "kind",
+        "parentScreenId",
+        "reachedBy",
+        "firmware",
+        "sourceId"
+      ],
+      "parameters": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed-device",
+            "observed-vm"
+          ],
+          "displayName": "Basis"
+        },
+        "firmware": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Firmware"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Label"
+        },
+        "parentScreenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ParentScreenId"
+        },
+        "producer": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Producer"
+        },
+        "reachedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReachedBy"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiOpScreen",
+          "propertyValues": {
+            "screenId": {
+              "type": "parameterId",
+              "parameterId": "screenId"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "producer": {
+              "type": "parameterId",
+              "parameterId": "producer"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "parentScreenId": {
+              "type": "parameterId",
+              "parameterId": "parentScreenId"
+            },
+            "reachedBy": {
+              "type": "parameterId",
+              "parameterId": "reachedBy"
+            },
+            "firmware": {
+              "type": "parameterId",
+              "parameterId": "firmware"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-screen-item": {
+      "apiName": "record-screen-item",
+      "displayName": "Create Screen item",
+      "parameterOrdering": [
+        "basis",
+        "itemId",
+        "screenId",
+        "label",
+        "kind",
+        "position",
+        "opensScreenId",
+        "values",
+        "sourceId",
+        "note"
+      ],
+      "parameters": {
+        "basis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed-device",
+            "observed-vm"
+          ],
+          "displayName": "Basis"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ItemId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Label"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Note"
+        },
+        "opensScreenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OpensScreenId"
+        },
+        "position": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Position"
+        },
+        "screenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScreenId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "values": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Values"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AwaiOpItem",
+          "propertyValues": {
+            "itemId": {
+              "type": "parameterId",
+              "parameterId": "itemId"
+            },
+            "screenId": {
+              "type": "parameterId",
+              "parameterId": "screenId"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "position": {
+              "type": "parameterId",
+              "parameterId": "position"
+            },
+            "opensScreenId": {
+              "type": "parameterId",
+              "parameterId": "opensScreenId"
+            },
+            "values": {
+              "type": "parameterId",
+              "parameterId": "values"
+            },
+            "basis": {
+              "type": "parameterId",
+              "parameterId": "basis"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "note": {
+              "type": "parameterId",
+              "parameterId": "note"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "set-artifact-state": {
+      "apiName": "set-artifact-state",
+      "displayName": "Modify Artifact",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "state",
+        "kind",
+        "signedSha256",
+        "signer",
+        "location",
+        "sourceId"
+      ],
+      "parameters": {
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Kind"
+        },
+        "location": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Location"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiOpArtifact",
+            "objectTypeApiName": "AwaiOpArtifact"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "signedSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SignedSha256"
+        },
+        "signer": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Signer"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "built",
+            "signed",
+            "staged",
+            "applied",
+            "superseded"
+          ],
+          "displayName": "State"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiOpArtifact",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "signedSha256": {
+              "type": "parameterId",
+              "parameterId": "signedSha256"
+            },
+            "signer": {
+              "type": "parameterId",
+              "parameterId": "signer"
+            },
+            "location": {
+              "type": "parameterId",
+              "parameterId": "location"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "set-hypothesis-status": {
+      "apiName": "set-hypothesis-status",
+      "displayName": "Modify Hypothesis",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "status",
+        "evidenceFor",
+        "evidenceAgainst",
+        "testProcedureId",
+        "sourceId"
+      ],
+      "parameters": {
+        "evidenceAgainst": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceAgainst"
+        },
+        "evidenceFor": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceFor"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiOpHypothesis",
+            "objectTypeApiName": "AwaiOpHypothesis"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "untested",
+            "supported",
+            "refuted"
+          ],
+          "displayName": "Status"
+        },
+        "testProcedureId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TestProcedureId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiOpHypothesis",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "evidenceFor": {
+              "type": "parameterId",
+              "parameterId": "evidenceFor"
+            },
+            "evidenceAgainst": {
+              "type": "parameterId",
+              "parameterId": "evidenceAgainst"
+            },
+            "testProcedureId": {
+              "type": "parameterId",
+              "parameterId": "testProcedureId"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "set-procedure-state": {
+      "apiName": "set-procedure-state",
+      "displayName": "Modify Procedure",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "state",
+        "preconditions",
+        "needsOwner",
+        "changesFirmware",
+        "writesDisk",
+        "tracker",
+        "sourceId"
+      ],
+      "parameters": {
+        "changesFirmware": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ChangesFirmware"
+        },
+        "needsOwner": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "NeedsOwner"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiOpProcedure",
+            "objectTypeApiName": "AwaiOpProcedure"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "preconditions": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Preconditions"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "verified",
+            "partial",
+            "planned"
+          ],
+          "displayName": "State"
+        },
+        "tracker": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Tracker"
+        },
+        "writesDisk": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WritesDisk"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiOpProcedure",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "preconditions": {
+              "type": "parameterId",
+              "parameterId": "preconditions"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "needsOwner": {
+              "type": "parameterId",
+              "parameterId": "needsOwner"
+            },
+            "changesFirmware": {
+              "type": "parameterId",
+              "parameterId": "changesFirmware"
+            },
+            "writesDisk": {
+              "type": "parameterId",
+              "parameterId": "writesDisk"
+            },
+            "tracker": {
+              "type": "parameterId",
+              "parameterId": "tracker"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "set-process-state": {
+      "apiName": "set-process-state",
+      "displayName": "Modify Process",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "state",
+        "afterProcessId",
+        "gateId",
+        "runbook",
+        "expect",
+        "onFailure",
+        "sessionRef",
+        "sourceId"
+      ],
+      "parameters": {
+        "afterProcessId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AfterProcessId"
+        },
+        "expect": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Expect"
+        },
+        "gateId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GateId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AwaiOpProcess",
+            "objectTypeApiName": "AwaiOpProcess"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "onFailure": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OnFailure"
+        },
+        "runbook": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Runbook"
+        },
+        "sessionRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SessionRef"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "pending",
+            "ready",
+            "in-progress",
+            "done",
+            "failed"
+          ],
+          "displayName": "State"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AwaiOpProcess",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "afterProcessId": {
+              "type": "parameterId",
+              "parameterId": "afterProcessId"
+            },
+            "gateId": {
+              "type": "parameterId",
+              "parameterId": "gateId"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "runbook": {
+              "type": "parameterId",
+              "parameterId": "runbook"
+            },
+            "expect": {
+              "type": "parameterId",
+              "parameterId": "expect"
+            },
+            "onFailure": {
+              "type": "parameterId",
+              "parameterId": "onFailure"
+            },
+            "sessionRef": {
+              "type": "parameterId",
+              "parameterId": "sessionRef"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

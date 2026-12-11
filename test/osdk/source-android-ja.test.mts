@@ -33,8 +33,8 @@ import {
   verifiedSourceAndroidCatalog,
   writeSourceAndroidCatalog,
 } from '../../examples/source-android-ja/build.mts';
-import { verifyOntologySnapshot } from '../../src/ontology.mjs';
-import { executeSql } from '../../src/ontology-sql.mjs';
+import { verifyOntologySnapshot } from '../../src/ontology.mts';
+import { executeSql } from '../../src/ontology-sql.mts';
 
 const exampleDir = new URL('../../examples/source-android-ja/', import.meta.url);
 const scratch = join(import.meta.dirname, '..', '..', '.agent-output');

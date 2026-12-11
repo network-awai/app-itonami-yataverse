@@ -1,0 +1,437 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import test from 'node:test';
+import { createClient, createPlatformClient } from '@osdk/client';
+import { SqlQueries } from '@osdk/foundry.sqlqueries';
+import { decodeArrowIpcStream, encodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
+import { fromMakerIr } from '../../src/osdk/model.mts';
+import { startOsdkServer } from '../../src/osdk/server.mts';
+import { deleteProbe } from './load.mts';
+
+test('Ontology SQL publishes declared Arrow types for rows, nulls, and empty Object Sets', async (t) => {
+  const model = deleteProbe();
+  Object.assign(model.objectTypes.ProbeItem.properties, {
+    byteValue: { dataType: { type: 'byte' } },
+    shortValue: { dataType: { type: 'short' } },
+    longValue: { dataType: { type: 'long' } },
+    floatValue: { dataType: { type: 'float' } },
+    measurement: { dataType: { type: 'double' } },
+    valid: { dataType: { type: 'boolean' } },
+    effectiveDate: { dataType: { type: 'date' } },
+    observedAt: { dataType: { type: 'timestamp' } },
+  });
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [
+    { itemId: 'empty' },
+    { itemId: 'typed', byteValue: -128, shortValue: 32767, weight: 1, longValue: Number.MAX_SAFE_INTEGER,
+      floatValue: 1.25, measurement: 9, valid: false, effectiveDate: '1969-12-31',
+      observedAt: '1970-01-02T03:04:05.006+01:00' },
+  ] });
+  const platform = createPlatformClient(server.url, async () => token);
+  const run = async (query: string, extra = {}) => {
+    const response = await SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...extra }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+  const names = 'byteValue, shortValue, weight AS reading, longValue, floatValue, measurement, valid, effectiveDate, observedAt';
+  const types = [ 'Int8', 'Int16', 'Int32', 'Int64', 'Float32', 'Float64', 'Bool', 'Date32', 'TimestampMicrosecond' ];
+  for (const [id, expectedRows] of [
+    ['missing', []],
+    ['empty', [{ byteValue: null, shortValue: null, reading: null, longValue: null, floatValue: null,
+      measurement: null, valid: null, effectiveDate: null, observedAt: null }]],
+    ['typed', [{ byteValue: -128, shortValue: 32767, reading: 1, longValue: Number.MAX_SAFE_INTEGER, floatValue: 1.25,
+      measurement: 9, valid: false, effectiveDate: '1969-12-31', observedAt: '1970-01-02T02:04:05.006Z' }]],
+  ] as const) {
+    const result = await run(`SELECT ${names} FROM ProbeItem WHERE itemId = '${id}'`);
+    assert.deepEqual(result.schema.map(field => field.type), types);
+    assert.deepEqual(result.rows, expectedRows);
+  }
+  const filteredProvider = {
+    tableProviders: { selected: { type: 'filter', objectSet: { type: 'base', objectType: 'ProbeItem' },
+      where: { type: 'eq', field: 'itemId', value: 'missing' } } },
+  };
+  const star = await run('SELECT a.* FROM selected AS a', filteredProvider);
+  assert.equal(star.rowCount, 0);
+  assert.equal(star.schema.find(field => field.name === 'measurement')?.type, 'Float64');
+  assert.equal(star.schema.find(field => field.name === 'observedAt')?.type, 'TimestampMicrosecond');
+
+  const compound = await run(`WITH projected AS (
+    SELECT measurement AS v FROM selected
+  )
+  SELECT v FROM projected UNION ALL SELECT CAST(NULL AS DOUBLE) AS v`, filteredProvider);
+  assert.deepEqual(compound.schema.map(field => [field.name, field.type]), [['v', 'Float64']]);
+  assert.deepEqual(compound.rows, [{ v: null }]);
+
+  const expressions = await run(`SELECT COUNT(*) AS n, MIN(weight) AS minimum,
+    AVG(weight) AS average, SUM(weight) AS total, CAST(NULL AS FLOAT) AS measured
+    FROM ProbeItem WHERE itemId = 'missing'`);
+  assert.deepEqual(expressions.schema.map(field => field.type), ['Int64', 'Int32', 'Float64', 'Int64', 'Float32']);
+  assert.deepEqual(expressions.rows, [{ n: 0, minimum: null, average: null, total: null, measured: null }]);
+  const cast = await run('SELECT TRY_CAST(128 AS TINYINT) AS too_large, CAST(127 AS TINYINT) AS fits');
+  assert.deepEqual(cast.schema.map(field => field.type), ['Int8', 'Int8']);
+  assert.deepEqual(cast.rows, [{ too_large: null, fits: 127 }]);
+  await assert.rejects(run('SELECT CAST(128 AS TINYINT) AS too_large'), error => error.errorName === 'OntologyQueryFailed');
+});
+
+test('Arrow IPC writes signed 64-bit and sub-millisecond values without rounding them to JS numbers', () => {
+  const schema = [
+    { name: 'big', type: 'Int64' },
+    { name: 'at', type: 'TimestampMicrosecond' },
+  ];
+  const rows = [
+    { big: '9223372036854775807', at: '1969-12-31T23:59:59.999999Z' },
+    { big: '-9223372036854775808', at: '1970-01-01T00:00:00.000001Z' },
+    { big: null, at: null },
+  ];
+  const result = decodeArrowIpcStream(encodeArrowIpcStream({ schema, rows, batchSize: 1 }));
+  assert.deepEqual(result.rows, rows);
+  assert.equal(result.schema[1].type, 'TimestampMicrosecond');
+  assert.throws(() => encodeArrowIpcStream({
+    schema: [{ name: 'n', type: 'Int32' }], rows: [{ n: 2 ** 31 }],
+  }), { code: 'sql-arrow-value-out-of-range' });
+});
+
+test('declared lists and nested lists preserve nulls, element types and SQL array operations', async (t) => {
+  const model = deleteProbe();
+  const array = (subType: object) => ({ type: 'array', subType });
+  const utf8List = array({ type: 'string' });
+  const nestedIntList = array(array({ type: 'integer' }));
+  Object.assign(model.objectTypes.ProbeItem.properties, {
+    labels: { dataType: utf8List },
+    matrix: { dataType: nestedIntList },
+  });
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false, interfaces: [{
+    id: 'Labeled',
+    properties: { names: 'array<string>' },
+    implementingTypes: ['ProbeItem'],
+    propertyMapping: { ProbeItem: { names: 'labels' } },
+  }] });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [
+    { itemId: 'a' },
+    { itemId: 'b', labels: [], matrix: [] },
+    { itemId: 'c', labels: ['cat', null, '犬'], matrix: [[1], null, [], [2, null]] },
+  ] });
+  const platform = createPlatformClient(server.url, async () => token);
+  const run = async (query: string, extra = {}) => {
+    const response = await SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...extra }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+  const main = await run('SELECT itemId, labels, matrix FROM ProbeItem ORDER BY itemId');
+  assert.deepEqual(main.schema.map(field => [field.name, field.type]), [['itemId', 'Utf8'], ['labels', 'List'], ['matrix', 'List']]);
+  assert.equal(main.schema[1].children[0].type, 'Utf8');
+  assert.equal(main.schema[2].children[0].children[0].type, 'Int32');
+  assert.deepEqual(main.rows, [
+    { itemId: 'a', labels: null, matrix: null },
+    { itemId: 'b', labels: [], matrix: [] },
+    { itemId: 'c', labels: ['cat', null, '犬'], matrix: [[1], null, [], [2, null]] },
+  ]);
+  const empty = await run("SELECT itemId, labels, matrix FROM ProbeItem WHERE itemId = 'unknown'");
+  assert.deepEqual(empty.rows, []);
+  assert.deepEqual(empty.schema, main.schema);
+
+  const provider = await run('WITH wrapped AS (SELECT names FROM chosen) SELECT names FROM wrapped', {
+    tableProviders: { chosen: { type: 'interfaceBase', interfaceType: 'Labeled' } },
+  });
+  assert.equal(provider.schema[0].children[0].type, 'Utf8');
+  assert.deepEqual(provider.rows, main.rows.map(row => ({ names: row.labels })));
+
+  const constructed = await run(`SELECT
+    CAST(ARRAY(ARRAY(1, NULL), ARRAY(2)) AS ARRAY<ARRAY<BIGINT>>) AS numbers,
+    CAST(ARRAY() AS ARRAY<STRING>) AS empty_array,
+    TRY_CAST(ARRAY('bad', '8') AS ARRAY<INT>) AS parsed,
+    CAST(NULL AS ARRAY<INT>) AS absent,
+    SPLIT('x,y', ',') AS parts`);
+  const [numbers, emptyArray, parsed, absent, parts] = constructed.schema;
+  assert.equal(numbers.children[0].children[0].type, 'Int64');
+  assert.equal(emptyArray.children[0].type, 'Utf8');
+  assert.equal(parsed.children[0].type, 'Int32');
+  assert.equal(absent.children[0].type, 'Int32');
+  assert.equal(parts.children[0].type, 'Utf8');
+  assert.deepEqual(constructed.rows, [{
+    numbers: [[1, null], [2]], empty_array: [], parsed: [null, 8], absent: null, parts: ['x', 'y'],
+  }]);
+
+  const aggregate = await run("SELECT COLLECT_LIST(labels) AS grouped FROM ProbeItem WHERE itemId = 'unknown'");
+  assert.equal(aggregate.schema[0].children[0].children[0].type, 'Utf8');
+  assert.deepEqual(aggregate.rows, [{ grouped: [] }]);
+  const elements = await run("SELECT EXPLODE(labels) AS word FROM ProbeItem WHERE itemId = 'c'");
+  assert.equal(elements.schema[0].type, 'Utf8');
+  assert.deepEqual(elements.rows, [{ word: 'cat' }, { word: null }, { word: '犬' }]);
+  const indexed = await run("SELECT ELEMENT_AT(matrix[3], 2) AS entry FROM ProbeItem WHERE itemId = 'c'");
+  assert.equal(indexed.schema[0].type, 'Int32');
+  assert.deepEqual(indexed.rows, [{ entry: null }]);
+});
+
+test('Maker Struct declarations and SQL constructors retain ordered nested Arrow fields and parent nulls', async (t) => {
+  const profile = { type: 'struct', struct: { structFields: [
+    { apiName: 'name', fieldType: { type: 'string' } },
+    { apiName: 'samples', fieldType: { type: 'array', array: { subtype: { type: 'struct', struct: { structFields: [
+      { apiName: 'count', fieldType: { type: 'integer' } },
+      { apiName: 'valid', fieldType: { type: 'boolean' } },
+    ] } } } } },
+  ] } };
+  const model = fromMakerIr({
+    ontology: { objectTypes: { Probe: { objectType: {
+      primaryKeys: ['id'], propertyTypes: { id: { type: { type: 'string' } }, profile: { type: profile } },
+    } } } },
+  }, { id: 'struct-probe', displayName: 'Struct probe', description: '' });
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const store = server.stores.get(model.id)!;
+  const sample = { name: 'example', samples: [{ count: 3, valid: null }, null, { count: null, valid: false }] };
+  store.replaceAll({ Probe: [
+    { id: 'a' }, { id: 'b', profile: { name: null, samples: null } }, { id: 'c', profile: sample },
+  ] });
+  assert.throws(() => store.commit([{ type: 'modifyObject', objectType: 'Probe', primaryKey: 'c',
+    values: { profile: { extra: 0 } } }]), { errorName: 'InvalidPropertyValue' });
+  const client = createClient(server.url, model.rid, async () => token);
+  const object = await client({ type: 'object', apiName: 'Probe' }).fetchOne('c');
+  assert.deepEqual(object.profile, sample);
+
+  const platform = createPlatformClient(server.url, async () => token);
+  const run = async (query: string, extra = {}) => {
+    const response = await SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...extra }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+  const result = await run('SELECT id, profile FROM Probe ORDER BY id');
+  assert.deepEqual(result.schema[1].children.map(field => [field.name, field.type]), [['name', 'Utf8'], ['samples', 'List']]);
+  assert.deepEqual(result.schema[1].children[1].children[0].children.map(field => [field.name, field.type]),
+    [['count', 'Int32'], ['valid', 'Bool']]);
+  assert.deepEqual(result.rows, [{ id: 'a', profile: null }, { id: 'b', profile: { name: null, samples: null } }, { id: 'c', profile: sample }]);
+
+  const viaProvider = await run('WITH copied AS (SELECT profile FROM supplied) SELECT profile FROM copied', {
+    tableProviders: { supplied: { type: 'filter', objectSet: { type: 'base', objectType: 'Probe' },
+      where: { type: 'eq', field: 'id', value: 'missing' } } },
+  });
+  assert.deepEqual(viaProvider.rows, []);
+  assert.deepEqual(viaProvider.schema, result.schema.slice(1));
+
+  const projected = await run("SELECT profile.Name AS name, profile.samples[0].count AS first FROM Probe WHERE id = 'c'");
+  assert.deepEqual(projected.schema.map(field => field.type), ['Utf8', 'Int32']);
+  assert.deepEqual(projected.rows, [{ name: 'example', first: 3 }]);
+  const constructed = await run(`SELECT STRUCT(id AS alias, CAST(NULL AS INT), profile.samples AS nested) AS parcel,
+    NAMED_STRUCT('letter', id, 'flag', CAST(NULL AS BOOLEAN)) AS named
+    FROM Probe WHERE id = 'a'`);
+  assert.equal(constructed.schema[0].children[1].type, 'Int32');
+  assert.equal(constructed.schema[0].children[2].children[0].type, 'Struct');
+  assert.deepEqual(constructed.rows, [{ parcel: { alias: 'a', col2: null, nested: null }, named: { letter: 'a', flag: null } }]);
+  await assert.rejects(run("SELECT NAMED_STRUCT('field', 1, 'Field', 2) AS bad"),
+    error => error.errorName === 'QueryParseError');
+});
+
+test('Ontology SQL retains typed Map keys, nullable values, empty maps and zero-row schemas', async (t) => {
+  const model = deleteProbe();
+  model.objectTypes.ProbeItem.properties.samples = {
+    dataType: { type: 'map', keyType: { type: 'integer' }, valueType: { type: 'array', subType: { type: 'string' } } },
+  };
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [
+    { itemId: 'a' }, { itemId: 'b', samples: [] }, { itemId: 'c', samples: [[7, ['ready', null]], [2, null]] },
+  ] });
+  const sdk = createPlatformClient(server.url, async () => token);
+  async function run(query: string) {
+    const response = await SqlQueries.executeOntology(sdk, { query, ontologyIdentifier: model.rid }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  }
+
+  const direct = await run('SELECT samples FROM ProbeItem ORDER BY itemId');
+  const [field] = direct.schema;
+  assert.equal(field.type, 'Map');
+  const [entries] = field.children;
+  assert.deepEqual([entries.name, entries.type, entries.nullable], ['entries', 'Struct', false]);
+  assert.deepEqual(entries.children.map(child => [child.name, child.type, child.nullable]),
+    [['key', 'Int32', false], ['value', 'List', true]]);
+  assert.equal(entries.children[1].children[0].type, 'Utf8');
+  assert.deepEqual(direct.rows, [
+    { samples: null }, { samples: new Map() }, { samples: new Map([[7, ['ready', null]], [2, null]]) },
+  ]);
+  const absent = await run("SELECT samples FROM ProbeItem WHERE itemId = 'missing'");
+  assert.deepEqual(absent.schema, direct.schema);
+  assert.deepEqual(absent.rows, []);
+
+  const projected = await run(`WITH copy AS (SELECT samples FROM ProbeItem WHERE itemId = 'c')
+    SELECT samples[7][0] AS first_sample, ELEMENT_AT(samples, 2) AS nothing,
+      MAP_CONTAINS_KEY(samples, 2) AS contains, MAP_KEYS(samples) AS keys,
+      MAP_ENTRIES(samples) AS entries, MAP_VALUES(samples) AS vals, SIZE(samples) AS size FROM copy`);
+  assert.deepEqual(projected.schema.map(col => col.type), ['Utf8', 'List', 'Bool', 'List', 'List', 'List', 'Int32']);
+  assert.deepEqual(projected.rows, [{
+    first_sample: 'ready', nothing: null, contains: true, keys: [7, 2],
+    entries: [{ key: 7, value: ['ready', null] }, { key: 2, value: null }], vals: [['ready', null], null], size: 2,
+  }]);
+
+  const constructed = await run(`SELECT MAP_CONCAT(MAP(3, ARRAY(MAP('flag', TRUE))),
+      MAP_FROM_ARRAYS(ARRAY(4), ARRAY(CAST(NULL AS ARRAY<MAP<STRING,BOOLEAN>>)))) AS colors,
+      MAP_FROM_ENTRIES(ARRAY(STRUCT('a', 1), STRUCT('b', 2))) AS pairs,
+      CAST(MAP() AS MAP<INT,STRING>) AS empty_map,
+      CAST(NULL AS MAP<INT,STRING>) AS null_map,
+      MAP('computed', 1 + 2) AS computed`);
+  assert.deepEqual(constructed.schema.map(col => col.type), ['Map', 'Map', 'Map', 'Map', 'Map']);
+  assert.deepEqual(constructed.rows, [{
+    colors: new Map([[3, [new Map([['flag', true]])]], [4, null]]),
+    pairs: new Map([['a', 1], ['b', 2]]), empty_map: new Map(), null_map: null, computed: new Map([['computed', 3]]),
+  }]);
+  await assert.rejects(run("SELECT MAP('a', 1, 'a', 2) AS invalid"), error => error.errorName === 'OntologyQueryFailed');
+  await assert.rejects(run('SELECT MAP(NULL, 1) AS invalid'), error => error.errorName === 'OntologyQueryFailed');
+  for (const query of [
+    'SELECT COUNT(*) FROM ProbeItem GROUP BY samples',
+    'SELECT samples FROM ProbeItem ORDER BY samples',
+    'SELECT DISTINCT samples FROM ProbeItem',
+    'SELECT samples FROM ProbeItem UNION SELECT samples FROM ProbeItem',
+  ]) await assert.rejects(run(query), error => error.errorName === 'QueryParseError');
+  assert.throws(() => encodeArrowIpcStream({
+    columns: ['m'], rows: [{ m: new Map([[16_777_216, 'a'], [16_777_217, 'b']]) }],
+    columnTypes: new Map([['m', { kind: 'Map', key: 'Float32', value: 'Utf8' }]]),
+  }), error => error.code === 'sql-duplicate-map-key');
+});
+
+test('qualified DECIMAL retains precision in official SDK queries over stored values, arithmetic, and empty results', async (t) => {
+  const model = deleteProbe();
+  const decimal = { type: 'decimal', precision: 22, scale: 3 };
+  Object.assign(model.objectTypes.ProbeItem.properties, {
+    amount: { dataType: decimal },
+    series: { dataType: { type: 'array', subType: decimal } },
+  });
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const high = '9007199254740993.125';
+  const low = '9007199254740993.124';
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [
+    { itemId: 'a', amount: high, series: [high, null, '-0.125'] },
+    { itemId: 'b', amount: low, series: [] },
+    { itemId: 'c', amount: '-9', series: [null] },
+    { itemId: 'd' },
+  ] });
+  const client = createPlatformClient(server.url, async () => token);
+  const run = async (query: string) => {
+    const response = await SqlQueries.executeOntology(client, { query, ontologyIdentifier: model.rid }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+  const fields = result => result.schema.map(({ name, type, precision, scale, bitWidth }) => [name, type, precision, scale, bitWidth]);
+  const exact = await run(`SELECT amount, series FROM ProbeItem WHERE amount = ${high}`);
+  assert.deepEqual(fields(exact)[0], ['amount', 'Decimal', 22, 3, 128]);
+  assert.equal(exact.schema[1].children[0].type, 'Decimal');
+  assert.deepEqual(exact.rows, [{ amount: high, series: [high, null, '-0.125'] }]);
+  const ordered = await run('SELECT amount FROM ProbeItem WHERE amount IS NOT NULL ORDER BY amount');
+  assert.deepEqual(ordered.rows.map(row => row.amount), ['-9.000', low, high]);
+  const joined = await run(`SELECT a.itemId AS item FROM ProbeItem AS a JOIN ProbeItem AS b
+    ON a.amount = CAST(b.amount AS DECIMAL(23,4)) WHERE b.itemId = 'a'`);
+  assert.deepEqual(joined.rows, [{ item: 'a' }]);
+  assert.deepEqual((await run("SELECT amount FROM ProbeItem WHERE itemId = 'd'")).rows, [{ amount: null }]);
+  const empty = await run("SELECT amount, SUM(amount) AS total FROM ProbeItem WHERE itemId = 'missing' GROUP BY amount");
+  assert.deepEqual(empty.rows, []);
+  assert.deepEqual(fields(empty), [['amount', 'Decimal', 22, 3, 128], ['total', 'Decimal', 32, 3, 128]]);
+
+  const expression = await run(`SELECT CAST(${high} AS DECIMAL(22,3)) - CAST(${low} AS NUMERIC(22,3)) AS delta,
+    CAST(1.25 AS DECIMAL(5,2)) + 0.125 AS mixed,
+    CAST(1.25 AS DECIMAL(5,2)) * CAST(2.0 AS DECIMAL(3,1)) AS product,
+    -2.005::DECIMAL(5,2) AS negative, CAST(-2.005 AS DECIMAL(5,2)) AS ties,
+    CAST(1 AS DECIMAL(2)) / CAST(8 AS DECIMAL(2)) AS quotient,
+    CAST(7.25 AS DECIMAL(4,2)) % CAST(2 AS DECIMAL(2)) AS remainder,
+    CAST(2.5 AS DECIMAL) AS default_scale,
+    CAST(CAST(${high} AS DECIMAL(22,3)) AS STRING) AS exact_text,
+    TRY_CAST('999.95' AS DECIMAL(4,1)) AS overflow,
+    CAST('99999999999999999999999999999999999999' AS DECIMAL(38)) AS max`);
+  assert.deepEqual(expression.rows, [{ delta: '0.001', mixed: '1.375', product: '2.500', negative: '-2.01', ties: '-2.01',
+    quotient: '0.125000', remainder: '1.25', default_scale: '3', exact_text: high, overflow: null,
+    max: '99999999999999999999999999999999999999' }]);
+  assert.deepEqual(fields(expression).find(field => field[0] === 'overflow'), ['overflow', 'Decimal', 4, 1, 128]);
+  await assert.rejects(run("SELECT CAST('999.95' AS DECIMAL(4,1)) AS overflow"), { errorName: 'OntologyQueryFailed' });
+  for (const type of ['DECIMAL(39,2)', 'DECIMAL(2,3)', 'DECIMAL(1.0)', 'DECIMAL(1e0)', 'DECIMAL(0)']) {
+    await assert.rejects(run(`SELECT TRY_CAST(1 AS ${type})`), { errorName: 'QueryParseError' });
+  }
+
+  const aggregate = await run("SELECT SUM(amount) AS total, AVG(amount) AS average, MIN(amount) AS minimum, MAX(amount) AS maximum FROM ProbeItem WHERE itemId IN ('a', 'b')");
+  assert.deepEqual(aggregate.rows, [{ total: '18014398509481986.249', average: '9007199254740993.1245000',
+    minimum: low, maximum: high }]);
+  assert.deepEqual(fields(aggregate).slice(0, 2), [['total', 'Decimal', 32, 3, 128], ['average', 'Decimal', 26, 7, 128]]);
+});
+
+test('windowed DECIMAL uses exact totals, typed empty frames, and value-based RANGE in the Platform SDK', async (t) => {
+  const model = deleteProbe();
+  const decimal = { type: 'decimal', precision: 22, scale: 3 };
+  Object.assign(model.objectTypes.ProbeItem.properties, {
+    amount: { dataType: decimal },
+    sortValue: { dataType: decimal },
+    day: { dataType: { type: 'date' } },
+  });
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [
+    { itemId: 'a', amount: '9007199254740993.125', sortValue: '9007199254740993.000', day: '2026-12-01' },
+    { itemId: 'b', amount: '-9007199254740993.124', sortValue: '9007199254740993.000', day: '2026-12-01' },
+    { itemId: 'c', amount: '0.111', sortValue: '9007199254740993.125', day: '2026-12-03' },
+    { itemId: 'd', amount: '0.005', sortValue: '9007199254740993.500', day: '2026-12-06' },
+    { itemId: 'e', sortValue: '9007199254740993.625', day: '2026-12-06' },
+    { itemId: 'f' },
+  ] });
+  const client = createPlatformClient(server.url, async () => token);
+  const run = async (query: string) => {
+    const response = await SqlQueries.executeOntology(client, { query, ontologyIdentifier: model.rid }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+
+  const result = await run(`SELECT itemId,
+    SUM(amount) OVER (ORDER BY itemId ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running,
+    AVG(amount) OVER (ORDER BY itemId ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS moving,
+    SUM(amount) OVER (ORDER BY sortValue NULLS LAST RANGE BETWEEN 0.125 PRECEDING AND CURRENT ROW) AS prior,
+    SUM(amount) OVER (ORDER BY sortValue DESC NULLS FIRST RANGE BETWEEN CURRENT ROW AND 0.125 FOLLOWING) AS descending,
+    SUM(amount) OVER (ORDER BY sortValue NULLS LAST) AS cumulative_peers,
+    MIN(amount) OVER (ORDER BY sortValue NULLS LAST RANGE CURRENT ROW) AS peer_min,
+    MAX(amount) OVER () AS maximum,
+    LAST_VALUE(amount) OVER (ORDER BY itemId ROWS BETWEEN 1 FOLLOWING AND 1 FOLLOWING) AS next_value,
+    LAG(amount) OVER (ORDER BY itemId) AS lagged,
+    SUM(amount) OVER (ORDER BY itemId ROWS BETWEEN 1 FOLLOWING AND 1 FOLLOWING) AS next_total,
+    COUNT(*) OVER (ORDER BY day NULLS LAST RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS day_rows
+    FROM ProbeItem ORDER BY itemId`);
+  assert.deepEqual(result.rows.map(row => [
+    row.itemId, row.running, row.moving, row.prior, row.descending,
+    row.cumulative_peers, row.peer_min, row.next_value, row.lagged, row.next_total, row.day_rows,
+  ]), [
+    ['a', '9007199254740993.125', '9007199254740993.1250000', '0.001', '0.001',
+      '0.001', '-9007199254740993.124', '-9007199254740993.124', null, '-9007199254740993.124', 2],
+    ['b', '0.001', '0.0005000', '0.001', '0.001',
+      '0.001', '-9007199254740993.124', '0.111', '9007199254740993.125', '0.111', 2],
+    ['c', '0.112', '-4503599627370496.5065000', '0.112', '0.112',
+      '0.112', '0.111', '0.005', '-9007199254740993.124', '0.005', 3],
+    ['d', '0.117', '0.0580000', '0.005', '0.005', '0.117', '0.005', null, '0.111', null, 2],
+    ['e', '0.117', '0.0050000', '0.005', '0.005', '0.117', null, null, '0.005', null, 2],
+    ['f', '0.117', null, null, null, '0.117', null, null, null, null, 1],
+  ]);
+  assert.ok(result.rows.every(row => row.maximum === '9007199254740993.125'));
+  const shape = result => result.schema.map(field => [field.type, field.precision, field.scale, field.bitWidth]);
+  assert.deepEqual(shape(result).slice(1, 4), [['Decimal', 32, 3, 128], ['Decimal', 26, 7, 128], ['Decimal', 32, 3, 128]]);
+  const empty = await run(`SELECT SUM(amount) OVER () AS s, AVG(amount) OVER () AS a, FIRST_VALUE(amount) OVER () AS v
+    FROM ProbeItem WHERE itemId = 'absent'`);
+  assert.deepEqual(empty.rows, []);
+  assert.deepEqual(shape(empty), [['Decimal', 32, 3, 128], ['Decimal', 26, 7, 128], ['Decimal', 22, 3, 128]]);
+
+  const partitions = await run(`SELECT COUNT(*) OVER (
+    PARTITION BY CASE WHEN itemId = 'a' THEN CAST(1 AS DECIMAL(3,1)) ELSE CAST(1 AS DECIMAL(3,2)) END, weight
+  ) AS count, LAG(amount, 1, 9007199254740993.123) OVER (ORDER BY itemId) AS prior
+    FROM ProbeItem WHERE itemId IN ('a','b') ORDER BY itemId`);
+  assert.deepEqual(partitions.rows, [
+    { count: 2, prior: '9007199254740993.123' },
+    { count: 2, prior: '9007199254740993.125' },
+  ]);
+
+  const max = '99999999999999999999999999999999999999';
+  await assert.rejects(run(`SELECT SUM(CAST('${max}' AS DECIMAL(38))) OVER () AS value
+    FROM ProbeItem WHERE itemId IN ('a', 'b')`), { errorName: 'OntologyQueryFailed' });
+  const bounds = await run(`SELECT SUM(CAST(1 AS DECIMAL(2))) OVER (
+    ORDER BY CAST('${max}' AS DECIMAL(38)) RANGE BETWEEN CURRENT ROW AND 1 FOLLOWING
+  ) AS total FROM ProbeItem WHERE itemId IN ('a', 'b')`);
+  assert.deepEqual(bounds.rows, [{ total: '2' }, { total: '2' }]);
+
+  for (const frame of ['ORDER BY itemId ROWS 0.5 PRECEDING',
+    'ORDER BY sortValue, itemId RANGE 1 PRECEDING', 'RANGE 1 PRECEDING']) {
+    await assert.rejects(run(`SELECT SUM(amount) OVER (${frame}) FROM ProbeItem`), { errorName: 'QueryParseError' });
+  }
+});

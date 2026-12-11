@@ -4,7 +4,17 @@
 // model. `fromMakerIr` is deterministic, so a model file can be regenerated
 // from the same IR and compared byte for byte.
 
-export type WireDataType = { type: string; [key: string]: unknown };
+import { validStructFieldNames } from '../ontology-sql-types.mts';
+import { vectorDimension, vectorMetric } from '../ontology-vector-types.mts';
+
+export type WireDataType = { type: string; structFieldTypes?: StructFieldModel[]; [key: string]: unknown };
+
+export interface StructFieldModel {
+  apiName: string;
+  rid: string;
+  dataType: WireDataType;
+  typeClasses: unknown[];
+}
 
 export interface PropertyModel {
   dataType: WireDataType;
@@ -14,6 +24,7 @@ export interface PropertyModel {
 
 export interface ObjectTypeModel {
   apiName: string;
+  rid?: string;
   displayName: string;
   pluralDisplayName: string;
   description?: string;
@@ -27,6 +38,7 @@ export interface ObjectTypeModel {
 /** Directed traversal: target rows whose `targetKey` equals the source row's `sourceKey`. */
 export interface LinkModel {
   apiName: string;
+  rid?: string;
   displayName: string;
   linkTypeId: string;
   sourceType: string;
@@ -42,12 +54,32 @@ export type ValueSource =
   | { type: 'parameterId'; parameterId: string }
   | { type: 'staticValue'; value: unknown };
 
-export interface ActionRuleModel {
+interface ObjectActionRuleModel {
   type: 'addObject' | 'modifyObject' | 'deleteObject';
   objectType: string;
   /** Parameter that names the existing object (modify/delete). */
   objectParameter?: string;
   propertyValues: Record<string, ValueSource>;
+}
+
+export interface ApplyScenarioRuleModel {
+  type: 'applyScenario';
+  scenarioParameter: string;
+  objectTypes: string[];
+  linkTypes?: string[];
+}
+
+export interface LinkActionRuleModel {
+  type: 'addLink' | 'deleteLink';
+  relationRid: string;
+  sourceParameter: string;
+  targetParameter: string;
+}
+
+export type ActionRuleModel = ObjectActionRuleModel | ApplyScenarioRuleModel | LinkActionRuleModel;
+
+export function isLinkActionRule(rule: ActionRuleModel): rule is LinkActionRuleModel {
+  return rule.type === 'addLink' || rule.type === 'deleteLink';
 }
 
 export interface ActionParameterModel {
@@ -76,6 +108,7 @@ export interface ActionTypeModel {
   parameterOrdering: string[];
   parameters: Record<string, ActionParameterModel>;
   rules: ActionRuleModel[];
+  execution?: 'staged';
   criteria: SubmissionCriterionModel[];
 }
 
@@ -98,6 +131,8 @@ export interface OntologyModel {
   displayName: string;
   description: string;
   source?: OntologySourceReceipt;
+  /** Resident profile from the registry entry (attached at load time, never compiled into the model file). */
+  resident?: ResidentProfile;
   objectTypes: Record<string, ObjectTypeModel>;
   links: LinkModel[];
   actionTypes: Record<string, ActionTypeModel>;
@@ -105,11 +140,36 @@ export interface OntologyModel {
 
 type Json = Record<string, any>;
 
-function wireType(irType: Json): WireDataType {
+function wireType(irType: Json, path: string): WireDataType {
   const kind = String(irType?.type ?? 'string');
   switch (kind) {
+    case 'geopoint':
+      return { type: 'geohash' };
+    case 'vector': {
+      const { dimension, supportsSearchWith = [], embeddingModel } = irType.vector ?? {};
+      if (!vectorDimension(dimension) || !Array.isArray(supportsSearchWith)
+          || supportsSearchWith.some(item => !vectorMetric(item?.value))) {
+        throw new Error(`invalid vector declaration in ${path}`);
+      }
+      return { type: 'vector', dimension, supportsSearchWith,
+        ...(embeddingModel === undefined ? {} : { embeddingModel }) };
+    }
     case 'array':
-      return { type: 'array', subType: wireType(irType.array?.subtype ?? irType.array?.subType ?? { type: 'string' }) };
+      return { type: 'array', subType: wireType(irType.array?.subtype ?? irType.array?.subType ?? { type: 'string' }, path + '.item') };
+    case 'struct': {
+      const fields: Json[] = irType.struct?.structFields ?? [];
+      if (!validStructFieldNames(fields.map(field => field.apiName))) throw new Error(`invalid struct field names in ${path}`);
+      return {
+        type: 'struct',
+        structFieldTypes: fields.map(field => {
+          const fieldPath = `${path}.${encodeURIComponent(field.apiName)}`;
+          return {
+            apiName: field.apiName, rid: `ri.ontology.yataverse.struct-field-type.${fieldPath}`,
+            dataType: wireType(field.fieldType, fieldPath), typeClasses: field.typeClasses ?? [],
+          };
+        }),
+      };
+    }
     case 'objectReference':
       return { type: 'object', objectApiName: irType.objectReference.objectTypeId, objectTypeApiName: irType.objectReference.objectTypeId };
     case 'objectReferenceList':
@@ -119,6 +179,7 @@ function wireType(irType: Json): WireDataType {
     case 'doubleList': return { type: 'array', subType: { type: 'double' } };
     case 'booleanList': return { type: 'array', subType: { type: 'boolean' } };
     case 'timestampList': return { type: 'array', subType: { type: 'timestamp' } };
+    case 'attachmentList': return { type: 'array', subType: { type: 'attachment' } };
     case 'date': return { type: 'date' };
     default: return { type: kind };
   }
@@ -164,7 +225,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     const properties: Record<string, PropertyModel> = {};
     for (const [name, prop] of Object.entries<Json>(type.propertyTypes ?? {})) {
       properties[name] = {
-        dataType: wireType(prop.type),
+        dataType: wireType(prop.type, `${meta.id}.${apiName}.${name}`),
         ...(prop.displayMetadata?.displayName ? { displayName: prop.displayMetadata.displayName } : {}),
         ...(prop.displayMetadata?.description ? { description: prop.displayMetadata.description } : {}),
       };
@@ -228,7 +289,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
       const required = validation?.required?.type === 'required';
       const allowedValues = oneOfValues(validation?.allowedValues);
       parameters[id] = {
-        dataType: wireType(param.type),
+        dataType: wireType(param.type, `${meta.id}.actions.${apiName}.${id}`),
         required,
         ...(allowedValues ? { allowedValues } : {}),
         ...(param.displayMetadata?.displayName ? { displayName: param.displayMetadata.displayName } : {}),
@@ -243,6 +304,19 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     };
     const rules: ActionRuleModel[] = (at.actionTypeLogic?.logic?.rules ?? []).map((rule: Json) => {
       const body = rule[rule.type];
+      if (rule.type === 'scenarioRule') {
+        const scenarioParameter = body?.scenario;
+        if (typeof scenarioParameter !== 'string' || parameters[scenarioParameter]?.dataType.type !== 'scenarioReference') {
+          throw new Error(`action ${apiName}: scenarioRule must refer to a scenarioReference parameter`);
+        }
+        const scope = body.scope;
+        if (!Array.isArray(scope?.objectTypes) || !scope.objectTypes.length
+            || !scope.objectTypes.every((name: unknown) => typeof name === 'string' && Object.hasOwn(objectTypes, name))
+            || !Array.isArray(scope.linkTypes) || scope.linkTypes.length !== 0) {
+          throw new Error(`action ${apiName}: scenarioRule must name supported object types and have no independent link scope`);
+        }
+        return { type: 'applyScenario', scenarioParameter, objectTypes: [...new Set<string>(scope.objectTypes)] };
+      }
       const propertyValues = Object.fromEntries(Object.entries<Json>(body.propertyValues ?? {}).map(([prop, value]) => [prop, valueSource(value)]));
       switch (rule.type) {
         case 'addObjectRule':
@@ -297,4 +371,61 @@ export function withCriteriaOverlay(model: OntologyModel, overlay: Record<string
     };
   }
   return { ...model, actionTypes };
+}
+
+// ---------------------------------------------------------------- resident profile
+
+/** How the resident (shared-bearer) server may run an action. Only side-effect-free dry runs are allowed. */
+export const RESIDENT_ACTION_MODES = ['validate-only'] as const;
+export type ResidentActionMode = typeof RESIDENT_ACTION_MODES[number];
+
+/**
+ * What the resident server on 127.0.0.1:8788 serves of one ontology
+ * (Yataverse item 757, AWAI-4003). Its single bearer token has no user or
+ * scope, so it may only carry data cleared for sharing and previews without
+ * side effects. Object types and actions not listed here are 404 on the
+ * resident server; a `validate-only` action refuses every apply except
+ * VALIDATE_ONLY, and applyBatch is refused.
+ */
+export interface ResidentProfile {
+  objectTypes: string[];
+  actions: Record<string, ResidentActionMode>;
+}
+
+/** Parse a registry `resident` block. Throws with `where` in the message. */
+export function parseResidentProfile(value: unknown, where: string): ResidentProfile {
+  const block = value as Record<string, unknown>;
+  if (!block || typeof block !== 'object' || Array.isArray(block)) throw new Error(`${where}: resident must be an object { objectTypes, actions }`);
+  const extra = Object.keys(block).filter((key) => key !== 'objectTypes' && key !== 'actions');
+  if (extra.length) throw new Error(`${where}: resident has unknown keys ${extra.join(', ')}`);
+  const types = block.objectTypes;
+  if (!Array.isArray(types) || !types.every((name) => typeof name === 'string' && name)) throw new Error(`${where}: resident.objectTypes must be a list of object type apiNames`);
+  if (new Set(types).size !== types.length) throw new Error(`${where}: resident.objectTypes has duplicates`);
+  const actions = block.actions;
+  if (!actions || typeof actions !== 'object' || Array.isArray(actions)) throw new Error(`${where}: resident.actions must be an object { <action apiName>: "validate-only" }`);
+  for (const [name, mode] of Object.entries(actions)) {
+    if (!(RESIDENT_ACTION_MODES as readonly unknown[]).includes(mode)) throw new Error(`${where}: resident.actions.${name} must be one of ${RESIDENT_ACTION_MODES.join(', ')}`);
+  }
+  return { objectTypes: [...types] as string[], actions: { ...(actions as Record<string, ResidentActionMode>) } };
+}
+
+/**
+ * The part of `model` the resident server serves under `profile`: the listed
+ * object types, the links whose two ends are both listed, and the listed
+ * actions. Unknown names throw, so a profile cannot silently drift from the
+ * model it was written for.
+ */
+export function projectResident(model: OntologyModel, profile: ResidentProfile): OntologyModel {
+  const missingTypes = profile.objectTypes.filter((name) => !model.objectTypes[name]);
+  if (missingTypes.length) throw new Error(`${model.id}: resident profile names unknown object types ${missingTypes.join(', ')}`);
+  const missingActions = Object.keys(profile.actions).filter((name) => !model.actionTypes[name]);
+  if (missingActions.length) throw new Error(`${model.id}: resident profile names unknown actions ${missingActions.join(', ')}`);
+  const keep = new Set(profile.objectTypes);
+  return {
+    ...model,
+    resident: profile,
+    objectTypes: Object.fromEntries(Object.entries(model.objectTypes).filter(([name]) => keep.has(name))),
+    links: model.links.filter((link) => keep.has(link.sourceType) && keep.has(link.targetType)),
+    actionTypes: Object.fromEntries(Object.entries(model.actionTypes).filter(([name]) => name in profile.actions)),
+  };
 }

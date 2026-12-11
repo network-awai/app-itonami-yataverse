@@ -1,9 +1,10 @@
 import { productEfiSourceId, productEfiScenarios, productEfiTasks } from './product-efi-plan.mts';
 import { releaseOptimizationAttempts, releaseOptimizationDependencies, releaseOptimizationEvidence, releaseOptimizationMeasurements, releaseOptimizationPlans, releaseOptimizationSources } from './release-optimization.mts';
 import { postEfiOtaPlanSourceId, postEfiOtaScenarios, postEfiOtaTasks } from './post-efi-ota-plan.mts';
+import { otaPolicyCheckpoints, otaPolicySources } from './ota-policy.mts';
 import { buildFamilies, buildLayers, buildSources, buildTargets } from './build-targets.mts';
 import { factoryInstallPolicies, factoryInstallPolicySourceId } from './factory-install-policy.mts';
-import { macNativeEfiFixtureSourceId, physicalFactorySignedSourceId, physicalFactorySignTimingSource, productionFullOtaSourceId, productionOtaParitySourceId, releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseRouteDecisions, releaseRouteDecisionSourceId, releaseStages, vmOtaBootBSource } from './release-operations.mts';
+import { gblCheckoutSourceId, macNativeEfiFixtureSourceId, nativeSigningCutoverSourceId, physicalFactorySignedSourceId, physicalFactorySignTimingSource, productionFullOtaSourceId, productionOtaParitySourceId, releaseAttempts, releaseConfigurations, releaseDependencies, releaseMeasurements, releaseRouteDecisions, releaseRouteDecisionSourceId, releaseStages, vmOtaBootBSource } from './release-operations.mts';
 
 const targetId = 'awai-desktop-7735hs';
 export const shipmentObservedOn = '2026-12-03';
@@ -25,6 +26,7 @@ const vmUpdateCheckSourceId = 'awai-shipment-vm-ota-https-readback';
 const isoFeedDeploymentSourceId = 'awai-shipment-iso-feed-deployment';
 const physicalGpuReadbackSourceId = 'awai-shipment-physical-gpu-readback';
 const recoveryDecisionSourceId = 'awai-shipment-recovery-decision';
+const androidRecoveryDecisionSourceId = 'awai-7735hs-vendor-boot-recovery-decision';
 const recoveryUkiReadbackSourceId = 'awai-shipment-recovery-uki-readback';
 const productRecoverySourceId = 'awai-shipment-product-recovery-uki-readback';
 const factorySeedSourceId = 'awai-shipment-factory-boot-state-readback';
@@ -56,6 +58,8 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-6f7081c7-3aef-4bc4-b936-956de12a88ef' },
   { sourceId: recoveryDecisionSourceId, label: '出荷用の独立 Recovery と診断経路の方針',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-bea73565-33dc-4d54-8766-5ce507a920f6' },
+  { sourceId: androidRecoveryDecisionSourceId, label: '7735HS 出荷版の Android Recovery 構成と実機受入条件',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-c0f9712d-058f-45de-ac53-47886606f34b' },
   { sourceId: recoveryUkiReadbackSourceId, label: 'Recovery UKI の署名と Secure Boot VM の読戻し',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3600#comment-07c652f5-4488-4125-9495-10df6144a4a7e' },
   { sourceId: productRecoverySourceId, label: '製品 db 署名の Awai OS Recovery と隔離 UEFI の起動読戻し',
@@ -64,6 +68,10 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-4259#comment-344ddcc8-45e9-46b8-978c-4c6c39a2d5f9' },
   { sourceId: releaseRouteDecisionSourceId, label: '7735HS の署名経路の除外と次回候補の決定',
     url: 'https://linear.app/kotobalabs/issue/AWAI-4259#comment-cceb651b-03a9-467a-b86f-b571224b827d' },
+  { sourceId: nativeSigningCutoverSourceId, label: '7735HS 次回署名の Lima 非依存経路と確認結果',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-dd0ea654-6451-4014-b9f2-637c84930254' },
+  { sourceId: gblCheckoutSourceId, label: 'AWAI-3612 固定 GBL 展開時の BUILD 欠落',
+    url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-8b18aea5-50bc-459e-abe4-8e4236174438' },
   { sourceId: productionFullOtaSourceId, label: '正式フル OTA 1796339154 の署名と配信形式の検証',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-94a8749c-955d-478f-aa2d-66f1424491b8' },
   { sourceId: productionOtaParitySourceId, label: '正式フル OTA 1796339154 の全7パーティション読戻し',
@@ -78,7 +86,7 @@ export const shipmentSources = [
     url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-cf19e16a-325d-43c4-aa3d-41595c0b7fbe' },
   { sourceId: physicalSecureBootReadbackSourceId, label: '出荷機の Secure Boot、TPM と OTA フィードの読戻し',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-4509df19-0cde-440d-bc09-c7f6735a5cac' },
-  { sourceId: firmwareTrustCustodySourceId, label: '製品 UEFI 鍵の 1Password 保管・読戻し',
+  { sourceId: firmwareTrustCustodySourceId, label: '製品 UEFI 鍵の保管・読戻し',
     url: 'https://linear.app/kotobalabs/issue/AWAI-3612#comment-3f629e8b-6fc9-44a8-8f7b-8fd7683b3182' },
   { sourceId: uefiTrustSpecificationSourceId, label: 'UEFI 2.11 Secure Boot の信頼と署名データベース',
     url: 'https://uefi.org/specs/UEFI/2.11/32_Secure_Boot_and_Driver_Signing.html' },
@@ -130,7 +138,7 @@ export const shipmentCheckpoints = [
     device: '実機の NVMe 起動と UpdateEngine によるインターネット更新は未確認',
     sourceId: otaRouteReadbackId },
   { checkpointId: 'ota-signing-inputs', group: 'os', label: '製品署名の入力検査', subject: 'Awai OS Meiji 7735HS',
-    artifact: '旧候補 1796290298、1796300684、1796301725 は avb=vbmeta が欠落。署名バッチは 1Password 認証前に旧候補を拒否する。修正版 1796312738 は検証対象',
+    artifact: '旧候補 1796290298、1796300684、1796301725 は avb=vbmeta が欠落。署名バッチは鍵の読み出し前に旧候補を拒否する。修正版 1796312738 は検証対象',
     publication: '旧候補は製品署名と OTA 公開の対象から除外。後継版の署名と公開は未確認',
     device: '修正版の初期マウントは隔離 VM で確認。実機の OTA を要確認',
     sourceId: signingFstabReadbackId },
@@ -174,9 +182,9 @@ export const shipmentCheckpoints = [
     publication: '公開 OS OTA 一覧は証明書検証付きで HTTP 200、空配列。更新バイナリの取得・本番署名は未確認',
     device: '隔離 VM の B スロットで AVB green、SELinux Enforcing。7735HS 実機の更新は未確認',
     sourceId: vmUpdateCheckSourceId },
-  { checkpointId: 'pc-iso-feed-deployment', group: 'os', label: '本番の PC ISO 配信経路', subject: 'ota.awai.network',
+  { checkpointId: 'pc-iso-feed-deployment', group: 'os', label: '本番の PC ISO 配信経路', subject: 'OTA 配信基盤',
     artifact: 'Worker 4530a0f6-0d31-40e3-967a-5eddb80fc3cf を 2026-12-03 20:14:34 UTC に配備',
-    publication: '21mbp と GAD で Generic の ISO 一覧が HTTP 404 から HTTP 200 の空配列へ変化。ISO・OS OTA・F-Droid の成果物は未公開',
+    publication: '2 台の独立クライアントで Generic の ISO 一覧が HTTP 404 から HTTP 200 の空配列へ変化。ISO・OS OTA・F-Droid の成果物は未公開',
     device: '出荷用 ISO の取得、7735HS の NVMe 起動と更新は未確認',
     sourceId: isoFeedDeploymentSourceId },
   { checkpointId: 'physical-gpu-readback', group: 'os', label: '出荷機の GPU と製品ビルド入力', subject: 'Awai OS Meiji 7735HS',
@@ -215,7 +223,7 @@ export const shipmentCheckpoints = [
     sourceId: physicalSecureBootReadbackSourceId },
   { checkpointId: 'physical-firmware-trust-custody', group: 'os', label: '7735HS 製品 UEFI 鍵の保管', subject: 'Awai OS Meiji 7735HS',
     observedOn: '2026-12-04',
-    artifact: 'PK、KEK、db を個別の RSA-2048/SHA-256 鍵として 1Password に格納し、読戻し後に証明書と照合',
+    artifact: 'PK、KEK、db を個別の RSA-2048/SHA-256 鍵として格納し、読戻し後に証明書と照合',
     publication: '各公開指紋を登録済み。製品 EFI、独立 Recovery の製品署名と公開は保留',
     device: 'ファームウェアの PK・KEK・db 登録、TPM NV 保護、NVMe での受入は保留',
     sourceId: firmwareTrustCustodySourceId },
@@ -256,6 +264,7 @@ export const shipmentCheckpoints = [
     publication: '7735HS 向け F-Droid 配信未確認',
     device: '署名付き更新とデータ保持は未確認',
   })),
+  ...otaPolicyCheckpoints,
 ].map(checkpoint => ({ observedOn: shipmentObservedOn, ...checkpoint, targetId }));
 
 export const signingBaselines = [{
@@ -268,7 +277,7 @@ export const signingBaselines = [{
   installRoute: '初回は製品版を NVMe の A/B 構成で導入する。',
   apkApexSigning: '今回承認された製品 APK・APEX 鍵セットを使用する。個々の標準アプリの発行元署名は維持する。',
   otaSigning: '7735HS 用の専用 OTA 証明書を使用する。証明書の照合と署名チャレンジを検証済み。',
-  avbSigning: '7735HS 専用の製品 AVB 鍵を使用する。秘密鍵は 21mbp の Keychain で管理する。',
+  avbSigning: '7735HS 専用の製品 AVB 鍵を使用する。秘密鍵は承認済みの鍵管理境界で管理する。',
   otaLineage: '今回の初回製品版を以後の OTA の起点とする。旧署名の開発版からの OTA 互換は未確認。',
   signedArtifactStatus: 'not-yet-verified',
   deviceAcceptanceStatus: 'not-yet-verified',
@@ -306,14 +315,14 @@ export const repositorySigning = [{
   checkpointId: 'fdroid',
   sourceId: repositoryDecisionId,
   role: 'Awai F-Droid Repository — 7735HS Production',
-  repositoryUrl: 'https://ota.awai.network/v1/pc/standard-apps/fdroid/repo/',
+  repositoryUrl: '(自前の OTA 配信元。URL は載せない)',
   certificateSha256: 'c20608ffac16c5aacbdb014586b1b9f406c1ff29b2739c1d1f1085ea8f087e4c',
-  custodyStatus: 'vault-readback-verified',
+  custodyStatus: 'custody-readback-verified',
   publicationStatus: 'not-yet-published',
   approvedOn: '2026-12-03',
 }];
 
-const recoveryProfiles = [
+const diagnosticRecoveryProfiles = [
   {
     profileId: '7735hs-nvme-recovery', label: 'Awai OS Recovery',
     bootLocation: '通常 Android の A/B スロットから独立した内蔵 NVMe Recovery 領域。固定した LineageOS/AOSP bootable/recovery を基に、Awai OS Meiji のロゴ・配色と日英の画面を提供する',
@@ -338,28 +347,42 @@ const recoveryProfiles = [
   ...profile,
 }));
 
+const recoveryProfiles = [...diagnosticRecoveryProfiles, {
+  profileId: '7735hs-android-vendor-boot-recovery',
+  targetId,
+  sourceId: androidRecoveryDecisionSourceId,
+  status: 'planned',
+  label: '出荷版 Android Recovery',
+  bootLocation: '内蔵 NVMe の vendor_boot_a/b に Recovery ramdisk を組み込み、選択スロットの boot と照合',
+  bootSelection: '同じ製品 EFI から Recovery に一度入り、Recovery の Reboot system now で通常起動へ戻る',
+  imageTrust: 'UEFI Secure Boot と選択スロットの AVB を確認し、製品 EFI と両方の vendor_boot の SHA-256 を記録',
+  diagnosticAccess: '登録済み Comet で同一 7735HS の製品 EFI、Android Recovery、通常起動を観測',
+  diskWritePolicy: '受入では初期化や sideload を実行せず、試験用 userdata の保持を読み戻す',
+  completionEvidence: '実機未検証。端末識別子、NVMe、ビルド ID、成果物のハッシュ、Secure Boot、AVB、スロット、Recovery 到達、通常起動と userdata の復帰を同一実機の証跡で確認する',
+}];
+
 const firmwareTrustRoles = [
   {
     role: 'PK', label: 'Platform Key',
     purpose: '機器の Secure Boot 所有権と KEK 更新を管理',
-    custody: '1Password Private の専用文書に格納し読戻し済み。プラットフォーム所有権の操作に限定',
-    status: 'vault-readback-verified',
+    custody: '専用の鍵文書に格納し読戻し済み。プラットフォーム所有権の操作に限定',
+    status: 'custody-readback-verified',
     publicFingerprint: '0ef3e8bfc865b3b1032ba481b824288a52fec187acfcfbed103a12ab3285221c',
     enrollmentEvidence: '出荷機は Setup Mode。製品 PK の独立した公開指紋と登録後の実機読戻しを要求',
   },
   {
     role: 'KEK', label: 'Key Exchange Key',
     purpose: '許可リスト db と失効リスト dbx の更新を認証',
-    custody: '1Password Private の専用文書に格納し読戻し済み。許可と失効リストの更新に使用',
-    status: 'vault-readback-verified',
+    custody: '専用の鍵文書に格納し読戻し済み。許可と失効リストの更新に使用',
+    status: 'custody-readback-verified',
     publicFingerprint: '2af00756556a29a0cc9fc73cfbcfdcf5900b6161a19f8a8c51c7d6dcd505c195',
     enrollmentEvidence: '製品 KEK の公開指紋を実機の KEK と個別に照合',
   },
   {
     role: 'db', label: 'EFI 実行ファイル署名の信頼証明書',
     purpose: '製品 EFI と独立 Recovery の Authenticode 署名をファームウェアで検証',
-    custody: '1Password Private の専用文書に格納し読戻し済み。Android AVB・OTA 署名とは別の信頼境界',
-    status: 'vault-readback-verified',
+    custody: '専用の鍵文書に格納し読戻し済み。Android AVB・OTA 署名とは別の信頼境界',
+    status: 'custody-readback-verified',
     publicFingerprint: 'f3cf86caba4898bd24346ab02a3646872da53b0c21f8d969b72214dc752284ab',
     enrollmentEvidence: 'EFI と Recovery を署名した公開証明書の SHA-256 を db と照合し、同じ EFI で冷間起動',
   },
@@ -394,7 +417,8 @@ export const shipmentRows = {
   AndroidReleaseOptimizationDependency: releaseOptimizationDependencies,
   AndroidReleaseOptimizationEvidence: releaseOptimizationEvidence,
   AndroidShipmentCheckpoint: shipmentCheckpoints,
-  AndroidSource: [...shipmentSources, ...buildSources],
+  AndroidSource: [...shipmentSources, ...buildSources,
+    ...otaPolicySources.map(({ tracker: _tracker, ...source }) => source)],
   AndroidBuildFamily: buildFamilies,
   AndroidBuildTarget: buildTargets,
   AndroidBuildLayer: buildLayers,

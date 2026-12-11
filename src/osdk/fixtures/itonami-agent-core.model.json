@@ -1,0 +1,2042 @@
+{
+  "id": "itonami-agent-core",
+  "apiName": "itonami-agent-core",
+  "rid": "ri.ontology.yataverse.ontology.itonami-agent-core",
+  "displayName": "Itonami Agent Core (S-formed OaC)",
+  "description": "Itonami agent loop as S-formed Ontology-as-Code: sessions, turns, model steps, tool-call proposal, admission and enactment, context compaction, plan items, execution receipts and formal invariant checks (Kanji fixed input, Yataverse item 889).",
+  "source": {
+    "label": "kanji/itonami-agent-sform-osdk",
+    "path": "kanji/itonami-agent-sform-osdk/yataverse-model.json",
+    "sha256": "298c54ccf323e89a9e03319c2c72ec6987b528671bc705ef285c88a914c1f247",
+    "makerVersion": "n/a (compiled IR)",
+    "irSha256": "298c54ccf323e89a9e03319c2c72ec6987b528671bc705ef285c88a914c1f247",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "AgentSession": {
+      "apiName": "AgentSession",
+      "displayName": "Agent Session",
+      "pluralDisplayName": "Agent Sessions",
+      "primaryKey": "sessionId",
+      "titleProperty": "goal",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "approvalPolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ApprovalPolicy"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CreatedAt"
+        },
+        "goal": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Goal"
+        },
+        "railPolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RailPolicy"
+        },
+        "sandboxMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SandboxMode"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SessionId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "workspaceRoot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WorkspaceRoot"
+        }
+      }
+    },
+    "AgentTurn": {
+      "apiName": "AgentTurn",
+      "displayName": "Agent Turn",
+      "pluralDisplayName": "Agent Turns",
+      "primaryKey": "turnId",
+      "titleProperty": "userPrompt",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "budgetMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "BudgetMs"
+        },
+        "elapsedMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ElapsedMs"
+        },
+        "exitReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ExitReason"
+        },
+        "finalAnswer": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FinalAnswer"
+        },
+        "maxTurns": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MaxTurns"
+        },
+        "modelName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModelName"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SessionId"
+        },
+        "sourceBlockCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceBlockCid"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "stepCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "StepCount"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TurnId"
+        },
+        "userPrompt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UserPrompt"
+        }
+      }
+    },
+    "ContextCompaction": {
+      "apiName": "ContextCompaction",
+      "displayName": "Context Compaction",
+      "pluralDisplayName": "Context Compactions",
+      "primaryKey": "compactionId",
+      "titleProperty": "summaryText",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "afterTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AfterTokens"
+        },
+        "beforeTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "BeforeTokens"
+        },
+        "compactionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CompactionId"
+        },
+        "maxContextTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MaxContextTokens"
+        },
+        "summaryText": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SummaryText"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TurnId"
+        }
+      }
+    },
+    "ExecutionReceipt": {
+      "apiName": "ExecutionReceipt",
+      "displayName": "Execution Receipt",
+      "pluralDisplayName": "Execution Receipts",
+      "primaryKey": "receiptId",
+      "titleProperty": "status",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "allInvariantsPassed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "AllInvariantsPassed"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CreatedAt"
+        },
+        "receiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReceiptId"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SessionId"
+        },
+        "sourceBlockCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceBlockCid"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "transcriptSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TranscriptSha256"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TurnId"
+        }
+      }
+    },
+    "FormalInvariantCheck": {
+      "apiName": "FormalInvariantCheck",
+      "displayName": "Formal Invariant Check",
+      "pluralDisplayName": "Formal Invariant Checks",
+      "primaryKey": "checkId",
+      "titleProperty": "invariantName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "checkId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CheckId"
+        },
+        "checkedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CheckedCount"
+        },
+        "detail": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Detail"
+        },
+        "invariantName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InvariantName"
+        },
+        "passed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Passed"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TurnId"
+        },
+        "violationCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ViolationCount"
+        }
+      }
+    },
+    "ModelStep": {
+      "apiName": "ModelStep",
+      "displayName": "Model Step",
+      "pluralDisplayName": "Model Steps",
+      "primaryKey": "stepId",
+      "titleProperty": "finishReason",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "assistantSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AssistantSummary"
+        },
+        "completionTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CompletionTokens"
+        },
+        "finishReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FinishReason"
+        },
+        "promptTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "PromptTokens"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StepId"
+        },
+        "stepIndex": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "StepIndex"
+        },
+        "toolCallCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ToolCallCount"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TurnId"
+        }
+      }
+    },
+    "PlanStepItem": {
+      "apiName": "PlanStepItem",
+      "displayName": "Plan Step Item",
+      "pluralDisplayName": "Plan Step Items",
+      "primaryKey": "planItemId",
+      "titleProperty": "stepLabel",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "planItemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanItemId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "stepLabel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StepLabel"
+        },
+        "stepOrder": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "StepOrder"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TurnId"
+        }
+      }
+    },
+    "ToolCallAdmission": {
+      "apiName": "ToolCallAdmission",
+      "displayName": "Tool Call Admission",
+      "pluralDisplayName": "Tool Call Admissions",
+      "primaryKey": "admissionId",
+      "titleProperty": "verdict",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "admissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AdmissionId"
+        },
+        "admittedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AdmittedAt"
+        },
+        "policyMatched": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PolicyMatched"
+        },
+        "proposalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProposalId"
+        },
+        "reasonCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReasonCode"
+        },
+        "sandboxMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SandboxMode"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TurnId"
+        },
+        "verdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Verdict"
+        }
+      }
+    },
+    "ToolCallEnactment": {
+      "apiName": "ToolCallEnactment",
+      "displayName": "Tool Call Enactment",
+      "pluralDisplayName": "Tool Call Enactments",
+      "primaryKey": "enactmentId",
+      "titleProperty": "outcome",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "admissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AdmissionId"
+        },
+        "durationMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "DurationMs"
+        },
+        "enactmentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EnactmentId"
+        },
+        "exitCode": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ExitCode"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Outcome"
+        },
+        "outputSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OutputSummary"
+        },
+        "proposalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProposalId"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TurnId"
+        },
+        "wrapUpNoticeInjected": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "WrapUpNoticeInjected"
+        }
+      }
+    },
+    "ToolCallProposal": {
+      "apiName": "ToolCallProposal",
+      "displayName": "Tool Call Proposal",
+      "pluralDisplayName": "Tool Call Proposals",
+      "primaryKey": "proposalId",
+      "titleProperty": "toolName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "argsSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ArgsSha256"
+        },
+        "argsSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ArgsSummary"
+        },
+        "capability": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Capability"
+        },
+        "classification": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Classification"
+        },
+        "proposalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProposalId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StepId"
+        },
+        "toolName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ToolName"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TurnId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "turns",
+      "displayName": "Turns",
+      "linkTypeId": "session-has-turns",
+      "sourceType": "AgentSession",
+      "targetType": "AgentTurn",
+      "cardinality": "MANY",
+      "sourceKey": "sessionId",
+      "targetKey": "sessionId",
+      "foreignKeyProperty": "sessionId"
+    },
+    {
+      "apiName": "compactions",
+      "displayName": "Compactions",
+      "linkTypeId": "turn-has-compactions",
+      "sourceType": "AgentTurn",
+      "targetType": "ContextCompaction",
+      "cardinality": "MANY",
+      "sourceKey": "turnId",
+      "targetKey": "turnId",
+      "foreignKeyProperty": "turnId"
+    },
+    {
+      "apiName": "invariantChecks",
+      "displayName": "InvariantChecks",
+      "linkTypeId": "turn-has-invariants",
+      "sourceType": "AgentTurn",
+      "targetType": "FormalInvariantCheck",
+      "cardinality": "MANY",
+      "sourceKey": "turnId",
+      "targetKey": "turnId",
+      "foreignKeyProperty": "turnId"
+    },
+    {
+      "apiName": "planItems",
+      "displayName": "PlanItems",
+      "linkTypeId": "turn-has-plan-items",
+      "sourceType": "AgentTurn",
+      "targetType": "PlanStepItem",
+      "cardinality": "MANY",
+      "sourceKey": "turnId",
+      "targetKey": "turnId",
+      "foreignKeyProperty": "turnId"
+    },
+    {
+      "apiName": "proposals",
+      "displayName": "Proposals",
+      "linkTypeId": "turn-has-proposals",
+      "sourceType": "AgentTurn",
+      "targetType": "ToolCallProposal",
+      "cardinality": "MANY",
+      "sourceKey": "turnId",
+      "targetKey": "turnId",
+      "foreignKeyProperty": "turnId"
+    },
+    {
+      "apiName": "receipts",
+      "displayName": "Receipts",
+      "linkTypeId": "turn-has-receipt",
+      "sourceType": "AgentTurn",
+      "targetType": "ExecutionReceipt",
+      "cardinality": "MANY",
+      "sourceKey": "turnId",
+      "targetKey": "turnId",
+      "foreignKeyProperty": "turnId"
+    },
+    {
+      "apiName": "session",
+      "displayName": "Session",
+      "linkTypeId": "session-has-turns",
+      "sourceType": "AgentTurn",
+      "targetType": "AgentSession",
+      "cardinality": "ONE",
+      "sourceKey": "sessionId",
+      "targetKey": "sessionId",
+      "foreignKeyProperty": "sessionId"
+    },
+    {
+      "apiName": "steps",
+      "displayName": "Steps",
+      "linkTypeId": "turn-has-steps",
+      "sourceType": "AgentTurn",
+      "targetType": "ModelStep",
+      "cardinality": "MANY",
+      "sourceKey": "turnId",
+      "targetKey": "turnId",
+      "foreignKeyProperty": "turnId"
+    },
+    {
+      "apiName": "turn",
+      "displayName": "Turn",
+      "linkTypeId": "turn-has-compactions",
+      "sourceType": "ContextCompaction",
+      "targetType": "AgentTurn",
+      "cardinality": "ONE",
+      "sourceKey": "turnId",
+      "targetKey": "turnId",
+      "foreignKeyProperty": "turnId"
+    },
+    {
+      "apiName": "turn",
+      "displayName": "Turn",
+      "linkTypeId": "turn-has-receipt",
+      "sourceType": "ExecutionReceipt",
+      "targetType": "AgentTurn",
+      "cardinality": "ONE",
+      "sourceKey": "turnId",
+      "targetKey": "turnId",
+      "foreignKeyProperty": "turnId"
+    },
+    {
+      "apiName": "turn",
+      "displayName": "Turn",
+      "linkTypeId": "turn-has-invariants",
+      "sourceType": "FormalInvariantCheck",
+      "targetType": "AgentTurn",
+      "cardinality": "ONE",
+      "sourceKey": "turnId",
+      "targetKey": "turnId",
+      "foreignKeyProperty": "turnId"
+    },
+    {
+      "apiName": "proposals",
+      "displayName": "Proposals",
+      "linkTypeId": "step-has-proposals",
+      "sourceType": "ModelStep",
+      "targetType": "ToolCallProposal",
+      "cardinality": "MANY",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "turn",
+      "displayName": "Turn",
+      "linkTypeId": "turn-has-steps",
+      "sourceType": "ModelStep",
+      "targetType": "AgentTurn",
+      "cardinality": "ONE",
+      "sourceKey": "turnId",
+      "targetKey": "turnId",
+      "foreignKeyProperty": "turnId"
+    },
+    {
+      "apiName": "turn",
+      "displayName": "Turn",
+      "linkTypeId": "turn-has-plan-items",
+      "sourceType": "PlanStepItem",
+      "targetType": "AgentTurn",
+      "cardinality": "ONE",
+      "sourceKey": "turnId",
+      "targetKey": "turnId",
+      "foreignKeyProperty": "turnId"
+    },
+    {
+      "apiName": "enactments",
+      "displayName": "Enactments",
+      "linkTypeId": "admission-has-enactment",
+      "sourceType": "ToolCallAdmission",
+      "targetType": "ToolCallEnactment",
+      "cardinality": "MANY",
+      "sourceKey": "admissionId",
+      "targetKey": "admissionId",
+      "foreignKeyProperty": "admissionId"
+    },
+    {
+      "apiName": "proposal",
+      "displayName": "Proposal",
+      "linkTypeId": "proposal-has-admission",
+      "sourceType": "ToolCallAdmission",
+      "targetType": "ToolCallProposal",
+      "cardinality": "ONE",
+      "sourceKey": "proposalId",
+      "targetKey": "proposalId",
+      "foreignKeyProperty": "proposalId"
+    },
+    {
+      "apiName": "admission",
+      "displayName": "Admission",
+      "linkTypeId": "admission-has-enactment",
+      "sourceType": "ToolCallEnactment",
+      "targetType": "ToolCallAdmission",
+      "cardinality": "ONE",
+      "sourceKey": "admissionId",
+      "targetKey": "admissionId",
+      "foreignKeyProperty": "admissionId"
+    },
+    {
+      "apiName": "admissions",
+      "displayName": "Admissions",
+      "linkTypeId": "proposal-has-admission",
+      "sourceType": "ToolCallProposal",
+      "targetType": "ToolCallAdmission",
+      "cardinality": "MANY",
+      "sourceKey": "proposalId",
+      "targetKey": "proposalId",
+      "foreignKeyProperty": "proposalId"
+    },
+    {
+      "apiName": "modelStep",
+      "displayName": "ModelStep",
+      "linkTypeId": "step-has-proposals",
+      "sourceType": "ToolCallProposal",
+      "targetType": "ModelStep",
+      "cardinality": "ONE",
+      "sourceKey": "stepId",
+      "targetKey": "stepId",
+      "foreignKeyProperty": "stepId"
+    },
+    {
+      "apiName": "turn",
+      "displayName": "Turn",
+      "linkTypeId": "turn-has-proposals",
+      "sourceType": "ToolCallProposal",
+      "targetType": "AgentTurn",
+      "cardinality": "ONE",
+      "sourceKey": "turnId",
+      "targetKey": "turnId",
+      "foreignKeyProperty": "turnId"
+    }
+  ],
+  "actionTypes": {
+    "admit-tool-call": {
+      "apiName": "admit-tool-call",
+      "displayName": "Admit Tool Call",
+      "description": "RIPO Incidence 2: record fail-closed admission verdict.",
+      "parameterOrdering": [
+        "admissionId",
+        "proposalId",
+        "turnId",
+        "verdict",
+        "reasonCode",
+        "sandboxMode",
+        "policyMatched",
+        "admittedAt"
+      ],
+      "parameters": {
+        "admissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AdmissionId"
+        },
+        "admittedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AdmittedAt"
+        },
+        "policyMatched": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PolicyMatched"
+        },
+        "proposalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProposalId"
+        },
+        "reasonCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReasonCode"
+        },
+        "sandboxMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SandboxMode"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TurnId"
+        },
+        "verdict": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Verdict"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ToolCallAdmission",
+          "propertyValues": {
+            "admissionId": {
+              "type": "parameterId",
+              "parameterId": "admissionId"
+            },
+            "proposalId": {
+              "type": "parameterId",
+              "parameterId": "proposalId"
+            },
+            "turnId": {
+              "type": "parameterId",
+              "parameterId": "turnId"
+            },
+            "verdict": {
+              "type": "parameterId",
+              "parameterId": "verdict"
+            },
+            "reasonCode": {
+              "type": "parameterId",
+              "parameterId": "reasonCode"
+            },
+            "sandboxMode": {
+              "type": "parameterId",
+              "parameterId": "sandboxMode"
+            },
+            "policyMatched": {
+              "type": "parameterId",
+              "parameterId": "policyMatched"
+            },
+            "admittedAt": {
+              "type": "parameterId",
+              "parameterId": "admittedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "create-agent-session": {
+      "apiName": "create-agent-session",
+      "displayName": "Create Agent Session",
+      "description": "Register a new Codex-like Itonami Agent session.",
+      "parameterOrdering": [
+        "sessionId",
+        "goal",
+        "workspaceRoot",
+        "sandboxMode",
+        "approvalPolicy",
+        "railPolicy",
+        "status",
+        "createdAt"
+      ],
+      "parameters": {
+        "approvalPolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ApprovalPolicy"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "goal": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Goal"
+        },
+        "railPolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RailPolicy"
+        },
+        "sandboxMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SandboxMode"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SessionId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "workspaceRoot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WorkspaceRoot"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AgentSession",
+          "propertyValues": {
+            "sessionId": {
+              "type": "parameterId",
+              "parameterId": "sessionId"
+            },
+            "goal": {
+              "type": "parameterId",
+              "parameterId": "goal"
+            },
+            "workspaceRoot": {
+              "type": "parameterId",
+              "parameterId": "workspaceRoot"
+            },
+            "sandboxMode": {
+              "type": "parameterId",
+              "parameterId": "sandboxMode"
+            },
+            "approvalPolicy": {
+              "type": "parameterId",
+              "parameterId": "approvalPolicy"
+            },
+            "railPolicy": {
+              "type": "parameterId",
+              "parameterId": "railPolicy"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "create-agent-turn": {
+      "apiName": "create-agent-turn",
+      "displayName": "Create Agent Turn",
+      "description": "Start an iterative model-tools-model agent turn.",
+      "parameterOrdering": [
+        "turnId",
+        "sessionId",
+        "userPrompt",
+        "modelName",
+        "maxTurns",
+        "budgetMs",
+        "status",
+        "exitReason",
+        "finalAnswer",
+        "elapsedMs",
+        "stepCount",
+        "sourceBlockCid"
+      ],
+      "parameters": {
+        "budgetMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "BudgetMs"
+        },
+        "elapsedMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ElapsedMs"
+        },
+        "exitReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ExitReason"
+        },
+        "finalAnswer": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FinalAnswer"
+        },
+        "maxTurns": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MaxTurns"
+        },
+        "modelName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ModelName"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SessionId"
+        },
+        "sourceBlockCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceBlockCid"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "stepCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "StepCount"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TurnId"
+        },
+        "userPrompt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UserPrompt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AgentTurn",
+          "propertyValues": {
+            "turnId": {
+              "type": "parameterId",
+              "parameterId": "turnId"
+            },
+            "sessionId": {
+              "type": "parameterId",
+              "parameterId": "sessionId"
+            },
+            "userPrompt": {
+              "type": "parameterId",
+              "parameterId": "userPrompt"
+            },
+            "modelName": {
+              "type": "parameterId",
+              "parameterId": "modelName"
+            },
+            "maxTurns": {
+              "type": "parameterId",
+              "parameterId": "maxTurns"
+            },
+            "budgetMs": {
+              "type": "parameterId",
+              "parameterId": "budgetMs"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "exitReason": {
+              "type": "parameterId",
+              "parameterId": "exitReason"
+            },
+            "finalAnswer": {
+              "type": "parameterId",
+              "parameterId": "finalAnswer"
+            },
+            "elapsedMs": {
+              "type": "parameterId",
+              "parameterId": "elapsedMs"
+            },
+            "stepCount": {
+              "type": "parameterId",
+              "parameterId": "stepCount"
+            },
+            "sourceBlockCid": {
+              "type": "parameterId",
+              "parameterId": "sourceBlockCid"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "enact-tool-call": {
+      "apiName": "enact-tool-call",
+      "displayName": "Enact Tool Call",
+      "description": "RIPO Incidence 3: record actual enactment of an allowed admission.",
+      "parameterOrdering": [
+        "enactmentId",
+        "admissionId",
+        "proposalId",
+        "turnId",
+        "outcome",
+        "outputSummary",
+        "exitCode",
+        "durationMs",
+        "wrapUpNoticeInjected"
+      ],
+      "parameters": {
+        "admissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AdmissionId"
+        },
+        "durationMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "DurationMs"
+        },
+        "enactmentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EnactmentId"
+        },
+        "exitCode": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ExitCode"
+        },
+        "outcome": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Outcome"
+        },
+        "outputSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OutputSummary"
+        },
+        "proposalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProposalId"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TurnId"
+        },
+        "wrapUpNoticeInjected": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "WrapUpNoticeInjected"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ToolCallEnactment",
+          "propertyValues": {
+            "enactmentId": {
+              "type": "parameterId",
+              "parameterId": "enactmentId"
+            },
+            "admissionId": {
+              "type": "parameterId",
+              "parameterId": "admissionId"
+            },
+            "proposalId": {
+              "type": "parameterId",
+              "parameterId": "proposalId"
+            },
+            "turnId": {
+              "type": "parameterId",
+              "parameterId": "turnId"
+            },
+            "outcome": {
+              "type": "parameterId",
+              "parameterId": "outcome"
+            },
+            "outputSummary": {
+              "type": "parameterId",
+              "parameterId": "outputSummary"
+            },
+            "exitCode": {
+              "type": "parameterId",
+              "parameterId": "exitCode"
+            },
+            "durationMs": {
+              "type": "parameterId",
+              "parameterId": "durationMs"
+            },
+            "wrapUpNoticeInjected": {
+              "type": "parameterId",
+              "parameterId": "wrapUpNoticeInjected"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "propose-tool-call": {
+      "apiName": "propose-tool-call",
+      "displayName": "Propose Tool Call",
+      "description": "RIPO Incidence 1: record proposed tool invocation before admission.",
+      "parameterOrdering": [
+        "proposalId",
+        "turnId",
+        "stepId",
+        "toolName",
+        "capability",
+        "classification",
+        "argsSummary",
+        "argsSha256"
+      ],
+      "parameters": {
+        "argsSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ArgsSha256"
+        },
+        "argsSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ArgsSummary"
+        },
+        "capability": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Capability"
+        },
+        "classification": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Classification"
+        },
+        "proposalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProposalId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StepId"
+        },
+        "toolName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ToolName"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TurnId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ToolCallProposal",
+          "propertyValues": {
+            "proposalId": {
+              "type": "parameterId",
+              "parameterId": "proposalId"
+            },
+            "turnId": {
+              "type": "parameterId",
+              "parameterId": "turnId"
+            },
+            "stepId": {
+              "type": "parameterId",
+              "parameterId": "stepId"
+            },
+            "toolName": {
+              "type": "parameterId",
+              "parameterId": "toolName"
+            },
+            "capability": {
+              "type": "parameterId",
+              "parameterId": "capability"
+            },
+            "classification": {
+              "type": "parameterId",
+              "parameterId": "classification"
+            },
+            "argsSummary": {
+              "type": "parameterId",
+              "parameterId": "argsSummary"
+            },
+            "argsSha256": {
+              "type": "parameterId",
+              "parameterId": "argsSha256"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-context-compaction": {
+      "apiName": "record-context-compaction",
+      "displayName": "Record Context Compaction",
+      "description": "Persist context compaction telemetry when window hits threshold.",
+      "parameterOrdering": [
+        "compactionId",
+        "turnId",
+        "beforeTokens",
+        "afterTokens",
+        "maxContextTokens",
+        "summaryText"
+      ],
+      "parameters": {
+        "afterTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AfterTokens"
+        },
+        "beforeTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "BeforeTokens"
+        },
+        "compactionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CompactionId"
+        },
+        "maxContextTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MaxContextTokens"
+        },
+        "summaryText": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SummaryText"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TurnId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ContextCompaction",
+          "propertyValues": {
+            "compactionId": {
+              "type": "parameterId",
+              "parameterId": "compactionId"
+            },
+            "turnId": {
+              "type": "parameterId",
+              "parameterId": "turnId"
+            },
+            "beforeTokens": {
+              "type": "parameterId",
+              "parameterId": "beforeTokens"
+            },
+            "afterTokens": {
+              "type": "parameterId",
+              "parameterId": "afterTokens"
+            },
+            "maxContextTokens": {
+              "type": "parameterId",
+              "parameterId": "maxContextTokens"
+            },
+            "summaryText": {
+              "type": "parameterId",
+              "parameterId": "summaryText"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-execution-receipt": {
+      "apiName": "record-execution-receipt",
+      "displayName": "Record Execution Receipt",
+      "description": "Persist final content-addressed execution receipt with sourceBlockCid.",
+      "parameterOrdering": [
+        "receiptId",
+        "turnId",
+        "sessionId",
+        "sourceBlockCid",
+        "transcriptSha256",
+        "allInvariantsPassed",
+        "status",
+        "createdAt"
+      ],
+      "parameters": {
+        "allInvariantsPassed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "AllInvariantsPassed"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "receiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReceiptId"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SessionId"
+        },
+        "sourceBlockCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceBlockCid"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "transcriptSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TranscriptSha256"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TurnId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ExecutionReceipt",
+          "propertyValues": {
+            "receiptId": {
+              "type": "parameterId",
+              "parameterId": "receiptId"
+            },
+            "turnId": {
+              "type": "parameterId",
+              "parameterId": "turnId"
+            },
+            "sessionId": {
+              "type": "parameterId",
+              "parameterId": "sessionId"
+            },
+            "sourceBlockCid": {
+              "type": "parameterId",
+              "parameterId": "sourceBlockCid"
+            },
+            "transcriptSha256": {
+              "type": "parameterId",
+              "parameterId": "transcriptSha256"
+            },
+            "allInvariantsPassed": {
+              "type": "parameterId",
+              "parameterId": "allInvariantsPassed"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-formal-invariant-check": {
+      "apiName": "record-formal-invariant-check",
+      "displayName": "Record Formal Invariant Check",
+      "description": "Persist machine-checked formal invariant verification result.",
+      "parameterOrdering": [
+        "checkId",
+        "turnId",
+        "invariantName",
+        "passed",
+        "checkedCount",
+        "violationCount",
+        "detail"
+      ],
+      "parameters": {
+        "checkId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CheckId"
+        },
+        "checkedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CheckedCount"
+        },
+        "detail": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Detail"
+        },
+        "invariantName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InvariantName"
+        },
+        "passed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Passed"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TurnId"
+        },
+        "violationCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ViolationCount"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "FormalInvariantCheck",
+          "propertyValues": {
+            "checkId": {
+              "type": "parameterId",
+              "parameterId": "checkId"
+            },
+            "turnId": {
+              "type": "parameterId",
+              "parameterId": "turnId"
+            },
+            "invariantName": {
+              "type": "parameterId",
+              "parameterId": "invariantName"
+            },
+            "passed": {
+              "type": "parameterId",
+              "parameterId": "passed"
+            },
+            "checkedCount": {
+              "type": "parameterId",
+              "parameterId": "checkedCount"
+            },
+            "violationCount": {
+              "type": "parameterId",
+              "parameterId": "violationCount"
+            },
+            "detail": {
+              "type": "parameterId",
+              "parameterId": "detail"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-model-step": {
+      "apiName": "record-model-step",
+      "displayName": "Record Model Step",
+      "description": "Record one LLM inference step within an AgentTurn.",
+      "parameterOrdering": [
+        "stepId",
+        "turnId",
+        "stepIndex",
+        "finishReason",
+        "promptTokens",
+        "completionTokens",
+        "toolCallCount",
+        "assistantSummary"
+      ],
+      "parameters": {
+        "assistantSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AssistantSummary"
+        },
+        "completionTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CompletionTokens"
+        },
+        "finishReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FinishReason"
+        },
+        "promptTokens": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "PromptTokens"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StepId"
+        },
+        "stepIndex": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "StepIndex"
+        },
+        "toolCallCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ToolCallCount"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TurnId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ModelStep",
+          "propertyValues": {
+            "stepId": {
+              "type": "parameterId",
+              "parameterId": "stepId"
+            },
+            "turnId": {
+              "type": "parameterId",
+              "parameterId": "turnId"
+            },
+            "stepIndex": {
+              "type": "parameterId",
+              "parameterId": "stepIndex"
+            },
+            "finishReason": {
+              "type": "parameterId",
+              "parameterId": "finishReason"
+            },
+            "promptTokens": {
+              "type": "parameterId",
+              "parameterId": "promptTokens"
+            },
+            "completionTokens": {
+              "type": "parameterId",
+              "parameterId": "completionTokens"
+            },
+            "toolCallCount": {
+              "type": "parameterId",
+              "parameterId": "toolCallCount"
+            },
+            "assistantSummary": {
+              "type": "parameterId",
+              "parameterId": "assistantSummary"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-agent-turn": {
+      "apiName": "update-agent-turn",
+      "displayName": "Update Agent Turn",
+      "description": "Finalize turn status, exitReason, finalAnswer, elapsedMs, and stepCount.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "status",
+        "exitReason",
+        "finalAnswer",
+        "elapsedMs",
+        "stepCount"
+      ],
+      "parameters": {
+        "elapsedMs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ElapsedMs"
+        },
+        "exitReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ExitReason"
+        },
+        "finalAnswer": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FinalAnswer"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AgentTurn",
+            "objectTypeApiName": "AgentTurn"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "stepCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "StepCount"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AgentTurn",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "exitReason": {
+              "type": "parameterId",
+              "parameterId": "exitReason"
+            },
+            "finalAnswer": {
+              "type": "parameterId",
+              "parameterId": "finalAnswer"
+            },
+            "elapsedMs": {
+              "type": "parameterId",
+              "parameterId": "elapsedMs"
+            },
+            "stepCount": {
+              "type": "parameterId",
+              "parameterId": "stepCount"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-plan-step": {
+      "apiName": "upsert-plan-step",
+      "displayName": "Record Plan Step Item",
+      "description": "Persist a structured update_plan step emitted during the loop.",
+      "parameterOrdering": [
+        "planItemId",
+        "turnId",
+        "stepOrder",
+        "stepLabel",
+        "status"
+      ],
+      "parameters": {
+        "planItemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PlanItemId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "stepLabel": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StepLabel"
+        },
+        "stepOrder": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "StepOrder"
+        },
+        "turnId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TurnId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "PlanStepItem",
+          "propertyValues": {
+            "planItemId": {
+              "type": "parameterId",
+              "parameterId": "planItemId"
+            },
+            "turnId": {
+              "type": "parameterId",
+              "parameterId": "turnId"
+            },
+            "stepOrder": {
+              "type": "parameterId",
+              "parameterId": "stepOrder"
+            },
+            "stepLabel": {
+              "type": "parameterId",
+              "parameterId": "stepLabel"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

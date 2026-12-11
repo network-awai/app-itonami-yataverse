@@ -2,10 +2,33 @@
 // pagination for the Foundry Ontology API v2 request shapes that
 // @osdk/client 2.x sends.
 import { createHash } from 'node:crypto';
-import type { LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
-import { OntologyStore, StoreError, pkKey, type PrimaryKey, type Row } from './store.mts';
+import { withDerivedProperties } from './derived-properties.mts';
+import { nearestNeighbors } from './nearest-neighbors.mts';
+import { compileGeoFilter, geoPropertyValue, isGeoFilter, isGeoProperty } from './geo-filters.mts';
+import { interfaceRow, requireInterface, requireInterfaceLink, type InterfaceScope } from './interface-sets.mts';
+import type { LinkModel, ObjectTypeModel, OntologyModel, PropertyModel } from './model.mts';
+import { type OntologyStore, StoreError, pkKey, type PrimaryKey, type Row } from './store.mts';
+import { objectSetNotFound } from './temporary-object-set.mts';
 
-export interface Hit { type: string; row: Row }
+export interface Hit { type: string; row: Row; derived?: Row; score?: number }
+export interface ObjectSetResult {
+  types: Set<string>;
+  hits: Hit[];
+  scope?: InterfaceScope;
+  includeAllBaseObjectProperties?: boolean;
+  derivedProperties?: Record<string, PropertyModel>;
+  hasRelevance?: boolean;
+}
+
+export function objectSetRow(hit: Hit, scope?: InterfaceScope): Row {
+  const row = scope ? interfaceRow(scope, hit.type, hit.row) : hit.row;
+  return hit.derived ? { ...row, ...hit.derived } : row;
+}
+
+function objectSetType(type: ObjectTypeModel, result: ObjectSetResult): ObjectTypeModel {
+  return result.derivedProperties ? { ...type, properties: { ...type.properties, ...result.derivedProperties } } : type;
+}
+
 type Json = Record<string, any>;
 
 const bad = (errorName: string, parameters: Record<string, unknown> = {}) =>
@@ -38,7 +61,7 @@ export function findLink(model: OntologyModel, typeName: string, linkName: strin
   return link;
 }
 
-export function traverse(store: OntologyStore, link: LinkModel, source: Row): Row[] {
+export function traverse(store: ReadOntologyStore, link: LinkModel, source: Row): Row[] {
   const key = source[link.sourceKey];
   if (key === undefined) return [];
   const target = store.model.objectTypes[link.targetType];
@@ -92,9 +115,19 @@ export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel
     case 'not': return !matches(where.value, row, type);
   }
   const field = fieldOf(where, type);
-  if (!type.properties[field]) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
+  if (!Object.hasOwn(type.properties, field)) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
   const actual = row[field];
   const value = where.value;
+  if (isGeoFilter(where.type)) {
+    const filter = compileGeoFilter(where);
+    if (!filter) throw bad('InvalidGeoFilter', { type: where.type });
+    const propertyType = type.properties[field].dataType.type;
+    if (!isGeoProperty(propertyType) || (filter.pointOnly && propertyType === 'geoshape')) {
+      throw bad('InvalidGeospatialProperty', { objectType: type.apiName, property: field });
+    }
+    const parsed = geoPropertyValue(propertyType, actual);
+    return parsed !== undefined && filter.matches(parsed);
+  }
   switch (where.type) {
     case 'eq': return same(actual, value);
     case 'gt': case 'lt': case 'gte': case 'lte': {
@@ -127,9 +160,15 @@ export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel
 
 // ---------------------------------------------------------------- object sets
 
+export type ReadOntologyStore = Pick<OntologyStore, 'model' | 'type' | 'all' | 'get' | 'primaryKey'>;
+
 export interface EvalContext {
-  store: OntologyStore;
-  temporary: Map<string, Json>;
+  store: ReadOntologyStore;
+  interfaces?: readonly InterfaceScope[];
+  followLink?: (link: LinkModel, source: Row) => Row[];
+  validateFilterSchema?: boolean;
+  allowDerivedProperties?: boolean;
+  temporary: Pick<Map<string, Json>, 'get'>;
 }
 
 function single(hits: Hit[], label: string): string | undefined {
@@ -138,13 +177,127 @@ function single(hits: Hit[], label: string): string | undefined {
   return [...types][0];
 }
 
-export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0): { types: Set<string>; hits: Hit[] } {
+function extractPkEqValue(where: Json | undefined, type: ObjectTypeModel): { found: boolean; value?: unknown } {
+  if (!where || typeof where !== 'object') return { found: false };
+  if (where.type === 'eq') {
+    if (fieldOf(where, type) === type.primaryKey) {
+      return { found: true, value: where.value };
+    }
+    return { found: false };
+  }
+  if (where.type === 'and' && Array.isArray(where.value)) {
+    for (const item of where.value as Json[]) {
+      const res = extractPkEqValue(item, type);
+      if (res.found) return res;
+    }
+  }
+  return { found: false };
+}
+
+function tryPkFastPath(
+  store: ReadOntologyStore,
+  typeName: string,
+  where: Json | undefined,
+): { types: Set<string>; hits: Hit[] } | null {
+  const type = store.type(typeName);
+  const extracted = extractPkEqValue(where, type);
+  if (!extracted.found) return null;
+  const rawVal = extracted.value;
+  if (rawVal === undefined) return { types: new Set([typeName]), hits: [] };
+  const pkProp = type.properties[type.primaryKey];
+  const pkKind = pkProp?.dataType?.type;
+  let row: Row | undefined;
+  if (pkKind === 'string') {
+    const strVal = String(rawVal);
+    // Date-like strings undergo Date.parse comparison in `comparable()`, so fall back on miss.
+    if (/^\d{4}-\d{2}-\d{2}/.test(strVal)) {
+      row = store.get(typeName, strVal);
+      if (!row) return null;
+    } else {
+      row = store.get(typeName, strVal);
+    }
+  } else if (pkKind === 'integer' || pkKind === 'short' || pkKind === 'byte' || pkKind === 'long') {
+    const num = typeof rawVal === 'number'
+      ? rawVal
+      : (typeof rawVal === 'string' && /^-?\d+$/.test(rawVal) ? Number(rawVal) : Number.NaN);
+    if (!Number.isSafeInteger(num)) return { types: new Set([typeName]), hits: [] };
+    row = store.get(typeName, num);
+  } else if (pkKind === 'boolean') {
+    if (typeof rawVal === 'boolean') row = store.get(typeName, rawVal);
+    else if (rawVal === 'true' || rawVal === 'false') row = store.get(typeName, rawVal === 'true');
+    else return { types: new Set([typeName]), hits: [] };
+  } else {
+    // timestamp / date or other coercible PK types: try normalized lookup, fall back on error/miss.
+    try {
+      row = store.get(typeName, store.primaryKey(typeName, rawVal));
+    } catch {
+      return null;
+    }
+    if (!row) return null;
+  }
+  if (!row) return { types: new Set([typeName]), hits: [] };
+  return {
+    types: new Set([typeName]),
+    hits: matches(where, row, type) ? [{ type: typeName, row }] : [],
+  };
+}
+
+export function validateFilterFields(where: Json, type: ObjectTypeModel): void {
+  if (where.type === 'and' || where.type === 'or') {
+    for (const child of where.value) validateFilterFields(child, type);
+  } else if (where.type === 'not') {
+    validateFilterFields(where.value, type);
+  } else matches(where, {}, type);
+}
+
+function usesGeoFilter(where: Json | undefined, depth = 0): boolean {
+  if (!where || depth > 32) return false;
+  if (where.type === 'and' || where.type === 'or') {
+    return Array.isArray(where.value) && where.value.some(item => usesGeoFilter(item, depth + 1));
+  }
+  if (where.type === 'not') return usesGeoFilter(where.value, depth + 1);
+  return isGeoFilter(where.type);
+}
+
+function followInterfaceLink(source: ObjectSetResult, ctx: EvalContext, apiName: string): ObjectSetResult {
+  if (!source.scope) throw bad('UnsupportedObjectSet', { interfaceLink: apiName });
+  const definition = requireInterfaceLink(source.scope, apiName);
+  const target = definition.linkedEntityApiName;
+  const scope = target.type === 'interfaceTypeApiName' ? requireInterface(ctx.interfaces, target.apiName) : undefined;
+  const types = scope ? new Set(scope.mappings.keys()) : new Set([target.apiName]);
+  const mappings = source.scope.linkMappings.get(apiName)!;
+  const seen = new Map<string, Hit>();
+  for (const hit of source.hits) {
+    let firstKey: string | undefined;
+    for (const link of mappings.get(hit.type) ?? []) {
+      const pk = ctx.store.model.objectTypes[link.targetType].primaryKey;
+      const rows = ctx.followLink ? ctx.followLink(link, hit.row) : traverse(ctx.store, link, hit.row);
+      for (const row of rows) {
+        const key = `${link.targetType}\0${pkKey(row[pk])}`;
+        if (definition.cardinality === 'ONE' && firstKey !== undefined && firstKey !== key) {
+          throw bad('UnsupportedObjectSet', { interfaceLink: apiName });
+        }
+        firstKey = key;
+        seen.set(key, { type: link.targetType, row });
+      }
+    }
+  }
+  return { types, hits: [...seen.values()], scope };
+}
+
+export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0): ObjectSetResult {
   if (depth > 32) throw bad('ObjectSetTooDeep');
   const { store } = ctx;
   switch (objectSet?.type) {
     case 'base': {
       store.type(objectSet.objectType);
       return { types: new Set([objectSet.objectType]), hits: store.all(objectSet.objectType).map((row) => ({ type: objectSet.objectType, row })) };
+    }
+    case 'interfaceBase': {
+      const scope = requireInterface(ctx.interfaces, objectSet.interfaceType);
+      const types = new Set(scope.mappings.keys());
+      const hits = [...types].flatMap(type => store.all(type).map(row => ({ type, row })));
+      return { scope, types, hits, includeAllBaseObjectProperties: objectSet.includeAllBaseObjectProperties === true };
     }
     case 'static': {
       const hits: Hit[] = [];
@@ -160,46 +313,94 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
     }
     case 'reference': {
       const saved = ctx.temporary.get(objectSet.reference);
-      if (!saved) throw new StoreError(404, 'NOT_FOUND', 'ObjectSetNotFound', { objectSetRid: objectSet.reference });
+      if (!saved) throw objectSetNotFound(objectSet.reference);
       return evaluateObjectSet(saved, ctx, depth + 1);
     }
     case 'filter': {
-      const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
-      return { types: inner.types, hits: inner.hits.filter((hit) => matches(objectSet.where, hit.row, store.model.objectTypes[hit.type])) };
-    }
-    case 'asType': case 'asBaseObjectTypes': {
-      const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
-      if (objectSet.entityType && !inner.types.has(objectSet.entityType) && store.model.objectTypes[objectSet.entityType]) {
-        throw bad('UnsupportedObjectSetCast', { entityType: objectSet.entityType });
+      const spatial = usesGeoFilter(objectSet.where);
+      if (!spatial && !ctx.validateFilterSchema && objectSet.objectSet?.type === 'base' && typeof objectSet.objectSet.objectType === 'string') {
+        const fast = tryPkFastPath(store, objectSet.objectSet.objectType, objectSet.where);
+        if (fast) return fast;
       }
-      return inner;
+      const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
+      const scope = inner.scope;
+      if (scope) validateFilterFields(objectSet.where, objectSetType(scope.type, inner));
+      else if (spatial || ctx.validateFilterSchema || inner.derivedProperties) {
+        for (const type of inner.types) validateFilterFields(objectSet.where, objectSetType(store.type(type), inner));
+      }
+      const filterTypes = new Map<string, ObjectTypeModel>();
+      return { ...inner, hits: inner.hits.filter(hit => {
+        let type = filterTypes.get(hit.type);
+        if (!type) {
+          type = objectSetType(scope?.type ?? store.model.objectTypes[hit.type], inner);
+          filterTypes.set(hit.type, type);
+        }
+        return matches(objectSet.where, objectSetRow(hit, scope), type);
+      }) };
+    }
+    case 'withProperties': {
+      if (ctx.allowDerivedProperties === false) throw bad('UnsupportedObjectSet');
+      return withDerivedProperties(objectSet.derivedProperties, evaluateObjectSet(objectSet.objectSet, ctx, depth + 1), ctx);
+    }
+    case 'nearestNeighbors':
+      return nearestNeighbors(objectSet, evaluateObjectSet(objectSet.objectSet, ctx, depth + 1), store.model);
+    case 'asType': {
+      const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
+      const entity = objectSet.entityType;
+      if (Object.hasOwn(store.model.objectTypes, entity)) {
+        return { derivedProperties: inner.derivedProperties, hasRelevance: inner.hasRelevance,
+          types: new Set([entity]), hits: inner.hits.filter(hit => hit.type === entity) };
+      }
+      const scope = requireInterface(ctx.interfaces, entity);
+      return {
+        scope, derivedProperties: inner.derivedProperties, hasRelevance: inner.hasRelevance,
+        types: new Set([...inner.types].filter(type => scope.mappings.has(type))),
+        hits: inner.hits.filter(hit => scope.mappings.has(hit.type)),
+      };
+    }
+    case 'asBaseObjectTypes': {
+      const { types, hits, derivedProperties, hasRelevance } = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
+      return { types, hits, derivedProperties, hasRelevance };
     }
     case 'union': case 'intersect': case 'subtract': {
       const parts = (objectSet.objectSets as Json[]).map((item) => evaluateObjectSet(item, ctx, depth + 1));
       if (!parts.length) return { types: new Set(), hits: [] };
+      if (parts.some(part => part.derivedProperties && Object.keys(part.derivedProperties).length)) {
+        throw bad('UnsupportedDerivedPropertySetOperation');
+      }
       const key = (hit: Hit) => `${hit.type}\0${pkKey(hit.row[store.model.objectTypes[hit.type].primaryKey])}`;
       const types = new Set(parts.flatMap((part) => [...part.types]));
+      const [first, ...rest] = parts;
+      const hasRelevance = parts.every(part => part.hasRelevance);
       if (objectSet.type === 'union') {
+        if (parts.some(part => part.scope !== first.scope)) throw bad('UnsupportedMixedObjectSetScopes');
         const seen = new Map<string, Hit>();
         for (const part of parts) for (const hit of part.hits) seen.set(key(hit), hit);
-        return { types, hits: [...seen.values()] };
+        return { ...first, types, hits: [...seen.values()], hasRelevance };
       }
-      const [first, ...rest] = parts;
       const sets = rest.map((part) => new Set(part.hits.map(key)));
       const hits = first.hits.filter((hit) => objectSet.type === 'intersect'
         ? sets.every((set) => set.has(key(hit)))
         : sets.every((set) => !set.has(key(hit))));
-      return { types: objectSet.type === 'intersect' ? first.types : first.types, hits };
+      const includeAllBaseObjectProperties = first.includeAllBaseObjectProperties || (
+        objectSet.type === 'intersect' && first.scope !== undefined
+        && rest.some(part => part.scope === first.scope && part.includeAllBaseObjectProperties)
+      );
+      return { ...first, hits, includeAllBaseObjectProperties, hasRelevance };
     }
+    case 'interfaceLinkSearchAround':
+      return followInterfaceLink(evaluateObjectSet(objectSet.objectSet, ctx, depth + 1), ctx, objectSet.interfaceLink);
     case 'searchAround': {
       const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
+      if (inner.scope) throw bad('UnsupportedObjectSetInterfaceTraversal');
       const sourceType = single(inner.hits, 'searchAround') ?? [...inner.types][0];
       if (!sourceType) return { types: new Set(), hits: [] };
       const link = findLink(store.model, sourceType, objectSet.link);
       const seen = new Map<string, Hit>();
       const pk = store.model.objectTypes[link.targetType].primaryKey;
       for (const hit of inner.hits) {
-        for (const row of traverse(store, link, hit.row)) seen.set(pkKey(row[pk]), { type: link.targetType, row });
+        const rows = ctx.followLink ? ctx.followLink(link, hit.row) : traverse(store, link, hit.row);
+        for (const row of rows) seen.set(pkKey(row[pk]), { type: link.targetType, row });
       }
       return { types: new Set([link.targetType]), hits: [...seen.values()] };
     }
@@ -210,14 +411,21 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
 
 // ---------------------------------------------------------------- ordering & paging
 
-export function order(hits: Hit[], model: OntologyModel, orderBy: Json | undefined): Hit[] {
+export function order(hits: Hit[], model: OntologyModel, orderBy: Json | undefined, scope?: InterfaceScope): Hit[] {
   const fields: Array<{ field: string; direction?: string }> = orderBy?.fields ?? [];
+  const projected = scope || hits.some(hit => hit.derived)
+    ? new Map(hits.map(hit => [hit, objectSetRow(hit, scope)])) : undefined;
   const sorted = [...hits];
   sorted.sort((a, b) => {
+    if (orderBy?.orderType === 'relevance' && a.score !== b.score) {
+      if (a.score === undefined) return 1;
+      if (b.score === undefined) return -1;
+      return b.score - a.score;
+    }
     for (const { field, direction } of fields) {
       const name = field.includes('.') ? field.split('.').pop()! : field;
-      const x = a.row[name];
-      const y = b.row[name];
+      const x = (projected?.get(a) ?? a.row)[name];
+      const y = (projected?.get(b) ?? b.row)[name];
       if (x === y) continue;
       if (x === undefined) return 1; // nulls last
       if (y === undefined) return -1;
@@ -239,19 +447,50 @@ function tokenDigest(context: unknown, offset: number): string {
   return createHash('sha256').update(JSON.stringify([context, offset])).digest('base64url').slice(0, 32);
 }
 
-/** Offset pagination whose tokens are bound to the request (minus the token). */
-export function page<T>(items: T[], rawSize: unknown, token: unknown, context: unknown): { data: T[]; nextPageToken?: string } {
+function pageWindow(rawSize: unknown, token: unknown, context: unknown, previousContext?: unknown) {
   const size = rawSize === undefined || rawSize === null ? DEFAULT_PAGE_SIZE : Number(rawSize);
   if (!Number.isInteger(size) || size < 1 || size > MAX_PAGE_SIZE) throw bad('InvalidPageSize', { pageSize: rawSize });
   let offset = 0;
   if (token !== undefined && token !== null && token !== '') {
     const match = /^y1\.(\d{1,9})\.([\w-]{32})$/.exec(String(token));
     offset = Number(match?.[1]);
-    if (!match || match[2] !== tokenDigest(context, offset)) throw bad('InvalidPageToken');
+    if (!match || (match[2] !== tokenDigest(context, offset)
+      && (previousContext === undefined || match[2] !== tokenDigest(previousContext, offset)))) {
+      throw bad('InvalidPageToken');
+    }
   }
+  return { offset, size };
+}
+
+/** Offset pagination whose tokens are bound to the request (minus the token). */
+export function page<T>(
+  items: T[], rawSize: unknown, token: unknown, context: unknown, previousContext?: unknown,
+): { data: T[]; nextPageToken?: string } {
+  const { offset, size } = pageWindow(rawSize, token, context, previousContext);
   const data = items.slice(offset, offset + size);
   const next = offset + size;
   return next < items.length ? { data, nextPageToken: `y1.${next}.${tokenDigest(context, next)}` } : { data };
+}
+
+/** Materialize only the requested page, including when a group spans pages. */
+export function pageIterable<T>(
+  items: Iterable<T>, rawSize: unknown, token: unknown, context: unknown,
+): { data: T[]; nextPageToken?: string } {
+  const { offset, size } = pageWindow(rawSize, token, context);
+  const data: T[] = [];
+  let skipped = 0;
+  for (const item of items) {
+    if (skipped < offset) {
+      skipped++;
+      continue;
+    }
+    if (data.length === size) {
+      const next = offset + size;
+      return { data, nextPageToken: `y1.${next}.${tokenDigest(context, next)}` };
+    }
+    data.push(item);
+  }
+  return { data };
 }
 
 // ---------------------------------------------------------------- aggregation
@@ -262,11 +501,15 @@ function numeric(value: unknown): number | undefined {
   return undefined;
 }
 
-function metric(spec: Json, rows: Row[], type: ObjectTypeModel): unknown {
-  if (spec.type === 'count') return rows.length;
+function aggregationField(spec: Json, type: ObjectTypeModel): string {
   const field = fieldOf(spec, type);
-  const prop = type.properties[field];
-  if (!prop) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
+  if (!Object.hasOwn(type.properties, field)) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
+  return field;
+}
+
+export function propertyMetric(spec: Json, rows: Row[], type: ObjectTypeModel): unknown {
+  if (spec.type === 'count') return rows.length;
+  const field = aggregationField(spec, type);
   const values = rows.map((row) => row[field]).filter((value) => value !== undefined);
   switch (spec.type) {
     case 'exactDistinct': case 'approximateDistinct':
@@ -293,9 +536,46 @@ function metric(spec: Json, rows: Row[], type: ObjectTypeModel): unknown {
   }
 }
 
+const millisecondsPerDay = 86_400_000;
+const durationUnits = new Map([
+  ['MILLISECONDS', 1], ['SECONDS', 1000], ['MINUTES', 60_000], ['HOURS', 3_600_000], ['DAYS', millisecondsPerDay],
+]);
+const calendarUnits = new Set(['WEEKS', 'MONTHS', 'QUARTERS', 'YEARS']);
+
+export function validAggregationDuration(spec: Json): boolean {
+  if (!Number.isSafeInteger(spec.value) || spec.value < 1) return false;
+  if (calendarUnits.has(spec.unit)) return spec.value === 1;
+  const width = durationUnits.get(spec.unit);
+  return width !== undefined && Number.isSafeInteger(width * spec.value);
+}
+
+function durationBucket(spec: Json, value: unknown, isDate: boolean): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const instant = Date.parse(value);
+  if (!Number.isFinite(instant)) return undefined;
+  const width = durationUnits.get(spec.unit);
+  let start: Date;
+  if (width !== undefined) {
+    const step = width * spec.value;
+    start = new Date(Math.floor(instant / step) * step);
+  } else {
+    start = new Date(instant);
+    start.setUTCHours(0, 0, 0, 0);
+    if (spec.unit === 'WEEKS') {
+      start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
+    } else {
+      const month = start.getUTCMonth();
+      const firstMonth = spec.unit === 'YEARS' ? 0 : spec.unit === 'QUARTERS' ? month - month % 3 : month;
+      start.setUTCMonth(firstMonth, 1);
+    }
+  }
+  if (!Number.isFinite(start.getTime())) throw bad('InvalidAggregationDuration');
+  const iso = start.toISOString();
+  return isDate ? iso.split('T')[0] : iso;
+}
+
 function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean; value: unknown } {
-  const field = fieldOf(spec, type);
-  if (!type.properties[field]) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
+  const field = aggregationField(spec, type);
   const value = row[field];
   switch (spec.type) {
     case 'exact':
@@ -306,6 +586,10 @@ function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean;
       const width = Number(spec.fixedWidth);
       const start = Math.floor(value / width) * width;
       return { skip: false, value: { startValue: start, endValue: start + width } };
+    }
+    case 'duration': {
+      const bucket = durationBucket(spec, value, type.properties[field].dataType.type === 'date');
+      return { skip: bucket === undefined, value: bucket };
     }
     case 'ranges': {
       if (value === undefined) return { skip: true, value };
@@ -323,19 +607,33 @@ function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean;
   }
 }
 
-export function aggregate(hits: Hit[], model: OntologyModel, body: Json): Json {
-  const typeName = single(hits, 'aggregate');
-  const types = new Set(hits.map((hit) => hit.type));
-  const type = typeName ? model.objectTypes[typeName] : undefined;
+export function aggregate(result: ObjectSetResult, model: OntologyModel, body: Json): Json {
+  const { hits, scope, types } = result;
+  const typeName = scope ? undefined : single(hits, 'aggregate') ?? (types.size === 1 ? [...types][0] : undefined);
+  const inputType = scope?.type ?? (typeName ? model.objectTypes[typeName] : undefined);
+  const type = inputType && objectSetType(inputType, result);
   const aggregations: Json[] = body.aggregation ?? [];
   const groupBy: Json[] = body.groupBy ?? [];
-  if (!type && (aggregations.some((spec) => spec.type !== 'count') || groupBy.length)) {
-    // An empty object set: grouped results are empty, metrics are null.
-    if (groupBy.length) return { accuracy: 'ACCURATE', data: [] };
-    return { accuracy: 'ACCURATE', data: [{ group: {}, metrics: aggregations.map((spec) => ({ name: spec.name ?? spec.type, value: spec.type === 'count' ? 0 : undefined })) }] };
+  if (type) {
+    for (const spec of aggregations) if (spec.type !== 'count') aggregationField(spec, type);
+    for (const spec of groupBy) {
+      const property = aggregationField(spec, type);
+      if (spec.type === 'duration') {
+        if (!validAggregationDuration(spec)) throw bad('InvalidAggregationDuration', { property });
+        const kind = type.properties[property].dataType.type;
+        if (kind !== 'timestamp' && !(kind === 'date' && (spec.unit === 'DAYS' || calendarUnits.has(spec.unit)))) {
+          throw bad('InvalidAggregationProperty', { property, groupBy: 'duration' });
+        }
+      }
+    }
   }
-  void types;
-  const rowsOf = hits.map((hit) => hit.row);
+  if (!hits.length && (aggregations.some((spec) => spec.type !== 'count') || groupBy.length)) {
+    // Keep one count row for an ungrouped request, and omit undefined metrics.
+    if (groupBy.length) return { accuracy: 'ACCURATE', data: [] };
+    return { accuracy: 'ACCURATE', data: [{ group: {}, metrics: aggregations.filter(spec => spec.type === 'count')
+      .map(spec => ({ name: spec.name ?? 'count', value: 0 })) }] };
+  }
+  const rowsOf = hits.map(hit => objectSetRow(hit, scope));
   const names = aggregations.map((spec, i) => spec.name ?? (spec.type === 'count' ? 'count' : `${spec.field ?? i}.${spec.type}`));
   const buckets = new Map<string, { group: Json; rows: Row[] }>();
   if (!groupBy.length) buckets.set('', { group: {}, rows: rowsOf });
@@ -354,13 +652,18 @@ export function aggregate(hits: Hit[], model: OntologyModel, body: Json): Json {
       buckets.get(id)!.rows.push(row);
     }
   }
+  const limit = Math.min(...groupBy.map((spec) => Number(spec.maxGroupCount ?? Infinity)));
+  const accuracy = Number.isFinite(limit) && buckets.size > limit ? 'APPROXIMATE' : 'ACCURATE';
+  if (accuracy === 'APPROXIMATE' && body.accuracy === 'REQUIRE_ACCURATE') {
+    throw bad('AggregationAccuracyNotSupported');
+  }
   let data = [...buckets.values()].map(({ group, rows }) => ({
     group,
-    metrics: aggregations.map((spec, i) => ({ name: names[i], value: type ? metric(spec, rows, type) : rows.length })),
+    metrics: aggregations.map((spec, i) => ({ name: names[i], value: type ? propertyMetric(spec, rows, type) : rows.length })),
   }));
   const ordered = aggregations.findIndex((spec) => spec.direction);
   if (ordered >= 0) {
-    const direction = aggregations[ordered].direction === 'DESC' ? -1 : 1;
+    const direction = String(aggregations[ordered].direction).toUpperCase() === 'DESC' ? -1 : 1;
     data.sort((a, b) => {
       const x = a.metrics[ordered].value as number;
       const y = b.metrics[ordered].value as number;
@@ -369,8 +672,6 @@ export function aggregate(hits: Hit[], model: OntologyModel, body: Json): Json {
   } else {
     data.sort((a, b) => (JSON.stringify(a.group) < JSON.stringify(b.group) ? -1 : 1));
   }
-  const limit = Math.min(...groupBy.map((spec) => Number(spec.maxGroupCount ?? Infinity)));
-  const accuracy = Number.isFinite(limit) && data.length > limit ? 'APPROXIMATE' : 'ACCURATE';
   if (Number.isFinite(limit)) data = data.slice(0, limit);
   return {
     accuracy,

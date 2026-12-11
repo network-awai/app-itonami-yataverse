@@ -7,6 +7,11 @@ import { request } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
+import { createClient, createPlatformClient } from '@osdk/client';
+import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks } from '@osdk/api/unstable';
+import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
+import { OntologyObjectSets } from '@osdk/foundry.ontologies';
+import { loadLinks as loadLinksByType } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { loadModels } from '../../src/osdk/models.mts';
 import { deleteProbe } from './load.mts';
@@ -68,5 +73,187 @@ test('edits survive a restart through the data directory', async () => {
     await server.close();
   } finally {
     rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('official OSDK iterates grouped links across source object pages', async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const [model] = loadModels(['itonami-ui']);
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({
+    ItonamiAppScreen: Array.from({ length: 1001 }, (_, index) => ({ screenId: `s${index}` })),
+    ItonamiReviewItem: [
+      { reviewId: 'r0', screenId: 's0' },
+      { reviewId: 'r1000', screenId: 's1000' },
+    ],
+  });
+
+  const requestTokens: Array<string | undefined> = [];
+  const client = createClient(server.url, model.rid, async () => token, undefined, async (input, init) => {
+    const request = new Request(input, init);
+    if (new URL(request.url).pathname.endsWith('/objectSets/loadLinks')) {
+      requestTokens.push((await request.clone().json()).pageToken);
+    }
+    return fetch(request);
+  });
+  const screen = { type: 'object', apiName: 'ItonamiAppScreen' } as any;
+  const links = [];
+  for await (const link of client(screen).experimental_asyncIterLinks(['reviews'])) links.push(link);
+  assert.deepEqual(links, ['0', '1000'].map((suffix) => ({
+    source: { $apiName: 'ItonamiAppScreen', $primaryKey: `s${suffix}` },
+    target: { $apiName: 'ItonamiReviewItem', $primaryKey: `r${suffix}` },
+    linkType: 'reviews',
+  })));
+  assert.equal(requestTokens.length, 2);
+  assert.equal(requestTokens[0], undefined);
+  assert.equal(typeof requestTokens[1], 'string');
+  for await (const link of client(screen).where({ screenId: 's1' }).experimental_asyncIterLinks(['reviews'])) {
+    assert.fail(`Unexpected link on an empty source: ${JSON.stringify(link)}`);
+  }
+});
+
+test('official experimental getBulkLinks reads both directions across Conjure pages', async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const [model] = loadModels(['itonami-ui']);
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({
+    ItonamiAppScreen: Array.from({ length: 1001 }, (_, index) => ({ screenId: `s${index}` })),
+    ItonamiReviewItem: [{ reviewId: 'r0', screenId: 's0' }, { reviewId: 'r1000', screenId: 's1000' }],
+  });
+  const requests: Array<{ method: string; path: string; status: number; body: any }> = [];
+  const client = createClient(server.url, model.rid, async () => token, undefined, async (input, options) => {
+    const request = new Request(input, options);
+    const path = new URL(request.url).pathname;
+    const body = path.startsWith('/api/v2/') ? undefined : await request.clone().json();
+    const response = await fetch(request);
+    if (body !== undefined) requests.push({ method: request.method, path, status: response.status, body });
+    return response;
+  });
+  const screen = { type: 'object', apiName: 'ItonamiAppScreen' } as any;
+  const review = { type: 'object', apiName: 'ItonamiReviewItem' } as any;
+  const screens = [];
+  for await (const row of client(screen).asyncIter()) screens.push(row);
+  const links = client(getBulkLinks).getBulkLinks;
+  const result = [];
+  // Put one linked source on each page regardless of object ordering.
+  screens.sort((a, b) => Number(a.$primaryKey.slice(1)) - Number(b.$primaryKey.slice(1)));
+  for await (const entry of links(screens, ['reviews'])) {
+    result.push([entry.object.$primaryKey, entry.linkApiName, entry.otherObjectApiName, entry.otherObjectPk]);
+  }
+  assert.deepEqual(result, ['0', '1000'].map(n => [`s${n}`, 'reviews', 'ItonamiReviewItem', `r${n}`]));
+  const reverseName = model.links.find(link => link.sourceType === review.apiName && link.targetType === screen.apiName)!.apiName;
+  const reverse = [];
+  for await (const entry of links([await client(review).fetchOne('r1000')], [reverseName])) reverse.push(entry.otherObjectPk);
+  assert.deepEqual(reverse, ['s1000']);
+  const pages = requests.filter(request => request.path === '/object-set-service/api/bulk-links');
+  assert.equal(pages.length, 3);
+  assert.equal(pages[0].body.pageToken, undefined);
+  assert.equal(pages[1].body.pageToken.type, 'pageToken');
+  assert.ok(requests.every(request => request.status === 200));
+  assert.equal(new Set(requests.map(request => request.path)).size, 4);
+
+  const last = pages[2].body;
+  const path = '/object-set-service/api/bulk-links';
+  const host = `127.0.0.1:${server.port}`;
+  assert.equal((await raw(server.port, path, { host, 'content-type': 'application/json' }, 'PUT', JSON.stringify(last))).status, 401);
+  const headers = { host, authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  const wrongDirection = structuredClone(last);
+  wrongDirection.linksRequests[0].directedLinkTypes[0].linkSide = 'SOURCE';
+  const denied = await raw(server.port, path, headers, 'PUT', JSON.stringify(wrongDirection));
+  assert.equal(JSON.parse(denied.text).errorName, 'LinkTypeNotFound');
+});
+
+test('official Platform SDK loads typed links across pages and loopback branches', async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const [model] = loadModels(['itonami-ui']);
+  const type = 'ItonamiAppScreen';
+  const link = 'reviews';
+  const branch = 'ri.branch..branch.lab';
+  const server = await startOsdkServer({
+    models: [model], token, seed: false,
+    branches: { lab: { rid: branch, deletes: [{ objectType: 'ItonamiReviewItem', primaryKey: 'r2' }] } },
+  });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({
+    ItonamiAppScreen: [{ screenId: 's1' }, { screenId: 's2' }],
+    ItonamiReviewItem: [{ screenId: 's1', reviewId: 'r1' }, { screenId: 's1', reviewId: 'r2' }],
+  });
+  const platform = createPlatformClient(server.url, async () => token);
+  const body = { primaryKeys: ['s1', 's2', 's1', 'absent'], links: [link], pageSize: 1 };
+  const first = await loadLinksByType(platform, model.rid, type, body, { preview: true });
+  assert.deepEqual(first.data, [{ sourceObject: { __apiName: type, __primaryKey: 's1' },
+    linkedObjects: [{ linkType: link, targetObject: { __apiName: 'ItonamiReviewItem', __primaryKey: 'r1' } }] }]);
+  assert.ok(first.nextPageToken);
+  const next = { ...body, pageToken: first.nextPageToken };
+  const second = await loadLinksByType(platform, model.rid, type, next, { preview: true });
+  assert.equal(second.data[0].linkedObjects[0].targetObject?.__primaryKey, 'r2');
+  assert.equal(second.nextPageToken, undefined);
+  const lab = await loadLinksByType(platform, model.rid, type, body, { preview: true, branch });
+  assert.deepEqual(lab, { data: first.data });
+  await assert.rejects(loadLinksByType(platform, model.rid, type, next, { preview: true, branch }),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
+  await assert.rejects(loadLinksByType(platform, model.rid, type, { ...body, links: [] }),
+    { statusCode: 400, errorName: 'InvalidLinkTypes' });
+  await assert.rejects(loadLinksByType(platform, model.rid, type, { ...body, links: Array(51).fill(link) }),
+    { statusCode: 400, errorName: 'InvalidLinkTypes' });
+  const keys = Array.from({ length: 5_000 }, (_, index) => `missing-${index}`);
+  assert.deepEqual(await loadLinksByType(platform, model.rid, type, { ...body, primaryKeys: [...keys, keys[0]] }), { data: [] });
+  await assert.rejects(loadLinksByType(platform, model.rid, type, { ...body, primaryKeys: [...keys, 'one-more'] }),
+    { statusCode: 400, errorName: 'TooManyPrimaryKeys' });
+});
+
+test('official OSDK creates and hydrates temporary Object Sets within their ontology and one-hour lifetime', async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const [model] = loadModels(['itonami-ui']);
+  const other = {
+    ...model, id: 'other-ui', apiName: 'other-ui', rid: 'ri.ontology.main.ontology.71443755-2c67-4a34-a409-c36080c72a1e',
+  };
+  const server = await startOsdkServer({ models: [model, other], token, seed: false });
+  t.after(() => server.close());
+  for (const store of server.stores.values()) {
+    store.replaceAll({ ItonamiAppScreen: [{ screenId: 's1' }, { screenId: 's2' }] });
+  }
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const createUrls: URL[] = [];
+  const client = createClient(server.url, model.rid, async () => token, undefined, async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.pathname.endsWith('/objectSets/createTemporary')) createUrls.push(url);
+    return fetch(request);
+  });
+  const type = { type: 'object', apiName: 'ItonamiAppScreen' } as const;
+  const rid = await createAndFetchTempObjectSetRid(client, client(type).where({ screenId: 's1' }));
+  assert.match(rid, /^ri\.object-set\.main\.temporary-object-set\.[0-9a-f-]{36}$/);
+  assert.equal(createUrls.length, 1);
+  assert.equal(createUrls[0].searchParams.has('preview'), false);
+
+  const load = () => hydrateObjectSetFromRid(client, type, rid).fetchPage();
+  assert.deepEqual((await load()).data.map(row => row.$primaryKey), ['s1']);
+  const platform = createPlatformClient(server.url, async () => token);
+  const definition = await OntologyObjectSets.get(platform, model.apiName, rid, { preview: true });
+  assert.equal(definition.type, 'filter');
+  const prefixed = await OntologyObjectSets.createTemporary(platform, model.apiName, { objectSet: definition }, {
+    preview: true, sdkPackageRid: 'ri.sdk.main.package.fixture', sdkVersion: '1.0.0',
+  });
+  assert.deepEqual(await OntologyObjectSets.get(platform, model.rid, prefixed.objectSetRid), definition);
+  const request = async (ontology: string, operation: string, objectSet?: object) => fetch(
+    new URL(`/api/v2/ontologies/${ontology}/objectSets/${operation}`, server.url),
+    { method: objectSet ? 'POST' : 'GET', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      ...(objectSet && { body: JSON.stringify({ objectSet }) }) },
+  );
+  const reference = { type: 'reference', reference: rid };
+  for (const denied of [await request(other.rid, rid), await request(other.rid, 'loadObjects', reference)]) {
+    assert.equal(denied.status, 404);
+    assert.equal((await denied.json()).errorName, 'ObjectSetNotFound');
+  }
+  t.mock.timers.setTime(now + 3_599_999);
+  assert.deepEqual((await load()).data.map(row => row.$primaryKey), ['s1']);
+  t.mock.timers.setTime(now + 3_600_000);
+  for (const expired of [await request(model.rid, rid), await request(model.rid, 'loadObjects', reference)]) {
+    assert.equal(expired.status, 404);
+    assert.equal((await expired.json()).errorName, 'ObjectSetNotFound');
   }
 });

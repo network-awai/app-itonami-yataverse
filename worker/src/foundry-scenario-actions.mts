@@ -1,0 +1,249 @@
+import { actionEdits, editsResponse, relationDirections, validateAction } from '../../src/osdk/actions.mts';
+import { attachmentCardinality, isAttachmentRid, rowAttachmentRids } from '../../src/osdk/attachment-values.mts';
+import { isPrivateAttachmentRid } from './foundry-private-attachments.mts';
+import { isLinkActionRule } from '../../src/osdk/model.mts';
+import type { EvalContext } from '../../src/osdk/query.mts';
+import { mergeScenarioChanges } from '../../src/osdk/scenario-merge.mts';
+import { OntologyStore, pkKey, StoreError, type Change, type Edit, type PrimaryKey, type Row } from '../../src/osdk/store.mts';
+import { isCarLinkEdit, linkEditKey, readCarLink, wireCarLink, type CarLinkEdit } from './foundry-car-link-edits.mts';
+
+type ActionContext = EvalContext['store'];
+type Json = Record<string, any>;
+type ScenarioChanges = { changes: Change[]; links: CarLinkEdit[] };
+type ScenarioMerge = ScenarioChanges & { type: 'applyScenario'; rid: string };
+type PlannedEdit = Edit | CarLinkEdit | ScenarioMerge;
+const record = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
+const MAX_SCENARIO_SOURCES = 20;
+
+export function findCarAction(store: Pick<ActionContext, 'model'>, name: string) {
+  if (!Object.hasOwn(store.model.actionTypes, name)) {
+    throw new StoreError(404, 'NOT_FOUND', 'ActionTypeNotFound', { actionType: name });
+  }
+  return store.model.actionTypes[name];
+}
+
+/** Stage edits atomically against the verified rows addressed by this request. */
+export function stageCarScenarioEdits(
+  base: ActionContext, requested: PlannedEdit[], linkContext?: EvalContext, strictLinkDeletes = false,
+) {
+  const store = new OntologyStore(base.model);
+  const initialRows = new Map<string, Map<string, Row>>();
+  const loaded = new Set<string>();
+
+  function loadRow(objectType: string, primaryKey: unknown) {
+    const type = base.type(objectType);
+    const pk = store.primaryKey(objectType, primaryKey);
+    const key = pkKey(pk);
+    const locator = `${objectType}\0${key}`;
+    if (loaded.has(locator)) return;
+    loaded.add(locator);
+    const row = base.get(objectType, pk);
+    if (!row) return;
+    let rows = initialRows.get(objectType);
+    if (!rows) {
+      rows = new Map();
+      initialRows.set(objectType, rows);
+    }
+    // Derived values belong to the CAR projection and are recomputed from the edits.
+    rows.set(key, Object.fromEntries(Object.entries(row).filter(([name]) => type.properties[name].dataType.type !== 'any')));
+  }
+
+  function normalize(edit: Edit): Edit {
+    const objectType = edit.objectType;
+    if (edit.type === 'addObject') return { ...edit, row: store.normalizeRow(objectType, edit.row) };
+    const primaryKey = store.primaryKey(objectType, edit.primaryKey);
+    if (edit.type === 'deleteObject') return { ...edit, primaryKey };
+    return { ...edit, primaryKey, values: store.normalizeRow(objectType, edit.values, { partial: true }) };
+  }
+
+  function prepareLink(edit: CarLinkEdit): CarLinkEdit {
+    const { forward } = relationDirections(base.model, edit.relationRid);
+    const sourceKey = store.primaryKey(forward.sourceType, edit.sourceKey);
+    const targetKey = store.primaryKey(forward.targetType, edit.targetKey);
+    loadRow(forward.sourceType, sourceKey);
+    loadRow(forward.targetType, targetKey);
+    return { ...edit, sourceKey, targetKey };
+  }
+
+  const prepared = requested.map(edit => {
+    if (edit.type === 'applyScenario') {
+      for (const change of edit.changes) loadRow(change.objectType, change.primaryKey);
+      return { ...edit, links: edit.links.map(prepareLink) };
+    }
+    if (isCarLinkEdit(edit)) return prepareLink(edit);
+    const pk = edit.type === 'addObject' ? edit.row[base.type(edit.objectType).primaryKey] : edit.primaryKey;
+    loadRow(edit.objectType, pk);
+    return normalize(edit);
+  });
+  store.replaceAll(Object.fromEntries([...initialRows].map(([type, rows]) => [type, [...rows.values()]])));
+  const edits: Edit[] = [];
+  const links = new Map<string, { before: boolean; edit: CarLinkEdit }>();
+  const changes = store.commit(function* (read) {
+    const readTarget = (type: string, pk: PrimaryKey) => read(type, store.primaryKey(type, pk));
+
+    function stageLink(edit: CarLinkEdit, requireEndpoints: boolean, merge = false) {
+      if (!linkContext) throw new Error('Missing CAR link view');
+      if (requireEndpoints || edit.type === 'addLink') {
+        const { forward } = relationDirections(base.model, edit.relationRid);
+        for (const [objectType, primaryKey] of [[forward.sourceType, edit.sourceKey], [forward.targetType, edit.targetKey]] as const) {
+          if (!readTarget(objectType, primaryKey)) {
+            throw new StoreError(404, 'NOT_FOUND', 'ObjectNotFound', { objectType, primaryKey });
+          }
+        }
+      }
+      const key = linkEditKey(edit);
+      const pending = links.get(key);
+      const before = pending?.before ?? readCarLink(linkContext, edit);
+      const present = pending ? pending.edit.type === 'addLink' : before;
+      if (merge && present === (edit.type === 'addLink')) return;
+      links.set(key, { before, edit });
+    }
+
+    function removeIncidentLinks(objectType: string, key: PrimaryKey) {
+      if (!linkContext?.followLink) return;
+      const source = base.get(objectType, key);
+      for (const link of base.model.links) {
+        if (link.sourceType !== objectType) continue;
+        const { forward } = relationDirections(base.model, link.linkTypeId);
+        if (source) {
+          for (const target of linkContext.followLink(link, source)) {
+            const peer = target[link.targetKey] as PrimaryKey;
+            const [sourceKey, targetKey] = link === forward ? [key, peer] : [peer, key];
+            stageLink({ type: 'deleteLink', relationRid: link.linkTypeId, sourceKey, targetKey }, false);
+          }
+        }
+        for (const item of links.values()) {
+          const edit = item.edit;
+          const endpoint = link === forward ? edit.sourceKey : edit.targetKey;
+          if (edit.relationRid === link.linkTypeId && endpoint === key && edit.type === 'addLink') {
+            item.edit = { ...edit, type: 'deleteLink' };
+          }
+        }
+      }
+    }
+
+    for (const entry of prepared) {
+      if (entry.type !== 'applyScenario' && isCarLinkEdit(entry)) {
+        stageLink(entry, strictLinkDeletes);
+        continue;
+      }
+      const planned = entry.type === 'applyScenario' ? mergeScenarioChanges(entry.rid, entry.changes, readTarget) : [entry];
+      for (const edit of planned) {
+        const next = entry.type === 'applyScenario' ? normalize(edit) : edit;
+        if (next.type === 'deleteObject') removeIncidentLinks(next.objectType, next.primaryKey);
+        edits.push(next);
+        yield next;
+      }
+      if (entry.type === 'applyScenario') {
+        for (const edit of entry.links) stageLink(edit, false, true);
+      }
+    }
+  }, { persist: false });
+  const linkResults = [...links.values()];
+  return {
+    changes, edits,
+    linkEdits: linkResults.map(({ edit }) => edit),
+    linkChanges: linkResults.filter(({ before, edit }) => before !== (edit.type === 'addLink')).map(({ edit }) => edit),
+  };
+}
+
+export function carScenarioChanges(base: EvalContext, scenarioEdits: Edit[], links: CarLinkEdit[]): ScenarioChanges {
+  const { changes, linkChanges } = stageCarScenarioEdits(base.store, [...scenarioEdits, ...links], base);
+  const objects = new Map<string, Change>();
+  for (const change of changes) {
+    const key = `${change.objectType}\0${pkKey(change.primaryKey)}`;
+    const earlier = objects.get(key);
+    objects.set(key, earlier ? { ...earlier, after: change.after } : change);
+  }
+  return { changes: [...objects.values()], links: linkChanges };
+}
+
+export async function planCarScenarioAction(
+  context: EvalContext, name: string, body: Json, batch: boolean,
+  readScenarioChanges: (rid: string) => Promise<ScenarioChanges>,
+  canUseAttachment?: (rid: string) => Promise<boolean>,
+  registered = false,
+) {
+  const base = context.store;
+  const action = findCarAction(base, name);
+  if (action.execution === 'staged' && !registered) {
+    throw new StoreError(503, 'UNAVAILABLE', 'StagedActionNotRegistered');
+  }
+  const options = body.options ?? {};
+  if (!record(options) || (options.returnEdits !== undefined && !['NONE', 'ALL', 'ALL_V2_WITH_DELETIONS'].includes(options.returnEdits))
+      || (options.mode !== undefined && !['VALIDATE_ONLY', 'VALIDATE_AND_EXECUTE'].includes(options.mode))
+      || (batch && options.mode === 'VALIDATE_ONLY')) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidActionOptions');
+  }
+  if (batch && (!Array.isArray(body.requests) || !body.requests.length || body.requests.length > 20 || !body.requests.every(record))) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidBatchSize');
+  }
+  const requests: Json[] = batch ? body.requests : [body];
+  const checked = [];
+  const attachments = new Map<string, boolean>();
+  for (const [requestIndex, { parameters }] of requests.entries()) {
+    if (parameters !== undefined && !record(parameters)) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidActionParameters');
+    for (const [key, { dataType }] of Object.entries(action.parameters)) {
+      const cardinality = attachmentCardinality(dataType);
+      if (!cardinality) continue;
+      const value = parameters?.[key];
+      const values = cardinality === 'multiple' ? (Array.isArray(value) ? value : []) : [value];
+      for (const rid of values) {
+        if (isAttachmentRid(rid) && !attachments.has(rid)) {
+          attachments.set(rid, await canUseAttachment?.(rid) ?? false);
+        }
+      }
+    }
+    const { validation, values } = validateAction(base, action, parameters ?? {}, rid => attachments.get(rid) === true);
+    if (validation.result === 'INVALID' && (batch || (options.mode !== 'VALIDATE_ONLY'
+        && Object.values(validation.parameters).some(param => param.evaluatedConstraints.some(constraint => constraint.type === 'oneOf'))))) {
+      throw new StoreError(400, 'INVALID_ARGUMENT', 'ActionValidationFailed', {
+        actionType: name, ...(batch ? { requestIndex } : { validation }),
+      });
+    }
+    checked.push({ validation, values });
+  }
+  const validation = checked[0].validation;
+  const validationOnly = options.mode === 'VALIDATE_ONLY';
+  const mergeRules = action.rules.filter(rule => rule.type === 'applyScenario');
+  const validationResult = { output: { validation }, values: checked[0].values, edits: [], changes: [], linkEdits: [] };
+  if (validation.result === 'INVALID' || (validationOnly && !mergeRules.length && !action.rules.some(isLinkActionRule))) return validationResult;
+  const sources = new Map<string, ScenarioChanges>();
+  const planned: PlannedEdit[] = [];
+  for (const { values } of checked) {
+    for (const rule of mergeRules) {
+      const rid = values[rule.scenarioParameter] as string;
+      if (sources.has(rid)) continue;
+      if (sources.size >= MAX_SCENARIO_SOURCES) throw new StoreError(400, 'INVALID_ARGUMENT', 'TooManyOntologyScenarioSources');
+      sources.set(rid, await readScenarioChanges(rid));
+    }
+    planned.push(...actionEdits<ScenarioMerge | CarLinkEdit>(action, values, (rule, rid) => [{
+      type: 'applyScenario', rid,
+      changes: sources.get(rid)!.changes.filter(change => rule.objectTypes.includes(change.objectType)),
+      links: sources.get(rid)!.links.filter(edit => rule.linkTypes?.includes(edit.relationRid)),
+    }], (rule, params) => ({
+      type: rule.type, relationRid: rule.relationRid, sourceKey: params[rule.sourceParameter] as PrimaryKey,
+      targetKey: params[rule.targetParameter] as PrimaryKey,
+    })));
+  }
+  const { changes, edits, linkEdits, linkChanges } = stageCarScenarioEdits(base, planned, context, true);
+  await validateStagedAttachments(base, changes, async rid => attachments.get(rid) ?? await canUseAttachment?.(rid) ?? false);
+  if (validationOnly) return validationResult;
+  const output = batch ? {} : { validation };
+  const details = editsResponse(changes, options.returnEdits, linkChanges.map(edit => wireCarLink(base.model, edit)));
+  return { output: details ? { ...output, edits: details } : output, values: checked[0].values, edits, changes, linkEdits };
+}
+
+export async function validateStagedAttachments(base: ActionContext, changes: Change[], canUse?: (rid: string) => Promise<boolean>) {
+  for (const change of changes) {
+    if (!change.after) continue;
+    const type = base.type(change.objectType);
+    const previous = new Set(rowAttachmentRids(type, change.before ?? {}));
+    for (const rid of rowAttachmentRids(type, change.after)) {
+      if (isPrivateAttachmentRid(rid) && !previous.has(rid)
+          && !(await canUse?.(rid))) {
+        throw new StoreError(404, 'NOT_FOUND', 'AttachmentNotFound', { attachmentRid: rid });
+      }
+    }
+  }
+}

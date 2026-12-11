@@ -1,0 +1,2146 @@
+// item 876: regression tests of the ledger Durable Object in local workerd (miniflare).
+//   pnpm --dir scripts/agent-id-bench install --ignore-workspace --frozen-lockfile
+//   node --test scripts/agent-id-bench/workerd.test.mts
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { on, once } from 'node:events';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
+  __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
+import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
+import { OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
+import { aggregate as aggregateObjects, list as listObjects, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
+import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
+import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
+import WebSocket from 'ws';
+import { SqlQueries } from '@osdk/foundry.sqlqueries';
+import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
+import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
+import { page } from '../../src/osdk/query.mts';
+import { fakeB2, start } from './harness.mts';
+import { DEFAULT_LIMITS } from '../../worker/src/agent-identity.mts';
+import { child as stagedChild, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from '../../test/foundry/worker-staged-fixture.mts';
+
+const now = Date.now();
+const many = (n, f) => Promise.all(Array.from({ length: n }, (_, i) => f(i)));
+
+async function readRevision(coordinator) {
+  const value = await coordinator.getRevision();
+  return value && { revision: value.revision, envelope: value.envelope, expiresAt: value.expiresAt };
+}
+
+test('Worker runs the official WriteableClient inside an authorized staged Action', { timeout: 30_000 }, async t => {
+  const snapshot = stagedSnapshot();
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const ontology = 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222';
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const writer = 'staged-writer';
+  const jwt = (subject: string, scope: string) => new SignJWT({ scope, client_id: writer })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'staged' }).setIssuer('https://auth.awai.network')
+    .setAudience('https://yataverse.com').setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const scopes = 'api:ontologies-read api:ontologies-write';
+  const bearer = await jwt(writer, scopes);
+  const delegated = await jwt('reader', scopes);
+  const { mf } = await start({
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'staged' }] }),
+    FOUNDRY_MAIN_WRITER_CLIENT_ID: writer, FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SQL_FUNCTIONS: stagedSqlFunctions,
+  }, b2);
+  t.after(() => mf.dispose());
+  const fetcher: typeof fetch = (input, init) => mf.dispatchFetch(input, init);
+  const client = (token: string) => createClient('https://yataverse.com', ontology, async () => token, undefined, fetcher);
+  const main = client(bearer);
+  await assert.rejects(client(delegated)(staged).applyAction({ mode: 'commit' }), { statusCode: 403 });
+  const browser = await fetcher('https://yataverse.com/api/v2/ontologies/yataverse/actions/stage-children/apply', {
+    method: 'POST', headers: { origin: 'http://localhost:3000', authorization: 'Bearer ' + bearer },
+  });
+  assert.equal((await browser.json()).errorName, 'BrowserActionNotAllowed');
+  const revisions = await mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
+  const saved = revisions.get(revisions.idFromName('main:' + ontology));
+  assert.equal((await main(staged).applyAction({ mode: 'commit' }, { $validateOnly: true })).result, 'VALID');
+  assert.equal(await readRevision(saved), null);
+  await assert.rejects(main(staged).applyAction({ mode: 'fail' }), { statusCode: 500, errorName: 'StagedActionExecutionFailed' });
+  assert.equal(await readRevision(saved), null);
+  assert.equal((await main(stagedChild).fetchOne('old')).label, 'before');
+  const applied = await fetcher('https://yataverse.com/api/v2/ontologies/yataverse/actions/stage-children/apply', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + bearer },
+    body: JSON.stringify({ parameters: { mode: 'commit' }, options: { returnEdits: 'ALL_V2_WITH_DELETIONS' } }),
+  });
+  const result = await applied.json();
+  assert.equal(applied.status, 200, JSON.stringify(result));
+  assert.deepEqual(result.returnValue, {
+    label: 'staged', linked: [['new', 'staged']], report: [['new', 'staged'], ['other', 'unrelated']],
+  });
+  assert.ok(result.edits.edits.some(edit => edit.type === 'addLink'));
+  assert.equal((await main(stagedChild).fetchOne('new')).label, 'staged');
+  assert.equal((await main(stagedChild).where({ id: 'old' }).fetchPage()).data.length, 0);
+  assert.ok((await readRevision(saved)).envelope);
+});
+
+test('Scenario revision has one winner under concurrency and its expiry alarm removes the record', async (t) => {
+  const { mf } = await start();
+  t.after(() => mf.dispose());
+  const namespace = await mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
+  const coordinator = namespace.get(namespace.idFromName('scenario-test'));
+  const separate = namespace.get(namespace.idFromName('different-scenario'));
+  assert.equal(await coordinator.getRevision(), null);
+  const expiresAt = Date.now() + 4000;
+  const results = await many(12, async i => {
+    const revision = { revision: randomUUID(), envelope: `ciphertext-${i}`, expiresAt };
+    return { revision, result: await coordinator.compareAndSet(null, revision) };
+  });
+  const committed = results.filter(entry => entry.result === 'committed');
+  assert.equal(committed.length, 1);
+  assert.equal(results.filter(entry => entry.result === 'conflict').length, 11);
+  assert.deepEqual(await readRevision(coordinator), committed[0].revision);
+  assert.equal(await separate.getRevision(), null);
+  const next = { ...committed[0].revision, revision: randomUUID(), envelope: 'second-ciphertext' };
+  assert.equal(await coordinator.compareAndSet(committed[0].revision.revision, next), 'committed');
+  assert.equal(await coordinator.compareAndSet(committed[0].revision.revision, next), 'conflict');
+  assert.deepEqual(await readRevision(coordinator), next);
+  const deadline = expiresAt + 4000;
+  while ((await coordinator.getRevision()) !== null && Date.now() < deadline) await delay(50);
+  assert.equal(await coordinator.getRevision(), null);
+  assert.equal(await coordinator.compareAndSet(null, next), 'expired');
+});
+
+test('official SDK edits, subscribes to and rebases Worker Ontology views', { timeout: 25000 }, async (t) => {
+  const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
+  await mkdir(output, { recursive: true });
+  const root = await mkdtemp(join(output, 'scenario-workerd-'));
+  const b2 = fakeB2();
+  let running;
+  try {
+    const identifier = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
+    const { privateKey, publicKey } = await generateKeyPair('ES256');
+    const issue = (sub, scope, clientId?: string) => new SignJWT({ scope, client_id: clientId })
+      .setProtectedHeader({ alg: 'ES256', kid: 'scenario-test', typ: 'at+jwt' })
+      .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+      .setSubject(sub).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+    const write = await issue('owner', 'api:ontologies-read api:ontologies-write api:sql-queries-execute');
+    const read = await issue('owner', 'api:ontologies-read');
+    const other = await issue('other', 'api:ontologies-read api:ontologies-write');
+    const branch = 'ri.branch..branch.lab';
+    const item = { type: 'object', apiName: 'Device' } as const;
+    const setVersion = { type: 'action', apiName: 'set-version' } as const;
+    const addDevice = { type: 'action', apiName: 'add-device' } as const;
+    const removeDevice = { type: 'action', apiName: 'remove-device' } as const;
+    const parameter = (type: string, extra = {}) => ({ dataType: { type, ...extra }, required: true });
+    const source = (parameterId: string) => ({ type: 'parameterId', parameterId });
+    const definition = (action, parameters, rule) => ({
+      apiName: action.apiName, displayName: action.apiName, parameters,
+      parameterOrdering: Object.keys(parameters), rules: [rule], criteria: [],
+    });
+    const actions = {
+      [setVersion.apiName]: definition(setVersion, {
+        device: parameter('object', { objectTypeApiName: item.apiName }), version: parameter('integer'),
+      }, { type: 'modifyObject', objectType: item.apiName, objectParameter: 'device', propertyValues: { version: source('version') } }),
+      [addDevice.apiName]: definition(addDevice, { id: parameter('string'), label: parameter('string') },
+        { type: 'addObject', objectType: item.apiName, propertyValues: { id: source('id'), label: source('label') } }),
+      [removeDevice.apiName]: definition(removeDevice, { device: parameter('object', { objectTypeApiName: item.apiName }) },
+        { type: 'deleteObject', objectType: item.apiName, objectParameter: 'device', propertyValues: {} }),
+    };
+    const snapshot = (label: string, withBranch = true, overlappingCreate = false, actionTypes = actions, includeFirst = true) => buildOntologySnapshot({
+      id: 'scenario-workerd',
+      connectors: [{ id: 'devices', objectType: item.apiName }],
+      objectTypes: [{
+        id: item.apiName, name: 'Device', key: ['id'],
+        attributes: { id: 'string', label: 'string', version: 'integer', embedding: 'vector<2,EUCLIDEAN_DISTANCE>', point: 'geopoint' },
+        implements: ['VersionedDevice'], propertyMapping: { VersionedDevice: { revisionNumber: 'version' } },
+      }],
+      interfaces: [{ id: 'VersionedDevice', properties: { revisionNumber: 'integer' } }],
+      facts: [
+        ...(includeFirst ? [{ connectorId: 'devices', id: 'a', label, version: 0, embedding: [1, 0], point: '0,179' }] : []),
+        { connectorId: 'devices', id: 'b', label: 'second', version: 0, embedding: [0.5, 0], point: '0,0' },
+        ...(overlappingCreate ? [{ connectorId: 'devices', id: 'c', label: 'already present', version: 0, embedding: [0, 0], point: '0,0' }] : []),
+      ],
+      branches: withBranch ? { lab: { rid: branch, modifies: [{
+        objectType: 'Device', primaryKey: 'a', properties: { version: 7, embedding: [4, 0], point: '0,-179' },
+      }] } } : {},
+      actionTypes,
+    });
+    assert.throws(() => snapshot('invalid', true, false, {
+      ...actions, [setVersion.apiName]: { ...actions[setVersion.apiName], rules: [{
+        type: 'modifyObject', objectType: item.apiName, objectParameter: 'device', propertyValues: { unknown: source('version') },
+      }] },
+    }), { code: 'invalid-action-types' });
+    const original = snapshot('old');
+    const latest = snapshot('new');
+    const unbranched = snapshot('missing branch', false);
+    const conflict = snapshot('conflict', true, true);
+    const duplicate = snapshot('old', true, true);
+    for (const car of [original, latest, unbranched, conflict, duplicate]) {
+      for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+    }
+    const initial = {
+      FOUNDRY_ONTOLOGY_RID: identifier,
+      FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'scenario-test' }] }),
+      FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+      FOUNDRY_SNAPSHOT_CID: original.basisCid,
+    };
+    const use = async (bindings) => {
+      if (running) await running.mf.dispose();
+      running = await start(bindings, b2, root);
+    };
+    const fetcher = (input, init) => running.mf.dispatchFetch(input, init);
+    const client = (token, branchOption?: string) => createClient(
+      'https://yataverse.com', identifier, async () => token,
+      { UNSTABLE_DO_NOT_USE_BRANCH: branchOption }, fetcher,
+    );
+    await use(initial);
+    const expiresAt = new Date(Date.now() + 120_000);
+    const created = await createScenario(client(write, branch), { expireAfter: expiresAt });
+    const rid = created.getScenarioReference();
+    const scoped = token => withScenario(client(token), rid);
+    const region = { point: { $within: [-180, -2, -175, 2] } };
+    const branchPoint = await scoped(read)(item).where(region).fetchPage({ $select: ['point'] });
+    assert.deepEqual(branchPoint.data.map(row => [row.$primaryKey, row.point]), [['a', { type: 'Point', coordinates: [-179, 0] }]]);
+    assert.deepEqual((await client(read)(item).where(region).fetchPage()).data, []);
+    const branchNeighbor = await scoped(read)(item).nearestNeighbors([1, 0], 1, 'embedding')
+      .fetchPage({ $orderBy: 'relevance', $select: ['embedding'] });
+    assert.deepEqual(branchNeighbor.data.map(row => [row.$primaryKey, row.embedding]), [['b', [0.5, 0]]]);
+    const mainNeighbor = await client(read)(item).nearestNeighbors([1, 0], 1, 'embedding').fetchPage({ $orderBy: 'relevance' });
+    assert.deepEqual(mainNeighbor.data.map(row => [row.$primaryKey, row.$score, row.embedding]), [['a', 1, undefined]]);
+    const options = { $pageSize: 1, $orderBy: { id: 'asc' } } as const;
+    const page = await scoped(read)(item).fetchPage(options);
+    assert.equal(page.data[0].label, 'old');
+    assert.ok(page.nextPageToken);
+    await assert.rejects(scoped(read)(setVersion).applyAction({ device: 'a', version: 19 }), { statusCode: 403 });
+    await assert.rejects(scoped(other)(setVersion).applyAction({ device: 'a', version: 19 }), { statusCode: 404 });
+    const browserBatch = await fetcher(`https://yataverse.com/api/v2/ontologies/${identifier}/actions/add-device/applyBatch?scenarioRid=${rid}`, {
+      method: 'POST', headers: { origin: 'http://localhost:3000', 'content-type': 'application/json', authorization: `Bearer ${write}` },
+      body: JSON.stringify({ requests: [{ parameters: { id: 'browser', label: 'Browser' } }] }),
+    });
+    assert.equal(browserBatch.status, 403);
+    assert.equal((await browserBatch.json()).errorName, 'BrowserActionNotAllowed');
+    assert.equal((await scoped(write)(setVersion).applyAction({ device: 'a', version: 17 }, { $validateOnly: true })).result, 'VALID');
+    assert.equal((await scoped(read)(item).fetchOne('a')).version, 7);
+    const listenOrigin = (await running.mf.ready).origin;
+    const listener = withScenario(createClient(listenOrigin, identifier, async () => read, undefined, fetcher), rid);
+    const ready = Promise.withResolvers<void>();
+    const edited = Promise.withResolvers<void>();
+    const departed = Promise.withResolvers<void>();
+    const observed: Array<[string, unknown, unknown]> = [];
+    let active = false;
+    const subscription = listener(item).where({ version: { $gte: 7 } }).subscribe({
+      onSuccessfulSubscription: () => { active = true; ready.resolve(); },
+      onError: failure => {
+        if (!active) ready.reject(failure);
+        else if (observed.length === 0) edited.reject(failure);
+        else if (observed.length === 1) departed.reject(failure);
+      },
+      onChange: ({ state, object }) => {
+        observed.push([state, object.$primaryKey, object.version]);
+        if (observed.length === 1) edited.resolve();
+        if (observed.length === 2) departed.resolve();
+      },
+    });
+    let interfaceSubscription;
+    try {
+      await ready.promise;
+      const interfaceReady = Promise.withResolvers<void>();
+      const interfaceChange = Promise.withResolvers<unknown>();
+      let interfaceActive = false;
+      interfaceSubscription = listener({ type: 'interface', apiName: 'VersionedDevice' }).subscribe({
+        onSuccessfulSubscription: () => { interfaceActive = true; interfaceReady.resolve(); },
+        onError: failure => (interfaceActive ? interfaceChange : interfaceReady).reject(failure),
+        onChange: ({ object }) => interfaceChange.resolve(object.revisionNumber),
+      }, { properties: ['revisionNumber'] });
+      const [, revision] = await Promise.all([edited.promise, interfaceChange.promise, interfaceReady.promise.then(() =>
+        scoped(write)(setVersion).applyAction({ device: 'a', version: 17 }, { $returnEdits: true }))]);
+      assert.equal(revision, 17);
+      await Promise.all([departed.promise, scoped(write)(setVersion).applyAction({ device: 'a', version: 2 })]);
+      assert.deepEqual(observed, [['ADDED_OR_UPDATED', 'a', 17], ['REMOVED', 'a', undefined]]);
+    } finally {
+      await interfaceSubscription?.unsubscribe();
+      await subscription.unsubscribe();
+    }
+
+    const wsEndpoint = `${listenOrigin.replace(/^http/, 'ws')}/api/v2/ontologySubscriptions/ontologies/${identifier}/streamSubscriptions`;
+    const raw = new WebSocket(wsEndpoint, [`Bearer-${read}`]);
+    const unauthorized = new WebSocket(wsEndpoint, [`Bearer-${other}`]);
+    const incoming = on(raw, 'message', { close: ['close'] });
+    const incomingOther = on(unauthorized, 'message', { close: ['close'] });
+    const next = async (messages) => JSON.parse(String((await messages.next()).value[0]));
+    const subscribe = (connection, id, requests) => connection.send(JSON.stringify({ id, requests }));
+    const request = { scenarioRid: rid, objectSet: { type: 'base', objectType: 'Device' }, propertySet: ['label'] };
+    const iface = {
+      scenarioRid: rid, objectSet: { type: 'interfaceBase', interfaceType: 'VersionedDevice' },
+      propertySet: ['revisionNumber'], objectLoadingResponseOptions: { shouldLoadObjectRids: true },
+    };
+    try {
+      await Promise.all([once(raw, 'open'), once(unauthorized, 'open')]);
+      subscribe(unauthorized, 'other', [request]);
+      assert.deepEqual((await next(incomingOther)).responses, [{ type: 'error', errors: [{ error: 'OntologyScenarioNotFound', args: [] }] }]);
+      subscribe(raw, 'first', [request, iface]);
+      const first = await next(incoming);
+      assert.equal(first.responses[0].type, 'success');
+      const subId = first.responses[0].id;
+      assert.equal(first.responses[1].type, 'success');
+      const interfaceId = first.responses[1].id;
+      subscribe(raw, 'retained', [request, iface]);
+      assert.deepEqual((await next(incoming)).responses, [{ type: 'success', id: subId }, { type: 'success', id: interfaceId }]);
+      await assert.rejects(scoped(write)(addDevice).applyAction([{ id: 'rolled-back', label: 'No' }, { id: 'a', label: 'Duplicate' }]),
+        { statusCode: 409, errorName: 'ObjectAlreadyExists' });
+      await scoped(write)(setVersion).applyAction({ device: 'a', version: 17 });
+      const update = await next(incoming);
+      assert.equal(update.id, subId);
+      assert.equal(update.type, 'objectSetChanged');
+      assert.deepEqual(update.updates.map(entry => [entry.state, entry.object.id, entry.object.__rid, entry.object.label]),
+        [['ADDED_OR_UPDATED', 'a', undefined, 'old']]);
+      const interfaceUpdate = await next(incoming);
+      assert.equal(interfaceUpdate.id, interfaceId);
+      assert.equal(interfaceUpdate.type, 'objectSetChanged');
+      assert.deepEqual(interfaceUpdate.updates.map(entry => [entry.object.__apiName, entry.object.id, entry.object.version,
+        entry.object.revisionNumber, entry.object.label, typeof entry.object.__rid]),
+      [['Device', 'a', 17, undefined, undefined, 'string']]);
+      subscribe(unauthorized, 'still-empty', []);
+      assert.deepEqual(await next(incomingOther), { type: 'subscribeResponses', id: 'still-empty', responses: [] });
+      subscribe(raw, 'empty', []);
+      assert.deepEqual((await next(incoming)).responses, []);
+      assert.deepEqual(await next(incoming), { type: 'subscriptionClosed', id: subId, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+      assert.deepEqual(await next(incoming), { type: 'subscriptionClosed', id: interfaceId, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+    } finally {
+      raw.terminate();
+      unauthorized.terminate();
+    }
+    assert.equal((await scoped(read)(item).fetchOne('a')).version, 17);
+    const afterEdit = await scoped(read)(item).fetchPage({ ...options, $nextPageToken: page.nextPageToken });
+    assert.deepEqual(afterEdit.data.map(row => row.$primaryKey), ['b']);
+    assert.equal(afterEdit.nextPageToken, undefined);
+    assert.deepEqual((await scoped(read)(item).where({ id: 'rolled-back' }).fetchPage()).data, []);
+    await scoped(write)(addDevice).applyAction([{ id: 'c', label: 'Created' }, { id: 'd', label: 'Deleted' }], { $returnEdits: true });
+    await scoped(write)(removeDevice).applyAction({ device: 'd' });
+    assert.deepEqual((await scoped(read)(item).where({ id: 'd' }).fetchPage()).data, []);
+    assert.deepEqual((await client(read)(item).where({ id: 'c' }).fetchPage()).data, []);
+    const firstEdited = await scoped(read).getEditedObjects(item, { pageSize: 1 });
+    assert.deepEqual(firstEdited.data, [{ $apiName: 'Device', $primaryKey: 'a' }]);
+    assert.ok(firstEdited.nextPageToken);
+    assert.deepEqual(await scoped(read).getEditedObjects(item, { pageSize: 1, pageToken: firstEdited.nextPageToken }), {
+      data: [{ $apiName: 'Device', $primaryKey: 'c' }], nextPageToken: undefined,
+    });
+    await assert.rejects(scoped(other).getEditedObjects(item, { pageSize: 1, pageToken: firstEdited.nextPageToken }),
+      { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+    const scenarioPlatform = createPlatformClient('https://yataverse.com', async () => read, undefined, fetcher);
+    assert.deepEqual(await OntologyScenarios.listScenarioEditedObjectTypes(scenarioPlatform, identifier, rid, { preview: true }),
+      { data: ['Device'] });
+
+    await use({ ...initial, FOUNDRY_SNAPSHOT_CID: unbranched.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: original.basisCid });
+    await assert.rejects(scoped(write).EXPERIMENTAL_DO_NOT_USE_rebase(), { statusCode: 404, errorName: 'OntologyBranchNotFound' });
+    await use({ ...initial, FOUNDRY_SNAPSHOT_CID: latest.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: original.basisCid,
+      READ_DENY_CIDS: latest.blockCids.facts });
+    await assert.rejects(scoped(write).EXPERIMENTAL_DO_NOT_USE_rebase(), { statusCode: 451 });
+    await assert.rejects(scoped(read).EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item), { statusCode: 451 });
+    const unchanged = await fetcher(`https://yataverse.com/api/v2/ontologies/${identifier}/objects/Device/a?scenarioRid=${rid}`,
+      { headers: { authorization: `Bearer ${read}` } });
+    assert.equal(unchanged.status, 200);
+    assert.equal((await unchanged.json()).label, 'old');
+    await use({ ...initial, FOUNDRY_SNAPSHOT_CID: duplicate.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: original.basisCid });
+    const candidatePage = await scoped(read).EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item, { pageSize: 1 });
+    assert.deepEqual(candidatePage.data, []);
+    assert.ok(candidatePage.nextPageToken);
+    assert.deepEqual(await scoped(read).EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item, {
+      pageSize: 1, pageToken: candidatePage.nextPageToken,
+    }), { data: [{ $apiName: 'Device', $primaryKey: 'c' }], nextPageToken: undefined });
+    await assert.rejects(scoped(write).EXPERIMENTAL_DO_NOT_USE_rebase(),
+      { statusCode: 409, errorName: 'OntologyScenarioRebaseConflict' });
+    assert.equal((await scoped(read)(item).fetchOne('c')).label, 'Created');
+
+    const published = { ...initial, FOUNDRY_SNAPSHOT_CID: latest.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: original.basisCid };
+    await use(published);
+    await assert.rejects(scoped(read).EXPERIMENTAL_DO_NOT_USE_rebase(), { statusCode: 403 });
+    await assert.rejects(scoped(other).EXPERIMENTAL_DO_NOT_USE_rebase(), { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+    const putBefore = b2.calls.put;
+    await scoped(write).EXPERIMENTAL_DO_NOT_USE_rebase();
+    assert.equal(b2.calls.put, putBefore);
+    await assert.rejects(scoped(read).getEditedObjects(item, { pageSize: 1, pageToken: firstEdited.nextPageToken }),
+      { statusCode: 400, errorName: 'InvalidPageToken' });
+    assert.deepEqual((await scoped(read).EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item)).data, []);
+    const changed = await scoped(read)(item).fetchOne('a');
+    assert.equal(changed.label, 'new');
+    assert.equal(changed.version, 17);
+    assert.equal((await scoped(read)(item).fetchOne('c')).label, 'Created');
+    assert.equal((await client(read)(item).fetchOne('a')).version, 0);
+    const afterRebase = await scoped(read)(item).fetchPage({ ...options, $nextPageToken: page.nextPageToken });
+    assert.equal(afterRebase.data[0].$primaryKey, 'b');
+    assert.ok(afterRebase.nextPageToken);
+    assert.deepEqual((await scoped(read)(item).fetchPage({ ...options, $nextPageToken: afterRebase.nextPageToken })).data
+      .map(row => row.$primaryKey), ['c']);
+    const namespace = await running.mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
+    const record = await readRevision(namespace.get(namespace.idFromName(rid)));
+    assert.equal(record.expiresAt, expiresAt.getTime());
+    assert.match(record.envelope, /^[A-Za-z0-9_-]+\.\.[A-Za-z0-9_-]+\./);
+    assert.equal(record.envelope.includes(latest.basisCid), false);
+
+    await use(published);
+    assert.equal((await scoped(read)(item).fetchOne('a')).label, 'new');
+    assert.deepEqual(await scoped(read).getEditedEntityTypes(), { objectTypes: ['Device'], linkTypes: [] });
+    const platform = createPlatformClient('https://yataverse.com', async () => write, undefined, fetcher);
+    const missingType = 'ri.ontology.main.object-type.00000000-0000-4000-8000-000000000000';
+    await assert.rejects(SqlQueries.executeOntology(platform, {
+      ontologyIdentifier: identifier, scenarioRid: rid, query: `SELECT * FROM ${missingType}`,
+    }, { preview: true }), {
+      statusCode: 404, errorCode: 'NOT_FOUND', errorName: 'OntologyObjectTypeNotFound', parameters: { objectTypeRid: missingType },
+    });
+    const result = await SqlQueries.executeOntology(platform, {
+      ontologyIdentifier: identifier, scenarioRid: rid, query: "SELECT label, version FROM Device WHERE id = 'a'",
+    }, { preview: true });
+    assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await result.arrayBuffer())).rows, [{ label: 'new', version: 17 }]);
+    const dryQuery = {
+      ontologyIdentifier: identifier, scenarioRid: rid, dryRun: true,
+      query: `WITH chosen AS (SELECT id, label FROM selected)
+        SELECT c.label FROM chosen c WHERE EXISTS (SELECT 1 FROM Device d WHERE d.id = c.id)
+        UNION ALL SELECT label FROM (SELECT label FROM chosen) q ORDER BY label`,
+      tableProviders: { selected: { type: 'base', objectType: 'Device' } },
+    } as const;
+    const dry = await SqlQueries.executeOntology(platform, dryQuery, { preview: true });
+    assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await dry.arrayBuffer())).rows, []);
+    await assert.rejects(SqlQueries.executeOntology(platform, {
+      ...dryQuery, query: 'SELECT label FROM selected WHERE EXISTS (SELECT missing FROM Device)',
+    }, { preview: true }), { statusCode: 500, errorName: 'OntologyQueryFailed' });
+    const selected = await SqlQueries.executeOntology(platform, {
+      ontologyIdentifier: identifier, scenarioRid: rid, query: "SELECT label FROM selected WHERE id = 'c'",
+      tableProviders: { selected: { type: 'base', objectType: 'Device' } },
+    }, { preview: true });
+    assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await selected.arrayBuffer())).rows, [{ label: 'Created' }]);
+    await scoped(write).EXPERIMENTAL_DO_NOT_USE_rebase();
+    const restarted = await running.mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
+    assert.deepEqual(await readRevision(restarted.get(restarted.idFromName(rid))), record);
+
+    await t.test('main writeback uses service authorization and persists across CAR publication', async () => {
+      const writerId = 'workerd-main-writer';
+      const writeScopes = 'api:ontologies-read api:ontologies-write';
+      const writer = await issue(writerId, writeScopes, writerId);
+      const delegated = await issue('owner', writeScopes, writerId);
+      const limited = await issue(writerId, 'api:ontologies-read', writerId);
+      const configured = {
+        ...initial,
+        FOUNDRY_MAIN_WRITER_CLIENT_ID: writerId,
+        FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+      };
+      await use(configured);
+      const main = client(writer);
+      const readers = client(read);
+      const pinned = await createScenario(client(write), { expireAfter: expiresAt });
+      const preEdit = withScenario(client(write), pinned.getScenarioReference());
+      const previousPage = await readers(item).fetchPage(options);
+      assert.ok(previousPage.nextPageToken);
+      await assert.rejects(client(write)(setVersion).applyAction({ device: 'a', version: 20 }), { statusCode: 403 });
+      await assert.rejects(client(delegated)(setVersion).applyAction({ device: 'a', version: 20 }), { statusCode: 403 });
+      await assert.rejects(client(limited)(setVersion).applyAction({ device: 'a', version: 20 }), { statusCode: 403 });
+      await assert.rejects(client(writer, branch)(setVersion).applyAction({ device: 'a', version: 20 }),
+        { statusCode: 400, errorName: 'OntologyBranchWriteUnsupported' });
+      const browser = await fetcher(`https://yataverse.com/api/v2/ontologies/${identifier}/actions/add-device/apply`, {
+        method: 'POST', headers: { origin: 'http://localhost:3000', 'content-type': 'application/json', authorization: `Bearer ${writer}` },
+        body: JSON.stringify({ parameters: { id: 'browser', label: 'Browser' } }),
+      });
+      assert.equal((await browser.json()).errorName, 'BrowserActionNotAllowed');
+      assert.equal((await main(setVersion).applyAction({ device: 'a', version: 20 }, { $validateOnly: true })).result, 'VALID');
+      assert.equal((await readers(item).fetchOne('a')).version, 0);
+      const mainNamespace = await running.mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
+      const mainCoordinator = mainNamespace.get(mainNamespace.idFromName(`main:${identifier}`));
+      assert.equal(await mainCoordinator.getRevision(), null);
+
+      const origin = (await running.mf.ready).origin;
+      const listener = createClient(origin, identifier, async () => read, undefined, fetcher);
+      const subscribed = Promise.withResolvers<void>();
+      const received = Promise.withResolvers<unknown>();
+      let listening = false;
+      const watch = listener(item).where({ id: 'a' }).subscribe({
+        onSuccessfulSubscription: () => { listening = true; subscribed.resolve(); },
+        onError: failure => (listening ? received : subscribed).reject(failure),
+        onChange: ({ state, object }) => received.resolve([state, object.$primaryKey, object.version]),
+      });
+      try {
+        await subscribed.promise;
+        const [, event] = await Promise.all([main(setVersion).applyAction({ device: 'a', version: 20 }), received.promise]);
+        assert.deepEqual(event, ['ADDED_OR_UPDATED', 'a', 20]);
+      } finally {
+        await watch.unsubscribe();
+      }
+      assert.deepEqual((await readers(item).fetchPage({ ...options, $nextPageToken: previousPage.nextPageToken })).data
+        .map(row => row.$primaryKey), ['b']);
+      const committed = await readRevision(mainCoordinator);
+      assert.equal(committed.expiresAt, null);
+      assert.match(committed.envelope, /^[A-Za-z0-9_-]+\.\.[A-Za-z0-9_-]+\./);
+      assert.equal(await mainCoordinator.compareAndSet(null, { ...committed, revision: randomUUID() }), 'conflict');
+      await assert.rejects(main(addDevice).applyAction([{ id: 'aborted', label: 'No' }, { id: 'a', label: 'Duplicate' }]), {
+        statusCode: 409, errorName: 'ObjectAlreadyExists',
+      });
+      assert.deepEqual(await readRevision(mainCoordinator), committed);
+      assert.deepEqual((await readers(item).where({ id: 'aborted' }).fetchPage()).data, []);
+      await main(addDevice).applyAction([{ id: 'c', label: 'User-created' }, { id: 'd', label: 'Other' }]);
+      await main(removeDevice).applyAction({ device: 'b' });
+      assert.deepEqual((await readers(item).fetchPage({ ...options, $nextPageToken: previousPage.nextPageToken })).data
+        .map(row => row.$primaryKey), ['c']);
+      assert.equal((await preEdit(item).fetchOne('a')).version, 0);
+      assert.equal((await preEdit(item).fetchOne('b')).label, 'second');
+      assert.equal((await client(read, branch)(item).fetchOne('a')).version, 7);
+      const afterEdit = await createScenario(client(write), { expireAfter: expiresAt });
+      assert.equal((await afterEdit(item).fetchOne('a')).version, 20);
+      assert.deepEqual(await afterEdit.getEditedEntityTypes(), { objectTypes: [], linkTypes: [] });
+      await afterEdit(setVersion).applyAction({ device: 'a', version: 27 });
+      await main(setVersion).applyAction({ device: 'a', version: 21 });
+      await main(setVersion).applyAction({ device: 'a', version: 20 });
+      assert.deepEqual((await afterEdit.EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item)).data,
+        [{ $apiName: 'Device', $primaryKey: 'a' }]);
+      await afterEdit.EXPERIMENTAL_DO_NOT_USE_rebase();
+      assert.equal((await afterEdit(item).fetchOne('a')).version, 27);
+      assert.deepEqual((await afterEdit.EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item)).data, []);
+      await preEdit.EXPERIMENTAL_DO_NOT_USE_rebase();
+      assert.equal((await preEdit(item).fetchOne('a')).version, 20);
+      assert.deepEqual((await preEdit(item).where({ id: 'b' }).fetchPage()).data, []);
+      const rows = await SqlQueries.executeOntology(platform, {
+        ontologyIdentifier: identifier,
+        query: "SELECT label, version FROM chosen WHERE id = 'a'",
+        tableProviders: { chosen: { type: 'base', objectType: 'Device' } },
+      }, { preview: true });
+      assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await rows.arrayBuffer())).rows, [{ label: 'old', version: 20 }]);
+      const missing = snapshot('source missing', true, false, actions, false);
+      for (const [cid, bytes] of missing.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+      await use({ ...configured, FOUNDRY_SNAPSHOT_CID: missing.basisCid });
+      assert.equal((await readers(item).fetchOne('a')).label, 'old');
+      assert.equal((await readers(item).fetchOne('a')).version, 20);
+      const replacement = { ...configured, FOUNDRY_SNAPSHOT_CID: conflict.basisCid,
+        FOUNDRY_ADDITIONAL_SNAPSHOT_CID: original.basisCid };
+      await use(replacement);
+      assert.equal((await readers(item).fetchOne('a')).label, 'conflict');
+      assert.equal((await readers(item).fetchOne('a')).version, 20);
+      assert.equal((await readers(item).fetchOne('c')).label, 'User-created');
+      assert.deepEqual((await readers(item).where({ id: 'b' }).fetchPage()).data, []);
+      const direct = await fetcher(`https://yataverse.com/api/v2/ontologies/${identifier}/objects/Device/b`,
+        { headers: { authorization: `Bearer ${read}` } });
+      assert.equal(direct.status, 404);
+      assert.equal((await afterEdit(item).fetchOne('a')).label, 'old');
+      await main(addDevice).applyAction({ id: 'b', label: 'Recreated' });
+      assert.equal((await readers(item).fetchOne('b')).label, 'Recreated');
+      assert.equal((await readers(item).fetchOne('b')).version, undefined);
+      await use({ ...replacement, FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url') });
+      await assert.rejects(readers(item).fetchOne('a'), { statusCode: 503, errorName: 'OntologyWritebackUnavailable' });
+      await use({ ...replacement, FOUNDRY_MAIN_WRITER_CLIENT_ID: '' });
+      assert.equal((await readers(item).fetchOne('b')).label, 'Recreated');
+    });
+  } finally {
+    await running?.mf.dispose();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('official SDK applies Worker Scenario edits atomically to main and another Scenario', { timeout: 20000 }, async (t) => {
+  const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
+  await mkdir(output, { recursive: true });
+  const root = await mkdtemp(join(output, 'apply-scenario-workerd-'));
+  const b2 = fakeB2();
+  let running;
+  t.after(async () => {
+    await running?.mf.dispose();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const ontology = 'ri.ontology.main.ontology.887fb49a-71ff-4583-8606-2f25476f540a';
+  const device = { type: 'object', apiName: 'Device' } as const;
+  const tag = { type: 'object', apiName: 'Tag' } as const;
+  const add = { type: 'action', apiName: 'add-device' } as const;
+  const remove = { type: 'action', apiName: 'remove-device' } as const;
+  const rename = { type: 'action', apiName: 'rename-device' } as const;
+  const version = { type: 'action', apiName: 'bump-device' } as const;
+  const renameTag = { type: 'action', apiName: 'rename-tag' } as const;
+  const merge = { type: 'action', apiName: 'merge-scenario' } as const;
+  const mergeWithAudit = { type: 'action', apiName: 'merge-and-audit' } as const;
+  const parameter = (type: string, fields = {}) => ({ dataType: { type, ...fields }, required: true });
+  const source = (parameterId: string) => ({ type: 'parameterId', parameterId });
+  const action = (apiName: string, parameters, ...rules) => ({
+    apiName, displayName: apiName, parameters, parameterOrdering: Object.keys(parameters), rules, criteria: [],
+  });
+  const modify = (objectType: string, property: string) => ({
+    type: 'modifyObject', objectType, objectParameter: 'item', propertyValues: { [property]: source(property) },
+  });
+  const deviceParameter = parameter('object', { objectTypeApiName: device.apiName });
+  const removeRule = { type: 'deleteObject', objectType: device.apiName, objectParameter: 'item', propertyValues: {} };
+  const mergeRule = { type: 'applyScenario', scenarioParameter: 'scenario', objectTypes: [device.apiName] };
+  const mergeParams = { scenario: parameter('scenarioReference') };
+  const actions = {
+    [add.apiName]: action(add.apiName, { id: parameter('string'), label: parameter('string') }, {
+      type: 'addObject', objectType: device.apiName, propertyValues: { id: source('id'), label: source('label') },
+    }),
+    [remove.apiName]: action(remove.apiName, { item: deviceParameter }, removeRule),
+    [rename.apiName]: action(rename.apiName, { item: deviceParameter, label: parameter('string') }, modify(device.apiName, 'label')),
+    [version.apiName]: action(version.apiName, { item: deviceParameter, version: parameter('integer') }, modify(device.apiName, 'version')),
+    [renameTag.apiName]: action(renameTag.apiName, { item: parameter('object', { objectTypeApiName: tag.apiName }), label: parameter('string') },
+      modify(tag.apiName, 'label')),
+    [merge.apiName]: action(merge.apiName, mergeParams, mergeRule),
+    [mergeWithAudit.apiName]: action(mergeWithAudit.apiName, { item: deviceParameter, ...mergeParams, audit: parameter('string') },
+      removeRule, mergeRule, { type: 'addObject', objectType: tag.apiName, propertyValues: { id: source('audit') } }),
+  };
+  const snapshot = (actionTypes = actions) => buildOntologySnapshot({
+    id: 'scenario-merge-workerd',
+    connectors: [{ id: 'devices', objectType: device.apiName }, { id: 'tags', objectType: tag.apiName }],
+    objectTypes: [
+      { id: device.apiName, name: 'Device', key: ['id'], attributes: { id: 'string', label: 'string', version: 'integer' } },
+      { id: tag.apiName, name: 'Tag', key: ['id'], attributes: { id: 'string', label: 'string' } },
+    ],
+    facts: [
+      { connectorId: 'devices', id: 'a', label: 'baseline', version: 1 },
+      { connectorId: 'devices', id: 'b', label: 'remove', version: 2 },
+      { connectorId: 'tags', id: 'p', label: 'outside' },
+    ],
+    actionTypes,
+  });
+  for (const invalid of [{ objectTypes: [] }, { objectTypes: ['Unknown'] }, { linkTypes: ['unsupported'] }]) {
+    assert.throws(() => snapshot({ ...actions, [merge.apiName]: action(merge.apiName, mergeParams, { ...mergeRule, ...invalid }) }),
+      { code: 'invalid-action-types' });
+  }
+  assert.throws(() => snapshot({ ...actions, [merge.apiName]: action(merge.apiName, { scenario: parameter('string') }, mergeRule) }),
+    { code: 'invalid-action-types' });
+  const car = snapshot();
+  for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const writer = 'scenario-merge-writer';
+  const token = (subject: string) => new SignJWT({ scope: 'api:ontologies-read api:ontologies-write', client_id: subject })
+    .setProtectedHeader({ alg: 'ES256', kid: 'scenario-merge', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const bindings = {
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'scenario-merge' }] }),
+    FOUNDRY_SNAPSHOT_CID: car.basisCid,
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_MAIN_WRITER_CLIENT_ID: writer,
+    FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+  };
+  running = await start(bindings, b2, root);
+  const fetcher = (input, init) => running.mf.dispatchFetch(input, init);
+  const mainToken = await token(writer);
+  const outsiderToken = await token('another-owner');
+  const main = createClient('https://yataverse.com', ontology, async () => mainToken, undefined, fetcher);
+  const outsider = createClient('https://yataverse.com', ontology, async () => outsiderToken, undefined, fetcher);
+  const response = await fetcher(`https://yataverse.com/api/v2/ontologies/${ontology}/actionTypes/${merge.apiName}`,
+    { headers: { authorization: `Bearer ${mainToken}` } });
+  assert.equal(response.status, 200);
+  const metadata = await response.json();
+  assert.equal(metadata.parameters.scenario.dataType.type, 'scenarioReference');
+  assert.deepEqual(metadata.operations, [{ type: 'applyScenario', scenarioParameter: 'scenario', objectTypeApiNames: ['Device'], linkTypes: [] }]);
+
+  const expires = Date.now() + 2000;
+  const shortLived = await createScenario(main, { expireAfter: new Date(expires) });
+  const outsiderScenario = await createScenario(outsider);
+  const target = await createScenario(main);
+  await main(version).applyAction({ item: 'a', version: 9 });
+  const draft = await createScenario(main);
+  const conflict = await createScenario(main);
+  await draft(rename).applyAction({ item: 'a', label: 'merged' });
+  await draft(remove).applyAction({ item: 'b' });
+  await draft(add).applyAction({ id: 'c', label: 'created' });
+  await draft(renameTag).applyAction({ item: 'p', label: 'inside only' });
+  await draft(add).applyAction({ id: 'net-zero', label: 'temporary' });
+  await draft(remove).applyAction({ item: 'net-zero' });
+  await conflict(rename).applyAction({ item: 'a', label: 'overlap' });
+  await main(version).applyAction({ item: 'a', version: 10 });
+  await main(add).applyAction({ id: 'net-zero', label: 'main only' });
+  const namespace = await running.mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
+  const coordinator = namespace.get(namespace.idFromName(`main:${ontology}`));
+  const baseline = await readRevision(coordinator);
+
+  await assert.rejects(main(merge).applyAction({ scenario: outsiderScenario }), { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+  await assert.rejects(withScenario(main, outsiderScenario.getScenarioReference())(merge).applyAction({ scenario: draft }),
+    { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+  await assert.rejects(draft(merge).applyAction({ scenario: draft }), { statusCode: 400, errorName: 'InvalidOntologyScenarioMerge' });
+  await delay(Math.max(0, expires - Date.now() + 25));
+  await assert.rejects(main(merge).applyAction({ scenario: shortLived }, { $validateOnly: true }),
+    { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+  const preview = await main(mergeWithAudit).applyAction({ item: 'b', scenario: draft, audit: 'audit' }, { $validateOnly: true });
+  assert.equal(preview.result, 'VALID');
+  assert.deepEqual(await readRevision(coordinator), baseline);
+
+  await target(merge).applyAction({ scenario: draft });
+  assert.equal((await target(device).fetchOne('a')).label, 'merged');
+  assert.equal((await target(device).fetchOne('a')).version, 1);
+  assert.equal((await target(tag).fetchOne('p')).label, 'outside');
+  assert.equal((await main(device).fetchOne('a')).label, 'baseline');
+  await assert.rejects(main(merge).applyAction([{ scenario: draft }, { scenario: conflict }]),
+    { statusCode: 409, errorName: 'OntologyScenarioMergeConflict' });
+  await assert.rejects(main(mergeWithAudit).applyAction({ item: 'b', scenario: draft, audit: 'p' }),
+    { statusCode: 409, errorName: 'ObjectAlreadyExists' });
+  assert.deepEqual(await readRevision(coordinator), baseline);
+  assert.equal((await main(device).fetchOne('b')).label, 'remove');
+  assert.deepEqual((await main(device).where({ id: 'c' }).fetchPage()).data, []);
+
+  const committed = await main(mergeWithAudit).applyAction({ item: 'b', scenario: draft, audit: 'audit' }, { $returnEdits: true });
+  assert.equal(committed.type, 'edits');
+  assert.equal(committed.deletedObjectsCount, 1);
+  const merged = await readRevision(coordinator);
+  assert.notEqual(merged.revision, baseline.revision);
+  await main(merge).applyAction({ scenario: draft });
+  await assert.rejects(main(merge).applyAction({ scenario: conflict }, { $validateOnly: true }),
+    { statusCode: 409, errorName: 'OntologyScenarioMergeConflict' });
+  assert.deepEqual(await readRevision(coordinator), merged);
+  await running.mf.dispose();
+  running = await start(bindings, b2, root);
+  const live = await main(device).fetchOne('a');
+  assert.deepEqual([live.label, live.version], ['merged', 10]);
+  assert.deepEqual((await main(device).where({ id: 'b' }).fetchPage()).data, []);
+  assert.equal((await main(device).fetchOne('c')).label, 'created');
+  assert.equal((await main(device).fetchOne('net-zero')).label, 'main only');
+  assert.equal((await main(tag).fetchOne('p')).label, 'outside');
+  assert.equal((await main(tag).fetchOne('audit')).$primaryKey, 'audit');
+  assert.equal((await target(device).fetchOne('c')).label, 'created');
+  assert.equal((await draft(tag).fetchOne('p')).label, 'inside only');
+});
+
+test('official SDK receives committed Worker link changes in both directions', { timeout: 18000 }, async (t) => {
+  const ontology = 'ri.ontology.main.ontology.2d9cbc35-3d13-4e8c-9253-cb2c859ac7e8';
+  const parent = { type: 'object', apiName: 'Parent' } as const;
+  const child = { type: 'object', apiName: 'Child' } as const;
+  const add = { type: 'action', apiName: 'add-assignment' } as const;
+  const move = { type: 'action', apiName: 'move-assignment' } as const;
+  const edit = { type: 'action', apiName: 'edit-assignment' } as const;
+  const drop = { type: 'action', apiName: 'drop-assignment' } as const;
+  const dropChild = { type: 'action', apiName: 'drop-child' } as const;
+  const parameter = (type: string, fields = {}) => ({ dataType: { type, ...fields }, required: true });
+  const source = (parameterId: string) => ({ type: 'parameterId', parameterId });
+  const objectParam = (type: string) => ({ object: parameter('object', { objectTypeApiName: type }) });
+  const action = (apiName: string, parameters, rule) => ({
+    apiName, displayName: apiName, parameters, parameterOrdering: Object.keys(parameters), rules: [rule], criteria: [],
+  });
+  const change = (property: string) => ({
+    type: 'modifyObject', objectType: 'Assignment', objectParameter: 'object', propertyValues: { [property]: source(property) },
+  });
+  const remove = (objectType: string) => ({ type: 'deleteObject', objectType, objectParameter: 'object', propertyValues: {} });
+  const car = buildOntologySnapshot({
+    id: 'worker-link-subscriptions',
+    objectTypes: [
+      { id: 'Parent', name: 'Parent', key: ['id'], attributes: { id: 'integer' } },
+      { id: 'Child', name: 'Child', key: ['id'], attributes: { id: 'string' } },
+      { id: 'Assignment', name: 'Assignment', key: ['id'], attributes: { id: 'string', parentId: 'integer', childId: 'string', note: 'string' } },
+    ],
+    connectors: [
+      { id: 'parents', objectType: 'Parent' }, { id: 'children', objectType: 'Child' },
+      { id: 'assignments', objectType: 'Assignment' },
+    ],
+    facts: [
+      { connectorId: 'parents', id: 1 }, { connectorId: 'parents', id: 2 },
+      { connectorId: 'children', id: 'c1' }, { connectorId: 'children', id: 'c2' },
+    ],
+    relations: [{
+      sourceObjectType: 'Parent', targetObjectType: 'Child', sourceRelationApiName: 'children', targetRelationApiName: 'parents',
+      backingObjectType: 'Assignment', sourceKeyColumn: 'parentId', targetKeyColumn: 'childId',
+    }],
+    actionTypes: {
+      [add.apiName]: action(add.apiName, { id: parameter('string'), parentId: parameter('integer'), childId: parameter('string'), note: parameter('string') },
+        { type: 'addObject', objectType: 'Assignment', propertyValues: { id: source('id'), parentId: source('parentId'), childId: source('childId'), note: source('note') } }),
+      [move.apiName]: action(move.apiName, { ...objectParam('Assignment'), parentId: parameter('integer') }, change('parentId')),
+      [edit.apiName]: action(edit.apiName, { ...objectParam('Assignment'), note: parameter('string') }, change('note')),
+      [drop.apiName]: action(drop.apiName, objectParam('Assignment'), remove('Assignment')),
+      [dropChild.apiName]: action(dropChild.apiName, objectParam('Child'), remove('Child')),
+    },
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const writer = 'link-test-writer';
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const token = (subject: string, scope: string) => new SignJWT({ scope, client_id: subject })
+    .setProtectedHeader({ alg: 'ES256', kid: 'link-test', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const write = await token(writer, 'api:ontologies-read api:ontologies-write');
+  const read = await token('reader', 'api:ontologies-read');
+  const unscoped = await token('reader', '');
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'link-test' }] }),
+    FOUNDRY_SNAPSHOT_CID: car.basisCid,
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_MAIN_WRITER_CLIENT_ID: writer,
+    FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+  }, b2);
+  t.after(() => mf.dispose());
+  const host = (await mf.ready).origin;
+  const fetcher = (input, init) => mf.dispatchFetch(input, init);
+  const main = createClient('https://yataverse.com', ontology, async () => write, undefined, fetcher);
+  const platform = createPlatformClient('https://yataverse.com', async () => read, undefined, fetcher);
+  const bulk = { primaryKeys: [1, 2], links: ['children'] };
+  const sources = async () => (await loadLinksByType(platform, ontology, 'Parent', bulk, { preview: true }))
+    .data.map(group => group.sourceObject?.__primaryKey);
+
+  const conjureRequests: Request[] = [];
+  const conjureClient = createClient('https://yataverse.com', ontology, async () => read, undefined, async (input, init) => {
+    const req = new Request(input, init);
+    if (req.method === 'PUT') conjureRequests.push(req.clone());
+    return fetcher(input, init);
+  });
+  const conjure = conjureClient(getBulkLinks).getBulkLinks;
+  async function directed(origin, key: number | string, link: string) {
+    const found = [];
+    const object = await conjureClient(origin).fetchOne(key);
+    for await (const entry of conjure([object], [link])) found.push(entry.otherObjectPk);
+    return found;
+  }
+  const scenario = await createScenario(main);
+  const scopedUrl = `${host.replace(/^http/, 'ws')}/api/v2/ontologySubscriptions/ontologies/${ontology}/linkTypeSubscriptions?scenarioRid=${scenario.getScenarioReference()}`;
+  async function deniedUpgrade(credential: string, origin?: string) {
+    const ws = new WebSocket(scopedUrl, [`Bearer-${credential}`], { origin });
+    return new Promise<number | undefined>((resolve, reject) => {
+      ws.once('unexpected-response', (_request, response) => { response.resume(); resolve(response.statusCode); });
+      ws.once('error', reject);
+      ws.once('open', () => { ws.terminate(); reject(new Error('Unexpected link subscription upgrade')); });
+    });
+  }
+  assert.equal(await deniedUpgrade('invalid'), 401);
+  assert.equal(await deniedUpgrade(unscoped), 403);
+  assert.equal(await deniedUpgrade(write, 'https://denied.example'), 403);
+
+  const raw = new WebSocket(scopedUrl, [`Bearer-${write}`]);
+  const foreign = new WebSocket(scopedUrl, [`Bearer-${read}`]);
+  const raws = on(raw, 'message', { close: ['close'] });
+  const foreignMessages = on(foreign, 'message', { close: ['close'] });
+  t.after(() => { raw.terminate(); foreign.terminate(); });
+  const recv = async messages => JSON.parse(String((await messages.next()).value[0]));
+  const send = (ws, id: string, requests) => ws.send(JSON.stringify({ id, requests }));
+  const request = { selectedObjects: [{ objectType: 'Parent', primaryKey: { id: 1 } }, { objectType: 'Parent', primaryKey: { id: 2 } }],
+    linkTypes: ['children'] };
+  await Promise.all([once(raw, 'open'), once(foreign, 'open')]);
+  send(foreign, 'foreign', [request]);
+  assert.deepEqual((await recv(foreignMessages)).responses[0], {
+    type: 'error', errors: [{ error: 'OntologyScenarioNotFound', args: [] }],
+  });
+  send(raw, 'first', [request, { ...request, scenarioRid: null }, { ...request, linkTypes: ['unknown'] }, {
+    selectedObjects: [{ objectType: 'Parent', primaryKey: { id: 1, extra: 2 } }], linkTypes: ['children'],
+  }, {
+    selectedObjects: Array.from({ length: 101 }, (_, id) => ({ objectType: 'Parent', primaryKey: { id } })),
+    linkTypes: Array.from({ length: 100 }, (_, id) => `link-${id}`),
+  }]);
+  const ack = await recv(raws);
+  const linkId = ack.responses[0].id;
+  assert.ok(linkId);
+  assert.deepEqual(ack.responses.slice(1).map(row => row.errors[0].error), [
+    'InvalidScenarioSubscription', 'LinkTypeNotFound', 'InvalidLinkSubscription', 'SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED',
+  ]);
+
+  const listenerClient = createClient(host, ontology, async () => read, undefined, fetcher);
+  const { subscribeToLinks } = listenerClient(__EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions);
+  const bothReady = Promise.withResolvers<void>();
+  const events: any[] = [];
+  let wake: (() => void) | undefined;
+  let failure: unknown;
+  let ready = 0;
+  const listener = {
+    onSuccessfulSubscription() { if (++ready === 2) bothReady.resolve(); },
+    onChange(event) { events.push(event); wake?.(); },
+    onError(error) { failure = error.error; bothReady.reject(failure); wake?.(); },
+  };
+  const watches = [
+    subscribeToLinks(parent, { links: ['children'], objects: [1, 2], listener }),
+    subscribeToLinks(child, { links: ['parents'], objects: ['c1'], listener }),
+  ];
+  t.after(async () => { for (const watch of watches) await watch.unsubscribe(); });
+  async function awaitEvents(count: number) {
+    while (events.length < count && failure === undefined) await new Promise<void>(resolve => { wake = resolve; });
+    if (failure !== undefined) throw failure;
+  }
+  function rows() {
+    return events.map(event => [event.linkType, event.state, event.source.$primaryKey, event.target.$primaryKey]);
+  }
+  const forward = (state: string, id: number) => ({
+    selectedSide: { objectType: 'Parent', primaryKey: { id } }, linkedSide: { objectType: 'Child', primaryKey: { id: 'c1' } },
+    linkType: 'children', state,
+  });
+  await bothReady.promise;
+  await main(add).applyAction({ id: 'edge', parentId: 1, childId: 'c1', note: 'first' });
+  assert.deepEqual(await sources(), [1]);
+  assert.deepEqual(await directed(parent, 1, 'children'), ['c1']);
+  assert.deepEqual(await directed(child, 'c1', 'parents'), [1]);
+  const wire = await conjureRequests[0].json();
+  const replay = (auth: string, payload = wire) => fetcher(conjureRequests[0].url, {
+    method: 'PUT', headers: { authorization: `Bearer ${auth}`, 'content-type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  assert.equal((await replay(unscoped)).status, 403);
+  const cors = await fetcher(conjureRequests[0].url, { method: 'OPTIONS', headers: {
+    origin: 'http://localhost:5555', 'access-control-request-method': 'PUT',
+    'access-control-request-headers': 'authorization,content-type',
+  } });
+  assert.equal(cors.status, 204);
+  assert.equal(cors.headers.get('access-control-allow-methods'), 'PUT');
+  const unsupported = structuredClone(wire);
+  unsupported.objectSetContext.workstateRid = 'ri.workstate.main.workstate.foreign';
+  assert.equal((await replay(read, unsupported)).status, 400);
+  const noScope = createPlatformClient('https://yataverse.com', async () => unscoped, undefined, fetcher);
+  await assert.rejects(loadLinksByType(noScope, ontology, 'Parent', bulk, { preview: true }),
+    { statusCode: 403, errorName: 'PermissionDenied' });
+  const REST = await fetcher(`https://yataverse.com/api/v2/ontologies/${ontology}/objects/Parent/1/links/children`, {
+    headers: { authorization: `Bearer ${read}` },
+  });
+  assert.equal(REST.status, 200);
+  assert.deepEqual((await REST.json()).data.map(row => row.__primaryKey), ['c1']);
+  await awaitEvents(2);
+  send(raw, 'retained', [request]);
+  assert.deepEqual(await recv(raws), { type: 'subscribeResponses', id: 'retained', responses: [{ type: 'success', id: linkId }] });
+  await scenario.EXPERIMENTAL_DO_NOT_USE_rebase();
+  assert.deepEqual(await recv(raws), { type: 'updates', id: linkId, updates: [forward('ADDED', 1)] });
+
+  await main(edit).applyAction({ object: 'edge', note: 'no change to links' });
+  await assert.rejects(main(add).applyAction([
+    { id: 'rolled-back', childId: 'c2', parentId: 1, note: 'temporary' },
+    { id: 'edge', childId: 'c2', parentId: 2, note: 'duplicate' },
+  ]), { statusCode: 409, errorName: 'ObjectAlreadyExists' });
+  await main(move).applyAction({ object: 'edge', parentId: 2 });
+  await awaitEvents(6);
+  await scenario(drop).applyAction({ object: 'edge' });
+  assert.deepEqual(await sources(), [2]);
+  assert.deepEqual(await directed(parent, 1, 'children'), []);
+  assert.deepEqual(await directed(child, 'c1', 'parents'), [2]);
+  const scoped = await fetcher(`https://yataverse.com/api/v2/ontologies/${ontology}/objects/Parent/loadLinks?scenarioRid=${scenario.getScenarioReference()}`, {
+    method: 'POST', headers: { authorization: `Bearer ${write}`, 'content-type': 'application/json' }, body: JSON.stringify(bulk),
+  });
+  assert.equal(scoped.status, 200);
+  assert.deepEqual(await scoped.json(), { data: [] });
+  assert.deepEqual(await recv(raws), { type: 'updates', id: linkId, updates: [forward('REMOVED', 1)] });
+  send(raw, 'finish', []);
+  assert.deepEqual(await recv(raws), { type: 'subscribeResponses', id: 'finish', responses: [] });
+  assert.deepEqual(await recv(raws), { type: 'subscriptionClosed', id: linkId, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+
+  await main(dropChild).applyAction({ object: 'c1' });
+  await awaitEvents(8);
+  assert.deepEqual(rows().filter(row => row[0] === 'children'), [
+    ['children', 'ADDED', 1, 'c1'], ['children', 'REMOVED', 1, 'c1'],
+    ['children', 'ADDED', 2, 'c1'], ['children', 'REMOVED', 2, 'c1'],
+  ]);
+  assert.deepEqual(rows().filter(row => row[0] === 'parents'), [
+    ['parents', 'ADDED', 'c1', 1], ['parents', 'REMOVED', 'c1', 1],
+    ['parents', 'ADDED', 'c1', 2], ['parents', 'REMOVED', 'c1', 2],
+  ]);
+
+  const expiring = await createScenario(main, { expireAfter: new Date(Date.now() + 2000) });
+  const expirationURL = new URL(scopedUrl);
+  expirationURL.searchParams.set('scenarioRid', expiring.getScenarioReference());
+  const expiringSocket = new WebSocket(expirationURL, [`Bearer-${write}`]);
+  t.after(() => expiringSocket.terminate());
+  const expiringMessages = on(expiringSocket, 'message', { close: ['close'] });
+  const closed = once(expiringSocket, 'close');
+  await once(expiringSocket, 'open');
+  send(expiringSocket, 'expiring', [request]);
+  assert.equal((await recv(expiringMessages)).responses[0].type, 'success');
+  await expiring(edit).applyAction({ object: 'edge', note: 'creates a durable revision with an expiry alarm' });
+  const [closeCode, closeReason] = await closed;
+  assert.equal(closeCode, 1013);
+  assert.equal(String(closeReason), 'Revision feed closed');
+});
+
+test('official SDK persists Worker link Actions and merges an explicit Scenario link scope', { timeout: 18000 }, async t => {
+  const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
+  await mkdir(output, { recursive: true });
+  const dir = await mkdtemp(join(output, 'direct-link-actions-workerd-'));
+  const ontology = 'ri.ontology.main.ontology.22756527-0ce5-4c7e-986c-0761d3ea2c49';
+  const relationRid = 'ri.ontology.main.relation.explicit-children';
+  const writer = 'explicit-link-writer';
+  const add = { type: 'action', apiName: 'add-link' } as const;
+  const drop = { type: 'action', apiName: 'drop-link' } as const;
+  const merge = { type: 'action', apiName: 'merge-links' } as const;
+  const both = { type: 'action', apiName: 'create-and-link' } as const;
+  const object = (objectTypeApiName: string) => ({ dataType: { type: 'object', objectTypeApiName }, required: true });
+  const params = { parent: object('Parent'), child: object('Child') };
+  const linkRule = { type: 'addLink', relationRid, sourceParameter: 'parent', targetParameter: 'child' };
+  const action = (apiName: string, parameters, ...rules) => ({
+    apiName, displayName: apiName, parameters, parameterOrdering: Object.keys(parameters), rules, criteria: [],
+  });
+  const actionTypes = {
+    [add.apiName]: action(add.apiName, params, linkRule),
+    [drop.apiName]: action(drop.apiName, params, { ...linkRule, type: 'deleteLink' }),
+    [merge.apiName]: action(merge.apiName, { scenario: { dataType: { type: 'scenarioReference' }, required: true } },
+      { type: 'applyScenario', scenarioParameter: 'scenario', objectTypes: [], linkTypes: [relationRid] }),
+    [both.apiName]: action(both.apiName, { parent: params.parent, childId: { dataType: { type: 'string' }, required: true } }, {
+      type: 'addObject', objectType: 'Child', propertyValues: { id: { type: 'parameterId', parameterId: 'childId' } },
+    }, { ...linkRule, targetParameter: 'childId' }),
+  };
+  const snapshot = (links: Array<{ source: number; target: string }> = [], definitions = actionTypes) => buildOntologySnapshot({
+    id: 'direct-link-actions-workerd',
+    objectTypes: [
+      { id: 'Parent', name: 'Parent', key: ['id'], attributes: { id: 'integer' } },
+      { id: 'Child', name: 'Child', key: ['id'], attributes: { id: 'string' } },
+    ],
+    connectors: [{ id: 'parents', objectType: 'Parent' }, { id: 'children', objectType: 'Child' }],
+    facts: [
+      { connectorId: 'parents', id: 1 }, { connectorId: 'parents', id: 2 },
+      { connectorId: 'children', id: 'c1' }, { connectorId: 'children', id: 'c2' },
+    ],
+    relations: [{ rid: relationRid, apiName: 'explicitChildren', sourceObjectType: 'Parent', targetObjectType: 'Child',
+      sourceRelationApiName: 'children', targetRelationApiName: 'parents', links }],
+    actionTypes: definitions,
+  });
+  assert.throws(() => snapshot([], {
+    ...actionTypes, [add.apiName]: action(add.apiName, params, { ...linkRule, targetParameter: 'parent' }),
+  }), { code: 'invalid-action-types' });
+  const initial = snapshot();
+  const published = snapshot([{ source: 1, target: 'c1' }]);
+  const b2 = fakeB2();
+  for (const car of [initial, published]) {
+    for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  }
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const auth = await new SignJWT({ scope: 'api:ontologies-read api:ontologies-write api:sql-queries-execute', client_id: writer })
+    .setProtectedHeader({ alg: 'ES256', kid: 'direct-link', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(writer).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const config = {
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'direct-link' }] }),
+    FOUNDRY_SNAPSHOT_CID: initial.basisCid,
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_MAIN_WRITER_CLIENT_ID: writer,
+    FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+  };
+  let { mf } = await start(config, b2, dir);
+  t.after(async () => { await mf.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const fetcher = (input, init) => mf.dispatchFetch(input, init);
+  const main = createClient('https://yataverse.com', ontology, async () => auth, undefined, fetcher);
+  const platform = createPlatformClient('https://yataverse.com', async () => auth, undefined, fetcher);
+  const headers = { authorization: `Bearer ${auth}` };
+  const endpoint = `https://yataverse.com/api/v2/ontologies/${ontology}`;
+  async function linked(path: string, rid?: string) {
+    const response = await fetcher(`${endpoint}/objects/${path}${rid ? `?scenarioRid=${rid}` : ''}`, { headers });
+    assert.equal(response.status, 200);
+    return (await response.json()).data.map(row => row.__primaryKey);
+  }
+  const metadata = await fetcher(`${endpoint}/actionTypes/add-link`, { headers }).then(r => r.json());
+  assert.deepEqual(metadata.operations, [{ type: 'createLink', linkTypeApiNameAtoB: 'children', linkTypeApiNameBtoA: 'parents',
+    aSideObjectTypeApiName: 'Parent', bSideObjectTypeApiName: 'Child' }]);
+  assert.equal((await main(add).applyAction({ parent: 1, child: 'c1' }, { $validateOnly: true })).result, 'VALID');
+  assert.deepEqual(await linked('Parent/1/links/children'), []);
+  await assert.rejects(main(add).applyAction([{ parent: 1, child: 'c1' }, { parent: 2, child: 'not-present' }]),
+    { statusCode: 400, errorName: 'ActionValidationFailed' });
+  await assert.rejects(main(both).applyAction([{ parent: 1, childId: 'rolled-back' }, { parent: 2, childId: 'c1' }]),
+    { statusCode: 409, errorName: 'ObjectAlreadyExists' });
+  assert.deepEqual(await linked('Parent/1/links/children'), []);
+  const source = await createScenario(main);
+  const target = await createScenario(main);
+  await source(add).applyAction({ parent: 1, child: 'c1' });
+  const parent = { type: 'object', apiName: 'Parent' } as const;
+  const child = { type: 'object', apiName: 'Child' } as const;
+  const definition = { childCount: base => base.pivotTo('children').aggregate('$count') };
+  const scopedCount = await source(parent).withProperties(definition).where({ childCount: { $gt: 0 } })
+    .fetchPage({ $select: ['childCount'] });
+  assert.deepEqual(scopedCount.data.map(row => [row.$primaryKey, row.childCount]), [[1, 1]]);
+  const mainCount = await main(parent).withProperties(definition).fetchOne(1, { $select: ['childCount'] });
+  assert.equal(mainCount.childCount, 0);
+  const parentLocator = { $apiName: 'Parent', $primaryKey: 1 };
+  const firstLink = { source: parentLocator, target: { $apiName: 'Child', $primaryKey: 'c1' }, linkType: 'children' };
+  assert.deepEqual((await source.getEditedLinks(parent, 'children')).data, [firstLink]);
+  assert.deepEqual((await source.getEditedLinks(child, 'parents')).data,
+    [{ source: firstLink.target, target: parentLocator, linkType: 'parents' }]);
+  assert.deepEqual(await OntologyScenarios.listScenarioEditedLinkTypes(platform, ontology, source.getScenarioReference(), 'Child', { preview: true }),
+    { data: ['parents'] });
+  const grouped = await createScenario(main);
+  await grouped(add).applyAction([{ parent: 1, child: 'c1' }, { parent: 1, child: 'c2' }]);
+  const firstLinkPage = await grouped.getEditedLinks(parent, 'children', { pageSize: 1 });
+  assert.deepEqual(firstLinkPage.data, [firstLink]);
+  assert.ok(firstLinkPage.nextPageToken);
+  assert.deepEqual((await grouped.getEditedLinks(parent, 'children', { pageSize: 1, pageToken: firstLinkPage.nextPageToken })).data,
+    [{ ...firstLink, target: { $apiName: 'Child', $primaryKey: 'c2' } }]);
+  const wireLinks = await OntologyScenarios.listScenarioEditedLinks(platform, ontology, grouped.getScenarioReference(), 'Parent', 'children');
+  assert.deepEqual(wireLinks.data, [{
+    sourceObject: { __apiName: 'Parent', __primaryKey: 1 },
+    linkedObjects: ['c1', 'c2'].map(id => ({ targetObject: { __apiName: 'Child', __primaryKey: id }, linkType: 'children' })),
+  }]);
+  await grouped(drop).applyAction({ parent: 1, child: 'c2' });
+  assert.deepEqual((await grouped.getEditedLinks(parent, 'children')).data, [firstLink]);
+  assert.deepEqual(await source.getEditedEntityTypes(), {
+    objectTypes: [], linkTypes: [{ objectTypeApiName: 'Parent', linkTypes: ['children'] }],
+  });
+  assert.deepEqual(await linked('Child/c1/links/parents', source.getScenarioReference()), [1]);
+  await target(merge).applyAction({ scenario: source });
+  assert.deepEqual(await linked('Parent/1/links/children', target.getScenarioReference()), ['c1']);
+  assert.deepEqual(await linked('Parent/1/links/children'), []);
+
+  const socket = new WebSocket(`${(await mf.ready).origin.replace(/^http/, 'ws')}/api/v2/ontologySubscriptions/ontologies/${ontology}/linkTypeSubscriptions`,
+    [`Bearer-${auth}`]);
+  t.after(() => socket.terminate());
+  const messages = on(socket, 'message', { close: ['close'] });
+  const next = async () => JSON.parse(String((await messages.next()).value[0]));
+  await once(socket, 'open');
+  socket.send(JSON.stringify({ id: 'open', requests: [{ selectedObjects: [{ objectType: 'Parent', primaryKey: { id: 1 } }], linkTypes: ['children'] }] }));
+  const subId = (await next()).responses[0].id;
+  assert.ok(subId);
+  const change = {
+    linkTypeApiNameAtoB: 'children', linkTypeApiNameBtoA: 'parents',
+    aSideObject: { objectType: 'Parent', primaryKey: 1 }, bSideObject: { objectType: 'Child', primaryKey: 'c1' },
+  };
+  const applied = await main(merge).applyAction({ scenario: source }, { $returnEdits: true });
+  assert.deepEqual(applied.addedLinks, [change]);
+  const subscriptions = await next();
+  assert.equal(subscriptions.id, subId);
+  assert.deepEqual(subscriptions.updates.map(row => [row.state, row.linkedSide.primaryKey.id]), [['ADDED', 'c1']]);
+  const sql = await SqlQueries.executeOntology(platform, {
+    ontologyIdentifier: ontology, query: 'SELECT Child_parents, Parent_children FROM explicitChildren',
+  }, { preview: true });
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await sql.arrayBuffer())).rows, [{ Child_parents: 1, Parent_children: 'c1' }]);
+  const remove = await createScenario(main);
+  await remove(drop).applyAction({ parent: 1, child: 'c1' });
+  assert.deepEqual((await remove.getEditedLinks(parent, 'children')).data, [firstLink]);
+  const deleted = await main(merge).applyAction({ scenario: remove }, { $returnEdits: true });
+  assert.equal(deleted.deletedLinksCount, 1);
+  assert.deepEqual(deleted.deletedLinks, [change]);
+  assert.deepEqual((await next()).updates.map(row => [row.state, row.linkedSide.primaryKey.id]), [['REMOVED', 'c1']]);
+  await source.EXPERIMENTAL_DO_NOT_USE_rebase();
+  assert.deepEqual(await linked('Parent/1/links/children', source.getScenarioReference()), ['c1']);
+  await main(both).applyAction({ parent: 2, childId: 'created' });
+  assert.deepEqual(await linked('Child/created/links/parents'), [2]);
+
+  socket.terminate();
+  await mf.dispose();
+  ({ mf } = await start({
+    ...config, FOUNDRY_SNAPSHOT_CID: published.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: initial.basisCid,
+  }, b2, dir));
+  assert.deepEqual(await linked('Parent/1/links/children'), []);
+  assert.deepEqual(await linked('Parent/1/links/children', target.getScenarioReference()), ['c1']);
+  assert.deepEqual(await linked('Child/created/links/parents'), [2]);
+});
+
+test('authorized CAR publication updates live SDK object and link subscriptions without an Action', { timeout: 18000 }, async (t) => {
+  const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
+  await mkdir(output, { recursive: true });
+  const dir = await mkdtemp(join(output, 'main-publication-workerd-'));
+  const ontology = 'ri.ontology.main.ontology.2409efb4-57fd-458e-84ed-b570a4173236';
+  const child = { type: 'object', apiName: 'Child' } as const;
+  const parent = { type: 'object', apiName: 'Parent' } as const;
+  const edit = { type: 'action', apiName: 'rename-child' } as const;
+  const publisherId = 'publication-service';
+  const writerId = 'ontology-action-writer';
+  const endpoint = `https://yataverse.com/api/v2/ontologies/${ontology}/publications/main`;
+  const snapshot = (id: string, parentBasisCid?: string) => buildOntologySnapshot({
+    id: 'publication-workerd', basisCid: parentBasisCid,
+    objectTypes: [
+      { id: 'Parent', name: 'Parent', key: ['id'], attributes: { id: 'string' } },
+      { id: 'Child', name: 'Child', key: ['id'], attributes: { id: 'string', label: 'string' } },
+    ],
+    connectors: [{ id: 'parents', objectType: 'Parent' }, { id: 'children', objectType: 'Child' }],
+    facts: [
+      { connectorId: 'parents', id: 'p' },
+      { connectorId: 'parents', id: 'stable' },
+      ...(!parentBasisCid ? [{ connectorId: 'parents', id: 'archived' }] : []),
+      { connectorId: 'children', id: 'common', label: 'unchanged' },
+      { connectorId: 'children', id, label: id },
+    ],
+    relations: [{
+      sourceObjectType: 'Parent', targetObjectType: 'Child', sourceRelationApiName: 'children', targetRelationApiName: 'parent',
+      links: [
+        { source: 'p', target: id },
+        { source: 'stable', target: id }, { source: 'stable', target: 'common' },
+        ...(!parentBasisCid ? [{ source: 'archived', target: id }, { source: 'archived', target: 'common' }] : []),
+      ],
+    }],
+    actionTypes: { [edit.apiName]: {
+      apiName: edit.apiName, displayName: 'Rename child', parameterOrdering: ['object', 'label'], criteria: [],
+      parameters: {
+        object: { dataType: { type: 'object', objectTypeApiName: 'Child' }, required: true },
+        label: { dataType: { type: 'string' }, required: true },
+      },
+      rules: [{ type: 'modifyObject', objectType: 'Child', objectParameter: 'object',
+        propertyValues: { label: { type: 'parameterId', parameterId: 'label' } } }],
+    } },
+  });
+  const initial = snapshot('old');
+  const replacement = snapshot('new', initial.basisCid);
+  const denied = snapshot('denied');
+  const unapproved = snapshot('unapproved');
+  const incomplete = snapshot('incomplete');
+  const incompatible = buildOntologySnapshot({
+    id: 'publication-workerd-incompatible',
+    connectors: [{ id: 'parents', objectType: 'Parent' }],
+    objectTypes: [{ id: 'Parent', name: 'Parent', key: ['id'], attributes: { id: 'string' } }],
+    facts: [{ connectorId: 'parents', id: 'p' }],
+  });
+  const b2 = fakeB2();
+  for (const car of [initial, replacement, denied, unapproved, incompatible]) {
+    for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  }
+  b2.objects.set('/bucket/ipld/' + incomplete.basisCid, incomplete.blocks.get(incomplete.basisCid));
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (subject, clientId, scope) => new SignJWT({ scope, client_id: clientId })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'publication' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const readScope = 'api:ontologies-read api:sql-queries-execute';
+  const writeScope = `${readScope} api:ontologies-write`;
+  const read = await issue('reader', 'reader', readScope);
+  const write = await issue(writerId, writerId, writeScope);
+  const publish = await issue(publisherId, publisherId, writeScope);
+  const delegated = await issue('delegated-user', publisherId, writeScope);
+  const config = {
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'publication' }] }),
+    FOUNDRY_PUBLICATIONS_ENABLED: 'true',
+    FOUNDRY_PUBLICATION_CLIENT_ID: publisherId,
+    FOUNDRY_MAIN_WRITER_CLIENT_ID: writerId,
+    FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SNAPSHOT_CID: initial.basisCid,
+    FOUNDRY_TEMPORARY_OBJECT_SET_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: [replacement, denied, incomplete, incompatible].map(car => car.basisCid).join(','),
+    READ_DENY_CIDS: denied.blockCids.facts,
+  };
+  let { mf } = await start(config, b2, dir);
+  t.after(async () => { await mf.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const fetcher = (input, init) => mf.dispatchFetch(input, init);
+  const sdk = (token: string, base = 'https://yataverse.com') => createClient(base, ontology, async () => token, undefined, fetcher);
+  const put = (basisCid: string, expectedRevision: string | null, token = publish, origin?: string) => fetcher(endpoint, {
+    method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(origin ? { origin } : {}) },
+    body: JSON.stringify({ basisCid, expectedRevision }),
+  });
+  const active = () => fetcher(endpoint, { headers: { authorization: `Bearer ${read}` } }).then(r => r.json());
+  assert.deepEqual(await active(), { basisCid: initial.basisCid, revision: null });
+  for (const credential of [read, write, delegated]) assert.equal((await put(replacement.basisCid, null, credential)).status, 403);
+  assert.equal((await put(replacement.basisCid, null, publish, 'http://localhost:3000')).status, 403);
+  assert.equal((await put(unapproved.basisCid, null)).status, 404);
+  assert.equal((await put(denied.basisCid, null)).status, 451);
+  assert.equal((await put(incomplete.basisCid, null)).status, 503);
+  assert.deepEqual(await active(), { basisCid: initial.basisCid, revision: null });
+
+  const scenario = await createScenario(sdk(write));
+  const oldPage = await sdk(read)(child).fetchPage({ $pageSize: 1, $orderBy: { id: 'asc' } });
+  assert.ok(oldPage.nextPageToken);
+  const snapshotOptions = { $snapshot: true, $pageSize: 1, $orderBy: { id: 'asc' } } as const;
+  const pinned = await sdk(read)(child).fetchPage(snapshotOptions);
+  assert.deepEqual(pinned.data.map(row => row.$primaryKey), ['common']);
+  const cursor = pinned.nextPageToken!;
+  assert.match(cursor, /^ys1\./);
+  const storedPage = [...b2.objects.entries()].find(([key]) => key.includes('/foundry-temporary-object-sets/pages/'));
+  assert.ok(storedPage);
+  assert.match(new TextDecoder().decode(storedPage[1]), /^[\w-]+\.\.[\w-]+\.[\w-]+\.[\w-]+$/);
+  const next = { ...snapshotOptions, $nextPageToken: cursor };
+  await assert.rejects(sdk(delegated)(child).fetchPage(next), { errorName: 'InvalidPageToken' });
+  await assert.rejects(sdk(read)(child).fetchPage({ ...next, $select: ['label'] }), { errorName: 'InvalidPageToken' });
+  const tamperedCursor = cursor.slice(0, -1) + (cursor.endsWith('a') ? 'b' : 'a');
+  await assert.rejects(sdk(read)(child).fetchPage({ ...next, $nextPageToken: tamperedCursor }), { errorName: 'InvalidPageToken' });
+  const platform = createPlatformClient('https://yataverse.com', async () => read, undefined, fetcher);
+  const countOptions = { aggregation: [{ type: 'count' as const, name: 'matched' }], groupBy: [] };
+  const countLabel = (label: string) => aggregateObjects(platform, ontology, 'Child', {
+    ...countOptions, where: { type: 'eq', field: 'label', value: label },
+  });
+  assert.deepEqual((await countLabel('old')).data[0].metrics, [{ name: 'matched', value: 1 }]);
+  const scenarioAggregate = (credential: string) => fetcher(
+    `https://yataverse.com/api/v2/ontologies/${ontology}/objects/Child/aggregate?scenarioRid=${scenario.getScenarioReference()}`, {
+      method: 'POST', headers: { authorization: `Bearer ${credential}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...countOptions, where: { type: 'eq', field: 'label', value: 'scenario edit' } }),
+    });
+  assert.deepEqual((await (await scenarioAggregate(write)).json()).data[0].metrics, [{ name: 'matched', value: 0 }]);
+  const getOptions = { pageSize: 1, orderBy: 'properties.id:asc', select: ['label'], excludeRid: true, snapshot: true };
+  const getObjects = (query, client = platform) => listObjects(client, ontology, 'Child', query);
+  const getLinks = (query, client = platform) => listLinkedObjects(client, ontology, 'Parent', 'archived', 'children', query);
+  const [getFirst, linkFirst] = await Promise.all([getObjects(getOptions), getLinks(getOptions)]);
+  for (const page of [getFirst, linkFirst]) {
+    assert.deepEqual(page.data.map(row => [row.__primaryKey, row.label, row.id, row.__rid]), [['common', 'unchanged', 'common', undefined]]);
+    assert.equal(page.totalCount, '2');
+    assert.match(page.nextPageToken!, /^ys1\./);
+  }
+  const getNext = { ...getOptions, pageToken: getFirst.nextPageToken };
+  const linkNext = { ...getOptions, pageToken: linkFirst.nextPageToken };
+  const delegatedPlatform = createPlatformClient('https://yataverse.com', async () => delegated, undefined, fetcher);
+  await assert.rejects(getObjects(getNext, delegatedPlatform), { errorName: 'InvalidPageToken' });
+  await assert.rejects(getLinks({ ...linkNext, select: ['id'] }), { errorName: 'InvalidPageToken' });
+  const liveOptions = { ...getOptions, snapshot: false };
+  const getStableLinks = (query, client = platform) => listLinkedObjects(client, ontology, 'Parent', 'stable', 'children', query);
+  const [liveFirst, liveLinkFirst, deletedSourceFirst] = await Promise.all([
+    getObjects(liveOptions), getStableLinks({ ...liveOptions, snapshot: undefined }), getLinks(liveOptions),
+  ]);
+  for (const response of [liveFirst, liveLinkFirst, deletedSourceFirst]) {
+    assert.deepEqual(response.data.map(row => row.label), ['unchanged']);
+    assert.equal(response.totalCount, '2');
+    assert.match(response.nextPageToken!, /^y1\./);
+  }
+  const nextLive = { ...liveOptions, pageToken: liveFirst.nextPageToken };
+  const nextLiveLink = { ...liveOptions, snapshot: undefined, pageToken: liveLinkFirst.nextPageToken };
+  const otherClientToken = await issue('reader', 'other-client', readScope);
+  const otherClient = createPlatformClient('https://yataverse.com', async () => otherClientToken, undefined, fetcher);
+  const setOptions = {
+    objectSet: { type: 'base' as const, objectType: child.apiName }, select: ['label'], selectV2: [],
+    orderBy: { fields: [{ field: 'id', direction: 'asc' }] }, pageSize: 1, excludeRid: true,
+  };
+  const load = [
+    (body, client = platform) => OntologyObjectSets.load(client, ontology, body),
+    (body, client = platform) => OntologyObjectSets.loadMultipleObjectTypes(client, ontology, body, { preview: true }),
+    (body, client = platform) => OntologyObjectSets.loadObjectsOrInterfaces(client, ontology, body, { preview: true }),
+  ];
+  const liveSetPages = await Promise.all(load.map(loadPage => loadPage({ ...setOptions, snapshot: false })));
+  const pinnedSetPages = await Promise.all(load.map(loadPage => loadPage({ ...setOptions, snapshot: true })));
+  const liveSetOptions = liveSetPages.map(response => ({ ...setOptions, pageToken: response.nextPageToken }));
+  const pinnedSetOptions = pinnedSetPages.map(response => ({ ...setOptions, snapshot: true, pageToken: response.nextPageToken }));
+  for (const response of [...liveSetPages, ...pinnedSetPages]) {
+    assert.deepEqual(response.data.map(row => row.label), ['unchanged']);
+    assert.equal(response.totalCount, '2');
+    assert.ok(response.nextPageToken);
+  }
+  await assert.rejects(load[0](liveSetOptions[0], otherClient), { errorName: 'InvalidPageToken' });
+  await assert.rejects(load[1](liveSetOptions[0]), { errorName: 'InvalidPageToken' });
+  await assert.rejects(load[2]({ ...liveSetOptions[2], select: ['id'] }), { errorName: 'InvalidPageToken' });
+  const legacyPath = JSON.stringify([`/api/v2/ontologies/${ontology}/objectSets/loadObjects`, null, initial.basisCid, undefined, undefined]);
+  const legacySetContext = [legacyPath, setOptions.objectSet, setOptions.orderBy, setOptions.select, setOptions.pageSize, 'yataverse'];
+  const legacySetToken = page(['common', 'old'], 1, undefined, legacySetContext).nextPageToken;
+  assert.ok(legacySetToken);
+  assert.deepEqual((await load[0]({ ...setOptions, pageToken: legacySetToken })).data.map(row => row.label), ['old']);
+  await assert.rejects(getObjects(nextLive, delegatedPlatform), { errorName: 'InvalidPageToken' });
+  await assert.rejects(getStableLinks(nextLiveLink, otherClient), { errorName: 'InvalidPageToken' });
+  await assert.rejects(getObjects({ ...nextLive, excludeRid: false }), { errorName: 'InvalidPageToken' });
+  await assert.rejects(getStableLinks({ ...nextLiveLink, pageSize: 2 }), { errorName: 'InvalidPageToken' });
+  const legacyContext = [`/api/v2/ontologies/${ontology}/objects/Parent/stable/links/children`,
+    initial.basisCid, undefined, null, undefined, ['label'], { fields: [{ field: 'id', direction: 'asc' }] }, true, '1'];
+  const legacyToken = page(['common', 'old'], 1, undefined, legacyContext).nextPageToken;
+  assert.ok(legacyToken);
+  assert.deepEqual((await getStableLinks({ ...liveOptions, pageToken: legacyToken })).data.map(row => row.label), ['old']);
+  const runSearch = (body: Parameters<typeof searchObjects>[3], client = platform) =>
+    searchObjects(client, ontology, 'Child', body, { executeInMemoryOnly: true });
+  const searchOptions: Parameters<typeof searchObjects>[3] = {
+    where: { type: 'not', value: { type: 'eq', field: 'label', value: 'excluded' } },
+    orderBy: { orderType: 'fields', fields: [{ field: 'id', direction: 'ASC' }] },
+    select: [], selectV2: [{ type: 'property', apiName: 'label' }],
+    excludeRid: true, pageSize: 1, snapshot: true,
+  };
+  const [searchFirst, liveSearchFirst] = await Promise.all([
+    runSearch(searchOptions), runSearch({ ...searchOptions, snapshot: false }),
+  ]);
+  for (const page of [searchFirst, liveSearchFirst]) {
+    assert.deepEqual(page.data.map(row => [row.__primaryKey, row.label, row.__rid]), [['common', 'unchanged', undefined]]);
+    assert.equal(page.totalCount, '2');
+    assert.ok(page.nextPageToken);
+  }
+  assert.match(searchFirst.nextPageToken!, /^ys1\./);
+  const nextSearch = { ...searchOptions, pageToken: searchFirst.nextPageToken };
+  const nextLiveSearch = { ...searchOptions, snapshot: false, pageToken: liveSearchFirst.nextPageToken };
+  await assert.rejects(runSearch(nextSearch, delegatedPlatform), { errorName: 'InvalidPageToken' });
+  await assert.rejects(runSearch({ ...nextSearch, excludeRid: false }), { errorName: 'InvalidPageToken' });
+  const scenarioOptions = { $snapshot: true, $pageSize: 1, $orderBy: { id: 'desc' } } as const;
+  const scenarioFirst = await scenario(child).fetchPage(scenarioOptions);
+  assert.equal(scenarioFirst.data[0].label, 'old');
+  const scenarioLink = new URL(`https://yataverse.com/api/v2/ontologies/${ontology}/objects/Parent/stable/links/children`);
+  scenarioLink.search = new URLSearchParams({
+    scenarioRid: scenario.getScenarioReference(), orderBy: 'id:desc', pageSize: '1',
+  }).toString();
+  const getLiveScenario = async () => {
+    const response = await fetcher(scenarioLink, { headers: { authorization: `Bearer ${write}` } });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const scenarioLiveFirst = await getLiveScenario();
+  assert.equal(scenarioLiveFirst.data[0].label, 'old');
+  assert.match(scenarioLiveFirst.nextPageToken, /^y1\./);
+  await scenario(edit).applyAction({ object: 'common', label: 'scenario edit' });
+  assert.deepEqual((await (await scenarioAggregate(write)).json()).data[0].metrics, [{ name: 'matched', value: 1 }]);
+  assert.equal((await scenarioAggregate(read)).status, 404);
+  scenarioLink.searchParams.set('pageToken', scenarioLiveFirst.nextPageToken);
+  assert.equal((await getLiveScenario()).data[0].label, 'scenario edit');
+  const scenarioNext = { ...scenarioOptions, $nextPageToken: scenarioFirst.nextPageToken! };
+  assert.equal((await scenario(child).fetchPage(scenarioNext)).data[0].label, 'unchanged');
+  assert.equal((await scenario(child).fetchOne('common')).label, 'scenario edit');
+  await assert.rejects(sdk(write)(child).fetchPage(scenarioNext), { errorName: 'InvalidPageToken' });
+  const listeners = sdk(read, (await mf.ready).origin);
+  const objectReady = Promise.withResolvers<void>();
+  const linkReady = Promise.withResolvers<void>();
+  const objectChanged = Promise.withResolvers<void>();
+  const linkChanged = Promise.withResolvers<void>();
+  const objects: Array<[string, unknown]> = [];
+  const links: Array<[string, unknown]> = [];
+  let objectOpen = false;
+  let linkOpen = false;
+  const objectWatch = listeners(child).subscribe({
+    onSuccessfulSubscription() { objectOpen = true; objectReady.resolve(); },
+    onChange(event) { if (objects.push([event.state, event.object.$primaryKey]) === 2) objectChanged.resolve(); },
+    onError(error) { (objectOpen ? objectChanged : objectReady).reject(error); },
+  });
+  const linkWatch = listeners(__EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions).subscribeToLinks(parent, {
+    links: ['children'], objects: ['p'], listener: {
+      onSuccessfulSubscription() { linkOpen = true; linkReady.resolve(); },
+      onChange(event) { if (links.push([event.state, event.target.$primaryKey]) === 2) linkChanged.resolve(); },
+      onError({ error }) { (linkOpen ? linkChanged : linkReady).reject(error); },
+    },
+  });
+  let publication;
+  try {
+    await Promise.all([objectReady.promise, linkReady.promise]);
+    const attempts = await Promise.all([put(replacement.basisCid, null), put(replacement.basisCid, null)]);
+    assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
+    publication = await attempts.find(r => r.ok)!.json();
+    await Promise.all([objectChanged.promise, linkChanged.promise]);
+    assert.deepEqual(objects, [['REMOVED', 'old'], ['ADDED_OR_UPDATED', 'new']]);
+    assert.deepEqual(links, [['REMOVED', 'old'], ['ADDED', 'new']]);
+    assert.deepEqual(await put(replacement.basisCid, publication.revision).then(r => r.json()), publication);
+    assert.equal(publication.basisCid, replacement.basisCid);
+    assert.equal(objects.length, 2);
+    assert.equal(links.length, 2);
+  } finally {
+    await objectWatch.unsubscribe();
+    await linkWatch.unsubscribe();
+  }
+  assert.equal((await sdk(read)(child).fetchOne('new')).label, 'new');
+  assert.deepEqual((await countLabel('old')).data[0].metrics, [{ name: 'matched', value: 0 }]);
+  assert.deepEqual((await countLabel('new')).data[0].metrics, [{ name: 'matched', value: 1 }]);
+  for (const page of await Promise.all([getObjects(getNext), getLinks(linkNext)])) {
+    assert.deepEqual(page.data.map(row => [row.__primaryKey, row.label, row.id, row.__rid]), [['old', 'old', 'old', undefined]]);
+    assert.equal(page.totalCount, '2');
+    assert.equal(page.nextPageToken, undefined);
+  }
+  assert.deepEqual((await getObjects({ ...getOptions, snapshot: false, pageSize: 2 })).data.map(row => row.label), ['unchanged', 'new']);
+  for (const response of await Promise.all([getObjects(nextLive), getStableLinks(nextLiveLink)])) {
+    assert.deepEqual(response.data.map(row => row.label), ['new']);
+    assert.equal(response.nextPageToken, undefined);
+  }
+  await assert.rejects(getLinks({ ...liveOptions, pageToken: deletedSourceFirst.nextPageToken }),
+    { statusCode: 404, errorName: 'ObjectNotFound' });
+  await assert.rejects(getStableLinks({ ...liveOptions, pageToken: legacyToken }), { errorName: 'InvalidPageToken' });
+  const [searchNext, liveSearchNext] = await Promise.all([runSearch(nextSearch), runSearch(nextLiveSearch)]);
+  assert.deepEqual(searchNext.data.map(row => row.label), ['old']);
+  assert.deepEqual(liveSearchNext.data.map(row => row.label), ['new']);
+  assert.equal(searchNext.nextPageToken, undefined);
+  assert.equal(liveSearchNext.nextPageToken, undefined);
+  const revisions = await mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
+  const coordinator = revisions.get(revisions.idFromName(`main:${ontology}`));
+  const mainState = await coordinator.getMainState();
+  assert.equal(mainState.revision, null);
+  assert.equal(await coordinator.compareAndSet(null, { revision: randomUUID(), envelope: 'stale', expiresAt: null }), 'conflict');
+  assert.deepEqual((await sdk(read)(child).fetchPage({
+    $pageSize: 1, $orderBy: { id: 'asc' }, $nextPageToken: oldPage.nextPageToken,
+  })).data.map(row => row.label), ['new']);
+  for (const [i, loadPage] of load.entries()) {
+    assert.deepEqual((await loadPage(liveSetOptions[i])).data.map(row => row.label), ['new']);
+    assert.deepEqual((await loadPage(pinnedSetOptions[i])).data.map(row => row.label), ['old']);
+  }
+  await assert.rejects(load[0]({ ...setOptions, pageToken: legacySetToken }), { errorName: 'InvalidPageToken' });
+  assert.deepEqual((await sdk(read)(child).fetchPage(next)).data.map(row => row.label), ['old']);
+  const deniesOld = await start({ ...config, FOUNDRY_SNAPSHOT_CID: replacement.basisCid,
+    FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: initial.basisCid, READ_DENY_CIDS: initial.blockCids.facts }, b2);
+  t.after(() => deniesOld.mf.dispose());
+  const blockedSdk = createClient('https://yataverse.com', ontology, async () => read, undefined,
+    (input, init) => deniesOld.mf.dispatchFetch(input, init));
+  assert.equal((await blockedSdk(child).fetchOne('new')).label, 'new');
+  await assert.rejects(blockedSdk(child).fetchPage(next), error => error.statusCode === 451);
+  const blockedPlatform = createPlatformClient('https://yataverse.com', async () => read, undefined,
+    (input, init) => deniesOld.mf.dispatchFetch(input, init));
+  await assert.rejects(getLinks(linkNext, blockedPlatform), { statusCode: 451 });
+  assert.deepEqual((await getStableLinks(nextLiveLink, blockedPlatform)).data.map(row => row.label), ['new']);
+  assert.deepEqual((await load[1](liveSetOptions[1], blockedPlatform)).data.map(row => row.label), ['new']);
+  await assert.rejects(load[1](pinnedSetOptions[1], blockedPlatform), { statusCode: 451 });
+  await assert.rejects(runSearch(nextSearch, blockedPlatform), { statusCode: 451 });
+  assert.deepEqual((await runSearch(nextLiveSearch, blockedPlatform)).data.map(row => row.label), ['new']);
+  assert.equal((await scenario(child).fetchOne('old')).label, 'old');
+  await scenario.EXPERIMENTAL_DO_NOT_USE_rebase();
+  assert.equal((await scenario(child).fetchOne('new')).label, 'new');
+  const sql = await SqlQueries.executeOntology(platform, {
+    ontologyIdentifier: ontology, query: "SELECT label FROM Child WHERE id = 'new'",
+  }, { preview: true });
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await sql.arrayBuffer())).rows, [{ label: 'new' }]);
+  const ancestry = await fetcher(`https://yataverse.com/api/v2/ontologies/${ontology}/objects/OntologySnapshot/${replacement.basisCid}/links/parentSnapshot`,
+    { headers: { authorization: `Bearer ${read}` } });
+  assert.equal(ancestry.status, 200);
+  assert.deepEqual((await ancestry.json()).data.map(row => row.basisCid), [initial.basisCid]);
+  await sdk(write)(edit).applyAction({ object: 'common', label: 'retained' });
+  assert.equal(await coordinator.compareAndSetPublication(publication.revision, null, {
+    basisCid: initial.basisCid, revision: randomUUID(),
+  }), 'conflict');
+  assert.equal((await put(incompatible.basisCid, publication.revision)).status, 409);
+  assert.deepEqual(await active(), publication);
+
+  await mf.dispose();
+  ({ mf } = await start(config, b2, dir));
+  assert.deepEqual(await active(), publication);
+  assert.equal((await sdk(read)(child).fetchOne('common')).label, 'retained');
+  assert.deepEqual((await sdk(read)(child).fetchPage(next)).data.map(row => row.label), ['old']);
+  assert.equal((await getLinks(linkNext)).data[0].label, 'old');
+  assert.equal((await getStableLinks(nextLiveLink)).data[0].label, 'new');
+  assert.equal((await load[2](liveSetOptions[2])).data[0].label, 'new');
+  assert.equal((await runSearch(nextSearch)).data[0].label, 'old');
+  b2.objects.delete(storedPage[0]);
+  await assert.rejects(sdk(read)(child).fetchPage(next), { errorName: 'ConsistentSnapshotError' });
+
+  await mf.dispose();
+  ({ mf } = await start({ ...config, FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: '' }, b2, dir));
+  const revoked = await fetcher(endpoint, { headers: { authorization: `Bearer ${read}` } });
+  assert.equal(revoked.status, 503);
+  assert.equal((await revoked.json()).errorName, 'OntologyPublicationUnavailable');
+  const recovery = await put(initial.basisCid, publication.revision);
+  assert.equal(recovery.status, 200);
+  assert.equal((await recovery.json()).basisCid, initial.basisCid);
+  assert.equal((await sdk(read)(child).fetchOne('old')).label, 'old');
+  assert.equal((await sdk(read)(child).fetchOne('common')).label, 'retained');
+});
+
+test('official SDK uploads private attachments through Worker Actions and reopens them after restart', async (t) => {
+  const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
+  await mkdir(output, { recursive: true });
+  const directory = await mkdtemp(join(output, 'attachment-upload-workerd-'));
+  const ontology = 'ri.ontology.main.ontology.8f6154b4-9b65-42d7-a0f0-ef0402f63960';
+  const item = { type: 'object', apiName: 'Report' } as const;
+  const add = { type: 'action', apiName: 'add-report' } as const;
+  const merge = { type: 'action', apiName: 'merge-reports' } as const;
+  const snapshot = buildOntologySnapshot({
+    id: 'attachment-upload',
+    objectTypes: [{
+      id: item.apiName, key: ['id'], attributes: { id: 'string', document: 'attachment', files: 'array<attachment>' },
+    }],
+    connectors: [{ id: 'reports', objectType: item.apiName }],
+    facts: [{ connectorId: 'reports', id: 'baseline', document: null, files: [] }],
+    actionTypes: {
+      [add.apiName]: {
+        apiName: add.apiName, displayName: 'Add report', criteria: [], parameterOrdering: ['id', 'document', 'files'],
+        parameters: {
+          id: { dataType: { type: 'string' }, required: true },
+          document: { dataType: { type: 'attachment' }, required: true },
+          files: { dataType: { type: 'array', subType: { type: 'attachment' } }, required: false },
+        },
+        rules: [{ type: 'addObject', objectType: item.apiName, propertyValues: {
+          id: { type: 'parameterId', parameterId: 'id' }, document: { type: 'parameterId', parameterId: 'document' },
+          files: { type: 'parameterId', parameterId: 'files' },
+        } }],
+      },
+      [merge.apiName]: {
+        apiName: merge.apiName, displayName: 'Merge reports', criteria: [], parameterOrdering: ['scenario'],
+        parameters: { scenario: { dataType: { type: 'scenarioReference' }, required: true } },
+        rules: [{ type: 'applyScenario', scenarioParameter: 'scenario', objectTypes: [item.apiName] }],
+      },
+    },
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (subject, clientId, scope) => new SignJWT({ scope, client_id: clientId })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'private-attachment' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com').setSubject(subject)
+    .setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const readScope = 'api:ontologies-read';
+  const writeScope = 'api:ontologies-write';
+  const reader = await issue('reader', 'reader', readScope);
+  const writer = await issue('writer', 'writer', `${readScope} ${writeScope}`);
+  const writerUpload = await issue('writer', 'writer', writeScope);
+  const scenarioWriter = await issue('writer', 'scenario-client', `${readScope} ${writeScope}`);
+  const config = {
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'private-attachment' }] }),
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_MAIN_WRITER_CLIENT_ID: 'writer',
+    FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_ATTACHMENT_KEY: randomBytes(32).toString('base64url'),
+  };
+  let { mf } = await start(config, b2, directory);
+  t.after(async () => { await mf.dispose(); await rm(directory, { recursive: true, force: true }); });
+  const base = 'https://yataverse.com';
+  const attachments = '/api/v2/ontologies/attachments/';
+  const action = `/api/v2/ontologies/${ontology}/actions/${add.apiName}`;
+  const raw = (path, credential, init = {}) => mf.dispatchFetch(base + path, {
+    ...init, headers: { authorization: `Bearer ${credential}`, ...init.headers },
+  });
+  const upload = (credential, filename, bytes, headers = {}) => raw(attachments + 'upload?filename=' + encodeURIComponent(filename),
+    credential, { method: 'POST', headers: { 'content-type': 'application/octet-stream', ...headers }, body: bytes });
+  const bytes = Uint8Array.of(0, 128, 255);
+  assert.equal((await upload(reader, 'denied.bin', bytes)).status, 403);
+  assert.equal((await upload(writerUpload, 'forbidden.bin', bytes, { origin: 'http://localhost:3000' })).status, 403);
+  assert.equal((await upload(writerUpload, '../bad.bin', bytes)).status, 400);
+  const pending = await upload(writerUpload, 'pending.bin', bytes);
+  assert.equal(pending.status, 200);
+  const pendingRid = (await pending.json()).rid;
+  assert.equal((await raw(attachments + pendingRid, reader)).status, 404);
+  assert.equal((await raw(attachments + pendingRid, scenarioWriter)).status, 404);
+  assert.deepEqual(new Uint8Array(await (await raw(attachments + pendingRid + '/content', writer)).arrayBuffer()), bytes);
+
+  const requests: string[] = [];
+  const sdk = (credential: string) => createClient(base, ontology, async () => credential, undefined, (input, init) => {
+    requests.push(new URL(input instanceof Request ? input.url : input).pathname);
+    return mf.dispatchFetch(input, init);
+  });
+  const large = new Uint8Array(8 * 1024 * 1024 + 33);
+  large.set(bytes);
+  large.set(bytes, large.length - bytes.length);
+  await sdk(writer)(add).applyAction({
+    id: 'uploaded', document: createAttachmentUpload(new Blob([large], { type: 'application/pdf' }), '報告.pdf'),
+    files: [createAttachmentUpload(new Blob([]), 'empty.bin')],
+  });
+  assert.deepEqual(requests.filter(path => path === attachments + 'upload' || path === action + '/apply').sort(),
+    [attachments + 'upload', attachments + 'upload', action + '/apply'].sort());
+  const report = await sdk(reader)(item).fetchOne('uploaded');
+  assert.equal((await report.document.fetchMetadata()).filename, '報告.pdf');
+  const largeResponse = await report.document.fetchContents();
+  assert.deepEqual(new Uint8Array(await largeResponse.arrayBuffer()), large);
+  assert.equal((await (await report.files[0].fetchContents()).arrayBuffer()).byteLength, 0);
+  assert.ok([...b2.objects.keys()].some(key => key.endsWith('/1') && key.includes('foundry-private-attachments')));
+  for (const [key, stored] of b2.objects) {
+    if (key.includes('foundry-private-attachments')) assert.ok(!Buffer.from(stored).includes(Buffer.from('報告.pdf')));
+  }
+
+  const rawAction = (path, body, credential = writer) => raw(path, credential, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const missing = 'ri.attachments.main.attachment.upload-' + randomUUID();
+  const rejected = await rawAction(action + '/applyBatch', { requests: [
+    { parameters: { id: 'aborted', document: pendingRid } }, { parameters: { id: 'missing', document: missing } },
+  ] });
+  assert.equal(rejected.status, 400);
+  assert.deepEqual((await sdk(reader)(item).where({ id: 'aborted' }).fetchPage()).data, []);
+  const wrongClient = await rawAction(action + '/apply?scenarioRid=' + (await createScenario(sdk(scenarioWriter))).getScenarioReference(),
+    { parameters: { id: 'forbidden', document: pendingRid } }, scenarioWriter);
+  assert.equal((await wrongClient.json()).validation.result, 'INVALID');
+
+  const scenario = await createScenario(sdk(scenarioWriter));
+  await scenario(add).applyAction({ id: 'scenario-only', document: createAttachmentUpload(new Blob([bytes]), 'scenario.bin') });
+  const scenarioItem = await scenario(item).fetchOne('scenario-only');
+  const scenarioAttachment = (await scenarioItem.document.fetchMetadata()).rid;
+  assert.equal((await raw(attachments + scenarioAttachment, reader)).status, 404);
+  await assert.rejects(withScenario(sdk(reader), scenario.getScenarioReference())(item).fetchOne('scenario-only'), { statusCode: 404 });
+  await sdk(writer)(merge).applyAction({ scenario: scenario.getScenarioReference() });
+  assert.deepEqual(new Uint8Array(await (await raw(attachments + scenarioAttachment + '/content', reader)).arrayBuffer()), bytes);
+
+  await mf.dispose();
+  ({ mf } = await start(config, b2, directory));
+  const persisted = await sdk(reader)(item).fetchOne('uploaded');
+  assert.equal((await persisted.document.fetchMetadata()).filename, '報告.pdf');
+  assert.deepEqual(new Uint8Array(await (await persisted.document.fetchContents()).arrayBuffer()), large);
+  assert.equal((await raw(attachments + scenarioAttachment, reader)).status, 200);
+});
+
+test('official SDK reads single and multiple CAR attachments through the Worker', async (t) => {
+  const ontology = 'ri.ontology.main.ontology.4355861a-8d09-4878-9292-8c32fdb4f552';
+  const item = { type: 'object', apiName: 'Report' } as const;
+  const rid = (name: string) => 'ri.attachments.main.attachment.' + name;
+  const refs = ['primary', 'supplement', 'unreferenced'].map(name => ({ rid: rid(name) }));
+  const [primary, supplement, unreferenced] = refs;
+  const records = refs.map(({ rid }, i) => ({
+    rid, filename: ['報告.bin', 'supplement.bin', 'unreferenced.bin'][i],
+    mediaType: 'application/octet-stream', bytes: i === 1 ? new Uint8Array() : Uint8Array.of(0, 255, i),
+  }));
+  const key = 'report/2026';
+  const input = {
+    id: 'attachment-workerd',
+    objectTypes: [{
+      id: item.apiName, key: ['id'],
+      attributes: { id: 'string', label: 'string', document: 'attachment', appendices: 'array<attachment>' },
+    }],
+    connectors: [{ id: 'reports', objectType: item.apiName }],
+    facts: [
+      { connectorId: 'reports', id: key, label: 'Main', document: primary, appendices: [supplement, primary] },
+      { connectorId: 'reports', id: 'other', label: 'Other', document: null, appendices: [] },
+    ],
+    branches: { lab: { modifies: [{ objectType: item.apiName, primaryKey: key, properties: { document: supplement } }] } },
+    attachments: records,
+  };
+  const snapshot = buildOntologySnapshot(input);
+  assert.deepEqual(verifyOntologySnapshot(snapshot.carBytes).attachments?.get(primary.rid), records[0]);
+  assert.equal(buildOntologySnapshot({ ...input, attachments: [...records].reverse() }).basisCid, snapshot.basisCid);
+  assert.equal(buildOntologySnapshot({ ...input, attachments: records.map(({ bytes, ...record }) => ({
+    ...record, contentBase64: Buffer.from(bytes).toString('base64'),
+  })) }).basisCid, snapshot.basisCid);
+  assert.throws(() => buildOntologySnapshot({ ...input, attachments: [{ ...records[0], bytes: undefined, contentBase64: 'not base64' }] }),
+    { code: 'invalid-attachment-content' });
+  assert.throws(() => buildOntologySnapshot({ ...input, attachments: records.slice(1) }), { code: 'invalid-attachment-reference' });
+  assert.throws(() => buildOntologySnapshot({ ...input, attachments: [...records, records[0]] }), { code: 'invalid-attachment' });
+  assert.throws(() => buildOntologySnapshot({ ...input, attachments: [{ ...records[0], rid: { toString: null } }] }),
+    { code: 'invalid-attachment' });
+  const noAttachmentBlock = new Map(snapshot.blocks);
+  noAttachmentBlock.delete(snapshot.blockCids.attachments);
+  assert.throws(() => verifyOntologySnapshot(noAttachmentBlock, { rootCid: snapshot.basisCid }), { code: 'closure-incomplete' });
+
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (scope: string, subject: string) => new SignJWT({ scope })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'attachments' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const read = await issue('api:ontologies-read', 'owner');
+  const write = await issue('api:ontologies-read api:ontologies-write', 'owner');
+  const other = await issue('api:ontologies-read', 'other');
+  const noRead = await issue('api:ontologies-write', 'owner');
+  const config = {
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'attachments' }] }),
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+  };
+  const { mf } = await start(config, b2);
+  t.after(() => mf.dispose());
+  const host = 'https://yataverse.com';
+  const dispatch = (input, init) => mf.dispatchFetch(input, init);
+  const sdk = (token: string, branch?: string) => createClient(host, ontology, async () => token,
+    { UNSTABLE_DO_NOT_USE_BRANCH: branch }, dispatch);
+  const doc = await sdk(read)(item).fetchOne(key);
+  assert.equal(doc.label, 'Main');
+  assert.equal(doc.document.rid, primary.rid);
+  assert.deepEqual(await doc.document.fetchMetadata(), {
+    rid: primary.rid, filename: records[0].filename, mediaType: records[0].mediaType, sizeBytes: 3,
+  });
+  const content = await doc.document.fetchContents();
+  assert.equal(content.headers.get('content-type'), records[0].mediaType);
+  assert.equal(content.headers.get('content-disposition'), 'attachment');
+  assert.deepEqual(new Uint8Array(await content.arrayBuffer()), records[0].bytes);
+  const page = await sdk(read)(item).fetchPage({ $select: ['appendices'] });
+  const appendices = page.data.find(entry => entry.$primaryKey === key).appendices;
+  assert.deepEqual(appendices.map(entry => entry.rid), [supplement.rid, primary.rid]);
+  assert.equal((await appendices[0].fetchMetadata()).sizeBytes, 0);
+  assert.equal((await (await appendices[0].fetchContents()).arrayBuffer()).byteLength, 0);
+
+  const api = host + '/api/v2/ontologies/';
+  const property = (id: string, name: string) => api + ontology + '/objects/Report/' + encodeURIComponent(id) + '/attachments/' + name;
+  const get = (url: string, token = read) => dispatch(url, { headers: { authorization: 'Bearer ' + token } });
+  assert.deepEqual(await (await get(property(key, 'appendices'))).json(), {
+    type: 'multiple',
+    data: [records[1], records[0]].map(({ bytes, ...value }) => ({ ...value, sizeBytes: String(bytes.length) })),
+  });
+  const one = await get(property(key, 'document'));
+  assert.equal((await one.json()).sizeBytes, '3');
+  assert.deepEqual(new Uint8Array(await get(property(key, 'document') + '/content').then(r => r.arrayBuffer())), records[0].bytes);
+  assert.equal((await get(property(key, 'document') + '?branch=lab').then(r => r.json())).rid, supplement.rid);
+  assert.deepEqual(new Uint8Array(await get(property(key, 'appendices') + '/' + primary.rid + '/content').then(r => r.arrayBuffer())), records[0].bytes);
+  assert.equal((await get(property(key, 'document') + '/' + supplement.rid + '/content')).status, 404);
+  assert.equal((await get(property('missing', 'document'))).status, 404);
+  assert.equal((await get(property('other', 'document'))).status, 404);
+  assert.equal((await get(api + 'attachments/' + unreferenced.rid)).status, 404);
+  assert.equal((await get(api + 'attachments/' + primary.rid, noRead)).status, 403);
+  assert.equal((await dispatch(api + 'attachments/' + primary.rid)).status, 401);
+  const scenario = await createScenario(sdk(write, 'lab'));
+  const scenarioProperty = property(key, 'document') + '?scenarioRid=' + scenario.getScenarioReference();
+  assert.equal((await get(scenarioProperty).then(r => r.json())).rid, supplement.rid);
+  assert.equal((await get(scenarioProperty, other)).status, 404);
+
+  const denied = await start({ ...config, READ_DENY_CIDS: snapshot.blockCids.attachments }, b2);
+  t.after(() => denied.mf.dispose());
+  const deniedContent = await denied.mf.dispatchFetch(api + 'attachments/' + primary.rid + '/content', {
+    headers: { authorization: 'Bearer ' + read },
+  });
+  assert.equal(deniedContent.status, 451);
+});
+
+test('official SDK reads media references from verified Worker CARs', async (t) => {
+  const ontology = 'ri.ontology.main.ontology.4355861a-8d09-4878-9292-8c32fdb4f552';
+  const type = { type: 'object', apiName: 'Report' } as const;
+  const mediaSetRid = 'ri.mio.main.media-set.reports';
+  const mediaSetViewRid = 'ri.mio.main.view.public';
+  const key = 'report/2026';
+  const items = ['main', 'lab'].map((name, i) => ({
+    mediaSetRid, mediaSetViewRids: [mediaSetViewRid], mediaItemRid: 'ri.mio.main.media-item.' + name,
+    ...(name === 'lab' ? {
+      mediaType: 'image/gif', path: 'lab.gif',
+      metadata: { type: 'imagery', format: 'GIF', dimensions: { width: 1, height: 1 } },
+      bytes: Uint8Array.from(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')),
+    } : { mediaType: 'application/octet-stream', path: name + '.bin', bytes: Uint8Array.of(0, 255, i) }),
+  }));
+  const [main, lab] = items;
+  const reference = ({ mediaItemRid, mediaType }: typeof main) => ({
+    mimeType: mediaType, reference: {
+      type: 'mediaSetViewItem', mediaSetViewItem: { mediaSetRid, mediaSetViewRid, mediaItemRid },
+    },
+  });
+  const input = {
+    id: 'media-workerd',
+    objectTypes: [{ id: type.apiName, key: ['id'], attributes: { id: 'string', label: 'string', media: 'mediaReference' } }],
+    connectors: [{ id: 'reports', objectType: type.apiName }],
+    facts: [{ connectorId: 'reports', id: key, label: 'Report', media: reference(main) },
+      { connectorId: 'reports', id: 'other', label: 'Other', media: null }],
+    branches: { lab: { modifies: [{ objectType: type.apiName, primaryKey: key, properties: { media: reference(lab) } }] } },
+    mediaItems: items,
+  };
+  const snapshot = buildOntologySnapshot(input);
+  assert.deepEqual([...verifyOntologySnapshot(snapshot.carBytes).mediaItems.values()], [lab, main]);
+  assert.equal(buildOntologySnapshot({ ...input, mediaItems: items.map(({ bytes, ...item }) => ({
+    ...item, contentBase64: Buffer.from(bytes).toString('base64'),
+  })) }).basisCid, snapshot.basisCid);
+  const blocks = new Map(snapshot.blocks);
+  blocks.delete(snapshot.blockCids.mediaItems);
+  assert.throws(() => verifyOntologySnapshot(blocks, { rootCid: snapshot.basisCid }), { code: 'closure-incomplete' });
+  assert.throws(() => buildOntologySnapshot({
+    ...input, mediaItems: [{ ...main, mediaSetViewRids: ['ri.mio.main.view.elsewhere'] }, lab],
+  }), { code: 'invalid-media-reference' });
+  const tokenReference = reference(main);
+  Object.assign(tokenReference.reference.mediaSetViewItem, { token: 'example-token' });
+  assert.throws(() => buildOntologySnapshot({ ...input, facts: [{ ...input.facts[0], media: tokenReference }] }),
+    { code: 'invalid-media-reference' });
+
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (scope: string, subject = 'owner') => new SignJWT({ scope })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'media' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const [read, sets, both, write, outsider] = await Promise.all([
+    issue('api:ontologies-read'), issue('api:mediasets-read'), issue('api:ontologies-read api:mediasets-read'),
+    issue('api:ontologies-read api:ontologies-write'), issue('api:ontologies-read', 'outsider'),
+  ]);
+  const config = {
+    FOUNDRY_ONTOLOGY_RID: ontology, FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'media' }] }),
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+  };
+  const { mf } = await start(config, b2);
+  t.after(() => mf.dispose());
+  const host = 'https://yataverse.com';
+  const dispatch = (url, init) => mf.dispatchFetch(url, init);
+  const sdk = (token: string, branch?: string) => createClient(host, ontology, async () => token,
+    { UNSTABLE_DO_NOT_USE_BRANCH: branch }, dispatch);
+  const get = (path: string, token: string, headers = {}) => dispatch(host + path, {
+    headers: { authorization: 'Bearer ' + token, ...headers },
+  });
+  const report = await sdk(both)(type).fetchOne(key);
+  assert.deepEqual(report.media.getMediaReference(), reference(main));
+  assert.deepEqual(await report.media.fetchMetadata(), { path: main.path, mediaType: main.mediaType, sizeBytes: 3 });
+  const response = await report.media.fetchContents();
+  assert.equal(response.headers.get('content-type'), main.mediaType);
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), main.bytes);
+  const full = { type: 'untyped', sizeBytes: 3, sizeBytesLong: '3' };
+  assert.deepEqual(await report.media.fetchFullMetadata(), { itemMetadata: full });
+  const page = await sdk(read)(type).fetchPage({ $select: ['media'] });
+  assert.deepEqual(page.data.find(entry => entry.$primaryKey === key).media.getMediaReference(), reference(main));
+  const labReport = await sdk(both, 'lab')(type).fetchOne(key);
+  assert.equal((await labReport.media.fetchMetadata()).path, lab.path);
+  assert.deepEqual(new Uint8Array(await labReport.media.fetchContents().then(r => r.arrayBuffer())), lab.bytes);
+  assert.deepEqual(await labReport.media.fetchFullMetadata(), { itemMetadata: {
+    ...lab.metadata, sizeBytes: lab.bytes.length, sizeBytesLong: String(lab.bytes.length),
+  } });
+
+  const property = (id = key, name = 'media') => `/api/v2/ontologies/${ontology}/objects/Report/${encodeURIComponent(id)}/media/${name}`;
+  const propertyContent = property() + '/content?preview=true';
+  const item = `/api/v2/mediasets/${mediaSetRid}/items/${main.mediaItemRid}`;
+  assert.deepEqual(await get(item + '/metadata', sets).then(r => r.json()), full);
+  assert.deepEqual(new Uint8Array(await get(item + '/content', sets).then(r => r.arrayBuffer())), main.bytes);
+  assert.equal((await get(item + '/metadata', read)).status, 403);
+  assert.equal((await get(item.replace(mediaSetRid, 'ri.mio.main.media-set.unknown') + '/metadata', sets)).status, 404);
+  assert.equal((await dispatch(host + item + '/metadata')).status, 401);
+  assert.equal((await get(propertyContent, sets)).status, 403);
+  assert.equal((await get(property() + '/content', read)).status, 400);
+  assert.equal((await get(property('other') + '/metadata?preview=true', read)).status, 404);
+  assert.equal((await get(property(key, 'label') + '/metadata?preview=true', read)).status, 404);
+  const preflight = await dispatch(host + propertyContent, { method: 'OPTIONS', headers: {
+    origin: 'http://localhost:5173',
+    'access-control-request-method': 'GET',
+    'access-control-request-headers': 'authorization,range',
+  } });
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers.get('access-control-allow-headers'), /\brange\b/);
+  const partial = await get(propertyContent, read, { range: 'bytes=1-2', origin: 'http://localhost:5173' });
+  assert.equal(partial.status, 206);
+  assert.equal(partial.headers.get('content-range'), 'bytes 1-2/3');
+  assert.match(partial.headers.get('access-control-expose-headers'), /Content-Range/);
+  assert.deepEqual(new Uint8Array(await partial.arrayBuffer()), main.bytes.subarray(1));
+  const unsatisfiable = await get(propertyContent, read, { range: 'bytes=3-' });
+  assert.equal(unsatisfiable.status, 416);
+  assert.equal(unsatisfiable.headers.get('content-range'), 'bytes */3');
+  assert.equal((await get(propertyContent, read, { range: 'bytes=invalid' })).status, 200);
+
+  const scenario = await createScenario(sdk(write, 'lab'));
+  const scenarioMetadata = property() + '/metadata?preview=true&scenarioRid=' + scenario.getScenarioReference();
+  assert.equal((await get(scenarioMetadata, read).then(r => r.json())).path, lab.path);
+  assert.equal((await get(scenarioMetadata, outsider)).status, 404);
+
+  const denied = await start({ ...config, READ_DENY_CIDS: snapshot.blockCids.mediaItems }, b2);
+  t.after(() => denied.mf.dispose());
+  for (const [path, token] of [[propertyContent, read], [item + '/metadata', sets]]) {
+    const deniedRead = await denied.mf.dispatchFetch(host + path, { headers: { authorization: 'Bearer ' + token } });
+    assert.equal(deniedRead.status, 451);
+  }
+  const withoutMedia = buildOntologySnapshot({ ...input, facts: input.facts.map(fact => ({ ...fact, media: null })),
+    branches: {}, mediaItems: [] });
+  for (const [cid, bytes] of withoutMedia.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const inactive = await start({ ...config, FOUNDRY_SNAPSHOT_CID: withoutMedia.basisCid }, b2);
+  t.after(() => inactive.mf.dispose());
+  const inactiveRead = await inactive.mf.dispatchFetch(host + item + '/metadata', {
+    headers: { authorization: 'Bearer ' + sets },
+  });
+  assert.equal(inactiveRead.status, 404);
+});
+
+test('official SDK reads and streams time series across approved Worker CAR publications', async (t) => {
+  const ontology = 'ri.ontology.main.ontology.4355861a-8d09-4878-9292-8c32fdb4f552';
+  const type = { type: 'object', apiName: 'Instrument' } as const;
+  const id = 'station/42';
+  const day = 86_400_000;
+  const stamp = (offset: number) => new Date(now + offset).toISOString();
+  const points = [
+    { time: stamp(-2 * day), value: 10 },
+    { time: stamp(-day / 2), value: 20 },
+    { time: stamp(-day / 2).replace('Z', '000001Z'), value: 21 },
+    { time: stamp(3 * day), value: 30 },
+  ];
+  const categories = Array.from({ length: 67 }, (_, i) => ({
+    time: stamp(-3 * day + i), value: i === 0 ? '欠測 {再試行' : 'ok }',
+  }));
+  const positions = [{ time: stamp(-day / 2), value: { type: 'Point', coordinates: [139.7, 35.6] } }];
+  const integrationRid = 'ri.geotime.main.integration.stations';
+  const track = { geotimeSeriesId: 'track', geotimeSeriesIntegrationRid: integrationRid };
+  const samples = [{ time: points[0].time, value: 42 }, { time: points[1].time, value: 'offline' }];
+  const records = [
+    { id: 'main', kind: 'numeric', points: [...points].reverse() },
+    { id: 'lab', kind: 'numeric', points: [{ time: stamp(day), value: 100 }] },
+    { id: 'categories', kind: 'string', points: categories },
+    { id: 'empty', kind: 'numeric', points: [] },
+    { id: 'track', kind: 'geo', integrationRid, points: positions },
+    { id: 'inactive-track', kind: 'geo', integrationRid, points: [] },
+    { id: 'mixed', kind: 'sensor', points: samples },
+  ];
+  const input = {
+    id: 'time-series-workerd',
+    objectTypes: [{ id: type.apiName, key: ['id'], attributes: {
+      id: 'string', temperature: 'numericTimeseries', status: 'stringTimeseries', sensor: 'sensorTimeseries',
+      track: 'geotimeSeriesReference', idleTrack: 'geotimeSeriesReference', mixed: 'sensorTimeseries',
+    } }],
+    connectors: [{ id: 'stations', objectType: type.apiName }],
+    facts: [{ connectorId: 'stations', id, temperature: 'main', status: 'categories', sensor: 'empty',
+      track, idleTrack: { ...track, geotimeSeriesId: 'inactive-track' }, mixed: 'mixed' }],
+    branches: { lab: { modifies: [{ objectType: type.apiName, primaryKey: id, properties: {
+      temperature: 'lab', track: { ...track, geotimeSeriesId: 'inactive-track' },
+    } }] } },
+    timeSeries: records,
+  };
+  const snapshot = buildOntologySnapshot(input);
+  assert.deepEqual(verifyOntologySnapshot(snapshot.carBytes).timeSeries.get('main').points, points);
+  assert.equal(buildOntologySnapshot({ ...input, timeSeries: [...records].reverse().map(series => ({
+    ...series, points: [...series.points].reverse(),
+  })) }).basisCid, snapshot.basisCid);
+  const incomplete = new Map(snapshot.blocks);
+  incomplete.delete(snapshot.blockCids.timeSeries);
+  assert.throws(() => verifyOntologySnapshot(incomplete, { rootCid: snapshot.basisCid }), { code: 'closure-incomplete' });
+  assert.throws(() => buildOntologySnapshot({ ...input, timeSeries: records.filter(record => record.id !== 'lab') }),
+    { code: 'invalid-time-series-reference' });
+  assert.throws(() => buildOntologySnapshot({ ...input, timeSeries: [{ ...records[0], points: [points[0], points[0]] }] }),
+    { code: 'duplicate-time-series-point' });
+  assert.throws(() => buildOntologySnapshot({ ...input, timeSeries: [{ ...records[0], points: [{ time: '2026-02-30T12:00:00Z', value: 1 }] }] }),
+    { code: 'invalid-time-series-point' });
+
+  const updated = { time: points[0].time, value: 777 };
+  const revision = (value: number) => buildOntologySnapshot({ ...input, basisCid: snapshot.basisCid, timeSeries: [
+    { ...records[0], points: [{ ...updated, value }] }, ...records.slice(1),
+  ] });
+  const replacement = revision(updated.value);
+  const unapproved = revision(999);
+  const b2 = fakeB2();
+  for (const car of [snapshot, replacement, unapproved]) {
+    for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  }
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const publisher = 'series-publisher';
+  const issue = (scope: string, subject = 'reader') => new SignJWT({ scope, client_id: subject })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'series' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const [read, noRead, publish] = await Promise.all([
+    issue('api:ontologies-read'), issue('api:ontologies-write'), issue('api:ontologies-read api:ontologies-write', publisher),
+  ]);
+  const config = {
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'series' }] }),
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: replacement.basisCid,
+    FOUNDRY_PUBLICATIONS_ENABLED: 'true', FOUNDRY_PUBLICATION_CLIENT_ID: publisher,
+  };
+  const { mf } = await start(config, b2);
+  t.after(() => mf.dispose());
+  const host = 'https://yataverse.com';
+  const fetcher = (url, init) => mf.dispatchFetch(url, init);
+  const sdk = (branch?: string) => createClient(host, ontology, async () => read,
+    { UNSTABLE_DO_NOT_USE_BRANCH: branch }, fetcher);
+  const station = await sdk()(type).fetchOne(id);
+  assert.deepEqual(await station.temperature.getFirstPoint(), points[0]);
+  assert.deepEqual(await station.temperature.getLastPoint(), points.at(-1));
+  assert.deepEqual(await station.temperature.getAllPoints(), points);
+  assert.deepEqual(await station.temperature.getAllPoints({ $startTime: points[1].time, $endTime: points[2].time }), [points[1]]);
+  assert.deepEqual(await station.temperature.getAllPoints({ $before: 1, $unit: 'day' }), points.slice(1));
+  assert.deepEqual(await station.temperature.getAllPoints({ $after: 1, $unit: 'day' }), points.slice(0, 3));
+  assert.deepEqual(await station.status.getAllPoints(), categories);
+  assert.deepEqual(await station.mixed.getAllPoints(), samples);
+  assert.deepEqual(await station.sensor.getAllPoints(), []);
+  assert.equal(await station.sensor.getFirstPoint(), undefined);
+  assert.equal(await station.sensor.getLastPoint(), undefined);
+  assert.deepEqual(await station.track.getAllValues(), positions);
+  assert.deepEqual(await station.track.getLatestValue(), positions[0]);
+  assert.equal(await station.idleTrack.getLatestValue(), undefined);
+  const branch = await sdk('lab')(type).fetchOne(id);
+  assert.deepEqual(await branch.track.getAllValues(), []);
+
+  const root = `${host}/api/v2/ontologies/${ontology}`;
+  const path = (property: string, method: string) => `${root}/objects/Instrument/${encodeURIComponent(id)}/timeseries/${property}/${method}`;
+  const call = (url: string, payload?: object, token = read, method = payload ? 'POST' : 'GET') => fetcher(url, {
+    method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    ...(payload ? { body: JSON.stringify(payload) } : {}),
+  });
+  const at = path('temperature', 'lastPoint');
+  assert.deepEqual(await call(at + '?branch=lab').then(r => r.json()), records[1].points[0]);
+  assert.equal((await call(at, undefined, noRead)).status, 403);
+  assert.equal((await fetcher(at)).status, 401);
+  assert.equal((await call(path('id', 'lastPoint'))).status, 404);
+  assert.equal((await call(path('track', 'lastPoint'))).status, 404);
+  assert.equal((await call(path('temperature', 'streamPoints'))).status, 405);
+  const invalidRange = await call(path('temperature', 'streamPoints'), { range: {
+    type: 'absolute', startTime: points[3].time, endTime: points[0].time,
+  } });
+  assert.equal(invalidRange.status, 400);
+  assert.equal((await invalidRange.json()).errorName, 'InvalidRangeQuery');
+
+  const denied = await start({ ...config, READ_DENY_CIDS: snapshot.blockCids.timeSeries }, b2);
+  t.after(() => denied.mf.dispose());
+  assert.equal((await denied.mf.dispatchFetch(at, { headers: { authorization: `Bearer ${read}` } })).status, 451);
+  const publishSnapshot = (basisCid: string) => call(root + '/publications/main', { basisCid, expectedRevision: null }, publish, 'PUT');
+  assert.equal((await publishSnapshot(unapproved.basisCid)).status, 404);
+  assert.equal((await publishSnapshot(replacement.basisCid)).status, 200);
+  assert.deepEqual(await station.temperature.getAllPoints(), [updated]);
+});
+
+test('official Platform SDK aggregates approved Worker time series', async (t) => {
+  const ontology = 'ri.ontology.main.ontology.4355861a-8d09-4878-9292-8c32fdb4f552';
+  const id = 'station/42';
+  const second = '1970-01-01T00:00:00';
+  const time = (nanoseconds: number) => second + (nanoseconds === 0 ? '.000Z' : '.' + String(nanoseconds).padStart(9, '0') + 'Z');
+  const beforeEpoch = '1969-12-31T23:59:59.999999999Z';
+  const points = [
+    { time: beforeEpoch, value: 1 }, { time: time(0), value: 2 }, { time: time(2), value: 4 },
+    { time: time(3), value: 8 }, { time: time(4), value: 16 }, { time: time(11), value: 32 },
+  ];
+  const snapshot = buildOntologySnapshot({
+    id: 'time-series-aggregate-workerd',
+    objectTypes: [{ id: 'Station', key: ['id'], attributes: {
+      id: 'string', reading: 'numericTimeseries', state: 'stringTimeseries', zero: 'numericTimeseries', empty: 'numericTimeseries',
+    } }],
+    connectors: [{ id: 'stations', objectType: 'Station' }],
+    facts: [{ connectorId: 'stations', id, reading: 'reading', state: 'state', zero: 'zero', empty: 'empty' }],
+    branches: { alternate: { modifies: [{ objectType: 'Station', primaryKey: id, properties: { reading: 'zero' } }] } },
+    timeSeries: [
+      { id: 'reading', kind: 'numeric', points },
+      { id: 'zero', kind: 'numeric', points: [{ ...points[0], value: 0 }, points[1]] },
+      { id: 'state', kind: 'string', points: [{ time: time(0), value: 'inactive' }] },
+      { id: 'empty', kind: 'numeric', points: [] },
+    ],
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const token = (scope: string) => new SignJWT({ scope })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'aggregate' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject('reader').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const read = await token('api:ontologies-read');
+  const writeOnly = await token('api:ontologies-write');
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: ontology, FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'aggregate' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  const host = 'https://yataverse.com';
+  const platform = (bearer = read) => createPlatformClient(host, async () => bearer, undefined,
+    (url, init) => mf.dispatchFetch(url, init));
+  const api = platform();
+  type RequestBody = Parameters<typeof streamPoints>[5];
+  type Aggregate = NonNullable<RequestBody['aggregate']>;
+  const cumulative = { type: 'cumulative' } as const;
+  const count = { type: 'rolling', windowSize: { type: 'pointsCount', count: 2 } } as const;
+  const duration = { unit: 'NANOSECONDS', value: 3 } as const;
+  const stream = (aggregate: Aggregate, range?: RequestBody['range'], property = 'reading', client = api) =>
+    streamPoints(client, ontology, 'Station', id, property, { aggregate, range }, { format: 'JSON' })
+      .then(r => r.json());
+
+  const sums = await stream({ method: 'SUM', strategy: cumulative });
+  assert.deepEqual(sums.data.map(point => point.value), [1, 3, 7, 15, 31, 63]);
+  const clipped = await stream({ method: 'SUM', strategy: cumulative }, { type: 'absolute', startTime: time(0), endTime: time(3) });
+  assert.deepEqual(clipped.data, [{ time: time(0), value: 3 }, { time: time(2), value: 7 }]);
+  const rolling = await stream({ method: 'DIFFERENCE', strategy: { type: 'rolling', windowSize: { type: 'duration', ...duration } } });
+  assert.deepEqual(rolling.data.map(point => point.value), [0, 1, 2, 4, 12, 0]);
+  const measures = { COUNT: 2, FIRST: 16, LAST: 32, MIN: 16, MAX: 32, MEAN: 24, STANDARD_DEVIATION: 8, PRODUCT: 512, PERCENT_CHANGE: 1 } as const;
+  for (const [method, value] of Object.entries(measures)) {
+    const response = await stream({ method: method as Aggregate['method'], strategy: count });
+    assert.deepEqual(response.data.at(-1), { time: time(11), value }, method);
+  }
+  const fromStart = await stream({ method: 'SUM', strategy: { type: 'periodic', windowSize: duration, windowType: 'START' } });
+  assert.deepEqual(fromStart.data, [
+    { time: '1969-12-31T23:59:59.999999997Z', value: 1 }, { time: time(0), value: 6 },
+    { time: time(3), value: 24 }, { time: time(9), value: 32 },
+  ]);
+  const fromEnd = await stream({ method: 'SUM', strategy: { type: 'periodic', windowSize: duration, windowType: 'END' } });
+  assert.deepEqual(fromEnd.data, [
+    { time: time(0), value: 3 }, { time: time(3), value: 12 }, { time: time(6), value: 16 }, { time: time(12), value: 32 },
+  ]);
+  const aligned = await stream({ method: 'SUM', strategy: {
+    type: 'periodic', windowSize: duration, windowType: 'START', alignmentTimestamp: time(1),
+  } }, { type: 'absolute', startTime: time(1), endTime: time(10) });
+  assert.deepEqual(aligned.data, [{ time: time(1), value: 12 }, { time: time(4), value: 16 }]);
+  assert.deepEqual(await stream({ method: 'COUNT', strategy: cumulative }, undefined, 'empty'), { data: [] });
+  await assert.rejects(stream({ method: 'SUM', strategy: cumulative }, undefined, 'state'), { errorName: 'InvalidPropertyType' });
+  await assert.rejects(stream({ method: 'PERCENT_CHANGE', strategy: cumulative }, undefined, 'zero'),
+    { errorName: 'InvalidTimeSeriesAggregationResult' });
+  await assert.rejects(stream({ method: 'MAX', strategy: { type: 'rolling', windowSize: { type: 'pointsCount', count: 0 } } }),
+    { errorName: 'InvalidTimeSeriesAggregation' });
+  await assert.rejects(stream({ method: 'SUM', strategy: cumulative }, undefined, 'reading', platform(writeOnly)),
+    { errorName: 'PermissionDenied' });
+  const branch = await mf.dispatchFetch(`${host}/api/v2/ontologies/${ontology}/objects/Station/${encodeURIComponent(id)}/timeseries/reading/streamPoints?branch=alternate`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${read}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ aggregate: { method: 'COUNT', strategy: cumulative } }),
+  });
+  assert.deepEqual((await branch.json()).data.map(point => point.value), [1, 2]);
+});
+
+test('concurrent nonce issuance: every nonce distinct, the service-wide cap exact', async () => {
+  const w = await start();
+  try {
+    const limits = { ...DEFAULT_LIMITS, nonceAll: 120 };
+    const before = (await w.get('/bench/usage')).rowsWritten;   // the table is created on first use
+    const r = await many(300, () => w.post('/bench/issue', { nowMs: now, limits }));
+    const ok = r.filter((x) => x.nonce);
+    assert.equal(ok.length, 120);
+    assert.equal(new Set(ok.map((x) => x.nonce)).size, 120);
+    assert.ok(r.filter((x) => x.error).every((x) => x.error === 'nonce-quota-exhausted'));
+    assert.equal((await w.get('/bench/usage')).rowsWritten - before, 240);   // nonce row + counter, refusals write nothing
+  } finally { await w.mf.dispose(); }
+});
+
+test('concurrent consumption of one nonce: exactly one succeeds', async () => {
+  const w = await start();
+  try {
+    const { nonce } = await w.post('/bench/issue', { nowMs: now, limits: DEFAULT_LIMITS });
+    const r = await many(200, () => w.post('/bench/consume', { nonce, nowMs: now }));
+    assert.equal(r.filter((x) => x === true).length, 1);
+  } finally { await w.mf.dispose(); }
+});
+
+test('network cap under concurrency: many IDs from one network stop exactly at the cap', async () => {
+  const w = await start();
+  try {
+    const limits = { ...DEFAULT_LIMITS, netWrites: 40 };
+    const r = await many(400, (i) => w.post('/bench/charge', { requesterHex: `id${i}`, netHex: 'net-a', bytes: 100, nowMs: now, limits }));
+    assert.equal(r.filter((x) => x.ok).length, 40);
+    assert.ok(r.filter((x) => !x.ok).every((x) => x.reason === 'free-quota-exhausted-net'));
+  } finally { await w.mf.dispose(); }
+});
+
+test('global cap under concurrency: many IDs and networks stop exactly at the cap, by writes and by bytes', async () => {
+  const w = await start();
+  try {
+    const byWrites = { ...DEFAULT_LIMITS, allWrites: 75 };
+    const r = await many(600, (i) => w.post('/bench/charge', { requesterHex: `id${i}`, netHex: `net${i}`, bytes: 100, nowMs: now, limits: byWrites }));
+    assert.equal(r.filter((x) => x.ok).length, 75);
+    const byBytes = { ...DEFAULT_LIMITS, allBytes: 75 * 100 + 50 };
+    const w2 = await start();
+    try {
+      const r2 = await many(600, (i) => w2.post('/bench/charge', { requesterHex: `id${i}`, netHex: `net${i}`, bytes: 100, nowMs: now, limits: byBytes }));
+      assert.equal(r2.filter((x) => x.ok).length, 75);
+    } finally { await w2.mf.dispose(); }
+    const m = await w.get('/bench/metrics');
+    assert.equal(m.today.writes, 75); assert.equal(m.today.capReached, true);
+  } finally { await w.mf.dispose(); }
+});
+
+test('nonce sweep (Dev 6224993701 item 3): rows read per alarm are the nonces it deletes plus a fixed few, whatever else is stored', async () => {
+  const w = await start();
+  try {
+    const DAY = 86_400_000; const day0 = Math.floor(now / DAY) * DAY + DAY;
+    const limits = { ...DEFAULT_LIMITS, nonceAll: 1e9, allWrites: 1e9, allBytes: 1e15, netWrites: 1e9, netBytes: 1e15 };
+    await w.post('/bench/charge-many', { list: Array.from({ length: 2000 }, (_, i) => ({ requesterHex: `i${i}`, netHex: `n${i}`, bytes: 1, nowMs: day0 + i, limits })) });
+    await w.post('/bench/issue-many', { times: Array.from({ length: 300 }, (_, i) => day0 + 60_000 + i * 7_000), limits });
+    let at = (await w.get('/bench/alarm-at')).at; let deleted = 0; let worst = 0; let sweeps = 0;
+    while (at !== null && at < day0 + DAY) {
+      const u0 = await w.get('/bench/usage');
+      ({ next: at } = await w.post('/bench/alarm', { nowMs: at }));
+      const u1 = await w.get('/bench/usage');
+      deleted += u1.rowsWritten - u0.rowsWritten; worst = Math.max(worst, u1.rowsRead - u0.rowsRead - (u1.rowsWritten - u0.rowsWritten)); sweeps++;
+    }
+    assert.equal(deleted, 300);
+    assert.ok(worst <= 16, `fixed rows read per sweep: ${worst}`);
+    assert.ok(sweeps <= Math.ceil((300 * 7_000) / 60_000) + 2, `sweeps: ${sweeps}`);
+    assert.equal(await w.post('/bench/rows', { prefix: 'd:' }), 2 * 2000 + 2);   // ID, network, service and nonce counters untouched until the day close
+  } finally { await w.mf.dispose(); }
+});

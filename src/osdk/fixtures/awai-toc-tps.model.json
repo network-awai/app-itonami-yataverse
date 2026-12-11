@@ -1,0 +1,6920 @@
+{
+  "id": "awai-toc-tps",
+  "apiName": "awai-toc-tps",
+  "rid": "ri.ontology.yataverse.ontology.awai-toc-tps",
+  "displayName": "AWAI TOC & TPS Flow Governance Ontology",
+  "description": "Theory of Constraints (The Goal) and Toyota Production System (TPS) telemetry, bottleneck diagnosis, DBR buffer management, 7-wastes quantification, Andon signals, and Kanban/Kaizen ontology for AWAI (AWAI/KOTOBA/JUN only).",
+  "source": {
+    "label": "kanji/awai-toc-tps-ontology",
+    "path": "kanji/awai-toc-tps-ontology/ontology.mts",
+    "sha256": "0ef463e8636c2e5ef310059ea20af49f93fe902e604b484585352f09b9865ca0",
+    "makerVersion": "0.94.0",
+    "irSha256": "2b03c9908e7b75eab1f8496b59af9d01de7cadcb22242031b9902866b2f4f876",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "AndonSignal": {
+      "apiName": "AndonSignal",
+      "displayName": "Andon Signal",
+      "pluralDisplayName": "Andon Signals",
+      "primaryKey": "andonId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "andonId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "detectedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "escalationBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "level": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "lineStopped": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "IsBottleneck"
+        },
+        "observedValue": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "remediationCommand": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "signalCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "stationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "thresholdValue": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        }
+      }
+    },
+    "BowtieStage": {
+      "apiName": "BowtieStage",
+      "displayName": "Bowtie Stage",
+      "pluralDisplayName": "Bowtie Stages",
+      "primaryKey": "stageId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "constraintReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "conversionMetric": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "conversionRatePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "currentWip": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "cycleDays": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "isBottleneck": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "IsBottleneck"
+        },
+        "kaizenAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "linkedSloId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "observedValue": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "stageOrder": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "stageWipLimit": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "targetValue": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "telemetryStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "wing": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        }
+      }
+    },
+    "DataSourceAudit": {
+      "apiName": "DataSourceAudit",
+      "displayName": "Data Source Audit",
+      "pluralDisplayName": "Data Source Audits",
+      "primaryKey": "sourceId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "freshnessIso": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "gapNote": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "location": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "recordCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "sourceKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        }
+      }
+    },
+    "DbrBuffer": {
+      "apiName": "DbrBuffer",
+      "displayName": "DBR Buffer",
+      "pluralDisplayName": "DBR Buffers",
+      "primaryKey": "bufferId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "bufferId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "bufferKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "currentRemaining": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "penetrationPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "ropePolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "targetMargin": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "unit": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "zone": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        }
+      }
+    },
+    "DoraDeliveryMetric": {
+      "apiName": "DoraDeliveryMetric",
+      "displayName": "DORA Delivery Metric",
+      "pluralDisplayName": "DORA Delivery Metrics",
+      "primaryKey": "doraId",
+      "titleProperty": "trackName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "changeFailureRatePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "deployFreqPerWeek": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "doraId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "gapNote": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "leadTimeForChangesHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "measurementStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "mttrHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "performanceTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "trackName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        }
+      }
+    },
+    "EndToEndBottleneckBridge": {
+      "apiName": "EndToEndBottleneckBridge",
+      "displayName": "End-to-End Bottleneck Bridge",
+      "pluralDisplayName": "End-to-End Bottleneck Bridges",
+      "primaryKey": "bridgeId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "bridgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "causalChain": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "doNotExpandRule": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "downstreamLayer": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "releaseCondition": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "upstreamLayer": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        }
+      }
+    },
+    "KaizenActionPlan": {
+      "apiName": "KaizenActionPlan",
+      "displayName": "Kaizen Action Plan",
+      "pluralDisplayName": "Kaizen Action Plans",
+      "primaryKey": "planId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "authorityTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "executionSteps": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "expectedLeadTimeCutPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "expectedThroughputGain": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "horizon": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "priorityRank": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "targetConstraintId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "targetWasteType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "verificationMetric": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        }
+      }
+    },
+    "KanbanPolicy": {
+      "apiName": "KanbanPolicy",
+      "displayName": "Kanban Policy",
+      "pluralDisplayName": "Kanban Policies",
+      "primaryKey": "kanbanId",
+      "titleProperty": "scopeName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "currentWip": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "enforcementStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "kanbanId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "metricKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "overrunCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "overrunRatio": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "pullTriggerRule": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "recommendedWipLimit": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "scopeName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        }
+      }
+    },
+    "MeasurementRun": {
+      "apiName": "MeasurementRun",
+      "displayName": "Measurement Run",
+      "pluralDisplayName": "Measurement Runs",
+      "primaryKey": "runId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "andonRedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "andonYellowCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "flowEfficiencyPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "measuredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "overallHealthScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "primaryConstraintId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "primaryConstraintTitle": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "summaryNotes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "totalDoneIssues7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "totalMergedPrs7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "totalOpenIssues": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "totalOpenPrs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        }
+      }
+    },
+    "ProcurementItem": {
+      "apiName": "ProcurementItem",
+      "displayName": "Procurement Item",
+      "pluralDisplayName": "Procurement Items",
+      "primaryKey": "procurementId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "authorityTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "blockerSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "bottleneckRisk": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "fulfillmentPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "leadTimeDays": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "procurementId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "readyQty": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "requiredQty": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "supplierOrSource": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        }
+      }
+    },
+    "ResilienceGuard": {
+      "apiName": "ResilienceGuard",
+      "displayName": "Resilience Guard",
+      "pluralDisplayName": "Resilience Guards",
+      "primaryKey": "guardId",
+      "titleProperty": "scenarioName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "fallbackRoute": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "guardId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "recoveryMinutes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "scenarioName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "singlePointOfFailure": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "tested": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "IsBottleneck"
+        },
+        "woodsConcept": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        }
+      }
+    },
+    "SreSloBudget": {
+      "apiName": "SreSloBudget",
+      "displayName": "SRE SLO Budget",
+      "pluralDisplayName": "SRE SLO Budgets",
+      "primaryKey": "sloId",
+      "titleProperty": "serviceName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "burnRate": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "canaryGuardEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "IsBottleneck"
+        },
+        "errorBudgetRemainingPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "observedPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "policyAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "serviceName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "sliMetric": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "sloId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "targetPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "windowDays": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        }
+      }
+    },
+    "TocConstraint": {
+      "apiName": "TocConstraint",
+      "displayName": "TOC Constraint",
+      "pluralDisplayName": "TOC Constraints",
+      "primaryKey": "constraintId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "authorityTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "constraintId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "constraintKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "evidenceSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "impactScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "impactedStreamsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "impactedUnitCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "rank": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "stationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "step1Identify": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "step2Exploit": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "step3Subordinate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "step4Elevate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "step5PreventInertia": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        }
+      }
+    },
+    "TocThroughputAccounting": {
+      "apiName": "TocThroughputAccounting",
+      "displayName": "TOC Throughput Accounting",
+      "pluralDisplayName": "TOC Throughput Accountings",
+      "primaryKey": "accountingId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "accountingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "cycleCoveragePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "estimateCoveragePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "inventoryActiveItems": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "inventoryDraftPrs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "inventoryLinearInProgress": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "inventoryLinearOpen": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "inventoryLinearStale7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "inventoryNeedsYouItems": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "inventoryOpenHandoffs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "inventoryOpenItems": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "inventoryOpenPrs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "inventoryProposedDispatches": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "inventoryStalePrs7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "inventoryWaitingItems": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "littlesLawGlobalBacklogWeeks": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "littlesLawGlobalWipDays": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "measuredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "MeasuredAt"
+        },
+        "operatingExpenseEnabledAutos": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "operatingExpenseInfoGaps": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "operatingExpenseNonCompliantBots": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "operatingExpenseOverBudgetCats": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "operatingExpenseOverheadRamGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "operatingExpenseProcs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "prDraftRatioPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "prStaleRatioPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "shippedHardwareCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "throughputIssues7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "throughputPrs30d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "throughputPrs7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "valueAddItemRatioPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "wipStaleRatioPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        }
+      }
+    },
+    "TpsWasteRecord": {
+      "apiName": "TpsWasteRecord",
+      "displayName": "TPS Waste Record",
+      "pluralDisplayName": "TPS Waste Records",
+      "primaryKey": "wasteId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "estimatedDragPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "japaneseName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "kaizenCountermeasure": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "primaryEvidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "quantifiedCount": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "quantifiedUnit": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "rootCause": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "severityScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "wasteId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "wasteType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        }
+      }
+    },
+    "UpstreamBlocker": {
+      "apiName": "UpstreamBlocker",
+      "displayName": "Upstream Blocker",
+      "pluralDisplayName": "Upstream Blockers",
+      "primaryKey": "blockerId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "blockedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "blockerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "downstreamBotsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "isCrossBot": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "IsBottleneck"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "stateType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "tocImpactScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "unblockAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        }
+      }
+    },
+    "ValueStream": {
+      "apiName": "ValueStream",
+      "displayName": "Value Stream",
+      "pluralDisplayName": "Value Streams",
+      "primaryKey": "streamId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "backlogDrainWeeks": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "blockedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "code": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "cycleTimeHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "flowEfficiencyPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "heijunkaHealth": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "inventoryOpen": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "leadBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "littlesLawLeadDays": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "staleWip7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "streamId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "streamKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "taktTimeHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "throughput7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "wipInProgress": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "wipLimit": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "AndonRedCount"
+        },
+        "wipOverrunRatio": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        }
+      }
+    },
+    "WorkstationCapacity": {
+      "apiName": "WorkstationCapacity",
+      "displayName": "Workstation Capacity",
+      "pluralDisplayName": "Workstation Capacities",
+      "primaryKey": "stationId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "capacityLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "constraintType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "currentLoad": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        },
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "isBottleneck": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "IsBottleneck"
+        },
+        "layer": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "stationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "unit": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "utilizationPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FlowEfficiencyPct"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "andons",
+      "displayName": "Andon Signal",
+      "linkTypeId": "measurement-run-to-andons",
+      "sourceType": "AndonSignal",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "bowtieStages",
+      "displayName": "Bowtie Stage",
+      "linkTypeId": "measurement-run-to-bowtie-stages",
+      "sourceType": "BowtieStage",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "dependentBowtieStages",
+      "displayName": "Dependent Bowtie Stage",
+      "linkTypeId": "slo-to-bowtie-stages",
+      "sourceType": "BowtieStage",
+      "targetType": "SreSloBudget",
+      "cardinality": "ONE",
+      "sourceKey": "linkedSloId",
+      "targetKey": "sloId",
+      "foreignKeyProperty": "linkedSloId"
+    },
+    {
+      "apiName": "sourceAudits",
+      "displayName": "Data Source Audit",
+      "linkTypeId": "measurement-run-to-source-audits",
+      "sourceType": "DataSourceAudit",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "buffers",
+      "displayName": "DBR Buffer",
+      "linkTypeId": "measurement-run-to-buffers",
+      "sourceType": "DbrBuffer",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "doraMetrics",
+      "displayName": "DORA Metric",
+      "linkTypeId": "measurement-run-to-dora-metrics",
+      "sourceType": "DoraDeliveryMetric",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "bottleneckBridges",
+      "displayName": "Bottleneck Bridge",
+      "linkTypeId": "measurement-run-to-bottleneck-bridges",
+      "sourceType": "EndToEndBottleneckBridge",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "kaizenPlans",
+      "displayName": "Kaizen Action Plan",
+      "linkTypeId": "measurement-run-to-kaizen-plans",
+      "sourceType": "KaizenActionPlan",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "kaizenPlans",
+      "displayName": "Kaizen Plan",
+      "linkTypeId": "constraint-to-kaizen-plans",
+      "sourceType": "KaizenActionPlan",
+      "targetType": "TocConstraint",
+      "cardinality": "ONE",
+      "sourceKey": "targetConstraintId",
+      "targetKey": "constraintId",
+      "foreignKeyProperty": "targetConstraintId"
+    },
+    {
+      "apiName": "kanbanPolicies",
+      "displayName": "Kanban Policy",
+      "linkTypeId": "measurement-run-to-kanbans",
+      "sourceType": "KanbanPolicy",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-value-streams",
+      "sourceType": "MeasurementRun",
+      "targetType": "ValueStream",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-workstations",
+      "sourceType": "MeasurementRun",
+      "targetType": "WorkstationCapacity",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-accounting",
+      "sourceType": "MeasurementRun",
+      "targetType": "TocThroughputAccounting",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-constraints",
+      "sourceType": "MeasurementRun",
+      "targetType": "TocConstraint",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-buffers",
+      "sourceType": "MeasurementRun",
+      "targetType": "DbrBuffer",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-wastes",
+      "sourceType": "MeasurementRun",
+      "targetType": "TpsWasteRecord",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-andons",
+      "sourceType": "MeasurementRun",
+      "targetType": "AndonSignal",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-kanbans",
+      "sourceType": "MeasurementRun",
+      "targetType": "KanbanPolicy",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-blockers",
+      "sourceType": "MeasurementRun",
+      "targetType": "UpstreamBlocker",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-kaizen-plans",
+      "sourceType": "MeasurementRun",
+      "targetType": "KaizenActionPlan",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-source-audits",
+      "sourceType": "MeasurementRun",
+      "targetType": "DataSourceAudit",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-procurements",
+      "sourceType": "MeasurementRun",
+      "targetType": "ProcurementItem",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-sre-slos",
+      "sourceType": "MeasurementRun",
+      "targetType": "SreSloBudget",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-dora-metrics",
+      "sourceType": "MeasurementRun",
+      "targetType": "DoraDeliveryMetric",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-bowtie-stages",
+      "sourceType": "MeasurementRun",
+      "targetType": "BowtieStage",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-resilience-guards",
+      "sourceType": "MeasurementRun",
+      "targetType": "ResilienceGuard",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "run",
+      "displayName": "Measurement Run",
+      "linkTypeId": "measurement-run-to-bottleneck-bridges",
+      "sourceType": "MeasurementRun",
+      "targetType": "EndToEndBottleneckBridge",
+      "cardinality": "MANY",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "procurements",
+      "displayName": "Procurement Item",
+      "linkTypeId": "measurement-run-to-procurements",
+      "sourceType": "ProcurementItem",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "resilienceGuards",
+      "displayName": "Resilience Guard",
+      "linkTypeId": "measurement-run-to-resilience-guards",
+      "sourceType": "ResilienceGuard",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "linkedSlo",
+      "displayName": "Linked SRE SLO",
+      "linkTypeId": "slo-to-bowtie-stages",
+      "sourceType": "SreSloBudget",
+      "targetType": "BowtieStage",
+      "cardinality": "MANY",
+      "sourceKey": "sloId",
+      "targetKey": "linkedSloId",
+      "foreignKeyProperty": "linkedSloId"
+    },
+    {
+      "apiName": "sreSlos",
+      "displayName": "SRE SLO Budget",
+      "linkTypeId": "measurement-run-to-sre-slos",
+      "sourceType": "SreSloBudget",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "constraints",
+      "displayName": "TOC Constraint",
+      "linkTypeId": "measurement-run-to-constraints",
+      "sourceType": "TocConstraint",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "constraints",
+      "displayName": "TOC Constraint",
+      "linkTypeId": "workstation-to-constraints",
+      "sourceType": "TocConstraint",
+      "targetType": "WorkstationCapacity",
+      "cardinality": "ONE",
+      "sourceKey": "stationId",
+      "targetKey": "stationId",
+      "foreignKeyProperty": "stationId"
+    },
+    {
+      "apiName": "targetConstraint",
+      "displayName": "Target Constraint",
+      "linkTypeId": "constraint-to-kaizen-plans",
+      "sourceType": "TocConstraint",
+      "targetType": "KaizenActionPlan",
+      "cardinality": "MANY",
+      "sourceKey": "constraintId",
+      "targetKey": "targetConstraintId",
+      "foreignKeyProperty": "targetConstraintId"
+    },
+    {
+      "apiName": "accountings",
+      "displayName": "TOC Accounting",
+      "linkTypeId": "measurement-run-to-accounting",
+      "sourceType": "TocThroughputAccounting",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "wastes",
+      "displayName": "TPS Waste",
+      "linkTypeId": "measurement-run-to-wastes",
+      "sourceType": "TpsWasteRecord",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "upstreamBlockers",
+      "displayName": "Upstream Blocker",
+      "linkTypeId": "measurement-run-to-blockers",
+      "sourceType": "UpstreamBlocker",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "valueStreams",
+      "displayName": "Value Stream",
+      "linkTypeId": "measurement-run-to-value-streams",
+      "sourceType": "ValueStream",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    },
+    {
+      "apiName": "station",
+      "displayName": "Workstation",
+      "linkTypeId": "workstation-to-constraints",
+      "sourceType": "WorkstationCapacity",
+      "targetType": "TocConstraint",
+      "cardinality": "MANY",
+      "sourceKey": "stationId",
+      "targetKey": "stationId",
+      "foreignKeyProperty": "stationId"
+    },
+    {
+      "apiName": "workstations",
+      "displayName": "Workstation Capacity",
+      "linkTypeId": "measurement-run-to-workstations",
+      "sourceType": "WorkstationCapacity",
+      "targetType": "MeasurementRun",
+      "cardinality": "ONE",
+      "sourceKey": "runId",
+      "targetKey": "runId",
+      "foreignKeyProperty": "runId"
+    }
+  ],
+  "actionTypes": {
+    "create-andon-signal": {
+      "apiName": "create-andon-signal",
+      "displayName": "Raise Andon Signal",
+      "parameterOrdering": [
+        "andonId",
+        "runId",
+        "stationId",
+        "level",
+        "signalCode",
+        "title",
+        "observedValue",
+        "thresholdValue",
+        "lineStopped",
+        "escalationBot",
+        "remediationCommand",
+        "detectedAt",
+        "status"
+      ],
+      "parameters": {
+        "andonId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "detectedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "escalationBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "level": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "lineStopped": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsBottleneck"
+        },
+        "observedValue": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "remediationCommand": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "signalCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "stationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "thresholdValue": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AndonSignal",
+          "propertyValues": {
+            "andonId": {
+              "type": "parameterId",
+              "parameterId": "andonId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "stationId": {
+              "type": "parameterId",
+              "parameterId": "stationId"
+            },
+            "level": {
+              "type": "parameterId",
+              "parameterId": "level"
+            },
+            "signalCode": {
+              "type": "parameterId",
+              "parameterId": "signalCode"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "observedValue": {
+              "type": "parameterId",
+              "parameterId": "observedValue"
+            },
+            "thresholdValue": {
+              "type": "parameterId",
+              "parameterId": "thresholdValue"
+            },
+            "lineStopped": {
+              "type": "parameterId",
+              "parameterId": "lineStopped"
+            },
+            "escalationBot": {
+              "type": "parameterId",
+              "parameterId": "escalationBot"
+            },
+            "remediationCommand": {
+              "type": "parameterId",
+              "parameterId": "remediationCommand"
+            },
+            "detectedAt": {
+              "type": "parameterId",
+              "parameterId": "detectedAt"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "INTERSECTS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "level"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "stringList",
+                  "stringList": {
+                    "strings": [
+                      "red-stop",
+                      "yellow-warn",
+                      "green-ok"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "level must be red-stop, yellow-warn, or green-ok",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "create-bowtie-stage": {
+      "apiName": "create-bowtie-stage",
+      "displayName": "Record Bowtie Value Stage",
+      "parameterOrdering": [
+        "stageId",
+        "runId",
+        "wing",
+        "stageOrder",
+        "name",
+        "conversionMetric",
+        "observedValue",
+        "targetValue",
+        "conversionRatePct",
+        "stageWipLimit",
+        "currentWip",
+        "cycleDays",
+        "isBottleneck",
+        "telemetryStatus",
+        "constraintReason",
+        "kaizenAction",
+        "ownerBot",
+        "linkedSloId"
+      ],
+      "parameters": {
+        "constraintReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "conversionMetric": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "conversionRatePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "currentWip": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "cycleDays": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "isBottleneck": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsBottleneck"
+        },
+        "kaizenAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "linkedSloId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "observedValue": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "stageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "stageOrder": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "stageWipLimit": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "targetValue": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "telemetryStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "wing": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "BowtieStage",
+          "propertyValues": {
+            "stageId": {
+              "type": "parameterId",
+              "parameterId": "stageId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "wing": {
+              "type": "parameterId",
+              "parameterId": "wing"
+            },
+            "stageOrder": {
+              "type": "parameterId",
+              "parameterId": "stageOrder"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "conversionMetric": {
+              "type": "parameterId",
+              "parameterId": "conversionMetric"
+            },
+            "observedValue": {
+              "type": "parameterId",
+              "parameterId": "observedValue"
+            },
+            "targetValue": {
+              "type": "parameterId",
+              "parameterId": "targetValue"
+            },
+            "conversionRatePct": {
+              "type": "parameterId",
+              "parameterId": "conversionRatePct"
+            },
+            "stageWipLimit": {
+              "type": "parameterId",
+              "parameterId": "stageWipLimit"
+            },
+            "currentWip": {
+              "type": "parameterId",
+              "parameterId": "currentWip"
+            },
+            "cycleDays": {
+              "type": "parameterId",
+              "parameterId": "cycleDays"
+            },
+            "isBottleneck": {
+              "type": "parameterId",
+              "parameterId": "isBottleneck"
+            },
+            "telemetryStatus": {
+              "type": "parameterId",
+              "parameterId": "telemetryStatus"
+            },
+            "constraintReason": {
+              "type": "parameterId",
+              "parameterId": "constraintReason"
+            },
+            "kaizenAction": {
+              "type": "parameterId",
+              "parameterId": "kaizenAction"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "linkedSloId": {
+              "type": "parameterId",
+              "parameterId": "linkedSloId"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "INTERSECTS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "wing"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "stringList",
+                  "stringList": {
+                    "strings": [
+                      "left-acquisition",
+                      "center-commit",
+                      "right-retention-expansion"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "wing must be left-acquisition, center-commit, or right-retention-expansion",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "INTERSECTS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "telemetryStatus"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "stringList",
+                  "stringList": {
+                    "strings": [
+                      "measured",
+                      "partial",
+                      "unknown-unwired"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "telemetryStatus must be measured, partial, or unknown-unwired",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "create-dbr-buffer": {
+      "apiName": "create-dbr-buffer",
+      "displayName": "Record DBR Buffer",
+      "parameterOrdering": [
+        "bufferId",
+        "runId",
+        "bufferKind",
+        "name",
+        "unit",
+        "targetMargin",
+        "currentRemaining",
+        "penetrationPct",
+        "zone",
+        "ropePolicy",
+        "ownerBot",
+        "evidence"
+      ],
+      "parameters": {
+        "bufferId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "bufferKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "currentRemaining": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "penetrationPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "ropePolicy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "targetMargin": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "unit": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "zone": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "DbrBuffer",
+          "propertyValues": {
+            "bufferId": {
+              "type": "parameterId",
+              "parameterId": "bufferId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "bufferKind": {
+              "type": "parameterId",
+              "parameterId": "bufferKind"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "unit": {
+              "type": "parameterId",
+              "parameterId": "unit"
+            },
+            "targetMargin": {
+              "type": "parameterId",
+              "parameterId": "targetMargin"
+            },
+            "currentRemaining": {
+              "type": "parameterId",
+              "parameterId": "currentRemaining"
+            },
+            "penetrationPct": {
+              "type": "parameterId",
+              "parameterId": "penetrationPct"
+            },
+            "zone": {
+              "type": "parameterId",
+              "parameterId": "zone"
+            },
+            "ropePolicy": {
+              "type": "parameterId",
+              "parameterId": "ropePolicy"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "evidence": {
+              "type": "parameterId",
+              "parameterId": "evidence"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "INTERSECTS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "zone"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "stringList",
+                  "stringList": {
+                    "strings": [
+                      "green",
+                      "yellow",
+                      "red"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "zone must be green, yellow, or red",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "create-dora-delivery-metric": {
+      "apiName": "create-dora-delivery-metric",
+      "displayName": "Record DORA Delivery Metric",
+      "parameterOrdering": [
+        "doraId",
+        "runId",
+        "trackName",
+        "deployFreqPerWeek",
+        "leadTimeForChangesHours",
+        "changeFailureRatePct",
+        "mttrHours",
+        "performanceTier",
+        "measurementStatus",
+        "gapNote",
+        "ownerBot"
+      ],
+      "parameters": {
+        "changeFailureRatePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "deployFreqPerWeek": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "doraId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "gapNote": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "leadTimeForChangesHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "measurementStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "mttrHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "performanceTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "trackName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "DoraDeliveryMetric",
+          "propertyValues": {
+            "doraId": {
+              "type": "parameterId",
+              "parameterId": "doraId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "trackName": {
+              "type": "parameterId",
+              "parameterId": "trackName"
+            },
+            "deployFreqPerWeek": {
+              "type": "parameterId",
+              "parameterId": "deployFreqPerWeek"
+            },
+            "leadTimeForChangesHours": {
+              "type": "parameterId",
+              "parameterId": "leadTimeForChangesHours"
+            },
+            "changeFailureRatePct": {
+              "type": "parameterId",
+              "parameterId": "changeFailureRatePct"
+            },
+            "mttrHours": {
+              "type": "parameterId",
+              "parameterId": "mttrHours"
+            },
+            "performanceTier": {
+              "type": "parameterId",
+              "parameterId": "performanceTier"
+            },
+            "measurementStatus": {
+              "type": "parameterId",
+              "parameterId": "measurementStatus"
+            },
+            "gapNote": {
+              "type": "parameterId",
+              "parameterId": "gapNote"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "INTERSECTS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "performanceTier"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "stringList",
+                  "stringList": {
+                    "strings": [
+                      "elite",
+                      "high",
+                      "medium",
+                      "low",
+                      "unknown"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "performanceTier must be elite, high, medium, low, or unknown",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "create-end-to-end-bridge": {
+      "apiName": "create-end-to-end-bridge",
+      "displayName": "Record End-to-End Bottleneck Bridge",
+      "parameterOrdering": [
+        "bridgeId",
+        "runId",
+        "upstreamLayer",
+        "downstreamLayer",
+        "title",
+        "causalChain",
+        "doNotExpandRule",
+        "releaseCondition",
+        "severity",
+        "ownerBot"
+      ],
+      "parameters": {
+        "bridgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "causalChain": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "doNotExpandRule": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "downstreamLayer": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "releaseCondition": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "upstreamLayer": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "EndToEndBottleneckBridge",
+          "propertyValues": {
+            "bridgeId": {
+              "type": "parameterId",
+              "parameterId": "bridgeId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "upstreamLayer": {
+              "type": "parameterId",
+              "parameterId": "upstreamLayer"
+            },
+            "downstreamLayer": {
+              "type": "parameterId",
+              "parameterId": "downstreamLayer"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "causalChain": {
+              "type": "parameterId",
+              "parameterId": "causalChain"
+            },
+            "doNotExpandRule": {
+              "type": "parameterId",
+              "parameterId": "doNotExpandRule"
+            },
+            "releaseCondition": {
+              "type": "parameterId",
+              "parameterId": "releaseCondition"
+            },
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "create-kaizen-plan": {
+      "apiName": "create-kaizen-plan",
+      "displayName": "Create Kaizen Action Plan",
+      "parameterOrdering": [
+        "planId",
+        "runId",
+        "targetConstraintId",
+        "targetWasteType",
+        "priorityRank",
+        "horizon",
+        "title",
+        "authorityTier",
+        "ownerBot",
+        "expectedThroughputGain",
+        "expectedLeadTimeCutPct",
+        "verificationMetric",
+        "executionSteps",
+        "status"
+      ],
+      "parameters": {
+        "authorityTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "executionSteps": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "expectedLeadTimeCutPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "expectedThroughputGain": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "horizon": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "priorityRank": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "targetConstraintId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "targetWasteType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "verificationMetric": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KaizenActionPlan",
+          "propertyValues": {
+            "planId": {
+              "type": "parameterId",
+              "parameterId": "planId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "targetConstraintId": {
+              "type": "parameterId",
+              "parameterId": "targetConstraintId"
+            },
+            "targetWasteType": {
+              "type": "parameterId",
+              "parameterId": "targetWasteType"
+            },
+            "priorityRank": {
+              "type": "parameterId",
+              "parameterId": "priorityRank"
+            },
+            "horizon": {
+              "type": "parameterId",
+              "parameterId": "horizon"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "authorityTier": {
+              "type": "parameterId",
+              "parameterId": "authorityTier"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "expectedThroughputGain": {
+              "type": "parameterId",
+              "parameterId": "expectedThroughputGain"
+            },
+            "expectedLeadTimeCutPct": {
+              "type": "parameterId",
+              "parameterId": "expectedLeadTimeCutPct"
+            },
+            "verificationMetric": {
+              "type": "parameterId",
+              "parameterId": "verificationMetric"
+            },
+            "executionSteps": {
+              "type": "parameterId",
+              "parameterId": "executionSteps"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "INTERSECTS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "horizon"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "stringList",
+                  "stringList": {
+                    "strings": [
+                      "P0-immediate",
+                      "P1-short",
+                      "P2-structural"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "horizon must be P0-immediate, P1-short, or P2-structural",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "create-kanban-policy": {
+      "apiName": "create-kanban-policy",
+      "displayName": "Record Kanban Policy",
+      "parameterOrdering": [
+        "kanbanId",
+        "runId",
+        "scopeName",
+        "metricKind",
+        "currentWip",
+        "recommendedWipLimit",
+        "overrunCount",
+        "overrunRatio",
+        "pullTriggerRule",
+        "enforcementStatus",
+        "ownerBot"
+      ],
+      "parameters": {
+        "currentWip": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "enforcementStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "kanbanId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "metricKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "overrunCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "overrunRatio": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "pullTriggerRule": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "recommendedWipLimit": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "scopeName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KanbanPolicy",
+          "propertyValues": {
+            "kanbanId": {
+              "type": "parameterId",
+              "parameterId": "kanbanId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "scopeName": {
+              "type": "parameterId",
+              "parameterId": "scopeName"
+            },
+            "metricKind": {
+              "type": "parameterId",
+              "parameterId": "metricKind"
+            },
+            "currentWip": {
+              "type": "parameterId",
+              "parameterId": "currentWip"
+            },
+            "recommendedWipLimit": {
+              "type": "parameterId",
+              "parameterId": "recommendedWipLimit"
+            },
+            "overrunCount": {
+              "type": "parameterId",
+              "parameterId": "overrunCount"
+            },
+            "overrunRatio": {
+              "type": "parameterId",
+              "parameterId": "overrunRatio"
+            },
+            "pullTriggerRule": {
+              "type": "parameterId",
+              "parameterId": "pullTriggerRule"
+            },
+            "enforcementStatus": {
+              "type": "parameterId",
+              "parameterId": "enforcementStatus"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "create-measurement-run": {
+      "apiName": "create-measurement-run",
+      "displayName": "Create Measurement Run",
+      "parameterOrdering": [
+        "runId",
+        "label",
+        "hostId",
+        "scope",
+        "measuredAt",
+        "status",
+        "primaryConstraintId",
+        "primaryConstraintTitle",
+        "flowEfficiencyPct",
+        "overallHealthScore",
+        "andonRedCount",
+        "andonYellowCount",
+        "totalOpenIssues",
+        "totalOpenPrs",
+        "totalMergedPrs7d",
+        "totalDoneIssues7d",
+        "summaryNotes"
+      ],
+      "parameters": {
+        "andonRedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "andonYellowCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "flowEfficiencyPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "hostId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "measuredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "overallHealthScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "primaryConstraintId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "primaryConstraintTitle": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "summaryNotes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "totalDoneIssues7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "totalMergedPrs7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "totalOpenIssues": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "totalOpenPrs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "MeasurementRun",
+          "propertyValues": {
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "hostId": {
+              "type": "parameterId",
+              "parameterId": "hostId"
+            },
+            "scope": {
+              "type": "parameterId",
+              "parameterId": "scope"
+            },
+            "measuredAt": {
+              "type": "parameterId",
+              "parameterId": "measuredAt"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "primaryConstraintId": {
+              "type": "parameterId",
+              "parameterId": "primaryConstraintId"
+            },
+            "primaryConstraintTitle": {
+              "type": "parameterId",
+              "parameterId": "primaryConstraintTitle"
+            },
+            "flowEfficiencyPct": {
+              "type": "parameterId",
+              "parameterId": "flowEfficiencyPct"
+            },
+            "overallHealthScore": {
+              "type": "parameterId",
+              "parameterId": "overallHealthScore"
+            },
+            "andonRedCount": {
+              "type": "parameterId",
+              "parameterId": "andonRedCount"
+            },
+            "andonYellowCount": {
+              "type": "parameterId",
+              "parameterId": "andonYellowCount"
+            },
+            "totalOpenIssues": {
+              "type": "parameterId",
+              "parameterId": "totalOpenIssues"
+            },
+            "totalOpenPrs": {
+              "type": "parameterId",
+              "parameterId": "totalOpenPrs"
+            },
+            "totalMergedPrs7d": {
+              "type": "parameterId",
+              "parameterId": "totalMergedPrs7d"
+            },
+            "totalDoneIssues7d": {
+              "type": "parameterId",
+              "parameterId": "totalDoneIssues7d"
+            },
+            "summaryNotes": {
+              "type": "parameterId",
+              "parameterId": "summaryNotes"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "EQUALS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "scope"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": "awai-kotoba-jun"
+                }
+              }
+            }
+          },
+          "failureMessage": "scope must be awai-kotoba-jun (GFTD/MITHRIL prohibited)",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "create-procurement-item": {
+      "apiName": "create-procurement-item",
+      "displayName": "Record Procurement Item",
+      "parameterOrdering": [
+        "procurementId",
+        "runId",
+        "category",
+        "name",
+        "supplierOrSource",
+        "leadTimeDays",
+        "requiredQty",
+        "readyQty",
+        "fulfillmentPct",
+        "bottleneckRisk",
+        "blockerSummary",
+        "ownerBot",
+        "authorityTier",
+        "status"
+      ],
+      "parameters": {
+        "authorityTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "blockerSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "bottleneckRisk": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "fulfillmentPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "leadTimeDays": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "procurementId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "readyQty": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "requiredQty": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "supplierOrSource": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ProcurementItem",
+          "propertyValues": {
+            "procurementId": {
+              "type": "parameterId",
+              "parameterId": "procurementId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "category": {
+              "type": "parameterId",
+              "parameterId": "category"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "supplierOrSource": {
+              "type": "parameterId",
+              "parameterId": "supplierOrSource"
+            },
+            "leadTimeDays": {
+              "type": "parameterId",
+              "parameterId": "leadTimeDays"
+            },
+            "requiredQty": {
+              "type": "parameterId",
+              "parameterId": "requiredQty"
+            },
+            "readyQty": {
+              "type": "parameterId",
+              "parameterId": "readyQty"
+            },
+            "fulfillmentPct": {
+              "type": "parameterId",
+              "parameterId": "fulfillmentPct"
+            },
+            "bottleneckRisk": {
+              "type": "parameterId",
+              "parameterId": "bottleneckRisk"
+            },
+            "blockerSummary": {
+              "type": "parameterId",
+              "parameterId": "blockerSummary"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "authorityTier": {
+              "type": "parameterId",
+              "parameterId": "authorityTier"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "INTERSECTS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "category"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "stringList",
+                  "stringList": {
+                    "strings": [
+                      "hardware",
+                      "compute-node",
+                      "storage",
+                      "cert-dns",
+                      "signing-key",
+                      "quota-license",
+                      "legal-compliance"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "invalid procurement category",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "INTERSECTS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "authorityTier"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "stringList",
+                  "stringList": {
+                    "strings": [
+                      "L2-auto",
+                      "L3-delegated",
+                      "L4-owner"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "authorityTier must be L2-auto, L3-delegated, or L4-owner",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "create-resilience-guard": {
+      "apiName": "create-resilience-guard",
+      "displayName": "Record Resilience Engineering Guard",
+      "parameterOrdering": [
+        "guardId",
+        "runId",
+        "woodsConcept",
+        "scenarioName",
+        "tested",
+        "recoveryMinutes",
+        "fallbackRoute",
+        "singlePointOfFailure",
+        "status",
+        "ownerBot"
+      ],
+      "parameters": {
+        "fallbackRoute": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "guardId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "recoveryMinutes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "scenarioName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "singlePointOfFailure": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "tested": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsBottleneck"
+        },
+        "woodsConcept": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ResilienceGuard",
+          "propertyValues": {
+            "guardId": {
+              "type": "parameterId",
+              "parameterId": "guardId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "woodsConcept": {
+              "type": "parameterId",
+              "parameterId": "woodsConcept"
+            },
+            "scenarioName": {
+              "type": "parameterId",
+              "parameterId": "scenarioName"
+            },
+            "tested": {
+              "type": "parameterId",
+              "parameterId": "tested"
+            },
+            "recoveryMinutes": {
+              "type": "parameterId",
+              "parameterId": "recoveryMinutes"
+            },
+            "fallbackRoute": {
+              "type": "parameterId",
+              "parameterId": "fallbackRoute"
+            },
+            "singlePointOfFailure": {
+              "type": "parameterId",
+              "parameterId": "singlePointOfFailure"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "INTERSECTS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "woodsConcept"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "stringList",
+                  "stringList": {
+                    "strings": [
+                      "rebound",
+                      "robustness",
+                      "graceful-extensibility",
+                      "sustained-adaptability"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "woodsConcept must be rebound, robustness, graceful-extensibility, or sustained-adaptability",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "create-source-audit": {
+      "apiName": "create-source-audit",
+      "displayName": "Record Data Source Audit",
+      "parameterOrdering": [
+        "sourceId",
+        "runId",
+        "name",
+        "sourceKind",
+        "location",
+        "freshnessIso",
+        "sha256",
+        "recordCount",
+        "status",
+        "gapNote"
+      ],
+      "parameters": {
+        "freshnessIso": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "gapNote": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "location": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "recordCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "sourceKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "DataSourceAudit",
+          "propertyValues": {
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "sourceKind": {
+              "type": "parameterId",
+              "parameterId": "sourceKind"
+            },
+            "location": {
+              "type": "parameterId",
+              "parameterId": "location"
+            },
+            "freshnessIso": {
+              "type": "parameterId",
+              "parameterId": "freshnessIso"
+            },
+            "sha256": {
+              "type": "parameterId",
+              "parameterId": "sha256"
+            },
+            "recordCount": {
+              "type": "parameterId",
+              "parameterId": "recordCount"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "gapNote": {
+              "type": "parameterId",
+              "parameterId": "gapNote"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "create-sre-slo-budget": {
+      "apiName": "create-sre-slo-budget",
+      "displayName": "Record SRE SLO & Error Budget",
+      "parameterOrdering": [
+        "sloId",
+        "runId",
+        "serviceName",
+        "sliMetric",
+        "windowDays",
+        "targetPct",
+        "observedPct",
+        "errorBudgetRemainingPct",
+        "burnRate",
+        "policyAction",
+        "canaryGuardEnabled",
+        "evidence",
+        "ownerBot"
+      ],
+      "parameters": {
+        "burnRate": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "canaryGuardEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsBottleneck"
+        },
+        "errorBudgetRemainingPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "observedPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "policyAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "serviceName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "sliMetric": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "sloId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "targetPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "windowDays": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "SreSloBudget",
+          "propertyValues": {
+            "sloId": {
+              "type": "parameterId",
+              "parameterId": "sloId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "serviceName": {
+              "type": "parameterId",
+              "parameterId": "serviceName"
+            },
+            "sliMetric": {
+              "type": "parameterId",
+              "parameterId": "sliMetric"
+            },
+            "windowDays": {
+              "type": "parameterId",
+              "parameterId": "windowDays"
+            },
+            "targetPct": {
+              "type": "parameterId",
+              "parameterId": "targetPct"
+            },
+            "observedPct": {
+              "type": "parameterId",
+              "parameterId": "observedPct"
+            },
+            "errorBudgetRemainingPct": {
+              "type": "parameterId",
+              "parameterId": "errorBudgetRemainingPct"
+            },
+            "burnRate": {
+              "type": "parameterId",
+              "parameterId": "burnRate"
+            },
+            "policyAction": {
+              "type": "parameterId",
+              "parameterId": "policyAction"
+            },
+            "canaryGuardEnabled": {
+              "type": "parameterId",
+              "parameterId": "canaryGuardEnabled"
+            },
+            "evidence": {
+              "type": "parameterId",
+              "parameterId": "evidence"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "INTERSECTS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "policyAction"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "stringList",
+                  "stringList": {
+                    "strings": [
+                      "normal-release",
+                      "canary-only",
+                      "freeze-stabilize"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "policyAction must be normal-release, canary-only, or freeze-stabilize",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "create-toc-accounting": {
+      "apiName": "create-toc-accounting",
+      "displayName": "Record TOC Throughput Accounting",
+      "parameterOrdering": [
+        "accountingId",
+        "runId",
+        "label",
+        "measuredAt",
+        "throughputIssues7d",
+        "throughputPrs7d",
+        "throughputPrs30d",
+        "shippedHardwareCount",
+        "inventoryLinearOpen",
+        "inventoryLinearInProgress",
+        "inventoryLinearStale7d",
+        "inventoryOpenPrs",
+        "inventoryDraftPrs",
+        "inventoryStalePrs7d",
+        "inventoryOpenItems",
+        "inventoryWaitingItems",
+        "inventoryNeedsYouItems",
+        "inventoryActiveItems",
+        "inventoryProposedDispatches",
+        "inventoryOpenHandoffs",
+        "operatingExpenseProcs",
+        "operatingExpenseOverBudgetCats",
+        "operatingExpenseOverheadRamGib",
+        "operatingExpenseEnabledAutos",
+        "operatingExpenseNonCompliantBots",
+        "operatingExpenseInfoGaps",
+        "valueAddItemRatioPct",
+        "wipStaleRatioPct",
+        "prDraftRatioPct",
+        "prStaleRatioPct",
+        "estimateCoveragePct",
+        "cycleCoveragePct",
+        "littlesLawGlobalWipDays",
+        "littlesLawGlobalBacklogWeeks"
+      ],
+      "parameters": {
+        "accountingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "cycleCoveragePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "estimateCoveragePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "inventoryActiveItems": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "inventoryDraftPrs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "inventoryLinearInProgress": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "inventoryLinearOpen": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "inventoryLinearStale7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "inventoryNeedsYouItems": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "inventoryOpenHandoffs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "inventoryOpenItems": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "inventoryOpenPrs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "inventoryProposedDispatches": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "inventoryStalePrs7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "inventoryWaitingItems": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "littlesLawGlobalBacklogWeeks": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "littlesLawGlobalWipDays": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "measuredAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "MeasuredAt"
+        },
+        "operatingExpenseEnabledAutos": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "operatingExpenseInfoGaps": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "operatingExpenseNonCompliantBots": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "operatingExpenseOverBudgetCats": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "operatingExpenseOverheadRamGib": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "operatingExpenseProcs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "prDraftRatioPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "prStaleRatioPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "shippedHardwareCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "throughputIssues7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "throughputPrs30d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "throughputPrs7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "valueAddItemRatioPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "wipStaleRatioPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "TocThroughputAccounting",
+          "propertyValues": {
+            "accountingId": {
+              "type": "parameterId",
+              "parameterId": "accountingId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "measuredAt": {
+              "type": "parameterId",
+              "parameterId": "measuredAt"
+            },
+            "throughputIssues7d": {
+              "type": "parameterId",
+              "parameterId": "throughputIssues7d"
+            },
+            "throughputPrs7d": {
+              "type": "parameterId",
+              "parameterId": "throughputPrs7d"
+            },
+            "throughputPrs30d": {
+              "type": "parameterId",
+              "parameterId": "throughputPrs30d"
+            },
+            "shippedHardwareCount": {
+              "type": "parameterId",
+              "parameterId": "shippedHardwareCount"
+            },
+            "inventoryLinearOpen": {
+              "type": "parameterId",
+              "parameterId": "inventoryLinearOpen"
+            },
+            "inventoryLinearInProgress": {
+              "type": "parameterId",
+              "parameterId": "inventoryLinearInProgress"
+            },
+            "inventoryLinearStale7d": {
+              "type": "parameterId",
+              "parameterId": "inventoryLinearStale7d"
+            },
+            "inventoryOpenPrs": {
+              "type": "parameterId",
+              "parameterId": "inventoryOpenPrs"
+            },
+            "inventoryDraftPrs": {
+              "type": "parameterId",
+              "parameterId": "inventoryDraftPrs"
+            },
+            "inventoryStalePrs7d": {
+              "type": "parameterId",
+              "parameterId": "inventoryStalePrs7d"
+            },
+            "inventoryOpenItems": {
+              "type": "parameterId",
+              "parameterId": "inventoryOpenItems"
+            },
+            "inventoryWaitingItems": {
+              "type": "parameterId",
+              "parameterId": "inventoryWaitingItems"
+            },
+            "inventoryNeedsYouItems": {
+              "type": "parameterId",
+              "parameterId": "inventoryNeedsYouItems"
+            },
+            "inventoryActiveItems": {
+              "type": "parameterId",
+              "parameterId": "inventoryActiveItems"
+            },
+            "inventoryProposedDispatches": {
+              "type": "parameterId",
+              "parameterId": "inventoryProposedDispatches"
+            },
+            "inventoryOpenHandoffs": {
+              "type": "parameterId",
+              "parameterId": "inventoryOpenHandoffs"
+            },
+            "operatingExpenseProcs": {
+              "type": "parameterId",
+              "parameterId": "operatingExpenseProcs"
+            },
+            "operatingExpenseOverBudgetCats": {
+              "type": "parameterId",
+              "parameterId": "operatingExpenseOverBudgetCats"
+            },
+            "operatingExpenseOverheadRamGib": {
+              "type": "parameterId",
+              "parameterId": "operatingExpenseOverheadRamGib"
+            },
+            "operatingExpenseEnabledAutos": {
+              "type": "parameterId",
+              "parameterId": "operatingExpenseEnabledAutos"
+            },
+            "operatingExpenseNonCompliantBots": {
+              "type": "parameterId",
+              "parameterId": "operatingExpenseNonCompliantBots"
+            },
+            "operatingExpenseInfoGaps": {
+              "type": "parameterId",
+              "parameterId": "operatingExpenseInfoGaps"
+            },
+            "valueAddItemRatioPct": {
+              "type": "parameterId",
+              "parameterId": "valueAddItemRatioPct"
+            },
+            "wipStaleRatioPct": {
+              "type": "parameterId",
+              "parameterId": "wipStaleRatioPct"
+            },
+            "prDraftRatioPct": {
+              "type": "parameterId",
+              "parameterId": "prDraftRatioPct"
+            },
+            "prStaleRatioPct": {
+              "type": "parameterId",
+              "parameterId": "prStaleRatioPct"
+            },
+            "estimateCoveragePct": {
+              "type": "parameterId",
+              "parameterId": "estimateCoveragePct"
+            },
+            "cycleCoveragePct": {
+              "type": "parameterId",
+              "parameterId": "cycleCoveragePct"
+            },
+            "littlesLawGlobalWipDays": {
+              "type": "parameterId",
+              "parameterId": "littlesLawGlobalWipDays"
+            },
+            "littlesLawGlobalBacklogWeeks": {
+              "type": "parameterId",
+              "parameterId": "littlesLawGlobalBacklogWeeks"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "create-toc-constraint": {
+      "apiName": "create-toc-constraint",
+      "displayName": "Register TOC Constraint",
+      "parameterOrdering": [
+        "constraintId",
+        "runId",
+        "stationId",
+        "rank",
+        "title",
+        "constraintKind",
+        "severity",
+        "impactScore",
+        "impactedStreamsCsv",
+        "impactedUnitCount",
+        "evidenceSummary",
+        "step1Identify",
+        "step2Exploit",
+        "step3Subordinate",
+        "step4Elevate",
+        "step5PreventInertia",
+        "ownerBot",
+        "authorityTier",
+        "status"
+      ],
+      "parameters": {
+        "authorityTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "constraintId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "constraintKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "evidenceSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "impactScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "impactedStreamsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "impactedUnitCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "rank": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "stationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "step1Identify": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "step2Exploit": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "step3Subordinate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "step4Elevate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "step5PreventInertia": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "TocConstraint",
+          "propertyValues": {
+            "constraintId": {
+              "type": "parameterId",
+              "parameterId": "constraintId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "stationId": {
+              "type": "parameterId",
+              "parameterId": "stationId"
+            },
+            "rank": {
+              "type": "parameterId",
+              "parameterId": "rank"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "constraintKind": {
+              "type": "parameterId",
+              "parameterId": "constraintKind"
+            },
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "impactScore": {
+              "type": "parameterId",
+              "parameterId": "impactScore"
+            },
+            "impactedStreamsCsv": {
+              "type": "parameterId",
+              "parameterId": "impactedStreamsCsv"
+            },
+            "impactedUnitCount": {
+              "type": "parameterId",
+              "parameterId": "impactedUnitCount"
+            },
+            "evidenceSummary": {
+              "type": "parameterId",
+              "parameterId": "evidenceSummary"
+            },
+            "step1Identify": {
+              "type": "parameterId",
+              "parameterId": "step1Identify"
+            },
+            "step2Exploit": {
+              "type": "parameterId",
+              "parameterId": "step2Exploit"
+            },
+            "step3Subordinate": {
+              "type": "parameterId",
+              "parameterId": "step3Subordinate"
+            },
+            "step4Elevate": {
+              "type": "parameterId",
+              "parameterId": "step4Elevate"
+            },
+            "step5PreventInertia": {
+              "type": "parameterId",
+              "parameterId": "step5PreventInertia"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "authorityTier": {
+              "type": "parameterId",
+              "parameterId": "authorityTier"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "INTERSECTS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "authorityTier"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "stringList",
+                  "stringList": {
+                    "strings": [
+                      "L2-auto",
+                      "L3-delegated",
+                      "L4-owner"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "authorityTier must be L2-auto, L3-delegated, or L4-owner",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "create-tps-waste": {
+      "apiName": "create-tps-waste",
+      "displayName": "Record TPS Waste",
+      "parameterOrdering": [
+        "wasteId",
+        "runId",
+        "wasteType",
+        "japaneseName",
+        "title",
+        "severityScore",
+        "quantifiedCount",
+        "quantifiedUnit",
+        "estimatedDragPct",
+        "primaryEvidence",
+        "rootCause",
+        "kaizenCountermeasure",
+        "ownerBot"
+      ],
+      "parameters": {
+        "estimatedDragPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "japaneseName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "kaizenCountermeasure": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "primaryEvidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "quantifiedCount": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "quantifiedUnit": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "rootCause": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "severityScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "wasteId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "wasteType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "TpsWasteRecord",
+          "propertyValues": {
+            "wasteId": {
+              "type": "parameterId",
+              "parameterId": "wasteId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "wasteType": {
+              "type": "parameterId",
+              "parameterId": "wasteType"
+            },
+            "japaneseName": {
+              "type": "parameterId",
+              "parameterId": "japaneseName"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "severityScore": {
+              "type": "parameterId",
+              "parameterId": "severityScore"
+            },
+            "quantifiedCount": {
+              "type": "parameterId",
+              "parameterId": "quantifiedCount"
+            },
+            "quantifiedUnit": {
+              "type": "parameterId",
+              "parameterId": "quantifiedUnit"
+            },
+            "estimatedDragPct": {
+              "type": "parameterId",
+              "parameterId": "estimatedDragPct"
+            },
+            "primaryEvidence": {
+              "type": "parameterId",
+              "parameterId": "primaryEvidence"
+            },
+            "rootCause": {
+              "type": "parameterId",
+              "parameterId": "rootCause"
+            },
+            "kaizenCountermeasure": {
+              "type": "parameterId",
+              "parameterId": "kaizenCountermeasure"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "INTERSECTS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "wasteType"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "stringList",
+                  "stringList": {
+                    "strings": [
+                      "overproduction",
+                      "waiting",
+                      "transport",
+                      "overprocessing",
+                      "inventory",
+                      "motion",
+                      "defects"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "wasteType must be one of the 7 TPS wastes",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "create-upstream-blocker": {
+      "apiName": "create-upstream-blocker",
+      "displayName": "Register Upstream Blocker",
+      "parameterOrdering": [
+        "blockerId",
+        "runId",
+        "issueKey",
+        "title",
+        "stateType",
+        "ownerBot",
+        "blockedCount",
+        "downstreamBotsCsv",
+        "isCrossBot",
+        "tocImpactScore",
+        "unblockAction"
+      ],
+      "parameters": {
+        "blockedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "blockerId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "downstreamBotsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "isCrossBot": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsBottleneck"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "stateType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "tocImpactScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "unblockAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "UpstreamBlocker",
+          "propertyValues": {
+            "blockerId": {
+              "type": "parameterId",
+              "parameterId": "blockerId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "issueKey": {
+              "type": "parameterId",
+              "parameterId": "issueKey"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "stateType": {
+              "type": "parameterId",
+              "parameterId": "stateType"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "blockedCount": {
+              "type": "parameterId",
+              "parameterId": "blockedCount"
+            },
+            "downstreamBotsCsv": {
+              "type": "parameterId",
+              "parameterId": "downstreamBotsCsv"
+            },
+            "isCrossBot": {
+              "type": "parameterId",
+              "parameterId": "isCrossBot"
+            },
+            "tocImpactScore": {
+              "type": "parameterId",
+              "parameterId": "tocImpactScore"
+            },
+            "unblockAction": {
+              "type": "parameterId",
+              "parameterId": "unblockAction"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "create-value-stream": {
+      "apiName": "create-value-stream",
+      "displayName": "Create Value Stream",
+      "parameterOrdering": [
+        "streamId",
+        "runId",
+        "streamKind",
+        "code",
+        "name",
+        "leadBot",
+        "throughput7d",
+        "inventoryOpen",
+        "wipInProgress",
+        "staleWip7d",
+        "blockedCount",
+        "littlesLawLeadDays",
+        "backlogDrainWeeks",
+        "taktTimeHours",
+        "cycleTimeHours",
+        "flowEfficiencyPct",
+        "wipLimit",
+        "wipOverrunRatio",
+        "heijunkaHealth",
+        "status"
+      ],
+      "parameters": {
+        "backlogDrainWeeks": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "blockedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "code": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "cycleTimeHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "flowEfficiencyPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "heijunkaHealth": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "inventoryOpen": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "leadBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "littlesLawLeadDays": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "staleWip7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "streamId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "streamKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "taktTimeHours": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "throughput7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "wipInProgress": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "wipLimit": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "wipOverrunRatio": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ValueStream",
+          "propertyValues": {
+            "streamId": {
+              "type": "parameterId",
+              "parameterId": "streamId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "streamKind": {
+              "type": "parameterId",
+              "parameterId": "streamKind"
+            },
+            "code": {
+              "type": "parameterId",
+              "parameterId": "code"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "leadBot": {
+              "type": "parameterId",
+              "parameterId": "leadBot"
+            },
+            "throughput7d": {
+              "type": "parameterId",
+              "parameterId": "throughput7d"
+            },
+            "inventoryOpen": {
+              "type": "parameterId",
+              "parameterId": "inventoryOpen"
+            },
+            "wipInProgress": {
+              "type": "parameterId",
+              "parameterId": "wipInProgress"
+            },
+            "staleWip7d": {
+              "type": "parameterId",
+              "parameterId": "staleWip7d"
+            },
+            "blockedCount": {
+              "type": "parameterId",
+              "parameterId": "blockedCount"
+            },
+            "littlesLawLeadDays": {
+              "type": "parameterId",
+              "parameterId": "littlesLawLeadDays"
+            },
+            "backlogDrainWeeks": {
+              "type": "parameterId",
+              "parameterId": "backlogDrainWeeks"
+            },
+            "taktTimeHours": {
+              "type": "parameterId",
+              "parameterId": "taktTimeHours"
+            },
+            "cycleTimeHours": {
+              "type": "parameterId",
+              "parameterId": "cycleTimeHours"
+            },
+            "flowEfficiencyPct": {
+              "type": "parameterId",
+              "parameterId": "flowEfficiencyPct"
+            },
+            "wipLimit": {
+              "type": "parameterId",
+              "parameterId": "wipLimit"
+            },
+            "wipOverrunRatio": {
+              "type": "parameterId",
+              "parameterId": "wipOverrunRatio"
+            },
+            "heijunkaHealth": {
+              "type": "parameterId",
+              "parameterId": "heijunkaHealth"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "create-workstation-capacity": {
+      "apiName": "create-workstation-capacity",
+      "displayName": "Create Workstation Capacity",
+      "parameterOrdering": [
+        "stationId",
+        "runId",
+        "name",
+        "layer",
+        "constraintType",
+        "unit",
+        "capacityLimit",
+        "currentLoad",
+        "utilizationPct",
+        "isBottleneck",
+        "status",
+        "evidence"
+      ],
+      "parameters": {
+        "capacityLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "constraintType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "currentLoad": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "isBottleneck": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsBottleneck"
+        },
+        "layer": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "stationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "unit": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "utilizationPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "WorkstationCapacity",
+          "propertyValues": {
+            "stationId": {
+              "type": "parameterId",
+              "parameterId": "stationId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "layer": {
+              "type": "parameterId",
+              "parameterId": "layer"
+            },
+            "constraintType": {
+              "type": "parameterId",
+              "parameterId": "constraintType"
+            },
+            "unit": {
+              "type": "parameterId",
+              "parameterId": "unit"
+            },
+            "capacityLimit": {
+              "type": "parameterId",
+              "parameterId": "capacityLimit"
+            },
+            "currentLoad": {
+              "type": "parameterId",
+              "parameterId": "currentLoad"
+            },
+            "utilizationPct": {
+              "type": "parameterId",
+              "parameterId": "utilizationPct"
+            },
+            "isBottleneck": {
+              "type": "parameterId",
+              "parameterId": "isBottleneck"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "evidence": {
+              "type": "parameterId",
+              "parameterId": "evidence"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-andon-signal": {
+      "apiName": "update-andon-signal",
+      "displayName": "Update Andon Signal",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "level",
+        "title",
+        "observedValue",
+        "thresholdValue",
+        "lineStopped",
+        "escalationBot",
+        "remediationCommand",
+        "status"
+      ],
+      "parameters": {
+        "escalationBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "level": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "lineStopped": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsBottleneck"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AndonSignal",
+            "objectTypeApiName": "AndonSignal"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "observedValue": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "remediationCommand": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "thresholdValue": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "AndonSignal",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "level": {
+              "type": "parameterId",
+              "parameterId": "level"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "observedValue": {
+              "type": "parameterId",
+              "parameterId": "observedValue"
+            },
+            "thresholdValue": {
+              "type": "parameterId",
+              "parameterId": "thresholdValue"
+            },
+            "lineStopped": {
+              "type": "parameterId",
+              "parameterId": "lineStopped"
+            },
+            "escalationBot": {
+              "type": "parameterId",
+              "parameterId": "escalationBot"
+            },
+            "remediationCommand": {
+              "type": "parameterId",
+              "parameterId": "remediationCommand"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-bowtie-stage": {
+      "apiName": "update-bowtie-stage",
+      "displayName": "Update Bowtie Value Stage",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "name",
+        "conversionMetric",
+        "observedValue",
+        "targetValue",
+        "conversionRatePct",
+        "stageWipLimit",
+        "currentWip",
+        "cycleDays",
+        "isBottleneck",
+        "telemetryStatus",
+        "constraintReason",
+        "kaizenAction",
+        "ownerBot",
+        "linkedSloId"
+      ],
+      "parameters": {
+        "constraintReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "conversionMetric": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "conversionRatePct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "currentWip": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "cycleDays": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "isBottleneck": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsBottleneck"
+        },
+        "kaizenAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "linkedSloId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "BowtieStage",
+            "objectTypeApiName": "BowtieStage"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "observedValue": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "stageWipLimit": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "targetValue": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "telemetryStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "BowtieStage",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "conversionMetric": {
+              "type": "parameterId",
+              "parameterId": "conversionMetric"
+            },
+            "observedValue": {
+              "type": "parameterId",
+              "parameterId": "observedValue"
+            },
+            "targetValue": {
+              "type": "parameterId",
+              "parameterId": "targetValue"
+            },
+            "conversionRatePct": {
+              "type": "parameterId",
+              "parameterId": "conversionRatePct"
+            },
+            "stageWipLimit": {
+              "type": "parameterId",
+              "parameterId": "stageWipLimit"
+            },
+            "currentWip": {
+              "type": "parameterId",
+              "parameterId": "currentWip"
+            },
+            "cycleDays": {
+              "type": "parameterId",
+              "parameterId": "cycleDays"
+            },
+            "isBottleneck": {
+              "type": "parameterId",
+              "parameterId": "isBottleneck"
+            },
+            "telemetryStatus": {
+              "type": "parameterId",
+              "parameterId": "telemetryStatus"
+            },
+            "constraintReason": {
+              "type": "parameterId",
+              "parameterId": "constraintReason"
+            },
+            "kaizenAction": {
+              "type": "parameterId",
+              "parameterId": "kaizenAction"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "linkedSloId": {
+              "type": "parameterId",
+              "parameterId": "linkedSloId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-measurement-run": {
+      "apiName": "update-measurement-run",
+      "displayName": "Update Measurement Run",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "label",
+        "status",
+        "primaryConstraintId",
+        "primaryConstraintTitle",
+        "flowEfficiencyPct",
+        "overallHealthScore",
+        "andonRedCount",
+        "andonYellowCount",
+        "totalOpenIssues",
+        "totalOpenPrs",
+        "totalMergedPrs7d",
+        "totalDoneIssues7d",
+        "summaryNotes"
+      ],
+      "parameters": {
+        "andonRedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "andonYellowCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "flowEfficiencyPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "MeasurementRun",
+            "objectTypeApiName": "MeasurementRun"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "overallHealthScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "primaryConstraintId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "primaryConstraintTitle": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "summaryNotes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "totalDoneIssues7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "totalMergedPrs7d": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "totalOpenIssues": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "totalOpenPrs": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "MeasurementRun",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "primaryConstraintId": {
+              "type": "parameterId",
+              "parameterId": "primaryConstraintId"
+            },
+            "primaryConstraintTitle": {
+              "type": "parameterId",
+              "parameterId": "primaryConstraintTitle"
+            },
+            "flowEfficiencyPct": {
+              "type": "parameterId",
+              "parameterId": "flowEfficiencyPct"
+            },
+            "overallHealthScore": {
+              "type": "parameterId",
+              "parameterId": "overallHealthScore"
+            },
+            "andonRedCount": {
+              "type": "parameterId",
+              "parameterId": "andonRedCount"
+            },
+            "andonYellowCount": {
+              "type": "parameterId",
+              "parameterId": "andonYellowCount"
+            },
+            "totalOpenIssues": {
+              "type": "parameterId",
+              "parameterId": "totalOpenIssues"
+            },
+            "totalOpenPrs": {
+              "type": "parameterId",
+              "parameterId": "totalOpenPrs"
+            },
+            "totalMergedPrs7d": {
+              "type": "parameterId",
+              "parameterId": "totalMergedPrs7d"
+            },
+            "totalDoneIssues7d": {
+              "type": "parameterId",
+              "parameterId": "totalDoneIssues7d"
+            },
+            "summaryNotes": {
+              "type": "parameterId",
+              "parameterId": "summaryNotes"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-sre-slo-budget": {
+      "apiName": "update-sre-slo-budget",
+      "displayName": "Update SRE SLO & Error Budget",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "sliMetric",
+        "windowDays",
+        "targetPct",
+        "observedPct",
+        "errorBudgetRemainingPct",
+        "burnRate",
+        "policyAction",
+        "canaryGuardEnabled",
+        "evidence",
+        "ownerBot"
+      ],
+      "parameters": {
+        "burnRate": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "canaryGuardEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsBottleneck"
+        },
+        "errorBudgetRemainingPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "SreSloBudget",
+            "objectTypeApiName": "SreSloBudget"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "observedPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "policyAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "sliMetric": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "targetPct": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "windowDays": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "SreSloBudget",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "sliMetric": {
+              "type": "parameterId",
+              "parameterId": "sliMetric"
+            },
+            "windowDays": {
+              "type": "parameterId",
+              "parameterId": "windowDays"
+            },
+            "targetPct": {
+              "type": "parameterId",
+              "parameterId": "targetPct"
+            },
+            "observedPct": {
+              "type": "parameterId",
+              "parameterId": "observedPct"
+            },
+            "errorBudgetRemainingPct": {
+              "type": "parameterId",
+              "parameterId": "errorBudgetRemainingPct"
+            },
+            "burnRate": {
+              "type": "parameterId",
+              "parameterId": "burnRate"
+            },
+            "policyAction": {
+              "type": "parameterId",
+              "parameterId": "policyAction"
+            },
+            "canaryGuardEnabled": {
+              "type": "parameterId",
+              "parameterId": "canaryGuardEnabled"
+            },
+            "evidence": {
+              "type": "parameterId",
+              "parameterId": "evidence"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-toc-constraint": {
+      "apiName": "update-toc-constraint",
+      "displayName": "Update TOC Constraint",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "rank",
+        "title",
+        "constraintKind",
+        "severity",
+        "impactScore",
+        "impactedStreamsCsv",
+        "impactedUnitCount",
+        "evidenceSummary",
+        "step1Identify",
+        "step2Exploit",
+        "step3Subordinate",
+        "step4Elevate",
+        "step5PreventInertia",
+        "ownerBot",
+        "authorityTier",
+        "status"
+      ],
+      "parameters": {
+        "authorityTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "constraintKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "evidenceSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "impactScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FlowEfficiencyPct"
+        },
+        "impactedStreamsCsv": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "impactedUnitCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "TocConstraint",
+            "objectTypeApiName": "TocConstraint"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "ownerBot": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "rank": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "AndonRedCount"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "step1Identify": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "step2Exploit": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "step3Subordinate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "step4Elevate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "step5PreventInertia": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RunId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "TocConstraint",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "rank": {
+              "type": "parameterId",
+              "parameterId": "rank"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "constraintKind": {
+              "type": "parameterId",
+              "parameterId": "constraintKind"
+            },
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "impactScore": {
+              "type": "parameterId",
+              "parameterId": "impactScore"
+            },
+            "impactedStreamsCsv": {
+              "type": "parameterId",
+              "parameterId": "impactedStreamsCsv"
+            },
+            "impactedUnitCount": {
+              "type": "parameterId",
+              "parameterId": "impactedUnitCount"
+            },
+            "evidenceSummary": {
+              "type": "parameterId",
+              "parameterId": "evidenceSummary"
+            },
+            "step1Identify": {
+              "type": "parameterId",
+              "parameterId": "step1Identify"
+            },
+            "step2Exploit": {
+              "type": "parameterId",
+              "parameterId": "step2Exploit"
+            },
+            "step3Subordinate": {
+              "type": "parameterId",
+              "parameterId": "step3Subordinate"
+            },
+            "step4Elevate": {
+              "type": "parameterId",
+              "parameterId": "step4Elevate"
+            },
+            "step5PreventInertia": {
+              "type": "parameterId",
+              "parameterId": "step5PreventInertia"
+            },
+            "ownerBot": {
+              "type": "parameterId",
+              "parameterId": "ownerBot"
+            },
+            "authorityTier": {
+              "type": "parameterId",
+              "parameterId": "authorityTier"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

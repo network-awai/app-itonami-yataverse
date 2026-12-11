@@ -29,7 +29,7 @@ pnpm osdk:status       # pid, /healthz, authenticated probe, volume and file-sys
 pnpm osdk:logs -- --lines 200 [--follow]
 pnpm osdk:stop         # SIGTERM to the recorded pid if, and only if, it runs serve.mts for this port
 pnpm osdk:plist        # print a launchd template; it is never loaded by these scripts
-pnpm osdk:import -- --ontology <id> --file <rows.json|jsonl>   # add-only row import into a stopped store
+pnpm osdk:import -- --ontology <id> --file <rows.json|jsonl>   # add-only row import into a stopped store; lines are {objectType, row} or {objectType, properties}
 pnpm osdk:import-history   # replace a store with rows matched from each source's history/ (server stopped; --replace if it holds rows)
 pnpm osdk:backup [-- --out <dir>]           # consistent copy while the server runs, with a sha256 manifest
 pnpm osdk:verify-backup -- --from <dir>     # check a backup against its manifest
@@ -61,9 +61,42 @@ The default data directory is on the internal APFS volume, under `~/Library/Appl
 - A `/Volumes/...` path whose volume is not mounted. It would otherwise resolve to the internal Data volume.
 - Another path on the internal disk, outside `~/Library/Application Support/yataverse/`, unless you pass `--allow-internal-disk`.
 - A path on a disk image, such as a sparsebundle.
-- `import`, `import-history` and `restore` also refuse while a server is listening on the port.
+- `import`, `import-history`, `restore` and `sync` also refuse while a server is listening on the port.
 
 A fresh data directory starts empty. `--seed-synthetic` fills it instead with deterministic synthetic rows, 12 per type, with foreign keys that follow the links; use that only for conformance runs on a scratch directory. A running server takes rows through its Actions, which is how Kanji's `backfill` loads its history. `osdk:import` adds rows to a stopped store: it is add-only and idempotent, and any row that differs from a stored row with the same primary key aborts the whole import. `osdk:import-history` replaces a store with rows from the source workspaces' `history/` JSON files, read only. It matches rows to object types by schema and prints counts, never values. Imported host data stays in the data directory and is never committed.
+
+### Scenario state
+
+Unexpired [Ontology Scenarios](foundry-ontology-v2.md#loopback-ontology-scenarios)
+can be reopened by RID after restarting with the same data directory. The
+server writes the captured base and current rows in one flushed file under
+`.ontology-scenarios/<profile>/` and publishes it by rename. Each data
+directory supports one running server. An owner marker prevents two local
+servers from writing it concurrently. A restart can reclaim a marker when its
+local process has exited. The server refuses an owner from another host or an
+unrecognized marker.
+
+The Scenario files contain ontology rows and inherit the data directory's
+local access restrictions. They are separate from the model snapshots exported
+by `osdk:backup`. Copy Scenario files alongside the rest of the data directory
+with the server stopped when moving a local instance. The server ignores
+scenarios for a different ontology or visible object schema and removes expired
+files when loading them.
+
+### Syncing a regenerated export: `pnpm osdk:sync:agent-dijkstra-planner`
+
+`agent-dijkstra-planner` (Yataverse item 930) is vendored from `shared/agent-dijkstra-planner-ontology/ontology.mts` together with Kanji's `yataverse-model.json` summary. `osdk:compile` refuses the model unless the summary pins the vendored source's sha256 and names exactly the compiled object, link and action types. Its rows are not vendored. The workspace rewrites `exports/yataverse-rows.jsonl` and `exports/manifest.json` (`yataverse.osdk-export.v1`) after every agent run, and the sync loads that snapshot into a stopped store:
+
+```sh
+pnpm osdk:sync:agent-dijkstra-planner -- --data-dir <dir> --port <port> [--manifest <manifest.json>] [--apply] [--prune] [--resident]
+```
+
+- `--data-dir` and `--port` are required. Port 8788 or the default data directory needs `--resident`. Like `osdk:import`, the sync refuses while a server answers on `--port`.
+- It is a dry run unless you pass `--apply`. `--apply` commits all edits as one snapshot rename.
+- It refuses the snapshot unless the rows' sha256, total count and per-type counts equal the manifest, the file ends with a newline, the manifest did not change during the read, every line carries the model's RID, `primaryKey` equals the row's key property, and no key repeats. Every row must also be valid for the model, with no extra coercion: booleans must be `true`/`false`.
+- Rows are upserted by primary key. A new key is added. A changed row is replaced whole, so a property the export drops is cleared. An identical row is left alone, so a second run of the same snapshot makes no edits and leaves `objects.json` byte-identical.
+- Deletion: a stored row whose key the snapshot no longer has is reported as `stale` and kept. `--prune` deletes stale rows. Stale rows are kept by default because the ontology's 14 actions can also create rows that the export never carried. Use `--prune` when the store is fed only by the export.
+- It prints counts, timing and peak memory, never row values. On 21mbp the full snapshot of 14,022 rows (9.6 MB) reads, checks and commits in about 0.65 s with a peak RSS of about 230 MiB. That is well inside the server's limits: pages of up to 10,000, and no row cap.
 
 ### Authentication
 
@@ -99,7 +132,7 @@ const leases = await client({ type: "object", apiName: "WorkspaceLease" } as any
 | Aggregation | Metrics `count`, `min`, `max`, `sum`, `avg`, `exactDistinct`, `approximateDistinct` and `approximatePercentile`. Group by `exact` (with `maxGroupCount`, `includeNullValues` and `defaultValue`), `fixedWidth` or `ranges`. |
 | Links | `GET objects/{t}/{pk}/links/{l}[/{pk2}]` and `searchAround`, in both directions of every one-to-many link. The ONE side reports `foreignKeyPropertyApiName`. |
 | Pagination | Offset tokens bound to the path or object set, select, order and page size. A forged or mismatched token returns 400 `InvalidPageToken`. Page size is 1 to 10,000, default 1,000. Lists include `totalCount`. |
-| Actions | `POST actions/{a}/apply` with `VALIDATE_ONLY` or `VALIDATE_AND_EXECUTE` and `returnEdits`, and `POST actions/{a}/applyBatch` (up to 20, atomic). Parameters are checked against their types, `required` and object-reference existence. A created object must have a primary key. Submission criteria come from the IR plus an optional overlay. Rules: `addObject`, `modifyObject` (an omitted optional parameter leaves the property unchanged) and `deleteObject`. Edits commit atomically. A duplicate primary key returns 409 `ObjectAlreadyExists`. |
+| Actions | `POST actions/{a}/apply` with `VALIDATE_ONLY` or `VALIDATE_AND_EXECUTE` and `returnEdits`, and `POST actions/{a}/applyBatch` (up to 20, atomic). Parameters are checked against their types, `required`, closed `allowedValues` (`oneOf`) sets and object-reference existence. A created object must have a primary key. Submission criteria come from the IR plus an optional overlay. Rules: `addObject`, `modifyObject` (an omitted optional parameter leaves the property unchanged) and `deleteObject`. Edits commit atomically. A duplicate primary key returns 409 `ObjectAlreadyExists`. |
 | Subscriptions | WebSocket `ontologySubscriptions/ontologies/{o}/streamSubscriptions` using the client's protocol. A subscribe message replaces the connection's subscription set and gets `subscribeResponses`. Each commit sends `objectSetChanged` with `ADDED_OR_UPDATED` for objects in the set and `REMOVED` for objects that left it or were deleted. |
 
 Invalid submissions return HTTP 200 with `validation.result = "INVALID"`, which `@osdk/client` turns into `ActionValidationError`. Other errors use the Foundry error body (`errorCode`, `errorName`, `errorInstanceId`, `parameters`).
@@ -115,15 +148,34 @@ Invalid submissions return HTTP 200 with `validation.result = "INVALID"`, which 
 1. **Submission criteria.** Before Kanji #512 none of the three ontologies defined any; the guarded job transitions now do (item 12). The server evaluates IR conditions `true`, `false`, `and`, `or`, `not` and `comparison` (`EQUALS`, `NOT_EQUALS`, `GREATER_THAN[_OR_EQUALS]`, `LESS_THAN[_OR_EQUALS]`, `INTERSECTS`, `MATCHES`) over parameters and static values. It also evaluates `objectParameterPropertyValue`, which reads the current stored value of an object parameter's property, so an ontology can state a transition guard such as `job.state == fromState`. Any other operand, including user, group and marking operands, fails closed. The conformance rejection case runs against a loopback overlay, `test/osdk/criteria-overlay.json`, in the IR condition shape.
 2. **Modify and delete actions.** Each ontology has modify actions now (`release-workspace-lease`, `update-kanji-job`, `update-capacity-job-release`, and the modify rule of the guarded transitions). None of the three has a delete action. A test-only maker ontology, `test/osdk/fixtures/delete-probe`, covers `deleteObject` and the `REMOVED` subscription event.
 3. **Optional primary keys.** Maker emits create-action primary-key parameters as `notRequired`. The server reports a missing primary key as an invalid parameter rather than creating a keyless object.
-4. **Invalid submissions.** These return 200 with an `INVALID` validation. This matches what the client checks, but the HTTP status a Foundry stack uses for `VALIDATE_AND_EXECUTE` failures has not been compared. `applyBatch` returns 400 `ActionValidationFailed`.
-5. **Storage model.** Objects live in a JSON snapshot plus edit journal. They are not content-addressed in the Yataverse IPLD ontology store (#83). The Worker's CID read-deny policy does not apply to them, and edits are neither signed nor CID-addressed. Pages use offsets with no snapshot isolation, so concurrent writes can shift later pages.
-6. **Not implemented.** Branches, scenarios and transactions (`branch`, `scenarioRid`, `transactionId` return 400). Interfaces, queries, value types, attachments, media, time series, ciphertext and `editsHistory`. Object sets `interfaceBase`, `methodInput`, `withProperties`, `nearestNeighbors`, `text` and `vector`. Group-by `duration`. Geo and `interval` filters. Many-to-many and object-backed links. Link edits; the ontologies define no link rules.
+4. **Invalid submissions.** These return 200 with an `INVALID` validation. This matches what the client checks, but the HTTP status a Foundry stack uses for `VALIDATE_AND_EXECUTE` failures has not been compared. `applyBatch` returns 400 `ActionValidationFailed`. One exception: a value outside a closed `oneOf` set (maker `allowedValues`, `otherValueAllowed: false`) returns 400 `ActionValidationFailed` when executed, and 200 `INVALID` with a `oneOf` evaluated constraint under `VALIDATE_ONLY`; neither writes anything ([Spec Gap #3](osdk-react-spec-gaps.md#spec-gap-3-allowedvalues--oneof-enforced-server-side)).
+5. **Storage model.** Objects live in a JSON snapshot plus edit journal. They are not content-addressed in the Yataverse IPLD ontology store (#83). The Worker's CID read-deny policy does not apply to them, and edits are neither signed nor CID-addressed. Live pages use offsets, so concurrent writes can shift later pages. Object Set requests and GET object and linked object lists with snapshots enabled retain the initial ordered results in bounded memory for up to ten minutes. A process restart or eviction ends that traversal.
+6. **Unsupported operations.** Transactions (`transactionId` returns 400). Value types, media, time series, ciphertext and `editsHistory`. Object sets `methodInput`, `withProperties`, `nearestNeighbors`, `text` and `vector`. Geo and `interval` filters. Many-to-many and object-backed links. Link edits.
 7. **Search semantics.** Term filters tokenize and match exactly, with no fuzzy or phonetic analyzers. `approximateDistinct` is exact and `approximatePercentile` uses nearest rank.
-8. **Subscriptions.** Object-set subscriptions only. Link subscriptions (`linkTypeSubscriptions`) and reference-property updates are not served. `refreshObjectSet` and `qos` are never sent. Membership is recomputed for each commit.
+8. **Subscriptions.** The local server serves object-set and link-type subscriptions. Link subscriptions send the membership changes (`ADDED` and `REMOVED`) of registered links for selected primary keys after a commit. Both link endpoints must be visible to the resident profile. Reference-property updates, `refreshObjectSet` and `qos` are outside this implementation.
 9. **Identity.** There is one bearer token per start, with no users, OAuth scopes, markings or property security. RIDs are gateway-local and are not Foundry RIDs. The WebSocket handshake echoes the selected `Bearer-<token>` subprotocol, as the client protocol requires, over loopback only.
 10. **History import.** Rows are matched heuristically by schema. Types with no matching history rows stay empty after an import.
 11. **Worker route overlap (resolved).** On `main`, #92 serves an OAuth-protected `/api/v2/ontologies` from `worker/src/foundry-v2.mts`. It shadowed the public device-app read routes from #89. #89 now merges `main` and routes the shared prefix by credentials and selector: anonymous non-browser reads of the catalog or of a device-app ontology go to the public handler, and every request with `Authorization` or `Origin` goes to the OAuth handler ([routing](foundry-ontology-v2.md#routing)). This branch merges that #89, so it now carries #92 as well. The loopback server does not depend on either Worker route.
 12. **Kanji #512 gaps 12(a)–(d) (resolved in the ontology sources).** Until 2026-12-02 the three models had no transition guards, no modify action for `KanjiJob` or `CapacityRecoveryJob`, only `evidenceSha256` as transition evidence, and no way to record `ExecutionRequest` or `releasedBy`. Kanji closed all four in the `.mts` sources; the compiled models and what the server enforces are described in [Guarded job transitions](#guarded-job-transitions). Two limits of the evaluator remain, so these checks stay local: a rule value cannot be `objectParameterPropertyValue` (the guarded actions take `jobId` as a string and a criterion checks it equals `job.jobId`), and there is no arithmetic, so `seq > lastTransitionSeq` stands in for `seq == lastTransitionSeq + 1`. The server does not check that `evidenceJson` hashes to `evidenceSha256`.
+
+## Local attachment uploads
+
+Pass a `File` or a value returned by `createAttachmentUpload` to a TypeScript
+OSDK Action with an attachment parameter. The SDK uploads each file before
+passing its RID to the Action. Attachment properties return metadata and
+content through the SDK. Action validation and unsuccessful batches leave
+their uploads pending for one hour. A pending file is accessible to the same
+loopback bearer. Once a file is attached, reads follow the server's current
+object and Scenario visibility.
+
+Use a data directory to keep bytes across restarts. Files and metadata stay
+under its private `.osdk-attachments` directory. The server removes expired
+pending files and retains unlinked files for two weeks after observing them
+without references. `osdk:backup` includes the files referenced by replayed
+main-ontology rows and their SHA-256 digests in the version 2 manifest.
+`osdk:restore` checks the files and the destination's existing RIDs before
+publishing rows. Scenario-local files and pending uploads stay in the live
+data directory. Foundry's ten-object lifetime limit for a reused attachment is open.
 
 ## Guarded job transitions
 

@@ -12,15 +12,25 @@
 // without stopping the server (see backup.mts).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { castDecimal, decimalType } from '../ontology-sql-decimal.mts';
+import { makeSqlMap, sqlMapEntries } from '../ontology-sql-map.mts';
+import { vectorDimension, vectorValues } from '../ontology-vector-types.mts';
+import { validGeoProperty } from './geo-filters.mts';
 import type { ObjectTypeModel, OntologyModel, WireDataType } from './model.mts';
+import { attachmentCardinality, isAttachmentReference } from './attachment-values.mts';
 
 export type Row = Record<string, unknown>;
+export type Rows = Record<string, Row[]>;
 export type PrimaryKey = string | number | boolean;
 
 export type Edit =
   | { type: 'addObject'; objectType: string; row: Row }
   | { type: 'modifyObject'; objectType: string; primaryKey: PrimaryKey; values: Row }
   | { type: 'deleteObject'; objectType: string; primaryKey: PrimaryKey };
+
+/** Read rows already staged by earlier rules in the same transaction. */
+export type ReadStagedRow = (objectType: string, pk: PrimaryKey) => Row | undefined;
+export type EditPlanner = (read: ReadStagedRow) => Iterable<Edit>;
 
 export interface Change {
   objectType: string;
@@ -49,6 +59,14 @@ const JOURNAL_COMPACT_LINES = 500;
 export function coerceValue(dataType: WireDataType, value: unknown): unknown {
   if (value === null || value === undefined) return undefined;
   switch (dataType.type) {
+    case 'geopoint': case 'geohash': case 'geoshape': {
+      const parsed = validGeoProperty(dataType.type, value);
+      if (!parsed) throw new Error(`expected valid WGS 84 ${dataType.type} geometry`);
+      return parsed;
+    }
+    case 'attachment':
+      if (!isAttachmentReference(value)) throw new Error('expected an attachment reference');
+      return { rid: value.rid };
     case 'string':
       if (typeof value !== 'string') throw new Error('expected a string');
       return value;
@@ -60,9 +78,18 @@ export function coerceValue(dataType: WireDataType, value: unknown): unknown {
       if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw new Error(`expected ${dataType.type}`);
       if (dataType.type === 'integer' && (value > 2147483647 || value < -2147483648)) throw new Error('integer out of range');
       return value;
+    case 'decimal':
+      if (dataType.precision !== undefined) {
+        const precision = dataType.precision;
+        const scale = dataType.scale ?? 0;
+        const type = typeof precision === 'number' && typeof scale === 'number' ? decimalType(precision, scale) : undefined;
+        const decimal = type && castDecimal(value, type);
+        if (!decimal) throw new Error('value does not fit the declared Decimal type');
+        return decimal.toString();
+      }
+      // Bare OSDK decimal properties use the existing numeric wire representation.
     case 'double':
     case 'float':
-    case 'decimal':
       if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) value = Number(value);
       if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`expected ${dataType.type}`);
       return value;
@@ -76,9 +103,35 @@ export function coerceValue(dataType: WireDataType, value: unknown): unknown {
     case 'date':
       if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error('expected a YYYY-MM-DD date');
       return value;
+    case 'vector':
+      if (!vectorDimension(dataType.dimension) || !vectorValues(value, dataType.dimension)) {
+        throw new Error(`expected a finite vector of dimension ${String(dataType.dimension)}`);
+      }
+      return [...value];
     case 'array': {
       if (!Array.isArray(value)) throw new Error('expected an array');
+      if (attachmentCardinality(dataType) === 'multiple' && !value.every(isAttachmentReference)) {
+        throw new Error('expected an array of attachment references');
+      }
       return value.map((item) => coerceValue(dataType.subType as WireDataType, item));
+    }
+    case 'map': {
+      const keyType = dataType.keyType as WireDataType | undefined;
+      const valueType = dataType.valueType as WireDataType | undefined;
+      if (!keyType || !valueType) throw new Error('map key and value types must be declared');
+      return makeSqlMap(Array.from(sqlMapEntries(value), ([key, item]) =>
+        [coerceValue(keyType, key), coerceValue(valueType, item)])).toJSON();
+    }
+    case 'struct': {
+      if (typeof value !== 'object' || Array.isArray(value)) throw new Error('expected a struct object');
+      const fields = dataType.structFieldTypes;
+      if (!fields) throw new Error('struct fields must be declared');
+      const keys = new Set(fields.map(field => field.apiName));
+      if (Object.keys(value).some(key => !keys.has(key))) throw new Error('unknown struct field');
+      return Object.fromEntries(fields.map(field => {
+        const item = Object.hasOwn(value, field.apiName) ? (value as Row)[field.apiName] : null;
+        return [field.apiName, coerceValue(field.dataType, item) ?? null];
+      }));
     }
     default:
       throw new Error(`unsupported data type ${dataType.type}`);
@@ -87,6 +140,13 @@ export function coerceValue(dataType: WireDataType, value: unknown): unknown {
 
 export function pkKey(value: unknown): string {
   return JSON.stringify(value);
+}
+
+function applyChanges(rows: Map<string, Row>, pending: Map<string, Row | undefined>): void {
+  for (const [key, row] of pending) {
+    if (row) rows.set(key, row);
+    else rows.delete(key);
+  }
 }
 
 export class OntologyStore {
@@ -105,9 +165,8 @@ export class OntologyStore {
   }
 
   type(name: string): ObjectTypeModel {
-    const type = this.model.objectTypes[name];
-    if (!type) throw new StoreError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: name });
-    return type;
+    if (!Object.hasOwn(this.model.objectTypes, name)) throw new StoreError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: name });
+    return this.model.objectTypes[name];
   }
 
   /** Normalize a primary key given as a path segment or wire value. */
@@ -115,7 +174,8 @@ export class OntologyStore {
     const type = this.type(typeName);
     const dataType = type.properties[type.primaryKey].dataType;
     try {
-      const value = coerceValue(dataType, typeof raw === 'string' && dataType.type === 'boolean' ? raw === 'true' : raw);
+      const key = dataType.type === 'boolean' && (raw === 'true' || raw === 'false') ? raw === 'true' : raw;
+      const value = coerceValue(dataType, key);
       if (value === undefined) throw new Error('missing');
       return value as PrimaryKey;
     } catch {
@@ -171,7 +231,12 @@ export class OntologyStore {
   }
 
   /** Apply edits atomically. Returns the changes, in order. */
-  commit(edits: Edit[], { persist = true } = {}): Change[] {
+  commit(edits: Edit[] | EditPlanner, { persist = true, writeSnapshot, validateOnly = false }: {
+    persist?: boolean;
+    validateOnly?: boolean;
+    /** Replace the journal write with a snapshot of the staged rows. */
+    writeSnapshot?: (objects: Rows) => void;
+  } = {}): Change[] {
     const staged = new Map<string, Map<string, Row | undefined>>();
     const read = (typeName: string, key: string) => {
       const pending = staged.get(typeName);
@@ -183,7 +248,10 @@ export class OntologyStore {
       staged.get(typeName)!.set(key, row);
     };
     const changes: Change[] = [];
-    for (const edit of edits) {
+    const journal = Array.isArray(edits) ? edits : [];
+    const planned = typeof edits === 'function' ? edits((typeName, pk) => read(typeName, pkKey(pk))) : edits;
+    for (const edit of planned) {
+      if (journal !== edits) journal.push(edit);
       const type = this.type(edit.objectType);
       if (edit.type === 'addObject') {
         const row = this.normalizeRow(edit.objectType, edit.row);
@@ -216,17 +284,23 @@ export class OntologyStore {
         }
       }
     }
+    if (validateOnly) return changes;
     if (persist) {
-      if (this.dir) this.#appendJournal(this.#seq + 1, edits);
+      if (writeSnapshot) {
+        const objects = Object.fromEntries([...this.#rows].map(([type, rows]) => {
+          const pending = staged.get(type);
+          if (!pending) return [type, [...rows.values()]];
+          const next = new Map(rows);
+          applyChanges(next, pending);
+          return [type, [...next.values()]];
+        }));
+        writeSnapshot(objects);
+      } else if (this.dir) {
+        this.#appendJournal(this.#seq + 1, journal);
+      }
       this.#seq += 1;
     }
-    for (const [typeName, pending] of staged) {
-      const rows = this.#rows.get(typeName)!;
-      for (const [key, row] of pending) {
-        if (row) rows.set(key, row);
-        else rows.delete(key);
-      }
-    }
+    for (const [type, pending] of staged) applyChanges(this.#rows.get(type)!, pending);
     if (changes.length) {
       this.version += 1;
       for (const listener of this.#listeners) {
@@ -249,7 +323,7 @@ export class OntologyStore {
   }
 
   /** Replace all rows (seeding / import). Persists a fresh snapshot. */
-  replaceAll(rowsByType: Record<string, Row[]>): void {
+  replaceAll(rowsByType: Rows): void {
     for (const name of Object.keys(this.model.objectTypes)) this.#rows.set(name, new Map());
     for (const [typeName, rows] of Object.entries(rowsByType)) {
       const type = this.type(typeName);
@@ -264,7 +338,7 @@ export class OntologyStore {
     if (this.dir) this.snapshot();
   }
 
-  snapshotData(): Record<string, Row[]> {
+  snapshotData(): Rows {
     return Object.fromEntries([...this.#rows].map(([name, rows]) => [name, [...rows.values()]]));
   }
 

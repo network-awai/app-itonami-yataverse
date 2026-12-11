@@ -11,9 +11,15 @@ importers:
       '@noble/curves':
         specifier: 1.9.7
         version: 1.9.7
+      '@noble/hashes':
+        specifier: 1.8.0
+        version: 1.8.0
       jose:
         specifier: 6.2.19
         version: 6.2.19
+      jsts:
+        specifier: 2.12.1
+        version: 2.12.1
       stripe:
         specifier: 23.2.0
         version: 23.2.0(@types/node@26.6.11)
@@ -36,6 +42,12 @@ importers:
       '@osdk/foundry.ontologies':
         specifier: 2.90.0
         version: 2.90.0
+      '@osdk/foundry.sqlqueries':
+        specifier: 2.90.0
+        version: 2.90.0
+      '@osdk/functions':
+        specifier: 1.32.0
+        version: 1.32.0(@osdk/client@2.96.0)
       '@osdk/generator':
         specifier: 2.96.0
         version: 2.96.0
@@ -405,6 +417,9 @@ packages:
       '@ai-sdk/provider':
         optional: true
 
+  '@osdk/aliases@0.4.0':
+    resolution: {integrity: sha512-sUUcXn971W+xCMNOy80kd6+ZEyyN/K3nnhebq/wpdCrLOSmGURysIOARc+jojzOjLwBgNZvR9CY+jeV3NSYc9g==}
+
   '@osdk/api@2.95.0':
     resolution: {integrity: sha512-YRT9vMhrvFggbyKl4529/w+5q6mDwr98Hsk2Wx1B/8mduCxX6n9IzggTr3vzdNqcWd1HkqYV6mQJ/ExhI4n+zw==}
 
@@ -486,6 +501,14 @@ packages:
 
   '@osdk/foundry.ontologies@2.90.0':
     resolution: {integrity: sha512-8ARdENN8KBZI9LvI0oeocePUqzzKP233PfAp2R6cgz5FsWe6ROVJ4XcwL4VBy4wxUhlJu5ll9P+L6OfpGc5Dsw==}
+
+  '@osdk/foundry.sqlqueries@2.90.0':
+    resolution: {integrity: sha512-VfqJl33QAu5nlcIYyQ7heANVGSo9i1eyp1r4WI+d0c1On3hEWVrdIvuT0Wy0Pr9tXRPR5IfuHNs0s53EeBLdUQ==}
+
+  '@osdk/functions@1.32.0':
+    resolution: {integrity: sha512-jDDYXaE6Phfhb2WpQyDgdIMZGTMnp8uLhVJnIkl7ffsSnlkh+cPkBSL9KsZWHdpRuAA8Inpq5KydDYOoJwvmkg==}
+    peerDependencies:
+      '@osdk/client': ^2.96.0
 
   '@osdk/generator-converters.ontologyir@2.95.0':
     resolution: {integrity: sha512-Lh+u1yhvrqWr01B2eGxS1YrQ7shkesZ+kq+1OnaRYb6twaHcXrTktjcYOtBdbnyDFnX7FOZO1SJBu6KR7EHSCg==}
@@ -917,6 +940,9 @@ packages:
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
 
+  fastpriorityqueue@0.7.5:
+    resolution: {integrity: sha512-3Pa0n9gwy8yIbEsT3m2j/E9DXgWvvjfiZjjqcJ+AdNKTAlVMIuFYrYG5Y3RHEM8O6cwv9hOpOWY/NaMfywoQVA==}
+
   fetch-retry@6.0.0:
     resolution: {integrity: sha512-BUFj1aMubgib37I3v4q78fYo63Po7t4HUPTpQ6/QE6yK6cIQrP+W43FYToeTEyg5m2Y7eFUtijUuAv/PDlWuag==}
 
@@ -974,6 +1000,10 @@ packages:
 
   jose@6.2.19:
     resolution: {integrity: sha512-NnThKzdK4dJTUQOBoMB0bF3Xmw4EtbFTo4xzeLaoBwcuOdBVDQcKB3/86DUTWjVMXkZOdaqZVo2OU6DllhS+9Q==}
+
+  jsts@2.12.1:
+    resolution: {integrity: sha512-aaiCZeGfeU5o9TbrYF1KF0VvhGGLtG3w7vNynmaTjC8XRmS2v15lq+2Bxa8lMtprsFFJiIpAayJZguLruiHd0w==}
+    engines: {node: '>= 18'}
 
   lodash-es@4.18.1:
     resolution: {integrity: sha512-J8xewKD/Gk22OZbhpOVSwcs60zhd95ESDwezOFuA3/099925PdHJ7OFHNTGtajL3AlZkykD32HykiMo+BIBI8A==}
@@ -1375,6 +1405,11 @@ packages:
     resolution: {integrity: sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA==}
     engines: {node: '>=10'}
 
+  yaml@2.9.1:
+    resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
+    engines: {node: '>= 14.6'}
+    hasBin: true
+
   yargs-parser@21.1.1:
     resolution: {integrity: sha512-tVpsJW7DdjecAiFpbIB1e3qxIQsE6NoPc5/eTdrbbIC4h0LVsWhnoa3g+m2HclBIujHzsxZ4VJVA+GUuc2/LBw==}
     engines: {node: '>=12'}
@@ -1631,6 +1666,8 @@ snapshots:
       '@osdk/client': 2.96.0
       '@osdk/language-models': 0.12.0(@osdk/client@2.96.0)
 
+  '@osdk/aliases@0.4.0': {}
+
   '@osdk/api@2.95.0':
     dependencies:
       '@types/geojson': 7946.0.16
@@ -1838,6 +1875,25 @@ snapshots:
       '@osdk/shared.client': 1.0.1
       '@osdk/shared.client2': 1.0.0
       '@osdk/shared.net.platformapi': 1.9.0
+
+  '@osdk/foundry.sqlqueries@2.90.0':
+    dependencies:
+      '@osdk/foundry.core': 2.90.0
+      '@osdk/foundry.datasets': 2.90.0
+      '@osdk/foundry.ontologies': 2.90.0
+      '@osdk/shared.client': 1.0.1
+      '@osdk/shared.client2': 1.0.0
+      '@osdk/shared.net.platformapi': 1.9.0
+
+  '@osdk/functions@1.32.0(@osdk/client@2.96.0)':
+    dependencies:
+      '@osdk/aliases': 0.4.0
+      '@osdk/client': 2.96.0
+      '@osdk/foundry.core': 2.87.0
+      '@osdk/foundry.mediasets': 2.87.0
+      '@osdk/foundry.ontologies': 2.90.0
+      '@types/geojson': 7946.0.16
+      yaml: 2.9.1
 
   '@osdk/generator-converters.ontologyir@2.95.0':
     dependencies:
@@ -2274,6 +2330,8 @@ snapshots:
 
   fast-deep-equal@3.1.3: {}
 
+  fastpriorityqueue@0.7.5: {}
+
   fetch-retry@6.0.0: {}
 
   get-caller-file@2.0.5: {}
@@ -2346,6 +2404,10 @@ snapshots:
   jiti@2.7.0: {}
 
   jose@6.2.19: {}
+
+  jsts@2.12.1:
+    dependencies:
+      fastpriorityqueue: 0.7.5
 
   lodash-es@4.18.1: {}
 
@@ -3012,6 +3074,8 @@ snapshots:
   xlsx-republish@0.20.3: {}
 
   y18n@5.0.8: {}
+
+  yaml@2.9.1: {}
 
   yargs-parser@21.1.1: {}
 

@@ -32,13 +32,17 @@
 // text determines the type list and every row. A matching candidate therefore
 // still proves the replayed rows are exactly the ones the backup recorded.
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { OntologyModel } from './model.mts';
 import { OntologyStore, type Row } from './store.mts';
+import { captureAttachments, collectAttachmentRids, copyAttachments, planRestoreAttachments, statIfPresent, verifyAttachments, type AttachmentBackup } from './backup-attachments.mts';
+import { localAttachmentDirectory } from './local-attachments.mts';
+import { acquireOntologyWriter } from './scenario-files.mts';
 import legacyDigestTypes from './legacy-digest-types.json' with { type: 'json' };
 
 export const BACKUP_FORMAT = 'yataverse-osdk-backup/1';
+export const ATTACHMENT_BACKUP_FORMAT = 'yataverse-osdk-backup/2';
 export const STATE_DIGEST_VERSION = 2;
 
 export interface FileDigest { bytes: number; sha256: string }
@@ -60,10 +64,11 @@ export interface OntologyBackup {
 }
 
 export interface BackupManifest {
-  format: typeof BACKUP_FORMAT;
+  format: typeof BACKUP_FORMAT | typeof ATTACHMENT_BACKUP_FORMAT;
   createdAt: string;
   sourceDataDir: string;
   ontologies: Record<string, OntologyBackup>;
+  attachments?: Record<string, AttachmentBackup>;
 }
 
 const sha256 = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
@@ -182,10 +187,10 @@ export function readConsistent(dir: string, { attempts = 10, between }: { attemp
  */
 export function backupStores(models: OntologyModel[], dataDir: string, outDir: string, options: { between?: (attempt: number) => void } = {}): BackupManifest {
   if (existsSync(outDir)) throw new Error(`${outDir} already exists; backups are never overwritten`);
-  const staging = `${outDir}.partial-${process.pid}`;
-  rmSync(staging, { recursive: true, force: true });
-  mkdirSync(staging, { recursive: true });
+  mkdirSync(path.dirname(outDir), { recursive: true });
+  const staging = mkdtempSync(`${outDir}.partial-`);
   const manifest: BackupManifest = { format: BACKUP_FORMAT, createdAt: new Date().toISOString(), sourceDataDir: path.resolve(dataDir), ontologies: {} };
+  const rids = new Set<string>();
   try {
     for (const model of models) {
       const dir = path.join(dataDir, model.id);
@@ -196,6 +201,7 @@ export function backupStores(models: OntologyModel[], dataDir: string, outDir: s
       writeFileSync(path.join(target, 'objects.json'), copy.snapshot);
       writeFileSync(path.join(target, 'edits.jsonl'), copy.journal);
       const store = replay(model, staging);
+      collectAttachmentRids(store, rids);
       manifest.ontologies[model.id] = {
         snapshotSeq: copy.snapshotSeq,
         journalEntries: copy.seqs.length,
@@ -209,8 +215,11 @@ export function backupStores(models: OntologyModel[], dataDir: string, outDir: s
         attempts: copy.attempts,
       };
     }
+    if (rids.size) {
+      manifest.format = ATTACHMENT_BACKUP_FORMAT;
+      manifest.attachments = captureAttachments(dataDir, staging, rids);
+    }
     writeFileSync(path.join(staging, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-    mkdirSync(path.dirname(outDir), { recursive: true });
     renameSync(staging, outDir);
   } catch (error) {
     rmSync(staging, { recursive: true, force: true });
@@ -222,7 +231,10 @@ export function backupStores(models: OntologyModel[], dataDir: string, outDir: s
 /** Check a backup's files and replayed state against its manifest. */
 export function verifyBackup(models: OntologyModel[], backupDir: string): BackupManifest {
   const manifest = JSON.parse(readFileSync(path.join(backupDir, 'manifest.json'), 'utf8')) as BackupManifest;
-  if (manifest.format !== BACKUP_FORMAT) throw new Error(`${backupDir}: unknown backup format ${manifest.format}`);
+  if (manifest.format !== BACKUP_FORMAT && manifest.format !== ATTACHMENT_BACKUP_FORMAT) {
+    throw new Error(`${backupDir}: unknown backup format ${manifest.format}`);
+  }
+  const rids = new Set<string>();
   for (const [id, entry] of Object.entries(manifest.ontologies)) {
     const model = models.find((item) => item.id === id);
     if (!model) throw new Error(`${backupDir}: ontology ${id} is not served by this version`);
@@ -233,12 +245,21 @@ export function verifyBackup(models: OntologyModel[], backupDir: string): Backup
       }
     }
     const store = replay(model, backupDir);
+    collectAttachmentRids(store, rids);
     if (store.seq !== entry.headSeq) throw new Error(`${id}: replay ends at sequence ${store.seq}, manifest says ${entry.headSeq}`);
     const rowCount = store.count();
     const state = matchingStateSha256(store, entry);
     if (rowCount !== entry.rowCount || !state.matched) {
       throw new Error(`${id}: replayed state (${rowCount} rows, ${state.stateSha256}) does not match the manifest (${entry.rowCount} rows, ${entry.stateSha256}, digest version ${entry.stateDigestVersion ?? 1})`);
     }
+  }
+  if (manifest.format === ATTACHMENT_BACKUP_FORMAT) {
+    if (!rids.size || !manifest.attachments || typeof manifest.attachments !== 'object' || Array.isArray(manifest.attachments)) {
+      throw new Error('Missing OSDK attachment manifest');
+    }
+    verifyAttachments(backupDir, manifest.attachments, rids);
+  } else if (rids.size || manifest.attachments !== undefined) {
+    throw new Error('Legacy OSDK backup cannot verify referenced attachment files');
   }
   return manifest;
 }
@@ -254,29 +275,79 @@ export interface RestoreResult { ontology: string; rowCount: number; stateSha256
 export function restoreStores(models: OntologyModel[], backupDir: string, dataDir: string, { replace = false } = {}): RestoreResult[] {
   const manifest = verifyBackup(models, backupDir);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const occupied = Object.keys(manifest.ontologies).filter((id) => existsSync(path.join(dataDir, id)) && readdirSync(path.join(dataDir, id)).length);
-  if (occupied.length && !replace) throw new Error(`${dataDir} already holds ${occupied.join(', ')}; pass --replace to move them aside`);
-  const results: RestoreResult[] = [];
-  mkdirSync(dataDir, { recursive: true });
-  for (const [id, entry] of Object.entries(manifest.ontologies)) {
-    const model = models.find((item) => item.id === id)!;
-    const target = path.join(dataDir, id);
-    const staging = `${target}.restore-${process.pid}`;
-    rmSync(staging, { recursive: true, force: true });
-    cpSync(path.join(backupDir, id), staging, { recursive: true });
-    let movedAside: string | null = null;
-    if (existsSync(target)) {
-      movedAside = `${target}.pre-restore-${stamp}`;
-      renameSync(target, movedAside);
+  const release = acquireOntologyWriter(dataDir);
+  let staging: string | undefined;
+  let preserveStaging = false;
+  try {
+    const targets = Object.keys(manifest.ontologies).map(id => {
+      const target = path.join(dataDir, id);
+      const existing = statIfPresent(target);
+      if (existing && !existing.isDirectory()) throw new Error(`${target} is not an ontology directory`);
+      return { id, target, movedAside: existing ? `${target}.pre-restore-${stamp}` : null };
+    });
+    const occupied = targets.filter(({ target, movedAside }) => movedAside && readdirSync(target).length).map(({ id }) => id);
+    if (occupied.length && !replace) throw new Error(`${dataDir} already holds ${occupied.join(', ')}; pass --replace to move them aside`);
+    if (targets.some(({ movedAside }) => movedAside && statIfPresent(movedAside))) {
+      throw new Error('A pre-restore ontology directory already uses this restore timestamp');
     }
-    renameSync(staging, target);
-    const store = replay(model, dataDir);
-    const rowCount = store.count();
-    const state = matchingStateSha256(store, entry);
-    if (!state.matched || rowCount !== entry.rowCount || store.seq !== entry.headSeq) {
-      throw new Error(`${id}: restored state does not match the manifest`);
+    staging = mkdtempSync(path.join(dataDir, '.osdk-restore-'));
+    for (const { id } of targets) {
+      const copy = path.join(staging, id);
+      mkdirSync(copy, { mode: 0o700 });
+      for (const name of ['objects.json', 'edits.jsonl']) {
+        copyFileSync(path.join(backupDir, id, name), path.join(copy, name));
+      }
     }
-    results.push({ ontology: id, rowCount, stateSha256: state.stateSha256, headSeq: store.seq, movedAside });
+    if (manifest.attachments) copyAttachments(backupDir, staging, Object.keys(manifest.attachments));
+    writeFileSync(path.join(staging, 'manifest.json'), JSON.stringify(manifest), { mode: 0o600 });
+    verifyBackup(models, staging);
+
+    const newRids = manifest.attachments ? planRestoreAttachments(staging, dataDir, manifest.attachments) : [];
+    const sourceAttachments = localAttachmentDirectory(staging);
+    const targetAttachments = localAttachmentDirectory(dataDir);
+    const installedRids: string[] = [];
+    const published: string[] = [];
+    const rollback: Array<{ target: string; movedAside: string }> = [];
+    const results: RestoreResult[] = [];
+    try {
+      // Publish immutable bytes before rows so no restored row points to a
+      // file that the restore has not published yet.
+      if (newRids.length) mkdirSync(targetAttachments, { recursive: true, mode: 0o700 });
+      for (const rid of newRids) {
+        renameSync(path.join(sourceAttachments, rid), path.join(targetAttachments, rid));
+        installedRids.push(rid);
+      }
+      for (const { id, target, movedAside } of targets) {
+        if (movedAside) {
+          renameSync(target, movedAside);
+          rollback.push({ target, movedAside });
+        }
+        renameSync(path.join(staging, id), target);
+        published.push(id);
+        const model = models.find(item => item.id === id)!;
+        const entry = manifest.ontologies[id];
+        const store = replay(model, dataDir);
+        const state = matchingStateSha256(store, entry);
+        const rowCount = store.count();
+        if (!state.matched || rowCount !== entry.rowCount || store.seq !== entry.headSeq) {
+          throw new Error(`${id}: restored state does not match the manifest`);
+        }
+        results.push({ ontology: id, rowCount, stateSha256: state.stateSha256, headSeq: store.seq, movedAside });
+      }
+    } catch (error) {
+      try {
+        for (const id of published.reverse()) renameSync(path.join(dataDir, id), path.join(staging, id));
+        for (const { target, movedAside } of rollback.reverse()) renameSync(movedAside, target);
+        for (const rid of installedRids.reverse()) renameSync(path.join(targetAttachments, rid), path.join(sourceAttachments, rid));
+      } catch (rollbackError) {
+        preserveStaging = true;
+        throw new AggregateError([error, rollbackError], `OSDK restore interrupted, staging retained at ${staging}`);
+      }
+      throw error;
+    }
+    return results;
+  } finally {
+    try { if (staging && !preserveStaging) rmSync(staging, { recursive: true, force: true }); }
+    finally { release(); }
   }
-  return results;
 }

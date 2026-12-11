@@ -10,6 +10,7 @@ The gateway serves the [versioned OpenAPI contract](foundry-ontology-v2.openapi.
 | `listLinkedObjects` | Supported subset | Resolves declared directional links. A known object with no matches returns an empty `data` array. |
 | `select` | Supported subset | Accepts repeated or comma-separated property names. Omit for all properties. Identity fields are always present. An unknown property is a 400. |
 | `pageSize`, `pageToken` | Supported subset | Object types, objects and linked objects support sizes 1–1000, default 1000. Reuse the path, normalized selection and size. The terminal page omits `nextPageToken`. Objects and links include a decimal-string `totalCount`. |
+| `snapshot` | Supported | Object and linked object lists accept the boolean flag. Fixture pages already read from an immutable snapshot. |
 | Access and errors | Difference | Uses the gateway's public CID read policy. A denied dependency hides the ontology from discovery and blocks scoped reads with 451, including page continuation. Malformed deny configuration returns 503. Those refusals preserve the existing gateway error payload. |
 | Other Foundry APIs and options | Unsupported | Actions, writes, search, interfaces, branch and scenario selection, SDK telemetry parameters, dynamic tenant or private ontology registration, and Foundry OAuth scopes are outside this contract. |
 
@@ -60,7 +61,7 @@ pnpm test
 mkdir -p .agent-output/maker
 printf '%s\n' '{"private":true,"type":"module","dependencies":{"@osdk/maker":"0.94.0"}}' > .agent-output/maker/package.json
 pnpm -C .agent-output/maker install --no-lockfile
-node test/foundry/run-sdk.mjs .agent-output/foundry-http .agent-output/maker
+node test/foundry/run-sdk.mts .agent-output/foundry-http .agent-output/maker
 ```
 
 For separate storage, add `--store-dir <package-store> --package-import-method=copy` to the pnpm installs and pass the external output directory as the first argument to `run-sdk.mjs`.
@@ -75,6 +76,640 @@ Use the CID with `fetchOne`, an exact `basisCid` object-set filter, or
 `countSnapshotQuads`. Unfiltered listings retain the configured primary
 snapshot. The configured parent applies to the primary snapshot. A stored CID
 outside these bindings is unavailable through the OAuth Foundry endpoint.
+
+## OAuth temporary Object Sets
+
+`POST /api/v2/ontologies/{ontology}/objectSets/createTemporary` accepts the
+same supported Object Set definitions as the authenticated catalog reads. It
+requires `api:ontologies-read` and `api:ontologies-write`. The returned
+`objectSetRid` can be used in a reference expression or passed to the
+Platform SDK's preview Object Set definition endpoint. These reads require
+`api:ontologies-read` and are scoped to the creating OAuth subject and ontology,
+including requests that use the ontology's other identifier. The definition
+expires one hour after creation. Loading its objects evaluates the current
+catalog and its current CID read and publication policy.
+
+The Worker stores encrypted definitions under
+`<B2_PREFIX>foundry-temporary-object-sets/`. Configure the prefix's B2 lifecycle
+rule to hide objects after one day and delete hidden versions after one day
+before enabling the feature. The API enforces the one-hour expiry independently
+of physical deletion. Enable it with a separate
+`FOUNDRY_TEMPORARY_OBJECT_SET_KEY` secret containing 32 random bytes in unpadded
+base64url. Replacing that key invalidates outstanding RIDs. Keep the existing
+B2 prefix permissions and write-limit bindings in place. Production acceptance
+requires a provisioned key, the lifecycle rule and an authorized OAuth round trip.
+
+[Foundry Create Temporary Object Set](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/ontology-object-sets/create-temporary-object-set) ·
+[Backblaze B2 lifecycle rules](https://www.backblaze.com/docs/cloud-storage-lifecycle-rules)
+
+## Consistent Object Set and GET list pages
+
+The official TypeScript SDK's `asyncIter()` and `fetchPage({ $snapshot: true })`
+request a fixed result across `loadObjects`, `loadObjectsMultipleObjectTypes`,
+and `loadObjectsOrInterfaces`. The first request fixes the projected rows,
+their order, and the interface mappings. Continue with the same selector,
+branch, Scenario, page size, and projection. The Worker binds the cursor to
+the authenticated OAuth subject and client and checks the current publication
+policy and CID read denial for the original data before returning each page.
+Current Scenario access also applies.
+
+When `snapshot=false` or the flag is omitted, all three Object Set load
+operations read the current publication, branch or Scenario on every page.
+The cursor binds the caller and original request, including any temporary
+Object Set reference. Each continuation still resolves the reference and
+checks current access. Rows can repeat or be skipped if edits shift the
+offset. Previously issued live cursors remain valid in their original
+revision. Subsequent cursors use the new request binding.
+
+The Platform SDK's GET object and linked object lists also accept
+`snapshot=true`. The same cursor keeps the initial projection, ordering
+and membership for authenticated CAR and Android catalog reads. An
+object edit or deletion of the link source can change a fresh request
+while traversal with the original cursor still returns the initial rows.
+Authenticated CAR traversal continues to check the original CID policy.
+[List Objects](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-objects/list-objects) ·
+[List Linked Objects](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/linked-objects/list-linked-objects)
+
+With `snapshot=false` or the default, the authenticated CAR GET lists
+read the current publication, branch or Scenario on every page. An edit can
+shift an offset and therefore repeat or skip rows. New cursors are scoped to
+the OAuth caller, query and selected view. Cursors issued before this change
+can continue while their original CAR and edit revision still match.
+
+For a result with additional pages, the Worker retains up to 4 MiB of result
+and cursor state for ten minutes. It encrypts the record with the existing
+`FOUNDRY_TEMPORARY_OBJECT_SET_KEY` and stores the ciphertext under
+`<B2_PREFIX>foundry-temporary-object-sets/pages/`, covered by the same B2
+lifecycle rule and write budgets. A first request that fits on one page
+does not store a cursor. An expired or unavailable result returns
+`ConsistentSnapshotError` or a storage error. A cursor with changed query
+arguments or a different principal returns `InvalidPageToken`. The loopback
+server keeps the same result in bounded process memory.
+
+[Foundry snapshot pagination](https://www.palantir.com/docs/foundry/api/general/overview/paging)
+
+## Search Objects
+
+The authenticated Worker handles
+`POST /api/v2/ontologies/{ontology}/objects/{objectType}/search` with the
+`api:ontologies-read` scope. Search uses the same verified CAR and typed
+filter evaluation as Object Sets. It accepts comparison, null, membership,
+boolean and term filters, field ordering, and property projection through
+`select` or plain property, primary-key and title selectors in `selectV2`.
+The initial request can select a named branch or an owned Scenario. Search
+also works on the OAuth Android catalogs and the OntologySnapshot catalog.
+
+For CAR object types, `snapshot=true` retains the original search result
+under the same cursor limits and CID checks as Object Sets. A live search
+reads the current revision on each page and may shift results when rows
+change. Either cursor must be used by the same caller with the same query and
+scope. The Worker performs the search in memory and supports
+`executeInMemoryOnly`.
+
+Relevance ranking, vector filters, regular expressions, struct
+selectors and reducers, and reference signing are outside this coverage.
+Text analysis and error behavior still need comparison with a live tenant.
+[Foundry Search Objects](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-objects/search-objects)
+
+## Geospatial filters
+
+The loopback Object Set and authenticated Worker Object Set and Search
+Objects routes handle the official OSDK `$within` and `$intersects`
+filters on geospatial properties. Search also accepts
+`doesNotIntersectBoundingBox`, `doesNotIntersectPolygon`, and
+`geoShapeV2` with envelope or GeoJSON geometry. A filter is evaluated
+within the selected ontology, branch or Scenario. It can be used inside an
+Ontology SQL table provider.
+
+Point data can use a GeoJSON Point, a WGS 84 `latitude,longitude` string,
+or a geohash. Shape data accepts GeoJSON geometries, including GeoJSON
+strings. Reads project the geometry in GeoJSON. Distance uses a
+great-circle calculation for point properties. Region predicates use JSTS
+planar topology and include boundaries. A bounding box with west longitude
+greater than east is split at the antimeridian. Individual geometries are
+bounded to 8,192 positions. Foundry's exact boundary and distance
+behavior still needs tenant comparison.
+
+[Palantir OSDK geospatial filters](https://palantir.github.io/osdk-ts/sdk/filtering#geospatial-filters) ·
+[Foundry geospatial properties](https://www.palantir.com/docs/foundry/geospatial/ontology)
+
+## Runtime derived properties
+
+The TypeScript OSDK sends `withProperties` as part of an Object Set. The
+loopback server and OAuth Worker evaluate the definitions against the current
+authorized rows and links. The results can be selected, filtered, ordered,
+paged, and aggregated without changing the underlying objects. A branch or
+Scenario uses that view's links. SQL table providers expose the computed names
+as columns, including when validating a dry run.
+
+The adapter handles direct values, single-link values, filtered and chained
+link aggregations, and the numeric and date expressions emitted by the pinned
+`@osdk/client` 2.96.0. The Interface REST response can project computed
+values. The pinned client's Interface conversion omits runtime aliases from
+the returned Interface instance. Derived Interface link traversal needs
+separate verification. Foundry subscriptions exclude sets with
+`withProperties`.
+
+[Palantir OSDK derived properties](https://palantir.github.io/osdk-ts/sdk/derived-properties) ·
+[Palantir OSDK subscriptions](https://palantir.github.io/osdk-ts/sdk/subscriptions)
+
+## Vector nearest neighbors
+
+The official TypeScript OSDK sends `nearestNeighbors` as part of an Object
+Set. Loopback and the OAuth Worker search the rows visible to that set and
+branch or Scenario and return at most the requested 1–500 neighbors. The
+vector property's metadata sets its dimension, up to 2,048, and its
+similarity function. CAR registries declare these with
+`vector<2,COSINE_SIMILARITY>`, `DOT_PRODUCT`, or `EUCLIDEAN_DISTANCE`.
+Vector properties are returned when explicitly selected.
+
+`$orderBy: "relevance"` orders by descending score and exposes `$score`.
+The adapter uses a bounded exact scan. Scores use `(1 + cosine) / 2`
+with a positive floor, `1 + dot` for nonnegative dot products and
+`1 / (1 - dot)` for negative products, and `1 / (1 + distance)` for
+Euclidean distance. The optional threshold applies to the returned score.
+Foundry's exact score scale and approximate rankings require tenant
+comparison. Text input requires a configured embedding model and currently
+returns `EmbeddingModelUnavailable`.
+
+[Palantir TypeScript OSDK nearest neighbors](https://www.palantir.com/docs/foundry/ontology-sdk/typescript-osdk#nearest-neighbors)
+
+## Aggregate Objects
+
+The authenticated Worker implements
+`POST /api/v2/ontologies/{ontology}/objects/{objectType}/aggregate`
+with `api:ontologies-read`. It uses the same current CAR, branch or owned
+Scenario and CID checks as Object Set reads. Filters, metrics, grouping
+and accuracy share the Object Set aggregation engine.
+
+The Platform SDK's preview `POST /objects/{objectType}/count` uses the same
+view and returns the number of objects of that type as `count`.
+
+The engine supports exact, fixed-width, range and duration groups.
+Duration buckets return the start as an ISO date or timestamp. Fixed
+durations use the UTC epoch, and calendar buckets use UTC boundaries
+with weeks starting on Monday. Dates accept days and calendar units.
+Timestamps also accept milliseconds, seconds, minutes and hours.
+Weeks, months, quarters and years accept a width of one.
+Bucket alignment and approximate results still need comparison with a live
+Foundry tenant.
+[Foundry Aggregate Objects](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-objects/aggregate-objects) ·
+[Date and time grouping in OSDK](https://www.palantir.com/docs/foundry/ontology-sdk/typescript-osdk#datetime-grouping)
+
+## Load links by object type
+
+The OAuth Worker and loopback server accept
+`POST /api/v2/ontologies/{ontology}/objects/{objectType}/loadLinks`.
+The request supplies up to 5,000 distinct source primary keys and between
+1 and 50 concrete link names. The response groups links by source and includes
+only `__apiName` and `__primaryKey` on each source and target locator. Missing
+sources and sources without links are omitted.
+
+Pages are sized in links. A source can reappear on the next page. Keep the
+same ordered source keys, link names, and page size for continuation.
+The Worker binds the cursor to the authenticated caller and the current
+publication and edit revision. Authorized CAR branches and Scenarios use
+the same visibility and CID checks as other object reads. The snapshot
+catalog permits only published sources and their authorized parent links.
+
+The loopback route supports configured branches and Scenarios. Exact
+page sizing, cursor lifetime, and link ordering still need comparison with a
+live Foundry tenant. The optional `computeUsage` field is currently omitted.
+[Palantir Platform SDK load links](https://github.com/palantir/foundry-platform-python/blob/develop/foundry_sdk/v2/ontologies/ontology_object.py)
+
+## Staged writes in loopback Actions
+
+A trusted loopback host can register a function on an existing Action type
+with `startOsdkServer({ stagedActions })`. Each registration names the
+ontology and Action, the object and link types it can edit, and any nested
+Actions it may invoke. The host executes the function with a dedicated local
+bearer and the supplied `transactionId`, and awaits the SDK's pending edits
+before the execution returns. `VALIDATE_ONLY` continues to check Action
+parameters without running the function.
+
+The official WriteableClient sends ordered batches to
+`POST /api/v2/ontologies/{ontology}/transactions/{transactionId}/edits`.
+The execution reads its unpublished writes and the latest committed values
+for other objects. Nested registered Actions and published Ontology SQL
+Functions reuse the private transaction.
+On success the store commits the edit batch atomically and notifies
+subscribers. If an execution fails or a concurrent commit changes an object it
+writes, the server discards all staged changes. Failed edit batches leave
+earlier successful batches in the same execution intact.
+
+This loopback path covers registered main-view Actions and foreign-key
+links. Scenario and Branch transactions, registered Action batches, and
+direct staging of SQL requests are outside this coverage. The Foundry
+lifecycle and exact error behavior still need live comparison.
+[Foundry staged writes](https://www.palantir.com/docs/foundry/functions/typescript-v2-staged-writes) ·
+[Action consistency and isolation](https://www.palantir.com/docs/foundry/action-types/consistency-guarantees#current-staged-writes-behavior)
+
+## Staged writes in Worker Actions
+
+A trusted Worker entry point can use `createWorker({ stagedActions })`. The
+approved CAR must declare the Action with `execution: 'staged'` and an empty
+`rules` array. Each server-side registration names the ontology and Action,
+the object and link types it can edit, and any other Actions it may call.
+The existing main-writer OAuth and browser restrictions apply to invocation.
+
+Construct the official WriteableClient with the supplied transaction ID,
+base URL, ontology RID, token provider and `fetch`. The provided Fetch stays
+inside the Action execution and resolves the SDK's transaction edit, object,
+link, aggregation and published SQL Function requests against the private
+view. Await the SDK's pending edits before returning. `VALIDATE_ONLY` validates
+the Action parameters without calling the function.
+
+The Worker reads current committed revisions and overlays its own staged
+edits. It commits one encrypted main revision on success using the existing
+Durable Object compare-and-set. Concurrent revisions of objects or links
+written by the Action cause a conflict, including a change followed by a
+revert. A new source publication also invalidates the transaction. Failures
+discard all pending edits. Successful revision changes follow the existing
+subscription path.
+
+Coverage is for registered main Actions in a Worker built with the function
+registration. Scenario and Branch transactions, registered Action batches,
+saved transaction Object Sets, snapshot pagination and live Foundry
+comparison remain open. The default Worker entry point has no staged
+function registrations.
+
+## Experimental OSDK bulk links
+
+The official TypeScript OSDK's experimental `getBulkLinks()` uses these
+read-only Conjure routes on the OAuth Worker and loopback.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| POST | `/ontology-metadata/api/ontology/ontology/ontologies/load/all` | Visible ontology identities and their current version reference |
+| POST | `/ontology-metadata/api/ontology/ontology/bulkLoadEntities` | Requested object-type and property metadata, including the primary-key RID |
+| POST | `/ontology-metadata/api/ontology/linkTypesForObjectTypes` | Link metadata with source and target directions |
+| PUT | `/object-set-service/api/bulk-links` | Source locators, links with typed target locators, and a continuation token |
+
+The adapter serves the current readable schema and uses the same type and
+link RIDs as the other ontology routes. Link requests contain up to 5,000
+source locators and page by source, including sources without links. The
+Worker checks the read scope and current publication and CID policy on each
+request and binds continuation to the caller and applicable revision. CORS
+allows PUT for the bulk-link route under the existing origin allowlist.
+
+The metadata adapter covers the object-type and link metadata requests used
+by the pinned client. Stored schema versions, non-link metadata entities,
+workstate and fork reads, and usage-cost reporting remain outside this
+coverage. Foundry's internal route behavior still needs live comparison.
+[Official OSDK bulk-link iterator](https://github.com/palantir/osdk-ts/blob/main/packages/client/src/__unstable/createBulkLinksAsyncIterFactory.ts)
+
+## Attachments from published CARs
+
+An object type can declare `attachment` or `array<attachment>` attributes.
+Facts use `{"rid":"ri.attachments.main.attachment.<id>"}` references, with an
+array of references for a multi-value property. Include an `attachments`
+array in the snapshot build input. Each record supplies `rid`, `filename`,
+`mediaType`, and either `bytes` as a `Uint8Array` or `contentBase64` as a
+standard padded base64 string in JSON. The snapshot root links the records
+and bytes in a verified DAG-CBOR block included in the existing size limit.
+Publish only public bytes and filenames because the CAR blocks can also be
+addressed through the public bytes API.
+
+With `api:ontologies-read`, the TypeScript SDK reads metadata and bytes by
+attachment RID for attachments referenced by a readable main object. The
+object-property endpoints also read the selected named branch or an authorized
+Scenario. For a multi-value property, specify the attachment RID when
+requesting contents. The Worker rejects requests blocked by the snapshot
+allowlist or the CID read-deny policy.
+
+[Foundry Get Attachment](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/attachments/get-attachment) ·
+[Foundry List Property Attachments](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/attachment-properties/list-property-attachments)
+
+## Private attachment uploads
+
+The authenticated Worker accepts
+`POST /api/v2/ontologies/attachments/upload?filename=...` with
+`api:ontologies-write`. The official SDK uploads a `File` or
+`createAttachmentUpload(blob, filename)` before applying the Action.
+Main and Scenario Actions validate single and multiple attachment parameters.
+An owned Scenario can carry its attachment references into main through
+an authorized Apply Scenario Action.
+
+Configure `FOUNDRY_ATTACHMENT_KEY` as a Worker secret containing a
+base64url-encoded 32-byte key. The Worker uses the existing B2 credential
+to store encrypted chunks and a manifest under
+`<B2_PREFIX>foundry-private-attachments/`. The manifest becomes visible
+after the chunks are written. Uploads have the same 200,000,000-byte
+application limit as loopback and are subject to the gateway's write
+budgets and the hosting plan's request size limit. Browser uploads through
+the public Worker follow its existing Action write boundary.
+
+The OAuth subject and client that uploaded a file can access it for one
+hour. After that, access requires a reference in a readable main, branch,
+or owned Scenario view. A file submitted by an unauthorized caller cannot
+be associated with an object. Attachment downloads authenticate and
+decrypt each chunk while streaming.
+
+The gateway's B2 credential supports reads and writes. Physical removal
+of expired ciphertext and abandoned upload chunks, Foundry's lifetime
+reuse limits, and live tenant comparison remain open.
+[Foundry Upload Attachment](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/attachments/upload-attachment) ·
+[Cloudflare Worker limits](https://developers.cloudflare.com/workers/platform/limits/)
+
+## Media references from published CARs
+
+Declare a `mediaReference` property on the object type and set its value to
+`{ mimeType, reference: { type: "mediaSetViewItem", mediaSetViewItem: { mediaSetRid, mediaSetViewRid, mediaItemRid } } }`.
+Supply the media in the snapshot build input's `mediaItems` array. Each item
+contains `mediaSetRid`, `mediaItemRid`, a nonempty `mediaSetViewRids` array,
+`mediaType`, and either `bytes` (Uint8Array) or `contentBase64` (padded
+standard base64). Optional fields are `path` and a Foundry media `metadata`
+object such as `{ type: "imagery", format: "PNG", dimensions: { width, height } }`.
+The response derives sizes from the stored bytes. Publish only public data,
+including paths and metadata. The CAR blocks can be addressed directly through
+the bytes API. The builder and verifier check every reference's item, view and
+MIME type against the media block.
+
+With `api:ontologies-read`, the official TypeScript SDK can use
+`fetchContents()` and `fetchMetadata()` on the object property. The property
+endpoints require `preview=true`, support named branches and accept an owner's
+`scenarioRid`. SDK 2.96.0 forwards the branch but omits the Scenario RID on
+these property requests. The SDK's `fetchFullMetadata()` calls the Media Sets
+metadata endpoint with `api:mediasets-read`. That scope also permits reading
+the bytes directly by set and item RID within the active published CAR. Media
+reads apply the snapshot allowlist and CID read-deny policy. Content supports
+single byte ranges with an explicit start.
+
+[Foundry Read Media Content](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/media-reference-properties/read-media-content) ·
+[Foundry Get Media Item Metadata](https://www.palantir.com/docs/foundry/api/v2/media-sets-v2-resources/media-sets/get-media-item-metadata)
+
+## Time series from published CARs
+
+Declare a `numericTimeseries`, `stringTimeseries`, `sensorTimeseries`, or
+`geotimeSeriesReference` property in the snapshot registry. The snapshot
+input's `timeSeries` array contains records with an `id`, `kind` (`numeric`,
+`string`, `sensor`, or `geo`), and `points`. Each point has an ISO timestamp
+in `time` and a `value`. Use a finite number for numeric series, text for
+string series, either for sensors, and a GeoJSON Point for geo series.
+Set numeric, string, and sensor properties to the series ID. For geo, use
+`{ geotimeSeriesId, geotimeSeriesIntegrationRid }` and supply the corresponding
+`id` and `integrationRid` on the geo series. Publish only public series data.
+The snapshot commits the points in ascending time order, rejects duplicate
+instants in one series, and validates references in facts and branch edits.
+Both the snapshot size and the existing `maxQuads` ceiling bound series input.
+
+The OAuth Worker serves `firstPoint`, `lastPoint`, and JSON `streamPoints`,
+plus the Value Bank operations `latestValue` and JSON `streamValues`, with
+`api:ontologies-read`. Each read resolves the object and series within
+the active approved CAR and applies CID denial. Streams use the
+`{"data":[...]}` format consumed by the official SDK. Absolute and relative
+ranges include the start and exclude the end. Relative months and years use
+the UTC calendar and clamp the day at the end of shorter months. Empty
+series return an empty stream or 204 for first, last, and latest. The exact
+Foundry first/last empty response has not been compared with a live tenant.
+
+HTTP calls can select a named branch. The pinned TypeScript SDK 2.96.0
+forwards that branch for the Value Bank methods and omits it on
+`getFirstPoint()`, `getLastPoint()`, and `asyncIterPoints()`.
+
+### Aggregate numeric points
+
+The Platform SDK's JSON `streamPoints` request supports an `aggregate`
+field with a `method` and `strategy`. Use `cumulative`, `rolling` with a
+`pointsCount` or fixed `duration` window, or `periodic` with a fixed
+`windowSize` and a `START` or `END` label. Durations accept the contract's
+fixed units from nanoseconds to weeks. A periodic window defaults to UTC
+epoch alignment and omits empty windows. The START interval includes the
+start and excludes the end. END and duration-based rolling include the
+end and exclude the start.
+
+For numeric samples, the supported methods are `SUM`, `MEAN`,
+`STANDARD_DEVIATION`, `MAX`, `MIN`, `PERCENT_CHANGE`, `DIFFERENCE`,
+`PRODUCT`, `COUNT`, `FIRST`, and `LAST`. For example, a rolling mean over
+the current point and four predecessors uses this request:
+
+```json
+{
+  "aggregate": {
+    "method": "MEAN",
+    "strategy": { "type": "rolling", "windowSize": { "type": "pointsCount", "count": 5 } }
+  }
+}
+```
+
+The output range filters aggregate timestamps and retains input history for
+each window. Standard deviation uses the population convention. Percent
+change is the fractional difference relative to the first value in a
+window. An undefined or non-finite selected result, such as percent change
+from zero, returns HTTP 400. These conventions and exact error mappings
+still need comparison with a live Foundry tenant. Arrow output and live
+sources require separate implementation and verification.
+
+[Foundry Stream Points](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/time-series-properties/stream-points) ·
+[Foundry Stream Values](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/time-series-value-bank-properties/stream-values) ·
+[FoundryTS rolling aggregation](https://www.palantir.com/docs/foundry/foundryts/functions-rolling-aggregate) ·
+[FoundryTS periodic aggregation](https://www.palantir.com/docs/foundry/foundryts/functions-periodic-aggregate)
+
+## Ontology SQL table providers
+
+`POST /api/v2/sqlQueries/executeOntology?preview=true` accepts
+`tableProviders` together with `ontologyIdentifier`. Each provider binds a
+Foundry Object Set definition to a table name used in the SQL query. The
+table exposes the object's declared property columns even when the selection
+is empty. Duplicate names and collisions with existing tables are rejected.
+Providers use the existing ontology reads, including the resident model's
+visibility on loopback and publication and deny checks for Worker snapshots
+and saved references. Worker OAuth requires both `api:ontologies-read` and
+`api:sql-queries-execute`.
+
+With `dryRun: true`, the endpoint binds names and validates projections in
+CTEs, derived tables, scalar and correlated subqueries, and set operations.
+Object Set providers use their declared schema. The Worker still verifies
+access to the requested snapshot before validation. A successful dry run
+returns an empty Arrow stream, without evaluating SQL expressions against
+stored rows.
+
+Ontology table RIDs can be used bare or as quoted identifiers. A missing or
+inaccessible object type RID in a query returns HTTP 404
+`OntologyObjectTypeNotFound` with `objectTypeRid`. The Worker returns HTTP 403
+`ExecuteOntologySqlQueryPermissionDenied` if either of the two scopes is
+missing. The SQL scan budget returns HTTP 400
+`OntologyQueryNestedObjectSetTooLarge` with the observed
+`nestedObjectSetSize` at the point of interruption and
+`maxAllowedNestedObjectSetSize`.
+
+The adapter does not model Object Storage V1 or enforce a Foundry per-cell
+string size limit. Those errors and exact execution thresholds still need
+comparison against a Foundry tenant.
+
+Both the loopback endpoint and the Worker can select a named branch or its
+declared Foundry RID using the request's `branch` field. For the Worker, the
+published CAR must include a `branches` map in its build input. Each value can
+declare an optional `rid`, ordered object edits and relation changes. The
+snapshot commits the map to its own DAG-CBOR child block, and the gateway
+applies its read-deny policy to that block, including cached reads. Omitting
+`branches` or using an empty map preserves the branchless snapshot CID.
+Both endpoints accept `scenarioRid` for Ontology SQL. The Worker resolves a
+Scenario against its verified CAR and applies its committed overlay. Mixed
+object sets without a shared interface and untyped empty static sets remain
+unsupported.
+
+An `interfaceBase` provider projects the interface's declared properties over
+its implementing object types. Filters use interface property names, and
+empty results keep the declared column names. On the Worker, declarations and
+mappings come from the verified CAR registry. The selected branch supplies the
+rows, with the same publish and read-deny checks as object-type providers.
+
+Arrow responses retain resolved scalar types even when the result has no rows
+or a column contains only nulls. Supported native types are UTF-8, boolean,
+signed 8/16/32/64-bit integers, 32/64-bit floats, dates in days and UTC
+timestamps in microseconds. Declared object and interface fields carry these
+types through aliases, Object Set providers, and derived table or CTE
+projections. Explicit casts and supported aggregate result types also carry
+through. Columns whose SQL type cannot be resolved still use value inference.
+SQL arithmetic and casts still use JavaScript numbers. Native Arrow encoding
+does not extend the SQL engine's safe integer range.
+
+For declared array fields with supported element types, the response uses
+native Arrow List buffers, including nested Lists. Loopback models retain the
+array subtype and CAR registries can declare types such as `array<string>`
+and `array<array<int>>`. SQL array construction, casts, `SPLIT`,
+`COLLECT_LIST` and `COLLECT_SET` preserve a resolved element type. Array
+indexing, `ELEMENT_AT`, and `EXPLODE` can expose that element type in a
+scalar result column. Bare array declarations without an element type still
+use value inference.
+
+Declared structures and statically typed `STRUCT` and `NAMED_STRUCT`
+expressions use native Arrow Struct fields. Named fields and their order are
+preserved. CAR registry declarations can use
+`struct<name:string,samples:array<struct<count:int,valid:boolean>>>`.
+The parent validity bitmap distinguishes a null structure from a present
+structure with null fields. Structs and Lists can nest within one another and
+retain their schemas when no rows match. Struct casts and exact Decimal
+types remain outside this coverage.
+
+Declared `map<K,V>` columns and supported Map expressions use native Arrow
+Map with non-null keys and nullable values. JSON-backed data can represent a
+Map as a string-keyed object or as an array of key/value pairs for typed keys.
+Typed empty and null maps are distinct, and zero-row results retain the Map
+schema. The SQL engine supports `MAP`, `MAP_FROM_ARRAYS`, `MAP_FROM_ENTRIES`,
+`MAP_CONCAT`, `MAP_KEYS`, `MAP_VALUES`, `MAP_ENTRIES`, `MAP_CONTAINS_KEY`,
+`ELEMENT_AT`, indexing and casts between supported Map types. Map keys must
+be unique and scalar. Map-specific generators and lambda transforms are
+outside this coverage.
+
+[Apache Arrow Map schema](https://github.com/apache/arrow/blob/main/format/Schema.fbs) ·
+[Spark SQL Map functions](https://spark.apache.org/docs/latest/api/sql/map-functions/)
+
+[Apache Arrow List layout](https://arrow.apache.org/docs/format/Columnar.html#list-layout) ·
+[Apache Arrow Struct layout](https://arrow.apache.org/docs/format/Columnar.html#struct-layout)
+
+For loopback, pass interface declarations and their implementing types and
+property mappings in `OsdkServerOptions.interfaces`. An optional `ontology`
+scopes a declaration by ontology name, ID or RID. The official TypeScript OSDK
+can discover these interfaces and load filtered or sorted pages. The resident
+allowlist also limits which types implement an interface in that view.
+
+The authenticated Worker reads Interface metadata and the implementing object
+types' full metadata from the configured primary CAR snapshot. The same snapshot
+provides rows for Object Sets that begin with `interfaceBase`, including nested
+filters, casts, and resolved temporary references. The two Object Set load
+endpoints return interface properties directly or return concrete properties
+with implementation mappings. Page continuations are bound to the snapshot CID.
+These calls require `api:ontologies-read` and apply the existing CAR publication
+and deny checks. The loopback server and Worker also support
+`POST /api/v2/ontologies/{ontology}/objectSets/aggregate` for Interface sets.
+Metrics and groups use the Interface property mappings for each implementing
+type. An empty set returns zero for count and no grouped rows. An exact request
+with more groups than its limit returns `AggregationAccuracyNotSupported`.
+Both servers expose outgoing Interface link metadata and evaluate the
+`interfaceLinkSearchAround` requests used by the official SDK's `pivotTo()`.
+An Interface declaration names each link and its target type, and each
+implementing object type maps that name to its concrete outgoing relation
+names. In a CAR registry these fields are `interfaces[].links` and
+`objectTypes[].linkMapping`. A link can target an Interface or an Object Type.
+The same traversal works inside an Ontology SQL `tableProviders` definition.
+Interface link subscriptions, grouped `loadLinks` on Interface sets, and the
+legacy `/interfaces/{interfaceType}` routes are outside this coverage.
+
+[Foundry Interface Object Sets](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-object-sets/load-object-set-objects-or-interfaces)
+
+[Foundry Aggregate Object Set](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-object-sets/aggregate-object-set)
+
+[Foundry Interface link types](https://www.palantir.com/docs/foundry/interfaces/interface-link-types-overview)
+
+[Foundry Execute Ontology SQL](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/execute-ontology-sql-query)
+
+## Scenario edit and conflict lists on the Worker
+
+The OAuth Worker accepts the following GET routes below
+`/api/v2/ontologies/{ontology}/scenarios/{scenarioRid}`.
+
+| Path | Result |
+| --- | --- |
+| `/objectTypes/edited` | Object type API names with net edits |
+| `/objectTypes/{objectType}/outgoingLinkTypes/edited` | Outgoing many-to-many link type API names with net edits |
+| `/objects/{objectType}/edited` | Edited object locators without property payloads |
+| `/objects/{objectType}/links/{linkType}/edited` | Edited link locators grouped by source in the requested direction |
+| `/objects/{objectType}/conflicting` | Objects edited both in the scenario and on its current base |
+
+The Worker checks `api:ontologies-read`, scenario ownership and expiry, and
+access to the pinned CAR. Conflict reads also check access to the current CAR
+and branch. The conflict page size bounds the number of scenario edits examined
+and an empty page can have a continuation. The paginated routes scope cursors
+to the caller, route, page size and scenario revision. Conflict cursors also
+include the current base revision.
+
+New scenarios on main record the per-object writeback revisions of their base.
+If an object is changed and restored on main, its edit can still appear in the
+conflict list. Existing scenarios without those revisions compare the rows
+from the pinned and the current base. The workerd regression suite exercises
+these routes with the official Ontology SDK and Platform SDK.
+
+[Foundry scenario edited objects](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-scenarios/list-scenario-edited-objects) ·
+[Foundry scenario edited links](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-scenarios/list-scenario-edited-links) ·
+[Foundry scenario conflicting objects](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-scenarios/list-scenario-conflicting-objects)
+
+## Loopback Ontology Scenarios
+
+The official OSDK can create a scenario from main or a configured branch
+name or RID. The same scenario RID scopes Object Sets, object and link reads,
+Actions, functions, and Ontology SQL. Object edit and conflict endpoints return
+locators. A rebase incorporates the current base and reapplies the scenario's
+object edits without altering main. Edited properties take precedence within
+the scenario when the same property also changed in the base.
+
+The default lifetime is 31 days and a caller can supply an earlier expiry.
+With a data directory, the server saves the base, edited rows, branch and
+expiry together before acknowledging changes or notifying subscribers. A
+restart restores unexpired scenarios for the same ontology, object schema and
+server profile. Access requires the current loopback bearer token, including
+after token rotation. Without a data directory, scenarios live in process
+memory.
+
+Scenario object subscription messages carry the scenario RID. The server also
+accepts it on link subscription requests, but the pinned TypeScript OSDK's
+experimental link subscription omits it on the wire. Scenario merge, automatic
+rebase and public Worker scenario calls remain separate compatibility work.
+
+[Palantir Ontology Scenario basics](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-scenarios)
+
+## Awai VM forecasts and public-site registry
+
+These Functions use the existing OAuth read scope and generated Yataverse OSDK.
+They only return derived or already public data. They perform no storage,
+publishing, settlement, device enrollment, or job dispatch.
+
+| Function | Parameter | Result |
+| --- | --- | --- |
+| `forecastAwaiVm` | `scenarioJson` containing `awai.vm.forecast.v1` | Versioned JPY gross, fee, energy, net and resource contribution for 1, 24 and 720 hours. |
+| `listAwaiPublicResources` | `pathPrefix`, for example `/` or `/network/os/vm/` | Entries from the deployed awai.network manifest. Each entry describes a canonical route, purpose, allowed methods or artifact metadata. |
+| `getAwaiVmUiPolicy` | none | The versioned resource limits, headroom thresholds and earnings labels for the Awai VM screen, from `ontology/awai-vm-ui.json`. |
+
+Generate the client with `generateYataverseSdk`, then use
+`client(forecastAwaiVm).executeFunction({ scenarioJson })` or
+`client(listAwaiPublicResources).executeFunction({ pathPrefix })`. Parse the
+returned strings as JSON. The forecast scenario in
+[`examples/awai-vm-forecast.json`](../examples/awai-vm-forecast.json) uses
+illustrative rates. The unit basis is JPY/vCPU-hour, JPY/GiB-hour for memory
+and disk, JPY/GPU-hour for GPU and JPY/GB for outbound bytes; for the latter,
+capacity means GB transferred per billable active hour. The example gives
+unknown GPU and outbound delivery capacity a zero billable quantity.
 
 ## 7735HS Android integration QA catalog
 

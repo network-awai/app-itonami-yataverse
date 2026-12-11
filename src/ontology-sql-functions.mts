@@ -1,0 +1,1017 @@
+// Spark SQL / Palantir Foundry Ontology SQL standard function library,
+// CAST / TRY_CAST conversions, LIKE / ILIKE / RLIKE matching, and UTC date/time helpers.
+//
+// Zero external dependencies. Fail-closed on ReDoS-prone regex patterns and invalid casts.
+
+import { castDecimal, parseDecimalType, SqlDecimal } from './ontology-sql-decimal.mts';
+import { ontologyTypeName, parseOntologyType, validStructFieldNames } from './ontology-sql-types.mts';
+import { makeSqlMap } from './ontology-sql-map.mts';
+
+const MAX_REGEX_PATTERN_LENGTH = 256;
+const MAX_PAD_LENGTH = 65_536;
+
+export const AGGREGATE_FUNC_NAMES = new Set([
+  'COUNT',
+  'SUM',
+  'AVG',
+  'MIN',
+  'MAX',
+  'COLLECT_SET',
+  'COLLECT_LIST',
+  'STDDEV',
+  'STDDEV_SAMP',
+  'STDDEV_POP',
+  'VARIANCE',
+  'VAR_SAMP',
+  'VAR_POP',
+  'PERCENTILE',
+  'APPROX_PERCENTILE',
+]);
+
+export const WINDOW_ONLY_FUNC_NAMES = new Set([
+  'ROW_NUMBER',
+  'RANK',
+  'DENSE_RANK',
+  'NTILE',
+  'LAG',
+  'LEAD',
+  'FIRST_VALUE',
+  'LAST_VALUE',
+]);
+
+export const WINDOW_AGGREGATE_FUNC_NAMES = new Set([
+  'COUNT',
+  'SUM',
+  'AVG',
+  'MIN',
+  'MAX',
+]);
+
+export const GENERATOR_FUNC_NAMES = new Set([
+  'EXPLODE',
+  'EXPLODE_OUTER',
+]);
+
+export const SCALAR_FUNC_NAMES = new Set([
+  // String & general
+  'LOWER',
+  'UPPER',
+  'LENGTH',
+  'CHAR_LENGTH',
+  'CHARACTER_LENGTH',
+  'COALESCE',
+  'NVL',
+  'IFNULL',
+  'NULLIF',
+  'IF',
+  'TRIM',
+  'LTRIM',
+  'RTRIM',
+  'CONCAT',
+  'CONCAT_WS',
+  'CONTAINS',
+  'STARTSWITH',
+  'ENDSWITH',
+  'SPLIT',
+  'SUBSTR',
+  'SUBSTRING',
+  'REPLACE',
+  'LEFT',
+  'RIGHT',
+  'LPAD',
+  'RPAD',
+  'INSTR',
+  'INITCAP',
+  'REGEXP_LIKE',
+  'REGEXP_EXTRACT',
+  'REGEXP_REPLACE',
+  'RLIKE',
+  // Date / Time
+  'CURRENT_DATE',
+  'CURRENT_TIMESTAMP',
+  'DATE_ADD',
+  'DATE_SUB',
+  'DATE_DIFF',
+  'DATEDIFF',
+  'TO_DATE',
+  'TO_TIMESTAMP',
+  'DATE_TRUNC',
+  'YEAR',
+  'MONTH',
+  'DAY',
+  'DAYOFMONTH',
+  'HOUR',
+  'MINUTE',
+  'SECOND',
+  // Math
+  'ABS',
+  'ROUND',
+  'CEIL',
+  'CEILING',
+  'FLOOR',
+  'POWER',
+  'POW',
+  'SQRT',
+  'MOD',
+  'LN',
+  'LOG10',
+  'GREATEST',
+  'LEAST',
+  // Array / Complex
+  'SIZE',
+  'ARRAY',
+  'MAP',
+  'MAP_FROM_ARRAYS',
+  'MAP_FROM_ENTRIES',
+  'MAP_CONCAT',
+  'MAP_KEYS',
+  'MAP_VALUES',
+  'MAP_ENTRIES',
+  'MAP_CONTAINS_KEY',
+  'NAMED_STRUCT',
+  'ARRAY_CONTAINS',
+  'ELEMENT_AT',
+  'CARDINALITY',
+]);
+
+export const CAST_TYPE_NAMES = new Set([
+  'STRING', 'VARCHAR', 'CHAR', 'TEXT',
+  'INT', 'INTEGER', 'SMALLINT', 'TINYINT', 'BIGINT', 'LONG',
+  'DOUBLE', 'FLOAT', 'REAL', 'DECIMAL', 'NUMERIC',
+  'BOOLEAN', 'BOOL',
+  'DATE', 'TIMESTAMP',
+]);
+
+const NESTED_QUANTIFIER_RE = /\([^)]*[+*?][^)]*\)[+*?]/;
+
+export function compileBoundedRegex(pattern, ErrorCtor) {
+  if (typeof pattern !== 'string') return null;
+  if (pattern.length > MAX_REGEX_PATTERN_LENGTH) {
+    throw new ErrorCtor('sql-invalid-regex', `regex pattern exceeds ${MAX_REGEX_PATTERN_LENGTH} characters`);
+  }
+  if (NESTED_QUANTIFIER_RE.test(pattern)) {
+    throw new ErrorCtor('sql-invalid-regex', 'nested quantifiers are refused to prevent ReDoS');
+  }
+  try {
+    return new RegExp(pattern);
+  } catch (e) {
+    throw new ErrorCtor('sql-invalid-regex', e.message);
+  }
+}
+
+/**
+ * SQL LIKE / ILIKE matcher supporting optional single-character ESCAPE clause.
+ * Returns `null` (SQL UNKNOWN) when value or pattern is null/undefined.
+ */
+export function likeMatch(value, pattern, { escapeChar = null, caseInsensitive = false } = {}) {
+  if (value === null || value === undefined || pattern === null || pattern === undefined) return null;
+  const s = caseInsensitive ? String(value).toLowerCase() : String(value);
+  const p = caseInsensitive ? String(pattern).toLowerCase() : String(pattern);
+  const esc = escapeChar !== null && escapeChar !== undefined && escapeChar !== '' ? String(escapeChar)[0] : null;
+
+  // Tokenize pattern into literal / anyChar (_) / wildcard (%)
+  const toks = [];
+  for (let i = 0; i < p.length; i++) {
+    const ch = p[i];
+    if (esc !== null && ch === esc) {
+      if (i + 1 < p.length) {
+        toks.push({ kind: 'lit', ch: p[i + 1] });
+        i += 1;
+      } else {
+        toks.push({ kind: 'lit', ch });
+      }
+    } else if (ch === '%') {
+      if (toks.length === 0 || toks[toks.length - 1].kind !== 'wild') {
+        toks.push({ kind: 'wild' });
+      }
+    } else if (ch === '_') {
+      toks.push({ kind: 'any' });
+    } else {
+      toks.push({ kind: 'lit', ch });
+    }
+  }
+
+  let si = 0;
+  let ti = 0;
+  let starTi = -1;
+  let matchSi = 0;
+  while (si < s.length) {
+    if (ti < toks.length && (toks[ti].kind === 'any' || (toks[ti].kind === 'lit' && toks[ti].ch === s[si]))) {
+      si += 1;
+      ti += 1;
+    } else if (ti < toks.length && toks[ti].kind === 'wild') {
+      starTi = ti++;
+      matchSi = si;
+    } else if (starTi !== -1) {
+      ti = starTi + 1;
+      si = ++matchSi;
+    } else {
+      return false;
+    }
+  }
+  while (ti < toks.length && toks[ti].kind === 'wild') ti += 1;
+  return ti === toks.length;
+}
+
+// --- UTC Date / Time Helpers ---
+
+const ISO_DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ISO_TS_SPACE_RE = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}(?:\.\d+)?)(Z|[+-]\d{2}:?\d{2})?$/;
+
+export function parseSqlDate(val) {
+  if (val === null || val === undefined) return null;
+  if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val;
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return null;
+    const d = new Date(val);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  if (typeof val !== 'string') return null;
+  const s = val.trim();
+  if (!s) return null;
+  const dm = ISO_DATE_ONLY_RE.exec(s);
+  if (dm) {
+    const y = Number(dm[1]);
+    const m = Number(dm[2]);
+    const day = Number(dm[3]);
+    const d = new Date(Date.UTC(y, m - 1, day));
+    if (d.getUTCFullYear() !== y || d.getUTCMonth() !== m - 1 || d.getUTCDate() !== day) return null;
+    return d;
+  }
+  const tm = ISO_TS_SPACE_RE.exec(s);
+  if (tm) {
+    const iso = `${tm[1]}T${tm[2]}${tm[3] ?? 'Z'}`;
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  // If ISO timestamp has no timezone suffix, interpret as UTC for deterministic behavior
+  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(s) ? `${s}Z` : s;
+  const d = new Date(normalized);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function formatIsoDate(d) {
+  const y = String(d.getUTCFullYear()).padStart(4, '0');
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function formatIsoTimestamp(d) {
+  return d.toISOString();
+}
+
+export function extractDateField(field, val, ErrorCtor) {
+  if (val === null || val === undefined) return null;
+  const d = parseSqlDate(val);
+  if (!d) return null;
+  const f = String(field).toUpperCase();
+  switch (f) {
+    case 'YEAR': return d.getUTCFullYear();
+    case 'QUARTER': return Math.floor(d.getUTCMonth() / 3) + 1;
+    case 'MONTH': return d.getUTCMonth() + 1;
+    case 'DAY':
+    case 'DAYOFMONTH': return d.getUTCDate();
+    case 'HOUR': return d.getUTCHours();
+    case 'MINUTE': return d.getUTCMinutes();
+    case 'SECOND': return d.getUTCSeconds();
+    case 'DOW':
+    case 'DAYOFWEEK': return d.getUTCDay() + 1; // Spark SQL: Sunday=1 .. Saturday=7
+    case 'DOY':
+    case 'DAYOFYEAR': {
+      const start = Date.UTC(d.getUTCFullYear(), 0, 1);
+      return Math.floor((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - start) / 86_400_000) + 1;
+    }
+    case 'EPOCH': return Math.floor(d.getTime() / 1000);
+    default:
+      throw new ErrorCtor('sql-unsupported-extract-field', `unsupported EXTRACT field "${field}"`);
+  }
+}
+
+// --- CAST / TRY_CAST ---
+
+export function castValue(val, targetType, tryCast, ErrorCtor) {
+  if (val === null || val === undefined) return null;
+  const t = String(targetType).toUpperCase();
+  const fail = (detail) => {
+    if (tryCast) return null;
+    throw new ErrorCtor('sql-cast-error', `cannot CAST ${JSON.stringify(val)} AS ${t}${detail ? `: ${detail}` : ''}`);
+  };
+
+  const decimal = parseDecimalType(t);
+  if (decimal) return castDecimal(val, decimal) ?? fail('invalid decimal or precision exceeded');
+  if (t.startsWith('ARRAY<') && t.endsWith('>')) {
+    if (!Array.isArray(val)) return fail('expected an array');
+    const element = t.slice(6, -1);
+    return val.map(value => castValue(value, element, tryCast, ErrorCtor));
+  }
+  if (t.startsWith('MAP<') && t.endsWith('>')) {
+    const map = parseOntologyType(String(targetType));
+    if (!map.keyType || !map.valueType || !(val instanceof Map)) return fail('expected a map');
+    const keyType = ontologyTypeName(map.keyType);
+    const valueType = ontologyTypeName(map.valueType);
+    try {
+      return makeSqlMap(Array.from(val, ([key, value]) => [
+        castValue(key, keyType, tryCast, ErrorCtor), castValue(value, valueType, tryCast, ErrorCtor),
+      ]), ErrorCtor);
+    } catch (error) {
+      if (tryCast) return null;
+      throw error;
+    }
+  }
+
+  switch (t) {
+    case 'STRING':
+    case 'VARCHAR':
+    case 'CHAR':
+    case 'TEXT':
+      if (val instanceof SqlDecimal) return val.toString();
+      if (typeof val === 'object') return JSON.stringify(val);
+      return String(val);
+
+    case 'INT':
+    case 'INTEGER':
+    case 'SMALLINT':
+    case 'TINYINT':
+    case 'BIGINT':
+    case 'LONG': {
+      let n;
+      if (val instanceof SqlDecimal) n = Number(val.coefficient / (10n ** BigInt(val.type.scale)));
+      else if (typeof val === 'boolean') n = Number(val);
+      else if (typeof val === 'number') n = Math.trunc(val);
+      else if (typeof val === 'string' && /^[+-]?\d+(?:\.\d+)?$/.test(val.trim())) n = Math.trunc(Number(val));
+      else return fail('invalid integer literal');
+      const bits = t === 'TINYINT' ? 8 : t === 'SMALLINT' ? 16 : t === 'INT' || t === 'INTEGER' ? 32 : 64;
+      const bound = 2 ** (bits - 1);
+      if (!Number.isSafeInteger(n) || n < -bound || n >= bound) return fail('integer out of range');
+      return n;
+    }
+
+    case 'DOUBLE':
+    case 'FLOAT':
+    case 'REAL': {
+      if (val instanceof SqlDecimal) return Number(val.toString());
+      if (typeof val === 'boolean') return val ? 1 : 0;
+      if (typeof val === 'number') return Number.isFinite(val) ? val : fail('non-finite number');
+      if (typeof val === 'string') {
+        const s = val.trim();
+        if (!s) return fail('empty string');
+        const n = Number(s);
+        if (!Number.isFinite(n)) return fail('invalid number');
+        return n;
+      }
+      return fail('unsupported source type');
+    }
+
+    case 'BOOLEAN':
+    case 'BOOL': {
+      if (val instanceof SqlDecimal) return val.coefficient !== 0n;
+      if (typeof val === 'boolean') return val;
+      if (typeof val === 'number') return val !== 0;
+      if (typeof val === 'string') {
+        const low = val.trim().toLowerCase();
+        if (low === 'true' || low === 't' || low === '1' || low === 'yes' || low === 'y') return true;
+        if (low === 'false' || low === 'f' || low === '0' || low === 'no' || low === 'n') return false;
+        return fail('invalid boolean literal');
+      }
+      return fail('unsupported source type');
+    }
+
+    case 'DATE': {
+      const d = parseSqlDate(val);
+      if (!d) return fail('invalid date');
+      return formatIsoDate(d);
+    }
+
+    case 'TIMESTAMP': {
+      const d = parseSqlDate(val);
+      if (!d) return fail('invalid timestamp');
+      return formatIsoTimestamp(d);
+    }
+
+    default:
+      throw new ErrorCtor('sql-unsupported-type', `unsupported CAST target type "${targetType}"`);
+  }
+}
+
+// --- String Helpers ---
+
+function trimWithChars(str, chars, mode) {
+  if (chars === undefined || chars === null) {
+    if (mode === 'both') return str.trim();
+    if (mode === 'left') return str.trimStart();
+    return str.trimEnd();
+  }
+  const set = new Set(String(chars));
+  let start = 0;
+  let end = str.length;
+  if (mode === 'both' || mode === 'left') {
+    while (start < end && set.has(str[start])) start += 1;
+  }
+  if (mode === 'both' || mode === 'right') {
+    while (end > start && set.has(str[end - 1])) end -= 1;
+  }
+  return str.slice(start, end);
+}
+
+function toFiniteNumber(v) {
+  if (v === null || v === undefined || typeof v === 'boolean') return NaN;
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+// --- Scalar Function Evaluator ---
+
+export function evalScalarFunction(fn, args, compareValues, ErrorCtor) {
+  const n = args.length;
+  switch (fn) {
+    // --- General / Null handling ---
+    case 'COALESCE':
+    case 'NVL':
+    case 'IFNULL': {
+      for (let i = 0; i < n; i++) {
+        if (args[i] !== null && args[i] !== undefined) return args[i];
+      }
+      return null;
+    }
+    case 'NULLIF': {
+      if (n < 2) throw new ErrorCtor('sql-syntax-error', 'NULLIF requires 2 arguments');
+      const a = args[0];
+      const b = args[1];
+      if (a === null || a === undefined) return null;
+      if (b !== null && b !== undefined && compareValues(a, b) === 0) return null;
+      return a;
+    }
+    case 'IF': {
+      if (n !== 3) throw new ErrorCtor('sql-syntax-error', 'IF requires 3 arguments');
+      return args[0] === true ? args[1] : args[2];
+    }
+
+    // --- String functions ---
+    case 'LOWER': {
+      const v0 = args[0];
+      return v0 == null ? null : String(v0).toLowerCase();
+    }
+    case 'UPPER': {
+      const v0 = args[0];
+      return v0 == null ? null : String(v0).toUpperCase();
+    }
+    case 'LENGTH':
+    case 'CHAR_LENGTH':
+    case 'CHARACTER_LENGTH': {
+      const v0 = args[0];
+      return v0 == null ? null : String(v0).length;
+    }
+    case 'TRIM': {
+      if (args[0] == null) return null;
+      return trimWithChars(String(args[0]), n >= 2 ? args[1] : null, 'both');
+    }
+    case 'LTRIM': {
+      if (args[0] == null) return null;
+      return trimWithChars(String(args[0]), n >= 2 ? args[1] : null, 'left');
+    }
+    case 'RTRIM': {
+      if (args[0] == null) return null;
+      return trimWithChars(String(args[0]), n >= 2 ? args[1] : null, 'right');
+    }
+    case 'CONCAT': {
+      let out = '';
+      for (let i = 0; i < n; i++) {
+        if (args[i] === null || args[i] === undefined) return null;
+        out += String(args[i]);
+      }
+      return out;
+    }
+    case 'CONCAT_WS': {
+      if (n < 1 || args[0] === null || args[0] === undefined) return null;
+      const sep = String(args[0]);
+      const parts = [];
+      for (let i = 1; i < n; i++) {
+        const a = args[i];
+        if (a === null || a === undefined) continue;
+        if (Array.isArray(a)) {
+          for (const item of a) {
+            if (item !== null && item !== undefined) parts.push(String(item));
+          }
+        } else {
+          parts.push(String(a));
+        }
+      }
+      return parts.join(sep);
+    }
+    case 'CONTAINS': {
+      if (args[0] == null || args[1] == null) return null;
+      return String(args[0]).includes(String(args[1]));
+    }
+    case 'STARTSWITH': {
+      if (args[0] == null || args[1] == null) return null;
+      return String(args[0]).startsWith(String(args[1]));
+    }
+    case 'ENDSWITH': {
+      if (args[0] == null || args[1] == null) return null;
+      return String(args[0]).endsWith(String(args[1]));
+    }
+    case 'SPLIT': {
+      if (args[0] == null || args[1] == null) return null;
+      const str = String(args[0]);
+      const pat = String(args[1]);
+      const lim = n >= 3 && args[2] != null ? Math.trunc(Number(args[2])) : -1;
+      const re = compileBoundedRegex(pat, ErrorCtor);
+      if (lim > 0) {
+        // Spark SQL SPLIT(str, regex, limit): at most `limit` elements, remainder unsplit
+        const out = [];
+        const globalRe = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+        let lastIdx = 0;
+        let match;
+        while (out.length < lim - 1 && (match = globalRe.exec(str)) !== null) {
+          out.push(str.slice(lastIdx, match.index));
+          lastIdx = match.index + match[0].length;
+          if (match[0].length === 0) globalRe.lastIndex += 1;
+        }
+        out.push(str.slice(lastIdx));
+        return out;
+      }
+      return str.split(re);
+    }
+    case 'SUBSTR':
+    case 'SUBSTRING': {
+      if (args[0] == null || args[1] == null) return null;
+      const str = String(args[0]);
+      const pos = Math.trunc(Number(args[1]));
+      if (!Number.isFinite(pos)) return null;
+      // 1-based SQL semantics: pos=1 or pos=0 -> index 0; pos<0 -> str.length + pos
+      let start = pos > 0 ? pos - 1 : (pos < 0 ? str.length + pos : 0);
+      if (n >= 3) {
+        if (args[2] == null) return null;
+        const len = Math.trunc(Number(args[2]));
+        if (!Number.isFinite(len) || len <= 0) return '';
+        if (start < 0) {
+          const adjLen = len + start;
+          if (adjLen <= 0) return '';
+          start = 0;
+          return str.slice(start, start + adjLen);
+        }
+        return str.slice(start, start + len);
+      }
+      if (start < 0) start = 0;
+      return str.slice(start);
+    }
+    case 'REPLACE': {
+      if (args[0] == null || args[1] == null) return null;
+      const str = String(args[0]);
+      const search = String(args[1]);
+      const repl = n >= 3 ? (args[2] == null ? null : String(args[2])) : '';
+      if (repl === null) return null;
+      if (search === '') return str;
+      return str.split(search).join(repl);
+    }
+    case 'LEFT': {
+      if (args[0] == null || args[1] == null) return null;
+      const len = Math.trunc(Number(args[1]));
+      if (!Number.isFinite(len) || len <= 0) return '';
+      return String(args[0]).slice(0, len);
+    }
+    case 'RIGHT': {
+      if (args[0] == null || args[1] == null) return null;
+      const s = String(args[0]);
+      const len = Math.trunc(Number(args[1]));
+      if (!Number.isFinite(len) || len <= 0) return '';
+      return len >= s.length ? s : s.slice(s.length - len);
+    }
+    case 'LPAD':
+    case 'RPAD': {
+      if (args[0] == null || args[1] == null) return null;
+      const s = String(args[0]);
+      const targetLen = Math.trunc(Number(args[1]));
+      if (!Number.isFinite(targetLen) || targetLen < 0) return '';
+      if (targetLen > MAX_PAD_LENGTH) {
+        throw new ErrorCtor('sql-limit-exceeded', `${fn} length exceeds ${MAX_PAD_LENGTH}`);
+      }
+      const pad = n >= 3 ? (args[2] == null ? null : String(args[2])) : ' ';
+      if (pad === null) return null;
+      if (s.length >= targetLen) return s.slice(0, targetLen);
+      if (pad.length === 0) return s;
+      const needed = targetLen - s.length;
+      const repeated = pad.repeat(Math.ceil(needed / pad.length)).slice(0, needed);
+      return fn === 'LPAD' ? repeated + s : s + repeated;
+    }
+    case 'INSTR': {
+      if (args[0] == null || args[1] == null) return null;
+      const idx = String(args[0]).indexOf(String(args[1]));
+      return idx >= 0 ? idx + 1 : 0;
+    }
+    case 'INITCAP': {
+      if (args[0] == null) return null;
+      return String(args[0])
+        .toLowerCase()
+        .replace(/(^|\s)([a-z\u00C0-\u024F])/g, (_, sep, ch) => sep + ch.toUpperCase());
+    }
+    case 'REGEXP_LIKE':
+    case 'RLIKE': {
+      if (args[0] == null || args[1] == null) return null;
+      const re = compileBoundedRegex(String(args[1]), ErrorCtor);
+      return re.test(String(args[0]));
+    }
+    case 'REGEXP_EXTRACT': {
+      if (n < 2 || n > 3) {
+        throw new ErrorCtor('sql-syntax-error', 'REGEXP_EXTRACT requires 2 or 3 arguments');
+      }
+      if (args[0] == null || args[1] == null) return null;
+      const idx = n >= 3 ? (args[2] == null ? null : Math.trunc(Number(args[2]))) : 1;
+      if (idx === null || !Number.isFinite(idx)) return null;
+      if (idx < 0) {
+        throw new ErrorCtor('sql-invalid-argument', 'REGEXP_EXTRACT group index must be non-negative');
+      }
+      const re = compileBoundedRegex(String(args[1]), ErrorCtor);
+      const match = re.exec(String(args[0]));
+      if (!match) return '';
+      return idx < match.length && match[idx] !== undefined ? match[idx] : '';
+    }
+    case 'REGEXP_REPLACE': {
+      if (n !== 3) {
+        throw new ErrorCtor('sql-syntax-error', 'REGEXP_REPLACE requires 3 arguments');
+      }
+      if (args[0] == null || args[1] == null || args[2] == null) return null;
+      const re = compileBoundedRegex(String(args[1]), ErrorCtor);
+      const globalRe = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+      return String(args[0]).replace(globalRe, String(args[2]));
+    }
+
+    // --- Date / Time functions ---
+    case 'CURRENT_DATE':
+      return formatIsoDate(new Date());
+    case 'CURRENT_TIMESTAMP':
+      return formatIsoTimestamp(new Date());
+    case 'DATE_ADD':
+    case 'DATE_SUB': {
+      if (args[0] == null || args[1] == null) return null;
+      const d = parseSqlDate(args[0]);
+      const days = Math.trunc(Number(args[1]));
+      if (!d || !Number.isFinite(days)) return null;
+      const delta = fn === 'DATE_ADD' ? days : -days;
+      const out = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + delta));
+      return formatIsoDate(out);
+    }
+    case 'DATE_DIFF':
+    case 'DATEDIFF': {
+      if (args[0] == null || args[1] == null) return null;
+      const end = parseSqlDate(args[0]);
+      const start = parseSqlDate(args[1]);
+      if (!end || !start) return null;
+      const endUtc = Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate());
+      const startUtc = Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate());
+      return Math.round((endUtc - startUtc) / 86_400_000);
+    }
+    case 'TO_DATE': {
+      if (args[0] == null) return null;
+      const d = parseSqlDate(args[0]);
+      return d ? formatIsoDate(d) : null;
+    }
+    case 'TO_TIMESTAMP': {
+      if (args[0] == null) return null;
+      const d = parseSqlDate(args[0]);
+      return d ? formatIsoTimestamp(d) : null;
+    }
+    case 'DATE_TRUNC': {
+      if (args[0] == null || args[1] == null) return null;
+      const unit = String(args[0]).trim().toLowerCase();
+      const d = parseSqlDate(args[1]);
+      if (!d) return null;
+      const y = d.getUTCFullYear();
+      const mo = d.getUTCMonth();
+      const day = d.getUTCDate();
+      const hr = d.getUTCHours();
+      const mi = d.getUTCMinutes();
+      const sec = d.getUTCSeconds();
+      let truncated;
+      switch (unit) {
+        case 'year':
+        case 'yyyy':
+        case 'yy':
+          truncated = new Date(Date.UTC(y, 0, 1));
+          break;
+        case 'quarter':
+          truncated = new Date(Date.UTC(y, Math.floor(mo / 3) * 3, 1));
+          break;
+        case 'month':
+        case 'mon':
+        case 'mm':
+          truncated = new Date(Date.UTC(y, mo, 1));
+          break;
+        case 'week': {
+          // ISO week starts Monday
+          const dow = (d.getUTCDay() + 6) % 7;
+          truncated = new Date(Date.UTC(y, mo, day - dow));
+          break;
+        }
+        case 'day':
+        case 'dd':
+          truncated = new Date(Date.UTC(y, mo, day));
+          break;
+        case 'hour':
+          truncated = new Date(Date.UTC(y, mo, day, hr));
+          break;
+        case 'minute':
+          truncated = new Date(Date.UTC(y, mo, day, hr, mi));
+          break;
+        case 'second':
+          truncated = new Date(Date.UTC(y, mo, day, hr, mi, sec));
+          break;
+        default:
+          throw new ErrorCtor('sql-invalid-argument', `unsupported DATE_TRUNC unit "${args[0]}"`);
+      }
+      return formatIsoTimestamp(truncated);
+    }
+    case 'YEAR':
+      return extractDateField('YEAR', args[0], ErrorCtor);
+    case 'MONTH':
+      return extractDateField('MONTH', args[0], ErrorCtor);
+    case 'DAY':
+    case 'DAYOFMONTH':
+      return extractDateField('DAY', args[0], ErrorCtor);
+    case 'HOUR':
+      return extractDateField('HOUR', args[0], ErrorCtor);
+    case 'MINUTE':
+      return extractDateField('MINUTE', args[0], ErrorCtor);
+    case 'SECOND':
+      return extractDateField('SECOND', args[0], ErrorCtor);
+
+    // --- Math functions ---
+    case 'ABS': {
+      if (args[0] instanceof SqlDecimal) {
+        const { coefficient, type } = args[0];
+        return new SqlDecimal(coefficient < 0n ? -coefficient : coefficient, type);
+      }
+      const v = toFiniteNumber(args[0]);
+      return Number.isFinite(v) ? Math.abs(v) : null;
+    }
+    case 'ROUND': {
+      const v = toFiniteNumber(args[0]);
+      if (!Number.isFinite(v)) return null;
+      const scale = n >= 2 && args[1] != null ? Math.trunc(Number(args[1])) : 0;
+      if (!Number.isFinite(scale)) return null;
+      const factor = 10 ** scale;
+      const res = Math.round((v + Number.EPSILON * Math.sign(v)) * factor) / factor;
+      return Object.is(res, -0) ? 0 : res;
+    }
+    case 'CEIL':
+    case 'CEILING': {
+      const v = toFiniteNumber(args[0]);
+      if (!Number.isFinite(v)) return null;
+      const r = Math.ceil(v);
+      return Object.is(r, -0) ? 0 : r;
+    }
+    case 'FLOOR': {
+      const v = toFiniteNumber(args[0]);
+      if (!Number.isFinite(v)) return null;
+      const r = Math.floor(v);
+      return Object.is(r, -0) ? 0 : r;
+    }
+    case 'POWER':
+    case 'POW': {
+      const a = toFiniteNumber(args[0]);
+      const b = toFiniteNumber(args[1]);
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+      const r = Math.pow(a, b);
+      return Number.isFinite(r) ? r : null;
+    }
+    case 'SQRT': {
+      const v = toFiniteNumber(args[0]);
+      if (!Number.isFinite(v) || v < 0) return null;
+      return Math.sqrt(v);
+    }
+    case 'MOD': {
+      const a = toFiniteNumber(args[0]);
+      const b = toFiniteNumber(args[1]);
+      if (!Number.isFinite(a) || !Number.isFinite(b) || b === 0) return null;
+      const r = a % b;
+      return Object.is(r, -0) ? 0 : r;
+    }
+    case 'LN': {
+      const v = toFiniteNumber(args[0]);
+      if (!Number.isFinite(v) || v <= 0) return null;
+      return Math.log(v);
+    }
+    case 'LOG10': {
+      const v = toFiniteNumber(args[0]);
+      if (!Number.isFinite(v) || v <= 0) return null;
+      return Math.log10(v);
+    }
+    case 'GREATEST':
+    case 'LEAST': {
+      const wantMax = fn === 'GREATEST';
+      let best = null;
+      let hasBest = false;
+      for (let i = 0; i < n; i++) {
+        const v = args[i];
+        if (v === null || v === undefined) continue;
+        if (!hasBest) {
+          best = v;
+          hasBest = true;
+        } else {
+          const c = compareValues(v, best);
+          if (wantMax ? c > 0 : c < 0) best = v;
+        }
+      }
+      return hasBest ? best : null;
+    }
+
+    // --- Array / Complex functions ---
+    case 'ARRAY': return args;
+    case 'MAP': {
+      if (n % 2 !== 0) throw new ErrorCtor('sql-syntax-error', 'MAP requires key and value pairs');
+      const entries = [];
+      for (let i = 0; i < n; i += 2) entries.push([args[i], args[i + 1]]);
+      return makeSqlMap(entries, ErrorCtor);
+    }
+    case 'MAP_FROM_ARRAYS': {
+      if (n !== 2) throw new ErrorCtor('sql-syntax-error', 'MAP_FROM_ARRAYS requires two arrays');
+      const [keys, values] = args;
+      if (keys == null || values == null) return null;
+      if (!Array.isArray(keys) || !Array.isArray(values) || keys.length !== values.length) {
+        throw new ErrorCtor('sql-invalid-map', 'MAP_FROM_ARRAYS needs arrays of the same length');
+      }
+      return makeSqlMap(keys.map((key, i) => [key, values[i]]), ErrorCtor);
+    }
+    case 'MAP_FROM_ENTRIES': {
+      if (n !== 1) throw new ErrorCtor('sql-syntax-error', 'MAP_FROM_ENTRIES requires one array');
+      const [entries] = args;
+      if (entries == null) return null;
+      if (!Array.isArray(entries)) throw new ErrorCtor('sql-invalid-map', 'MAP_FROM_ENTRIES requires an array');
+      if (entries.some(entry => entry == null)) return null;
+      return makeSqlMap(entries.map(entry => {
+        const fields = entry && typeof entry === 'object' && !Array.isArray(entry) && !(entry instanceof Map)
+          ? Object.values(entry) : [];
+        if (fields.length !== 2) throw new ErrorCtor('sql-invalid-map', 'Map entries must be two-field structs');
+        return fields;
+      }), ErrorCtor);
+    }
+    case 'MAP_CONCAT': {
+      if (args.some(map => map == null)) return null;
+      if (args.some(map => !(map instanceof Map))) throw new ErrorCtor('sql-invalid-map', 'MAP_CONCAT requires maps');
+      return makeSqlMap(args.flatMap(map => [...map]), ErrorCtor);
+    }
+    case 'MAP_KEYS': case 'MAP_VALUES': case 'MAP_ENTRIES': case 'MAP_CONTAINS_KEY': {
+      if (n !== (fn === 'MAP_CONTAINS_KEY' ? 2 : 1)) throw new ErrorCtor('sql-syntax-error', `invalid number of arguments for ${fn}`);
+      const [map, key] = args;
+      if (map == null) return null;
+      if (!(map instanceof Map)) throw new ErrorCtor('sql-invalid-map', `${fn} requires a map`);
+      if (fn === 'MAP_CONTAINS_KEY') return key == null ? null : map.has(key);
+      if (fn === 'MAP_KEYS') return [...map.keys()];
+      if (fn === 'MAP_VALUES') return [...map.values()];
+      return Array.from(map, ([key, value]) => ({ key, value }));
+    }
+    case 'NAMED_STRUCT': {
+      if (!n || n % 2 !== 0) throw new ErrorCtor('sql-syntax-error', 'NAMED_STRUCT requires field name and value pairs');
+      const names = args.filter((_, i) => i % 2 === 0);
+      if (!validStructFieldNames(names)) throw new ErrorCtor('sql-syntax-error', 'invalid or duplicate struct field name');
+      return Object.fromEntries(names.map((name, i) => [name, args[i * 2 + 1] ?? null]));
+    }
+    case 'SIZE':
+    case 'CARDINALITY': {
+      const v0 = args[0];
+      if (v0 === null || v0 === undefined) return null;
+      if (Array.isArray(v0)) return v0.length;
+      if (v0 instanceof Map) return v0.size;
+      if (typeof v0 === 'object') return Object.keys(v0).length;
+      return null;
+    }
+    case 'ARRAY_CONTAINS': {
+      const arr = args[0];
+      const needle = args[1];
+      if (!Array.isArray(arr) || needle === null || needle === undefined) return null;
+      for (let i = 0; i < arr.length; i++) {
+        if (arr[i] !== null && arr[i] !== undefined && compareValues(arr[i], needle) === 0) return true;
+      }
+      return false;
+    }
+    case 'ELEMENT_AT': {
+      const container = args[0];
+      const idxOrKey = args[1];
+      if (container === null || container === undefined || idxOrKey === null || idxOrKey === undefined) return null;
+      if (container instanceof Map) return container.get(idxOrKey) ?? null;
+      if (Array.isArray(container)) {
+        // Spark SQL ELEMENT_AT uses 1-based indexing (negative indexes from end)
+        const idx = Math.trunc(Number(idxOrKey));
+        if (!Number.isFinite(idx) || idx === 0) return null;
+        const pos = idx > 0 ? idx - 1 : container.length + idx;
+        return pos >= 0 && pos < container.length ? container[pos] : null;
+      }
+      if (typeof container === 'object') {
+        const key = String(idxOrKey);
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') return null;
+        return Object.hasOwn(container, key) ? container[key] : null;
+      }
+      return null;
+    }
+
+    default:
+      throw new ErrorCtor('sql-unsupported-function', fn);
+  }
+}
+
+// --- Extended Aggregate Evaluator ---
+
+function valueDedupeKey(v) {
+  if (v !== null && typeof v === 'object') return `o:${JSON.stringify(v)}`;
+  return `${typeof v}:${String(v)}`;
+}
+
+export function evalExtendedAggregate(fn, values, distinct, extraArgs, compareValues, ErrorCtor) {
+  let vals = values;
+  if (distinct) {
+    const seen = new Set();
+    const deduped = [];
+    for (let i = 0; i < values.length; i++) {
+      const v = values[i];
+      if (v === null || v === undefined) continue;
+      const k = valueDedupeKey(v);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      deduped.push(v);
+    }
+    vals = deduped;
+  }
+
+  switch (fn) {
+    case 'COLLECT_LIST': {
+      const out = [];
+      for (let i = 0; i < vals.length; i++) {
+        if (vals[i] !== null && vals[i] !== undefined) out.push(vals[i]);
+      }
+      return out;
+    }
+    case 'COLLECT_SET': {
+      const seen = new Set();
+      const out = [];
+      for (let i = 0; i < vals.length; i++) {
+        const v = vals[i];
+        if (v === null || v === undefined) continue;
+        const k = valueDedupeKey(v);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        out.push(v);
+      }
+      return out;
+    }
+    case 'STDDEV':
+    case 'STDDEV_SAMP':
+    case 'STDDEV_POP':
+    case 'VARIANCE':
+    case 'VAR_SAMP':
+    case 'VAR_POP': {
+      const nums = [];
+      let sum = 0;
+      for (let i = 0; i < vals.length; i++) {
+        const v = vals[i];
+        if (v === null || v === undefined) continue;
+        const num = typeof v === 'number' ? v : Number(v);
+        if (Number.isFinite(num)) {
+          nums.push(num);
+          sum += num;
+        }
+      }
+      const isPop = fn === 'STDDEV_POP' || fn === 'VAR_POP';
+      const isStd = fn === 'STDDEV' || fn === 'STDDEV_SAMP' || fn === 'STDDEV_POP';
+      if (nums.length === 0) return null;
+      if (!isPop && nums.length < 2) return null;
+      const mean = sum / nums.length;
+      let sumSq = 0;
+      for (let i = 0; i < nums.length; i++) {
+        const d = nums[i] - mean;
+        sumSq += d * d;
+      }
+      const variance = sumSq / (isPop ? nums.length : nums.length - 1);
+      return isStd ? Math.sqrt(variance) : variance;
+    }
+    case 'PERCENTILE':
+    case 'APPROX_PERCENTILE': {
+      const nums = [];
+      for (let i = 0; i < vals.length; i++) {
+        const v = vals[i];
+        if (v === null || v === undefined) continue;
+        const num = typeof v === 'number' ? v : Number(v);
+        if (Number.isFinite(num)) nums.push(num);
+      }
+      if (nums.length === 0) return null;
+      nums.sort((a, b) => a - b);
+      const pArg = extraArgs?.[0];
+      if (pArg === null || pArg === undefined) return null;
+      const calcOne = (pRaw) => {
+        const p = Number(pRaw);
+        if (!Number.isFinite(p) || p < 0 || p > 1) {
+          throw new ErrorCtor('sql-invalid-argument', `${fn} percentage must be in [0, 1]`);
+        }
+        const idx = p * (nums.length - 1);
+        const lo = Math.floor(idx);
+        const hi = Math.ceil(idx);
+        if (lo === hi) return nums[lo];
+        return nums[lo] + (nums[hi] - nums[lo]) * (idx - lo);
+      };
+      if (Array.isArray(pArg)) return pArg.map(calcOne);
+      return calcOne(pArg);
+    }
+    default:
+      throw new ErrorCtor('sql-unsupported-function', fn);
+  }
+}

@@ -9,6 +9,7 @@ The tool is `pnpm osdk:accept` (`scripts/osdk/accept-ontology.mts`, checks in `s
 | Ontology apiName | RID | Source | Types | Links | Actions |
 | --- | --- | --- | --- | --- | --- |
 | `kanji-itonami-p0-dapps` | `ri.ontology.yataverse.ontology.kanji-itonami-p0-dapps` | workspace `kanji/itonami-p0-dapp-ontology/ontology.mts`, sha256 `43626879…e32ed4e` (maker IR equals the folder's `ontology.json`) | 16 | 21 (42 directed) | 6 |
+| `itonami-torihiki` | `ri.ontology.yataverse.ontology.itonami-torihiki` | `cloud-itonami/app-itonami-torihiki@d0775a7d3f64f8707dd004224ab37b22cc2f78b1` `app/osdk/ontology.mts`, sha256 `78067cd6…7358da`, self-contained; no `ontology.json` upstream (maker IR sha256 `c721c509…17a8a8`). Resident profile: no object types, `preview-order-draft` validate-only | 2 | 0 | 1 |
 | `itonami-browser` | `ri.ontology.yataverse.ontology.itonami-browser` | `cloud-itonami/app-itonami-browser@54626d9befea9a4921f47d82e15ca89e3f3a8e3c` (PR #27; re-pinned from `5edfc9c` via `9177077` by Yataverse item 630) `ontology/ontology.mts`, sha256 `e4b9ecca…a7931f`, self-contained (no closure); maker IR equals the source's `ontology.json` (sha256 `c878fce7…7054d4`) | 9 | 4 (8 directed) | 17 |
 
 Action RIDs are `ri.actions.yataverse.action-type.<ontology>.<action>`.
@@ -35,11 +36,27 @@ With `@osdk/client` 2.95.0 against an in-process server on a synthetic store, ev
 | Same name in another ontology | object type or action apiNames that another registered ontology also uses. Each ontology has its own RID, so this is legal | warning |
 | Unenforced constraints | `allowedValues` other than a closed `oneOf` list (for example a non-empty `range`). A closed `oneOf` list is enforced: a value outside it is `INVALID` with an `oneOf` constraint | warning |
 | `ontology.json` beside the source | when present, it must equal what maker compiles now | warning |
-| Smoke | an in-process server with synthetic rows, driven by `@osdk/client` 2.95.0: list every object type, `$validateOnly` on every action (must be `VALID` and must not write), then `$returnEdits` on every action (must return `edits` and commit) | refused |
+| Resident profile | the registry entry's `resident` block lists what the resident server on 8788 serves: `objectTypes` (an allowlist) and `actions: { <apiName>: "validate-only" }`. Every name must exist in the model. A new `cloud-itonami` entry must have one (`--resident '<json>'`, code `resident-required`). Entries without one are served in full, as before. A validate-only action that takes an object reference to a hidden type is a warning | refused (warning for hidden references) |
+| Smoke (a) full | an in-process server with synthetic rows and the `full` profile, driven by `@osdk/client` 2.95.0: list every object type, `$validateOnly` on every action (must be `VALID` and must not write), then `$returnEdits` on every action. An action with rules must return `edits` and commit; an action without rules (a preview) must return zero edits and leave the store unchanged | refused |
+| Smoke (b) resident | when the entry has a resident profile: the same model on an in-process server with the `resident` profile. Each validate-only action must dry-run `VALID`; its `$returnEdits`, `VALIDATE_AND_EXECUTE` apply and `applyBatch` must be refused (`400 ActionNotPermitted`) and the store's counts, version and rows must not change. Every object type and action outside the profile must be 404. The report carries `residentProfile` and `residentSmoke` | refused |
 
 ## Procedure
 
 Run the bot-execution gate before each step that writes or touches the service (`gate.mts admit ... --op edit-existing|test|process-spawn --record --lease`). Proceed only on exit 0, and close each step with `gate.mts receipt`.
+
+### Resident profile
+
+The resident server has one bearer token per start and no user or scope (AWAI-4003, Dev decision f7a48561). It may therefore carry only data cleared for sharing and previews without side effects. Creating or updating drafts, per-user data and anything that executes stay off it; those are tried only on throwaway servers with synthetic data and no outbound traffic.
+
+```json
+"resident": { "objectTypes": [], "actions": { "preview-order-draft": "validate-only" } }
+```
+
+- `scripts/osdk/serve.mts` (launchd and `pnpm osdk:start`) starts with `--profile resident` by default. Stage, smoke, tests and conformance start in-process servers with the `full` profile.
+- Under `resident`, `projectResident` (`src/osdk/model.mts`) limits metadata, object reads, object sets (base, filter, union, searchAround; static and saved sets are refused) and subscriptions to the listed object types and the links whose two ends are listed. Anything else is `404`.
+- A `validate-only` action answers only `options.mode: "VALIDATE_ONLY"`. Every other apply and every `applyBatch` is `400 ActionNotPermitted`, refused before validation, so nothing is planned or written.
+- The store keeps the full model, so rows of hidden object types stay on disk untouched.
+- `live` lists only the profile's object types, dry-runs only its actions, and reads back the hidden names as 404. It never applies anything to them.
 
 ### 1. Stage in a task worktree
 
@@ -52,7 +69,7 @@ pnpm osdk:accept stage --id itonami-browser \
 pnpm osdk:accept stage --id kanji-itonami-p0-dapps --workspace kanji/itonami-p0-dapp-ontology --update
 ```
 
-`stage` refuses to run in the resident checkout. It writes three things: `ontology/vendor/<id>/` (the closure plus `PROVENANCE.json` with the commit and each file's sha256), the `src/osdk/registry.json` entry (`vendored`, `entry`, `upstream`) and `src/osdk/fixtures/<id>.model.json`. If compile, validation or the smoke then fails, it puts all three back as they were and exits 2. The report is `.agent-output/accept/<id>/stage-report.json`. It holds the findings, apiName, RIDs and the result of each action. It never holds tokens or row values.
+`stage` refuses to run in the resident checkout. Its scratch data goes to `.agent-output/accept/<id>/tmp` inside the worktree, never the system temp folder. It writes three things: `ontology/vendor/<id>/` (the closure plus `PROVENANCE.json` with the commit and each file's sha256), the `src/osdk/registry.json` entry (`vendored`, `entry`, `upstream`) and `src/osdk/fixtures/<id>.model.json`. If compile, validation or the smoke then fails, it puts all three back as they were and exits 2. The report is `.agent-output/accept/<id>/stage-report.json`. It holds the findings, apiName, RIDs and the result of each action. It never holds tokens or row values.
 
 Then:
 
@@ -127,8 +144,16 @@ Read the token from the Keychain (`security find-generic-password -s yataverse-o
    - PR #132 registered the same Kanji source as `itonami-p0-dapp`. Kanji #537 names it `kanji-itonami-p0-dapps`, and one source must have one apiName, so this change renames the entry and its vendored folder.
    - `shared/itonami-osdk-react-kit` still defaults to `DEFAULT_ITONAMI_ONTOLOGY_RID = "ri.ontology.yataverse.ontology.itonami-p0-dapp"`. So the registry entry carries `"aliases": ["itonami-p0-dapp"]`, and the server resolves that apiName and RID to the same store. `GET /api/v2/ontologies` lists only the canonical name.
    - No store exists under either name yet, because the resident service has not switched. The kit default should move to the new RID, and the alias can then be dropped.
-5. **`itonami-ui` drift (not part of this change).** `pnpm osdk:vendor:check` reports that the itonami-ui upstream has moved since #132 vendored it.
+5. **`itonami-ui` drift (resolved).** The itonami-ui upstream moved to factory functions for property specs (#132 G7). It is re-vendored and recompiled, and `pnpm osdk:vendor:check` matches. See [Spec Gap #6](osdk-react-spec-gaps.md#spec-gap-6-itonami-upstream-drift-re-vendored).
 6. **Live dry runs of modify actions.** On an empty store, `update-app-track-maturity` cannot validate until a `CloudItonamiAppTrack` exists. No action in the source creates one (#132 G10).
 7. **`itonami-browser`'s host adapter rejected this server's RIDs.** Fixed upstream at `9177077`: `ontology/osdk-client.mts` now accepts `ri.ontology.yataverse.ontology.itonami-browser` as well as `ri.ontology.main.ontology.*`.
 8. **`itonami-browser` dropped `BrowserActionRequest` (breaking against #134).** Up to `9177077`, every action created a `BrowserActionRequest` envelope. At `54626d9` that object type is gone, and each action adds an object of its target type instead. No action apiName was removed or renamed; the 12 existing ones keep their apiNames and RIDs, and 5 are new. A client that reads `BrowserActionRequest` breaks. The resident server has not switched to any `itonami-browser` model yet (item 535), so no stored row is lost. If one had switched, its `BrowserActionRequest` rows would stay on disk, unserved.
 9. **`importClosure` read string data as imports.** `["browser.plugin.import", "import-browser-plugin"]` in the `54626d9` action table was read as `import ", "`. `moduleSpecifiers` now masks string and template literals and skips member names such as `plugin.import` before matching.
+
+## Torihiki (`itonami-torihiki`, Yataverse items 756 and 757)
+
+- Pinned at `cloud-itonami/app-itonami-torihiki@d0775a7d3f64f8707dd004224ab37b22cc2f78b1`. The entry `app/osdk/ontology.mts` (sha256 `78067cd66680e5a13cae62686b75661bc53f1c39d6f0721da3524e13ad7358da`) imports only `@osdk/maker`.
+- The operation map is Torihiki's `app/osdk/operations.mts` at the same commit (sha256 `ca6a692651ffa5532254f6a15a415350f3e891a648d97681d5b31892d3218a6e`). Stage reads it as text (`--operation-map`): `previewOp` → `preview-order-draft`, effect `read`, mode `validate-only`. Yataverse does not keep its own copy of the map.
+- Object types `OrderDraft` (PK `draftId`) and `Position` (PK `positionId`); one action, `preview-order-draft`, an `addObject OrderDraft` rule with `draftId`, `side` and `quantity` all required. `side` is a closed `oneOf` (`buy`, `sell`) and is enforced. The `draftId` regex and the `quantity` range (1–1000) are declared but not enforced by this server (warnings).
+- Maker 0.94.0 refuses an action without rules, so the preview keeps its `addObject` rule. The resident profile is what keeps it side-effect free: `objectTypes: []` (`OrderDraft` and `Position` are per-user data and are 404 on 8788) and `preview-order-draft: validate-only`.
+- Order submission, draft create/update and positions are not on the resident server. They wait for Dev's shared authorization contract (an authenticated user or delegate, with scope bound to the operation and account).

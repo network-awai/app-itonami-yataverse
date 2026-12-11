@@ -1,11 +1,15 @@
 // applyAction for maker-defined action types: parameter validation,
 // submission criteria (ontology IR conditions plus optional loopback
 // overlays), and create / modify / delete object edits.
-import type { ActionTypeModel, IrCondition, WireDataType } from './model.mts';
-import { OntologyStore, StoreError, coerceValue, type Edit, type PrimaryKey, type Row } from './store.mts';
+import { isLinkActionRule, type ActionTypeModel, type ApplyScenarioRuleModel, type IrCondition,
+  type LinkActionRuleModel, type OntologyModel, type WireDataType } from './model.mts';
+import { type OntologyStore, StoreError, coerceValue, type Change, type Edit, type PrimaryKey, type Row } from './store.mts';
+import { attachmentCardinality, isAttachmentRid } from './attachment-values.mts';
 import { parseObjectRid } from './query.mts';
+import { isScenarioRid } from './scenario-wire.mts';
 
 type Json = Record<string, any>;
+type ActionReadStore = Pick<OntologyStore, 'model' | 'get' | 'primaryKey' | 'type'>;
 
 export interface ParameterResult {
   result: 'VALID' | 'INVALID';
@@ -20,8 +24,18 @@ export interface ValidationResult {
 }
 
 /** Turn a wire parameter value into its stored form; throws a message on mismatch. */
-function parameterValue(store: OntologyStore, dataType: WireDataType, value: unknown): unknown {
+function parameterValue(store: ActionReadStore, dataType: WireDataType, value: unknown, attachmentAllowed?: (rid: string) => boolean): unknown {
   if (value === null || value === undefined) return undefined;
+  if (dataType.type === 'scenarioReference') {
+    if (!isScenarioRid(value)) {
+      throw new Error('expected a Scenario RID');
+    }
+    return value;
+  }
+  if (dataType.type === 'attachment') {
+    if (!isAttachmentRid(value) || !attachmentAllowed?.(value)) throw new Error('attachment not found');
+    return { rid: value };
+  }
   if (dataType.type === 'object') {
     const typeName = String(dataType.objectTypeApiName);
     let pk: PrimaryKey | undefined;
@@ -46,7 +60,8 @@ function parameterValue(store: OntologyStore, dataType: WireDataType, value: unk
   }
   if (dataType.type === 'array') {
     if (!Array.isArray(value)) throw new Error('expected an array');
-    return value.map((item) => parameterValue(store, dataType.subType as WireDataType, item));
+    if (attachmentCardinality(dataType) === 'multiple' && !value.every(isAttachmentRid)) throw new Error('expected attachment RIDs');
+    return value.map((item) => parameterValue(store, dataType.subType as WireDataType, item, attachmentAllowed));
   }
   return coerceValue(dataType, value);
 }
@@ -116,12 +131,13 @@ export function evaluateCondition(condition: IrCondition, values: Record<string,
   }
 }
 
-export function validateAction(store: OntologyStore, action: ActionTypeModel, raw: Record<string, unknown>): { validation: ValidationResult; values: Record<string, unknown> } {
+export function validateAction(store: ActionReadStore, action: ActionTypeModel, raw: Record<string, unknown>,
+  attachmentAllowed?: (rid: string) => boolean): { validation: ValidationResult; values: Record<string, unknown> } {
   const parameters: Record<string, ParameterResult> = {};
   const values: Record<string, unknown> = {};
   let valid = true;
   for (const name of Object.keys(raw)) {
-    if (!action.parameters[name]) {
+    if (!Object.hasOwn(action.parameters, name)) {
       throw new StoreError(400, 'INVALID_ARGUMENT', 'ActionParameterNotFound', { actionType: action.apiName, parameter: name });
     }
   }
@@ -129,7 +145,7 @@ export function validateAction(store: OntologyStore, action: ActionTypeModel, ra
     const constraints: Json[] = [];
     let ok = true;
     try {
-      values[name] = parameterValue(store, param.dataType, raw[name]);
+      values[name] = parameterValue(store, param.dataType, raw[name], attachmentAllowed);
     } catch (error) {
       ok = false;
       constraints.push({ type: 'parameterType', reason: (error as Error).message ?? 'invalid' });
@@ -150,6 +166,14 @@ export function validateAction(store: OntologyStore, action: ActionTypeModel, ra
   }
   // Creation needs a primary key even when the maker definition left it optional.
   for (const rule of action.rules) {
+    if (rule.type === 'applyScenario') {
+      const name = rule.scenarioParameter;
+      if (parameters[name]?.result === 'VALID' && values[name] === undefined) {
+        valid = false;
+        parameters[name] = { result: 'INVALID', evaluatedConstraints: [{ type: 'required' }], required: true };
+      }
+      continue;
+    }
     if (rule.type !== 'addObject') continue;
     const pk = store.model.objectTypes[rule.objectType].primaryKey;
     const source = rule.propertyValues[pk];
@@ -181,31 +205,122 @@ export function validateAction(store: OntologyStore, action: ActionTypeModel, ra
   return { validation: { result: valid ? 'VALID' : 'INVALID', submissionCriteria, parameters }, values };
 }
 
-export function planEdits(store: OntologyStore, action: ActionTypeModel, values: Record<string, unknown>): Edit[] {
+export function* actionEdits<ScenarioEdits = Edit>(
+  action: ActionTypeModel, values: Record<string, unknown>,
+  planScenario?: (rule: ApplyScenarioRuleModel, scenarioRid: string) => Iterable<ScenarioEdits>,
+  planLink?: (rule: LinkActionRuleModel, values: Record<string, unknown>) => ScenarioEdits,
+): Iterable<Edit | ScenarioEdits> {
   const resolve = (source: { type: string; parameterId?: string; value?: unknown }) =>
     source.type === 'parameterId' ? values[source.parameterId!] : source.value;
-  return action.rules.map((rule): Edit => {
+  for (const rule of action.rules) {
+    if (rule.type === 'applyScenario') {
+      const rid = values[rule.scenarioParameter];
+      if (!planScenario || typeof rid !== 'string') {
+        throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioMerge', { actionType: action.apiName });
+      }
+      yield* planScenario(rule, rid);
+      continue;
+    }
+    if (isLinkActionRule(rule)) {
+      if (!planLink) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedLinkAction', { actionType: action.apiName });
+      yield planLink(rule, values);
+      continue;
+    }
     const assigned: Row = {};
     for (const [prop, source] of Object.entries(rule.propertyValues)) {
       const value = resolve(source);
       if (rule.type === 'addObject') { if (value !== undefined) assigned[prop] = value; }
       else assigned[prop] = value === undefined ? null : value;
     }
-    if (rule.type === 'addObject') return { type: 'addObject', objectType: rule.objectType, row: assigned };
+    if (rule.type === 'addObject') {
+      yield { type: 'addObject', objectType: rule.objectType, row: assigned };
+      continue;
+    }
     const pk = values[rule.objectParameter!] as PrimaryKey;
-    if (rule.type === 'deleteObject') return { type: 'deleteObject', objectType: rule.objectType, primaryKey: pk };
-    // Foundry modify forms submit every mapped parameter; an omitted optional
-    // parameter leaves the property unchanged here rather than clearing it.
+    if (rule.type === 'deleteObject') {
+      yield { type: 'deleteObject', objectType: rule.objectType, primaryKey: pk };
+      continue;
+    }
+    // An omitted optional parameter leaves the property unchanged.
     for (const [prop, source] of Object.entries(rule.propertyValues)) {
       if (source.type === 'parameterId' && values[source.parameterId] === undefined) delete assigned[prop];
     }
-    return { type: 'modifyObject', objectType: rule.objectType, primaryKey: pk, values: assigned };
+    yield { type: 'modifyObject', objectType: rule.objectType, primaryKey: pk, values: assigned };
+  }
+}
+
+export function planEdits(_store: OntologyStore, action: ActionTypeModel, values: Record<string, unknown>): Edit[] {
+  return [...actionEdits(action, values)];
+}
+
+export function relationDirections(model: OntologyModel, rid: string) {
+  const [forward, reverse] = model.links.filter(link => link.linkTypeId === rid);
+  if (!forward || !reverse) throw new StoreError(404, 'NOT_FOUND', 'LinkTypeNotFound', { linkType: rid });
+  return { forward, reverse };
+}
+
+export function linkTypeMappings(model: OntologyModel, relationRids: readonly string[]) {
+  const links = new Map<string, Set<string>>();
+  for (const rid of relationRids) {
+    const { forward } = relationDirections(model, rid);
+    const names = links.get(forward.sourceType) ?? new Set();
+    names.add(forward.apiName);
+    links.set(forward.sourceType, names);
+  }
+  return [...links].map(([objectTypeApiName, names]) => ({ objectTypeApiName, linkTypes: [...names] }));
+}
+
+export function operations(action: ActionTypeModel, model: OntologyModel): Json[] {
+  return action.rules.map(rule => {
+    if (rule.type === 'applyScenario') {
+      return {
+        type: rule.type, scenarioParameter: rule.scenarioParameter, objectTypeApiNames: rule.objectTypes,
+        linkTypes: linkTypeMappings(model, rule.linkTypes ?? []),
+      };
+    }
+    if (isLinkActionRule(rule)) {
+      const { forward, reverse } = relationDirections(model, rule.relationRid);
+      return {
+        type: rule.type === 'addLink' ? 'createLink' : 'deleteLink',
+        linkTypeApiNameAtoB: forward.apiName, linkTypeApiNameBtoA: reverse.apiName,
+        aSideObjectTypeApiName: forward.sourceType, bSideObjectTypeApiName: forward.targetType,
+      };
+    }
+    return { type: rule.type === 'addObject' ? 'createObject' : rule.type, objectTypeApiName: rule.objectType };
   });
 }
 
-export function operations(action: ActionTypeModel): Json[] {
-  return action.rules.map((rule) => ({
-    type: rule.type === 'addObject' ? 'createObject' : rule.type,
-    objectTypeApiName: rule.objectType,
+export function actionTypeV2(model: OntologyModel, action: ActionTypeModel): Json {
+  return {
+    apiName: action.apiName,
+    displayName: action.displayName,
+    ...(action.description ? { description: action.description } : {}),
+    status: 'ACTIVE',
+    parameters: Object.fromEntries(Object.entries(action.parameters).map(([name, param]) => [name, {
+      dataType: param.dataType,
+      required: param.required,
+      ...(param.displayName ? { displayName: param.displayName } : {}),
+      ...(param.description ? { description: param.description } : {}),
+    }])),
+    rid: `ri.actions.yataverse.action-type.${model.id}.${action.apiName}`,
+    operations: operations(action, model),
+  };
+}
+
+export function editsResponse(changes: Change[], returnEdits: string | undefined, links: Json[] = []): Json | undefined {
+  if (!returnEdits || returnEdits === 'NONE') return undefined;
+  const edits = changes.map(change => ({
+    type: change.before === undefined ? 'addObject' : change.after === undefined ? 'deleteObject' : 'modifyObject',
+    primaryKey: change.primaryKey,
+    objectType: change.objectType,
   }));
+  return {
+    type: 'edits',
+    edits: [...edits, ...links],
+    addedObjectCount: edits.filter(edit => edit.type === 'addObject').length,
+    modifiedObjectsCount: edits.filter(edit => edit.type === 'modifyObject').length,
+    deletedObjectsCount: edits.filter(edit => edit.type === 'deleteObject').length,
+    addedLinksCount: links.filter(edit => edit.type === 'addLink').length,
+    deletedLinksCount: links.filter(edit => edit.type === 'deleteLink').length,
+  };
 }

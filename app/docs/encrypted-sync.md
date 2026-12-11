@@ -63,7 +63,7 @@ recovery and physical power loss retain their separate acceptance gates.
 ## yataverse.com
 
 `https://yataverse.com` serves this protocol (Cloudflare Worker `yataverse-bytes`,
-source network-awai/app-itonami-yataverse `worker/src/drive-packs.mjs`, PR21).
+source network-awai/app-itonami-yataverse `worker/src/drive-packs.mts`, PR21).
 Packs are stored in Backblaze B2 and read back before the receipt is returned;
 downloads are hash-verified. CORS answers `http://tauri.localhost` only.
 
@@ -100,7 +100,7 @@ The immutable storage service must implement access control, durable publication
 resource limits and CORS for the admitted app origin; this repo does not deploy a
 production service. A readback is not independent-node retention evidence.
 
-`test/pack-server.mjs` is a loopback-only synthetic HTTPS VM fixture, not that
+`test/pack-server.mts` is a loopback-only synthetic HTTPS VM fixture, not that
 production service. Its TLS key, custom CA, debug-only Android trust overlay,
 user data and logs are task evidence, never committed into a shipping trust store.
 Do not install a VM-fixture APK on a physical device. Default/system CAs apply to

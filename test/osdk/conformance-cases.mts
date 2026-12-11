@@ -264,10 +264,23 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
     const source = rule.propertyValues[model.objectTypes[rule.objectType].primaryKey];
     return source?.type === 'parameterId' ? source.parameterId : undefined;
   };
+  // A parameter that an ontology criterion pins to a static string (EQUALS)
+  // or string list (INTERSECTS) gets the first value that criterion accepts,
+  // so the synthetic create satisfies ontology-defined submission criteria.
+  const criterionValue = (action: ActionTypeModel, name: string): string | undefined => {
+    for (const { condition, origin } of (action.criteria ?? []) as Json[]) {
+      if (origin !== 'ontology' || condition?.type !== 'comparison') continue;
+      const { operator, left, right } = condition.comparison;
+      if (left?.type !== 'parameterId' || left.parameterId !== name || right?.type !== 'staticValue') continue;
+      if (operator === 'EQUALS' && right.staticValue.type === 'string') return right.staticValue.string;
+      if (operator === 'INTERSECTS' && right.staticValue.type === 'stringList') return right.staticValue.stringList.strings[0];
+    }
+    return undefined;
+  };
   const paramsFor = (action: ActionTypeModel, pk: string) => {
     const params: Json = {};
     for (const [name, param] of Object.entries(action.parameters)) {
-      const value = param.allowedValues?.length ? param.allowedValues[0] : sampleValue(param.dataType, name, existing);
+      const value = param.allowedValues?.length ? param.allowedValues[0] : criterionValue(action, name) ?? sampleValue(param.dataType, name, existing);
       if (value !== undefined) params[name] = value;
     }
     const key = pkParam(action);

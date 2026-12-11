@@ -1,0 +1,932 @@
+{
+ "schema": "awai.arm-d.entry-cases.v1",
+ "status": "review-only common-entry vectors (AwaiSpec msg_7f4b55e4ce29, diff.md §5.1-5.2): not Arm D inputs, not hidden tests",
+ "generator": "review/entry.mts",
+ "expected": "reject-input cases: the adopted entry order; other cases: the pinned clientRuntimeProblems",
+ "config": {
+  "requested": [
+   "catalog/read"
+  ],
+  "origins": [
+   "https://app.example"
+  ]
+ },
+ "cases": [
+  {
+   "id": "entry:all-violations",
+   "purpose": "invalid UTF-8, BOM, broken JSON, duplicate key and a bad config together",
+   "inputBase64": "77u/eyJhIjoxLCJhIjr/fQ==",
+   "config": "x",
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "invalid-utf8"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:bom+json+duplicate+config",
+   "purpose": "BOM, broken JSON, duplicate key and a bad config",
+   "inputBase64": "77u/eyJhIjoxLCJhIjoy",
+   "config": null,
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "byte-order-mark"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:json+duplicate+config",
+   "purpose": "broken JSON with a duplicate key and a bad config",
+   "inputBase64": "eyJhIjoxLCJhIjoyLH0=",
+   "config": {},
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "invalid-json"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:duplicate+config",
+   "purpose": "a duplicate key and a config without keys",
+   "inputBase64": "eyJzY2hlbWEiOiJ4Iiwic2NoZW1hIjoia290b2JhLmFwcC5jbGllbnQtcnVudGltZS52MSIsInRhcmdldCI6ImJyb3dzZXIiLCJwcm9maWxlIjoicmVzdHJpY3RlZC13YXNtLXYxIiwiZW50cnkiOiJpbmRleC5odG1sIiwibG9jYWwtc3RhdGUiOnsiYWRhcHRlciI6Im1lbW9yeSIsInNjaGVtYSI6ImZpeHR1cmUiLCJ2ZXJzaW9uIjoxfSwib3BlcmF0aW9ucyI6W3siY2FwYWJpbGl0eSI6ImNhdGFsb2cvcmVhZCIsImNvbnNlbnQiOiJlYWNoLW9wZXJhdGlvbiIsImRhdGEtY2F0ZWdvcmllcyI6WyJjYXRhbG9nIl0sImVuZHBvaW50Ijp7Im9yaWdpbiI6Imh0dHBzOi8vc2VydmljZS5leGFtcGxlIiwibWV0aG9kIjoiR0VUIiwicGF0aCI6Ii9jYXRhbG9nIn0sIm9wZXJhdGlvbiI6Imxpc3QiLCJzZXJ2aWNlIjoiY2F0YWxvZyIsImRpc2Nsb3N1cmUiOnsicmVjaXBpZW50IjoiU3ludGhldGljIHJlY2lwaWVudCIsImNvdW50cnkiOiJKUCIsImRhdGEiOlsiU3ludGhldGljIGNhdGFsb2ciXSwic3BlY2lhbC1jYXJlIjpmYWxzZSwicHVycG9zZSI6IlJlYWQgc3ludGhldGljIGNhdGFsb2cuIiwiZnJlcXVlbmN5Ijoib25lLXRpbWUiLCJ3aXRoZHJhd2FsIjoiTm8gcmV0YWluZWQgcGVybWlzc2lvbi4ifX1dfQ==",
+   "config": {},
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "duplicate-key"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:config-keys+requested+origins",
+   "purpose": "config without origins whose requested is not an array",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "requested": "catalog/read"
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "config",
+      "error": "missing-config-key"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:requested+origins",
+   "purpose": "both requested and origins are strings",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "requested": "catalog/read",
+    "origins": "https://app.example"
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "config",
+      "error": "invalid-requested"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:utf8:invalid-byte",
+   "purpose": "a 0xFF byte inside a string",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXD/cC5jbGllbnQtcnVudGltZS52MSIsInRhcmdldCI6ImJyb3dzZXIiLCJwcm9maWxlIjoicmVzdHJpY3RlZC13YXNtLXYxIiwiZW50cnkiOiJpbmRleC5odG1sIiwibG9jYWwtc3RhdGUiOnsiYWRhcHRlciI6Im1lbW9yeSIsInNjaGVtYSI6ImZpeHR1cmUiLCJ2ZXJzaW9uIjoxfSwib3BlcmF0aW9ucyI6W3siY2FwYWJpbGl0eSI6ImNhdGFsb2cvcmVhZCIsImNvbnNlbnQiOiJlYWNoLW9wZXJhdGlvbiIsImRhdGEtY2F0ZWdvcmllcyI6WyJjYXRhbG9nIl0sImVuZHBvaW50Ijp7Im9yaWdpbiI6Imh0dHBzOi8vc2VydmljZS5leGFtcGxlIiwibWV0aG9kIjoiR0VUIiwicGF0aCI6Ii9jYXRhbG9nIn0sIm9wZXJhdGlvbiI6Imxpc3QiLCJzZXJ2aWNlIjoiY2F0YWxvZyIsImRpc2Nsb3N1cmUiOnsicmVjaXBpZW50IjoiU3ludGhldGljIHJlY2lwaWVudCIsImNvdW50cnkiOiJKUCIsImRhdGEiOlsiU3ludGhldGljIGNhdGFsb2ciXSwic3BlY2lhbC1jYXJlIjpmYWxzZSwicHVycG9zZSI6IlJlYWQgc3ludGhldGljIGNhdGFsb2cuIiwiZnJlcXVlbmN5Ijoib25lLXRpbWUiLCJ3aXRoZHJhd2FsIjoiTm8gcmV0YWluZWQgcGVybWlzc2lvbi4ifX1dfQ==",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "invalid-utf8"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:utf8:overlong",
+   "purpose": "overlong encoding of \"/\"",
+   "inputBase64": "eyJhIjoiwK8ifQ==",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "invalid-utf8"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:utf8:surrogate",
+   "purpose": "an encoded UTF-16 surrogate (ED A0 80)",
+   "inputBase64": "eyJhIjoi7aCAIn0=",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "invalid-utf8"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:utf8:truncated",
+   "purpose": "a truncated three-byte sequence at the end",
+   "inputBase64": "eyJhIjoieCJ944E=",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "invalid-utf8"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:bom:valid-json",
+   "purpose": "a BOM before otherwise valid input",
+   "inputBase64": "77u/eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "byte-order-mark"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:bom:after-space",
+   "purpose": "U+FEFF after a space is not a BOM; it is not JSON whitespace either",
+   "inputBase64": "IO+7v3sic2NoZW1hIjoia290b2JhLmFwcC5jbGllbnQtcnVudGltZS52MSIsInRhcmdldCI6ImJyb3dzZXIiLCJwcm9maWxlIjoicmVzdHJpY3RlZC13YXNtLXYxIiwiZW50cnkiOiJpbmRleC5odG1sIiwibG9jYWwtc3RhdGUiOnsiYWRhcHRlciI6Im1lbW9yeSIsInNjaGVtYSI6ImZpeHR1cmUiLCJ2ZXJzaW9uIjoxfSwib3BlcmF0aW9ucyI6W3siY2FwYWJpbGl0eSI6ImNhdGFsb2cvcmVhZCIsImNvbnNlbnQiOiJlYWNoLW9wZXJhdGlvbiIsImRhdGEtY2F0ZWdvcmllcyI6WyJjYXRhbG9nIl0sImVuZHBvaW50Ijp7Im9yaWdpbiI6Imh0dHBzOi8vc2VydmljZS5leGFtcGxlIiwibWV0aG9kIjoiR0VUIiwicGF0aCI6Ii9jYXRhbG9nIn0sIm9wZXJhdGlvbiI6Imxpc3QiLCJzZXJ2aWNlIjoiY2F0YWxvZyIsImRpc2Nsb3N1cmUiOnsicmVjaXBpZW50IjoiU3ludGhldGljIHJlY2lwaWVudCIsImNvdW50cnkiOiJKUCIsImRhdGEiOlsiU3ludGhldGljIGNhdGFsb2ciXSwic3BlY2lhbC1jYXJlIjpmYWxzZSwicHVycG9zZSI6IlJlYWQgc3ludGhldGljIGNhdGFsb2cuIiwiZnJlcXVlbmN5Ijoib25lLXRpbWUiLCJ3aXRoZHJhd2FsIjoiTm8gcmV0YWluZWQgcGVybWlzc2lvbi4ifX1dfQ==",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "invalid-json"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:bom:escaped-in-string",
+   "purpose": "U+FEFF written as an escape inside a string value passes the entry",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJcdWZlZmZTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "invalid-disclosure",
+      "selector": "[\"catalog/read\",\"catalog\",\"list\"]",
+      "details": [
+       "invalid-recipient"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:json:empty",
+   "purpose": "no bytes",
+   "inputBase64": "",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "invalid-json"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:json:two-values",
+   "purpose": "two JSON values",
+   "inputBase64": "e317fQ==",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "invalid-json"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:json:nan",
+   "purpose": "a NaN literal",
+   "inputBase64": "eyJhIjpOYU59",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "invalid-json"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:json:comment",
+   "purpose": "a comment",
+   "inputBase64": "LypjKi97InNjaGVtYSI6ImtvdG9iYS5hcHAuY2xpZW50LXJ1bnRpbWUudjEiLCJ0YXJnZXQiOiJicm93c2VyIiwicHJvZmlsZSI6InJlc3RyaWN0ZWQtd2FzbS12MSIsImVudHJ5IjoiaW5kZXguaHRtbCIsImxvY2FsLXN0YXRlIjp7ImFkYXB0ZXIiOiJtZW1vcnkiLCJzY2hlbWEiOiJmaXh0dXJlIiwidmVyc2lvbiI6MX0sIm9wZXJhdGlvbnMiOlt7ImNhcGFiaWxpdHkiOiJjYXRhbG9nL3JlYWQiLCJjb25zZW50IjoiZWFjaC1vcGVyYXRpb24iLCJkYXRhLWNhdGVnb3JpZXMiOlsiY2F0YWxvZyJdLCJlbmRwb2ludCI6eyJvcmlnaW4iOiJodHRwczovL3NlcnZpY2UuZXhhbXBsZSIsIm1ldGhvZCI6IkdFVCIsInBhdGgiOiIvY2F0YWxvZyJ9LCJvcGVyYXRpb24iOiJsaXN0Iiwic2VydmljZSI6ImNhdGFsb2ciLCJkaXNjbG9zdXJlIjp7InJlY2lwaWVudCI6IlN5bnRoZXRpYyByZWNpcGllbnQiLCJjb3VudHJ5IjoiSlAiLCJkYXRhIjpbIlN5bnRoZXRpYyBjYXRhbG9nIl0sInNwZWNpYWwtY2FyZSI6ZmFsc2UsInB1cnBvc2UiOiJSZWFkIHN5bnRoZXRpYyBjYXRhbG9nLiIsImZyZXF1ZW5jeSI6Im9uZS10aW1lIiwid2l0aGRyYXdhbCI6Ik5vIHJldGFpbmVkIHBlcm1pc3Npb24uIn19XX0=",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "invalid-json"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:json:single-quotes",
+   "purpose": "a single-quoted string",
+   "inputBase64": "eydhJzoxfQ==",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "invalid-json"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:json:control-char",
+   "purpose": "a raw U+0001 inside a string",
+   "inputBase64": "eyJhIjoiASJ9",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "invalid-json"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:json:whitespace",
+   "purpose": "tabs and CR/LF around the value pass the entry",
+   "inputBase64": "CQ0KeyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19DQo=",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "allow",
+    "diagnostics": []
+   }
+  },
+  {
+   "id": "entry:json:huge-exponent",
+   "purpose": "1e400 parses (as Infinity) and passes the entry",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjFlNDAwfSwib3BlcmF0aW9ucyI6W3siY2FwYWJpbGl0eSI6ImNhdGFsb2cvcmVhZCIsImNvbnNlbnQiOiJlYWNoLW9wZXJhdGlvbiIsImRhdGEtY2F0ZWdvcmllcyI6WyJjYXRhbG9nIl0sImVuZHBvaW50Ijp7Im9yaWdpbiI6Imh0dHBzOi8vc2VydmljZS5leGFtcGxlIiwibWV0aG9kIjoiR0VUIiwicGF0aCI6Ii9jYXRhbG9nIn0sIm9wZXJhdGlvbiI6Imxpc3QiLCJzZXJ2aWNlIjoiY2F0YWxvZyIsImRpc2Nsb3N1cmUiOnsicmVjaXBpZW50IjoiU3ludGhldGljIHJlY2lwaWVudCIsImNvdW50cnkiOiJKUCIsImRhdGEiOlsiU3ludGhldGljIGNhdGFsb2ciXSwic3BlY2lhbC1jYXJlIjpmYWxzZSwicHVycG9zZSI6IlJlYWQgc3ludGhldGljIGNhdGFsb2cuIiwiZnJlcXVlbmN5Ijoib25lLXRpbWUiLCJ3aXRoZHJhd2FsIjoiTm8gcmV0YWluZWQgcGVybWlzc2lvbi4ifX1dfQ==",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "local-state",
+      "error": "invalid-local-state"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:json:lone-surrogate-escape",
+   "purpose": "a lone surrogate escape is valid JSON",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJcdWQ4MDAiLCJjb3VudHJ5IjoiSlAiLCJkYXRhIjpbIlN5bnRoZXRpYyBjYXRhbG9nIl0sInNwZWNpYWwtY2FyZSI6ZmFsc2UsInB1cnBvc2UiOiJSZWFkIHN5bnRoZXRpYyBjYXRhbG9nLiIsImZyZXF1ZW5jeSI6Im9uZS10aW1lIiwid2l0aGRyYXdhbCI6Ik5vIHJldGFpbmVkIHBlcm1pc3Npb24uIn19XX0=",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "invalid-disclosure",
+      "selector": "[\"catalog/read\",\"catalog\",\"list\"]",
+      "details": [
+       "invalid-recipient"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:duplicate:top",
+   "purpose": "the same key twice at the top",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwic2NoZW1hIjoia290b2JhLmFwcC5jbGllbnQtcnVudGltZS52MSIsInRhcmdldCI6ImJyb3dzZXIiLCJwcm9maWxlIjoicmVzdHJpY3RlZC13YXNtLXYxIiwiZW50cnkiOiJpbmRleC5odG1sIiwibG9jYWwtc3RhdGUiOnsiYWRhcHRlciI6Im1lbW9yeSIsInNjaGVtYSI6ImZpeHR1cmUiLCJ2ZXJzaW9uIjoxfSwib3BlcmF0aW9ucyI6W3siY2FwYWJpbGl0eSI6ImNhdGFsb2cvcmVhZCIsImNvbnNlbnQiOiJlYWNoLW9wZXJhdGlvbiIsImRhdGEtY2F0ZWdvcmllcyI6WyJjYXRhbG9nIl0sImVuZHBvaW50Ijp7Im9yaWdpbiI6Imh0dHBzOi8vc2VydmljZS5leGFtcGxlIiwibWV0aG9kIjoiR0VUIiwicGF0aCI6Ii9jYXRhbG9nIn0sIm9wZXJhdGlvbiI6Imxpc3QiLCJzZXJ2aWNlIjoiY2F0YWxvZyIsImRpc2Nsb3N1cmUiOnsicmVjaXBpZW50IjoiU3ludGhldGljIHJlY2lwaWVudCIsImNvdW50cnkiOiJKUCIsImRhdGEiOlsiU3ludGhldGljIGNhdGFsb2ciXSwic3BlY2lhbC1jYXJlIjpmYWxzZSwicHVycG9zZSI6IlJlYWQgc3ludGhldGljIGNhdGFsb2cuIiwiZnJlcXVlbmN5Ijoib25lLXRpbWUiLCJ3aXRoZHJhd2FsIjoiTm8gcmV0YWluZWQgcGVybWlzc2lvbi4ifX1dfQ==",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "duplicate-key"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:duplicate:escaped",
+   "purpose": "\"schema\" and \"\\u0073chema\"",
+   "inputBase64": "eyJcdTAwNzNjaGVtYSI6ImtvdG9iYS5hcHAuY2xpZW50LXJ1bnRpbWUudjEiLCJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "duplicate-key"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:duplicate:escaped-solidus",
+   "purpose": "\"a/b\" and \"a\\/b\"",
+   "inputBase64": "eyJhL2IiOjEsImFcL2IiOjJ9",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "duplicate-key"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:duplicate:astral",
+   "purpose": "a raw U+1F600 key and its surrogate-pair escape",
+   "inputBase64": "eyLwn5iAIjoxLCJcdWQ4M2RcdWRlMDAiOjJ9",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "duplicate-key"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:duplicate:deep",
+   "purpose": "a duplicate inside operations[0].disclosure",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJjb3VudHJ5IjoiSlAiLCJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "duplicate-key"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:duplicate:in-array",
+   "purpose": "a duplicate inside an object in an array",
+   "inputBase64": "eyJhIjpbMSx7ImIiOjEsImIiOjF9XX0=",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "duplicate-key"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:duplicate:proto",
+   "purpose": "\"__proto__\" twice",
+   "inputBase64": "eyJfX3Byb3RvX18iOjEsIl9fcHJvdG9fXyI6Mn0=",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "input",
+      "error": "duplicate-key"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:not-duplicate:normalization",
+   "purpose": "NFC and NFD spellings are different keys (no normalization)",
+   "inputBase64": "eyLDqSI6MSwiZcyBIjoyLCJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "client-runtime",
+      "error": "invalid-keys"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:not-duplicate:case",
+   "purpose": "\"Schema\" and \"schema\" are different keys",
+   "inputBase64": "eyJTY2hlbWEiOiJ4Iiwic2NoZW1hIjoia290b2JhLmFwcC5jbGllbnQtcnVudGltZS52MSIsInRhcmdldCI6ImJyb3dzZXIiLCJwcm9maWxlIjoicmVzdHJpY3RlZC13YXNtLXYxIiwiZW50cnkiOiJpbmRleC5odG1sIiwibG9jYWwtc3RhdGUiOnsiYWRhcHRlciI6Im1lbW9yeSIsInNjaGVtYSI6ImZpeHR1cmUiLCJ2ZXJzaW9uIjoxfSwib3BlcmF0aW9ucyI6W3siY2FwYWJpbGl0eSI6ImNhdGFsb2cvcmVhZCIsImNvbnNlbnQiOiJlYWNoLW9wZXJhdGlvbiIsImRhdGEtY2F0ZWdvcmllcyI6WyJjYXRhbG9nIl0sImVuZHBvaW50Ijp7Im9yaWdpbiI6Imh0dHBzOi8vc2VydmljZS5leGFtcGxlIiwibWV0aG9kIjoiR0VUIiwicGF0aCI6Ii9jYXRhbG9nIn0sIm9wZXJhdGlvbiI6Imxpc3QiLCJzZXJ2aWNlIjoiY2F0YWxvZyIsImRpc2Nsb3N1cmUiOnsicmVjaXBpZW50IjoiU3ludGhldGljIHJlY2lwaWVudCIsImNvdW50cnkiOiJKUCIsImRhdGEiOlsiU3ludGhldGljIGNhdGFsb2ciXSwic3BlY2lhbC1jYXJlIjpmYWxzZSwicHVycG9zZSI6IlJlYWQgc3ludGhldGljIGNhdGFsb2cuIiwiZnJlcXVlbmN5Ijoib25lLXRpbWUiLCJ3aXRoZHJhd2FsIjoiTm8gcmV0YWluZWQgcGVybWlzc2lvbi4ifX1dfQ==",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "client-runtime",
+      "error": "invalid-keys"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:not-duplicate:siblings",
+   "purpose": "the same key in two sibling objects",
+   "inputBase64": "eyJhIjp7ImsiOjF9LCJiIjp7ImsiOjF9fQ==",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "client-runtime",
+      "error": "invalid-keys"
+     },
+     {
+      "field": "schema",
+      "error": "invalid-schema"
+     },
+     {
+      "field": "target",
+      "error": "invalid-target"
+     },
+     {
+      "field": "profile",
+      "error": "invalid-profile"
+     },
+     {
+      "field": "entry",
+      "error": "invalid-entry"
+     },
+     {
+      "field": "local-state",
+      "error": "invalid-local-state"
+     },
+     {
+      "field": "operations",
+      "error": "invalid-operations"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:config:null",
+   "purpose": "config is null",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": null,
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "config",
+      "error": "missing-config-key"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:config:array",
+   "purpose": "config is an array",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": [
+    [],
+    []
+   ],
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "config",
+      "error": "missing-config-key"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:config:no-requested",
+   "purpose": "config has origins only",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "origins": []
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "config",
+      "error": "missing-config-key"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:config:requested-object",
+   "purpose": "requested is an object",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "requested": {},
+    "origins": []
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "config",
+      "error": "invalid-requested"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:config:requested-null",
+   "purpose": "requested is null",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "requested": null,
+    "origins": []
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "config",
+      "error": "invalid-requested"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:config:origins-string",
+   "purpose": "origins is one string (not read as one origin)",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": "https://app.example"
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "config",
+      "error": "invalid-origins"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:config:origins-object",
+   "purpose": "origins is an object",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": {}
+   },
+   "expectedResult": {
+    "verdict": "reject-input",
+    "diagnostics": [
+     {
+      "field": "config",
+      "error": "invalid-origins"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:config:requested-elements",
+   "purpose": "requested holds a number and null: not coerced, not rejected at the entry",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "requested": [
+     1,
+     null,
+     "catalog/read"
+    ],
+    "origins": []
+   },
+   "expectedResult": {
+    "verdict": "allow",
+    "diagnostics": []
+   }
+  },
+  {
+   "id": "entry:config:requested-wrong-type",
+   "purpose": "requested holds only a non-string",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "requested": [
+     1
+    ],
+    "origins": []
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "capability-not-requested",
+      "selector": "[\"catalog/read\",\"catalog\",\"list\"]"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:config:origins-elements",
+   "purpose": "origins holds an empty string, a number and the service origin",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "",
+     1,
+     "https://service.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "refuse",
+    "diagnostics": [
+     {
+      "field": "operations",
+      "error": "service-origin-is-app-origin",
+      "selector": "[\"catalog/read\",\"catalog\",\"list\"]"
+     }
+    ]
+   }
+  },
+  {
+   "id": "entry:config:extra-key",
+   "purpose": "config has an extra key: not rejected",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [],
+    "extra": true
+   },
+   "expectedResult": {
+    "verdict": "allow",
+    "diagnostics": []
+   }
+  },
+  {
+   "id": "entry:config:valid",
+   "purpose": "the public vector config",
+   "inputBase64": "eyJzY2hlbWEiOiJrb3RvYmEuYXBwLmNsaWVudC1ydW50aW1lLnYxIiwidGFyZ2V0IjoiYnJvd3NlciIsInByb2ZpbGUiOiJyZXN0cmljdGVkLXdhc20tdjEiLCJlbnRyeSI6ImluZGV4Lmh0bWwiLCJsb2NhbC1zdGF0ZSI6eyJhZGFwdGVyIjoibWVtb3J5Iiwic2NoZW1hIjoiZml4dHVyZSIsInZlcnNpb24iOjF9LCJvcGVyYXRpb25zIjpbeyJjYXBhYmlsaXR5IjoiY2F0YWxvZy9yZWFkIiwiY29uc2VudCI6ImVhY2gtb3BlcmF0aW9uIiwiZGF0YS1jYXRlZ29yaWVzIjpbImNhdGFsb2ciXSwiZW5kcG9pbnQiOnsib3JpZ2luIjoiaHR0cHM6Ly9zZXJ2aWNlLmV4YW1wbGUiLCJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL2NhdGFsb2cifSwib3BlcmF0aW9uIjoibGlzdCIsInNlcnZpY2UiOiJjYXRhbG9nIiwiZGlzY2xvc3VyZSI6eyJyZWNpcGllbnQiOiJTeW50aGV0aWMgcmVjaXBpZW50IiwiY291bnRyeSI6IkpQIiwiZGF0YSI6WyJTeW50aGV0aWMgY2F0YWxvZyJdLCJzcGVjaWFsLWNhcmUiOmZhbHNlLCJwdXJwb3NlIjoiUmVhZCBzeW50aGV0aWMgY2F0YWxvZy4iLCJmcmVxdWVuY3kiOiJvbmUtdGltZSIsIndpdGhkcmF3YWwiOiJObyByZXRhaW5lZCBwZXJtaXNzaW9uLiJ9fV19",
+   "config": {
+    "requested": [
+     "catalog/read"
+    ],
+    "origins": [
+     "https://app.example"
+    ]
+   },
+   "expectedResult": {
+    "verdict": "allow",
+    "diagnostics": []
+   }
+  }
+ ]
+}

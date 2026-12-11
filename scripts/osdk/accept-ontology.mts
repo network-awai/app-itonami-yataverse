@@ -2,7 +2,9 @@
 // (Yataverse item 543). See docs/osdk-ontology-acceptance.md.
 //
 //   pnpm osdk:accept stage --id <apiName> --git <owner/repo>@<sha>:<path/to/ontology.mts> \
-//       --display-name <name> --description <text> [--update]
+//       --display-name <name> --description <text> [--update] \
+//       [--resident '{"objectTypes":[],"actions":{"<action>":"validate-only"}}'] \
+//       [--operation-map <path/to/operations.mts at the same commit>]
 //   pnpm osdk:accept stage --id <apiName> --workspace <folder under ~/github/workspaces> \
 //       --display-name <name> --description <text> [--prefix <p>] [--update]
 //   pnpm osdk:accept smoke --id <apiName>            # in-process smoke of the committed model only
@@ -13,25 +15,31 @@
 //         the namespace, vendors the closure into ontology/vendor/<id>/,
 //         registers it, compiles it, validates the IR and runs the in-process
 //         smoke. Any failure after the first write puts registry.json, the
-//         vendored folder and the model back as they were.
+//         vendored folder and the model back as they were. The smoke has two
+//         parts: (a) full, on a profile-free in-process server, and (b)
+//         resident, on an in-process server started with profile 'resident'
+//         when the entry has a "resident" profile. A new cloud-itonami entry
+//         must have one (--resident).
 // live    runs against the resident server once it serves <id>: backs up the
 //         data directory, lists every object type and dry-runs every action
-//         with $validateOnly, then checks that nothing was written. It prints
+//         with $validateOnly (only the object types and actions of the
+//         resident profile, when the entry has one; the hidden ones are only
+//         read back as 404), then checks that nothing was written. It prints
 //         the backup and the restore commands. It never stops, starts or
 //         reloads the service.
 //
-// Reports go to .agent-output/accept/<id>/<command>-report.json. No token or
-// row value is printed.
+// Reports go to .agent-output/accept/<id>/<command>-report.json and scratch
+// data to .agent-output/accept/<id>/tmp (never the system temp folder). No
+// token or row value is printed.
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { checkNamespace, crossOntologyOverlaps, importClosure, validateIr, type Finding } from '../../src/osdk/acceptance.mts';
+import { CLOUD_ITONAMI_ORG, checkNamespace, crossOntologyOverlaps, importClosure, operationMapEntries, residentFindings, validateIr, type Finding } from '../../src/osdk/acceptance.mts';
 import { backupStores } from '../../src/osdk/backup.mts';
-import type { OntologyModel } from '../../src/osdk/model.mts';
+import { parseResidentProfile, projectResident, type OntologyModel, type ResidentProfile } from '../../src/osdk/model.mts';
 import { DEFAULT_DATA_DIR } from '../../src/osdk/placement.mts';
 import { residentCheckouts } from '../../src/osdk/resident.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
@@ -61,12 +69,20 @@ const { values: opts } = parseArgs({
     port: { type: 'string', default: process.env.YATAVERSE_OSDK_PORT ?? '8788' },
     'data-dir': { type: 'string', default: process.env.YATAVERSE_OSDK_DATA_DIR ?? DEFAULT_DATA_DIR },
     'backup-out': { type: 'string' },
+    resident: { type: 'string' },
+    'operation-map': { type: 'string' },
   },
 });
 
 const findings: Finding[] = [];
 const report: Json = { command, id: opts.id, startedAt: new Date().toISOString(), client: `@osdk/client ${CLIENT_VERSION}`, findings };
 const reportDir = () => path.join(root, '.agent-output', 'accept', opts.id ?? 'unknown');
+/** Scratch folder inside the worktree (G8): never os.tmpdir(). */
+const scratch = (prefix: string) => {
+  const dir = path.join(reportDir(), 'tmp');
+  mkdirSync(dir, { recursive: true });
+  return mkdtempSync(path.join(dir, prefix));
+};
 const writeReport = () => {
   mkdirSync(reportDir(), { recursive: true });
   const file = path.join(reportDir(), `${command}-report.json`);
@@ -81,7 +97,7 @@ const refuseOnErrors = (stage: string) => {
 
 // ---------------------------------------------------------------- source
 
-interface Fetched { files: Map<string, Buffer>; entry: string; upstream: Json; label: string; folderIr?: Json }
+interface Fetched { files: Map<string, Buffer>; entry: string; upstream: Json; label: string; folderIr?: Json; read: (file: string) => string | undefined; bytes: (file: string) => Buffer | undefined }
 
 function parseGitSpec(spec: string) {
   const match = /^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)@([0-9a-f]{40}):(.+)$/.exec(spec);
@@ -114,6 +130,8 @@ function fetchGit(spec: string): Fetched {
     upstream: { kind: 'git', repo, commit, path: entry },
     label: `github.com/${repo}/${path.posix.dirname(entry)}`,
     ...(folderIr ? { folderIr: JSON.parse(folderIr) } : {}),
+    read,
+    bytes: (file: string) => (read(file) === undefined ? undefined : cache.get(file)),
   };
 }
 
@@ -133,6 +151,8 @@ function fetchWorkspace(folder: string): Fetched {
     upstream: { kind: 'workspace', folder },
     label: folder,
     ...(folderIr ? { folderIr: JSON.parse(folderIr) } : {}),
+    read,
+    bytes: (file: string) => (read(file) === undefined ? undefined : readFileSync(path.join(base, file))),
   };
 }
 
@@ -220,6 +240,7 @@ async function smoke({ model, baseUrl, token, execute, count }: SmokeOptions) {
     }
     const after = await count();
     result.validateOnlyPersisted = JSON.stringify(before) !== JSON.stringify(after);
+    result.rules = model.actionTypes[name].rules.length;
     if (execute && result.validateOnly === 'VALID') {
       try {
         const edits: Json = await client({ type: 'action', apiName: name } as any).applyAction(params, { $returnEdits: true });
@@ -232,23 +253,119 @@ async function smoke({ model, baseUrl, token, execute, count }: SmokeOptions) {
     }
     actions.push(result);
   }
-  const ok = actions.every((item) => item.validateOnly === 'VALID' && !item.validateOnlyPersisted
-    && (!execute || (typeof item.returnEdits === 'object' && item.returnEdits.type === 'edits' && item.returnEditsPersisted)));
+  // An action with rules must commit its edits. An action without rules (a
+  // preview) must return zero edits and leave the store as it was.
+  const executed = (item: Json) => {
+    if (typeof item.returnEdits !== 'object' || item.returnEdits.type !== 'edits') return false;
+    if (item.rules > 0) return item.returnEditsPersisted === true;
+    return item.returnEdits.added + item.returnEdits.modified + item.returnEdits.deleted === 0 && item.returnEditsPersisted === false;
+  };
+  const ok = actions.every((item) => item.validateOnly === 'VALID' && !item.validateOnlyPersisted && (!execute || executed(item)));
   return { ok, listed, actions };
 }
 
+const storeCount = (model: OntologyModel, store: { all(type: string): Json[]; version: number }) => async () => {
+  const out: Record<string, number> = {};
+  for (const type of Object.keys(model.objectTypes)) out[type] = store.all(type).length;
+  return { ...out, $version: store.version, $digest: sha256(JSON.stringify(Object.keys(model.objectTypes).map((type) => store.all(type)))) } as any;
+};
+
+/** (a) full smoke: a profile-free in-process server on synthetic rows. */
 async function inProcessSmoke(model: OntologyModel) {
-  const dataDir = mkdtempSync(path.join(os.tmpdir(), `osdk-accept-smoke-${model.id}-`));
+  const dataDir = scratch(`smoke-${model.id}-`);
   const token = randomBytes(32).toString('hex');
-  const server = await startOsdkServer({ models: [model], token, dataDir, seed: true, port: 0 });
+  const server = await startOsdkServer({ models: [model], token, dataDir, seed: true, port: 0, profile: 'full' });
+  try {
+    return await smoke({ model, baseUrl: server.url, token, execute: true, count: storeCount(model, server.stores.get(model.id)!) });
+  } finally {
+    await server.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+}
+
+const errorName = async (response: Response) => {
+  try { return ((await response.json()) as Json).errorName as string | undefined; } catch { return undefined; }
+};
+
+/**
+ * (b) resident smoke: the same model under its resident profile, in process
+ * on synthetic rows. Each validate-only action must dry-run VALID, and its
+ * $returnEdits, execute and applyBatch must be refused without changing the
+ * store. Hidden object types and actions must be 404.
+ */
+async function residentSmoke(model: OntologyModel, profile: ResidentProfile) {
+  const dataDir = scratch(`resident-smoke-${model.id}-`);
+  const token = randomBytes(32).toString('hex');
+  const server = await startOsdkServer({ models: [{ ...model, resident: profile }], token, dataDir, seed: true, port: 0, profile: 'resident' });
+  const base = server.url;
+  const api = (suffix: string) => new URL(`api/v2/ontologies/${model.rid}/${suffix}`, base);
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  const get = (suffix: string) => fetch(api(suffix), { headers });
+  const post = (suffix: string, body: Json) => fetch(api(suffix), { method: 'POST', headers, body: JSON.stringify(body) });
   try {
     const store = server.stores.get(model.id)!;
-    const count = async () => {
-      const out: Record<string, number> = {};
-      for (const type of Object.keys(model.objectTypes)) out[type] = store.all(type).length;
-      return { ...out, $version: store.version, $digest: sha256(JSON.stringify(Object.keys(model.objectTypes).map((type) => store.all(type)))) } as any;
-    };
-    return await smoke({ model, baseUrl: server.url, token, execute: true, count });
+    const count = storeCount(model, store);
+    const view = projectResident(model, profile);
+    const client = createClient(base, model.rid, async () => token);
+    const objects = new Map<string, Json[]>();
+    const listed: Record<string, number> = {};
+    for (const type of Object.keys(view.objectTypes)) {
+      const page: Json = await client({ type: 'object', apiName: type } as any).fetchPage({ $pageSize: 100 });
+      objects.set(type, page.data.map((row: Json) => ({ ...row })));
+      listed[type] = page.data.length;
+    }
+    const hiddenTypes: Json[] = [];
+    for (const type of Object.keys(model.objectTypes).filter((name) => !view.objectTypes[name])) {
+      const statuses = {
+        metadata: (await get(`objectTypes/${type}`)).status,
+        list: (await get(`objects/${type}`)).status,
+        loadObjects: (await post('objectSets/loadObjects', { objectSet: { type: 'base', objectType: type } })).status,
+      };
+      hiddenTypes.push({ objectType: type, ...statuses, notFound: Object.values(statuses).every((code) => code === 404) });
+    }
+    const allowed = allowedValues(model.id);
+    const unique = randomBytes(4).toString('hex');
+    const hiddenActions: Json[] = [];
+    for (const name of Object.keys(model.actionTypes).filter((item) => !view.actionTypes[item])) {
+      const params = paramsFor(model, name, objects, allowed[name] ?? {}, `${unique}-${name}`);
+      const statuses = {
+        metadata: (await get(`actionTypes/${name}`)).status,
+        validateOnly: (await post(`actions/${name}/apply`, { parameters: params, options: { mode: 'VALIDATE_ONLY' } })).status,
+      };
+      hiddenActions.push({ action: name, ...statuses, notFound: Object.values(statuses).every((code) => code === 404) });
+    }
+    const actions: Json[] = [];
+    for (const [name, mode] of Object.entries(profile.actions)) {
+      const params = paramsFor(model, name, objects, allowed[name] ?? {}, `${unique}-${name}`);
+      const before = await count();
+      const result: Json = { action: name, mode, params: Object.keys(params) };
+      try {
+        const dry: Json = await client({ type: 'action', apiName: name } as any).applyAction(params, { $validateOnly: true });
+        result.validateOnly = dry?.result ?? 'VALID';
+      } catch (error) {
+        result.validateOnly = `ERROR ${(error as Error).message.split('\n')[0].slice(0, 200)}`;
+      }
+      try {
+        await client({ type: 'action', apiName: name } as any).applyAction(params, { $returnEdits: true });
+        result.returnEdits = 'ACCEPTED';
+      } catch (error) {
+        result.returnEdits = `refused: ${(error as Json).errorName ?? (error as Error).message.split('\n')[0].slice(0, 120)}`;
+      }
+      const execute = await post(`actions/${name}/apply`, { parameters: params, options: { mode: 'VALIDATE_AND_EXECUTE' } });
+      result.execute = { status: execute.status, errorName: await errorName(execute) };
+      const batch = await post(`actions/${name}/applyBatch`, { requests: [{ parameters: params }] });
+      result.applyBatch = { status: batch.status, errorName: await errorName(batch) };
+      const after = await count();
+      result.nonValidateRefused = result.returnEdits !== 'ACCEPTED' && result.execute.status === 400 && result.execute.errorName === 'ActionNotPermitted';
+      result.batchRefused = result.applyBatch.status === 400 && result.applyBatch.errorName === 'ActionNotPermitted';
+      result.storeUnchanged = JSON.stringify(before) === JSON.stringify(after);
+      result.before = { objects: Object.entries(before).filter(([key]) => !key.startsWith('$')).reduce((sum, [, n]) => sum + (n as number), 0), version: before.$version };
+      result.after = { objects: Object.entries(after).filter(([key]) => !key.startsWith('$')).reduce((sum, [, n]) => sum + (n as number), 0), version: after.$version };
+      actions.push(result);
+    }
+    const ok = actions.every((item) => item.validateOnly === 'VALID' && item.nonValidateRefused && item.batchRefused && item.storeUnchanged)
+      && hiddenTypes.every((item) => item.notFound) && hiddenActions.every((item) => item.notFound);
+    return { ok, profile: 'resident', listed, actions, hidden: { objectTypes: hiddenTypes, actions: hiddenActions } };
   } finally {
     await server.close();
     rmSync(dataDir, { recursive: true, force: true });
@@ -261,25 +378,43 @@ async function stage() {
   const id = opts.id;
   if (!id) throw new Refused('--id is required');
   if (!!opts.git === !!opts.workspace) throw new Refused('give exactly one of --git or --workspace');
-  const resident = residentCheckouts().find((item) => path.resolve(item.checkout) === root);
-  if (resident) throw new Refused(`${root} is the resident server's checkout (${resident.plist}); stage in a task worktree`);
+  const residentCheckout = residentCheckouts().find((item) => path.resolve(item.checkout) === root);
+  if (residentCheckout) throw new Refused(`${root} is the resident server's checkout (${residentCheckout.plist}); stage in a task worktree`);
   const registryText = readFileSync(registryFile, 'utf8');
   const registryDoc = JSON.parse(registryText);
   const registry = parseRegistry(registryDoc);
   const existing = registry.find((entry) => entry.id === id);
   if (!opts['display-name'] && !existing) throw new Refused('--display-name and --description are required for a new ontology');
 
+  let resident: ResidentProfile | undefined;
+  try {
+    resident = opts.resident !== undefined ? parseResidentProfile(JSON.parse(opts.resident), '--resident') : existing?.resident;
+  } catch (error) {
+    throw new Refused((error as Error).message);
+  }
+
   const fetched = opts.git ? fetchGit(opts.git) : fetchWorkspace(opts.workspace!);
   const upstream = opts.git ? { repo: fetched.upstream.repo, path: fetched.upstream.path } : { workspace: opts.workspace! };
   findings.push(...checkNamespace({ id, upstream, registry, update: opts.update, prefix: opts.prefix }));
+  // A new cloud-itonami entry must say what the shared-bearer resident server may serve.
+  if (!existing && !resident && opts.git && fetched.upstream.repo.split('/')[0] === CLOUD_ITONAMI_ORG) {
+    findings.push({ level: 'error', code: 'resident-required', message: `a new ${CLOUD_ITONAMI_ORG} entry needs a resident profile: --resident '{"objectTypes":[...],"actions":{"<action>":"validate-only"}}'` });
+  }
   report.source = { ...fetched.upstream, files: Object.fromEntries([...fetched.files].map(([file, bytes]) => [file, sha256(bytes)])) };
+  report.residentProfile = resident ?? null;
+  if (opts['operation-map']) {
+    const mapPath = path.posix.normalize(opts['operation-map']);
+    const bytes = fetched.bytes(mapPath);
+    if (!bytes) findings.push({ level: 'error', code: 'operation-map-missing', message: `${mapPath} is not present at the pinned revision` });
+    else report.operationMap = { path: mapPath, sha256: sha256(bytes), entries: operationMapEntries(bytes.toString('utf8')) };
+  }
   refuseOnErrors('source and namespace');
 
   // ---- write (rolled back on any later failure)
   const vendored = existing?.vendored ?? `ontology/vendor/${id}`;
   const vendorDir = path.join(root, vendored);
   const modelFile = path.join(root, 'src', 'osdk', 'fixtures', `${id}.model.json`);
-  const backupDir = mkdtempSync(path.join(os.tmpdir(), `osdk-accept-${id}-`));
+  const backupDir = scratch('stage-backup-');
   const hadVendor = existsSync(vendorDir);
   const hadModel = existsSync(modelFile);
   if (hadVendor) cpSync(vendorDir, path.join(backupDir, 'vendor'), { recursive: true });
@@ -316,6 +451,7 @@ async function stage() {
       ...(fetched.entry !== 'ontology.mts' ? { entry: fetched.entry } : {}),
       ...(opts.git ? { upstream: { repo: fetched.upstream.repo, commit: fetched.upstream.commit, path: fetched.upstream.path } } : {}),
       ...(existing?.aliases?.length ? { aliases: existing.aliases } : {}),
+      ...(resident ? { resident } : {}),
       displayName: opts['display-name'] ?? existing!.displayName,
       description: opts.description ?? existing!.description,
     };
@@ -326,7 +462,9 @@ async function stage() {
     writeFileSync(registryFile, JSON.stringify(registryDoc, null, 2) + '\n');
 
     execFileSync(process.execPath, [...process.execArgv, path.join(root, 'scripts', 'osdk', 'compile-ontologies.mts'), id], { stdio: ['ignore', 'inherit', 'inherit'] });
-    const ir = JSON.parse(readFileSync(path.join(root, '.agent-output', 'osdk-src', id, 'ontology.ir.json'), 'utf8'));
+    const irText = readFileSync(path.join(root, '.agent-output', 'osdk-src', id, 'ontology.ir.json'), 'utf8');
+    const ir = JSON.parse(irText);
+    report.irSha256 = sha256(irText);
     const checked = validateIr(ir, id);
     findings.push(...checked.findings);
     if (fetched.folderIr) {
@@ -336,13 +474,29 @@ async function stage() {
     } else report.folderIrMatch = null;
     refuseOnErrors('IR validation');
 
-    const model: OntologyModel = JSON.parse(readFileSync(modelFile, 'utf8'));
+    const modelText = readFileSync(modelFile, 'utf8');
+    report.modelSha256 = sha256(modelText);
+    const model: OntologyModel = JSON.parse(modelText);
+    if (resident) findings.push(...residentFindings(model, resident));
+    if (report.operationMap) {
+      for (const item of report.operationMap.entries as Json[]) {
+        item.inModel = !!model.actionTypes[item.action];
+        item.inResident = !!resident && item.action in resident.actions;
+        if (!item.inModel) findings.push({ level: 'error', code: 'operation-map-unknown-action', message: `${report.operationMap.path}: ${item.operation} maps to ${item.action}, which the ontology does not define` });
+        if (item.mode === 'validate-only' && resident?.actions[item.action] !== 'validate-only') {
+          findings.push({ level: 'warning', code: 'operation-map-resident', message: `${item.operation} -> ${item.action} is validate-only upstream but not in the resident profile` });
+        }
+      }
+    }
+    refuseOnErrors('resident profile');
     const others = registry.filter((item) => item.id !== id && existsSync(path.join(root, 'src', 'osdk', 'fixtures', `${item.id}.model.json`)))
       .map((item) => JSON.parse(readFileSync(path.join(root, 'src', 'osdk', 'fixtures', `${item.id}.model.json`), 'utf8')) as OntologyModel);
     findings.push(...crossOntologyOverlaps(model, others));
     report.ontology = summarize(model);
     report.smoke = await inProcessSmoke(model);
     if (!report.smoke.ok) findings.push({ level: 'error', code: 'smoke', message: 'in-process smoke failed; see smoke.actions' });
+    report.residentSmoke = resident ? await residentSmoke(model, resident) : null;
+    if (report.residentSmoke && !report.residentSmoke.ok) findings.push({ level: 'error', code: 'resident-smoke', message: 'resident-profile smoke failed; see residentSmoke' });
     refuseOnErrors('smoke');
   } catch (error) {
     rollback();
@@ -378,9 +532,13 @@ async function smokeOnly() {
   const file = path.join(root, 'src', 'osdk', 'fixtures', `${id}.model.json`);
   if (!existsSync(file)) throw new Refused(`${id} has no committed model`);
   const model: OntologyModel = JSON.parse(readFileSync(file, 'utf8'));
+  const resident = parseRegistry(JSON.parse(readFileSync(registryFile, 'utf8'))).find((entry) => entry.id === id)?.resident;
   report.ontology = summarize(model);
+  report.residentProfile = resident ?? null;
   report.smoke = await inProcessSmoke(model);
   if (!report.smoke.ok) findings.push({ level: 'error', code: 'smoke', message: 'in-process smoke failed; see smoke.actions' });
+  report.residentSmoke = resident ? await residentSmoke(model, resident) : null;
+  if (report.residentSmoke && !report.residentSmoke.ok) findings.push({ level: 'error', code: 'resident-smoke', message: 'resident-profile smoke failed; see residentSmoke' });
   refuseOnErrors('smoke');
 }
 
@@ -396,8 +554,12 @@ async function live() {
   const served = before.ontologies?.find((item: Json) => item.apiName === id);
   if (!served) throw new Refused(`${base} does not serve ${id} yet (it serves ${before.ontologies?.map((item: Json) => item.apiName).join(', ')}). Merge, move the resident checkout and reload first.`);
   const file = path.join(root, 'src', 'osdk', 'fixtures', `${id}.model.json`);
-  const model: OntologyModel = JSON.parse(readFileSync(file, 'utf8'));
-  report.ontology = summarize(model);
+  const fullModel: OntologyModel = JSON.parse(readFileSync(file, 'utf8'));
+  const resident = parseRegistry(JSON.parse(readFileSync(registryFile, 'utf8'))).find((entry) => entry.id === id)?.resident;
+  // Under a resident profile, only its object types are listed and only its actions are dry-run.
+  const model = resident ? projectResident(fullModel, resident) : fullModel;
+  report.ontology = summarize(fullModel);
+  report.residentProfile = resident ?? null;
 
   // Back up every ontology the server holds, with the models of this checkout.
   const dataDir = path.resolve(opts['data-dir']!);
@@ -414,6 +576,17 @@ async function live() {
     return { objects: entry?.objects, version: entry?.version } as any;
   };
   report.smoke = await smoke({ model, baseUrl: base, token, execute: false, count });
+  if (resident) {
+    // Read-only: the hidden names must be 404. Nothing is applied to them.
+    const get = (suffix: string) => fetch(`${base}/api/v2/ontologies/${fullModel.rid}/${suffix}`, { headers: { authorization: `Bearer ${token}` } });
+    report.hidden = {
+      objectTypes: await Promise.all(Object.keys(fullModel.objectTypes).filter((name) => !model.objectTypes[name]).map(async (name) => ({ objectType: name, status: (await get(`objectTypes/${name}`)).status }))),
+      actions: await Promise.all(Object.keys(fullModel.actionTypes).filter((name) => !model.actionTypes[name]).map(async (name) => ({ action: name, status: (await get(`actionTypes/${name}`)).status }))),
+    };
+    for (const item of [...report.hidden.objectTypes, ...report.hidden.actions] as Json[]) {
+      if (item.status !== 404) findings.push({ level: 'error', code: 'live-resident-profile', message: `${item.objectType ?? item.action} is outside the resident profile but answered ${item.status}; is the service running with --profile resident at a commit that has the profile?` });
+    }
+  }
   const after = await health();
   report.unchanged = JSON.stringify(after.ontologies.find((item: Json) => item.apiName === id)) === JSON.stringify(served);
   if (!report.unchanged) findings.push({ level: 'error', code: 'live-write', message: `${id} changed during the read-only smoke` });

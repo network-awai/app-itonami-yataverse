@@ -1,0 +1,7 @@
+{
+  "id": "edn-to-osdk-mts",
+  "upstream": "kanji/edn-to-osdk-mts-ontology/ontology.mts",
+  "upstreamRoot": "YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces)",
+  "sha256": "8cc4663473c3d02716c7b0411bbebdaa0dd22b495fe958821b33c0f9ff8d9ce2",
+  "note": "Byte-for-byte copy. Do not edit here; change upstream and run pnpm osdk:vendor <id>, then pnpm osdk:compile <id>."
+}

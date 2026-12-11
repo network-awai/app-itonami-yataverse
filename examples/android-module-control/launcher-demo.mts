@@ -14,8 +14,8 @@ const macX86ControlId = 'mac-virtio-1796108160-x86-control';
 const awaiVmPr = 'https://github.com/network-awai/awai-os/pull/632';
 const candidateId = 'quickstep-623-demo-image';
 const archiveId = 'generic-1796262941-unsigned';
-const cfId = 'gad-cuttlefish-cp4a-261205-010';
-const gad = 'gad-x86-qemu-kvm';
+const cfId = 'buildhost-cuttlefish-cp4a-261205-010';
+const buildHost = 'buildhost-x86-qemu-kvm';
 const mac = 'mac-m1-max-x86-qemu-tcg';
 const avd = 'mac-m1-max-arm64-avd';
 const observedOn = '2026-12-03 JST';
@@ -35,7 +35,7 @@ const artifacts = [
     digest: '1574835d8c4f883d9c0144143582c8affa3c5e54bac6878b3f173521d82dbb56', sourceUrl: archive,
   },
   {
-    artifactId: cfId, name: 'gad の上流 AOSP Cuttlefish',
+    artifactId: cfId, name: 'ビルドホストの上流 AOSP Cuttlefish',
     kind: 'upstream-control-image', status: 'historical-kvm-smoke-observed',
     target: 'aosp_cf_x86_64_only_phone/userdebug', revision: 'CP4A.261205.010', sourceUrl: cfSmoke,
   },
@@ -60,11 +60,11 @@ const artifacts = [
 ].map(artifact => ({ ...artifact, appId: 'awai-launcher-android' }));
 
 const comparisons = [{
-  comparisonId, artifactId: candidateId, name: 'gad KVM と Mac TCG の同一イメージ比較',
+  comparisonId, artifactId: candidateId, name: 'ビルドホスト KVM と Mac TCG の同一イメージ比較',
   status: 'cancelled-by-owner',
   imageAdmission: '同一の #623 収録済み起動イメージを SHA-256 で固定。target-files と Quickstep APK の DEX で ItonamiTaskbar を照合。Generic_x86_64 と主ディスプレイ条件を確認。',
   controls: '元イメージは読み取り専用で各 VM に個別オーバーレイを用意。画面サイズ・DPI、アプリ、マウス・キーボード、操作順、初期状態をそろえる。vCPU、RAM、描画方式、QEMU 版、加速方式、ホスト負荷は記録し、差は比較条件に残す。',
-  procedure: '旧計画は中止。2026-12-03 JST のオーナー指示により、この Mac で x86 エミュレーションを再開せず、Apple Silicon では ARM64 の Awai VM に切り替える。gad の x86_64 KVM は Mac とは別経路。',
+  procedure: '旧計画は中止。2026-12-03 JST のオーナー指示により、この Mac で x86 エミュレーションを再開せず、Apple Silicon では ARM64 の Awai VM に切り替える。ビルドホストの x86_64 KVM は Mac とは別経路。',
 }, {
   comparisonId: armComparisonId, artifactId: armTargetId, name: 'Apple Silicon 向け Awai VM の ARM64 開発経路',
   status: 'coordinating-arm64-build',
@@ -75,8 +75,8 @@ const comparisons = [{
 
 const environments = [
   {
-    environmentId: gad, name: 'gad · QEMU/KVM', role: 'same-image-comparison-primary',
-    hostCpu: 'AMD Ryzen AI Max+ 395 / x86_64', hostOs: 'Linux 7.0.0-38-generic',
+    environmentId: buildHost, name: 'ビルドホスト · QEMU/KVM', role: 'same-image-comparison-primary',
+    hostCpu: 'x86_64', hostOs: 'Linux',
     guestAbi: 'x86_64', accelerator: 'KVM', executableVersion: 'QEMU 8.2.2 / Ubuntu 1:8.2.2+ds-0ubuntu1.18',
     executableSha256: '8a35ccba41582fc6c38b9df85fc9e35fa1d42f414d2d7d8090ee9b2f5e7c0854',
     scope: '現在のホストで QEMU バイナリ・Debian パッケージ・/dev/kvm を読み取り確認。過去の Cuttlefish 実行バイナリのハッシュは未記録。',
@@ -105,7 +105,7 @@ const cases = [
     '対象イメージに収録した Quickstep APK と ItonamiTaskbar を照合する。',
     'PR head、Launcher3 pin、target-files・起動イメージ・APK の SHA-256、DEX 照合結果'],
   ['same-image-boot', '同一イメージの冷間起動', 'vm-bringup', 'cancelled-not-run',
-    'gad と Mac が同じ #623 イメージから起動し、boot_completed=1 と同一のビルド識別を示す。',
+    'ビルドホストと Mac が同じ #623 イメージから起動し、boot_completed=1 と同一のビルド識別を示す。',
     '両環境の起動ログ、ビルド fingerprint、イメージハッシュ、冷間起動時間'],
   ['rail-visible', '左レールの表示', 'launcher-ui', 'not-run',
     'セットアップとロック解除後に主ディスプレイに表示され、アプリ一覧・Manimani・Store・設定が見える。',
@@ -146,13 +146,13 @@ const evidence = [
     limitation: '署名前の旧候補。この結果は将来のデモ用イメージの収録結果を表さない。', sourceUrl: archive,
   },
   {
-    observationId: 'gad-upstream-aosp-boot', caseId: 'same-image-boot', artifactId: cfId, environmentId: gad,
+    observationId: 'buildhost-upstream-aosp-boot', caseId: 'same-image-boot', artifactId: cfId, environmentId: buildHost,
     name: '上流 Cuttlefish の起動と再起動', scope: 'upstream-kvm-control', result: 'boot-observed',
     finding: 'x86_64/userdebug で boot_completed=1。同じ fingerprint で再起動し boot ID が変化。',
     limitation: '#623 のイメージおよび Mac との同一イメージ比較は未実施。', sourceUrl: cfSmoke,
   },
   {
-    observationId: 'gad-upstream-launcher3-home', caseId: 'home-recents', artifactId: cfId, environmentId: gad,
+    observationId: 'buildhost-upstream-launcher3-home', caseId: 'home-recents', artifactId: cfId, environmentId: buildHost,
     name: '上流 Cuttlefish の Launcher3 HOME', scope: 'upstream-kvm-control', result: 'home-observed',
     finding: '上流 Cuttlefish の Launcher3 HOME を確認。',
     limitation: '#623、Recents、直前タスクへの復帰についてはこの記録に測定なし。', sourceUrl: cfSmoke,
@@ -160,7 +160,7 @@ const evidence = [
   {
     observationId: '623-isolated-quickstep-apk-verified', caseId: '623-image-inclusion', artifactId: x86ApkId,
     name: '隔離 Quickstep APK のビルドと DEX 照合', scope: 'isolated-linux-module-build', result: 'apk-class-observed',
-    finding: 'gad の隔離 Soong ビルドで Quickstep APK が完成。DEX の ItonamiTaskbar と AOSP testkey の証明書を照合。',
+    finding: 'ビルドホストの隔離 Soong ビルドで Quickstep APK が完成。DEX の ItonamiTaskbar と AOSP testkey の証明書を照合。',
     limitation: 'x86_64 対象の開発 APK。起動イメージへの収録、ARM64 ビルド、左レールの実画面は未確認。', sourceUrl: launcherPr,
   },
   {
@@ -189,7 +189,7 @@ const sboms = [
     sourceUrl: 'https://formulae.brew.sh/formula/qemu',
   },
   {
-    sbomId: 'gad-qemu-dpkg-inventory', environmentId: gad, name: 'gad QEMU/Cuttlefish の導入パッケージ',
+    sbomId: 'buildhost-qemu-dpkg-inventory', environmentId: buildHost, name: 'ビルドホスト QEMU/Cuttlefish の導入パッケージ',
     format: 'dpkg-inventory', coverage: '現行ホストの対象5パッケージを読み取り。完全な SPDX、依存関係の閉包と過去の実行時構成は未取得。',
     packageCount: 5,
     packageInventory: JSON.stringify([
@@ -215,17 +215,17 @@ const sboms = [
 
 const performance = [
   {
-    metricId: 'gad-upstream-build-duration', caseId: 'same-image-boot', artifactId: cfId, environmentId: gad,
+    metricId: 'buildhost-upstream-build-duration', caseId: 'same-image-boot', artifactId: cfId, environmentId: buildHost,
     name: '上流 AOSP のビルド所要時間', status: 'observed', scope: 'historical-upstream-build',
     value: 6892, unit: 's', method: '既存ビルド記録の 01:54:52 を秒に換算。VM 起動時間とは別の指標。', sourceUrl: cfBuild,
   },
   {
-    metricId: 'gad-upstream-perfetto-capture-duration', caseId: 'same-image-boot', artifactId: cfId, environmentId: gad,
+    metricId: 'buildhost-upstream-perfetto-capture-duration', caseId: 'same-image-boot', artifactId: cfId, environmentId: buildHost,
     name: '上流 VM の Perfetto 収録設定', status: 'observed', scope: 'historical-upstream-trace-metadata',
     value: 4, unit: 's', method: 'sched/freq/idle/am/wm/gfx の収録設定。応答時間の測定値ではない。', sourceUrl: cfSmoke,
   },
   {
-    metricId: 'gad-upstream-perfetto-capture-size', caseId: 'same-image-boot', artifactId: cfId, environmentId: gad,
+    metricId: 'buildhost-upstream-perfetto-capture-size', caseId: 'same-image-boot', artifactId: cfId, environmentId: buildHost,
     name: '上流 VM の Perfetto ファイルサイズ', status: 'observed', scope: 'historical-upstream-trace-metadata',
     value: 1783526, unit: 'B',
     method: '既存トレース SHA-256 8cd1e1f144f361bbfa11d0c86a60a6a3882fe05ec82f63c0920fdfce527d78d8。',
@@ -237,7 +237,7 @@ const performance = [
     ['app-switch', 'app-start-switch', 'アプリ切替遅延', 'ms', '同じ2アプリでゲスト入力から切替後の描画まで。'],
     ['frame-jank', 'app-start-switch', '期限超過フレーム率', '%', '同一操作区間で FrameTimeline の期限超過フレーム数を対象フレーム総数で割る。'],
     ['peak-host-rss', 'same-image-boot', 'ホスト側 QEMU のピーク RSS', 'MiB', '同じ起動から操作終了までの QEMU プロセスを測定。OS ごとの RSS 定義とサンプル間隔を記録。'],
-  ].flatMap(([metric, caseId, name, unit, method]) => [gad, mac].map(environmentId => ({
+  ].flatMap(([metric, caseId, name, unit, method]) => [buildHost, mac].map(environmentId => ({
     metricId: `623-${metric}-${environmentId}`, caseId, artifactId: candidateId, environmentId, name,
     status: 'not-measured', scope: 'cancelled-same-image-comparison', unit, method, sourceUrl: launcherPr,
   }))),

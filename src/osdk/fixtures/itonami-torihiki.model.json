@@ -1,0 +1,136 @@
+{
+  "id": "itonami-torihiki",
+  "apiName": "itonami-torihiki",
+  "rid": "ri.ontology.yataverse.ontology.itonami-torihiki",
+  "displayName": "Torihiki",
+  "description": "Torihiki order drafts and positions; the resident server serves only the validate-only order preview (cloud-itonami/app-itonami-torihiki)",
+  "source": {
+    "label": "github.com/cloud-itonami/app-itonami-torihiki/app/osdk",
+    "path": "github.com/cloud-itonami/app-itonami-torihiki/app/osdk/ontology.mts",
+    "sha256": "78067cd66680e5a13cae62686b75661bc53f1c39d6f0721da3524e13ad7358da",
+    "makerVersion": "0.94.0",
+    "irSha256": "c721c50985d89888225166f79e614724f9557c38e599125c243830459017a8a8",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "OrderDraft": {
+      "apiName": "OrderDraft",
+      "displayName": "Order Draft",
+      "pluralDisplayName": "Order Drafts",
+      "primaryKey": "draftId",
+      "titleProperty": "draftId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "draftId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DraftId"
+        },
+        "quantity": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Quantity"
+        },
+        "side": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Side"
+        }
+      }
+    },
+    "Position": {
+      "apiName": "Position",
+      "displayName": "Position",
+      "pluralDisplayName": "Positions",
+      "primaryKey": "positionId",
+      "titleProperty": "positionId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "market": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Market"
+        },
+        "positionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PositionId"
+        },
+        "quantity": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Quantity"
+        }
+      }
+    }
+  },
+  "links": [],
+  "actionTypes": {
+    "preview-order-draft": {
+      "apiName": "preview-order-draft",
+      "displayName": "Preview Order Draft",
+      "description": "Synthetic preview. The host adapter permits only VALIDATE_ONLY.",
+      "parameterOrdering": [
+        "draftId",
+        "side",
+        "quantity"
+      ],
+      "parameters": {
+        "draftId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "DraftId"
+        },
+        "quantity": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "Quantity"
+        },
+        "side": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "buy",
+            "sell"
+          ],
+          "displayName": "Side"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "OrderDraft",
+          "propertyValues": {
+            "draftId": {
+              "type": "parameterId",
+              "parameterId": "draftId"
+            },
+            "side": {
+              "type": "parameterId",
+              "parameterId": "side"
+            },
+            "quantity": {
+              "type": "parameterId",
+              "parameterId": "quantity"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

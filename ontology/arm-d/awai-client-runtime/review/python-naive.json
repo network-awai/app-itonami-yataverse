@@ -1,0 +1,432 @@
+{
+ "schema": "awai.arm-d.python-naive.v1",
+ "status": "review-only: where naive Python 3 differs from the pinned JS on boundary values; not Arm D inputs",
+ "generator": "review/python_naive.py",
+ "python": "3.15.0",
+ "cases": {
+  "schema": "awai.arm-d.boundary-cases.v1",
+  "source": {
+   "path": "lib/kotoba.wasmWebcomponent/src/kotoba-client-runtime.js",
+   "sha256": "8401a32a1d44de79e4751a9ee292e55446067b518d45d071888112ed81872755"
+  }
+ },
+ "summary": {
+  "primitives": 69,
+  "differ": 35,
+  "areas": {
+   "case": {
+    "primitives": 4,
+    "differ": 0,
+    "match": 4
+   },
+   "number": {
+    "primitives": 28,
+    "differ": 13,
+    "match": 15
+   },
+   "regex": {
+    "primitives": 10,
+    "differ": 5,
+    "match": 5
+   },
+   "url": {
+    "primitives": 15,
+    "differ": 11,
+    "match": 4
+   },
+   "utf16": {
+    "primitives": 12,
+    "differ": 6,
+    "match": 6
+   }
+  }
+ },
+ "differences": [
+  {
+   "id": "regex:dollar-trailing-newline",
+   "area": "regex",
+   "kind": "regex-test",
+   "contract": "js:1",
+   "naive": "re.search(pattern, s) with the JS source as written",
+   "js": false,
+   "python": true,
+   "differs": true
+  },
+  {
+   "id": "regex:space-class-feff",
+   "area": "regex",
+   "kind": "regex-test",
+   "contract": "js:445",
+   "naive": "re.search(pattern, s) with the JS source as written",
+   "js": true,
+   "python": false,
+   "differs": true
+  },
+  {
+   "id": "regex:space-class-x1c",
+   "area": "regex",
+   "kind": "regex-test",
+   "contract": "js:445",
+   "naive": "re.search(pattern, s) with the JS source as written",
+   "js": false,
+   "python": true,
+   "differs": true
+  },
+  {
+   "id": "regex:digit-arabic-indic",
+   "area": "regex",
+   "kind": "regex-test",
+   "contract": "js:69",
+   "naive": "re.search(pattern, s) with the JS source as written",
+   "js": false,
+   "python": true,
+   "differs": true
+  },
+  {
+   "id": "regex:digit-fullwidth",
+   "area": "regex",
+   "kind": "regex-test",
+   "contract": "js:361",
+   "naive": "re.search(pattern, s) with the JS source as written",
+   "js": false,
+   "python": true,
+   "differs": true
+  },
+  {
+   "id": "utf16:dot-astral",
+   "area": "utf16",
+   "kind": "regex-test",
+   "contract": "no u flag anywhere in the contract: every regex matches UTF-16 code units",
+   "naive": "re.search on code points",
+   "js": false,
+   "python": true,
+   "differs": true
+  },
+  {
+   "id": "utf16:length-astral",
+   "area": "utf16",
+   "kind": "length",
+   "contract": "js:157 plainWords value.length <= max",
+   "naive": "len(s)",
+   "js": 122,
+   "python": 61,
+   "differs": true
+  },
+  {
+   "id": "utf16:json-escape-pair",
+   "area": "utf16",
+   "kind": "json-string",
+   "contract": "json.loads then length",
+   "naive": "len(json.loads(text))",
+   "js": 2,
+   "python": 1,
+   "differs": true
+  },
+  {
+   "id": "utf16:trim:feff",
+   "area": "utf16",
+   "kind": "trim",
+   "contract": "js:157 plainWords value.trim()",
+   "naive": "s.strip()",
+   "js": "a",
+   "python": "\ufeffa",
+   "differs": true
+  },
+  {
+   "id": "utf16:trim:x1c",
+   "area": "utf16",
+   "kind": "trim",
+   "contract": "js:157 plainWords value.trim()",
+   "naive": "s.strip()",
+   "js": "\u001ca",
+   "python": "a",
+   "differs": true
+  },
+  {
+   "id": "utf16:trim:nel",
+   "area": "utf16",
+   "kind": "trim",
+   "contract": "js:157 plainWords value.trim()",
+   "naive": "s.strip()",
+   "js": "\u0085a",
+   "python": "a",
+   "differs": true
+  },
+  {
+   "id": "number:safe-integer:1.0",
+   "area": "number",
+   "kind": "safe-integer",
+   "contract": "js:902 limit / js:773 Number.isSafeInteger on a parsed JSON value",
+   "naive": "isinstance(v, int) and abs(v) <= 2**53 - 1 on json.loads(text)",
+   "js": true,
+   "python": false,
+   "differs": true
+  },
+  {
+   "id": "number:safe-integer:1e2",
+   "area": "number",
+   "kind": "safe-integer",
+   "contract": "js:902 limit / js:773 Number.isSafeInteger on a parsed JSON value",
+   "naive": "isinstance(v, int) and abs(v) <= 2**53 - 1 on json.loads(text)",
+   "js": true,
+   "python": false,
+   "differs": true
+  },
+  {
+   "id": "number:safe-integer:true",
+   "area": "number",
+   "kind": "safe-integer",
+   "contract": "js:902 limit / js:773 Number.isSafeInteger on a parsed JSON value",
+   "naive": "isinstance(v, int) and abs(v) <= 2**53 - 1 on json.loads(text)",
+   "js": false,
+   "python": true,
+   "differs": true
+  },
+  {
+   "id": "number:to-string:1e-7",
+   "area": "number",
+   "kind": "to-string",
+   "contract": "js:1934 / js:275 ToString of a JSON value (command id, charset)",
+   "naive": "str(json.loads(text))",
+   "js": "1e-7",
+   "python": "1e-07",
+   "differs": true
+  },
+  {
+   "id": "number:to-string:true",
+   "area": "number",
+   "kind": "to-string",
+   "contract": "js:1934 / js:275 ToString of a JSON value (command id, charset)",
+   "naive": "str(json.loads(text))",
+   "js": "true",
+   "python": "True",
+   "differs": true
+  },
+  {
+   "id": "number:to-string:null",
+   "area": "number",
+   "kind": "to-string",
+   "contract": "js:1934 / js:275 ToString of a JSON value (command id, charset)",
+   "naive": "str(json.loads(text))",
+   "js": "null",
+   "python": "None",
+   "differs": true
+  },
+  {
+   "id": "number:to-string:[1,[2]]",
+   "area": "number",
+   "kind": "to-string",
+   "contract": "js:1934 / js:275 ToString of a JSON value (command id, charset)",
+   "naive": "str(json.loads(text))",
+   "js": "1,2",
+   "python": "[1, [2]]",
+   "differs": true
+  },
+  {
+   "id": "number:to-string:{\"a\":1}",
+   "area": "number",
+   "kind": "to-string",
+   "contract": "js:1934 / js:275 ToString of a JSON value (command id, charset)",
+   "naive": "str(json.loads(text))",
+   "js": "[object Object]",
+   "python": "{'a': 1}",
+   "differs": true
+  },
+  {
+   "id": "number:to-number:\"0x10\"",
+   "area": "number",
+   "kind": "to-number",
+   "contract": "not used by the contract (limits check Number.isSafeInteger without coercion)",
+   "naive": "float(s), NaN on error",
+   "js": 16,
+   "python": "NaN",
+   "differs": true
+  },
+  {
+   "id": "number:to-number:\"\"",
+   "area": "number",
+   "kind": "to-number",
+   "contract": "not used by the contract (limits check Number.isSafeInteger without coercion)",
+   "naive": "float(s), NaN on error",
+   "js": 0,
+   "python": "NaN",
+   "differs": true
+  },
+  {
+   "id": "number:to-number:\"1_000\"",
+   "area": "number",
+   "kind": "to-number",
+   "contract": "not used by the contract (limits check Number.isSafeInteger without coercion)",
+   "naive": "float(s), NaN on error",
+   "js": "NaN",
+   "python": 1000.0,
+   "differs": true
+  },
+  {
+   "id": "number:json-exact-big",
+   "area": "number",
+   "kind": "json-number",
+   "contract": "JSON.parse double (common entry)",
+   "naive": "json.loads(text)",
+   "js": 9007199254740992,
+   "python": 9007199254740993,
+   "differs": true
+  },
+  {
+   "id": "number:json-negative-zero",
+   "area": "number",
+   "kind": "json-number",
+   "contract": "JSON.parse double (common entry)",
+   "naive": "json.loads(text) (sign kept?)",
+   "js": "-0",
+   "python": "0",
+   "differs": true
+  },
+  {
+   "id": "url:host-case",
+   "area": "url",
+   "kind": "url-origin",
+   "contract": "js:238 validOrigin new URL(v).origin === v",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)",
+   "js": "https://service.example",
+   "python": "https://Service.Example",
+   "differs": true
+  },
+  {
+   "id": "url:idna",
+   "area": "url",
+   "kind": "url-origin",
+   "contract": "js:238 validOrigin",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)",
+   "js": "https://xn--bcher-kva.example",
+   "python": "https://b\u00fccher.example",
+   "differs": true
+  },
+  {
+   "id": "url:default-port",
+   "area": "url",
+   "kind": "url-origin",
+   "contract": "js:238 validOrigin",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)",
+   "js": "https://svc.example",
+   "python": "https://svc.example:443",
+   "differs": true
+  },
+  {
+   "id": "url:ipv4-hex",
+   "area": "url",
+   "kind": "url-origin",
+   "contract": "js:238 validOrigin",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)",
+   "js": "https://127.0.0.1",
+   "python": "https://0x7f.1",
+   "differs": true
+  },
+  {
+   "id": "url:ipv4-octal",
+   "area": "url",
+   "kind": "url-hostname",
+   "contract": "js:118-124 clientAddressScope on the parsed hostname",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)",
+   "js": "1.2.3.4",
+   "python": "1.2.3.04",
+   "differs": true
+  },
+  {
+   "id": "url:numeric-last-label",
+   "area": "url",
+   "kind": "url-origin",
+   "contract": "js:238 validOrigin (parse failure)",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)",
+   "js": null,
+   "python": "https://example.1",
+   "differs": true
+  },
+  {
+   "id": "url:percent-host",
+   "area": "url",
+   "kind": "url-origin",
+   "contract": "js:238 validOrigin",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)",
+   "js": "https://example.com",
+   "python": "https://ex%61mple.com",
+   "differs": true
+  },
+  {
+   "id": "url:dot-segments",
+   "area": "url",
+   "kind": "url-href",
+   "contract": "js:165 validHttpsUrl url.href === value",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)",
+   "js": "https://example.com/b",
+   "python": "https://example.com/a/../b",
+   "differs": true
+  },
+  {
+   "id": "url:empty-path",
+   "area": "url",
+   "kind": "url-href",
+   "contract": "js:165 validHttpsUrl",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)",
+   "js": "https://example.com/",
+   "python": "https://example.com",
+   "differs": true
+  },
+  {
+   "id": "url:backslash",
+   "area": "url",
+   "kind": "url-href",
+   "contract": "js:165 validHttpsUrl",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)",
+   "js": "https://example.com/a",
+   "python": "https:\\\\example.com\\a",
+   "differs": true
+  },
+  {
+   "id": "url:ipv6-mapped",
+   "area": "url",
+   "kind": "url-hostname",
+   "contract": "js:118-124 clientAddressScope",
+   "naive": "urllib.parse.urlsplit (origin = scheme://netloc without userinfo; href = the input)",
+   "js": "[::ffff:e000:1]",
+   "python": "::ffff:224.0.0.1",
+   "differs": true
+  }
+ ],
+ "matches": [
+  "regex:dollar-plain",
+  "regex:space-class-nbsp",
+  "regex:digit-ascii",
+  "regex:origin-uppercase",
+  "regex:control-class-nel",
+  "regex:lone-high-surrogate",
+  "regex:surrogate-pair",
+  "regex:lone-low-surrogate",
+  "utf16:length-bmp",
+  "utf16:trim:ideographic-space",
+  "utf16:trim:zwsp",
+  "case:lower:dotted-capital-i",
+  "case:lower:final-sigma",
+  "case:lower:kelvin",
+  "case:lower:sharp-s-capital",
+  "number:safe-integer:1",
+  "number:safe-integer:-0",
+  "number:safe-integer:9007199254740991",
+  "number:safe-integer:9007199254740992",
+  "number:safe-integer:9007199254740993",
+  "number:safe-integer:1e400",
+  "number:to-string:1e21",
+  "number:to-string:123456789012345680000",
+  "number:to-string:-0",
+  "number:to-string:0.1",
+  "number:to-string:100",
+  "number:to-string:1.5e300",
+  "number:to-number:\" 12 \"",
+  "number:to-number:\"Infinity\"",
+  "number:to-number:\"1e3\"",
+  "url:idna-punycode",
+  "url:percent-path",
+  "url:tab-stripped",
+  "url:userinfo"
+ ]
+}

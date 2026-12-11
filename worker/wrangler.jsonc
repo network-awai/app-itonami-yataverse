@@ -30,12 +30,32 @@
   "vars": {
     // Object key = B2_PREFIX + CID. "ipld/" matches the earlier graph layout in B2.
     "B2_PREFIX": "ipld/",
+    // Foundry Ontology API v2 reader (worker/src/foundry-v2.mts, foundry-ontology.mts). Until AWAI-4284
+    // these were passed with --var at deploy time from the codex/launcher-vm-osdk-release line
+    // (production version b4eddfbf, SOURCE_COMMIT af31ce0); copied here unchanged so a deploy from
+    // main keeps them. FOUNDRY_OAUTH_JWKS holds public keys only.
+    "FOUNDRY_ONTOLOGY_RID": "ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713",
+    "FOUNDRY_SNAPSHOT_CID": "bafyreid5qi5tiw2kwpj6swqo4ouqbif3ndanmdnv4bqufx5i7hpyyx42vm",
+    "FOUNDRY_PARENT_SNAPSHOT_CID": "bafyreigpvi5nvdkxjomaodfybkkwu4qhrvi4vr2xanwuzspj7a6e2wrj5y",
+    "FOUNDRY_ADDITIONAL_SNAPSHOT_CID": "bafyreigwvvkhbmrxyhzy4dnvqdvhilvgd7y4yp3aix7t6f7oskhh4qzoly",
+    "FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS": "bafyreidah6x67uqyvmudtgmw4cw7cj2veomj2fggr6vazpuwpvapzfl2mq",
+    "FOUNDRY_OAUTH_JWKS": "{\"keys\":[{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xEdOovD-ScJSSeTTBOO9z5edcbvBSnLyy6yce0r1x_0\",\"y\":\"ctp3Vtxrm2VslPNsfFFuKbTmbD3q1AW6JbFAgvLf4H0\",\"kid\":\"awai-yataverse-20261202-reader\",\"use\":\"sig\",\"alg\":\"ES256\"}]}",
+    // Paid writes (x402 v2 exact, worker/src/x402-pay.mts, AWAI-4284): a PUT/POST /ipfs/ with no
+    // Authorization header is quoted a price (402 PAYMENT-REQUIRED) and stored only after the
+    // facilitator settles the USDC payment. Owner decision 2026-12-05: pay to the Base Safe below.
+    // Prices are USDC smallest units (1 = 0.000001 USDC): 0.01 USDC per MiB, at least 0.001 USDC.
+    // To turn it off, remove all five X402_* values and deploy.
+    "X402_PAY_TO": "0xA00366234D29d4F882088048c0B2fa0dB7302D4E",
+    "X402_NETWORK": "eip155:8453",
+    "X402_FACILITATOR_URL": "https://x402.nexus/v2",
+    "X402_PRICE_PER_MIB": "10000",
+    "X402_PRICE_MIN": "1000",
     // Largest block accepted or served, in bytes (16 MiB).
     "MAX_BLOCK_BYTES": "16777216",
     // Read tier used only when B2 has no copy: the existing self-hosted Reader
     // (JUN-228). Its bytes are verified against the CID like every other read.
     "READ_FALLBACK_URL": "https://ipfs.yataverse.com",
-    // Read deny list (AWAI-3629, worker/src/read-deny.mjs): comma-separated CIDs compared by
+    // Read deny list (AWAI-3629, worker/src/read-deny.mts): comma-separated CIDs compared by
     // multihash (CIDv0/CIDv1 of one digest match). GET/HEAD /ipfs/<cid>, CAR exports that hold
     // one, and name-host files that hold one answer 451 unavailable-for-legal-reasons with
     // Cache-Control: no-store, before B2 or READ_FALLBACK_URL is asked. Writes are unaffected
@@ -47,9 +67,9 @@
     // CORS (comma-separated) and the largest pack accepted (12 MiB, Drive's CAR bound).
     "DRIVE_ALLOWED_ORIGINS": "http://tauri.localhost,tauri://localhost",
     "DRIVE_MAX_PACK_BYTES": "12582912",
-    // Owner-scoped E2EE packs (/awai-drive/v1/e2ee-packs/<sha256>, worker/src/e2ee-packs.mjs):
+    // Owner-scoped E2EE packs (/awai-drive/v1/e2ee-packs/<sha256>, worker/src/e2ee-packs.mts):
     // CACAO + owner registry only (no CACAO_WRITER_DIDS, no tenant token). The owner
-    // registry (worker/src/e2ee-registry.mjs) is designed as one Durable Object instance
+    // registry (worker/src/e2ee-registry.mts) is designed as one Durable Object instance
     // per owner pseudonym plus a global device index; NO durable_objects binding is
     // declared here yet, so the routes answer 503 e2ee-registry-not-configured until
     // that binding is approved and wired. Bytes live under <B2_PREFIX>e2ee-packs/<sha256>,
@@ -71,7 +91,7 @@
     // These origins get no CORS answer on POST /ipfs, and a PUT/POST carrying one of them as
     // Origin is refused with 403, as for any origin outside IPFS_ALLOWED_ORIGINS.
     "IPFS_READ_ORIGINS": "http://tauri.localhost, tauri://localhost, https://cloud-itonami.github.io",
-    // Per-person CAR writes by ATProto service auth (AWAI-3274, worker/src/service-auth.mjs; owner
+    // Per-person CAR writes by ATProto service auth (AWAI-3274, worker/src/service-auth.mts; owner
     // decision 2026-11-18). The JWT's aud must equal SERVICE_AUTH_AUD and its lxm
     // com.yataverse.importCar; its issuer's #atproto_pds must be in SERVICE_AUTH_PDS and that PDS
     // must report the repo active. SERVICE_AUTH_DENY_DIDS (comma-separated) revokes a person.
@@ -84,7 +104,7 @@
     // here when that key is provisioned. Empty: no PDS attestation is accepted.
     "SERVICE_AUTH_PDS_KEYS": "",
     "PLC_DIRECTORY_URL": "https://plc.directory",
-    // Writes by CACAO with a fresh server-issued nonce (JUN-1426, worker/src/cacao-auth.mjs; the
+    // Writes by CACAO with a fresh server-issued nonce (JUN-1426, worker/src/cacao-auth.mts; the
     // `:fresh-cacao-nonce` requirement of the durable-plane policy). The scheme is OFF until all four
     // are set: these two vars, CACAO_WRITER_DIDS (comma-separated ed25519 did:key values allowed to
     // write) and the secret CACAO_NONCE_SECRET (`wrangler secret put CACAO_NONCE_SECRET`, 32+ random
@@ -94,7 +114,7 @@
     "CACAO_AUD": "https://yataverse.com",
     "CACAO_DOMAIN": "yataverse.com",
     "CACAO_WRITER_DIDS": "did:key:z6MkqmDHTL42uLLfZBL4Stmt1QtxcCs8Fx11kD1zC5BAghDk,did:key:z6Mkj9ZavdNeKgaAmF1YybuPjkoobt6mSzguutc6F7vVohCL",
-    // Name plane (worker/src/names.mjs, JUN-1414): comma-separated host suffixes, each starting
+    // Name plane (worker/src/names.mts, JUN-1414): comma-separated host suffixes, each starting
     // with "." (for example ".itonami.app"). A host one label under a suffix is served as a site
     // from its _dnslink TXT record. Empty: off. On since the owner approved the route above
     // (docs/name-plane-deploy-runbook.md). To turn it off, empty this and remove the route.
@@ -122,11 +142,45 @@
       ]
     }
   },
-  // Per-client write budgets (AWAI-3160, worker/src/write-limits.mjs). The window may only be
+  // Per-client write budgets (AWAI-3160, worker/src/write-limits.mts). The window may only be
   // 10 or 60 seconds; counters are per Cloudflare location. namespace_id must be unique in the account.
   "ratelimits": [
     { "name": "WRITE_REQUEST_LIMITER", "namespace_id": "3160001", "simple": { "limit": 60, "period": 60 } },
     { "name": "WRITE_MIB_LIMITER", "namespace_id": "3160002", "simple": { "limit": 64, "period": 60 } }
   ],
-  "observability": { "enabled": true, "logs": { "head_sampling_rate": 1 } }
+  // Agent identity free-quota ledger (item 876, worker/src/agent-identity.mts). Decision
+  // msg_516a5d4a4181 (2026-12-08): the free quota is counted only in a Durable Object (KV cannot
+  // hold a cap). Exception to ADR 0031 D1 ("no Durable Objects") for this one class only (item 876
+  // e14355; docs/agent-identity-design.md). The first deploy with this migration needs its own owner
+  // approval (e14370), and after it the class, binding and migration stay: Cloudflare refuses a
+  // version rollback across a Durable Object class change, so recovery goes forward. The binding
+  // is inert: the agent path stays OFF until AGENT_IDENTITY_EVAL is "on" and the AGENT_ID_* values
+  // and the AGENT_ID_PEPPER secret are set, none of which is set here. The migration creates the
+  // (empty) SQLite-backed class at the next deploy.
+  // The Scenario migration adds one SQLite-backed coordinator per rebased RID. Once
+  // rebases have committed there, keep the binding and recover forward to retain them.
+  "durable_objects": {
+    "bindings": [
+      { "name": "AGENT_ID_LEDGER", "class_name": "AgentIdLedger" },
+      { "name": "FOUNDRY_SCENARIO_REVISIONS", "class_name": "FoundryScenarioRevision" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1-agent-id-ledger", "new_sqlite_classes": ["AgentIdLedger"] },
+    { "tag": "v2-foundry-scenario-revisions", "new_sqlite_classes": ["FoundryScenarioRevision"] }
+  ],
+  // Workers Logs (docs/log-privacy.md, item 864). The invocation log of a fetch records the request
+  // URL and the request headers; Cloudflare documents no redaction of header values, so it would
+  // keep Authorization (write tokens, OAuth bearers, CACAO), PAYMENT-SIGNATURE (a wallet address)
+  // and CF-Connecting-IP. invocation_logs false drops it; the Worker's own console lines (a fixed
+  // shape, plus redacted error messages) stay. redact_query_string removes query strings from the
+  // URLs kept in logs and traces; no route reads an identifier from the query today, but a future
+  // client or a wrong link could put one there (Legal, item 864).
+  // Takes effect only at the next deploy; until then the 2026-12-07 settings stay live
+  // (invocation_logs true, redact_query_string false).
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "head_sampling_rate": 1, "invocation_logs": false }
+  }
 }

@@ -2,6 +2,6 @@
   "id": "itonami-ui",
   "upstream": "shared/itonami-osdk-react-kit/ontology/ontology.mts",
   "upstreamRoot": "YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces)",
-  "sha256": "fc763a92dbb7c5cd7b7b1cddb95ac6abe4891a96cf6c18f97cfc525d162063e0",
+  "sha256": "c404427b8ca3436825e7d5333a60dedb5fd5bbdf8eff760db8afa28da196ff98",
   "note": "Byte-for-byte copy. Do not edit here; change upstream and run pnpm osdk:vendor <id>, then pnpm osdk:compile <id>."
 }
