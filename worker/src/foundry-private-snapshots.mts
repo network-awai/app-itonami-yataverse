@@ -2,9 +2,10 @@ import { CODEC_DAG_CBOR, parseCid } from '../../src/cid.mts';
 import { openPrivateOntologyCar } from '../../src/osdk/private-ontology-car.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import { readDenied } from './read-deny.mts';
+import { accessViewRevision, parsePrivateAccessView, projectPrivateAccessView, type PrivateAccessView } from './foundry-private-access-view.mts';
 import type { WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
 
-type Reader = { subject: string; clientId: string };
+type Reader = { subject: string; clientId: string; view?: PrivateAccessView };
 export type SnapshotReader = { ontologyRid: string; subject: string; clientId?: string };
 type PrivateSnapshotSettings = {
   FOUNDRY_PRIVATE_SNAPSHOTS?: string;
@@ -27,19 +28,32 @@ function readersByBasis(config: string | undefined): ReadonlyMap<string, Reader[
       if (basis?.version !== 1 || basis.codec !== CODEC_DAG_CBOR || !Array.isArray(readers)
           || readers.some(reader => typeof reader?.subject !== 'string' || !reader.subject
             || typeof reader.clientId !== 'string' || !reader.clientId)) throw unavailable();
-      return [cid, readers];
+      const identities = new Set<string>();
+      const parsedReaders = readers.map(reader => {
+        const { subject, clientId } = reader;
+        const identity = JSON.stringify([subject, clientId]);
+        if (identities.has(identity)) throw unavailable();
+        identities.add(identity);
+        return { subject, clientId, ...(Object.hasOwn(reader, 'view') ? { view: parsePrivateAccessView(reader.view) } : {}) };
+      });
+      return [cid, parsedReaders];
     }));
   } catch {
     throw unavailable();
   }
 }
 
+function configuredReader(env: PrivateSnapshotSettings, cid: string, reader: SnapshotReader): Reader | undefined {
+  const allowed = readersByBasis(env.FOUNDRY_PRIVATE_SNAPSHOTS).get(cid);
+  if (!allowed) return undefined;
+  const grant = allowed.find(entry => entry.subject === reader.subject && entry.clientId === reader.clientId);
+  if (!grant) throw denied();
+  return grant;
+}
+
 /** Validate access to an explicitly private basis. Return false for a public basis. */
 export function requirePrivateSnapshotReader(env: PrivateSnapshotSettings, cid: string, reader: SnapshotReader): boolean {
-  const allowed = readersByBasis(env.FOUNDRY_PRIVATE_SNAPSHOTS).get(cid);
-  if (!allowed) return false;
-  if (!allowed.some(entry => entry.subject === reader.subject && entry.clientId === reader.clientId)) throw denied();
-  return true;
+  return configuredReader(env, cid, reader) !== undefined;
 }
 
 function assertReadable(cid: string, env: PrivateSnapshotSettings) {
@@ -51,7 +65,8 @@ function assertReadable(cid: string, env: PrivateSnapshotSettings) {
 export async function readPrivateOntologySnapshot(env: PrivateSnapshotSettings, cid: string, reader: SnapshotReader,
   openStore: () => Storage | null, read: ReadBody, limits: typeof WORKER_SNAPSHOT_LIMITS,
 ) {
-  if (!requirePrivateSnapshotReader(env, cid, reader)) return undefined;
+  const grant = configuredReader(env, cid, reader);
+  if (!grant) return undefined;
   assertReadable(cid, env);
   let snapshot: Awaited<ReturnType<typeof openPrivateOntologyCar>>;
   try {
@@ -70,5 +85,10 @@ export async function readPrivateOntologySnapshot(env: PrivateSnapshotSettings, 
   }
   for (const blockCid of snapshot.blocks.keys()) assertReadable(blockCid, env);
   if (snapshot.parentBasisCid) assertReadable(snapshot.parentBasisCid, env);
-  return snapshot;
+  if (!grant.view) return snapshot;
+  try {
+    return projectPrivateAccessView(snapshot, grant.view, accessViewRevision(env.FOUNDRY_PRIVATE_SNAPSHOTS)!, limits);
+  } catch {
+    throw unavailable();
+  }
 }
