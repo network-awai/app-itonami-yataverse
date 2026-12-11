@@ -6,7 +6,8 @@
 // and sort strategy planning (index-order / top-n-heap / full-sort) from execution.
 
 import { compareCodeUnits, FORBIDDEN_OBJECT_KEYS } from './ontology.mts';
-import { containsSqlDecimal, expressionSqlType, needsSqlValueDecoding } from './ontology-sql-types.mts';
+import { containsSqlDecimal, containsSqlInt64, expressionSqlType, needsSqlValueDecoding } from './ontology-sql-types.mts';
+import { fitsInt64, isSqlIntegerType, parseInt64 } from './ontology-sql-int64.mts';
 import { castDecimal, compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, isDecimalType, SqlDecimal } from './ontology-sql-decimal.mts';
 
 export const SQL_AST_CACHE_MAX_ENTRIES = 256;
@@ -65,6 +66,11 @@ export function compareValues(a, b) {
   if (a instanceof SqlDecimal || b instanceof SqlDecimal) {
     const comparison = compareDecimals(a, b);
     if (comparison !== undefined) return comparison;
+  }
+  if (typeof a === 'bigint' || typeof b === 'bigint') {
+    const lhs = typeof a === 'number' || typeof a === 'bigint' ? a : parseInt64(a);
+    const rhs = typeof b === 'number' || typeof b === 'bigint' ? b : parseInt64(b);
+    if (lhs !== undefined && rhs !== undefined) return lhs < rhs ? -1 : lhs > rhs ? 1 : 0;
   }
   if (typeof a === 'number' && typeof b === 'number') return a - b;
   if (typeof a === 'boolean' && typeof b === 'boolean') return (a ? 1 : 0) - (b ? 1 : 0);
@@ -447,6 +453,11 @@ export function extractConstant(expr) {
     const inner = extractConstant(expr.expr);
     if (!inner.ok) return { ok: false, value: null };
     if (inner.value === null || inner.value === undefined) return { ok: true, value: null };
+    if (typeof inner.value === 'bigint') {
+      const value = -inner.value;
+      return { ok: fitsInt64(value), value };
+    }
+    if (inner.value instanceof SqlDecimal) return { ok: true, value: new SqlDecimal(-inner.value.coefficient, inner.value.type) };
     const n = -Number(inner.value);
     return Number.isFinite(n) ? { ok: true, value: n } : { ok: false, value: null };
   }
@@ -456,6 +467,8 @@ export function extractConstant(expr) {
     const r = extractConstant(expr.right);
     if (!r.ok) return { ok: false, value: null };
     if (l.value === null || r.value === null) return { ok: true, value: null };
+    if (typeof l.value === 'bigint' || typeof r.value === 'bigint'
+        || l.value instanceof SqlDecimal || r.value instanceof SqlDecimal) return { ok: false, value: null };
     const ln = Number(l.value);
     const rn = Number(r.value);
     if (!Number.isFinite(ln) || !Number.isFinite(rn)) return { ok: true, value: null };
@@ -935,14 +948,15 @@ export function compileExpr(expr, scope, ErrorCtor, {
       const innerOpts = { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope };
       const arg = compileExpr(expr.arg, scope, ErrorCtor, innerOpts);
       const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
-      const decimalInput = expressionSqlType(arg, sources);
+      const inputType = expressionSqlType(arg, sources);
       return {
         kind: 'agg',
         fn: expr.fn,
         distinct: expr.distinct,
         arg,
-        decimalInput,
-        decimalOutput: decimalAggregateType(expr.fn, decimalInput),
+        decimalInput: isDecimalType(inputType) ? inputType : undefined,
+        decimalOutput: decimalAggregateType(expr.fn, inputType),
+        integerAggregate: (expr.fn === 'SUM' || expr.fn === 'AVG') && isSqlIntegerType(inputType),
         extraArgs: (expr.extraArgs ?? []).map(a => compileExpr(a, scope, ErrorCtor, innerOpts)),
       };
     }
@@ -955,7 +969,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
         nulls: o.nulls ?? null,
         expr: compileExpr(o.expr, scope, ErrorCtor, innerOpts),
       }));
-      const decimalInput = expressionSqlType(args[0], sources);
+      const inputType = expressionSqlType(args[0], sources);
       const rangeOrderType = expressionSqlType(orderBy[0]?.expr, sources);
       let frame = expr.frame ?? null;
       if (frame?.mode === 'RANGE' && [frame.start, frame.end].some(bound => bound.offset !== undefined)) {
@@ -967,6 +981,11 @@ export function compileExpr(expr, scope, ErrorCtor, {
           if (bound.offset === undefined) return bound;
           if (rangeOrderType === 'Date32' && !Number.isSafeInteger(bound.offset)) {
             throw new ErrorCtor('sql-invalid-argument', 'RANGE with DATE ordering requires an integer day offset');
+          }
+          if (rangeOrderType === 'Int64') {
+            const integerOffset = parseInt64(bound.raw);
+            if (integerOffset === undefined) throw new ErrorCtor('sql-invalid-argument', 'RANGE with BIGINT ordering requires a BIGINT offset');
+            return { ...bound, integerOffset };
           }
           if (!isDecimalType(rangeOrderType)) return bound;
           const decimalOffset = castDecimal(bound.raw, rangeOrderType);
@@ -980,8 +999,9 @@ export function compileExpr(expr, scope, ErrorCtor, {
         fn: expr.fn,
         distinct: Boolean(expr.distinct),
         args,
-        decimalInput: isDecimalType(decimalInput) ? decimalInput : undefined,
-        decimalOutput: decimalAggregateType(expr.fn, decimalInput),
+        decimalInput: isDecimalType(inputType) ? inputType : undefined,
+        decimalOutput: decimalAggregateType(expr.fn, inputType),
+        integerAggregate: (expr.fn === 'SUM' || expr.fn === 'AVG') && isSqlIntegerType(inputType),
         partitionBy: (expr.partitionBy ?? []).map(p => compileExpr(p, scope, ErrorCtor, innerOpts)),
         orderBy,
         rangeOrderType,
@@ -1005,9 +1025,17 @@ export function compileExpr(expr, scope, ErrorCtor, {
         const value = decimalFromLiteral(left);
         if (value) { left = { kind: 'literal', value }; leftType = value.type; }
       }
+      const hasLong = leftType === 'Int64' || rightType === 'Int64';
+      const integral = hasLong && (isSqlIntegerType(leftType) || leftType === 'Null')
+        && (isSqlIntegerType(rightType) || rightType === 'Null');
+      const numericType = ['+', '-', '*', '/', '%'].includes(expr.op)
+        ? integral && expr.op !== '/' ? 'Int64'
+          : hasLong && (integral || leftType === 'Float32' || leftType === 'Float64'
+            || rightType === 'Float32' || rightType === 'Float64') ? 'Float64' : undefined
+        : undefined;
       return {
         kind: 'binary', op: expr.op, left, right,
-        arithmeticType: decimalArithmeticType(expr.op, leftType, rightType),
+        arithmeticType: decimalArithmeticType(expr.op, leftType, rightType) ?? numericType,
       };
     }
     default:
@@ -1021,8 +1049,9 @@ function resolveSingleTableColumn(expr, tableEntry, aliasLower) {
   if (!expr || expr.kind !== 'column') return null;
   if (expr.table && expr.table.toLowerCase() !== aliasLower) return null;
   const canonical = tableEntry.columnMap.get(expr.column.toLowerCase()) ?? null;
-  // Raw JSON indexes compare storage values. Decimal predicates need typed evaluation.
-  return canonical && !containsSqlDecimal(tableEntry.table.columnTypes?.get(canonical)) ? canonical : null;
+  // Raw JSON indexes cannot compare canonical numeric values stored as strings.
+  const type = canonical ? tableEntry.table.columnTypes?.get(canonical) : undefined;
+  return containsSqlDecimal(type) || containsSqlInt64(type) ? null : canonical;
 }
 
 const FLIP_CMP_OP = Object.freeze({
@@ -1113,7 +1142,7 @@ function planTableAccessPath(tableEntry, pushedAstPreds, scope, ErrorCtor) {
         }
         if (col) {
           const c = extractConstant(constSide);
-          if (c.ok) {
+          if (c.ok && typeof c.value !== 'bigint' && !(c.value instanceof SqlDecimal)) {
             if (normOp === '=') {
               const isEmpty = c.value === null || c.value === undefined;
               const isPk = Boolean(table.pkIndex && table.pkColumn === col);
@@ -1143,7 +1172,7 @@ function planTableAccessPath(tableEntry, pushedAstPreds, scope, ErrorCtor) {
         const vals = [];
         for (let j = 0; j < pred.items.length; j++) {
           const c = extractConstant(pred.items[j]);
-          if (!c.ok) { allConst = false; break; }
+          if (!c.ok || typeof c.value === 'bigint' || c.value instanceof SqlDecimal) { allConst = false; break; }
           if (c.value !== null && c.value !== undefined) vals.push(c.value);
         }
         if (allConst) {
@@ -1163,7 +1192,8 @@ function planTableAccessPath(tableEntry, pushedAstPreds, scope, ErrorCtor) {
       if (col) {
         const lo = extractConstant(pred.low);
         const hi = extractConstant(pred.high);
-        if (lo.ok && hi.ok) {
+        if (lo.ok && hi.ok && typeof lo.value !== 'bigint' && typeof hi.value !== 'bigint'
+            && !(lo.value instanceof SqlDecimal) && !(hi.value instanceof SqlDecimal)) {
           const r = getOrInitRange(col);
           r.predIdxs.push(i);
           tightenLower(r, lo.value, true);
@@ -1336,8 +1366,11 @@ function extractEquiKeysAndResidual(predAsts, leftSlotsSet, rightSlot, scope, Er
         const rightCompiled = compileExpr(rightAst, scope, ErrorCtor, { singleTableSlot: rightSlot });
         const leftType = expressionSqlType(leftCompiled, scope.tables);
         const rightType = expressionSqlType(rightCompiled, [rightEntry]);
-        // The raw-value hash index cannot compare differently scaled Decimal keys.
-        if (!containsSqlDecimal(leftType) && !containsSqlDecimal(rightType)) {
+        // Two declared BIGINT columns use decoded keys without a raw-value index.
+        const typedInt64Pair = leftCompiled.valueType === 'Int64' && rightCompiled.valueType === 'Int64';
+        const rawCompatible = !containsSqlDecimal(leftType) && !containsSqlDecimal(rightType)
+          && !containsSqlInt64(leftType) && !containsSqlInt64(rightType);
+        if (rawCompatible || typedInt64Pair) {
           equiKeys.push({
             leftAst, rightAst, leftCompiled, rightCompiled,
             rightColumn: resolveSingleTableColumn(rightAst, rightEntry, rightEntry.aliasLower),
@@ -1876,7 +1909,7 @@ export function compileQueryPlan(
       && ast.limit !== null
     ) {
       const ordExpr = compiledOrderBy[0].expr;
-      if (ordExpr.kind === 'col_single' && !containsSqlDecimal(ordExpr.valueType)) {
+      if (ordExpr.kind === 'col_single' && !containsSqlDecimal(ordExpr.valueType) && !containsSqlInt64(ordExpr.valueType)) {
         const existingRange = getExistingRangeIndex(baseScan.table, ordExpr.key);
         if (existingRange && existingRange.valueType !== 'mixed') {
           sortStrategy = 'index-order';

@@ -1,4 +1,5 @@
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from './ontology-flight-sql.mts';
+import { parseInt64 } from './ontology-sql-int64.mts';
 import { DEFAULT_SQL_LIMITS, executeSql, isOntologySqlObjectTypeRid, PALANTIR_MAX_RESULT_ROWS, SqlError, validateSql } from './ontology-sql.mts';
 import { StoreError } from './osdk/store.mts';
 import { supportsObjectSet } from './osdk/object-set-validation.mts';
@@ -42,8 +43,8 @@ function parameterValue(value: unknown, depth = 0): unknown {
     }
     case 'long': {
       if (typeof value.value !== 'string' || !/^-?\d+$/.test(value.value)) break;
-      const parsed = Number(value.value);
-      if (Number.isSafeInteger(parsed)) return parsed;
+      const parsed = parseInt64(value.value);
+      if (parsed !== undefined) return parsed;
       break;
     }
     case 'date':

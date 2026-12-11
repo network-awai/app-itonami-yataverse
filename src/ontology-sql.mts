@@ -21,9 +21,10 @@
 // non-leading or duplicate DECLARE, unallowlisted functions, deep nesting, prototype-polluting
 // identifiers, caller limit escalation, timeouts, and scans/results exceeding bounds.
 
-import { commonSqlType, containsSqlMap, expressionSqlType, listElementType, MAX_ARROW_NESTING, type SqlArrowType } from './ontology-sql-types.mts';
-import { readTypedSqlValue } from './ontology-sql-map.mts';
-import { calculateDecimal, calculateDecimalAggregate, castDecimal, decimalType, isDecimalType, numericLiteralText, SqlDecimal } from './ontology-sql-decimal.mts';
+import { commonSqlType, containsSqlInt64, containsSqlMap, expressionSqlType, listElementType, MAX_ARROW_NESTING, type SqlArrowType } from './ontology-sql-types.mts';
+import { lookupSqlMapKey, readTypedSqlValue, SqlMap } from './ontology-sql-map.mts';
+import { calculateDecimal, calculateDecimalAggregate, castDecimal, decimalFromLiteral, decimalType, isDecimalType, numericLiteralText, SqlDecimal } from './ontology-sql-decimal.mts';
+import { fitsInt64, int64ToJson, parseInt64, stringifySqlJson } from './ontology-sql-int64.mts';
 import {
   buildVisibilityFilter,
   resolveBoundedLimits,
@@ -476,7 +477,14 @@ function parseSqlUncached(sql) {
     checkDepth(depth);
     const t = peek();
 
-    if (t.type === 'number') { next(); return { kind: 'literal', value: t.value, raw: t.raw, arrowType: t.arrowType }; }
+    if (t.type === 'number') {
+      next();
+      const literal = { kind: 'literal', value: t.value, raw: t.raw, arrowType: t.arrowType };
+      if (!t.arrowType && /^\d+$/.test(t.raw)) {
+        return { ...literal, value: parseInt64(t.raw) ?? decimalFromLiteral(literal) ?? t.value };
+      }
+      return literal;
+    }
     if (t.type === 'string') { next(); return { kind: 'literal', value: t.value }; }
     if (t.type === 'var') { next(); return { kind: 'var', name: t.value }; }
     if (t.type === 'word' && t.upper === 'TRUE') { next(); return { kind: 'literal', value: true }; }
@@ -685,7 +693,16 @@ function parseSqlUncached(sql) {
 
   function parseUnary(depth) {
     checkDepth(depth);
-    if (isPunc('-')) { next(); return { kind: 'unary', op: '-', expr: parseUnary(depth + 1) }; }
+    if (isPunc('-')) {
+      next();
+      const expr = parseUnary(depth + 1);
+      if (expr.kind === 'literal' && expr.value instanceof SqlDecimal && expr.raw) {
+        const raw = '-' + expr.raw;
+        const value = parseInt64(raw);
+        if (value !== undefined) return { kind: 'literal', raw, value, arrowType: 'Int64' };
+      }
+      return { kind: 'unary', op: '-', expr };
+    }
     if (isPunc('+')) { next(); return parseUnary(depth + 1); }
     return parsePostfix(depth);
   }
@@ -1152,7 +1169,7 @@ export function evalPureSqlExpression(exprText, row) {
     isSingleTable: true,
   };
   const compiled = compileExprSafeForDerived(ast, fakeScope);
-  return evalCompiled(compiled, row, null, null, () => {}, 0, null);
+  return publicSqlValue(evalCompiled(compiled, row, null, null, () => {}, 0, null));
 }
 
 function compileExprSafeForDerived(expr, scope) {
@@ -1368,6 +1385,22 @@ function resolveDeclaresAndBindings(ast, tablesMap, opts) {
 
 // --- Expression Evaluator (3-Valued SQL NULL Semantics + Subqueries + Windows) ---
 
+function requireInt64(value: bigint, operation: string): bigint {
+  if (!fitsInt64(value)) bad('sql-int64-overflow', `${operation} exceeds BIGINT`);
+  return value;
+}
+
+function integerArithmetic(op: string, left: bigint, right: bigint): bigint | null {
+  if (op === '%') return right === 0n ? null : left % right;
+  const result = op === '+' ? left + right : op === '-' ? left - right : left * right;
+  return requireInt64(result, op);
+}
+
+function finishIntegerAggregate(fn: string, total: bigint, count: number): number | bigint | null {
+  if (count === 0) return null;
+  return fn === 'AVG' ? Number(total) / count : requireInt64(total, fn);
+}
+
 function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, depth = 0, ctx = null) {
   if (depth > MAX_AST_DEPTH) bad('sql-expression-too-deep', `exceeded max nesting depth ${MAX_AST_DEPTH}`);
   switch (expr.kind) {
@@ -1433,7 +1466,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       const base = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
       const idx = evalCompiled(expr.index, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
       if (base === null || base === undefined || idx === null || idx === undefined) return null;
-      if (base instanceof Map) return base.get(idx) ?? null;
+      if (base instanceof Map) return base.get(lookupSqlMapKey(base, idx)) ?? null;
       if (Array.isArray(base)) {
         const i = Math.trunc(Number(idx));
         if (!Number.isFinite(i) || i < 0 || i >= base.length) return null;
@@ -1488,6 +1521,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
     case 'unary': {
       const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
       if (v === null || v === undefined) return null;
+      if (typeof v === 'bigint') return requireInt64(-v, 'negation');
       return v instanceof SqlDecimal ? new SqlDecimal(-v.coefficient, v.type) : -Number(v);
     }
     case 'not': {
@@ -1637,6 +1671,24 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
         return decimal;
       }
 
+      if (expr.integerAggregate) {
+        let total = 0n;
+        let count = 0;
+        const seen = expr.distinct ? new Set<bigint>() : undefined;
+        for (let i = 0; i < n; i++) {
+          checkTimeout();
+          const value = evalCompiled(arg, groupRows[i], null, null, checkTimeout, depth + 1, ctx);
+          if (value == null) continue;
+          const integer = parseInt64(value);
+          if (integer === undefined) bad('sql-int64-out-of-range', `${fn} expected an integer value`);
+          if (seen?.has(integer)) continue;
+          seen?.add(integer);
+          total += integer;
+          count += 1;
+        }
+        return finishIntegerAggregate(fn, total, count);
+      }
+
       // Extended Spark SQL aggregates
       if (fn !== 'COUNT' && fn !== 'SUM' && fn !== 'AVG' && fn !== 'MIN' && fn !== 'MAX') {
         const vals = new Array(n);
@@ -1758,10 +1810,16 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       if (op === '+' || op === '-' || op === '*' || op === '/' || op === '%') {
         if (l === null || r === null || l === undefined || r === undefined) return null;
         if (isDecimalType(expr.arithmeticType)) {
-          if ((op === '/' || op === '%') && (r instanceof SqlDecimal ? r.coefficient === 0n : r === 0)) return null;
+          if ((op === '/' || op === '%') && (r instanceof SqlDecimal ? r.coefficient === 0n : r === 0 || r === 0n)) return null;
           const result = calculateDecimal(op, l, r, expr.arithmeticType);
           if (!result) bad('sql-decimal-overflow', `operator ${op} exceeds its DECIMAL precision`);
           return result;
+        }
+        if (op !== '/' && (expr.arithmeticType === 'Int64'
+            || (expr.arithmeticType === undefined && (typeof l === 'bigint' || typeof r === 'bigint')))) {
+          const lhs = parseInt64(l);
+          const rhs = parseInt64(r);
+          if (lhs !== undefined && rhs !== undefined) return integerArithmetic(op, lhs, rhs);
         }
         const ln = typeof l === 'number' ? l : Number(l);
         const rn = typeof r === 'number' ? r : Number(r);
@@ -2599,6 +2657,11 @@ function rangeFrameBoundary(bound, decorated, spec, upper) {
         if (!step) bad('sql-decimal-overflow', 'RANGE offset exceeds its ORDER BY DECIMAL precision');
         // Boundary addition is used only for comparison. It can exceed the stored key's precision.
         shifted = new SqlDecimal(value.coefficient + BigInt(sign) * step.coefficient, value.type);
+      } else if (typeof key === 'bigint') {
+        const step = bound.integerOffset ?? parseInt64(bound.raw);
+        if (step === undefined) bad('sql-invalid-argument', 'RANGE with BIGINT ordering requires a BIGINT offset');
+        // The comparison boundary may lie outside the range of a stored BIGINT.
+        shifted = key + BigInt(sign) * step;
       } else if (typeof key === 'number' && Number.isFinite(key)) {
         const step = dateKeys ? offset * 86_400_000
           : typeof rangeOrderType === 'string' && rangeOrderType.startsWith('Int') ? Math.trunc(offset) : offset;
@@ -2627,10 +2690,11 @@ function rangeFrameBoundary(bound, decorated, spec, upper) {
   };
 }
 
-function decimalWindowAggregate(values, spec, checkTimeout) {
-  const { decimalInput, decimalOutput, fn, distinct } = spec;
-  if (!decimalInput || !decimalOutput) return undefined;
+function exactWindowAggregate(values, spec, checkTimeout) {
+  const { decimalInput, decimalOutput, fn, distinct, integerAggregate } = spec;
+  if (!decimalOutput && !integerAggregate) return undefined;
   function finish(total: bigint, count: number) {
+    if (integerAggregate) return finishIntegerAggregate(fn, total, count);
     if (!count) return null;
     const result = calculateDecimalAggregate(total, decimalInput.scale, fn === 'AVG' ? count : 1, decimalOutput);
     if (!result) bad('sql-decimal-overflow', `${fn} exceeds its DECIMAL precision`);
@@ -2639,6 +2703,11 @@ function decimalWindowAggregate(values, spec, checkTimeout) {
   const coefficients = values.map(value => {
     checkTimeout();
     if (value == null) return null;
+    if (integerAggregate) {
+      const integer = parseInt64(value);
+      if (integer === undefined) bad('sql-int64-out-of-range', `${fn} expected an integer value`);
+      return integer;
+    }
     const decimal = castDecimal(value, decimalInput);
     if (!decimal) bad('sql-decimal-overflow', 'aggregate input exceeds its DECIMAL precision');
     return decimal.coefficient;
@@ -2658,7 +2727,7 @@ function decimalWindowAggregate(values, spec, checkTimeout) {
     };
   }
 
-  // Prefix totals keep cumulative and moving DECIMAL windows linear in the number of rows.
+  // Prefix totals keep cumulative and moving exact windows linear in the number of rows.
   const totals = [0n];
   const counts = [0];
   for (const coefficient of coefficients) {
@@ -2696,14 +2765,14 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
         }
         let key;
         if (pVals.some(value => value instanceof SqlDecimal)) {
-          key = JSON.stringify(pVals.map(value => {
+          key = stringifySqlJson(pVals.map(value => {
             if (!(value instanceof SqlDecimal)) return [typeof value, value];
             const text = value.toString();
             const normalized = value.type.scale === 0 ? text : text.replace(/0+$/, '').replace(/\.$/, '');
             return ['decimal', normalized];
           }));
         } else {
-          key = pVals.length === 1 ? `${typeof pVals[0]}:${String(pVals[0])}` : JSON.stringify(pVals);
+          key = pVals.length === 1 ? `${typeof pVals[0]}:${String(pVals[0])}` : stringifySqlJson(pVals);
         }
         let part = partitions.get(key);
         if (!part) { part = [i]; partitions.set(key, part); }
@@ -2829,7 +2898,7 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
             default: return i;
           }
         };
-        const exactAggregate = decimalWindowAggregate(vals, spec, checkTimeout);
+        const exactAggregate = exactWindowAggregate(vals, spec, checkTimeout);
 
         for (let i = 0; i < m; i++) {
           checkTimeout();
@@ -3156,13 +3225,17 @@ function describeProjection(plan, useKnownColumns = false) {
   return { columns, complete };
 }
 
+function readStarValue(value: unknown, type?: SqlArrowType) {
+  return containsSqlInt64(type) ? readTypedSqlValue(value, type, SqlError) : value;
+}
+
 function projectRow(plan, rowOrTuple, groupRows, colSet, checkTimeout, ctx = null) {
   const projected = {};
   if (plan.resultProjection) {
     for (const column of plan.resultProjection) {
       const value = column.slot === undefined
         ? evalCompiled(column.expr, rowOrTuple, null, groupRows, checkTimeout, 0, ctx)
-        : (plan.isSingleTable ? rowOrTuple : rowOrTuple[column.slot])?.[column.key] ?? null;
+        : readStarValue((plan.isSingleTable ? rowOrTuple : rowOrTuple[column.slot])?.[column.key] ?? null, column.type);
       setSafeProp(projected, column.name, value);
       colSet?.add(column.name);
     }
@@ -3183,7 +3256,7 @@ function projectRow(plan, rowOrTuple, groupRows, colSet, checkTimeout, ctx = nul
         for (let k = 0; k < keys.length; k++) {
           const key = keys[k];
           if (!shouldIncludeStarKey(key, tObj, tEntry, dialect)) continue;
-          setSafeProp(projected, key, tObj[key]);
+          setSafeProp(projected, key, readStarValue(tObj[key], tEntry.table.columnTypes?.get(key)));
           if (colSet) colSet.add(key);
         }
       } else if (plan.isSingleTable) {
@@ -3192,7 +3265,7 @@ function projectRow(plan, rowOrTuple, groupRows, colSet, checkTimeout, ctx = nul
         for (let k = 0; k < keys.length; k++) {
           const key = keys[k];
           if (!shouldIncludeStarKey(key, rowOrTuple, tEntry, dialect)) continue;
-          setSafeProp(projected, key, rowOrTuple[key]);
+          setSafeProp(projected, key, readStarValue(rowOrTuple[key], tEntry.table.columnTypes?.get(key)));
           if (colSet) colSet.add(key);
         }
       } else {
@@ -3206,7 +3279,7 @@ function projectRow(plan, rowOrTuple, groupRows, colSet, checkTimeout, ctx = nul
             const rawKey = keys[k];
             if (!shouldIncludeStarKey(rawKey, tObj, tEntry, dialect)) continue;
             const outKey = Object.hasOwn(projected, rawKey) ? `${alias}_${rawKey}` : rawKey;
-            setSafeProp(projected, outKey, tObj[rawKey]);
+            setSafeProp(projected, outKey, readStarValue(tObj[rawKey], tEntry.table.columnTypes?.get(rawKey)));
             if (colSet) colSet.add(outKey);
           }
         }
@@ -3290,9 +3363,9 @@ function executeSetOpNode(node, ctx) {
   if (leftRes.columns.length > 0 && rightRes.columns.length > 0 && leftRes.columns.length !== rightRes.columns.length) {
     bad('sql-syntax-error', `${node.op} branches must have the same number of columns (${leftRes.columns.length} vs ${rightRes.columns.length})`);
   }
-  const columnTypes = ctx.describeResult ? new Map(cols.map((column, i) => [column, commonSqlType(
+  const columnTypes = new Map(cols.map((column, i) => [column, commonSqlType(
     leftRes.columnTypes?.get(leftRes.columns[i]), rightRes.columnTypes?.get(rightRes.columns[i]),
-  )])) : undefined;
+  )]));
   const tableKind = leftRes.tableKind ?? rightRes.tableKind ?? 'ontology';
   const orderBy = compileSetOrder(node, cols, ctx);
   if (ctx.validateOnly) {
@@ -3311,7 +3384,7 @@ function executeSetOpNode(node, ctx) {
   const rowKey = (row) => {
     const vals = new Array(cols.length);
     for (let i = 0; i < cols.length; i++) vals[i] = row[cols[i]] ?? null;
-    return JSON.stringify(vals);
+    return stringifySqlJson(vals);
   };
 
   const leftAligned = leftRes.rows.map((r) => alignRow(r, leftRes.columns));
@@ -3447,9 +3520,9 @@ function executeSelectNode(ast, ctx) {
     tablesMap,
     strictColumns: ctx.validateOnly,
   });
-  const description = ctx.describeResult ? describeProjection(compiled, ctx.validateOnly) : undefined;
-  const plan = { ...compiled, resultProjection: description?.complete ? description.columns : undefined };
-  const resultTypes = description && new Map(description.columns.map(({ name, type }) => [name, type]));
+  const description = describeProjection(compiled, ctx.validateOnly);
+  const plan = { ...compiled, resultProjection: ctx.describeResult && description.complete ? description.columns : undefined };
+  const resultTypes = new Map(description.columns.map(({ name, type }) => [name, type]));
   if (plan.groupBy?.some(expr => containsSqlMap(expressionSqlType(expr, plan.scope.tables)))) {
     bad('sql-unsupported-construct', 'GROUP BY does not support Map expressions');
   }
@@ -3581,7 +3654,7 @@ function executeSelectNode(ast, ctx) {
           for (let g = 0; g < gCount; g++) {
             gVals[g] = evalCompiled(plan.groupBy[g], rowOrTuple, null, null, checkTimeout, 0, evalCtx);
           }
-          const keyStr = JSON.stringify(gVals);
+          const keyStr = stringifySqlJson(gVals);
           let bucket = groups.get(keyStr);
           if (!bucket) { bucket = [rowOrTuple]; groups.set(keyStr, bucket); }
           else bucket.push(rowOrTuple);
@@ -3620,7 +3693,7 @@ function executeSelectNode(ast, ctx) {
       const deduped = [];
       for (let i = 0; i < outputEntries.length; i++) {
         checkTimeout();
-        const k = JSON.stringify(outputEntries[i].projected);
+        const k = stringifySqlJson(outputEntries[i].projected);
         if (seen.has(k)) continue;
         seen.add(k);
         deduped.push(outputEntries[i]);
@@ -3659,7 +3732,7 @@ function executeSelectNode(ast, ctx) {
       const seen = new Set();
       const deduped = [];
       for (let i = 0; i < entries.length; i++) {
-        const k = JSON.stringify(entries[i].projected);
+        const k = stringifySqlJson(entries[i].projected);
         if (seen.has(k)) continue;
         seen.add(k);
         deduped.push(entries[i]);
@@ -3711,7 +3784,7 @@ function executeSelectNode(ast, ctx) {
       const deduped = [];
       for (let i = 0; i < entries.length; i++) {
         checkTimeout();
-        const k = JSON.stringify(entries[i].projected);
+        const k = stringifySqlJson(entries[i].projected);
         if (seen.has(k)) continue;
         seen.add(k);
         deduped.push(entries[i]);
@@ -3773,7 +3846,7 @@ function executeSelectNode(ast, ctx) {
       checkTimeout();
       const rowOrTuple = working[i];
       const projected = projectRow(plan, rowOrTuple, null, colSet, checkTimeout, evalCtx);
-      const k = JSON.stringify(projected);
+      const k = stringifySqlJson(projected);
       if (seen.has(k)) continue;
       seen.add(k);
       deduped.push({ projected, rowOrTuple });
@@ -3969,6 +4042,22 @@ export function explainSql(snapshot, sql, opts = {}) {
   };
 }
 
+function publicSqlValue(value: unknown): unknown {
+  if (typeof value === 'bigint') return int64ToJson(value);
+  if (value instanceof SqlMap) {
+    return new SqlMap(Array.from(value, ([key, field]) => [key, publicSqlValue(field)]));
+  }
+  if (Array.isArray(value)) return value.map(publicSqlValue);
+  if (value && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) {
+    return Object.fromEntries(Object.entries(value).map(([key, field]) => [key, publicSqlValue(field)]));
+  }
+  return value;
+}
+
+export function sqlJsonRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+  return rows.map(row => publicSqlValue(row) as Record<string, unknown>);
+}
+
 /**
  * Execute a read-only SQL query against a pinned OntologySnapshot.
  * Enforces basisCid equality, fail-closed visibility filter, cooperative timeout,
@@ -4041,7 +4130,7 @@ export function executeSql(snapshot, sql, opts = {}) {
   };
   const { columns, rows, columnTypes } = executeQueryNode(cappedAst, ctx);
 
-  const outputBytes = Buffer.byteLength(JSON.stringify(rows), 'utf8');
+  const outputBytes = Buffer.byteLength(stringifySqlJson(rows), 'utf8');
   if (outputBytes > limits.maxOutputBytes) {
     bad('output-size-exceeded', `result size ${outputBytes} exceeds maxOutputBytes=${limits.maxOutputBytes}`);
   }
@@ -4050,8 +4139,8 @@ export function executeSql(snapshot, sql, opts = {}) {
     basisCid: snapshot.basisCid,
     query: sql,
     columns,
-    rows,
-    ...(columnTypes ? { columnTypes } : {}),
+    rows: opts.describeResult || opts.preserveBigInt ? rows : sqlJsonRows(rows),
+    ...((opts.describeResult || opts.preserveBigInt) && columnTypes ? { columnTypes } : {}),
     rowCount: rows.length,
     scannedRows,
     readOnly: true,

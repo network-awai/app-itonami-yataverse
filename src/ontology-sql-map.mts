@@ -1,4 +1,5 @@
 import { castDecimal } from './ontology-sql-decimal.mts';
+import { int64ToJson, parseInt64 } from './ontology-sql-int64.mts';
 import { needsSqlValueDecoding, type ScalarArrowType, type SqlArrowType } from './ontology-sql-types.mts';
 
 // SQL Map keys must survive JSON transport without conversion to property names.
@@ -6,7 +7,7 @@ export type SqlMapKey = string | number | boolean | bigint;
 
 export class SqlMap extends Map<SqlMapKey, unknown> {
   toJSON() {
-    return Array.from(this, ([key, value]) => [typeof key === 'bigint' ? String(key) : key, value]);
+    return Array.from(this, ([key, value]) => [typeof key === 'bigint' ? int64ToJson(key) : key, value]);
   }
 }
 
@@ -54,9 +55,22 @@ export function checkSqlMapKey(key: unknown, type: ScalarArrowType, Error: Error
   if (!valid) throw new Error('sql-invalid-map-key', `result key does not match ${type}`);
 }
 
+export function lookupSqlMapKey(map: Map<unknown, unknown>, key: unknown): unknown {
+  if (map.has(key)) return key;
+  if (typeof key === 'number' && Number.isSafeInteger(key)) return BigInt(key);
+  if (typeof key === 'bigint' && Number.isSafeInteger(Number(key))) return Number(key);
+  return key;
+}
+
 /** Restore typed values lazily when reading a declared column from stored JSON. */
 export function readTypedSqlValue(value: unknown, type: SqlArrowType | undefined, Error: ErrorCtor): unknown {
-  if (value == null || typeof type !== 'object') return value;
+  if (value == null) return value;
+  if (type === 'Int64') {
+    const integer = parseInt64(value);
+    if (integer === undefined) throw new Error('sql-int64-out-of-range', 'stored value does not fit BIGINT');
+    return integer;
+  }
+  if (typeof type !== 'object') return value;
   if (type.kind === 'Decimal') {
     const decimal = castDecimal(value, type);
     if (!decimal) throw new Error('sql-invalid-decimal', 'stored value does not fit the declared Decimal type');
@@ -64,7 +78,8 @@ export function readTypedSqlValue(value: unknown, type: SqlArrowType | undefined
   }
   if (type.kind === 'Map') {
     if (value instanceof SqlMap) return value;
-    const entries = Array.from(sqlMapEntries(value, Error), ([key, entry]) => {
+    const entries = Array.from(sqlMapEntries(value, Error), ([storedKey, entry]) => {
+      const key = type.key === 'Int64' ? readTypedSqlValue(storedKey, type.key, Error) : storedKey;
       checkSqlMapKey(key, type.key, Error);
       return [key, readTypedSqlValue(entry, type.value, Error)] as const;
     });

@@ -40,7 +40,7 @@ import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAc
 
 import uiPolicy from '../../ontology/awai-vm-ui.json' with { type: 'json' };
 import { forecastAwaiVm } from '../../src/awai-vm-forecast.mts';
-import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlSchemaTables, SqlError } from '../../src/ontology-sql.mts';
+import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlSchemaTables, sqlJsonRows, SqlError } from '../../src/ontology-sql.mts';
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import {
   executeFoundryOntologySql, ONTOLOGY_SQL_BODY_LIMIT, ONTOLOGY_SQL_CONTENT_TYPE,
@@ -1700,6 +1700,7 @@ async function handleFoundrySqlRoute({
     try {
       const res = executeSql(snapshot, body.query, {
         dialect: body.dialect ?? 'palantir',
+        preserveBigInt: true,
         parameters: body.parameters,
         objectSets: body.objectSets,
         branch: body.branch,
@@ -1712,6 +1713,7 @@ async function handleFoundrySqlRoute({
         subject,
         status: 'succeeded',
         columns: res.columns,
+        columnTypes: res.columnTypes,
         rows: res.rows,
         rowCount: res.rowCount,
         basisCid: res.basisCid,
@@ -1790,7 +1792,7 @@ async function handleFoundrySqlRoute({
   }
   const accept = (request.headers.get('accept') ?? '').toLowerCase();
   if (accept.includes(ARROW_IPC_MIME) || url.searchParams.get('format') === 'arrow') {
-    const ipc = encodeArrowIpcStream({ columns: entry.columns, rows: entry.rows });
+    const ipc = encodeArrowIpcStream({ columns: entry.columns, rows: entry.rows, columnTypes: entry.columnTypes });
     return new Response(ipc, {
       status: 200,
       headers: {
@@ -1799,11 +1801,12 @@ async function handleFoundrySqlRoute({
       },
     });
   }
+  const rows = sqlJsonRows(entry.rows);
   return reply({
     queryId,
     columns: entry.columns,
-    rows: entry.rows,
-    data: entry.rows,
+    rows,
+    data: rows,
     rowCount: entry.rowCount,
     basisCid: entry.basisCid,
   });

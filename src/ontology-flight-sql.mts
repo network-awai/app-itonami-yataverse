@@ -5,6 +5,7 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { commonSqlType, mapOf, MAX_ARROW_NESTING, validStructFieldNames, type SqlArrowType } from './ontology-sql-types.mts';
 import { castDecimal, decimalType, SqlDecimal } from './ontology-sql-decimal.mts';
 import { checkSqlMapKey, sqlMapEntries, type SqlMapKey } from './ontology-sql-map.mts';
+import { stringifySqlJson } from './ontology-sql-int64.mts';
 import { executeSql, SqlError } from './ontology-sql.mts';
 
 export const ARROW_IPC_MIME = 'application/vnd.apache.arrow.stream';
@@ -697,7 +698,7 @@ function encodeRecordBatchMessage(schemaFields, rows) {
         const value = get(i);
         if (value != null) {
           const content = json || typeof value === 'object'
-            ? JSON.stringify(value, (_key, item) => item instanceof Map ? [...item] : item) : String(value);
+            ? stringifySqlJson(value) : String(value);
           const encoded = textEncoder.encode(content);
           parts[i] = encoded;
           bytes += encoded.byteLength;
@@ -1124,6 +1125,7 @@ export function createFlightSqlService({
           ...sqlLimits,
           dialect: queryDialect,
           describeResult: queryDialect === 'palantir',
+          preserveBigInt: true,
           parameters: cmd.parameters,
           objectSets: cmd.objectSets,
           branch: cmd.branch,

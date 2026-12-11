@@ -13,6 +13,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { castDecimal, decimalType } from '../ontology-sql-decimal.mts';
+import { int64ToJson, parseInt64 } from '../ontology-sql-int64.mts';
 import { makeSqlMap, sqlMapEntries } from '../ontology-sql-map.mts';
 import { vectorDimension, vectorValues } from '../ontology-vector-types.mts';
 import { validGeoProperty } from './geo-filters.mts';
@@ -73,11 +74,15 @@ export function coerceValue(dataType: WireDataType, value: unknown): unknown {
     case 'integer':
     case 'short':
     case 'byte':
-    case 'long':
       if (typeof value === 'string' && /^-?\d+$/.test(value)) value = Number(value);
       if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw new Error(`expected ${dataType.type}`);
       if (dataType.type === 'integer' && (value > 2147483647 || value < -2147483648)) throw new Error('integer out of range');
       return value;
+    case 'long': {
+      const integer = parseInt64(value);
+      if (integer === undefined) throw new Error('expected a signed 64-bit integer');
+      return int64ToJson(integer);
+    }
     case 'decimal':
       if (dataType.precision !== undefined) {
         const precision = dataType.precision;
@@ -120,7 +125,7 @@ export function coerceValue(dataType: WireDataType, value: unknown): unknown {
       const valueType = dataType.valueType as WireDataType | undefined;
       if (!keyType || !valueType) throw new Error('map key and value types must be declared');
       return makeSqlMap(Array.from(sqlMapEntries(value), ([key, item]) =>
-        [coerceValue(keyType, key), coerceValue(valueType, item)])).toJSON();
+        [keyType.type === 'long' ? parseInt64(key) : coerceValue(keyType, key), coerceValue(valueType, item)])).toJSON();
     }
     case 'struct': {
       if (typeof value !== 'object' || Array.isArray(value)) throw new Error('expected a struct object');

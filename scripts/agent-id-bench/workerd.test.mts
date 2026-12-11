@@ -34,6 +34,42 @@ async function readRevision(coordinator) {
   return value && { revision: value.revision, envelope: value.envelope, expiresAt: value.expiresAt };
 }
 
+test('Worker preserves signed BIGINT from a verified CAR and Foundry long parameters', async t => {
+  const high = '9223372036854775807';
+  const low = '-9223372036854775808';
+  const snapshot = buildOntologySnapshot({
+    id: 'bigint-car',
+    objectTypes: [{ id: 'Measurement', key: ['id'], attributes: { id: 'string', reading: 'long' } }],
+    connectors: [{ id: 'readings', objectType: 'Measurement' }],
+    facts: [
+      { connectorId: 'readings', id: 'high', reading: high },
+      { connectorId: 'readings', id: 'low', reading: low },
+    ],
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const ontology = 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222';
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const bearer = await new SignJWT({ scope: 'api:ontologies-read api:sql-queries-execute' })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'bigint' }).setIssuer('https://auth.awai.network')
+    .setAudience('https://yataverse.com').setSubject('bigint-reader').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const { mf } = await start({
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'bigint' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  const platform = createPlatformClient('https://yataverse.com', async () => bearer, undefined,
+    (input, init) => mf.dispatchFetch(input, init));
+  const response = await SqlQueries.executeOntology(platform, {
+    ontologyIdentifier: ontology,
+    query: 'SELECT reading, reading + 1 AS plusOne FROM Measurement WHERE reading = ?',
+    parameters: { type: 'unnamedParameterValues', values: [{ type: 'long', value: low }] },
+  }, { preview: true });
+  const result = decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  assert.deepEqual(result.schema.map(field => field.type), ['Int64', 'Int64']);
+  assert.deepEqual(result.rows, [{ reading: low, plusOne: '-9223372036854775807' }]);
+});
+
 test('Worker runs the official WriteableClient inside an authorized staged Action', { timeout: 30_000 }, async t => {
   const snapshot = stagedSnapshot();
   const b2 = fakeB2();

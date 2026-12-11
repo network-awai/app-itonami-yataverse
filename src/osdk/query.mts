@@ -2,6 +2,7 @@
 // pagination for the Foundry Ontology API v2 request shapes that
 // @osdk/client 2.x sends.
 import { createHash } from 'node:crypto';
+import { int64ToJson, parseInt64 } from '../ontology-sql-int64.mts';
 import { withDerivedProperties } from './derived-properties.mts';
 import { nearestNeighbors } from './nearest-neighbors.mts';
 import { compileGeoFilter, geoPropertyValue, isGeoFilter, isGeoProperty } from './geo-filters.mts';
@@ -87,7 +88,12 @@ function fieldOf(clause: Json, type: ObjectTypeModel): string {
   throw bad('MissingFilterField', { type: clause.type });
 }
 
-function comparable(a: unknown, b: unknown): [number | string, number | string] {
+function comparable(a: unknown, b: unknown, dataType?: string): [number | string | bigint, number | string | bigint] {
+  if (dataType === 'long') {
+    const lhs = parseInt64(a);
+    const rhs = parseInt64(b);
+    if (lhs !== undefined && rhs !== undefined) return [lhs, rhs];
+  }
   if (typeof a === 'number' && typeof b === 'number') return [a, b];
   if (typeof a === 'string' && typeof b === 'string') {
     const ta = Date.parse(a);
@@ -99,9 +105,9 @@ function comparable(a: unknown, b: unknown): [number | string, number | string] 
   return [String(a), String(b)];
 }
 
-function same(a: unknown, b: unknown): boolean {
+function same(a: unknown, b: unknown, dataType?: string): boolean {
   if (a === undefined || b === undefined) return false;
-  const [x, y] = comparable(a, b);
+  const [x, y] = comparable(a, b, dataType);
   return x === y;
 }
 
@@ -117,11 +123,11 @@ export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel
   const field = fieldOf(where, type);
   if (!Object.hasOwn(type.properties, field)) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
   const actual = row[field];
+  const propertyType = type.properties[field].dataType.type;
   const value = where.value;
   if (isGeoFilter(where.type)) {
     const filter = compileGeoFilter(where);
     if (!filter) throw bad('InvalidGeoFilter', { type: where.type });
-    const propertyType = type.properties[field].dataType.type;
     if (!isGeoProperty(propertyType) || (filter.pointOnly && propertyType === 'geoshape')) {
       throw bad('InvalidGeospatialProperty', { objectType: type.apiName, property: field });
     }
@@ -129,13 +135,13 @@ export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel
     return parsed !== undefined && filter.matches(parsed);
   }
   switch (where.type) {
-    case 'eq': return same(actual, value);
+    case 'eq': return same(actual, value, propertyType);
     case 'gt': case 'lt': case 'gte': case 'lte': {
       if (actual === undefined || value === undefined || value === null) return false;
-      const [x, y] = comparable(actual, value);
+      const [x, y] = comparable(actual, value, propertyType);
       return where.type === 'gt' ? x > y : where.type === 'lt' ? x < y : where.type === 'gte' ? x >= y : x <= y;
     }
-    case 'in': return Array.isArray(value) && value.some((item) => same(actual, item));
+    case 'in': return Array.isArray(value) && value.some((item) => same(actual, item, propertyType));
     case 'isNull': return value === false ? actual !== undefined : actual === undefined;
     case 'contains':
       return Array.isArray(actual) ? actual.some((item) => same(item, value))
@@ -216,7 +222,11 @@ function tryPkFastPath(
     } else {
       row = store.get(typeName, strVal);
     }
-  } else if (pkKind === 'integer' || pkKind === 'short' || pkKind === 'byte' || pkKind === 'long') {
+  } else if (pkKind === 'long') {
+    const integer = parseInt64(rawVal);
+    if (integer === undefined) return { types: new Set([typeName]), hits: [] };
+    row = store.get(typeName, int64ToJson(integer));
+  } else if (pkKind === 'integer' || pkKind === 'short' || pkKind === 'byte') {
     const num = typeof rawVal === 'number'
       ? rawVal
       : (typeof rawVal === 'string' && /^-?\d+$/.test(rawVal) ? Number(rawVal) : Number.NaN);
@@ -429,12 +439,14 @@ export function order(hits: Hit[], model: OntologyModel, orderBy: Json | undefin
       if (x === y) continue;
       if (x === undefined) return 1; // nulls last
       if (y === undefined) return -1;
-      const [p, q] = comparable(x, y);
+      const property = scope?.type.properties[name] ?? model.objectTypes[a.type]?.properties[name];
+      const [p, q] = comparable(x, y, property?.dataType.type);
       const cmp = p < q ? -1 : p > q ? 1 : 0;
       if (cmp) return String(direction).toLowerCase() === 'desc' ? -cmp : cmp;
     }
     if (a.type !== b.type) return a.type < b.type ? -1 : 1;
-    const [p, q] = comparable(a.row[model.objectTypes[a.type].primaryKey], b.row[model.objectTypes[b.type].primaryKey]);
+    const type = model.objectTypes[a.type];
+    const [p, q] = comparable(a.row[type.primaryKey], b.row[type.primaryKey], type.properties[type.primaryKey]?.dataType.type);
     return p < q ? -1 : p > q ? 1 : 0;
   });
   return sorted;
