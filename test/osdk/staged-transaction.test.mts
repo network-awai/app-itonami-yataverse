@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
 import { createClient, createPlatformClient } from '@osdk/client';
+import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction } from '@osdk/api/unstable';
 import { OntologyTransactions } from '@osdk/foundry.ontologies';
 import { createWriteableClient, flushEdits } from '@osdk/functions/unstable-do-not-use';
 import type { ActionTypeModel } from '../../src/osdk/model.mts';
@@ -66,6 +67,7 @@ test('a registered Action commits official SDK staged object and link edits toge
         assert.equal((await client(parent).fetchOne('s1')).title, 'nested');
         const report = await client(sqlFunction).executeFunction({});
         assert.ok(report.some(row => Object.values(row).includes('staged')));
+        assert.deepEqual(await Array.fromAsync(client(streamingFunction).executeStreamingFunction(sqlFunction, {})), report);
         await flushEdits(client);
         ready.resolve(context);
         await finish.promise;
@@ -102,6 +104,12 @@ test('a registered Action commits official SDK staged object and link edits toge
   assert.equal((await outside(parent).fetchOne('s1')).title, 'committed');
   assert.deepEqual((await outside(parent).where({ screenId: 's1' }).pivotTo('reviews').fetchPage()).data.map(row => row.$primaryKey), ['old']);
   const platform = createPlatformClient(server.url, async () => token);
+  const privateStream = await fetch(new URL(`/api/v2/functions/queries/${sqlFunction.apiName}/streamingExecute?preview=true&transactionId=${context.transactionId}`, server.url), {
+    method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ ontology: definition.rid }),
+  });
+  assert.equal(privateStream.status, 404);
+  assert.equal((await privateStream.json()).errorName, 'OntologyTransactionNotFound');
   await assert.rejects(OntologyTransactions.postEdits(platform, definition.rid, context.transactionId, { edits: [] }, { preview: true }),
     { statusCode: 404, errorName: 'OntologyTransactionNotFound' });
   const credentialsClient = createPlatformClient(server.url, async () => context.token);

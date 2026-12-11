@@ -689,6 +689,24 @@ rebase and public Worker scenario calls remain separate compatibility work.
 
 [Palantir Ontology Scenario basics](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-scenarios)
 
+## Streaming Function execution
+
+`POST /api/v2/functions/queries/{queryApiName}/streamingExecute?preview=true`
+returns `text/event-stream`. Include an ontology API name or RID in the JSON
+body. The Worker requires `api:functions-execute`. Ontology Query Type metadata
+still uses `api:ontologies-read`, which the TypeScript OSDK needs when it
+resolves a Function signature before execution.
+
+Registered SQL Functions and the existing Worker Functions each return a
+single SSE data event containing the complete result, including an empty
+array. A Function execution error emits a terminal error event. SQL Functions
+read branch overlays and use private staged data when invoked with the active
+transaction's SDK credentials. Query versions default to the latest stable
+semantic version. Publish-time resolution across multiple registered versions
+uses their `publishedAt` timestamps.
+
+[Palantir Streaming Execute Query](https://www.palantir.com/docs/foundry/api/functions-v2-resources/queries/streaming-execute-query)
+
 ## Awai VM forecasts and public-site registry
 
 These Functions use the existing OAuth read scope and generated Yataverse OSDK.

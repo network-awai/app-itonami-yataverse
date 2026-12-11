@@ -1,3 +1,4 @@
+import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction } from '@osdk/api/unstable';
 import { createWriteableClient, flushEdits } from '@osdk/functions/unstable-do-not-use';
 import { buildOntologySnapshot } from '../../src/ontology.mts';
 import type { ActionTypeModel } from '../../src/osdk/model.mts';
@@ -7,6 +8,7 @@ export const parent = { type: 'object', apiName: 'Parent' } as any;
 export const child = { type: 'object', apiName: 'Child' } as any;
 export const staged = { type: 'action', apiName: 'stage-children' } as const;
 export const describe = { type: 'action', apiName: 'stage-parent' } as const;
+export const functionBranchRid = 'ri.branch..branch.worker-query-lab';
 export const setLabel = { type: 'action', apiName: 'set-child-label' } as const;
 const sqlFn = { type: 'query', apiName: 'readStagedChildren' } as any;
 export const sqlFunctions = JSON.stringify([{ apiName: sqlFn.apiName, sql: 'SELECT id, label FROM Child ORDER BY id' }]);
@@ -26,6 +28,9 @@ export function stagedSnapshot() {
       { connectorId: 'children', id: 'old', label: 'before' },
       { connectorId: 'children', id: 'other', label: 'unrelated' },
     ],
+    branches: { lab: { rid: functionBranchRid, modifies: [
+      { objectType: child.apiName, primaryKey: 'other', properties: { label: 'branch only' } },
+    ] } },
     relations: [{
       sourceObjectType: parent.apiName, targetObjectType: child.apiName,
       sourceRelationApiName: 'children', targetRelationApiName: 'parents',
@@ -69,7 +74,9 @@ export function hostedStagedActions(wait?: (context: WorkerStagedActionContext) 
       if (mode === 'fail') throw new Error('staged fixture aborted');
       if (mode === 'wait-after-edit') await wait?.(context);
       const linked = await client(parent).where({ id: 'p' }).pivotTo('children').fetchPage();
-      const report = await client(sqlFn).executeFunction({});
+      const report = mode === 'stream-commit'
+        ? await Array.fromAsync(client(streamingFunction).executeStreamingFunction(sqlFn, {}))
+        : await client(sqlFn).executeFunction({});
       return {
         label: (await client(parent).fetchOne('p')).label,
         linked: linked.data.map(item => [item.$primaryKey, item.label]),
