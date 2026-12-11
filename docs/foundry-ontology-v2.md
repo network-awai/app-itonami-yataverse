@@ -454,6 +454,13 @@ visibility on loopback and publication and deny checks for Worker snapshots
 and saved references. Worker OAuth requires both `api:ontologies-read` and
 `api:sql-queries-execute`.
 
+With `dryRun: true`, the endpoint binds names and validates projections in
+CTEs, derived tables, scalar and correlated subqueries, and set operations.
+Object Set providers use their declared schema. The Worker still verifies
+access to the requested snapshot before validation. A successful dry run
+returns an empty Arrow stream, without evaluating SQL expressions against
+stored rows.
+
 Ontology table RIDs can be used bare or as quoted identifiers. A missing or
 inaccessible object type RID in a query returns HTTP 404
 `OntologyObjectTypeNotFound` with `objectTypeRid`. The Worker returns HTTP 403

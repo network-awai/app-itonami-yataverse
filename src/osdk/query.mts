@@ -142,6 +142,7 @@ export interface EvalContext {
   store: ReadOntologyStore;
   interfaces?: readonly InterfaceScope[];
   followLink?: (link: LinkModel, source: Row) => Row[];
+  validateFilterSchema?: boolean;
   temporary: Pick<Map<string, Json>, 'get'>;
 }
 
@@ -282,13 +283,16 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
       return evaluateObjectSet(saved, ctx, depth + 1);
     }
     case 'filter': {
-      if (objectSet.objectSet?.type === 'base' && typeof objectSet.objectSet.objectType === 'string') {
+      if (!ctx.validateFilterSchema && objectSet.objectSet?.type === 'base' && typeof objectSet.objectSet.objectType === 'string') {
         const fast = tryPkFastPath(store, objectSet.objectSet.objectType, objectSet.where);
         if (fast) return fast;
       }
       const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
       const scope = inner.scope;
       if (scope) validateFilterFields(objectSet.where, scope.type);
+      else if (ctx.validateFilterSchema) {
+        for (const type of inner.types) validateFilterFields(objectSet.where, store.type(type));
+      }
       return { ...inner, hits: inner.hits.filter(hit => scope
         ? matches(objectSet.where, interfaceRow(scope, hit.type, hit.row), scope.type)
         : matches(objectSet.where, hit.row, store.model.objectTypes[hit.type])) };

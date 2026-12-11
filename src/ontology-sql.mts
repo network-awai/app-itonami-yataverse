@@ -40,6 +40,7 @@ import {
   clearSqlAstCache,
   getSqlAstCacheStats,
   compareValues,
+  compileExpr,
   compileQueryPlan,
   getOrBuildHashIndex,
   getExistingHashIndex,
@@ -3122,7 +3123,7 @@ function shouldIncludeStarKey(key, row, tableEntry, dialect) {
   return true;
 }
 
-function describeProjection(plan) {
+function describeProjection(plan, useKnownColumns = false) {
   type Column = { name: string; type?: SqlArrowType; expr?: any; slot?: number; key?: string };
   const columns: Column[] = [];
   const used = new Set<string>();
@@ -3140,12 +3141,12 @@ function describeProjection(plan) {
     const sources = item.starSlot === null ? plan.scope.tables : [plan.scope.tables[item.starSlot]];
     for (const source of sources) {
       const declared = source.table.palantirDeclaredCols;
-      if (!declared) {
+      if (!declared && !useKnownColumns) {
         complete = false;
         continue;
       }
       for (const key of source.columnMap.values()) {
-        if (!declared.has(key) || !shouldIncludeStarKey(key, null, source, plan.dialect)) continue;
+        if ((declared && !declared.has(key)) || !shouldIncludeStarKey(key, null, source, plan.dialect)) continue;
         const name = unqualifiedJoin && used.has(key) ? `${source.aliasLower}_${key}` : key;
         columns.push({ name, type: source.table.columnTypes?.get(key), slot: source.slot, key });
         used.add(name);
@@ -3256,6 +3257,25 @@ function materializeVirtualTable(name, subRes, tableKind = 'ontology') {
   };
 }
 
+function compileSetOrder(node, columns, ctx) {
+  if (!node.orderBy) return null;
+  const columnMap = new Map(columns.map((column) => [column.toLowerCase(), column]));
+  const scope = {
+    tables: [{ slot: 0, tableName: '__setop', alias: '__setop', columnMap, table: {} }],
+    aliasToSlot: new Map([['__setop', 0]]),
+    isSingleTable: true,
+    strictColumns: ctx.validateOnly,
+  };
+  if (ctx.validateOnly) validateExpressionSubqueries(node.orderBy, ctx, scope);
+  return node.orderBy.map(({ dir, nulls, expr }) => ({
+    dir,
+    nulls: nulls ?? null,
+    expr: ctx.validateOnly
+      ? compileExpr(expr, scope, SqlError, { singleTableSlot: 0 })
+      : compileExprSafeForDerived(expr, scope),
+  }));
+}
+
 function executeSetOpNode(node, ctx) {
   const { limits, dialect, checkTimeout } = ctx;
   enforcePalantirPaginationBounds(node.limit, node.offset, dialect);
@@ -3269,6 +3289,14 @@ function executeSetOpNode(node, ctx) {
   const cols = leftRes.columns.length > 0 ? leftRes.columns : rightRes.columns;
   if (leftRes.columns.length > 0 && rightRes.columns.length > 0 && leftRes.columns.length !== rightRes.columns.length) {
     bad('sql-syntax-error', `${node.op} branches must have the same number of columns (${leftRes.columns.length} vs ${rightRes.columns.length})`);
+  }
+  const columnTypes = ctx.describeResult ? new Map(cols.map((column, i) => [column, commonSqlType(
+    leftRes.columnTypes?.get(leftRes.columns[i]), rightRes.columnTypes?.get(rightRes.columns[i]),
+  )])) : undefined;
+  const tableKind = leftRes.tableKind ?? rightRes.tableKind ?? 'ontology';
+  const orderBy = compileSetOrder(node, cols, ctx);
+  if (ctx.validateOnly) {
+    return { columns: cols, rows: [], columnTypes, tableKind };
   }
 
   const alignRow = (row, srcCols) => {
@@ -3351,18 +3379,9 @@ function executeSetOpNode(node, ctx) {
 
   let rows = combined;
   if (node.orderBy || node.limit !== null || node.offset) {
-    const colMap = new Map(cols.map((c) => [c.toLowerCase(), c]));
-    const fakeScope = {
-      tables: [{ slot: 0, tableName: '__setop', alias: '__setop', aliasLower: '__setop', columnMap: colMap, table: { rows } }],
-      aliasToSlot: new Map([['__setop', 0]]),
-      isSingleTable: true,
-    };
-    const compiledOrder = node.orderBy
-      ? node.orderBy.map((o) => ({ dir: o.dir, nulls: o.nulls ?? null, expr: compileExprSafeForDerived(o.expr, fakeScope) }))
-      : null;
     rows = orderAndSlice(
       rows,
-      compiledOrder,
+      orderBy,
       node.limit,
       node.offset ?? 0,
       (row, spec) => evalCompiled(spec.expr, row, row, null, checkTimeout, 0, ctx),
@@ -3374,10 +3393,25 @@ function executeSetOpNode(node, ctx) {
     bad('result-limit-exceeded', `result has ${rows.length} rows (maxResultRows=${limits.maxResultRows}; add LIMIT)`);
   }
 
-  const columnTypes = ctx.describeResult ? new Map(cols.map((column, i) => [column, commonSqlType(
-    leftRes.columnTypes?.get(leftRes.columns[i]), rightRes.columnTypes?.get(rightRes.columns[i]),
-  )])) : undefined;
-  return { columns: cols, rows, columnTypes, tableKind: leftRes.tableKind ?? rightRes.tableKind ?? 'ontology' };
+  return { columns: cols, rows, columnTypes, tableKind };
+}
+
+function validateExpressionSubqueries(expressions, ctx, scope) {
+  const pending = [expressions];
+  while (pending.length) {
+    const node = pending.pop();
+    if (!node || typeof node !== 'object' || node.kind === 'literal') continue;
+    if (node.kind === 'subquery_scalar' || node.kind === 'in_subquery' || node.kind === 'exists') {
+      const outerScope = subqueryHasOuterRef(node.query, scope) ? scope : null;
+      const result = executeQueryNode(node.query, { ...ctx, outerScope });
+      if (node.kind !== 'exists' && result.columns.length !== 1) {
+        bad('sql-syntax-error', 'scalar and IN subqueries must project exactly one column');
+      }
+      if (node.kind === 'in_subquery') pending.push(node.expr);
+      continue;
+    }
+    for (const child of Object.values(node)) pending.push(child);
+  }
 }
 
 function executeSelectNode(ast, ctx) {
@@ -3411,8 +3445,9 @@ function executeSelectNode(ast, ctx) {
     outerScope,
     dialect,
     tablesMap,
+    strictColumns: ctx.validateOnly,
   });
-  const description = ctx.describeResult ? describeProjection(compiled) : undefined;
+  const description = ctx.describeResult ? describeProjection(compiled, ctx.validateOnly) : undefined;
   const plan = { ...compiled, resultProjection: description?.complete ? description.columns : undefined };
   const resultTypes = description && new Map(description.columns.map(({ name, type }) => [name, type]));
   if (plan.groupBy?.some(expr => containsSqlMap(expressionSqlType(expr, plan.scope.tables)))) {
@@ -3433,6 +3468,11 @@ function executeSelectNode(ast, ctx) {
   });
 
   const evalCtx = { ...ctx, virtualTables: localVirtual };
+  if (ctx.validateOnly) {
+    const { select, where, groupBy, having, orderBy, joins } = effectiveAst;
+    validateExpressionSubqueries([select, where, groupBy, having, orderBy, ...joins.map(join => join.on)], evalCtx, plan.scope);
+    return finish([], []);
+  }
 
   // --- Fast Path: Index-Order Scan for unfiltered single-table ORDER BY col LIMIT K ---
   if (plan.sort.strategy === 'index-order') {
@@ -3812,22 +3852,42 @@ function resolveLimitsAndValidate(snapshot, opts) {
   return { limits, dialect };
 }
 
-function resolveTablesForQuery(snapshot, opts) {
+/**
+ * Reuse the pinned snapshot's column metadata. Only relation declarations can
+ * change a branch's schema, so projecting them never needs the overlay's facts.
+ */
+export function ontologySqlSchemaTables(snapshot, overlay?) {
+  const tables = new Map(snapshot.tables);
+  if (overlay?.relations?.length) {
+    const relations = applyOverlayToTables({ ...snapshot, facts: [] }, { relations: overlay.relations });
+    for (const [name, table] of relations) {
+      if (table.ontologyKind === 'relation') tables.set(name, table);
+    }
+  }
+  return new Map([...tables].map(([name, table]) => [
+    name, { ...table, rows: [], pkIndex: null, columnMap: table.columnMap ?? new Map() },
+  ]));
+}
+
+function resolveTablesForQuery(snapshot, opts, schemaOnly = false) {
   let tables = snapshot.tables;
   let workingSnap = snapshot;
+  const applyOverlay = (source, overlay) => schemaOnly
+    ? ontologySqlSchemaTables(source, overlay)
+    : applyOverlayToTables(source, overlay, { derivedEvaluator: evalPureSqlExpression });
 
   // Resolve branch overlay
   const requestedBranch = opts.branch ?? (Array.isArray(opts.fallbackBranchIds) && opts.fallbackBranchIds.length > 0 ? opts.fallbackBranchIds[0] : null);
   const branchOverlay = requestedBranch === 'main' || requestedBranch === 'master'
     ? undefined : findOntologyBranch(snapshot.branches, requestedBranch);
   if (opts.branchOverlay) {
-    tables = applyOverlayToTables(workingSnap, opts.branchOverlay, { derivedEvaluator: evalPureSqlExpression });
+    tables = applyOverlay(workingSnap, opts.branchOverlay);
     workingSnap = { ...workingSnap, tables };
   } else if (requestedBranch && requestedBranch !== 'main' && requestedBranch !== 'master') {
     if (!branchOverlay) {
       if (opts.branch) bad('sql-unknown-branch', `unknown branch "${requestedBranch}"`);
     } else {
-      tables = applyOverlayToTables(workingSnap, branchOverlay, { derivedEvaluator: evalPureSqlExpression });
+      tables = applyOverlay(workingSnap, branchOverlay);
       workingSnap = { ...workingSnap, tables };
     }
   }
@@ -3853,22 +3913,25 @@ function resolveTablesForQuery(snapshot, opts) {
           ...(branchOverlay.deletes ?? []),
           ...(opts.scenario.deletes ?? []),
         ],
+        ...(schemaOnly ? { relations: [...(branchOverlay.relations ?? []), ...(opts.scenario.relations ?? [])] } : {}),
       };
-      tables = applyOverlayToTables(snapshot, mergedOverlay, { derivedEvaluator: evalPureSqlExpression });
+      tables = applyOverlay(snapshot, mergedOverlay);
     } else {
-      tables = applyOverlayToTables(snapshot, opts.scenario, { derivedEvaluator: evalPureSqlExpression });
+      tables = applyOverlay(workingSnap, opts.scenario);
     }
   }
 
-  return opts.materializeTableProviders ? opts.materializeTableProviders(tables) : tables;
+  if (schemaOnly && tables === snapshot.tables) tables = ontologySqlSchemaTables(snapshot);
+  return opts.materializeTableProviders ? opts.materializeTableProviders(tables, schemaOnly) : tables;
 }
 
-function containsNestedSqlQuery(node, root = true) {
-  if (!node || typeof node !== 'object') return false;
-  // Bound parameters can contain arbitrary JSON values, not SQL AST nodes.
-  if (node.kind === 'literal') return false;
-  if (node.kind === 'set_op' || (!root && node.kind === 'select')) return true;
-  return Object.values(node).some((value) => containsNestedSqlQuery(value, false));
+/** Bind SQL names and validate nested projections without executing the query. */
+export function validateSql(snapshot, sql, opts = {}) {
+  const { limits, dialect } = resolveLimitsAndValidate(snapshot, opts);
+  const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes });
+  const tablesMap = resolveTablesForQuery(snapshot, opts, true);
+  const { ast, virtualTables } = resolveDeclaresAndBindings(rawAst, tablesMap, opts);
+  executeQueryNode(ast, { snapshot, tablesMap, virtualTables, limits, dialect, describeResult: true, validateOnly: true });
 }
 
 /**
@@ -3881,9 +3944,6 @@ export function explainSql(snapshot, sql, opts = {}) {
   const tablesMap = resolveTablesForQuery(snapshot, opts);
   const { ast, virtualTables } = resolveDeclaresAndBindings(rawAst, tablesMap, opts);
 
-  if (opts.requireCompletePlan && containsNestedSqlQuery(ast)) {
-    bad('sql-unsupported-construct', 'dry run of a nested or compound query is not supported');
-  }
   if (ast.kind === 'set_op' || (ast.ctes && ast.ctes.length > 0) || ast.from?.subquery || ast.joins?.some((j) => j.subquery)) {
     return {
       basisCid: snapshot.basisCid,

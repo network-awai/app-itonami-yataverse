@@ -1,5 +1,5 @@
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from './ontology-flight-sql.mts';
-import { DEFAULT_SQL_LIMITS, executeSql, explainSql, isOntologySqlObjectTypeRid, PALANTIR_MAX_RESULT_ROWS, SqlError } from './ontology-sql.mts';
+import { DEFAULT_SQL_LIMITS, executeSql, isOntologySqlObjectTypeRid, PALANTIR_MAX_RESULT_ROWS, SqlError, validateSql } from './ontology-sql.mts';
 import { StoreError } from './osdk/store.mts';
 import { supportsObjectSet } from './osdk/object-set-validation.mts';
 import type { MaterializeSqlProviders } from './osdk/sql-object-set-tables.mts';
@@ -138,9 +138,7 @@ export function executeFoundryOntologySql(
   };
   try {
     if (request.dryRun) {
-      // The current EXPLAIN planner validates simple selects without scanning
-      // query results. It only summarizes compound or nested query plans.
-      explainSql(snapshot, request.query, { ...options, requireCompletePlan: true });
+      validateSql(snapshot, request.query, options);
       return encodeArrowIpcStream({});
     }
     const result = executeSql(snapshot, request.query, options);
