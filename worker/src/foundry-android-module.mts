@@ -34,6 +34,10 @@ const catalogs = [
   return { model, store };
 });
 
+export function androidOntologyCatalogs(): readonly { model: OntologyModel; store: OntologyStore }[] {
+  return catalogs;
+}
+
 export function androidOntologyByIdentifier(selector: string) {
   return catalogs.find(({ model }) => selector === model.apiName || selector === model.rid);
 }

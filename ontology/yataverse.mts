@@ -2,6 +2,7 @@ import type { ActionTypeV2 } from '@osdk/foundry.ontologies';
 
 export const ontologySnapshot = {
   apiName: 'OntologySnapshot',
+  rid: 'ri.ontology.main.object-type.757da0ad-a7b6-4795-99fb-b8f61d5663a9',
   displayName: 'Ontology Snapshot',
   pluralDisplayName: 'Ontology Snapshots',
   description: 'Metadata from an explicitly published and CID-verified Yataverse snapshot.',
@@ -31,7 +32,7 @@ export function snapshotTypeMetadata() {
     description: definition.description,
     primaryKey: definition.primaryKeyPropertyApiName,
     titleProperty: definition.titlePropertyApiName,
-    rid: 'ri.ontology.main.object-type.757da0ad-a7b6-4795-99fb-b8f61d5663a9',
+    rid: definition.rid,
     status: 'ACTIVE',
     icon: { type: 'blueprint', name: 'cube', color: '#106BA3' },
     aliases: [],

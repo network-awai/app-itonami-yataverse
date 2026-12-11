@@ -11,8 +11,22 @@ export function ontologyV2(model: OntologyModel): Json {
   return { apiName: model.apiName, displayName: model.displayName, description: model.description, rid: model.rid };
 }
 
+export function objectTypeRid(model: Pick<OntologyModel, 'id'> & Partial<Pick<OntologyModel, 'objectTypes'>>, apiName: string): string {
+  const types = model.objectTypes;
+  const type = types && Object.hasOwn(types, apiName) ? types[apiName] : undefined;
+  return type?.rid ?? `ri.ontology.yataverse.object-type.${model.id}.${apiName}`;
+}
+
+export function propertyTypeRid(typeRid: string, apiName: string): string {
+  return `${typeRid}.property.${apiName}`;
+}
+
+export function linkTypeRid(model: Pick<OntologyModel, 'id'>, link: LinkModel): string {
+  return link.rid ?? `ri.ontology.yataverse.link-type.${model.id}.${link.linkTypeId}`;
+}
+
 export function objectTypeV2(model: OntologyModel, type: ObjectTypeModel): Json {
-  const rid = `ri.ontology.yataverse.object-type.${model.id}.${type.apiName}`;
+  const rid = objectTypeRid(model, type.apiName);
   return {
     apiName: type.apiName,
     displayName: type.displayName,
@@ -23,7 +37,7 @@ export function objectTypeV2(model: OntologyModel, type: ObjectTypeModel): Json 
     titleProperty: type.titleProperty,
     properties: Object.fromEntries(Object.entries(type.properties).map(([name, prop]) => [name, {
       dataType: timeSeriesMetadataType(prop.dataType),
-      rid: `${rid}.property.${name}`,
+      rid: propertyTypeRid(rid, name),
       ...(prop.displayName ? { displayName: prop.displayName } : {}),
       ...(prop.description ? { description: prop.description } : {}),
     }])),
@@ -41,7 +55,7 @@ export function linkTypeSide(model: OntologyModel, link: LinkModel): Json {
     objectTypeApiName: link.targetType,
     cardinality: link.cardinality,
     ...(link.cardinality === 'ONE' ? { foreignKeyPropertyApiName: link.foreignKeyProperty } : {}),
-    linkTypeRid: `ri.ontology.yataverse.link-type.${model.id}.${link.linkTypeId}`,
+    linkTypeRid: linkTypeRid(model, link),
   };
 }
 

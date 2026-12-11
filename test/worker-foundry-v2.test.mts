@@ -13,6 +13,7 @@ import { blockSetDigest, envelopeFromDagCbor, envelopeToDagCbor, KIND, rootsComm
 import { buildOntologySnapshot } from '../src/ontology.mts';
 import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mts';
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
+import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks } from '@osdk/api/unstable';
 import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
 import { OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
 import * as LinkedObjectV2 from '@osdk/foundry.ontologies/v2/LinkedObjectV2';
@@ -284,6 +285,20 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
     source: { $apiName: 'OntologySnapshot', $primaryKey: snapshot.basisCid },
     target: { $apiName: 'OntologySnapshot', $primaryKey: parent.basisCid },
   }]);
+  let conjureBulkRequest: Request | undefined;
+  const conjureClient = createClient('https://yataverse.com', rid, async () => bearer, undefined, (input, init) => {
+    const request = new Request(input, init);
+    if (request.method === 'PUT') conjureBulkRequest = request.clone();
+    return handle(request, bindings, deps);
+  });
+  const conjureTargets = [];
+  const source = await conjureClient(OntologySnapshot).fetchOne(snapshot.basisCid);
+  for await (const link of conjureClient(getBulkLinks).getBulkLinks([source], ['parentSnapshot'])) {
+    conjureTargets.push(link.otherObjectPk);
+  }
+  assert.deepEqual(conjureTargets, [parent.basisCid]);
+  assert.ok(conjureBulkRequest);
+  assert.equal((await handle(conjureBulkRequest, { ...bindings, READ_DENY_CIDS: parent.blockCids.facts }, deps)).status, 451);
   const snapshotBulk = (settings = bindings) => loadLinksByType(createPlatformClient('https://yataverse.com', async () =>
     bearer, undefined, (input, init) => handle(new Request(input, init), settings, deps)), rid, 'OntologySnapshot', {
     primaryKeys: [snapshot.basisCid, parent.basisCid], links: ['parentSnapshot'],
