@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import type { createPlatformClient } from '@osdk/client';
+import { execute as executeOntologyQuery } from '@osdk/foundry.ontologies/Query';
+import { get as getOntologyQueryType } from '@osdk/foundry.ontologies/QueryType';
 
 // Use the Platform SDK version pinned transitively by the audited OSDK.
 export const Query = await import(createRequire(import.meta.resolve('@osdk/client')).resolve('@osdk/foundry.functions/Query'));
 export const Execution = await import(createRequire(import.meta.resolve('@osdk/client')).resolve('@osdk/foundry.functions/Execution'));
-import { branchRid, deferredName, deferredRid, globalName, globalRid, preview, scopedName, scopedRid, sqlName, sqlRid } from './functions-query-model.mts';
+import { branchRid, deferredName, deferredRid, globalName, globalRid, preview, rangedHostedName, scopedName, scopedRid, sqlName, sqlRid } from './functions-query-model.mts';
 export * from './functions-query-model.mts';
 
 export async function assertFunctionsV2(platform: ReturnType<typeof createPlatformClient>) {
@@ -45,9 +47,33 @@ export async function assertFunctionsV2(platform: ReturnType<typeof createPlatfo
   await assert.rejects(Query.getByRidBatch(platform, Array.from({ length: 101 }, () => ({ rid: globalRid })), preview),
     { statusCode: 400, errorName: 'InvalidBatchRequest' });
   await assert.rejects(Query.get(platform, 'missing', preview), { statusCode: 404, errorName: 'QueryNotFound' });
+  await assert.rejects(Query.execute(platform, globalName, { version: '^1.2.0', parameters: { price: 5 } }, preview),
+    { statusCode: 400, errorName: 'InvalidStreamingExecuteQueryRequest' });
   await assert.rejects(Query.execute(platform, globalName, { parameters: {} }, preview),
     { statusCode: 400, errorName: 'InvalidQueryParameters' });
   await assert.rejects(Query.execute(platform, scopedName, { parameters: { price: 5 } }, preview),
+    { statusCode: 404, errorName: 'QueryTypeNotFound' });
+}
+
+export async function assertOntologyQueryVersions(platform: ReturnType<typeof createPlatformClient>, ontology: string) {
+  const execute = (version?: string, branch?: string) =>
+    executeOntologyQuery(platform, ontology, rangedHostedName, { parameters: { price: 0 } }, { version, branch });
+  assert.deepEqual(await execute(), { value: 199 });
+  assert.deepEqual(await execute('1.2.0'), { value: 12 });
+  assert.deepEqual(await execute('^1.2.0'), { value: 110 });
+  assert.deepEqual(await execute('>=1.0.0 <2.0.0'), { value: 110 });
+  assert.deepEqual(await execute('~1.2'), { value: 12 });
+  assert.deepEqual(await execute('>=2.0.0-beta.1 <2.0.0'), { value: 199 });
+  assert.deepEqual(await execute('1.0.0 - 1.9.9 || >=2.0.0 <3.0.0'), { value: 200 });
+  assert.deepEqual(await execute('^1.2.0', branchRid), { value: 120 });
+  assert.deepEqual(await execute('legacy-release'), { value: 1 });
+  await assert.rejects(execute('3.x'), { statusCode: 404, errorName: 'QueryTypeNotFound' });
+  await assert.rejects(execute('>=invalid'), { statusCode: 400, errorName: 'InvalidQueryVersion' });
+  const queryType = await getOntologyQueryType(platform, ontology, rangedHostedName);
+  assert.equal(queryType.version, '2.0.0-beta.1');
+  assert.deepEqual(queryType.typeReferences, {});
+  assert.equal((await getOntologyQueryType(platform, ontology, rangedHostedName, { version: '1.2.0' })).version, '1.2.0');
+  await assert.rejects(getOntologyQueryType(platform, ontology, rangedHostedName, { version: '^1.2.0' }),
     { statusCode: 404, errorName: 'QueryTypeNotFound' });
 }
 

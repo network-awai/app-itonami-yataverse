@@ -1,5 +1,5 @@
 import {
-  asyncQueryNeedsStreaming, executeQueryFunction, hostedQueryEvents, hostedQueryMetadata, isAsyncQuery, requireQueryParameters,
+  asyncQueryNeedsStreaming, executeQueryFunction, hostedOntologyQueryType, hostedQueryEvents, isAsyncQuery, requireQueryParameters,
   type HostedQueryRegistry,
 } from '../../src/osdk/async-query.mts';
 import {
@@ -12,7 +12,8 @@ import { remoteFunctionExecutions } from '../../src/osdk/remote-function-executi
 import { FUNCTIONS_READ_SCOPE, functionsQueryRoute, readFunctionsQueryMetadata, requireFunctionsQueryPreview } from '../../src/osdk/functions-query.mts';
 import {
   FUNCTION_EVENT_STREAM, FUNCTIONS_EXECUTE_SCOPE, STREAMING_QUERY_ROUTE, functionDataEvent, functionErrorEvent,
-  parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview, selectOntologyQueryVersion, selectStreamingQuery,
+  ontologyQueryExecution, parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview,
+  selectOntologyQueryVersion, selectStreamingQuery, type OntologyQuerySelection,
 } from '../../src/osdk/streaming-query.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology, type ConjureView } from '../../src/osdk/conjure-links.mts';
 import { createLocalJWKSet, jwtVerify } from 'jose';
@@ -1048,11 +1049,11 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     try {
       const { url: options, branch } = carReadQuery(url);
       if (!supportsReadQuery(options, ['version'])) return unsupportedQuery();
-      const version = options.searchParams.get('version') ?? undefined;
-      const hosted = hostedQueries?.get([ontology.rid, ontology.apiName], functionName, branch,
-        { version, latestVersionResolution: 'SEMANTIC_VERSION' });
+      const selection: OntologyQuerySelection = query ? ontologyQueryExecution(options.searchParams)
+        : { kind: 'ontologyQuery', version: options.searchParams.get('version') ?? undefined };
+      const hosted = hostedQueries?.get([ontology.rid, ontology.apiName], functionName, branch, selection);
       if (hosted) {
-        if (queryType) return reply(hostedQueryMetadata(hosted));
+        if (queryType) return reply(hostedOntologyQueryType(hosted));
         if (staged) throw transactionNotFound();
         const body = await readBoundedJson(request, readCapped);
         if (!body) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidQueryParameters');
@@ -1061,14 +1062,14 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       }
       const definition = builtInQueries.find(item => item.apiName === functionName);
       if (definition) {
-        if (version !== undefined && version !== definition.version) throw queryNotFound(functionName);
+        if (!selectOntologyQueryVersion([definition], functionName, selection)) throw queryNotFound(functionName);
         if (!isMainBranch(branch)) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
         if (queryType) return reply(definition);
         return executeBuiltInQuery(definition, request);
       }
       // Check published Ontology SQL Functions on the configured snapshot or env binding.
       const sqlFnRes = await handlePublishedSqlFunction({
-        request, env, readCapped, loadSnapshot, functionName, isMetadata: Boolean(queryType), version,
+        request, env, readCapped, loadSnapshot, functionName, isMetadata: Boolean(queryType), version: selection,
         scopedSnapshot: stagedSqlSnapshot || (branch !== undefined ? publishedSqlSnapshot(branch) : undefined),
       });
       if (sqlFnRes) return sqlFnRes;
@@ -1105,9 +1106,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
         const { allFns, publishedFns } = await publishedSqlFunctionScope({ env, loadSnapshot, scopedSnapshot: () => ({ snapshot }) });
         const names = requested ?? new Set<string>(publishedFns.map(definition => definition.apiName));
         return selectedQueryMetadata(names, (name, version) => {
-          const hosted = hostedQueries?.get([ontology.rid, ontology.apiName], name, branch,
-            { version, latestVersionResolution: 'SEMANTIC_VERSION' });
-          if (hosted) return hostedQueryMetadata(hosted);
+          const hosted = hostedQueries?.get([ontology.rid, ontology.apiName], name, branch, { kind: 'ontologyQuery', version });
+          if (hosted) return hostedOntologyQueryType(hosted);
           const builtIn = builtInQueries.find(definition => definition.apiName === name);
           if (builtIn) return isMainBranch(branch) && (version === undefined || version === builtIn.version) ? builtIn : undefined;
           const rawFn = selectPublishedSqlFunction(allFns, name, version);
@@ -2162,9 +2162,10 @@ function publishedSqlDefinition(definition) {
   }
 }
 
-function selectPublishedSqlFunction(definitions, name, version, selection = undefined) {
+function selectPublishedSqlFunction(definitions, name, requested: string | OntologyQuerySelection | undefined, selection = undefined) {
   if (selection) return selectStreamingQuery(definitions, name, selection);
-  return selectOntologyQueryVersion(definitions, name, version)
+  const version = typeof requested === 'string' ? requested : requested?.version;
+  return selectOntologyQueryVersion(definitions, name, requested)
     ?? (version === undefined ? definitions.find(definition => definition?.apiName === name) : undefined);
 }
 

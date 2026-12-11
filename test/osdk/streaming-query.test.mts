@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
 import { createClient, createPlatformClient } from '@osdk/client';
+import { execute as executeOntologyQuery } from '@osdk/foundry.ontologies/Query';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction } from '@osdk/api/unstable';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { Query, preview } from '../foundry/functions-query-fixture.mts';
@@ -29,6 +30,10 @@ test('official OSDK consumes SQL Function SSE with versioned output and a termin
   t.after(() => server.close());
   server.stores.get(model.id)!.replaceAll({ ProbeItem: [{ itemId: 'i', label: 'main label' }] });
   const client = createClient(server.url, model.rid, async () => token);
+  const platform = createPlatformClient(server.url, async () => token);
+  const ranged = (version: string) => executeOntologyQuery(platform, model.rid, apiName, { parameters: {} }, { version });
+  assert.deepEqual((await ranged('^1.0.0')).value, [{ sample: 7 }]);
+  assert.deepEqual((await ranged('>=2.0.0-beta.1 <2.0.0')).value, [{ sample: 9 }]);
   const streaming = client(streamingFunction);
   const descriptor = { type: 'query', apiName, version: '1.2.0', isFixedVersion: true } as const;
   assert.deepEqual(await Array.fromAsync(streaming.executeStreamingFunction(descriptor, {})), [{ sample: 2 }]);

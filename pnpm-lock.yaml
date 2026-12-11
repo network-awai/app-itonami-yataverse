@@ -20,6 +20,9 @@ importers:
       jsts:
         specifier: 2.12.1
         version: 2.12.1
+      semver:
+        specifier: 7.8.6
+        version: 7.8.6
       stripe:
         specifier: 23.2.0
         version: 23.2.0(@types/node@26.6.11)
@@ -60,6 +63,9 @@ importers:
       '@osdk/react-components':
         specifier: 0.74.0
         version: 0.74.0(@osdk/api@2.96.0)(@osdk/client@2.96.0)(@osdk/react@2.96.0(@osdk/api@2.96.0)(@osdk/client@2.96.0)(@osdk/foundry.admin@2.87.0)(@osdk/foundry.core@2.87.0)(@types/react@19.3.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@types/react@19.3.3)(classnames@2.5.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@types/semver':
+        specifier: 7.8.0
+        version: 7.8.0
       classnames:
         specifier: 2.5.1
         version: 2.5.1
@@ -640,6 +646,9 @@ packages:
 
   '@types/react@19.3.3':
     resolution: {integrity: sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog==}
+
+  '@types/semver@7.8.0':
+    resolution: {integrity: sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ==}
 
   '@types/unist@2.0.11':
     resolution: {integrity: sha512-CmBKiL6NNo/OqgmMn95Fk9Whlp2mtvIv+KNpQKN2F4SjvrEesubTRWGYSg+BnWZOnlCaSTU1sMpsBOzgbYhnsA==}
@@ -1258,6 +1267,11 @@ packages:
   semver-ts@1.0.3:
     resolution: {integrity: sha512-RMf2+Nbd0Hiq5u8LADzqnSRb09Vu1UKOLFw9P9nm8XY3JPeFjv3DLVYBZjPWFHUxBVz7ktIVGR3xFjYilHlXng==}
     engines: {node: '>=0.10.0'}
+
+  semver@7.8.6:
+    resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
+    engines: {node: '>=10'}
+    hasBin: true
 
   sentence-case@3.0.4:
     resolution: {integrity: sha512-8LS0JInaQMCRoQ7YUytAo/xUu5W2XnQxV2HI/6uM6U7CITS1RqPElr30V6uIqyMKM9lJGRVFy5/4CuzcixNYSg==}
@@ -2090,6 +2104,8 @@ snapshots:
     dependencies:
       csstype: 3.2.4
 
+  '@types/semver@7.8.0': {}
+
   '@types/unist@2.0.11': {}
 
   '@types/unist@3.0.3': {}
@@ -2906,6 +2922,8 @@ snapshots:
   scheduler@0.28.0: {}
 
   semver-ts@1.0.3: {}
+
+  semver@7.8.6: {}
 
   sentence-case@3.0.4:
     dependencies:

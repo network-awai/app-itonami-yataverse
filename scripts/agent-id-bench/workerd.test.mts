@@ -16,6 +16,7 @@ import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
+import { execute as executeOntologyQuery } from '@osdk/foundry.ontologies/Query';
 import { aggregate as aggregateObjects, list as listObjects, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
 import { search as searchActionTypes } from '@osdk/foundry.ontologies/ActionTypeV2';
@@ -28,7 +29,7 @@ import { startFunctionExecutionCoordinator } from '../../src/osdk/function-execu
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { page } from '../../src/osdk/query.mts';
-import { assertAsyncFunctionsV2, assertFunctionsV2, deferredName, Execution, globalName, preview, Query, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
+import { assertAsyncFunctionsV2, assertFunctionsV2, assertOntologyQueryVersions, deferredName, Execution, globalName, preview, Query, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
 import { assertFunctionValueTypes, ValueType, VersionId } from '../../test/foundry/function-value-types-fixture.mts';
 import { previousValueType, valueTypeCatalog, valueTypeRid } from '../../test/foundry/function-value-types-model.mts';
 import { fakeB2, start } from './harness.mts';
@@ -98,6 +99,9 @@ test('official Platform SDK reads and executes preview Functions v2 through work
     { statusCode: 403, errorName: 'PermissionDenied' });
   const ontologyReader = scopedClient('api:ontologies-read');
   await assert.rejects(Query.get(ontologyReader, globalName, preview), { statusCode: 403 });
+  await assertOntologyQueryVersions(ontologyReader, ontology);
+  const builtIn = await executeOntologyQuery(ontologyReader, ontology, 'getAwaiVmUiPolicy', { parameters: {} }, { version: '~1.0' });
+  assert.equal(JSON.parse(String(builtIn.value)).schema, 'awai.vm.ui.v1');
 });
 
 test('official SDK reads and executes SQL Function versions pinned by an approved Ontology CAR', { timeout: 15000 }, async t => {
@@ -152,6 +156,10 @@ test('official SDK reads and executes SQL Function versions pinned by an approve
       { type: 'completed', value: [{ total: 47 }] });
     await assert.rejects(Query.get(client, 'unapprovedQuery', preview), { statusCode: 404 });
     await assert.rejects(Query.executeAsync(client, name, { ...scope, branch: 'missing' }, preview), { statusCode: 404 });
+    const ranged = (version: string) => executeOntologyQuery(client, scope.ontology, name, { parameters: {} }, { version });
+    assert.deepEqual((await ranged('^1.0.0')).value, [{ total: 41 }]);
+    assert.deepEqual((await ranged('>=1.0.0 <3.0.0')).value, [{ total: 42 }]);
+    await assert.rejects(ranged('^9.0.0'), { statusCode: 404, errorName: 'QueryTypeNotFound' });
     const metadata = await OntologiesV2.getFullMetadata(client, config.FOUNDRY_ONTOLOGY_RID, preview);
     assert.equal(metadata.queryTypes[name].version, '1.0.0');
   }

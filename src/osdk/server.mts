@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import {
-  asyncQueryNeedsStreaming, executeQueryFunction, hostedQueryEvents, hostedQueryMetadata, isAsyncQuery, registerHostedQueries, requireQueryParameters,
+  asyncQueryNeedsStreaming, executeQueryFunction, hostedOntologyQueryType, hostedQueryEvents, isAsyncQuery, registerHostedQueries, requireQueryParameters,
   type AsyncQuery, type QueryFunction,
 } from './async-query.mts';
 import {
@@ -39,7 +39,8 @@ import { syntheticRows } from './seed.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology } from './conjure-links.mts';
 import {
   FUNCTION_EVENT_STREAM, STREAMING_QUERY_ROUTE, functionDataEvent, functionErrorEvent,
-  parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview, selectOntologyQueryVersion, selectStreamingQuery,
+  ontologyQueryExecution, parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview,
+  selectOntologyQueryVersion, selectStreamingQuery, type OntologyQuerySelection,
 } from './streaming-query.mts';
 import { StagedOntologyTransaction } from './staged-transaction.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
@@ -220,8 +221,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     sqlFunctionVersions.set(JSON.stringify([validated.apiName, validated.version]),
       { ...validated, publishedAt: fnDef.publishedAt });
   }
-  function sqlFunction(apiName: string, version: string | undefined) {
-    return selectOntologyQueryVersion(sqlFunctionVersions.values(), apiName, version)
+  function sqlFunction(apiName: string, selection: string | OntologyQuerySelection | undefined) {
+    const version = typeof selection === 'string' ? selection : selection?.version;
+    return selectOntologyQueryVersion(sqlFunctionVersions.values(), apiName, selection)
       ?? (version === undefined ? sqlFunctionsMap.get(apiName) : undefined);
   }
   for (const apiName of sqlFunctionsMap.keys()) sqlFunctionsMap.set(apiName, sqlFunction(apiName, undefined)!);
@@ -1080,9 +1082,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       refreshScope();
       const ontology = ontologyV2(model, [model, view.interfaces.map(interfaceMetadata)]);
       const queries = selectedQueryMetadata(requested.queryTypes, (name, version) => {
-        const hosted = hostedQueries.get([model.apiName, model.rid], name, branch,
-          { version, latestVersionResolution: 'SEMANTIC_VERSION' });
-        if (hosted) return hostedQueryMetadata(hosted);
+        const hosted = hostedQueries.get([model.apiName, model.rid], name, branch, { kind: 'ontologyQuery', version });
+        if (hosted) return hostedOntologyQueryType(hosted);
         const fn = sqlFunction(name, version);
         return fn && ontologySqlFunctionMetadata(fn);
       });
@@ -1126,8 +1127,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (a !== undefined && b === undefined) {
         const version = url.searchParams.get('version') ?? undefined;
         const hosted = hostedQueries.get([owner.model.apiName, owner.model.rid], a, branchQuery ?? undefined,
-          { version, latestVersionResolution: 'SEMANTIC_VERSION' });
-        if (hosted) return [200, hostedQueryMetadata(hosted)];
+          { kind: 'ontologyQuery', version });
+        if (hosted) return [200, hostedOntologyQueryType(hosted)];
       }
       branchOverlay(branchQuery ?? undefined);
       if (a === undefined) {
@@ -1141,16 +1142,15 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
     }
     if (collection === 'queries' && post && a !== undefined && b === 'execute' && c === undefined) {
-      const version = url.searchParams.get('version') ?? undefined;
-      const hosted = hostedQueries.get([owner.model.apiName, owner.model.rid], a, branchQuery ?? undefined,
-        { version, latestVersionResolution: 'SEMANTIC_VERSION' });
+      const execution = ontologyQueryExecution(url.searchParams);
+      const hosted = hostedQueries.get([owner.model.apiName, owner.model.rid], a, branchQuery ?? undefined, execution);
       if (hosted) {
         if (transaction || scenario) throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
         const body = await readJson(request);
         const { parameters } = parseStreamingQueryRequest({ parameters: body.parameters }, false);
         return [200, await executeQueryFunction(hosted, parameters)];
       }
-      const f = sqlFunction(a, version);
+      const f = sqlFunction(a, execution);
       if (!f) throw queryNotFound(a);
       const body = await readJson(request);
       refreshScope();

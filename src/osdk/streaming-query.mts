@@ -1,3 +1,4 @@
+import semver, { type Range } from 'semver';
 import { StoreError } from './store.mts';
 
 export const STREAMING_QUERY_ROUTE = /^\/api\/v2\/functions\/queries\/([A-Za-z0-9_-]+)\/(streamingExecute(?:Events)?)$/;
@@ -8,6 +9,12 @@ export type QuerySelection = {
   version?: string;
   latestVersionResolution: 'SEMANTIC_VERSION' | 'PUBLISH_TIME';
   includePrerelease?: boolean;
+};
+
+export type OntologyQuerySelection = {
+  kind: 'ontologyQuery';
+  version?: string;
+  execution?: { range?: Range };
 };
 
 type StreamingQueryRequest = QuerySelection & {
@@ -103,10 +110,40 @@ export function selectStreamingQuery<T extends QueryVersion>(
   return versions.sort((a, b) => compareSemanticVersions(b.version, a.version))[0]?.definition;
 }
 
+function invalidOntologyQueryVersion(): never {
+  throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidQueryVersion', { parameter: 'version' });
+}
+
+export function ontologyQueryExecution(query: URLSearchParams): OntologyQuerySelection {
+  const versions = query.getAll('version');
+  const [version] = versions;
+  if (versions.length > 1 || (version !== undefined && !version.trim())) invalidOntologyQueryVersion();
+  if (version === undefined) return { kind: 'ontologyQuery' };
+  try {
+    return { kind: 'ontologyQuery', version, execution: { range: new semver.Range(version) } };
+  } catch (failure) {
+    if (!(failure instanceof TypeError)) throw failure;
+    // Older registrations may have a literal version that is not an npm range.
+    return { kind: 'ontologyQuery', version, execution: {} };
+  }
+}
+
 export function selectOntologyQueryVersion<T extends QueryVersion>(
-  definitions: Iterable<T>, apiName: string, version?: string,
+  definitions: Iterable<T>, apiName: string, selection?: string | OntologyQuerySelection,
 ): T | undefined {
   const candidates = [...definitions].filter(definition => definition?.apiName === apiName);
+  const version = typeof selection === 'string' ? selection : selection?.version;
+  if (typeof selection === 'object' && selection.execution && version !== undefined) {
+    const registeredVersion = (definition: T) => definition.version ?? '1.0.0';
+    const { range } = selection.execution;
+    if (!range || semver.valid(version)) {
+      const exact = candidates.find(definition => registeredVersion(definition) === version);
+      if (exact) return exact;
+    }
+    if (!range) invalidOntologyQueryVersion();
+    const highest = semver.maxSatisfying(candidates.map(registeredVersion), range);
+    return highest === null ? undefined : candidates.find(definition => registeredVersion(definition) === highest);
+  }
   // Legacy SQL definitions can have no recorded publication time.
   const hasPublicationTimes = candidates.every(definition => Number.isFinite(Date.parse(definition.publishedAt ?? '')));
   return selectStreamingQuery(candidates, apiName, {
