@@ -193,7 +193,8 @@ export function serveScenarioSubscriptions({
           const capture = async () => {
             const view = await context();
             const resolved = await resolveObjectSet(request.objectSet);
-            return snapshot(view.store.model, evaluateObjectSet(resolved, view), properties, includeRids);
+            const result = evaluateObjectSet(resolved, { ...view, allowDerivedProperties: false });
+            return snapshot(view.store.model, result, properties, includeRids);
           };
           refresh = watch(await capture(), capture, diff);
         }

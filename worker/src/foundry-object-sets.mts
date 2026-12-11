@@ -18,7 +18,7 @@ export function objectSetRead(parts: string[]): typeof readOperations[number] | 
 export function usesInterfaceObjectSet(set: Json): boolean {
   switch (set.type) {
     case 'interfaceBase': case 'interfaceLinkSearchAround': return true;
-    case 'filter': case 'searchAround': case 'asType': case 'asBaseObjectTypes':
+    case 'filter': case 'searchAround': case 'asType': case 'asBaseObjectTypes': case 'withProperties':
       return usesInterfaceObjectSet(set.objectSet);
     case 'union': case 'intersect': case 'subtract':
       return set.objectSets.some(usesInterfaceObjectSet);
@@ -232,7 +232,7 @@ export async function resolveObjectSetReferences(
         // References have their own lifetime, even when another set refers to them.
         return resolve(definition, depth + 1);
       }
-      case 'filter': case 'searchAround': case 'interfaceLinkSearchAround': case 'asType': case 'asBaseObjectTypes': {
+      case 'filter': case 'searchAround': case 'interfaceLinkSearchAround': case 'asType': case 'asBaseObjectTypes': case 'withProperties': {
         const inner = await resolve(set.objectSet, depth + 1);
         return inner === set.objectSet ? set : { ...set, objectSet: inner };
       }

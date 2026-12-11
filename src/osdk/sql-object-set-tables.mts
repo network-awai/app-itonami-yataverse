@@ -1,6 +1,6 @@
 import { declaredColumnTypes, type SqlArrowType } from '../ontology-sql-types.mts';
 import { interfaceRow, type InterfaceScope } from './interface-sets.mts';
-import type { ObjectTypeModel, OntologyModel } from './model.mts';
+import type { ObjectTypeModel, OntologyModel, PropertyModel } from './model.mts';
 import type { EvalContext, Hit, ObjectSetResult } from './query.mts';
 import { OntologyStore, StoreError, pkKey, type Row } from './store.mts';
 
@@ -92,13 +92,15 @@ export function sqlObjectSetView(
   };
 }
 
-export function sqlInterfaceTable(name: string, scope: InterfaceScope, hits: Hit[]): SqlTable {
-  const columns = Object.keys(scope.type.properties);
+export function sqlInterfaceTable(name: string, scope: InterfaceScope, hits: Hit[],
+  derivedProperties?: Record<string, PropertyModel>): SqlTable {
+  const properties = { ...scope.type.properties, ...derivedProperties };
+  const columns = Object.keys(properties);
   return {
-    name, rows: hits.map(hit => interfaceRow(scope, hit.type, hit.row)),
+    name, rows: hits.map(hit => ({ ...interfaceRow(scope, hit.type, hit.row), ...hit.derived })),
     tableKind: 'ontology', ontologyKind: 'interface', pkColumn: null, pkIndex: null,
     columnMap: new Map(columns.map(column => [column.toLowerCase(), column])),
-    columnTypes: declaredColumnTypes(Object.fromEntries(columns.map(column => [column, scope.type.properties[column].dataType]))),
+    columnTypes: declaredColumnTypes(Object.fromEntries(columns.map(column => [column, properties[column].dataType]))),
     palantirDeclaredCols: new Set(columns),
   };
 }
@@ -106,19 +108,33 @@ export function sqlInterfaceTable(name: string, scope: InterfaceScope, hits: Hit
 export function sqlObjectSetTable(
   name: string, selection: ObjectSetResult, view: ReturnType<typeof sqlObjectSetView>,
 ): SqlTable {
-  if (selection.scope) return sqlInterfaceTable(name, selection.scope, selection.hits);
+  if (selection.scope) return sqlInterfaceTable(name, selection.scope, selection.hits, selection.derivedProperties);
   const [type] = selection.types;
   if (!type || selection.types.size !== 1) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedSqlObjectSetTypes', { tableName: name });
   }
   const table = view.sourceTable(type);
-  const rows = [...new Set(selection.hits.map(hit => view.sqlRow(hit.row)))];
+  const unique = new Map<Row, Row>();
+  for (const hit of selection.hits) {
+    const row = view.sqlRow(hit.row);
+    unique.set(row, hit.derived ? { ...row, ...hit.derived } : row);
+  }
+  const rows = [...unique.values()];
   // Provider columns are the ontology's declared schema, including when the set is empty.
   const columnMap = new Map([...table.columnMap].filter(([, key]) =>
     !table.palantirDeclaredCols || table.palantirDeclaredCols.has(key)));
+  const columnTypes = new Map(table.columnTypes);
+  const derivedTypes = declaredColumnTypes(Object.fromEntries(Object.entries(selection.derivedProperties ?? {})
+    .map(([column, property]) => [column, property.dataType])));
+  for (const column of Object.keys(selection.derivedProperties ?? {})) {
+    const key = column.toLowerCase();
+    if (columnMap.has(key)) throw new StoreError(400, 'INVALID_ARGUMENT', 'DerivedPropertyNameConflict', { property: column });
+    columnMap.set(key, column);
+  }
+  for (const [column, type] of derivedTypes) columnTypes.set(column, type);
   const pkColumn = table.pkColumn;
   const pkIndex = pkColumn ? new Map(rows.map(row => [String(row[pkColumn]), row])) : null;
-  return { ...table, name, rows, columnMap, pkIndex };
+  return { ...table, name, rows, columnMap, columnTypes, pkIndex, palantirDeclaredCols: new Set(columnMap.values()) };
 }
 
 export function addSqlProviderTables(

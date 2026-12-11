@@ -49,9 +49,13 @@ test('documented React spec gaps still reproduce (update docs/osdk-react-spec-ga
     assert.equal((await call('GET', '/objects/ItonamiReviewItem/r1/media/summary/content')).status, 404);
     assert.equal((await call('GET', `${server.url}api/v2/mediasets/x/items/y`)).status, 404);
 
-    // G4 derived properties (ObjectTable withProperties / function-backed columns).
-    const derived = await call('POST', '/objectSets/loadObjects', { objectSet: { type: 'withProperties', objectSet: set, derivedProperties: {} } });
-    assert.equal(derived.body.errorName, 'UnsupportedObjectSetType');
+    // G4: ObjectTable can project a runtime derived property.
+    const derived = await call('POST', '/objectSets/loadObjects', {
+      objectSet: { type: 'withProperties', objectSet: set, derivedProperties: { summaryCopy: { type: 'property', apiName: 'summary' } } },
+      select: ['summaryCopy'],
+    });
+    assert.equal(derived.status, 200);
+    assert.deepEqual(derived.body.data.map(row => [row.reviewId, row.summaryCopy]), [['r1', 'one']]);
 
     // G5: verify the daily bucket used by time histograms and the interval filter gap.
     const duration = await call('POST', '/objectSets/aggregate', {

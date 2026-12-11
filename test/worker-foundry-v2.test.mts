@@ -351,6 +351,11 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
   const linked = await child.$link.parentSnapshot.fetchOne();
   assert.equal(linked.basisCid, parent.basisCid);
   assert.equal(linked.factCount, parent.stats.facts);
+  const augmented = await client(OntologySnapshot).withProperties({
+    parentBasis: base => base.pivotTo('parentSnapshot').selectProperty('basisCid'),
+    parentFacts: base => base.pivotTo('parentSnapshot').selectProperty('factCount'),
+  }).fetchOne(snapshot.basisCid, { $select: ['parentBasis', 'parentFacts'] });
+  assert.deepEqual([augmented.parentBasis, augmented.parentFacts], [parent.basisCid, parent.stats.facts]);
   const snapshotLinks = [];
   for await (const link of client(OntologySnapshot).experimental_asyncIterLinks(['parentSnapshot'])) snapshotLinks.push(link);
   assert.deepEqual(snapshotLinks, [{
@@ -1288,6 +1293,18 @@ test('official SDKs read CAR links through Object Sets, link pages and a pinned 
   const platform = createPlatformClient(origin, async () => readerToken, undefined, fetcher);
   const scenario = await createScenario(branchClient);
   const scenarioRid = scenario.getScenarioReference();
+  const withRoomTotals = client(device).withProperties({
+    roomCount: base => base.pivotTo('rooms').aggregate('$count'),
+    totalNumber: base => base.pivotTo('rooms').aggregate('number:sum'),
+  });
+  const firstTotal = await withRoomTotals.where({ roomCount: { $gt: 0 } }).fetchPage({
+    $select: ['roomCount', 'totalNumber'], $orderBy: { roomCount: 'desc' },
+  });
+  assert.deepEqual(firstTotal.data.map(row => [row.$primaryKey, row.roomCount, row.totalNumber]), [[source, 3, 6]]);
+  const branched = await branchClient(device).withProperties({ roomCount: base => base.pivotTo('rooms').aggregate('$count') })
+    .fetchOne(source, { $select: ['roomCount'] });
+  assert.equal(branched.roomCount, 2);
+  assert.equal((await withRoomTotals.aggregate({ $select: { 'roomCount:sum': 'unordered' } })).roomCount.sum, 3);
   const searchBase = { select: [], selectV2: [] };
   const filter: Parameters<typeof searchObjects>[3] = {
     ...searchBase,
