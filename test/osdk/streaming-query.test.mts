@@ -10,9 +10,10 @@ test('official OSDK consumes SQL Function SSE with versioned output and a termin
   const model = deleteProbe();
   const token = randomBytes(32).toString('base64url');
   const apiName = 'sampleForStreaming';
+  const branchRid = 'ri.branch..branch.test-lab';
   const server = await startOsdkServer({
     models: [model], token, seed: false,
-    branches: { lab: { rid: 'ri.branch..branch.test-lab', modifies: [
+    branches: { lab: { rid: branchRid, modifies: [
       { objectType: 'ProbeItem', primaryKey: 'i', properties: { label: 'branch label' } },
     ] } },
     sqlFunctions: [
@@ -61,8 +62,10 @@ test('official OSDK consumes SQL Function SSE with versioned output and a termin
 
   const empty = await fetchSse({}, new URL(endpoint.href.replace(apiName, 'emptyRows')));
   assert.equal(await empty.text(), 'data: {"type":"data","value":[]}\n\n');
-  const branch = await fetchSse({ branch: 'ri.branch..branch.test-lab' }, new URL(endpoint.href.replace(apiName, 'localBranchLabel')));
-  assert.equal(await branch.text(), 'data: {"type":"data","value":[{"label":"branch label"}]}\n\n');
+  const branched = createClient(server.url, model.rid, async () => token, { UNSTABLE_DO_NOT_USE_BRANCH: branchRid });
+  const branchedQuery = { type: 'query', apiName: 'localBranchLabel' } as const;
+  assert.deepEqual(await branched(branchedQuery as any).executeFunction({}), [{ label: 'branch label' }]);
+  assert.deepEqual(await Array.fromAsync(branched(streamingFunction).executeStreamingFunction(branchedQuery, {})), [{ label: 'branch label' }]);
   const transaction = new URL(endpoint);
   transaction.searchParams.set('transactionId', 'unowned-transaction');
   for (const [response, status, name] of [

@@ -25,7 +25,7 @@ import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { page } from '../../src/osdk/query.mts';
 import { fakeB2, start } from './harness.mts';
 import { DEFAULT_LIMITS } from '../../worker/src/agent-identity.mts';
-import { child as stagedChild, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from '../../test/foundry/worker-staged-fixture.mts';
+import { child as stagedChild, functionBranchRid, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from '../../test/foundry/worker-staged-fixture.mts';
 
 const now = Date.now();
 const many = (n, f) => Promise.all(Array.from({ length: n }, (_, i) => f(i)));
@@ -173,6 +173,11 @@ test('Worker runs the official WriteableClient inside an authorized staged Actio
   assert.equal(typeof JSON.parse(policyEvent.value), 'object');
   const rows = await Array.fromAsync(main(streamingFunction).executeStreamingFunction(query, {}));
   assert.deepEqual(rows, [{ id: 'old', label: 'before' }, { id: 'other', label: 'unrelated' }]);
+  const branch = createClient('https://yataverse.com', ontology, async () => bearer,
+    { UNSTABLE_DO_NOT_USE_BRANCH: functionBranchRid }, fetcher);
+  const expectedBranch = [{ id: 'old', label: 'before' }, { id: 'other', label: 'branch only' }];
+  assert.deepEqual(await branch(query as any).executeFunction({}), expectedBranch);
+  assert.deepEqual(await Array.fromAsync(branch(streamingFunction).executeStreamingFunction(query, {})), expectedBranch);
   await assert.rejects(client(delegated)(staged).applyAction({ mode: 'commit' }), { statusCode: 403 });
   const browser = await fetcher('https://yataverse.com/api/v2/ontologies/yataverse/actions/stage-children/apply', {
     method: 'POST', headers: { origin: 'http://localhost:3000', authorization: 'Bearer ' + bearer },

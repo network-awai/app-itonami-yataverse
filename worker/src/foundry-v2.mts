@@ -853,6 +853,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       },
     };
   });
+  const publishedSqlSnapshot = (branch: string | undefined) => async () => {
+    const scope = await publishedCarScope(env, branch, loadSnapshot, ontology);
+    return { snapshot: { ...scope.snapshot, registry: branchRegistry(scope.snapshot, scope.branch), tables: carTables(ontology, scope) } };
+  };
   if (streamingQuery) {
     const name = streamingQuery[1];
     try {
@@ -884,10 +888,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       } else {
         result = await handlePublishedSqlFunction({
           request, env, readCapped, loadSnapshot, functionName: name, isMetadata: false, streaming: input,
-          scopedSnapshot: stagedSqlSnapshot || (async () => {
-            const scope = await publishedCarScope(env, input.branch, loadSnapshot, ontology);
-            return { snapshot: { ...scope.snapshot, registry: branchRegistry(scope.snapshot, scope.branch), tables: carTables(ontology, scope) } };
-          }),
+          scopedSnapshot: stagedSqlSnapshot || publishedSqlSnapshot(input.branch),
         });
       }
       if (!result) throw queryNotFound(name);
@@ -903,28 +904,28 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   }
   const functionName = (query ?? queryType)?.[2];
   if (functionName) {
-    const definition = builtInQueries.find(item => item.apiName === functionName);
-    if (definition) {
-      const versions = url.searchParams.getAll('version');
-      if (url.searchParams.size && (url.searchParams.size !== 1 || versions[0] !== definition.version)) {
-        return unsupportedQuery();
+    try {
+      const { url: options, branch } = carReadQuery(url);
+      if (!supportsReadQuery(options, ['version'])) return unsupportedQuery();
+      const version = options.searchParams.get('version') ?? undefined;
+      const definition = builtInQueries.find(item => item.apiName === functionName);
+      if (definition) {
+        if (version !== undefined && version !== definition.version) throw queryNotFound(functionName);
+        if (!isMainBranch(branch)) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
+        if (queryType) return reply(definition);
+        return executeBuiltInQuery(definition, request);
       }
-      if (queryType) return reply(definition);
-      return executeBuiltInQuery(definition, request);
+      // Check published Ontology SQL Functions on the configured snapshot or env binding.
+      const sqlFnRes = await handlePublishedSqlFunction({
+        request, env, readCapped, loadSnapshot, functionName, isMetadata: Boolean(queryType), version,
+        scopedSnapshot: stagedSqlSnapshot || (branch !== undefined ? publishedSqlSnapshot(branch) : undefined),
+      });
+      if (sqlFnRes) return sqlFnRes;
+      throw queryNotFound(functionName);
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
     }
-    // Check published Ontology SQL Functions on the configured snapshot or env binding
-    const sqlFnRes = await handlePublishedSqlFunction({
-      request,
-      env,
-      readCapped,
-      loadSnapshot,
-      functionName,
-      isMetadata: Boolean(queryType),
-      version: url.searchParams.get('version') ?? undefined,
-      scopedSnapshot: stagedSqlSnapshot,
-    });
-    if (sqlFnRes) return sqlFnRes;
-    return error(404, 'NOT_FOUND', 'QueryTypeNotFound');
   }
   if (metadata) {
     if (metadata[2] !== ontologySnapshot.apiName) {

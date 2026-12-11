@@ -8,6 +8,7 @@ export const parent = { type: 'object', apiName: 'Parent' } as any;
 export const child = { type: 'object', apiName: 'Child' } as any;
 export const staged = { type: 'action', apiName: 'stage-children' } as const;
 export const describe = { type: 'action', apiName: 'stage-parent' } as const;
+export const functionBranchRid = 'ri.branch..branch.worker-query-lab';
 export const setLabel = { type: 'action', apiName: 'set-child-label' } as const;
 const sqlFn = { type: 'query', apiName: 'readStagedChildren' } as any;
 export const sqlFunctions = JSON.stringify([{ apiName: sqlFn.apiName, sql: 'SELECT id, label FROM Child ORDER BY id' }]);
@@ -27,6 +28,9 @@ export function stagedSnapshot() {
       { connectorId: 'children', id: 'old', label: 'before' },
       { connectorId: 'children', id: 'other', label: 'unrelated' },
     ],
+    branches: { lab: { rid: functionBranchRid, modifies: [
+      { objectType: child.apiName, primaryKey: 'other', properties: { label: 'branch only' } },
+    ] } },
     relations: [{
       sourceObjectType: parent.apiName, targetObjectType: child.apiName,
       sourceRelationApiName: 'children', targetRelationApiName: 'parents',

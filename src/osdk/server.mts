@@ -545,6 +545,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     return overlay;
   }
 
+  function functionSnapshot(store: OntologyStore, branch?: string) {
+    const overlay = branchOverlay(branch);
+    const snapshot = buildSqlSnapshot(store);
+    return overlay ? { ...snapshot, tables: applyOverlayToTables(snapshot, overlay) } : snapshot;
+  }
+
   function readScenarioBase(owner: OntologyStore, branch: string | undefined): Record<string, Row[]> {
     const model = viewOf(owner).model;
     const names = Object.keys(model.objectTypes);
@@ -658,14 +664,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (transaction && (transaction.id !== transactionQuery || transaction.owner !== owner || input.branch !== undefined)) {
         throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
       }
-      const branch = branchOverlay(input.branch);
       const query = selectStreamingQuery(sqlFunctionVersions.values(), streamingQuery[1], input);
       if (!query) throw queryNotFound(streamingQuery[1]);
-      const snapshot = buildSqlSnapshot(transaction ? stagedView(transaction) : owner);
+      const snapshot = functionSnapshot(transaction ? stagedView(transaction) : owner, input.branch);
       let event: string;
       try {
-        const tables = branch ? applyOverlayToTables(snapshot, branch) : snapshot.tables;
-        const result = executeOntologySqlFunction({ ...snapshot, tables }, query, input.parameters);
+        const result = executeOntologySqlFunction(snapshot, query, input.parameters);
         event = functionDataEvent(result.value);
       } catch (error) {
         if (!(error instanceof SqlError)) throw error;
@@ -676,7 +680,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (transaction && (parts[0] !== 'ontologies' || !parts[1] || parts[1] === 'attachments' || scenarioQuery || branchQuery)) {
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
-    if (branchQuery && !scenarioQuery && !bulkLinks) {
+    const queryBranch = parts[0] === 'ontologies' && ((method === 'GET' && parts[2] === 'queryTypes')
+      || (method === 'POST' && parts.length === 5 && parts[2] === 'queries' && parts[4] === 'execute'));
+    if (branchQuery && !scenarioQuery && !bulkLinks && !queryBranch) {
       throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'branch' });
     }
 
@@ -1007,6 +1013,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       return [200, { data: [] }];
     }
     if (collection === 'queryTypes' && get) {
+      branchOverlay(branchQuery ?? undefined);
       if (a === undefined) {
         return [200, { data: [...sqlFunctionsMap.values()].map((f) => ({
           apiName: f.apiName,
@@ -1036,7 +1043,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (!f) throw queryNotFound(a);
       const body = await readJson(request);
       refreshScope();
-      const sqlSnap = buildSqlSnapshot(store);
+      const sqlSnap = functionSnapshot(store, scenario ? undefined : (branchQuery ?? undefined));
       try {
         const res = executeOntologySqlFunction(sqlSnap, f, body.parameters ?? {});
         return [200, { value: res.rows, columns: res.columns, rowCount: res.rowCount, basisCid: res.basisCid }];
