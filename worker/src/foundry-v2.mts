@@ -27,7 +27,7 @@ import { isPrivateAttachmentRid, workerPrivateAttachments } from './foundry-priv
 import { rowAttachmentRids } from '../../src/osdk/attachment-values.mts';
 import { MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_ROUTE, MEDIA_SET_READ_SCOPE, readMediaItem, readMediaProperty } from './foundry-media.mts';
 import { TIME_SERIES_ROUTE, readTimeSeries } from './foundry-time-series.mts';
-import { pkKey, StoreError, type PrimaryKey } from '../../src/osdk/store.mts';
+import { OntologyStore, pkKey, StoreError, type PrimaryKey } from '../../src/osdk/store.mts';
 import { applyOverlayToTables, findOntologyBranch } from '../../src/ontology.mts';
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
 import { interfaceMetadata, requireInterface, requireInterfaceLink } from '../../src/osdk/interface-sets.mts';
@@ -40,7 +40,7 @@ import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAc
 
 import uiPolicy from '../../ontology/awai-vm-ui.json' with { type: 'json' };
 import { forecastAwaiVm } from '../../src/awai-vm-forecast.mts';
-import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, SqlError } from '../../src/ontology-sql.mts';
+import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlSchemaTables, SqlError } from '../../src/ontology-sql.mts';
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import {
   executeFoundryOntologySql, ONTOLOGY_SQL_BODY_LIMIT, ONTOLOGY_SQL_CONTENT_TYPE,
@@ -1583,7 +1583,7 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
     if (catalog) {
       const tables = new Map<string, ReturnType<typeof sqlTableFromObjectRows>>();
       for (const type of Object.values(catalog.model.objectTypes)) {
-        const table = sqlTableFromObjectRows(type.apiName, type, catalog.store.all(type.apiName));
+        const table = sqlTableFromObjectRows(type.apiName, type, sqlRequest.dryRun ? [] : catalog.store.all(type.apiName));
         tables.set(type.apiName.toLowerCase(), table);
         tables.set(objectTypeRid(catalog.model, type.apiName).toLowerCase(), table);
       }
@@ -1616,6 +1616,11 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
       for (const [name, definition] of sqlRequest.tableProviders) {
         const resolved = await resolveObjectSetReferences(definition, loadReference, catalog ? undefined : metadataType.apiName);
         if (!catalog && usesSnapshotMetadata(resolved, metadataModel, metadataType.apiName)) {
+          if (sqlRequest.dryRun) {
+            evaluateObjectSet(resolved, { store: new OntologyStore(metadataModel), temporary: new Map(), validateFilterSchema: true });
+            fixedTables.set(name, sqlTableFromObjectRows(name, metadataType, []));
+            continue;
+          }
           const select = Object.keys(metadataType.properties);
           const pinnedCid = scenarioRid === undefined ? undefined : scope?.snapshot.basisCid;
           const result = await readSnapshotObjectSet(ontology, 'loadObjects', { objectSet: resolved, select, excludeRid: true },
@@ -1635,7 +1640,12 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
         providers = workerSqlTableProviders(ontology, registry, definitions, WORKER_FOUNDRY_SQL_LIMITS.maxScanRows, fixedTables);
       }
     }
-    if (scope) snapshot = { ...snapshot, tables: carTables(ontology, scope) };
+    if (scope) {
+      snapshot = {
+        ...snapshot,
+        tables: sqlRequest.dryRun ? ontologySqlSchemaTables(snapshot, scope.branch) : carTables(ontology, scope),
+      };
+    }
     const arrow = executeFoundryOntologySql(snapshot, sqlRequest, WORKER_FOUNDRY_SQL_LIMITS, providers);
     return new Response(arrow, {
       headers: { 'content-type': ONTOLOGY_SQL_CONTENT_TYPE, 'cache-control': 'no-store' },

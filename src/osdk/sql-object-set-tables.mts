@@ -18,7 +18,7 @@ export type SqlTable = {
 
 type SqlTables = Map<string, SqlTable>;
 
-export type MaterializeSqlProviders = (tables: SqlTables) => SqlTables;
+export type MaterializeSqlProviders = (tables: SqlTables, schemaOnly: boolean) => SqlTables;
 
 export function sqlTableFromObjectRows(name: string, type: ObjectTypeModel, rows: Row[]): SqlTable {
   const pkColumn = type.primaryKey;

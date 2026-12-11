@@ -690,12 +690,18 @@ export function compileExpr(expr, scope, ErrorCtor, {
     case 'star':
       return expr;
     case 'column': {
+      const missingColumn = () => {
+        if (scope.strictColumns) {
+          throw new ErrorCtor('sql-unknown-column', expr.table ? `${expr.table}.${expr.column}` : expr.column);
+        }
+        return { kind: 'col_null' };
+      };
       if (expr.table) {
         const tblLower = expr.table.toLowerCase();
         const slot = scope.aliasToSlot.get(tblLower);
         if (slot !== undefined) {
           const canonical = scope.tables[slot].columnMap.get(expr.column.toLowerCase()) ?? null;
-          if (!canonical) return { kind: 'col_null' };
+          if (!canonical) return missingColumn();
           if (singleTableSlot !== null) {
             return bindTypedColumn({ kind: 'col_single', key: canonical }, scope.tables[slot]);
           }
@@ -721,7 +727,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
           const outerSlot = outerScope.aliasToSlot.get(tblLower);
           if (outerSlot !== undefined) {
             const canonical = outerScope.tables[outerSlot].columnMap.get(expr.column.toLowerCase()) ?? null;
-            if (!canonical) return { kind: 'col_null' };
+            if (!canonical) return missingColumn();
             return bindTypedColumn({ kind: 'col_outer', slot: outerSlot, key: canonical, outerIsSingle: outerScope.isSingleTable }, outerScope.tables[outerSlot]);
           }
           const outerStruct = resolveUnqualifiedInScope(tblLower, outerScope);
@@ -780,6 +786,10 @@ export function compileExpr(expr, scope, ErrorCtor, {
 
       if (projectedAliases && projectedAliases.has(expr.column)) {
         return { kind: 'col_projected', name: expr.column, fallback: resolvedBase };
+      }
+      if (resolvedBase.kind === 'col_null') return missingColumn();
+      if (resolvedBase.kind === 'col_ambiguous' && scope.strictColumns) {
+        throw new ErrorCtor('sql-ambiguous-column', expr.column);
       }
       return resolvedBase;
     }
@@ -1397,7 +1407,7 @@ export function compileQueryPlan(
   snapshot,
   ast,
   ErrorCtor,
-  { virtualTables = null, outerScope = null, dialect = 'yataverse', tablesMap = null } = {},
+  { virtualTables = null, outerScope = null, dialect = 'yataverse', tablesMap = null, strictColumns = false } = {},
 ) {
   const baseTables = tablesMap ?? snapshot.tables;
   const loadTable = (tableName) => {
@@ -1463,6 +1473,7 @@ export function compileQueryPlan(
     isSingleTable: tables.length === 1,
     hasOntologyTable,
     hasDatasetTable,
+    strictColumns,
   };
 
   // Identify leading contiguous INNER JOIN prefix (slot 0 .. innerPrefixEnd inclusive)

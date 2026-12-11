@@ -1090,6 +1090,57 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
     query: 'SELECT employeeId FROM Employee', dryRun: true,
   }, { preview: true });
   assert.equal(decodeArrowIpcStream(new Uint8Array(await dry.arrayBuffer())).rowCount, 0);
+  const nestedDryRun = `
+    WITH eligible AS (SELECT employeeId, salary FROM TopEmployees WHERE salary > :floor)
+    SELECT d.employeeId, (SELECT MAX(x.salary) FROM eligible x) AS salary
+    FROM (SELECT * FROM eligible) d
+    WHERE d.employeeId IN (SELECT employeeId FROM Employee)
+      AND EXISTS (SELECT 1 FROM Employee e WHERE e.employeeId = d.employeeId)
+    UNION ALL
+    SELECT employeeId, salary FROM EmptyEmployees
+    ORDER BY employeeId
+  `;
+  const parameters = { type: 'namedParameterMapping', mapping: { floor: { type: 'integer', value: 100000 } } };
+  const originalAll = store.all;
+  store.all = () => assert.fail('Ontology SQL dryRun read the backing store');
+  try {
+    assert.deepEqual((await providerSql(nestedDryRun, { branch: 'raise-on-branch', parameters, dryRun: true })).rows, []);
+    assert.deepEqual((await providerSql("WITH domain AS (SELECT CAST(name AS INTEGER) AS n FROM Employee) SELECT n FROM domain",
+      { dryRun: true })).rows, []);
+    for (const query of [
+      'WITH x AS (SELECT missing FROM Employee) SELECT missing FROM x',
+      'SELECT d.salary FROM (SELECT employeeId FROM Employee) d',
+      'SELECT e.employeeId FROM Employee e WHERE EXISTS (SELECT 1 FROM Employee i WHERE i.employeeId = e.missing)',
+      'SELECT employeeId FROM Employee UNION ALL SELECT employeeId FROM Employee ORDER BY missing',
+    ]) {
+      await assert.rejects(providerSql(query, { dryRun: true }), error => {
+        assert.equal(error.statusCode, 500);
+        assert.equal(error.errorName, 'OntologyQueryFailed');
+        assert.match(error.parameters.errorMessage, /sql-unknown-column/);
+        return true;
+      });
+    }
+    for (const query of [
+      'SELECT (SELECT employeeId, salary FROM Employee LIMIT 1) FROM Employee',
+      'SELECT employeeId FROM Employee UNION ALL SELECT employeeId, salary FROM Employee',
+    ]) {
+      await assert.rejects(providerSql(query, { dryRun: true }), { statusCode: 400, errorName: 'QueryParseError' });
+    }
+    await assert.rejects(providerSql(`SELECT employeeId FROM Employee WHERE EXISTS (SELECT 1 FROM ${MISSING_RID})`,
+      { dryRun: true }), {
+      statusCode: 404, errorName: 'OntologyObjectTypeNotFound', parameters: { objectTypeRid: MISSING_RID },
+    });
+    const invalidProvider = {
+      ...localProviders.tableProviders.TopEmployees,
+      where: { type: 'gte', field: 'missing', value: 100000 },
+    };
+    await assert.rejects(providerSql('SELECT employeeId FROM invalid', { dryRun: true, tableProviders: { invalid: invalidProvider } }),
+      { statusCode: 400, errorName: 'PropertyNotFound' });
+  } finally {
+    store.all = originalAll;
+  }
+  assert.deepEqual((await providerSql(nestedDryRun, { branch: 'raise-on-branch', parameters })).rows,
+    [{ employeeId: 'e1', salary: 150000 }, { employeeId: 'e2', salary: 150000 }]);
   for (const [path, body, name] of [
     ['executeOntology', { query: 'SELECT employeeId FROM Employee' }, 'PreviewModeRequired'],
     ['executeOntology?preview=true', { query: 'UPDATE Employee SET salary = 0' }, 'QueryParseError'],
@@ -1289,6 +1340,17 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   assert.deepEqual((await workerProviders(topQuery, { branch: 'feature-raises' })).rows, raised);
   assert.deepEqual((await workerProviders(topQuery, { branch: 'ri.branch..branch.fff461d0-29eb-4413-a4cd-0c6b2d6a8ef9' })).rows, raised);
   assert.equal((await workerProviders(topQuery, { branch: 'feature-raises', dryRun: true })).rowCount, 0);
+  assert.deepEqual((await workerProviders(`
+    WITH selected AS (SELECT employeeId FROM top_employees)
+    SELECT s.employeeId FROM selected s
+    WHERE EXISTS (SELECT 1 FROM employee e WHERE e.employeeId = s.employeeId)
+    UNION ALL SELECT d.employeeId FROM (SELECT employeeId FROM selected) d
+    ORDER BY employeeId
+  `, { branch: 'feature-raises', dryRun: true })).rows, []);
+  assert.deepEqual((await workerProviders(
+    'WITH published AS (SELECT factCount FROM snapshots) SELECT factCount FROM published',
+    { dryRun: true, tableProviders: { snapshots: { type: 'base', objectType: 'OntologySnapshot' } } },
+  )).rows, []);
   assert.deepEqual((await workerProviders(topQuery, { branch: 'main' })).rows, [{ employeeId: 'emp-1' }]);
   for (const branch of ['missing-branch', 'constructor']) {
     await assert.rejects(workerProviders(topQuery, { branch }),

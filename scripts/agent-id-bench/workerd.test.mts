@@ -381,6 +381,18 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       ontologyIdentifier: identifier, scenarioRid: rid, query: "SELECT label, version FROM Device WHERE id = 'a'",
     }, { preview: true });
     assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await result.arrayBuffer())).rows, [{ label: 'new', version: 17 }]);
+    const dryQuery = {
+      ontologyIdentifier: identifier, scenarioRid: rid, dryRun: true,
+      query: `WITH chosen AS (SELECT id, label FROM selected)
+        SELECT c.label FROM chosen c WHERE EXISTS (SELECT 1 FROM Device d WHERE d.id = c.id)
+        UNION ALL SELECT label FROM (SELECT label FROM chosen) q ORDER BY label`,
+      tableProviders: { selected: { type: 'base', objectType: 'Device' } },
+    } as const;
+    const dry = await SqlQueries.executeOntology(platform, dryQuery, { preview: true });
+    assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await dry.arrayBuffer())).rows, []);
+    await assert.rejects(SqlQueries.executeOntology(platform, {
+      ...dryQuery, query: 'SELECT label FROM selected WHERE EXISTS (SELECT missing FROM Device)',
+    }, { preview: true }), { statusCode: 500, errorName: 'OntologyQueryFailed' });
     const selected = await SqlQueries.executeOntology(platform, {
       ontologyIdentifier: identifier, scenarioRid: rid, query: "SELECT label FROM selected WHERE id = 'c'",
       tableProviders: { selected: { type: 'base', objectType: 'Device' } },

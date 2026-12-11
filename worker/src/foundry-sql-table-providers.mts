@@ -10,12 +10,13 @@ export function workerSqlTableProviders(
   fixedTables: Map<string, SqlTable>,
 ): MaterializeSqlProviders {
   const schema = carObjectSetSchema(ontology, registry, maxRows);
-  return (tables) => {
+  return (tables, schemaOnly) => {
     const view = schema.view(tables);
+    const context = { ...view.context, validateFilterSchema: schemaOnly };
     function* evaluateProviders() {
       yield* fixedTables;
       for (const [name, definition] of definitions) {
-        yield [name, sqlObjectSetTable(name, evaluateObjectSet(definition, view.context), view)] as const;
+        yield [name, sqlObjectSetTable(name, evaluateObjectSet(definition, context), view)] as const;
       }
     }
     return addSqlProviderTables(tables, evaluateProviders(), maxRows);
@@ -25,11 +26,12 @@ export function workerSqlTableProviders(
 export function catalogSqlTableProviders(
   model: OntologyModel, definitions: Map<string, Json>, maxRows: number,
 ): MaterializeSqlProviders {
-  return (tables) => {
+  return (tables, schemaOnly) => {
     const view = sqlObjectSetView(model, tables);
+    const context = { ...view.context, validateFilterSchema: schemaOnly };
     function* evaluateProviders() {
       for (const [name, definition] of definitions) {
-        const selection = evaluateObjectSet(definition, view.context);
+        const selection = evaluateObjectSet(definition, context);
         yield [name, sqlObjectSetTable(name, selection, view)] as const;
       }
     }

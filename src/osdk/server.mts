@@ -375,7 +375,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }) : load(false);
   };
 
-  const buildSqlSnapshot = (selectedStore?: OntologyStore): Json => {
+  const buildSqlSnapshot = (selectedStore?: OntologyStore, schemaOnly = false): Json => {
     const targetStores = selectedStore ? [selectedStore] : [...stores.values()];
     const tables = new Map<string, Json>();
     const objectTypes: Json[] = [];
@@ -385,7 +385,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     for (const st of targetStores) {
       const { model: vModel, interfaces: scopes } = viewOf(st);
       for (const type of Object.values(vModel.objectTypes)) {
-        const typeRows = st.all(type.apiName);
+        const typeRows = schemaOnly ? [] : st.all(type.apiName);
         const pkCol = type.primaryKey;
         const pkIndex = new Map<string, Row>();
         const colMap = new Map<string, string>();
@@ -432,7 +432,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
 
       for (const scope of scopes) {
-        const hits = [...scope.mappings.keys()].flatMap(type => st.all(type).map(row => ({ type, row })));
+        const hits = schemaOnly ? [] : [...scope.mappings.keys()].flatMap(type => st.all(type).map(row => ({ type, row })));
         const id = scope.type.apiName;
         const entry = { ...sqlInterfaceTable(id, scope, hits), rid: scope.rid };
         tables.set(id.toLowerCase(), entry);
@@ -448,7 +448,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         const colA = `${link.sourceType}_${link.apiName}`;
         const colB = `${link.targetType}_source`;
         const relRows: Json[] = [];
-        const srcRows = st.all(link.sourceType);
+        const srcRows = schemaOnly ? [] : st.all(link.sourceType);
         const srcPk = vModel.objectTypes[link.sourceType]?.primaryKey;
         const tgtPk = vModel.objectTypes[link.targetType]?.primaryKey;
         if (srcPk && tgtPk) {
@@ -482,7 +482,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     for (const rel of options.relations ?? []) {
       const colA = `${rel.sourceObjectType}_${rel.sourceRelationApiName}`;
       const colB = `${rel.targetObjectType}_${rel.targetRelationApiName}`;
-      const relRows = (rel.links ?? []).map((l: Json) => ({
+      const relRows = (schemaOnly ? [] : rel.links ?? []).map((l: Json) => ({
         [colA]: Object.hasOwn(l, colA) ? l[colA] : l.target,
         [colB]: Object.hasOwn(l, colB) ? l[colB] : l.source,
       }));
@@ -654,19 +654,20 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         const store = scenario?.store ?? owner;
         const effectiveRequest = scenario ? { ...sqlRequest, scenarioRid: undefined, branch: undefined } : sqlRequest;
         const providers: MaterializeSqlProviders | undefined = store && sqlRequest.tableProviders.size
-          ? (tables) => {
+          ? (tables, schemaOnly) => {
             const visible = viewOf(store);
             const sqlView = sqlObjectSetView(visible.model, tables, ctxFor(store).temporary, visible.interfaces);
+            const context = { ...sqlView.context, validateFilterSchema: schemaOnly };
             function* evaluateProviders() {
               for (const [name, definition] of sqlRequest.tableProviders) {
                 guardObjectSet(visible, definition);
-                yield [name, sqlObjectSetTable(name, evaluateObjectSet(definition, sqlView.context), sqlView)] as const;
+                yield [name, sqlObjectSetTable(name, evaluateObjectSet(definition, context), sqlView)] as const;
               }
             }
             return addSqlProviderTables(tables, evaluateProviders(), DEFAULT_SQL_LIMITS.maxScanRows);
           }
           : undefined;
-        const arrow = executeFoundryOntologySql(buildSqlSnapshot(store), effectiveRequest, undefined, providers);
+        const arrow = executeFoundryOntologySql(buildSqlSnapshot(store, sqlRequest.dryRun), effectiveRequest, undefined, providers);
         return [200, { __rawBody: arrow, __contentType: ONTOLOGY_SQL_CONTENT_TYPE }];
       }
       if (parts.length === 2 && parts[1] === 'execute') {
