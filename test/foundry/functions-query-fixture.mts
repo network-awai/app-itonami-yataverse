@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import type { createPlatformClient } from '@osdk/client';
 import { execute as executeOntologyQuery } from '@osdk/foundry.ontologies/Query';
-import { get as getOntologyQueryType } from '@osdk/foundry.ontologies/QueryType';
+import { get as getOntologyQueryType, getByRidBatch as getOntologyQueryTypeBatch, list as listOntologyQueryTypes } from '@osdk/foundry.ontologies/QueryType';
 
 // Use the Platform SDK version pinned transitively by the audited OSDK.
 export const Query = await import(createRequire(import.meta.resolve('@osdk/client')).resolve('@osdk/foundry.functions/Query'));
@@ -75,6 +75,46 @@ export async function assertOntologyQueryVersions(platform: ReturnType<typeof cr
   assert.equal((await getOntologyQueryType(platform, ontology, rangedHostedName, { version: '1.2.0' })).version, '1.2.0');
   await assert.rejects(getOntologyQueryType(platform, ontology, rangedHostedName, { version: '^1.2.0' }),
     { statusCode: 404, errorName: 'QueryTypeNotFound' });
+}
+
+export async function assertOntologyQueryCatalog(platform: ReturnType<typeof createPlatformClient>, ontology: string) {
+  const first = await listOntologyQueryTypes(platform, ontology, { pageSize: 1 });
+  assert.equal(first.data.length, 1);
+  assert.ok(first.nextPageToken);
+  const all = [...first.data];
+  let cursor: string | undefined = first.nextPageToken;
+  while (cursor) {
+    const next = await listOntologyQueryTypes(platform, ontology, { pageSize: 1, pageToken: cursor });
+    all.push(...next.data);
+    cursor = next.nextPageToken;
+  }
+  const names = all.map(entry => entry.apiName);
+  assert.deepEqual(names, [...new Set(names)].sort());
+  assert.ok(names.includes(sqlName));
+  for (const hidden of [globalName, deferredName, 'foreignScopedPrice', 'unrelatedInvalidSql']) assert.ok(!names.includes(hidden));
+  const hosted = await getOntologyQueryType(platform, ontology, rangedHostedName);
+  assert.equal(hosted.version, '2.0.0-beta.1');
+  assert.deepEqual(all.find(entry => entry.apiName === rangedHostedName), hosted);
+  const batch = (requests: Array<{ queryTypeRid: string; functionVersion?: string }>, branch?: string) =>
+    getOntologyQueryTypeBatch(platform, ontology, { requests }, { ...preview, branch });
+  assert.deepEqual((await batch([
+    { queryTypeRid: hosted.rid },
+    { queryTypeRid: 'ri.function-registry.main.function.missing' },
+    { queryTypeRid: globalRid },
+    { queryTypeRid: 'ri.function-registry.main.function.foreign-price' },
+    { queryTypeRid: hosted.rid, functionVersion: '1.2.0' },
+    { queryTypeRid: hosted.rid, functionVersion: '3.0.0' },
+    { queryTypeRid: sqlRid },
+  ])).data.map(entry => [entry.apiName, entry.version]), [
+    [rangedHostedName, '2.0.0-beta.1'], [rangedHostedName, '1.2.0'], [sqlName, '1.0.0'],
+  ]);
+  const branchPage = await listOntologyQueryTypes(platform, ontology, { branch: branchRid });
+  assert.deepEqual(branchPage.data.map(entry => [entry.apiName, entry.version]), [[rangedHostedName, '1.20.0']]);
+  assert.deepEqual((await batch([{ queryTypeRid: hosted.rid }, { queryTypeRid: sqlRid }], branchRid)).data, branchPage.data);
+  await assert.rejects(listOntologyQueryTypes(platform, ontology, { branch: branchRid, pageSize: 1, pageToken: first.nextPageToken }),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
+  await assert.rejects(batch(Array.from({ length: 101 }, () => ({ queryTypeRid: hosted.rid }))),
+    { statusCode: 400, errorName: 'InvalidBatchRequest' });
 }
 
 export async function assertAsyncFunctionsV2(platform: ReturnType<typeof createPlatformClient>, ontology: string) {

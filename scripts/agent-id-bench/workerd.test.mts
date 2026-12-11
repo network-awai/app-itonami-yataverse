@@ -17,6 +17,7 @@ import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
 import { execute as executeOntologyQuery } from '@osdk/foundry.ontologies/Query';
+import { getByRidBatch as getOntologyQueryTypeBatch, list as listOntologyQueryTypes } from '@osdk/foundry.ontologies/QueryType';
 import { aggregate as aggregateObjects, list as listObjects, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
 import { search as searchActionTypes } from '@osdk/foundry.ontologies/ActionTypeV2';
@@ -29,7 +30,7 @@ import { startFunctionExecutionCoordinator } from '../../src/osdk/function-execu
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { page } from '../../src/osdk/query.mts';
-import { assertAsyncFunctionsV2, assertFunctionsV2, assertOntologyQueryVersions, deferredName, Execution, globalName, preview, Query, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
+import { assertAsyncFunctionsV2, assertFunctionsV2, assertOntologyQueryCatalog, assertOntologyQueryVersions, deferredName, Execution, globalName, preview, Query, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
 import { assertFunctionValueTypes, ValueType, VersionId } from '../../test/foundry/function-value-types-fixture.mts';
 import { previousValueType, valueTypeCatalog, valueTypeRid } from '../../test/foundry/function-value-types-model.mts';
 import { fakeB2, start } from './harness.mts';
@@ -100,6 +101,12 @@ test('official Platform SDK reads and executes preview Functions v2 through work
   const ontologyReader = scopedClient('api:ontologies-read');
   await assert.rejects(Query.get(ontologyReader, globalName, preview), { statusCode: 403 });
   await assertOntologyQueryVersions(ontologyReader, ontology);
+  await assertOntologyQueryCatalog(ontologyReader, ontology);
+  await assert.rejects(listOntologyQueryTypes(both, ontology), { statusCode: 403, errorName: 'PermissionDenied' });
+  const page = await listOntologyQueryTypes(ontologyReader, ontology, { pageSize: 1 });
+  const otherReader = scopedClient('api:ontologies-read', 'other-subject');
+  await assert.rejects(listOntologyQueryTypes(otherReader, ontology, { pageSize: 1, pageToken: page.nextPageToken }),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
   const builtIn = await executeOntologyQuery(ontologyReader, ontology, 'getAwaiVmUiPolicy', { parameters: {} }, { version: '~1.0' });
   assert.equal(JSON.parse(String(builtIn.value)).schema, 'awai.vm.ui.v1');
 });
@@ -162,6 +169,14 @@ test('official SDK reads and executes SQL Function versions pinned by an approve
     await assert.rejects(ranged('^9.0.0'), { statusCode: 404, errorName: 'QueryTypeNotFound' });
     const metadata = await OntologiesV2.getFullMetadata(client, config.FOUNDRY_ONTOLOGY_RID, preview);
     assert.equal(metadata.queryTypes[name].version, '1.0.0');
+    const catalog = await listOntologyQueryTypes(client, scope.ontology);
+    assert.deepEqual(catalog.data.find(entry => entry.apiName === name), metadata.queryTypes[name]);
+    assert.ok(!catalog.data.some(entry => entry.apiName === 'unapprovedQuery'));
+    const batch = await getOntologyQueryTypeBatch(client, scope.ontology, { requests: [
+      { queryTypeRid: v1.rid }, { queryTypeRid: v1.rid, functionVersion: '2.0.0' },
+      { queryTypeRid: v1.rid, functionVersion: '9.0.0' },
+    ] }, preview);
+    assert.deepEqual(batch.data.map(entry => entry.version), ['1.0.0', '2.0.0']);
   }
 
   const first = await clients();
@@ -176,6 +191,9 @@ test('official SDK reads and executes SQL Function versions pinned by an approve
   const denied = await clients({ READ_DENY_CIDS: snapshot.blockCids.sqlFunctions });
   t.after(() => denied.mf.dispose());
   await assert.rejects(Query.get(denied.client, name, preview), { statusCode: 451 });
+  await assert.rejects(listOntologyQueryTypes(denied.client, config.FOUNDRY_ONTOLOGY_RID), { statusCode: 451 });
+  await assert.rejects(getOntologyQueryTypeBatch(denied.client, config.FOUNDRY_ONTOLOGY_RID,
+    { requests: [{ queryTypeRid: v1.rid }] }, preview), { statusCode: 451 });
   await assert.rejects(Query.executeAsync(denied.client, name, { ontology: config.FOUNDRY_ONTOLOGY_RID }, preview),
     { statusCode: 451 });
   assert.equal(b2.calls.put, 0);

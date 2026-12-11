@@ -59,21 +59,27 @@ export function registerHostedQueries(queries: readonly HostedQuery[]) {
     versions.push(query);
     registrations.set(query.apiName, versions);
   }
+  function scopedVersions(apiName: string, ontology: readonly (string | undefined)[], branch?: string) {
+    const candidates = (registrations.get(apiName) ?? []).filter(query =>
+      ontology.includes(query.ontology) && branchKey(query.branch) === branchKey(branch));
+    const versions = new Set(candidates.map(query => query.version));
+    if (versions.size !== candidates.length) {
+      throw new StoreError(503, 'UNAVAILABLE', 'StreamingQueryRegistrationInvalid', { queryApiName: apiName });
+    }
+    return candidates;
+  }
   return {
+    ontologyCatalog(identities: readonly string[], branch?: string) {
+      return Array.from(registrations.keys()).flatMap(name => scopedVersions(name, identities, branch));
+    },
     catalog: queries.filter(query => branchKey(query.branch) === undefined)
       .map(query => ({ ...hostedQueryMetadata(query), publishedAt: query.publishedAt })),
     get(
       ontology: readonly (string | undefined)[], apiName: string, branch?: string,
       selection: QuerySelection | OntologyQuerySelection = defaultVersion,
     ) {
-      const scoped = registrations.get(apiName)?.filter(query => ontology.includes(query.ontology));
-      if (!scoped?.length) return undefined;
-      const candidates = scoped.filter(query => branchKey(query.branch) === branchKey(branch));
+      const candidates = scopedVersions(apiName, ontology, branch);
       if (!candidates.length) return undefined;
-      const registeredVersions = new Set(candidates.map(entry => entry.version));
-      if (registeredVersions.size !== candidates.length) {
-        throw new StoreError(503, 'UNAVAILABLE', 'StreamingQueryRegistrationInvalid', { queryApiName: apiName });
-      }
       const query = 'kind' in selection ? selectOntologyQueryVersion(candidates, apiName, selection)
         : selectStreamingQuery(candidates, apiName, selection);
       if (!query) throw queryNotFound(apiName);

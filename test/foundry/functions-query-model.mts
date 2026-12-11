@@ -28,6 +28,8 @@ export function priceFunctions(ontology: string, canceled = () => {}): QueryFunc
     { ...ranged, version: '2.0.0-beta.1', publishedAt: '2026-04-01T00:00:00Z', execute: () => 199 },
     { ...ranged, version: '1.20.0', branch: branchRid, execute: () => 120 },
     { ...ranged, version: 'legacy-release', publishedAt: '2026-01-01T00:00:00Z', execute: () => 1 },
+    { ...ranged, apiName: 'foreignScopedPrice', rid: 'ri.function-registry.main.function.foreign-price',
+      version: '1.0.0', ontology: 'ri.ontology.main.ontology.ffffffff-ffff-ffff-ffff-ffffffffffff', execute: () => 999 },
     { ...metadata, version: '1.2.0', publishedAt: '2026-01-01T00:00:00Z', execute: ({ price }) => Number(price) + 2 },
     { ...metadata, version: '1.10.0', publishedAt: '2026-02-01T00:00:00Z', execute: ({ price }) => Number(price) + 10 },
     { ...metadata, version: '2.0.0-beta', publishedAt: '2026-03-01T00:00:00Z', execute: ({ price }) => Number(price) + 20 },

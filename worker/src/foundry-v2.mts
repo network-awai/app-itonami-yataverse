@@ -49,6 +49,9 @@ import { applyOverlayToTables, findOntologyBranch } from '../../src/ontology.mts
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
 import { interfaceMetadata, requireInterface, requireInterfaceLink } from '../../src/osdk/interface-sets.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from '../../src/osdk/action-metadata.mts';
+import {
+  queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
+} from '../../src/osdk/ontology-query-catalog.mts';
 import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, objectListingQuery, selection } from '../../src/osdk/object-set-reads.mts';
 import { metadataOptions, metadataSelection, ontologyFullMetadata, selectedQueryMetadata, type MetadataSelection } from '../../src/osdk/ontology-metadata.mts';
 import { fullMetadata, objectNotFoundParameters, objectTypeRid, objectTypeV2, ontologyV2, wireObject } from '../../src/osdk/object-wire.mts';
@@ -247,7 +250,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const actionType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(actionTypes|actionTypesFullMetadata)(?:\/([a-zA-Z0-9_.-]+)(?:\/([a-zA-Z0-9_.-]+))?)?$/.exec(url.pathname);
   const actionMetadata = actionType && actionMetadataRoute(actionType.slice(2).filter(part => part !== undefined), request.method);
   const query = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queries\/([a-zA-Z0-9_-]+)\/execute$/.exec(url.pathname);
-  const queryType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queryTypes\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
+  const queryType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(queryTypes)(?:\/([a-zA-Z0-9_-]+))?$/.exec(url.pathname);
+  const queryCatalog = queryType && queryTypeCatalogRoute(queryType.slice(2).filter(part => part !== undefined), request.method);
   const load = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectSets\/([^/]+)$/.exec(url.pathname);
   const loadOperation = objectRead ? directObjectReads[objectRead[3]].operation
     : load && objectSetRead(['objectSets', load[2]]);
@@ -262,7 +266,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = selectiveMetadata || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
-  const methods = publicationRoute ? ['GET', 'PUT'] : [functionRoute?.method ?? actionMetadata?.method ?? (conjure ? conjureLinksMethod(conjure) : method)];
+  const methods = publicationRoute ? ['GET', 'PUT'] : [functionRoute?.method ?? actionMetadata?.method ?? queryCatalog?.method ?? (conjure ? conjureLinksMethod(conjure) : method)];
   if (!methods.includes(request.method)) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: methods.join(', ') });
   }
@@ -735,6 +739,13 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       throw failure;
     }
   }
+  const builtInQueries = [countSnapshotQuads, forecastAwaiVmQuery, listAwaiPublicResources, getAwaiVmUiPolicy];
+  if (queryCatalog) {
+    return readCarQueryTypeCatalog({
+      route: queryCatalog, url, request, readCapped, ontology, env, loadSnapshot, hostedQueries, builtInQueries,
+      android: Boolean(androidOntology), staged, scope: pageScope(url.searchParams.get('branch') ?? undefined),
+    });
+  }
   if (actionMetadata) {
     return readCarActionMetadata(ontology, approvedSnapshot(env), loadSnapshot, url,
       actionMetadata, request, readCapped, androidOntology?.catalog.model, pageScope(url.searchParams.get('branch') ?? undefined));
@@ -869,7 +880,6 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
         || claims.sub !== claims.client_id) return error(403, 'PERMISSION_DENIED', 'PermissionDenied');
     return applyImportCar(request, readCapped, importCar, claims.sub);
   }
-  const builtInQueries = [countSnapshotQuads, forecastAwaiVmQuery, listAwaiPublicResources, getAwaiVmUiPolicy];
   const executeBuiltInQuery = (definition, source: Request) => {
     if (definition === forecastAwaiVmQuery) return executeAwaiVmForecast(source, readCapped);
     if (definition === listAwaiPublicResources) return executePublicResourceList(source, readCapped, fetchImpl);
@@ -1044,7 +1054,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
     }
   }
-  const functionName = (query ?? queryType)?.[2];
+  const functionName = query?.[2] ?? queryType?.[3];
   if (functionName) {
     try {
       const { url: options, branch } = carReadQuery(url);
@@ -1614,6 +1624,50 @@ function readCarObjectSet(ontology, scope, operation, body, pagination, material
         .filter(([name, property]) => !Object.hasOwn(derived, name) && property.dataType.type !== 'vector').map(([name]) => name) };
   }
   return loadObjectsPage(store.model, result, body, pagination, operation, materialize);
+}
+
+async function readCarQueryTypeCatalog({
+  route, url, request, readCapped, ontology, env, loadSnapshot, hostedQueries, builtInQueries, android, staged, scope,
+}) {
+  try {
+    validateQueryTypeCatalogQuery(route, url);
+    const branch = url.searchParams.get('branch') ?? undefined;
+    if (staged && branch !== undefined) throw transactionNotFound();
+    const requests = route.kind === 'batch'
+      ? queryTypeBatchRequest(await readBoundedJson(request, readCapped, 128 * 1024)) : undefined;
+    const main = isMainBranch(branch);
+    if (android) {
+      if (!main) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
+      return reply(readQueryTypeCatalog([], url, scope, requests));
+    }
+    const hosted = hostedQueries?.ontologyCatalog([ontology.rid, ontology.apiName], branch) ?? [];
+    const { snapshot, allFns } = await publishedSqlFunctionScope({
+      env, loadSnapshot, scopedSnapshot: staged ? () => staged.read() : undefined,
+    });
+    const sqlVisible = main || Boolean(snapshot && findOntologyBranch(snapshot.branches, branch));
+    if (!sqlVisible && !hosted.length) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
+    const reserved = new Set(builtInQueries.map(definition => definition.apiName));
+    const sql = sqlVisible ? allFns.flatMap(definition => {
+      if (typeof definition?.apiName !== 'string' || (!main && reserved.has(definition.apiName))) return [];
+      return [{ ...definition, rid: definition.rid ?? `ri.function-registry.main.function.${definition.apiName}` }];
+    }) : [];
+    return reply(readQueryTypeCatalog([
+      { entries: queryTypeEntries(hosted, hostedOntologyQueryType) },
+      { entries: main ? queryTypeEntries(builtInQueries, definition => ({ ...definition, typeReferences: definition.typeReferences ?? {} })) : [] },
+      { entries: queryTypeEntries(sql, definition => {
+        try {
+          return ontologySqlFunctionMetadata(defineOntologySqlFunction(definition));
+        } catch (failure) {
+          if (failure instanceof SqlError) return undefined;
+          throw failure;
+        }
+      }), missingSemanticVersion: 'first' },
+    ], url, [...scope, snapshot?.basisCid], requests));
+  } catch (failure) {
+    if (failure instanceof SyntaxError) return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
+    if (!(failure instanceof StoreError)) throw failure;
+    return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+  }
 }
 
 async function readCarActionMetadata(ontology, cid, loadSnapshot, url, route, request, readCapped, catalogModel, pageScope) {

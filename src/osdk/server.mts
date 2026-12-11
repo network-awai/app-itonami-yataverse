@@ -35,6 +35,9 @@ import { OntologyStore, StoreError, pkKey, type Change, type EditPlanner, type P
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
 import { actionEdits, editsResponse, validateAction } from './actions.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from './action-metadata.mts';
+import {
+  queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
+} from './ontology-query-catalog.mts';
 import { syntheticRows } from './seed.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology } from './conjure-links.mts';
 import {
@@ -683,6 +686,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     });
     const method = request.method ?? 'GET';
     const actionMetadata = parts[0] === 'ontologies' ? actionMetadataRoute(parts.slice(2), method) : undefined;
+    const queryCatalog = parts[0] === 'ontologies' ? queryTypeCatalogRoute(parts.slice(2), method) : undefined;
     const bulkLinks = method === 'POST' && parts.length === 5 && parts[0] === 'ontologies'
       && parts[2] === 'objects' && parts[4] === 'loadLinks';
     if (transactionQuery && transaction?.id !== transactionQuery) {
@@ -779,7 +783,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
     const metadataOrQueryBranch = parts[0] === 'ontologies' && (
-      (method === 'GET' && parts[2] === 'queryTypes') || actionMetadata?.method === method
+      (method === 'GET' && parts[2] === 'queryTypes') || actionMetadata?.method === method || queryCatalog?.method === method
       || (method === 'POST' && ((parts.length === 3 && parts[2] === 'metadata')
         || (parts.length === 5 && parts[2] === 'queries' && parts[4] === 'execute'))));
     if (branchQuery && !scenarioQuery && !bulkLinks && !metadataOrQueryBranch) {
@@ -1123,6 +1127,26 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (collection === 'valueTypes' && get && a === undefined) {
       return [200, { data: [] }];
     }
+    if (queryCatalog) {
+      if (method !== queryCatalog.method) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+      validateQueryTypeCatalogQuery(queryCatalog, url);
+      const requests = queryCatalog.kind === 'batch' ? queryTypeBatchRequest(await readJson(request)) : undefined;
+      refreshScope();
+      const branch = branchQuery ?? undefined;
+      const hosted = hostedQueries.ontologyCatalog([owner.model.apiName, owner.model.rid], branch);
+      let sql = true;
+      try {
+        branchOverlay(branch);
+      } catch (failure) {
+        if (!(failure instanceof StoreError) || failure.errorName !== 'OntologyBranchNotFound' || !hosted.length) throw failure;
+        sql = false;
+      }
+      const scope = [pagePath, model.rid, options.profile, branch];
+      return [200, readQueryTypeCatalog([
+        { entries: queryTypeEntries(hosted, hostedOntologyQueryType) },
+        { entries: sql ? queryTypeEntries(sqlFunctionVersions.values(), ontologySqlFunctionMetadata) : [], missingSemanticVersion: 'last' },
+      ], url, scope, requests)];
+    }
     if (collection === 'queryTypes' && get) {
       if (a !== undefined && b === undefined) {
         const version = url.searchParams.get('version') ?? undefined;
@@ -1131,10 +1155,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         if (hosted) return [200, hostedOntologyQueryType(hosted)];
       }
       branchOverlay(branchQuery ?? undefined);
-      if (a === undefined) {
-        return [200, { data: [...sqlFunctionsMap.values()].map(ontologySqlFunctionMetadata) }];
-      }
-      if (b === undefined) {
+      if (a !== undefined && b === undefined) {
         const version = url.searchParams.get('version') ?? undefined;
         const f = sqlFunction(a, version);
         if (!f) throw queryNotFound(a);
