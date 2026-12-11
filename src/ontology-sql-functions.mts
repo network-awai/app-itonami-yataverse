@@ -133,7 +133,10 @@ export const SCALAR_FUNC_NAMES = new Set([
   'MAP_ENTRIES',
   'MAP_CONTAINS_KEY',
   'NAMED_STRUCT',
+  'ARRAY_SIZE',
+  'ARRAY_JOIN',
   'ARRAY_CONTAINS',
+  'GET',
   'ELEMENT_AT',
   'CARDINALITY',
 ]);
@@ -431,7 +434,7 @@ function toFiniteNumber(v) {
 
 // --- Scalar Function Evaluator ---
 
-export function evalScalarFunction(fn, args, compareValues, ErrorCtor) {
+export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutputBytes) {
   const n = args.length;
   switch (fn) {
     // --- General / Null handling ---
@@ -895,14 +898,53 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor) {
       if (typeof v0 === 'object') return Object.keys(v0).length;
       return null;
     }
+    case 'ARRAY_SIZE':
+      if (args[0] == null) return null;
+      if (!Array.isArray(args[0])) throw new ErrorCtor('sql-syntax-error', 'ARRAY_SIZE requires an array');
+      return args[0].length;
+    case 'ARRAY_JOIN': {
+      const [values, delimiter, replacement] = args;
+      if (values == null || delimiter == null || (n === 3 && replacement == null)) return null;
+      if (!Array.isArray(values) || typeof delimiter !== 'string' || (n === 3 && typeof replacement !== 'string')) {
+        throw new ErrorCtor('sql-syntax-error', 'ARRAY_JOIN requires an array and string separators');
+      }
+      const parts: string[] = [];
+      let length = 0;
+      for (const value of values) {
+        if (value == null && n === 2) continue;
+        if (value !== null && typeof value === 'object' && !(value instanceof SqlDecimal)) {
+          throw new ErrorCtor('sql-syntax-error', 'ARRAY_JOIN requires scalar array elements');
+        }
+        const part: string = value == null ? replacement : castValue(value, 'STRING', false, ErrorCtor);
+        length += (parts.length ? delimiter.length : 0) + part.length;
+        if (length > maxOutputBytes) {
+          throw new ErrorCtor('output-size-exceeded', `ARRAY_JOIN exceeds maxOutputBytes=${maxOutputBytes}`);
+        }
+        parts.push(part);
+      }
+      return parts.join(delimiter);
+    }
+    case 'GET': {
+      const [values, index] = args;
+      if (values == null || index == null) return null;
+      const integral = typeof index === 'number' || typeof index === 'bigint' ? parseInt64(index) : undefined;
+      if (!Array.isArray(values) || integral === undefined) {
+        throw new ErrorCtor('sql-syntax-error', 'GET requires an array and an integer index');
+      }
+      // Spark's GetArrayItem reads integral ordinals with Number.intValue().
+      const position = Number(BigInt.asIntN(32, integral));
+      return position >= 0 && position < values.length ? values[position] ?? null : null;
+    }
     case 'ARRAY_CONTAINS': {
       const arr = args[0];
       const needle = args[1];
       if (!Array.isArray(arr) || needle === null || needle === undefined) return null;
-      for (let i = 0; i < arr.length; i++) {
-        if (arr[i] !== null && arr[i] !== undefined && compareValues(arr[i], needle) === 0) return true;
+      let hasNull = false;
+      for (const value of arr) {
+        if (value == null) hasNull = true;
+        else if (compareValues(value, needle) === 0) return true;
       }
-      return false;
+      return hasNull ? null : false;
     }
     case 'ELEMENT_AT': {
       const container = args[0];

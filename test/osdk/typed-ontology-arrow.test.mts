@@ -94,6 +94,69 @@ test('Arrow IPC writes signed 64-bit and sub-millisecond values without rounding
   }), { code: 'sql-arrow-value-out-of-range' });
 });
 
+test('Ontology SQL supports array access, sizing, joining, and three-valued membership', async t => {
+  const model = deleteProbe();
+  Object.assign(model.objectTypes.ProbeItem.properties, {
+    postings: { dataType: { type: 'array', subType: { type: 'long' } } },
+  });
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({
+    ProbeItem: [{ itemId: 'typed', postings: ['9223372036854775807'] }],
+  });
+  const platform = createPlatformClient(server.url, async () => token);
+  const run = async (query: string, dryRun = false) => {
+    const response = await SqlQueries.executeOntology(platform, {
+      ontologyIdentifier: model.rid, query, dryRun,
+    }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+
+  const result = await run(`SELECT get(array(10, NULL, 30), 0) AS first,
+    get(array(10, NULL, 30), 1) AS null_element,
+    get(array(10, NULL, 30), -1) AS negative,
+    get(array(10, NULL, 30), 3) AS past_end,
+    get(array(10), 4294967296L) AS long_index,
+    get(array(10), NULL) AS null_index,
+    get(CAST(NULL AS ARRAY<INT>), 0) AS null_array,
+    array_size(array('a', NULL, 'b')) AS count,
+    array_size(array()) AS empty_count,
+    array_size(NULL) AS null_count,
+    array_join(array('a', NULL, 'b'), '・') AS skipped,
+    array_join(array('a', NULL, 'b'), '・', '∅') AS replaced,
+    array_join(array(1, NULL, 2), ',', '-') AS numeric,
+    array_join(array(), ',') AS empty,
+    array_join(array('a'), ',', NULL) AS null_replacement,
+    array_join(array('a'), NULL) AS null_separator,
+    array_contains(array(1, NULL, 2), 2) AS found,
+    array_contains(array(1, NULL), 2) AS unknown,
+    array_contains(array(1, 3), 2) AS absent`);
+  assert.deepEqual(result.rows, [{
+    first: 10, null_element: null, negative: null, past_end: null, long_index: 10,
+    null_index: null, null_array: null, count: 3, empty_count: 0, null_count: null,
+    skipped: 'a・b', replaced: 'a・∅・b', numeric: '1,-,2', empty: '',
+    null_replacement: null, null_separator: null, found: true, unknown: null, absent: false,
+  }]);
+  assert.deepEqual(result.schema.map(field => field.type), [
+    ...Array(10).fill('Int32'), ...Array(6).fill('Utf8'), ...Array(3).fill('Bool'),
+  ]);
+  const getLong = 'SELECT get(postings, 0) AS exact FROM ProbeItem';
+  assert.deepEqual((await run(getLong)).rows, [{ exact: '9223372036854775807' }]);
+  const empty = await run(`${getLong} WHERE itemId = 'missing'`);
+  assert.deepEqual(empty.rows, []);
+  assert.deepEqual(empty.schema.map(field => field.type), ['Int64']);
+  assert.equal((await run('SELECT get(array(1), 0) AS item', true)).rowCount, 0);
+  for (const invalid of [
+    'get(array(1))', 'get(array(1), 1.0)', 'get(array(1), 0D)',
+    'get(array(1), \'0\')', 'array_size(1)', 'array_size(array(), 0)',
+    'array_join(array(1), 0)', 'array_join(array(array(1)), \',\')',
+    'array_join(array(1), \',\', \'x\', \'extra\')',
+  ]) {
+    await assert.rejects(run(`SELECT ${invalid} AS result`, true), error => error.errorName === 'QueryParseError', invalid);
+  }
+});
+
 test('Ontology SQL parses Spark numeric literals with their declared Arrow types', async t => {
   const model = deleteProbe();
   const token = randomBytes(32).toString('base64url');
