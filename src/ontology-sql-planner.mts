@@ -6,7 +6,7 @@
 // and sort strategy planning (index-order / top-n-heap / full-sort) from execution.
 
 import { compareCodeUnits, FORBIDDEN_OBJECT_KEYS } from './ontology.mts';
-import { commonSqlType, containsSqlDecimal, containsSqlInt64, containsSqlTimestamp, expressionSqlType, listElementType, needsSqlValueDecoding } from './ontology-sql-types.mts';
+import { commonSqlType, containsSqlDecimal, containsSqlInt64, containsSqlTimestamp, encodeSqlBinary, expressionSqlType, listElementType, needsSqlValueDecoding } from './ontology-sql-types.mts';
 import { compareSqlTimestamps, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { fitsInt64, isSqlIntegerType, parseInt64 } from './ontology-sql-int64.mts';
 import { castDecimal, compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, decimalRoundType, decimalType, isDecimalType, numericLiteralText, SqlDecimal } from './ontology-sql-decimal.mts';
@@ -64,6 +64,8 @@ export function compareValues(a, b) {
   if (a === b) return 0;
   if (a === null || a === undefined) return -1;
   if (b === null || b === undefined) return 1;
+  if (a instanceof Uint8Array) return b instanceof Uint8Array ? Buffer.compare(a, b) : -1;
+  if (b instanceof Uint8Array) return 1;
   if (a instanceof SqlTimestamp || b instanceof SqlTimestamp) {
     const comparison = compareSqlTimestamps(a, b);
     if (comparison !== undefined) return comparison;
@@ -160,6 +162,7 @@ export function getOrBuildHashIndex(table, canonicalCol) {
   if (existing) return existing;
 
   const map = new Map();
+  let binaryMap: Map<string, Record<string, unknown>[]> | undefined;
   let hasNumbers = false;
   let hasStrings = false;
   let hasNonCanonicalNumericStrings = false;
@@ -169,7 +172,10 @@ export function getOrBuildHashIndex(table, canonicalCol) {
     const v = row[canonicalCol];
     if (v === null || v === undefined) continue;
     let key = v;
-    if (typeof v === 'number') {
+    const buckets = v instanceof Uint8Array ? (binaryMap ??= new Map()) : map;
+    if (v instanceof Uint8Array) {
+      key = encodeSqlBinary(v);
+    } else if (typeof v === 'number') {
       hasNumbers = true;
       if (v === 0) key = 0;
     } else if (typeof v === 'string') {
@@ -181,10 +187,10 @@ export function getOrBuildHashIndex(table, canonicalCol) {
         }
       }
     }
-    let bucket = map.get(key);
+    let bucket = buckets.get(key);
     if (!bucket) {
       bucket = [row];
-      map.set(key, bucket);
+      buckets.set(key, bucket);
     } else {
       bucket.push(row);
     }
@@ -193,6 +199,7 @@ export function getOrBuildHashIndex(table, canonicalCol) {
     kind: 'hash',
     column: canonicalCol,
     map,
+    binaryMap,
     hasNumbers,
     hasStrings,
     hasNonCanonicalNumericStrings,
@@ -207,6 +214,7 @@ export function getOrBuildHashIndex(table, canonicalCol) {
  * to signal a safe fallback to table scan.
  */
 export function probeHashIndex(index, litVal) {
+  if (litVal instanceof Uint8Array) return index.binaryMap?.get(encodeSqlBinary(litVal)) ?? [];
   if (litVal instanceof SqlTimestamp) return index.map.get(litVal.microsSinceEpoch);
   if (litVal === null || litVal === undefined) return [];
   const t = typeof litVal;

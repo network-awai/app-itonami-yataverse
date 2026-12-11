@@ -13,6 +13,8 @@ const writerSchema = {
     { name: 'owner', type: { type: 'record', name: 'Owner', fields: [{ name: 'label', type: 'string' }] } },
     { name: 'flags', type: { type: 'array', items: 'boolean' } },
     { name: 'tags', type: { type: 'map', values: 'int' } },
+    { name: 'payload', type: ['null', 'bytes'] },
+    { name: 'packets', type: { type: 'array', items: ['null', 'bytes'] } },
   ],
 };
 
@@ -57,6 +59,7 @@ type AvroCodec = 'null' | 'deflate' | 'snappy' | 'bzip2' | 'xz' | 'zstandard';
 type LedgerRow = {
   id: number | string; at: string; balance: string; day: string | null;
   owner: { label: string }; flags: boolean[]; tags: Map<string, number>;
+  payload: Uint8Array | null; packets: (Uint8Array | null)[];
 };
 
 export async function writeAvroLedger(row: LedgerRow, codec: AvroCodec,
@@ -98,6 +101,8 @@ export async function writeAvroLedger(row: LedgerRow, codec: AvroCodec,
     balance,
     day: row.day === null ? null : Date.parse(row.day) / 86_400_000,
     tags: Object.fromEntries(row.tags),
+    payload: row.payload === null ? null : Buffer.from(row.payload),
+    packets: row.packets.map(packet => packet === null ? null : Buffer.from(packet)),
   });
   const chunks: Buffer[] = [];
   for await (const chunk of writer) chunks.push(chunk);

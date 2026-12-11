@@ -25,7 +25,7 @@ const fieldTypes: ReadonlySet<string> = new Set<DatasetFieldSchema['type']>([
   'INTEGER', 'LONG', 'MAP', 'SHORT', 'STRING', 'STRUCT', 'TIMESTAMP',
 ]);
 export const datasetScalarFields: Partial<Record<DatasetFieldSchema['type'], string>> = {
-  STRING: 'string', BOOLEAN: 'boolean', BYTE: 'byte', SHORT: 'short', INTEGER: 'integer', LONG: 'long',
+  STRING: 'string', BINARY: 'binary', BOOLEAN: 'boolean', BYTE: 'byte', SHORT: 'short', INTEGER: 'integer', LONG: 'long',
   FLOAT: 'float', DOUBLE: 'double', DATE: 'date', TIMESTAMP: 'timestamp',
 };
 

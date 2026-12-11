@@ -7,7 +7,8 @@ import { createClient, createPlatformClient } from '@osdk/client';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { decodeArrowIpcStream, encodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { executeSql } from '../../src/ontology-sql.mts';
-import { buildOntologySnapshot } from '../../src/ontology.mts';
+import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
+import { datasetSqlTable } from '../../src/foundry-dataset-tables.mts';
 import { fromMakerIr } from '../../src/osdk/model.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { deleteProbe } from './load.mts';
@@ -1028,4 +1029,33 @@ test('Ontology timestamps survive Action writes, a restart, Object Set predicate
   ]);
   assert.deepEqual((await run(`SELECT a.itemId FROM ProbeItem a JOIN ProbeItem b
     ON a.observed = CAST(b.observed AS TIMESTAMP) WHERE b.itemId = 'b-after'`)).rows, [{ itemId: 'b-after' }]);
+});
+
+test('Dataset SQL compares and groups independently stored binary values by content', () => {
+  const tables = {
+    left_data: { columns: [{ name: 'id', type: 'integer' }, { name: 'payload', type: 'binary' }], rows: [
+      { id: 1, payload: Uint8Array.of(16, 0) },
+      { id: 2, payload: Uint8Array.of(2, 0) },
+      { id: 3, payload: Uint8Array.of(16, 0) },
+      { id: 4, payload: null },
+    ] },
+    right_data: { columns: [{ name: 'id', type: 'integer' }, { name: 'payload', type: 'binary' }], rows: [
+      { id: 5, payload: Uint8Array.of(16, 0) },
+      { id: 6, payload: Uint8Array.of(2, 0) },
+    ] },
+  };
+  const built = buildOntologySnapshot({ id: 'binary-dataset', datasetTables: tables });
+  const snapshot = verifyOntologySnapshot(built.blocks, { expectedBasisCid: built.basisCid, rootCid: built.basisCid });
+  assert.deepEqual(snapshot.datasetTables, tables);
+  const sqlSnapshot = { ...snapshot, tables: new Map(Object.entries(snapshot.datasetTables)
+    .map(([name, table]) => [name, datasetSqlTable(name, table)])) };
+  const run = query => executeSql(sqlSnapshot, query, { dialect: 'palantir', preserveBigInt: true }).rows;
+  assert.deepEqual(run('SELECT id FROM left_data ORDER BY payload NULLS LAST, id'), [{ id: 2 }, { id: 1 }, { id: 3 }, { id: 4 }]);
+  assert.deepEqual(run('SELECT l.id, r.id AS other FROM left_data l JOIN right_data r ON l.payload = r.payload ORDER BY l.id'),
+    [{ id: 1, other: 5 }, { id: 2, other: 6 }, { id: 3, other: 5 }]);
+  assert.deepEqual(run('SELECT payload, COUNT(*) AS count FROM left_data GROUP BY payload ORDER BY payload NULLS LAST'), [
+    { payload: Uint8Array.of(2, 0), count: 1 }, { payload: Uint8Array.of(16, 0), count: 2 }, { payload: null, count: 1 },
+  ]);
+  assert.deepEqual(run("SELECT LENGTH(CAST('夏' AS BINARY)) AS bytes, CAST(CAST('夏' AS BINARY) AS STRING) AS text FROM right_data LIMIT 1"),
+    [{ bytes: 3, text: '夏' }]);
 });

@@ -29,7 +29,7 @@ export type DatasetSnapshot = NonNullable<Awaited<ReturnType<DatasetResolver['re
 const maxSchemaBatchSize = 1_000;
 const maxOutputBytes = 4 * 1024 * 1024;
 const schemaTypes: Record<Exclude<ScalarArrowType, 'Null'>, DatasetFieldSchema['type']> = {
-  Bool: 'BOOLEAN', Utf8: 'STRING', Int8: 'BYTE', Int16: 'SHORT', Int32: 'INTEGER', Int64: 'LONG',
+  Bool: 'BOOLEAN', Utf8: 'STRING', Binary: 'BINARY', Int8: 'BYTE', Int16: 'SHORT', Int32: 'INTEGER', Int64: 'LONG',
   Float32: 'FLOAT', Float64: 'DOUBLE', Date32: 'DATE', TimestampMicrosecond: 'TIMESTAMP',
 };
 

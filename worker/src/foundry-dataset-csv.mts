@@ -56,6 +56,7 @@ function* csvRows(text: string, width: number, datasetRid: string) {
 }
 
 function fieldType(field: DatasetFieldSchema, datasetRid: string): string {
+  if (field.type === 'BINARY') throw unsupported(datasetRid);
   if (field.type === 'DECIMAL') return `decimal(${field.precision ?? 10},${field.scale ?? 0})`;
   const type = datasetScalarFields[field.type];
   if (!type) throw unsupported(datasetRid);

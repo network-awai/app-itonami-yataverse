@@ -3,16 +3,21 @@ import { SqlTimestamp } from './ontology-sql-datetime.mts';
 import { decimalAggregateType, decimalArithmeticType, decimalIntegralType, decimalType, isDecimalType, SqlDecimal, type DecimalType } from './ontology-sql-decimal.mts';
 import { vectorDimension, vectorMetric, type VectorMetric } from './ontology-vector-types.mts';
 
-export type ScalarArrowType = 'Null' | 'Utf8' | 'Bool' | 'Int8' | 'Int16' | 'Int32' | 'Int64'
+export type ScalarArrowType = 'Null' | 'Utf8' | 'Binary' | 'Bool' | 'Int8' | 'Int16' | 'Int32' | 'Int64'
   | 'Float32' | 'Float64' | 'Date32' | 'TimestampMicrosecond';
 
 type TypedField = { name: string; type: SqlArrowType };
-type MapArrowType = { kind: 'Map'; key: ScalarArrowType; value: SqlArrowType };
+type MapArrowType = { kind: 'Map'; key: Exclude<ScalarArrowType, 'Binary'>; value: SqlArrowType };
 export type SqlArrowType = ScalarArrowType | DecimalType | { kind: 'List'; element: SqlArrowType } | { kind: 'Struct'; fields: TypedField[] } | MapArrowType;
 export const MAX_ARROW_NESTING = 32;
 
+export function encodeSqlBinary(value: Uint8Array): string {
+  return Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString('base64');
+}
+
 const names = new Map<string, ScalarArrowType>([
   ['string', 'Utf8'], ['varchar', 'Utf8'], ['char', 'Utf8'], ['text', 'Utf8'],
+  ['binary', 'Binary'],
   ['boolean', 'Bool'], ['bool', 'Bool'],
   ['byte', 'Int8'], ['tinyint', 'Int8'], ['short', 'Int16'], ['smallint', 'Int16'],
   ['integer', 'Int32'], ['int', 'Int32'], ['long', 'Int64'], ['bigint', 'Int64'],
@@ -135,7 +140,7 @@ function listOf(element: SqlArrowType | undefined): SqlArrowType | undefined {
 }
 
 export function mapOf(key?: SqlArrowType, value?: SqlArrowType): MapArrowType | undefined {
-  return typeof key === 'string' && value !== undefined ? { kind: 'Map', key, value } : undefined;
+  return typeof key === 'string' && key !== 'Binary' && value !== undefined ? { kind: 'Map', key, value } : undefined;
 }
 
 export function containsSqlMap(type: SqlArrowType | undefined): boolean {
@@ -274,6 +279,7 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
       if (value === null) return 'Null';
       if (value instanceof SqlDecimal) return value.type;
       if (value instanceof SqlTimestamp) return 'TimestampMicrosecond';
+      if (value instanceof Uint8Array) return 'Binary';
       if (typeof value === 'bigint') return 'Int64';
       if (typeof value === 'string') return expr.arrowType === 'Date32' || expr.arrowType === 'TimestampMicrosecond' ? expr.arrowType : 'Utf8';
       if (typeof value === 'boolean') return 'Bool';
