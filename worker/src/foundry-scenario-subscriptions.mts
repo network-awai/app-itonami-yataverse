@@ -6,10 +6,9 @@ import { isScenarioRid } from '../../src/osdk/scenario-wire.mts';
 import { pkKey, StoreError } from '../../src/osdk/store.mts';
 import { subscriptionKey, subscriptionSelection } from '../../src/osdk/subscription-wire.mts';
 import type { OntologyModel } from '../../src/osdk/model.mts';
-import { isMainBranch } from './foundry-main-writeback.mts';
 
 type Json = Record<string, any>;
-type OpenContext = (rid: string, branch: string | undefined) => Promise<EvalContext>;
+type ReadView = <T>(rid: string, branch: string | undefined, read: (context: EvalContext) => T | Promise<T>) => Promise<T>;
 type RevisionFeed = (rid: string) => Promise<WebSocket>;
 
 interface Member {
@@ -42,7 +41,8 @@ function snapshot(model: OntologyModel, result: ObjectSetResult, properties: str
     const signature = subscriptionKey([row, object]);
     bytes += encoder.encode(signature).byteLength;
     if (bytes > MAX_FRAME_BYTES) throw bad('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
-    const locator = wireObject(model, type, row, [pk], !includeRids);
+    const locator = { __apiName: type, __primaryKey: row[pk], [pk]: row[pk],
+      ...(includeRids ? { __rid: object.__rid } : {}) };
     members.set(key, { object, locator, signature });
   }
   return members;
@@ -62,11 +62,11 @@ function diff(before: Map<string, Member>, after: Map<string, Member>) {
 }
 
 export function serveScenarioSubscriptions({
-  protocol, urlScope, urlBranch, mainScope, expiresAt, now, linkStream, openContext, resolveObjectSet, connect,
+  protocol, urlScope, urlBranch, mainScope, expiresAt, now, linkStream, readView, resolveObjectSet, connect,
 }: {
   protocol?: string; urlScope: string | null; urlBranch: string | null;
   mainScope: string;
-  expiresAt: number; now: () => Date; linkStream: boolean; openContext: OpenContext;
+  expiresAt: number; now: () => Date; linkStream: boolean; readView: ReadView;
   resolveObjectSet: (objectSet: Json) => Promise<Json>; connect: RevisionFeed;
 }): Response {
   const { 0: client, 1: socket } = new WebSocketPair();
@@ -131,9 +131,22 @@ export function serveScenarioSubscriptions({
       refreshing.delete(rid);
       for (const sub of subscriptions) {
         if (sub.rid !== rid || closed) continue;
-        const updates = await sub.refresh();
-        if (updates.length) send({ type: linkStream ? 'updates' : 'objectSetChanged', id: sub.id, updates });
+        try {
+          const updates = await sub.refresh();
+          if (updates.length) send({ type: linkStream ? 'updates' : 'objectSetChanged', id: sub.id, updates });
+        } catch (failure) {
+          if (!(failure instanceof StoreError)) throw failure;
+          if (failure.errorName === 'SubscriptionViewChanged') {
+            refreshSoon(rid);
+            continue;
+          }
+          if (![403, 404, 451].includes(failure.status)) throw failure;
+          subscriptions = subscriptions.filter(active => active !== sub);
+          send({ type: 'subscriptionClosed', id: sub.id, cause: { type: 'error', error: failure.errorName, args: [] } });
+        }
       }
+      const feed = feeds.get(rid);
+      if (feed && !subscriptions.some(sub => sub.rid === rid)) disconnectFeed(rid, feed);
     });
   }
 
@@ -172,12 +185,10 @@ export function serveScenarioSubscriptions({
         const rid = scenarioRid ?? mainScope;
         const branch = request.branch ?? urlBranch ?? undefined;
         if (branch !== undefined && (typeof branch !== 'string' || !branch)) throw bad('InvalidScenarioSubscription');
-        if (scenarioRid === null && !isMainBranch(branch)) throw bad('InvalidScenarioSubscription');
-        const context = () => openContext(rid, branch);
         let key: string;
         let refresh: Subscription['refresh'];
         if (linkStream) {
-          const capture = async () => captureLinkMembership(await context(), request, LINK_LIMITS);
+          const capture = () => readView(rid, branch, context => captureLinkMembership(context, request, LINK_LIMITS));
           const initial = await capture();
           key = subscriptionKey([rid, branch, request.selectedObjects, [...new Set(request.linkTypes)].sort()]);
           refresh = watch(initial, capture, diffLinkMembership);
@@ -190,12 +201,11 @@ export function serveScenarioSubscriptions({
           }
           const includeRids = request.objectLoadingResponseOptions?.shouldLoadObjectRids === true;
           key = subscriptionKey([rid, branch, request.objectSet, [...new Set(properties)].sort(), includeRids]);
-          const capture = async () => {
-            const view = await context();
+          const capture = () => readView(rid, branch, async context => {
             const resolved = await resolveObjectSet(request.objectSet);
-            const result = evaluateObjectSet(resolved, { ...view, allowDerivedProperties: false });
-            return snapshot(view.store.model, result, properties, includeRids);
-          };
+            const result = evaluateObjectSet(resolved, { ...context, allowDerivedProperties: false });
+            return snapshot(context.store.model, result, properties, includeRids);
+          });
           refresh = watch(await capture(), capture, diff);
         }
         const retained = existing.get(key)?.pop();

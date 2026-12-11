@@ -205,9 +205,18 @@ attachment and media reads, and synchronous Ontology SQL can use this view.
 A continuation reauthorizes the scenario, and an edit or rebase requires a
 fresh revision grant and a new page token.
 
-Scenario creation, diff listings, edits, merges, main writeback, publication
-changes and subscriptions are unavailable to restricted readers. The deployment
-operator supplies the evaluated views and marking summaries.
+Restricted readers can subscribe to objects and links on an authorized
+published main or named branch, or in a saved Scenario. The Worker evaluates membership and changes
+using the same row and cell projection as a read. An authorized publication
+change can produce object and link updates. The Worker rechecks the current
+publication or Scenario after capturing a restricted view. A change during
+capture triggers a fresh read before any update is sent. A reader who loses
+access receives a terminal error for the affected subscription. Scenario edits
+require a fresh revision grant before the reader can subscribe again.
+
+Restricted readers have read access. Scenario creation, diff listings, edits,
+merges, main writeback and publication changes require wider permissions. The
+deployment operator supplies the evaluated views and marking summaries.
 
 [Foundry Scenarios](https://www.palantir.com/docs/foundry/ontology/overview-ontology-scenario)
 
@@ -848,10 +857,11 @@ server profile. Access requires the current loopback bearer token, including
 after token rotation. Without a data directory, scenarios live in process
 memory.
 
-Scenario object subscription messages carry the scenario RID. The server also
-accepts it on link subscription requests, but the pinned TypeScript OSDK's
-experimental link subscription omits it on the wire. Scenario merge, automatic
-rebase and public Worker scenario calls remain separate compatibility work.
+Object subscription messages can carry the branch and Scenario RID. The Worker
+accepts those selectors in link subscriptions as well. The pinned TypeScript
+OSDK's experimental link subscription leaves both selectors out of its request.
+Scenario merge, automatic rebase and public Worker Scenario calls remain
+separate compatibility work.
 
 [Palantir Ontology Scenario basics](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-scenarios)
 
