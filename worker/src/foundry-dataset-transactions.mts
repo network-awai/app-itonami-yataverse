@@ -23,7 +23,7 @@ export const DATASETS_WRITE_SCOPE = 'api:datasets-write';
 export const datasetCloseRoute = /^\/api\/v2\/datasets\/([^/]+)\/transactions\/([^/]+)\/(abort|commit)$/;
 export const datasetUploadRoute = /^\/api\/v2\/datasets\/([^/]+)\/files\/([^/]+)\/upload$/;
 
-type Coordinator = Pick<FoundryDatasetRevision, 'create' | 'abort' | 'getTransaction' | 'published' | 'save'>;
+type Coordinator = Pick<FoundryDatasetRevision, 'create' | 'abort' | 'getTransaction' | 'published' | 'save' | 'publishImplicit'>;
 type Namespace = { getByName(name: string): Coordinator };
 type ReadBody = (source: Request, limit: number) => Promise<Uint8Array | null>;
 type FileChangeRequest = { mode: 'upload' | 'delete'; dataset: string; file: string };
@@ -44,6 +44,43 @@ const notOpen = (datasetRid: string, transactionRid: string, transactionStatus: 
   new StoreError(400, 'INVALID_ARGUMENT', 'TransactionNotOpen', { datasetRid, transactionRid, transactionStatus });
 const conflict = (datasetRid: string) =>
   new StoreError(409, 'CONFLICT', 'DatasetTransactionConflict', { datasetRid });
+
+const alreadyOpen = (datasetRid: string, branchName: string) =>
+  new StoreError(409, 'CONFLICT', 'OpenTransactionAlreadyExists', { datasetRid, branchName });
+const generatedTransactionRid = () => 'ri.foundry.yataverse.transaction.' + randomUUID();
+const missingFile = (datasetRid: string, branchName: string, path: string) =>
+  notFound('FileNotFoundOnBranch', { datasetRid, branchName, path });
+const duplicateFile = (datasetRid: string, transactionRid: string, path: string) =>
+  notFound('FileAlreadyExists', { datasetRid, transactionRid, path });
+
+async function requireFileBase(resolver: DatasetResolver, resource: DatasetResource, branch: string, base: DatasetPredecessor,
+  transactionRid: string, transactionType: Transaction['transactionType'], filePath: string,
+) {
+  if (transactionType === 'SNAPSHOT') return;
+  const { files } = await datasetFileView(resolver, resource, base.parentTransactionRid);
+  if (transactionType === 'DELETE' && !files.has(filePath)) throw missingFile(resource.rid, branch, filePath);
+  if (transactionType === 'APPEND' && files.has(filePath)) throw duplicateFile(resource.rid, transactionRid, filePath);
+}
+
+async function readFileChange(upload: boolean, filePath: string, request: Request, read: ReadBody, updatedTime: string,
+  charge: (bytes: number) => Promise<void>,
+): Promise<DatasetFileChange> {
+  if (!upload) return { path: filePath, deleted: true };
+  if (request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/octet-stream') {
+    throw new StoreError(415, 'INVALID_ARGUMENT', 'UnsupportedMediaType');
+  }
+  const bytes = await read(request, datasetFileBytesLimit);
+  if (!bytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
+  await charge(bytes.byteLength);
+  return { path: filePath, bytes, updatedTime };
+}
+
+function fileChangeResponse(transactionRid: string, change: DatasetFileChange) {
+  if ('deleted' in change) return new Response(null, { status: 204 });
+  return Response.json({
+    path: change.path, transactionRid, sizeBytes: String(change.bytes.byteLength), updatedTime: change.updatedTime,
+  });
+}
 
 function predecessor(resource: DatasetResource, branch: string): DatasetPredecessor {
   const pin = resource.branches.get(branch)!;
@@ -88,6 +125,45 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
     return resolver.read(resource, branch).catch(error => denyHidden(error, true));
   }
 
+  async function requireBranch(resource: DatasetResource, branch: string, resolver: DatasetResolver) {
+    if (await readableBranch(resource, branch, resolver)) return;
+    if ((await visibleBranches(resolver, resource).next()).done) throw notFound('DatasetNotFound', { datasetRid: resource.rid });
+    throw notFound('BranchNotFound', { datasetRid: resource.rid, branchName: branch });
+  }
+
+  async function publishImplicit(resource: DatasetResource, resolver: DatasetResolver, openResolver: () => DatasetResolver,
+    branch: string, transactionType: Transaction['transactionType'], operation: {
+      filePath: string; upload: boolean; request: Request; read: ReadBody; now: () => Date; charge: (bytes: number) => Promise<void>;
+    },
+  ) {
+    const datasetRid = resource.rid;
+    const rid = generatedTransactionRid();
+    const owner = actor(datasetRid);
+    const createdTime = operation.now().toISOString();
+    let candidate: { basisCid: string; table: string; change: DatasetFileChange } | undefined;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      await requireBranch(resource, branch, resolver);
+      const base = predecessor(resource, branch);
+      await requireFileBase(resolver, resource, branch, base, rid, transactionType, operation.filePath);
+      if (!candidate) {
+        const change = await readFileChange(operation.upload, operation.filePath, operation.request, operation.read, createdTime, operation.charge);
+        candidate = { change, table: base.anchor.table, basisCid: await cars.save(datasetRid, rid, base.anchor.table, [change]) };
+      }
+      if (candidate.table !== base.anchor.table) throw conflict(datasetRid);
+      const draft = { ...base, basisCid: candidate.basisCid };
+      const transaction = {
+        rid, transactionType, status: 'COMMITTED' as const, createdTime,
+        closedTime: new Date(Math.max(operation.now().getTime(), Date.parse(createdTime))).toISOString(),
+      };
+      const result = await rpc(() => coordinator(datasetRid).publishImplicit(branch, owner, transaction, draft));
+      if (result === 'committed') return fileChangeResponse(rid, candidate.change);
+      if (result === 'open') throw alreadyOpen(datasetRid, branch);
+      resolver = openResolver();
+      resource = await dataset(resolver, datasetRid);
+    }
+    throw conflict(datasetRid);
+  }
+
   async function find(resource: DatasetResource, rid: string, resolver: DatasetResolver) {
     if (!canWrite(resource) || !isDatasetTransactionRid(rid)) return undefined;
     const record = await rpc(() => coordinator(resource.rid).getTransaction(rid, actor(resource.rid)));
@@ -124,10 +200,7 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
       if (!supportsReadQuery(url, ['branchName'])) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameters');
       const resource = await dataset(resolver, datasetRid);
       const branch = branchName ?? resource.defaultBranch;
-      if (!(await readableBranch(resource, branch, resolver))) {
-        if ((await visibleBranches(resolver, resource).next()).done) throw notFound('DatasetNotFound', { datasetRid });
-        throw notFound('BranchNotFound', { datasetRid, branchName: branch });
-      }
+      await requireBranch(resource, branch, resolver);
       if (!canWrite(resource)) throw permission('CreateTransactionPermissionDenied', { datasetRid });
       const bytes = await read(request, 4096);
       if (!bytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
@@ -142,15 +215,13 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
         });
       }
       const transaction = {
-        rid: 'ri.foundry.yataverse.transaction.' + randomUUID(),
+        rid: generatedTransactionRid(),
         transactionType, status: 'OPEN' as const, createdTime: now().toISOString(),
       };
       const result = await rpc(() => coordinator(datasetRid).create({
         branch, owner: actor(datasetRid), predecessor: predecessor(resource, branch), transaction,
       }));
-      if (result === 'open') {
-        throw new StoreError(409, 'CONFLICT', 'OpenTransactionAlreadyExists', { datasetRid, branchName: branch });
-      }
+      if (result === 'open') throw alreadyOpen(datasetRid, branch);
       if (result === 'conflict') throw conflict(datasetRid);
       return Response.json(transaction);
     },
@@ -187,7 +258,7 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
       return Response.json(result);
     },
 
-    async stage(operation: FileChangeRequest, request: Request, url: URL, resolver: DatasetResolver,
+    async stage(operation: FileChangeRequest, request: Request, url: URL, openResolver: () => DatasetResolver,
       read: ReadBody, now: () => Date, charge: (bytes: number) => Promise<void>,
     ) {
       const datasetRid = decodeSegment(operation.dataset);
@@ -197,17 +268,28 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
       const branch = checkedBranch(url.searchParams.get('branchName'));
       const type = url.searchParams.get('transactionType');
       const invalidCombination = () => new StoreError(400, 'INVALID_ARGUMENT', 'InvalidParameterCombination', {
-        validCombinations: [upload ? 'transactionRid, branchName?, transactionType?' : 'transactionRid, branchName?'],
+        validCombinations: upload ? ['branchName?, transactionType?', 'transactionRid, branchName?, transactionType?']
+          : ['branchName?', 'transactionRid, branchName?'],
         providedParameters: [...url.searchParams.keys()],
       });
-      if (!supportsReadQuery(url, upload ? ['transactionRid', 'branchName', 'transactionType'] : ['transactionRid', 'branchName'])
-          || rid === null) throw invalidCombination();
+      if (!supportsReadQuery(url, upload ? ['transactionRid', 'branchName', 'transactionType'] : ['transactionRid', 'branchName'])) {
+        throw invalidCombination();
+      }
       if (!isDatasetFilePath(filePath)) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidFilePath', { filePath });
+      const resolver = openResolver();
       const resource = await dataset(resolver, datasetRid);
       const operationName = upload ? 'UploadFilePermissionDenied' : 'DeleteFilePermissionDenied';
       if (!canWrite(resource)) {
         if ((await visibleBranches(resolver, resource).next()).done) throw notFound('DatasetNotFound', { datasetRid });
         throw permission(operationName, { datasetRid, filePath });
+      }
+      if (rid === null) {
+        const implicitType = upload ? datasetTransactionTypes.find(value => value === (type ?? 'UPDATE')) : 'DELETE';
+        if (!implicitType || (upload && implicitType === 'DELETE')) {
+          throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidTransactionType', { datasetRid, transactionType: type });
+        }
+        return publishImplicit(resource, resolver, openResolver, branch ?? resource.defaultBranch, implicitType,
+          { filePath, upload, request, read, now, charge });
       }
       let record = await openRecord(resource, rid, resolver, operationName);
       const transactionType = record.transaction.transactionType;
@@ -216,38 +298,20 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
         throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidTransactionType', { datasetRid, transactionRid: rid, transactionType });
       }
       const base = currentPredecessor(resource, record);
-      const parent = transactionType === 'SNAPSHOT' ? undefined : await datasetFileView(resolver, resource, base.parentTransactionRid);
-      const exists = parent?.files.has(filePath);
-      const missing = () => notFound('FileNotFoundOnBranch', { datasetRid, branchName: record.branch, path: filePath });
-      const duplicate = () => notFound('FileAlreadyExists', { datasetRid, transactionRid: rid, path: filePath });
-      if (!upload && !exists) throw missing();
-      if (transactionType === 'APPEND' && exists) throw duplicate();
-      let change: DatasetFileChange;
-      if (upload) {
-        if (request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/octet-stream') {
-          throw new StoreError(415, 'INVALID_ARGUMENT', 'UnsupportedMediaType');
-        }
-        const bytes = await read(request, datasetFileBytesLimit);
-        if (!bytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
-        await charge(bytes.byteLength);
-        change = { path: filePath, bytes, updatedTime: now().toISOString() };
-      } else {
-        change = { path: filePath, deleted: true };
-      }
+      await requireFileBase(resolver, resource, record.branch, base, rid, transactionType, filePath);
+      const change = await readFileChange(upload, filePath, request, read, now().toISOString(), charge);
       const owner = actor(datasetRid);
       for (let attempt = 0; attempt < 4; attempt++) {
         const previous = record.draft?.basisCid;
         const snapshot = previous ? await cars.load(datasetRid, rid, previous) : undefined;
         const changes = snapshot ? snapshot.datasetFileChanges?.[base.anchor.table] : [];
         if (!changes) throw datasetTransactionUnavailable();
-        if (changes.some(item => item.path === filePath)) throw (upload ? duplicate() : missing());
+        if (changes.some(item => item.path === filePath)) {
+          throw (upload ? duplicateFile(datasetRid, rid, filePath) : missingFile(datasetRid, record.branch, filePath));
+        }
         const basisCid = await cars.save(datasetRid, rid, base.anchor.table, [...changes, change]);
         const result = await rpc(() => coordinator(datasetRid).save(rid, owner, previous ?? null, { ...base, basisCid }));
-        if (result === 'staged') {
-          return 'deleted' in change ? new Response(null, { status: 204 }) : Response.json({
-            path: filePath, transactionRid: rid, sizeBytes: String(change.bytes.byteLength), updatedTime: change.updatedTime,
-          });
-        }
+        if (result === 'staged') return fileChangeResponse(rid, change);
         if (!result) throw transactionMissing(datasetRid, rid);
         if (result !== 'conflict') throw notOpen(datasetRid, rid, typeof result === 'string' ? result : result.status);
         record = await openRecord(resource, rid, resolver, operationName);

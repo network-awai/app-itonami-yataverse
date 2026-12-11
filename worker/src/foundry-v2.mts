@@ -443,7 +443,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         if (datasetClose) return await transactions.close(datasetClose, url, resolver(), now);
         const operation = datasetUpload ?? datasetDelete!;
         return await transactions.stage({ mode: datasetUpload ? 'upload' : 'delete', dataset: operation[1], file: operation[2] },
-          request, url, resolver(), readCapped, now, async size => {
+          request, url, resolver, readCapped, now, async size => {
             const charge = await admitWriteBytes(request, env, size);
             if (charge) throw new StoreError(charge[0], 'RESOURCE_EXHAUSTED', 'DatasetTransactionWriteLimited');
           });
