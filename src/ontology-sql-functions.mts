@@ -408,15 +408,16 @@ function trimWithChars(str, chars, mode) {
     return str.trimEnd();
   }
   const set = new Set(String(chars));
+  const points = [...str];
   let start = 0;
-  let end = str.length;
+  let end = points.length;
   if (mode === 'both' || mode === 'left') {
-    while (start < end && set.has(str[start])) start += 1;
+    while (start < end && set.has(points[start])) start += 1;
   }
   if (mode === 'both' || mode === 'right') {
-    while (end > start && set.has(str[end - 1])) end -= 1;
+    while (end > start && set.has(points[end - 1])) end -= 1;
   }
-  return str.slice(start, end);
+  return start === 0 && end === points.length ? str : points.slice(start, end).join('');
 }
 
 function toFiniteNumber(v) {
