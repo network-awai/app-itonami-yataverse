@@ -178,11 +178,38 @@ existing `fallbackBranchIds` candidate, or the default basis if none
 exists. An existing candidate requires its own grant. Stored SQL results
 are tied to that branch and the current private access configuration.
 
-Restricted views cover the immutable CAR and its explicitly granted
-branches. Scenario overlays, main writeback, publication changes by
-restricted readers, and live subscriptions are unavailable in this mode.
-Configuration carries evaluated read outcomes and marking summaries from
-the deployment operator.
+Restricted readers can also have a `scenarios` map alongside `view`
+and `branches`. The key is the scenario RID. The grant contains the stored
+coordinator revision and a view for that exact revision of the scenario.
+Use `null` for the immutable creation record before a coordinator revision
+exists. This grant is still inside the reader entry for the approved basis CID.
+
+    {
+      "<basisCid>": [{
+        "subject": "<oauth-subject>",
+        "clientId": "<oauth-client-id>",
+        "view": { "rows": [] },
+        "scenarios": {
+          "<scenarioRid>": {
+            "revision": "<storedRevision>",
+            "view": { "rows": [{ "objectType": "Child", "primaryKey": "old", "properties": ["label"] }] }
+          }
+        }
+      }]
+    }
+
+The Worker verifies scenario ownership, expiration and the stored revision.
+It applies the saved branch and object edits before projecting the view, and
+only links between visible rows survive. Object and Object Set reads, property
+attachment and media reads, and synchronous Ontology SQL can use this view.
+A continuation reauthorizes the scenario, and an edit or rebase requires a
+fresh revision grant and a new page token.
+
+Scenario creation, diff listings, edits, merges, main writeback, publication
+changes and subscriptions are unavailable to restricted readers. The deployment
+operator supplies the evaluated views and marking summaries.
+
+[Foundry Scenarios](https://www.palantir.com/docs/foundry/ontology/overview-ontology-scenario)
 
 [Foundry Ontology branching](https://www.palantir.com/docs/foundry/ontologies/branching-ontology) ·
 [Saved SQL branch selection](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/execute-sql-query)

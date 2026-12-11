@@ -1,16 +1,28 @@
 import { CODEC_DAG_CBOR, parseCid } from '../../src/cid.mts';
 import { applyOntologyOverlay, findOntologyBranch, firstOntologyFallbackBranch } from '../../src/ontology.mts';
 import { openPrivateOntologyCar } from '../../src/osdk/private-ontology-car.mts';
+import { isScenarioRid } from '../../src/osdk/scenario-wire.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import { readDenied } from './read-deny.mts';
 import { accessViewRevision, parsePrivateAccessView, projectPrivateAccessView, restrictedOntologySnapshot,
   type PrivateAccessView } from './foundry-private-access-view.mts';
 import { isMainBranch } from './foundry-main-writeback.mts';
+import type { ScenarioBasis } from './foundry-scenarios.mts';
 import type { WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
 
-type Reader = { subject: string; clientId: string; view?: PrivateAccessView; branches?: ReadonlyMap<string, PrivateAccessView> };
+type ScenarioGrant = { revision: string | null; view: PrivateAccessView };
+type Reader = {
+  subject: string; clientId: string; view?: PrivateAccessView;
+  branches?: ReadonlyMap<string, PrivateAccessView>;
+  scenarios?: ReadonlyMap<string, ScenarioGrant>;
+};
 export type SnapshotReader = { ontologyRid: string; subject: string; clientId?: string };
 export type SnapshotBranchSelection = string | string[];
+export type SnapshotScenarioSelection = {
+  rid: string;
+  requestedBranch?: string;
+  state: ScenarioBasis & { revision: string | null };
+};
 type PrivateSnapshotSettings = {
   FOUNDRY_PRIVATE_SNAPSHOTS?: string;
   FOUNDRY_PRIVATE_SNAPSHOT_KEY?: string;
@@ -47,7 +59,17 @@ function readersByBasis(config: string | undefined): ReadonlyMap<string, Reader[
             return [name, parsePrivateAccessView(branchView)];
           }));
         }
-        return { subject, clientId, view, branches };
+        let scenarios: Reader['scenarios'];
+        if (Object.hasOwn(reader, 'scenarios')) {
+          if (!view || !reader.scenarios || typeof reader.scenarios !== 'object' || Array.isArray(reader.scenarios)) throw unavailable();
+          scenarios = new Map(Object.entries(reader.scenarios).map(([rid, value]) => {
+            if (!isScenarioRid(rid) || !value || typeof value !== 'object'
+                || Object.keys(value).length !== 2 || !('revision' in value) || !('view' in value)
+                || (value.revision !== null && (typeof value.revision !== 'string' || !value.revision))) throw unavailable();
+            return [rid, { revision: value.revision, view: parsePrivateAccessView(value.view) }];
+          }));
+        }
+        return { subject, clientId, view, branches, scenarios };
       });
       return [cid, parsedReaders];
     }));
@@ -76,7 +98,8 @@ function assertReadable(cid: string, env: PrivateSnapshotSettings) {
 }
 
 export async function readPrivateOntologySnapshot(env: PrivateSnapshotSettings, cid: string, reader: SnapshotReader,
-  openStore: () => Storage | null, read: ReadBody, limits: typeof WORKER_SNAPSHOT_LIMITS, selection?: SnapshotBranchSelection,
+  openStore: () => Storage | null, read: ReadBody, limits: typeof WORKER_SNAPSHOT_LIMITS,
+  selection?: SnapshotBranchSelection, scenario?: SnapshotScenarioSelection,
 ) {
   const grant = configuredReader(env, cid, reader);
   if (!grant) return undefined;
@@ -100,18 +123,34 @@ export async function readPrivateOntologySnapshot(env: PrivateSnapshotSettings, 
   if (snapshot.parentBasisCid) assertReadable(snapshot.parentBasisCid, env);
   if (!grant.view) return snapshot;
   const revision = accessViewRevision(env.FOUNDRY_PRIVATE_SNAPSHOTS)!;
-  const branch = Array.isArray(selection) ? firstOntologyFallbackBranch(snapshot.branches, selection) : selection;
+  const branch = scenario ? scenario.state.branch
+    : Array.isArray(selection) ? firstOntologyFallbackBranch(snapshot.branches, selection) : selection;
   const main = isMainBranch(branch);
   const overlay = main ? undefined : findOntologyBranch(snapshot.branches, branch);
   const canonicalName = overlay
     ? Object.keys(snapshot.branches ?? {}).find(name => snapshot.branches[name] === overlay)
     : undefined;
-  const view = main ? grant.view : canonicalName ? grant.branches?.get(canonicalName) : undefined;
-  // Unknown branch names and branches outside the grant use the same refusal.
+  if (!main && canonicalName === undefined) throw restrictedOntologySnapshot();
+  let view = main ? grant.view : canonicalName ? grant.branches?.get(canonicalName) : undefined;
+  let effectiveOverlay = overlay;
+  if (scenario) {
+    const authorization = grant.scenarios?.get(scenario.rid);
+    if (!authorization || scenario.state.basisCid !== cid || authorization.revision !== scenario.state.revision) {
+      throw restrictedOntologySnapshot();
+    }
+    if (scenario.requestedBranch !== undefined) {
+      const sameBranch = main ? isMainBranch(scenario.requestedBranch)
+        : findOntologyBranch(snapshot.branches, scenario.requestedBranch) === overlay;
+      if (!sameBranch) throw new StoreError(400, 'INVALID_ARGUMENT', 'ScenarioBranchMismatch', { branch: scenario.requestedBranch });
+    }
+    view = authorization.view;
+    effectiveOverlay = { ...overlay, edits: [...(overlay?.edits ?? []), ...(scenario.state.baseEdits ?? []), ...(scenario.state.edits ?? [])] };
+  }
   if (!view) throw restrictedOntologySnapshot();
   try {
     const branchIdentity = canonicalName ? { name: canonicalName, rid: overlay.rid } : undefined;
-    return projectPrivateAccessView(applyOntologyOverlay(snapshot, overlay), view, revision, limits, branchIdentity);
+    const scenarioIdentity = scenario ? { rid: scenario.rid, revision: scenario.state.revision } : undefined;
+    return projectPrivateAccessView(applyOntologyOverlay(snapshot, effectiveOverlay), view, revision, limits, branchIdentity, scenarioIdentity);
   } catch {
     throw unavailable();
   }

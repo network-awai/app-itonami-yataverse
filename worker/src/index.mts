@@ -1039,9 +1039,9 @@ async function handleCore(request, env, deps = {}) {
       || url.pathname.startsWith(FOUNDRY_MEDIA_SETS + '/')
       || url.pathname.startsWith(FOUNDRY_SUBSCRIPTIONS + '/')
       || url.pathname === FOUNDRY_SQL_QUERIES || url.pathname.startsWith(FOUNDRY_SQL_QUERIES + '/')) {
-    return handleFoundryOntologies(request, url, env, readCapped, async (cid, reader, branch) => {
+    return handleFoundryOntologies(request, url, env, readCapped, async (cid, reader, branch, scenario) => {
       const store = b2(env, deps);
-      const privateSnapshot = await readPrivateOntologySnapshot(env, cid, reader, () => store, readCapped, FOUNDRY_SNAPSHOT_LIMITS, branch);
+      const privateSnapshot = await readPrivateOntologySnapshot(env, cid, reader, () => store, readCapped, FOUNDRY_SNAPSHOT_LIMITS, branch, scenario);
       if (privateSnapshot) return privateSnapshot;
       return loadSnapshotFromStore(cid, {
         hasStore: Boolean(store),

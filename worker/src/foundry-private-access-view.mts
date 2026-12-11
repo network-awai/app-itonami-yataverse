@@ -12,6 +12,7 @@ type Snapshot = Awaited<ReturnType<typeof openPrivateOntologyCar>>;
 type Grant = { objectType: string; primaryKey: PrimaryKey; properties: string[]; markings?: RowMarkings };
 export type PrivateAccessView = { rows: Grant[] };
 export type PrivateAccessBranch = { name: string; rid?: string };
+export type PrivateAccessScenario = { rid: string; revision: string | null };
 
 export function accessViewRevision(config: string | undefined): string | undefined {
   if (config === undefined) return undefined;
@@ -41,7 +42,7 @@ export function parsePrivateAccessView(value: unknown): PrivateAccessView {
 }
 
 export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccessView, revision: string,
-  limits: typeof WORKER_SNAPSHOT_LIMITS, accessViewBranch?: PrivateAccessBranch) {
+  limits: typeof WORKER_SNAPSHOT_LIMITS, accessViewBranch?: PrivateAccessBranch, accessViewScenario?: PrivateAccessScenario) {
   const types = new Map(snapshot.registry.objectTypes.map(type => [type.id, type]));
   const grants = new Map(view.rows.map(row => [pkKey([row.objectType, row.primaryKey]), row]));
   const unmatched = new Set(grants.keys());
@@ -93,7 +94,7 @@ export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccess
       lookupCellMarkings(markingsByObject.get(pkKey([objectType, primaryKey])), property, element)
     : undefined;
   const scoped = {
-    ...snapshot, facts, quads, mediaItems, branches: [], accessViewRevision: revision, accessViewBranch, propertyMarkings,
+    ...snapshot, facts, quads, mediaItems, branches: [], accessViewRevision: revision, accessViewBranch, accessViewScenario, propertyMarkings,
     stats: { ...snapshot.stats, facts: facts.length, quads: quads.length },
   };
   return { ...scoped, tables: projectTables(scoped, { maxJoinedRows: limits.maxJoinedRows, requireVisibleLinkEndpoints: true }) };
