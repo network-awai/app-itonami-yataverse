@@ -16,7 +16,12 @@ export const DATASET_SCHEMA_BATCH_PATH = FOUNDRY_DATASETS + '/getSchemaBatch';
 export const DATASET_SCHEMA_BATCH_BODY_LIMIT = 2 * 1024 * 1024;
 export const datasetReadRoute = /^\/api\/v2\/datasets\/([^/]+)(?:\/(getSchema|readTable|branches)(?:\/([^/]+))?)?$/;
 
+const transactionRoute = /^\/api\/v2\/datasets\/([^/]+)\/transactions(?:\/([^/]+))?$/;
+const branchHistoryRoute = /^\/api\/v2\/datasets\/([^/]+)\/branches\/([^/]+)\/transactions$/;
+
 type DatasetResolver = ReturnType<typeof foundryDatasetTables>;
+type DatasetResource = NonNullable<ReturnType<DatasetResolver['dataset']>>;
+type DatasetReader = { subject: string; clientId?: string };
 type DatasetSnapshot = NonNullable<Awaited<ReturnType<DatasetResolver['read']>>>;
 
 const maxSchemaBatchSize = 1_000;
@@ -56,6 +61,87 @@ function denyHidden(failure: unknown, hideStorageDeny = false): undefined {
 function readableDataset(resolver: DatasetResolver, rid: string) {
   try { return isDatasetRid(rid) ? resolver.dataset(rid) : undefined; }
   catch (failure) { return denyHidden(failure); }
+}
+
+export function datasetTransactionRoute(path: string) {
+  const branch = branchHistoryRoute.exec(path);
+  if (branch) return { kind: 'branch' as const, dataset: branch[1], branch: branch[2] };
+  const transaction = transactionRoute.exec(path);
+  if (transaction?.[2]) return { kind: 'transaction' as const, dataset: transaction[1], transaction: transaction[2] };
+  return transaction ? { kind: 'dataset' as const, dataset: transaction[1] } : undefined;
+}
+
+export function datasetHistoryPermissionParameters(route: NonNullable<ReturnType<typeof datasetTransactionRoute>>) {
+  if (route.kind !== 'branch') return undefined;
+  try { return { datasetRid: decodeSegment(route.dataset), branchName: decodeSegment(route.branch) }; }
+  catch { return undefined; }
+}
+
+async function* visibleBranches(resolver: DatasetResolver, resource: DatasetResource) {
+  for (const name of Array.from(resource.branches.keys()).sort()) {
+    const head = await resolver.read(resource, name).catch(failure => denyHidden(failure, true));
+    if (head) yield { name, transactionRid: head.endTransactionRid };
+  }
+}
+
+async function visibleTransaction(resolver: DatasetResolver, resource: DatasetResource, rid: string) {
+  const pin = resource.transactions.get(rid);
+  if (!pin?.metadata) return undefined;
+  const selected = await resolver.read(resource, pin.branch, rid).catch(failure => denyHidden(failure, true));
+  if (selected) return {
+    createdNanos: pin.metadata.createdNanos,
+    transaction: { rid, status: 'COMMITTED' as const, ...pin.metadata.fields },
+  };
+}
+
+export async function readFoundryDatasetTransactions(
+  route: NonNullable<ReturnType<typeof datasetTransactionRoute>>, url: URL,
+  reader: DatasetReader, resolver: DatasetResolver,
+) {
+  const datasetRid = decodeSegment(route.dataset);
+  const listing = route.kind !== 'transaction';
+  if (listing && (url.searchParams.get('preview') !== 'true' || url.searchParams.getAll('preview').length !== 1)) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'PreviewModeRequired');
+  }
+  if (!supportsReadQuery(url, listing ? ['pageSize', 'pageToken'] : [])) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameters');
+  }
+
+  const missing = () => notFound('DatasetNotFound', { datasetRid });
+  const resource = readableDataset(resolver, datasetRid);
+  if (!resource) throw missing();
+  if (route.kind === 'transaction') {
+    const transactionRid = decodeSegment(route.transaction);
+    const result = await visibleTransaction(resolver, resource, transactionRid);
+    if (result) return Response.json(result.transaction);
+    if ((await visibleBranches(resolver, resource).next()).done) throw missing();
+    throw notFound('TransactionNotFound', { datasetRid, transactionRid });
+  }
+
+  const branchName = route.kind === 'branch' ? decodeSegment(route.branch) : undefined;
+  const rawSize = url.searchParams.get('pageSize');
+  if (rawSize !== null && (!/^\d+$/.test(rawSize) || (branchName !== undefined && Number(rawSize) > 50))) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageSize', { pageSize: rawSize });
+  }
+  if (branchName !== undefined &&
+      !(await resolver.read(resource, branchName).catch(failure => denyHidden(failure, true)))) {
+    if ((await visibleBranches(resolver, resource).next()).done) throw missing();
+    throw notFound('BranchNotFound', { datasetRid, branchName });
+  }
+
+  const entries: NonNullable<Awaited<ReturnType<typeof visibleTransaction>>>[] = [];
+  for (const [rid, pin] of resource.transactions) {
+    if (branchName !== undefined && pin.branch !== branchName) continue;
+    const entry = await visibleTransaction(resolver, resource, rid);
+    if (entry) entries.push(entry);
+  }
+  if (branchName === undefined && !entries.length && (await visibleBranches(resolver, resource).next()).done) throw missing();
+  entries.sort((left, right) => left.createdNanos > right.createdNanos ? -1
+    : left.createdNanos < right.createdNanos ? 1 : left.transaction.rid.localeCompare(right.transaction.rid, 'en'));
+  const transactions = entries.map(entry => entry.transaction);
+  const size = rawSize ?? (branchName !== undefined ? 20 : undefined);
+  return Response.json(page(transactions, size, url.searchParams.get('pageToken'),
+    ['datasetTransactions', datasetRid, branchName, reader.subject, reader.clientId, transactions]));
 }
 
 function datasetSchema(rid: string, selected: DatasetSnapshot, requestedVersion?: string) {
@@ -150,7 +236,7 @@ function tableResponse(datasetRid: string, dataset: DatasetTable, url: URL) {
 }
 
 export async function readFoundryDataset(
-  route: RegExpExecArray, url: URL, reader: { subject: string; clientId?: string },
+  route: RegExpExecArray, url: URL, reader: DatasetReader,
   resolver: DatasetResolver,
 ) {
   const datasetRid = decodeSegment(route[1]);
@@ -188,17 +274,9 @@ export async function readFoundryDataset(
   const branchName = branchParameter ?? resource.defaultBranch;
   const branchMissing = () => notFound('BranchNotFound', { ...parameters, branchName });
   const schemaMissing = () => notFound('SchemaNotFound', { ...parameters, branchName, transactionRid });
-  const accessible = Array.from(resource.branches.keys()).sort();
-  async function* visibleBranches() {
-    for (const name of accessible) {
-      const head = await resolver.read(resource, name).catch(failure => denyHidden(failure, true));
-      if (head) yield { name, transactionRid: head.endTransactionRid };
-    }
-  }
-
   if (!operation || (operation === 'branches' && branchParameter === undefined)) {
     const branches = [];
-    for await (const branch of visibleBranches()) {
+    for await (const branch of visibleBranches(resolver, resource)) {
       branches.push(branch);
       if (!operation) break;
     }
@@ -215,7 +293,7 @@ export async function readFoundryDataset(
 
   const selected = await resolver.read(resource, branchName, transactionRid).catch(failure => denyHidden(failure));
   if (!selected) {
-    const { done } = await visibleBranches().next();
+    const { done } = await visibleBranches(resolver, resource).next();
     if (done) throw missingDataset();
     if (operation === 'branches' || (operation === 'getSchema' && transactionRid === undefined)) {
       throw branchMissing();

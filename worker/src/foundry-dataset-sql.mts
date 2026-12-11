@@ -5,14 +5,20 @@ import {
   type DatasetSqlReference,
 } from '../../src/foundry-dataset-reference.mts';
 import { datasetSqlTable, type DatasetTable } from '../../src/foundry-dataset-tables.mts';
+import { parseSqlTimestamp } from '../../src/ontology-sql-datetime.mts';
 import type { SavedSqlDatasetInput } from '../../src/osdk/saved-sql-execution-state.mts';
 import type { SqlTable } from '../../src/osdk/sql-object-set-tables.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 
 type Reader = { subject: string; clientId?: string };
 type Pin = { basisCid: string; table: string };
-type Head = Pin & { transactionRid: string };
-type Transaction = Pin & { branch: string };
+const transactionTypes = ['APPEND', 'UPDATE', 'SNAPSHOT', 'DELETE'] as const;
+type TransactionMetadata = {
+  createdNanos: bigint;
+  fields: { transactionType: typeof transactionTypes[number]; createdTime: string; closedTime?: string };
+};
+type Head = Pin & { transactionRid: string; metadata?: TransactionMetadata };
+type Transaction = Pin & { branch: string; metadata?: TransactionMetadata };
 type Resource = {
   rid: string; path: string; parentFolderRid: string; defaultBranch: string; readers?: Reader[];
   branches: Map<string, Head>; transactions: Map<string, Transaction>;
@@ -50,6 +56,30 @@ function readPin(value: unknown): Pin {
   return { basisCid: value.basisCid, table: value.table };
 }
 
+const transactionTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,9}))?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function transactionInstant(value: string): bigint {
+  const match = transactionTimestamp.exec(value);
+  const instant = match && parseSqlTimestamp(value);
+  if (!instant) throw invalidCatalog();
+  const subMicroseconds = (match[1] ?? '').padEnd(9, '0').slice(6);
+  return instant.microsSinceEpoch * 1000n + BigInt(subMicroseconds);
+}
+
+function readTransactionMetadata(value: unknown): TransactionMetadata | undefined {
+  if (value === undefined) return undefined;
+  if (!record(value)) throw invalidCatalog();
+  const { createdTime, closedTime } = value;
+  const transactionType = transactionTypes.find(type => type === value.transactionType);
+  if (!transactionType || typeof createdTime !== 'string' || (closedTime !== undefined && typeof closedTime !== 'string')
+      || (value.status !== undefined && value.status !== 'COMMITTED')) {
+    throw invalidCatalog();
+  }
+  const createdNanos = transactionInstant(createdTime);
+  if (closedTime !== undefined && transactionInstant(closedTime) < createdNanos) throw invalidCatalog();
+  return { createdNanos, fields: { transactionType, createdTime, closedTime } };
+}
+
 function readCatalog(encoded: unknown): Map<string, Resource> {
   if (typeof encoded !== 'string') throw invalidCatalog();
   let raw: unknown;
@@ -72,7 +102,7 @@ function readCatalog(encoded: unknown): Map<string, Resource> {
       const transactionRid = value.transactionRid ?? ('ri.foundry.yataverse.transaction.'
         + datasetReferenceUuid('head', item.rid, name, pin.basisCid, pin.table));
       if (!isDatasetTransactionRid(transactionRid)) throw invalidCatalog();
-      return [name, { ...pin, transactionRid }];
+      return [name, { ...pin, transactionRid, metadata: readTransactionMetadata(value.transactionMetadata) }];
     }));
     if (!branches.has(defaultBranch)) throw invalidCatalog();
     const transactions = new Map<string, Transaction>();
@@ -81,13 +111,20 @@ function readCatalog(encoded: unknown): Map<string, Resource> {
       for (const [rid, value] of Object.entries(item.transactions)) {
         if (!isDatasetTransactionRid(rid) || !record(value) || !isDatasetBranch(value.branch)
             || !branches.has(value.branch)) throw invalidCatalog();
-        transactions.set(rid, { ...readPin(value), branch: value.branch });
+        transactions.set(rid, {
+          ...readPin(value), branch: value.branch, metadata: readTransactionMetadata(value.transactionMetadata),
+        });
       }
     }
     for (const [branch, pin] of branches) {
       const old = transactions.get(pin.transactionRid);
       if (old && (old.branch !== branch || old.basisCid !== pin.basisCid || old.table !== pin.table)) throw invalidCatalog();
-      transactions.set(pin.transactionRid, { basisCid: pin.basisCid, table: pin.table, branch });
+      if (old?.metadata && pin.metadata && JSON.stringify(old.metadata.fields) !== JSON.stringify(pin.metadata.fields)) {
+        throw invalidCatalog();
+      }
+      transactions.set(pin.transactionRid, {
+        basisCid: pin.basisCid, table: pin.table, branch, metadata: pin.metadata ?? old?.metadata,
+      });
     }
     let readers: Reader[] | undefined;
     if (item.readers !== undefined) {
