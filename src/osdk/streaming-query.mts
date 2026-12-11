@@ -4,7 +4,7 @@ export const STREAMING_QUERY_ROUTE = /^\/api\/v2\/functions\/queries\/([A-Za-z0-
 export const FUNCTIONS_EXECUTE_SCOPE = 'api:functions-execute';
 export const FUNCTION_EVENT_STREAM = 'text/event-stream';
 
-type QuerySelection = {
+export type QuerySelection = {
   version?: string;
   latestVersionResolution: 'SEMANTIC_VERSION' | 'PUBLISH_TIME';
   includePrerelease?: boolean;

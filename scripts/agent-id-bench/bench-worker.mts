@@ -5,7 +5,33 @@ import { hostedStagedActions } from '../../test/foundry/worker-staged-fixture.mt
 import { AgentIdLedger as Ledger } from '../../worker/src/agent-id-ledger-do.mts';
 export { FoundryScenarioRevision } from '../../worker/src/foundry-scenario-revision-do.mts';
 
-const entry = createWorker({ stagedActions: hostedStagedActions() });
+let streamStatus = { started: false, canceled: false, finalized: false };
+const entry = createWorker({
+  stagedActions: hostedStagedActions(),
+  streamingFunctions: [{
+    apiName: 'sampleBatches', rid: 'ri.function-registry.main.function.sample-batches', version: '1.0.0', ontology: 'yataverse',
+    parameters: { mode: { dataType: { type: 'string' }, required: true } }, elementType: { type: 'string' },
+    async *execute({ mode }, signal) {
+      yield 'first';
+      if (mode === 'error') throw new Error('private producer diagnostic');
+      if (mode === 'cancel') {
+        streamStatus.started = true;
+        signal.addEventListener('abort', () => { streamStatus.canceled = true; }, { once: true });
+        try {
+          await new Promise<void>(resolve => {
+            if (signal.aborted) { resolve(); return; }
+            const timer = setTimeout(resolve, 10000);
+            signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+          });
+        } finally {
+          streamStatus.finalized = true;
+        }
+        return;
+      }
+      yield 'second';
+    },
+  }],
+});
 
 /** The production class plus bench-only methods: run the alarm at a given time, bulk calls. */
 export class AgentIdLedger extends Ledger {
@@ -33,6 +59,7 @@ export default {
       case '/bench/alarm-at': return Response.json({ at: await stub(env).alarmAt() });
       case '/bench/issue-many': return Response.json(await stub(env).issueMany(body.times, body.limits));
       case '/bench/charge-many': return Response.json(await stub(env).chargeMany(body.list));
+      case '/bench/stream-canceled': return Response.json(streamStatus);
       case '/bench/metrics': return Response.json(await stub(env).metrics(Date.now()));
       default: return entry.fetch(request, env, ctx);
     }

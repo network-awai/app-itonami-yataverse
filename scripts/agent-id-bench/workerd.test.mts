@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { on, once } from 'node:events';
+import { request as requestHttp } from 'node:http';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
@@ -34,6 +35,61 @@ async function readRevision(coordinator) {
   const value = await coordinator.getRevision();
   return value && { revision: value.revision, envelope: value.envelope, expiresAt: value.expiresAt };
 }
+
+test('workerd streams hosted Function batches to the official SDK and cancels disconnected producers', { timeout: 20000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const ontology = 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222';
+  const auth = (scope: string) => new SignJWT({ scope })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'stream' }).setIssuer('https://auth.awai.network')
+    .setAudience('https://yataverse.com').setSubject('streaming-client').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'stream' }] }),
+  }, undefined, undefined, true);
+  t.after(() => mf.dispose());
+  const base = (await mf.unsafeGetDirectURL()).origin;
+  const token = await auth('api:ontologies-read api:functions-execute');
+  const fetcher = fetch;
+  const sdk = createClient(base, ontology, async () => token, undefined, fetcher);
+  const query = { type: 'query', apiName: 'sampleBatches' } as const;
+  const batches = sdk(streamingFunction).executeStreamingFunction(query, { mode: 'multiple' });
+  assert.deepEqual(await Array.fromAsync(batches), ['first', 'second']);
+
+  const stream = (mode: string, bearer = token, signal?: AbortSignal) =>
+    fetcher(base + '/api/v2/functions/queries/sampleBatches/streamingExecute?preview=true', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + bearer },
+      body: JSON.stringify({ ontology, parameters: { mode } }), signal,
+    });
+  const denied = await stream('multiple', await auth('api:ontologies-read'));
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).errorName, 'StreamingExecuteQueryPermissionDenied');
+  const failure = await stream('error');
+  const frames = (await failure.text()).trim().split('\n\n').map(frame => JSON.parse(frame.slice('data: '.length)));
+  assert.deepEqual(frames[0], { type: 'data', value: ['first'] });
+  assert.equal(frames.length, 2);
+  assert.equal(frames[1].errorName, 'QueryRuntimeError');
+  assert.equal(frames[1].errorDescription, undefined);
+
+  const body = JSON.stringify({ ontology, parameters: { mode: 'cancel' } });
+  const request = requestHttp(base + '/api/v2/functions/queries/sampleBatches/streamingExecute?preview=true', {
+    method: 'POST', agent: false,
+    headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), authorization: 'Bearer ' + token },
+  });
+  request.end(body);
+  const [early] = await once(request, 'response');
+  const [first] = await once(early, 'data');
+  assert.match(first.toString('utf8'), /"value":\["first"\]/);
+  // A TCP reset makes workerd observe the disconnect while the next pull is pending.
+  early.socket.resetAndDestroy();
+  const deadline = Date.now() + 4000;
+  let status;
+  while (Date.now() < deadline) {
+    status = await (await fetcher(base + '/bench/stream-canceled')).json();
+    if (status.canceled && status.finalized) return;
+    await delay(50);
+  }
+  assert.fail('workerd did not cancel the active Function producer after the HTTP client aborted: ' + JSON.stringify(status));
+});
 
 test('Worker preserves signed BIGINT from a verified CAR and Foundry long parameters', async t => {
   const high = '9223372036854775807';
