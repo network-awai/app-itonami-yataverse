@@ -24,7 +24,7 @@ import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { page } from '../../src/osdk/query.mts';
-import { assertFunctionsV2, globalName, preview, Query, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
+import { assertAsyncFunctionsV2, assertFunctionsV2, Execution, globalName, preview, Query, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
 import { fakeB2, start } from './harness.mts';
 import { DEFAULT_LIMITS } from '../../worker/src/agent-identity.mts';
 import { child as stagedChild, functionBranchRid, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from '../../test/foundry/worker-staged-fixture.mts';
@@ -39,21 +39,45 @@ async function readRevision(coordinator) {
 
 test('official Platform SDK reads and executes preview Functions v2 through workerd', { timeout: 15000 }, async t => {
   const { privateKey, publicKey } = await generateKeyPair('ES256');
-  const auth = (scope: string) => new SignJWT({ scope })
+  const auth = (scope: string, subject: string, clientId: string) => new SignJWT({ scope, client_id: clientId })
     .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'functions' }).setIssuer('https://auth.awai.network')
-    .setAudience('https://yataverse.com').setSubject('functions-client').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+    .setAudience('https://yataverse.com').setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const snapshot = stagedSnapshot();
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
   const { mf } = await start({
     FOUNDRY_ONTOLOGY_RID: 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222',
     FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'functions' }] }),
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
     FOUNDRY_SQL_FUNCTIONS: JSON.stringify([sqlPriceFunction, { apiName: 'unrelatedInvalidSql', sql: '' }]),
-  });
+  }, b2);
   t.after(() => mf.dispose());
-  const scopedClient = (scope: string) => createPlatformClient('https://yataverse.com', () => auth(scope), undefined,
+  const scopedClient = (scope: string, subject = 'functions-user', clientId = 'functions-client') =>
+    createPlatformClient('https://yataverse.com', () => auth(scope, subject, clientId), undefined,
     (input, init) => mf.dispatchFetch(input, init));
   const both = scopedClient('api:functions-read api:functions-execute');
   await assertFunctionsV2(both);
+  const id = await assertAsyncFunctionsV2(both, 'yataverse');
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const count = await (await mf.dispatchFetch('https://yataverse.com/bench/function-canceled')).json();
+    if (count === 1) break;
+    await delay(25);
+  }
+  assert.equal(await (await mf.dispatchFetch('https://yataverse.com/bench/function-canceled')).json(), 1);
+  for (const outsider of [
+    scopedClient('api:functions-execute', 'another-user'),
+    scopedClient('api:functions-execute', 'functions-user', 'another-client'),
+  ]) {
+    await assert.rejects(Execution.getResult(outsider, id, {}, preview), { statusCode: 404, errorName: 'ExecutionNotFound' });
+    await assert.rejects(Execution.cancel(outsider, id, preview), { statusCode: 404, errorName: 'ExecutionNotFound' });
+  }
 
   const reader = scopedClient('api:functions-read');
+  await assert.rejects(Query.executeAsync(reader, globalName, { parameters: { price: 2 } }, preview),
+    { statusCode: 403, errorName: 'ExecuteAsyncQueryPermissionDenied' });
+  await assert.rejects(Execution.getResult(reader, id, {}, preview),
+    { statusCode: 403, errorName: 'GetResultExecutionPermissionDenied' });
+  await assert.rejects(Execution.cancel(reader, id, preview), { statusCode: 403, errorName: 'CancelExecutionPermissionDenied' });
   assert.equal((await Query.get(reader, 'getAwaiVmUiPolicy', preview)).apiName, 'getAwaiVmUiPolicy');
   await assert.rejects(Query.execute(reader, globalName, { parameters: { price: 2 } }, preview),
     { statusCode: 403, errorName: 'ExecuteQueryPermissionDenied' });

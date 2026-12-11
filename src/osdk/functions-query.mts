@@ -4,7 +4,7 @@ import {
 } from './streaming-query.mts';
 
 export const FUNCTIONS_READ_SCOPE = 'api:functions-read';
-const routePattern = /^\/api\/v2\/functions\/queries\/([A-Za-z0-9_-]+)(\/execute)?$/;
+const routePattern = /^\/api\/v2\/functions\/queries\/([A-Za-z0-9_-]+)(\/(?:execute|executeAsync))?$/;
 const commonQuery = ['preview', 'sdkPackageRid', 'sdkVersion'];
 const selectionFields = ['version', 'includePrerelease', 'latestVersionResolution'];
 const previewFields = new Set(commonQuery);
@@ -28,6 +28,7 @@ export function functionsQueryRoute(path: string) {
   const match = routePattern.exec(path);
   if (!match) return undefined;
   const apiName = match[1];
+  if (match[2] === '/executeAsync') return { kind: 'executeAsync', method: 'POST', apiName } as const;
   if (match[2]) return { kind: 'execute', method: 'POST', apiName } as const;
   if (apiName === 'getByRidBatch') return { kind: 'batch', method: 'POST' } as const;
   if (apiName === 'getByRid') return { kind: 'rid', method: 'GET' } as const;
@@ -38,6 +39,7 @@ export type FunctionsQueryRoute = NonNullable<ReturnType<typeof functionsQueryRo
 
 export function requireFunctionsQueryPreview(route: FunctionsQueryRoute, url: URL) {
   switch (route.kind) {
+    case 'executeAsync':
     case 'execute': return requireStreamingQueryPreview(url, executeFields);
     case 'name': return requireStreamingQueryPreview(url, byNameFields);
     case 'rid': return requireStreamingQueryPreview(url, byRidFields);
@@ -86,7 +88,7 @@ function selectMetadata<T extends QueryMetadata>(candidates: T[], request: Query
 type QueryIdentity = Pick<QueryMetadata, 'apiName' | 'rid'>;
 
 export async function readFunctionsQueryMetadata(
-  route: Exclude<FunctionsQueryRoute, { kind: 'execute' }>, url: URL, body: unknown,
+  route: Exclude<FunctionsQueryRoute, { kind: 'execute' | 'executeAsync' }>, url: URL, body: unknown,
   registered: QueryMetadata[], loadPublished: (matches: (entry: QueryIdentity) => boolean) => Promise<QueryMetadata[]> = async () => [],
 ) {
   async function lookup(request: QueryMetadataRequest) {

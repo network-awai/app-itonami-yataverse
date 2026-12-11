@@ -1,9 +1,12 @@
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import {
-  executeQueryFunction, hostedQueryEvents, hostedQueryMetadata, registerHostedQueries,
+  asyncQueryNeedsStreaming, executeQueryFunction, hostedQueryEvents, hostedQueryMetadata, isAsyncQuery, registerHostedQueries, requireQueryParameters,
   type AsyncQuery, type QueryFunction,
 } from './async-query.mts';
+import {
+  createFunctionExecutions, functionExecutionRoute, parseFunctionResultTimeout, requireFunctionExecutionPreview,
+} from './function-executions.mts';
 import { functionsQueryRoute, readFunctionsQueryMetadata, requireFunctionsQueryPreview } from './functions-query.mts';
 // Loopback Foundry Ontology API v2 server for the official @osdk/client.
 //
@@ -577,6 +580,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
   }
 
+  const functionExecutions = createFunctionExecutions();
   const hostedQueries = registerHostedQueries([...(options.functions ?? []), ...(options.streamingFunctions ?? [])]);
 
   const stagedActions = new Map<OntologyStore, Map<string, StagedAction>>();
@@ -666,6 +670,16 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (transactionQuery && transaction?.id !== transactionQuery) {
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
+    const functionExecution = functionExecutionRoute(url.pathname);
+    if (functionExecution) {
+      if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+      requireFunctionExecutionPreview(url);
+      if (transaction) throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+      const { id, cancel } = functionExecution;
+      return [200, cancel ? functionExecutions.cancel(id, 'loopback') : await functionExecutions.result(
+        id, 'loopback', parseFunctionResultTimeout(await readJson(request)),
+      )];
+    }
     const functionRoute = functionsQueryRoute(url.pathname);
     if (functionRoute) {
       if (method !== functionRoute.method) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
@@ -676,6 +690,29 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         const hosted = hostedQueries.get([undefined], functionRoute.apiName, input.branch, input);
         if (!hosted) throw queryNotFound(functionRoute.apiName);
         return [200, await executeQueryFunction(hosted, input.parameters)];
+      }
+      if (functionRoute.kind === 'executeAsync') {
+        const input = parseStreamingQueryRequest(await readJson(request));
+        const owner = input.ontology === undefined ? undefined : resolveStore(input.ontology);
+        const hosted = hostedQueries.get(owner ? [owner.model.apiName, owner.model.rid] : [undefined],
+          functionRoute.apiName, input.branch, input);
+        if (hosted) {
+          if (isAsyncQuery(hosted)) asyncQueryNeedsStreaming(hosted);
+          requireQueryParameters(hosted, input.parameters);
+          return [200, functionExecutions.submit('loopback', { functionRid: hosted.rid, functionVersion: hosted.version },
+            async signal => (await executeQueryFunction(hosted, input.parameters, signal)).value)];
+        }
+        const query = owner && selectStreamingQuery(sqlFunctionVersions.values(), functionRoute.apiName, input);
+        if (!owner || !query) throw queryNotFound(functionRoute.apiName);
+        try {
+          const result = executeOntologySqlFunction(functionSnapshot(owner, input.branch), query, input.parameters);
+          return [200, { type: 'completed', value: result.value }];
+        } catch (failure) {
+          if (!(failure instanceof SqlError)) throw failure;
+          throw new HttpError(400, 'INVALID_ARGUMENT', 'AsyncQueryRuntimeError', {
+            functionRid: query.rid, functionVersion: query.version, message: failure.message, stacktrace: '', parameters: {},
+          });
+        }
       }
       const body = functionRoute.kind === 'batch' ? await readJson(request, true) : undefined;
       return [200, await readFunctionsQueryMetadata(functionRoute, url, body,
@@ -1621,6 +1658,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   const close = async () => {
     try {
       clearInterval(attachmentSweep);
+      functionExecutions.close();
       for (const execution of stagedCredentials.values()) execution.active = false;
       stagedCredentials.clear();
       for (const transaction of activeTransactions) transaction.close();

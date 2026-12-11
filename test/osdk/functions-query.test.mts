@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import test from 'node:test';
 import { createClient, createPlatformClient } from '@osdk/client';
 import { startOsdkServer } from '../../src/osdk/server.mts';
-import { assertFunctionsV2, globalName, priceFunctions, scopedName, sqlPriceFunction } from '../foundry/functions-query-fixture.mts';
+import { assertAsyncFunctionsV2, assertFunctionsV2, globalName, priceFunctions, scopedName, sqlPriceFunction } from '../foundry/functions-query-fixture.mts';
 import { deleteProbe } from './load.mts';
 
 test('official Platform SDK reads and executes preview Functions v2 through loopback', async t => {
@@ -16,6 +16,7 @@ test('official Platform SDK reads and executes preview Functions v2 through loop
   t.after(() => server.close());
   const platform = createPlatformClient(server.url, async () => token);
   await assertFunctionsV2(platform);
+  await assertAsyncFunctionsV2(platform, ontology.rid);
   const sdk = createClient(server.url, ontology.rid, async () => token);
   assert.equal(await sdk({ type: 'query', apiName: scopedName } as any).executeFunction({ price: 5 }), 5);
   const response = await fetch(new URL(`/api/v2/functions/queries/${globalName}/execute?preview=true&transactionId=foreign`, server.url), {
