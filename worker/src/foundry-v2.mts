@@ -8,7 +8,8 @@ import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
 import { workerSnapshotPages } from './foundry-snapshot-pages.mts';
 import { SCENARIO_REVISION_FEED_PATH, workerScenarios } from './foundry-scenarios.mts';
 import { serveScenarioSubscriptions } from './foundry-scenario-subscriptions.mts';
-import { isMainBranch, mainRevisionName, projectMainEdits, workerMainWriteback } from './foundry-main-writeback.mts';
+import { isMainBranch, mainObjectRevisions, mainRevisionName, projectMainEdits, workerMainWriteback } from './foundry-main-writeback.mts';
+import { readScenarioListing, scenarioListing } from './foundry-scenario-reads.mts';
 import {
   approvedSnapshot, loadPublicationScope, mainPublicationPin, publicationCoordinator, publicationEnabled,
   publicationScope, publicationUnavailable,
@@ -190,7 +191,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const isSqlRoute = sqlExecute || sqlExecuteOntology || Boolean(sqlStatus) || Boolean(sqlResults) || Boolean(sqlCancel);
 
   const scenarioRid = url.searchParams.get('scenarioRid');
-  const scenarioRoute = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/scenarios\/(?:create|([^/]+)\/(editedEntityTypes|rebase))$/.exec(url.pathname);
+  const scenarioPath = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/scenarios\/(?:create|([^/]+)\/(.+))$/.exec(url.pathname);
+  const scenarioList = scenarioPath?.[3] && scenarioListing(scenarioPath[3]);
+  const scenarioRoute = scenarioPath && (scenarioList || !scenarioPath[3] || ['editedEntityTypes', 'rebase'].includes(scenarioPath[3]))
+    ? scenarioPath : undefined;
   const createScenario = scenarioRoute && scenarioRoute[2] === undefined;
   const rebaseScenario = scenarioRoute?.[3] === 'rebase';
   const androidOntology = androidOntologyPath(url.pathname);
@@ -498,7 +502,20 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       if (androidOntology) throw scenarioNotFound(scenarioRoute?.[2] ?? scenarioRid);
       const scenarios = subjectScenarios();
       if (scenarioRoute) {
-        scenarioQueryParameters(url.searchParams);
+        scenarioQueryParameters(url.searchParams, Boolean(scenarioList && ['objects', 'links', 'conflicts'].includes(scenarioList.kind)));
+        if (scenarioList) {
+          const rid = scenarioRoute[2];
+          const saved = await scenarios.get(rid);
+          const scope = await scenarioCarScope(rid, undefined, env, saved, loadSnapshot);
+          const { context } = carView(ontology, { ...scope, edits: scope.baseEdits, linkEdits: scope.baseLinkEdits });
+          const cursor = [url.pathname, claims.sub, claims.client_id, ontology.rid, saved.revision,
+            scope.snapshot.basisCid, saved.baseRevision, url.searchParams.get('pageSize')];
+          return reply(await readScenarioListing(scenarioList, url, context, saved, cursor, async () => {
+            const current = await publishedCarScope(env, saved.branch, loadSnapshot, ontology);
+            return { context: carView(ontology, current).context, basisCid: current.snapshot.basisCid,
+              revision: current.revision, objectRevisions: current.objectRevisions };
+          }));
+        }
         if (!createScenario && !rebaseScenario) {
           const scope = await scopedScenario(scenarioRoute[2], undefined, env, scenarios, loadSnapshot);
           const model = carObjectSetSchema(ontology, branchRegistry(scope.snapshot, scope.branch), MAX_INTERFACE_SCAN_ROWS).model;
@@ -1063,6 +1080,7 @@ async function handlePublication(request, config, ontology, claims, scopes, read
 function scenarioBase(scope) {
   return {
     basisCid: scope.snapshot.basisCid, baseEdits: scope.edits, baseLinkEdits: scope.linkEdits, baseRevision: scope.revision,
+    baseObjectRevisions: scope.objectRevisions,
   };
 }
 
@@ -1070,15 +1088,16 @@ async function publishedCarScope(env, branchName, loadSnapshot, ontology?, state
   const snapshot = await loadApprovedCar(approvedSnapshot(env), loadSnapshot);
   const branch = scenarioBranch(snapshot, branchName);
   const scope = { snapshot, branch, branchName: branch ? branchName : undefined,
-    edits: undefined, linkEdits: undefined, revision: undefined };
+    edits: undefined, linkEdits: undefined, revision: undefined, objectRevisions: undefined };
   if (branch || !ontology) return scope;
   const saved = state ?? await mainWriteback(env, ontology).load();
-  if (saved.revision === null) return scope;
+  if (saved.revision === null) return { ...scope, objectRevisions: {} };
   return {
     ...scope,
     edits: projectMainEdits(carView(ontology, scope).context.store, saved),
     linkEdits: saved.linkEdits,
     revision: saved.revision,
+    objectRevisions: mainObjectRevisions(saved),
   };
 }
 

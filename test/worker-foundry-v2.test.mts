@@ -1627,8 +1627,10 @@ test('official SDK creates encrypted Worker Scenarios and reads a pinned CAR bra
   bindings = { ...bindings, READ_DENY_CIDS: snapshot.blockCids.registry };
   await assert.rejects(sql(), { statusCode: 451, errorName: 'SnapshotUnavailable' });
   await assert.rejects(withScenario(reader(), scenarioRid)(device).fetchOne('a'), { statusCode: 451 });
+  await assert.rejects(scoped.getEditedObjects(device), { statusCode: 451, errorName: 'SnapshotUnavailable' });
   bindings = { ...initial, FOUNDRY_SNAPSHOT_CID: replacement.basisCid };
   await assert.rejects(sql(), { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+  await assert.rejects(scoped.getEditedObjects(device), { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
 
   bindings = initial;
   const corrupted = Buffer.from(ciphertext);
@@ -1644,4 +1646,5 @@ test('official SDK creates encrypted Worker Scenarios and reads a pinned CAR bra
   elapsed = 30_000;
   await assert.rejects(sql(), { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
   await assert.rejects(scoped.getEditedEntityTypes(), { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+  await assert.rejects(scoped.getEditedObjects(device), { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
 });

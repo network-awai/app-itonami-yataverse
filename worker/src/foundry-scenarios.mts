@@ -8,6 +8,7 @@ export interface ScenarioBase {
   baseEdits?: Edit[];
   baseLinkEdits?: CarLinkEdit[];
   baseRevision?: string;
+  baseObjectRevisions?: Record<string, string>;
 }
 export interface ScenarioBasis extends ScenarioBase {
   branch?: string;
@@ -114,11 +115,14 @@ export function workerScenarios(
         || (saved.linkEdits !== undefined && !Array.isArray(saved.linkEdits))
         || (saved.baseLinkEdits !== undefined && !Array.isArray(saved.baseLinkEdits))
         || (saved.baseRevision !== undefined && typeof saved.baseRevision !== 'string')
+        || (saved.baseObjectRevisions !== undefined && (!saved.baseObjectRevisions || Array.isArray(saved.baseObjectRevisions)
+          || typeof saved.baseObjectRevisions !== 'object' || Object.values(saved.baseObjectRevisions).some(value => typeof value !== 'string')))
         || (version && saved.expiresAt !== version.expiresAt)) {
       throw unavailable();
     }
     const basis: ScenarioBasis = {
       basisCid: saved.basisCid, baseEdits: saved.baseEdits, baseLinkEdits: saved.baseLinkEdits, baseRevision: saved.baseRevision,
+      baseObjectRevisions: saved.baseObjectRevisions,
       branch: saved.branch, expiresAt: saved.expiresAt, edits: saved.edits, linkEdits: saved.linkEdits,
     };
     return { key, basis, revision: version?.revision ?? null };

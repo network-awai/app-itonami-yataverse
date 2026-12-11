@@ -552,6 +552,36 @@ legacy `/interfaces/{interfaceType}` routes are outside this coverage.
 
 [Foundry Execute Ontology SQL](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/execute-ontology-sql-query)
 
+## Scenario edit and conflict lists on the Worker
+
+The OAuth Worker accepts the following GET routes below
+`/api/v2/ontologies/{ontology}/scenarios/{scenarioRid}`.
+
+| Path | Result |
+| --- | --- |
+| `/objectTypes/edited` | Object type API names with net edits |
+| `/objectTypes/{objectType}/outgoingLinkTypes/edited` | Outgoing many-to-many link type API names with net edits |
+| `/objects/{objectType}/edited` | Edited object locators without property payloads |
+| `/objects/{objectType}/links/{linkType}/edited` | Edited link locators grouped by source in the requested direction |
+| `/objects/{objectType}/conflicting` | Objects edited both in the scenario and on its current base |
+
+The Worker checks `api:ontologies-read`, scenario ownership and expiry, and
+access to the pinned CAR. Conflict reads also check access to the current CAR
+and branch. The conflict page size bounds the number of scenario edits examined
+and an empty page can have a continuation. The paginated routes scope cursors
+to the caller, route, page size and scenario revision. Conflict cursors also
+include the current base revision.
+
+New scenarios on main record the per-object writeback revisions of their base.
+If an object is changed and restored on main, its edit can still appear in the
+conflict list. Existing scenarios without those revisions compare the rows
+from the pinned and the current base. The workerd regression suite exercises
+these routes with the official Ontology SDK and Platform SDK.
+
+[Foundry scenario edited objects](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-scenarios/list-scenario-edited-objects) ·
+[Foundry scenario edited links](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-scenarios/list-scenario-edited-links) ·
+[Foundry scenario conflicting objects](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-scenarios/list-scenario-conflicting-objects)
+
 ## Loopback Ontology Scenarios
 
 The official OSDK can create a scenario from main or a configured branch
