@@ -36,6 +36,11 @@ function locatorKey({ objectType, primaryKey }: ObjectLocator): string {
   return `${objectType}\0${pkKey(primaryKey)}`;
 }
 
+export function mainObjectRevisions(saved: MainRevision): Record<string, string> {
+  return Object.fromEntries(saved.edits.flatMap(edit =>
+    edit.lastRevision === undefined ? [] : [[locatorKey(edit), edit.lastRevision]]));
+}
+
 /** User edits override the edited properties of later source publications. */
 export function projectMainEdits(base: Store, saved: MainRevision): Edit[] {
   const edits: Edit[] = [];

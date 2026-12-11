@@ -13,7 +13,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
-import { OntologyObjectSets } from '@osdk/foundry.ontologies';
+import { OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
 import { aggregate as aggregateObjects, list as listObjects, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
 import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
@@ -172,7 +172,8 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
     const latest = snapshot('new');
     const unbranched = snapshot('missing branch', false);
     const conflict = snapshot('conflict', true, true);
-    for (const car of [original, latest, unbranched, conflict]) {
+    const duplicate = snapshot('old', true, true);
+    for (const car of [original, latest, unbranched, conflict, duplicate]) {
       for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
     }
     const initial = {
@@ -307,17 +308,35 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
     await scoped(write)(removeDevice).applyAction({ device: 'd' });
     assert.deepEqual((await scoped(read)(item).where({ id: 'd' }).fetchPage()).data, []);
     assert.deepEqual((await client(read)(item).where({ id: 'c' }).fetchPage()).data, []);
+    const firstEdited = await scoped(read).getEditedObjects(item, { pageSize: 1 });
+    assert.deepEqual(firstEdited.data, [{ $apiName: 'Device', $primaryKey: 'a' }]);
+    assert.ok(firstEdited.nextPageToken);
+    assert.deepEqual(await scoped(read).getEditedObjects(item, { pageSize: 1, pageToken: firstEdited.nextPageToken }), {
+      data: [{ $apiName: 'Device', $primaryKey: 'c' }], nextPageToken: undefined,
+    });
+    await assert.rejects(scoped(other).getEditedObjects(item, { pageSize: 1, pageToken: firstEdited.nextPageToken }),
+      { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
+    const scenarioPlatform = createPlatformClient('https://yataverse.com', async () => read, undefined, fetcher);
+    assert.deepEqual(await OntologyScenarios.listScenarioEditedObjectTypes(scenarioPlatform, identifier, rid, { preview: true }),
+      { data: ['Device'] });
 
     await use({ ...initial, FOUNDRY_SNAPSHOT_CID: unbranched.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: original.basisCid });
     await assert.rejects(scoped(write).EXPERIMENTAL_DO_NOT_USE_rebase(), { statusCode: 404, errorName: 'OntologyBranchNotFound' });
     await use({ ...initial, FOUNDRY_SNAPSHOT_CID: latest.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: original.basisCid,
       READ_DENY_CIDS: latest.blockCids.facts });
     await assert.rejects(scoped(write).EXPERIMENTAL_DO_NOT_USE_rebase(), { statusCode: 451 });
+    await assert.rejects(scoped(read).EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item), { statusCode: 451 });
     const unchanged = await fetcher(`https://yataverse.com/api/v2/ontologies/${identifier}/objects/Device/a?scenarioRid=${rid}`,
       { headers: { authorization: `Bearer ${read}` } });
     assert.equal(unchanged.status, 200);
     assert.equal((await unchanged.json()).label, 'old');
-    await use({ ...initial, FOUNDRY_SNAPSHOT_CID: conflict.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: original.basisCid });
+    await use({ ...initial, FOUNDRY_SNAPSHOT_CID: duplicate.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: original.basisCid });
+    const candidatePage = await scoped(read).EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item, { pageSize: 1 });
+    assert.deepEqual(candidatePage.data, []);
+    assert.ok(candidatePage.nextPageToken);
+    assert.deepEqual(await scoped(read).EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item, {
+      pageSize: 1, pageToken: candidatePage.nextPageToken,
+    }), { data: [{ $apiName: 'Device', $primaryKey: 'c' }], nextPageToken: undefined });
     await assert.rejects(scoped(write).EXPERIMENTAL_DO_NOT_USE_rebase(),
       { statusCode: 409, errorName: 'OntologyScenarioRebaseConflict' });
     assert.equal((await scoped(read)(item).fetchOne('c')).label, 'Created');
@@ -329,6 +348,9 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
     const putBefore = b2.calls.put;
     await scoped(write).EXPERIMENTAL_DO_NOT_USE_rebase();
     assert.equal(b2.calls.put, putBefore);
+    await assert.rejects(scoped(read).getEditedObjects(item, { pageSize: 1, pageToken: firstEdited.nextPageToken }),
+      { statusCode: 400, errorName: 'InvalidPageToken' });
+    assert.deepEqual((await scoped(read).EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item)).data, []);
     const changed = await scoped(read)(item).fetchOne('a');
     assert.equal(changed.label, 'new');
     assert.equal(changed.version, 17);
@@ -434,6 +456,14 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       const afterEdit = await createScenario(client(write), { expireAfter: expiresAt });
       assert.equal((await afterEdit(item).fetchOne('a')).version, 20);
       assert.deepEqual(await afterEdit.getEditedEntityTypes(), { objectTypes: [], linkTypes: [] });
+      await afterEdit(setVersion).applyAction({ device: 'a', version: 27 });
+      await main(setVersion).applyAction({ device: 'a', version: 21 });
+      await main(setVersion).applyAction({ device: 'a', version: 20 });
+      assert.deepEqual((await afterEdit.EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item)).data,
+        [{ $apiName: 'Device', $primaryKey: 'a' }]);
+      await afterEdit.EXPERIMENTAL_DO_NOT_USE_rebase();
+      assert.equal((await afterEdit(item).fetchOne('a')).version, 27);
+      assert.deepEqual((await afterEdit.EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item)).data, []);
       await preEdit.EXPERIMENTAL_DO_NOT_USE_rebase();
       assert.equal((await preEdit(item).fetchOne('a')).version, 20);
       assert.deepEqual((await preEdit(item).where({ id: 'b' }).fetchPage()).data, []);
@@ -960,6 +990,29 @@ test('official SDK persists Worker link Actions and merges an explicit Scenario 
   const source = await createScenario(main);
   const target = await createScenario(main);
   await source(add).applyAction({ parent: 1, child: 'c1' });
+  const parent = { type: 'object', apiName: 'Parent' } as const;
+  const child = { type: 'object', apiName: 'Child' } as const;
+  const parentLocator = { $apiName: 'Parent', $primaryKey: 1 };
+  const firstLink = { source: parentLocator, target: { $apiName: 'Child', $primaryKey: 'c1' }, linkType: 'children' };
+  assert.deepEqual((await source.getEditedLinks(parent, 'children')).data, [firstLink]);
+  assert.deepEqual((await source.getEditedLinks(child, 'parents')).data,
+    [{ source: firstLink.target, target: parentLocator, linkType: 'parents' }]);
+  assert.deepEqual(await OntologyScenarios.listScenarioEditedLinkTypes(platform, ontology, source.getScenarioReference(), 'Child', { preview: true }),
+    { data: ['parents'] });
+  const grouped = await createScenario(main);
+  await grouped(add).applyAction([{ parent: 1, child: 'c1' }, { parent: 1, child: 'c2' }]);
+  const firstLinkPage = await grouped.getEditedLinks(parent, 'children', { pageSize: 1 });
+  assert.deepEqual(firstLinkPage.data, [firstLink]);
+  assert.ok(firstLinkPage.nextPageToken);
+  assert.deepEqual((await grouped.getEditedLinks(parent, 'children', { pageSize: 1, pageToken: firstLinkPage.nextPageToken })).data,
+    [{ ...firstLink, target: { $apiName: 'Child', $primaryKey: 'c2' } }]);
+  const wireLinks = await OntologyScenarios.listScenarioEditedLinks(platform, ontology, grouped.getScenarioReference(), 'Parent', 'children');
+  assert.deepEqual(wireLinks.data, [{
+    sourceObject: { __apiName: 'Parent', __primaryKey: 1 },
+    linkedObjects: ['c1', 'c2'].map(id => ({ targetObject: { __apiName: 'Child', __primaryKey: id }, linkType: 'children' })),
+  }]);
+  await grouped(drop).applyAction({ parent: 1, child: 'c2' });
+  assert.deepEqual((await grouped.getEditedLinks(parent, 'children')).data, [firstLink]);
   assert.deepEqual(await source.getEditedEntityTypes(), {
     objectTypes: [], linkTypes: [{ objectTypeApiName: 'Parent', linkTypes: ['children'] }],
   });
@@ -992,6 +1045,7 @@ test('official SDK persists Worker link Actions and merges an explicit Scenario 
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await sql.arrayBuffer())).rows, [{ Child_parents: 1, Parent_children: 'c1' }]);
   const remove = await createScenario(main);
   await remove(drop).applyAction({ parent: 1, child: 'c1' });
+  assert.deepEqual((await remove.getEditedLinks(parent, 'children')).data, [firstLink]);
   const deleted = await main(merge).applyAction({ scenario: remove }, { $returnEdits: true });
   assert.equal(deleted.deletedLinksCount, 1);
   assert.deepEqual(deleted.deletedLinks, [change]);
