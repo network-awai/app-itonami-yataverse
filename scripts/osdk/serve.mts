@@ -16,12 +16,14 @@
 //                 bearer token) serves each ontology only as far as its registry
 //                 "resident" profile allows (docs/osdk-ontology-acceptance.md).
 //                 full ignores the profiles; use it only for synthetic data.
+// FOUNDRY_VALUE_TYPES may contain the published Function Value Type catalog as JSON.
 // Logs are JSON lines on stdout: method, path, status, duration. No headers,
 // bodies, query strings or tokens are logged.
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { withCriteriaOverlay } from '../../src/osdk/model.mts';
 import { loadModels } from '../../src/osdk/models.mts';
+import { parseFunctionValueTypes } from '../../src/osdk/function-value-types.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { generateToken, readTokenLine, storeKeychainToken } from '../../src/osdk/token.mts';
 
@@ -51,7 +53,8 @@ const overlay = values['criteria-overlay'] ? JSON.parse(readFileSync(values['cri
 const models = loadModels().map((model) => withCriteriaOverlay(model, overlay[model.id]));
 const log = (entry: Record<string, unknown>) => process.stdout.write(JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n');
 
-const server = await startOsdkServer({ models, token, dataDir: values['data-dir'], port, log, seed: values['seed-synthetic'], profile });
+const valueTypes = parseFunctionValueTypes(process.env.FOUNDRY_VALUE_TYPES);
+const server = await startOsdkServer({ models, token, dataDir: values['data-dir'], port, log, seed: values['seed-synthetic'], profile, valueTypes });
 token = '';
 log({ event: 'listening', url: server.url, pid: process.pid, ontologies: models.map((model) => model.rid), overlay: Object.keys(overlay), profile, residentProfiles: models.filter((model) => model.resident).map((model) => model.id), seed: values['seed-synthetic'] ? 'synthetic' : 'none' });
 

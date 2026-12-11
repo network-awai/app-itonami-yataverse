@@ -1,5 +1,6 @@
 import { registerHostedQueries, type AsyncQuery, type QueryFunction } from '../../src/osdk/async-query.mts';
 import { createFunctionExecutions, functionExecutionRoute } from '../../src/osdk/function-executions.mts';
+import { functionValueTypeRoute } from '../../src/osdk/function-value-types.mts';
 import { functionsQueryRoute } from '../../src/osdk/functions-query.mts';
 // yataverse.com bytes-plane Worker: verified block reads and authenticated block writes,
 // with Backblaze B2 (S3-compatible API) as the block store.
@@ -1029,6 +1030,7 @@ async function handleCore(request, env, deps = {}) {
   if (((url.pathname === FOUNDRY_ONTOLOGIES || url.pathname.startsWith(FOUNDRY_ONTOLOGIES + '/'))
       && !isPublicFoundryRequest(request, url))
       || STREAMING_QUERY_ROUTE.test(url.pathname) || functionsQueryRoute(url.pathname) || functionExecutionRoute(url.pathname)
+      || functionValueTypeRoute(url.pathname)
       || conjureLinksRoute(url.pathname)
       || url.pathname.startsWith(FOUNDRY_MEDIA_SETS + '/')
       || url.pathname.startsWith(FOUNDRY_SUBSCRIPTIONS + '/')
