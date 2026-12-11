@@ -42,7 +42,8 @@ import {
 } from './streaming-query.mts';
 import { StagedOntologyTransaction } from './staged-transaction.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
-import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
+import { metadataOptions, ontologyFullMetadata } from './ontology-metadata.mts';
+import { fullMetadata, linkTypeSide, objectNotFoundParameters, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
 import { selection, loadObjectsPage, loadBulkObjectLinks, loadObjectLinksPage, objectListingQuery, parseBulkObjectLinks } from './object-set-reads.mts';
 import { localSnapshotPages, projectSnapshotRows, readSnapshotPage, wantsSnapshotPage } from './object-set-snapshot.mts';
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
@@ -948,7 +949,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (parts.length === 1 || (parts.length === 2 && parts[1] === '')) {
       if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
       if (scenarioQuery) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'scenarioRid' });
-      return [200, { data: [...stores.values()].map((store) => ontologyV2(viewOf(store).model)) }];
+      return [200, { data: [...stores.values()].map((store) => {
+        const { model, interfaces } = viewOf(store);
+        return ontologyV2(model, [model, interfaces.map(interfaceMetadata)]);
+      }) }];
     }
     const owner = resolveStore(parts[1]);
     const [, , collection, a, b, c, d, e, f] = parts;
@@ -1059,16 +1063,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       });
     }
 
-    if (collection === undefined && get) return [200, ontologyV2(model)];
-    if (collection === 'fullMetadata' && get && a === undefined) {
-      return [200, {
-        ontology: ontologyV2(model),
-        objectTypes: Object.fromEntries(Object.values(model.objectTypes).map((type) => [type.apiName, fullMetadata(model, type, view.interfaces)])),
-        actionTypes: Object.fromEntries(Object.values(model.actionTypes).map((action) => [action.apiName, actionTypeV2(model, action)])),
-        queryTypes: {},
-        interfaceTypes: Object.fromEntries(view.interfaces.map(scope => [scope.type.apiName, interfaceMetadata(scope)])),
-        sharedPropertyTypes: {}, valueTypes: {},
-      }];
+    if (get && (collection === undefined || (collection === 'fullMetadata' && a === undefined))) {
+      const ontology = ontologyV2(model, [model, view.interfaces.map(interfaceMetadata)]);
+      return [200, collection === undefined ? ontology : ontologyFullMetadata(ontology, model, view.interfaces, metadataOptions(url))];
     }
     if (collection === 'objectTypes' && get) {
       if (a === undefined) return pagedList(Object.values(model.objectTypes).map((type) => objectTypeV2(model, type)));
@@ -1192,8 +1189,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }))];
       if (get && b !== undefined) {
         const findSource = () => {
-          const row = store.get(a, store.primaryKey(a, b));
-          if (!row) throw new HttpError(404, 'NOT_FOUND', 'ObjectNotFound', { objectType: a, primaryKey: b });
+          const key = store.primaryKey(a, b);
+          const row = store.get(a, key);
+          if (!row) throw new HttpError(404, 'NOT_FOUND', 'ObjectNotFound', objectNotFoundParameters(type, key));
           return row;
         };
         if (c === 'links' && d !== undefined && parts[7] === undefined) return [200, await listFromHits(store, url, () => {

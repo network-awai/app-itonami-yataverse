@@ -93,8 +93,13 @@ async function generatedSdk(t: TestContext, server: Awaited<ReturnType<typeof st
     { headers: { authorization: 'Bearer ' + token } });
   assert.equal(response.status, 200);
   const metadata = await response.json();
+  const catalogUrl = new URL('/api/v2/ontologies', server.url);
+  const catalog = await (await fetch(catalogUrl, { headers: { authorization: 'Bearer ' + token } })).json();
+  assert.match(metadata.ontology.defaultBranchOntologyVersion, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(catalog.data.find(ontology => ontology.rid === model.rid), metadata.ontology);
+  assert.deepEqual(metadata.actionTypesFullMetadata, {});
   const sdk = join(directory, 'sdk');
-  await generateClientSdkVersionTwoPointZero({ ...metadata, actionTypesFullMetadata: {} },
+  await generateClientSdkVersionTwoPointZero(metadata,
     model.id, fs, sdk, 'module');
   const bundle = join(directory, 'sdk.mjs');
   await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });

@@ -1,4 +1,5 @@
 import type { ActionTypeV2 } from '@osdk/foundry.ontologies';
+import { propertyTypeRid } from '../src/osdk/object-wire.mts';
 
 export const ontologySnapshot = {
   apiName: 'OntologySnapshot',
@@ -39,7 +40,7 @@ export function snapshotTypeMetadata() {
     datasources: [],
     properties: Object.fromEntries(Object.entries(definition.properties ?? {}).map(([name, property]) => [
       name,
-      { apiName: name, displayName: property.displayName, dataType: { type: property.type } },
+      { apiName: name, rid: propertyTypeRid(definition.rid, name), displayName: property.displayName, dataType: { type: property.type } },
     ])),
   };
   return { objectType, linkTypes: [parentSnapshotLink], implementsInterfaces: [], implementsInterfaces2: {}, sharedPropertyTypeMapping: {} };
