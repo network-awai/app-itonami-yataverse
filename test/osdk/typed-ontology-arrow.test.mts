@@ -344,6 +344,45 @@ test('Ontology SQL accepts Spark substring and trim keyword forms with Unicode a
     [{ value: 'A', whitespace: 'A' }]);
 });
 
+test('Ontology SQL implements UTF-8 form URL encoding and decoding through the Platform SDK', async t => {
+  const model = deleteProbe();
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [{ itemId: 'a', label: '日本 語💡' }] });
+  const platform = createPlatformClient(server.url, async () => token);
+  const call = (query: string, options = {}) =>
+    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true });
+  const run = async (query: string, options = {}) =>
+    decodeArrowIpcStream(new Uint8Array(await (await call(query, options)).arrayBuffer()));
+  const query = `SELECT url_encode(label) AS encoded, url_decode(url_encode(label)) AS roundtrip,
+    url_encode('a b+&=~/!*''()_-.') AS delimiters, url_decode('a+b%2b%26%3d') AS decoded,
+    url_decode('%2520') AS once, url_decode('%EF%BB%BF%00') AS bom, url_decode('%ED%A0%80%FF') AS repaired,
+    url_encode('') AS empty, url_decode('') AS emptyDecoded, url_encode(NULL) AS nullEncoded,
+    url_decode(CAST(NULL AS STRING)) AS nullDecoded FROM ProbeItem`;
+  const result = await run(query);
+  assert.deepEqual(result.rows, [{
+    encoded: '%E6%97%A5%E6%9C%AC+%E8%AA%9E%F0%9F%92%A1', roundtrip: '日本 語💡',
+    delimiters: 'a+b%2B%26%3D%7E%2F%21*%27%28%29_-.', decoded: 'a b+&=',
+    once: '%20', bom: '\uFEFF\0', repaired: '\uFFFD\uFFFD', empty: '', emptyDecoded: '',
+    nullEncoded: null, nullDecoded: null,
+  }]);
+  assert.ok(result.schema.every(field => field.type === 'Utf8'));
+  const empty = await run(query + " WHERE itemId = 'not-found'");
+  assert.equal(empty.rowCount, 0);
+  assert.deepEqual(empty.schema, result.schema);
+
+  const compatibleEscapes = await run("SELECT url_decode('%+A%-0%４１%٤٢') AS value");
+  assert.deepEqual(compatibleEscapes.rows, [{ value: '\n\0AB' }]);
+  assert.equal((await call('SELECT url_encode(label) FROM ProbeItem', { dryRun: true })).status, 200);
+  for (const sql of ['SELECT url_encode()', "SELECT url_decode('a', 'b')"]) {
+    await assert.rejects(call(sql, { dryRun: true }), { errorName: 'QueryParseError' });
+  }
+  for (const invalid of ['%', '%A', '%GG', '%-1', '%A%41']) {
+    await assert.rejects(call(`SELECT url_decode('${invalid}')`), { errorName: 'OntologyQueryFailed' });
+  }
+});
+
 test('declared lists and nested lists preserve nulls, element types and SQL array operations', async (t) => {
   const model = deleteProbe();
   const array = (subType: object) => ({ type: 'array', subType });

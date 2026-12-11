@@ -7,6 +7,7 @@ import { castDecimal, parseDecimalType, SqlDecimal } from './ontology-sql-decima
 import { fitsInt64, parseInt64, stringifySqlJson } from './ontology-sql-int64.mts';
 import { ontologyTypeName, parseOntologyType, validStructFieldNames } from './ontology-sql-types.mts';
 import { lookupSqlMapKey, makeSqlMap } from './ontology-sql-map.mts';
+import { decodeFormUrl, encodeFormUrl } from './ontology-sql-url.mts';
 
 const MAX_REGEX_PATTERN_LENGTH = 256;
 const MAX_PAD_LENGTH = 65_536;
@@ -77,6 +78,8 @@ export const SCALAR_FUNC_NAMES = new Set([
   'SUBSTR',
   'SUBSTRING',
   'REPLACE',
+  'URL_ENCODE',
+  'URL_DECODE',
   'LEFT',
   'RIGHT',
   'LPAD',
@@ -562,6 +565,14 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor) {
       if (repl === null) return null;
       if (search === '') return str;
       return str.split(search).join(repl);
+    }
+    case 'URL_ENCODE':
+      return args[0] == null ? null : encodeFormUrl(String(args[0]));
+    case 'URL_DECODE': {
+      if (args[0] == null) return null;
+      const decoded = decodeFormUrl(String(args[0]));
+      if (decoded === undefined) throw new ErrorCtor('sql-invalid-url-escape', 'URL_DECODE requires a valid percent escape');
+      return decoded;
     }
     case 'LEFT': {
       if (args[0] == null || args[1] == null) return null;
