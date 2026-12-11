@@ -1,3 +1,4 @@
+import { parseSqlTimestamp, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { castDecimal } from './ontology-sql-decimal.mts';
 import { int64ToJson, parseInt64 } from './ontology-sql-int64.mts';
 import { needsSqlValueDecoding, type ScalarArrowType, type SqlArrowType } from './ontology-sql-types.mts';
@@ -20,16 +21,17 @@ export function makeSqlMap(entries: Iterable<readonly [unknown, unknown]>, Error
   const result = new SqlMap();
   let keyKind: string | undefined;
   for (const [key, value] of entries) {
-    const kind = typeof key;
-    if (key == null || !['string', 'number', 'boolean', 'bigint'].includes(kind)
-        || (typeof key === 'number' && !Number.isFinite(key))) {
+    const scalarKey = key instanceof SqlTimestamp ? key.toString() : key;
+    const kind = typeof scalarKey;
+    if (scalarKey == null || !['string', 'number', 'boolean', 'bigint'].includes(kind)
+        || (typeof scalarKey === 'number' && !Number.isFinite(scalarKey))) {
       throw new Error('sql-invalid-map-key', 'Map keys must be non-null scalar values');
     }
     if (keyKind !== undefined && keyKind !== kind) {
       throw new Error('sql-invalid-map-key', 'Map keys must have a common type');
     }
     keyKind = kind;
-    const typedKey = key as SqlMapKey;
+    const typedKey = scalarKey as SqlMapKey;
     if (result.has(typedKey)) throw new Error('sql-duplicate-map-key', 'Map keys must be unique');
     result.set(typedKey, value ?? null);
   }
@@ -56,6 +58,7 @@ export function checkSqlMapKey(key: unknown, type: ScalarArrowType, Error: Error
 }
 
 export function lookupSqlMapKey(map: Map<unknown, unknown>, key: unknown): unknown {
+  if (key instanceof SqlTimestamp) return key.toString();
   if (map.has(key)) return key;
   if (typeof key === 'number' && Number.isSafeInteger(key)) return BigInt(key);
   if (typeof key === 'bigint' && Number.isSafeInteger(Number(key))) return Number(key);
@@ -65,6 +68,11 @@ export function lookupSqlMapKey(map: Map<unknown, unknown>, key: unknown): unkno
 /** Restore typed values lazily when reading a declared column from stored JSON. */
 export function readTypedSqlValue(value: unknown, type: SqlArrowType | undefined, Error: ErrorCtor): unknown {
   if (value == null) return value;
+  if (type === 'TimestampMicrosecond') {
+    const timestamp = parseSqlTimestamp(value);
+    if (!timestamp) throw new Error('sql-invalid-timestamp', 'stored value is not a timestamp');
+    return timestamp;
+  }
   if (type === 'Int64') {
     const integer = parseInt64(value);
     if (integer === undefined) throw new Error('sql-int64-out-of-range', 'stored value does not fit BIGINT');
@@ -79,7 +87,8 @@ export function readTypedSqlValue(value: unknown, type: SqlArrowType | undefined
   if (type.kind === 'Map') {
     if (value instanceof SqlMap) return value;
     const entries = Array.from(sqlMapEntries(value, Error), ([storedKey, entry]) => {
-      const key = type.key === 'Int64' ? readTypedSqlValue(storedKey, type.key, Error) : storedKey;
+      const key = type.key === 'TimestampMicrosecond' ? parseSqlTimestamp(storedKey)?.toString()
+        : type.key === 'Int64' ? readTypedSqlValue(storedKey, type.key, Error) : storedKey;
       checkSqlMapKey(key, type.key, Error);
       return [key, readTypedSqlValue(entry, type.value, Error)] as const;
     });

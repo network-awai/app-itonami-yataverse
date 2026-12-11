@@ -295,6 +295,7 @@ test('Worker preserves typed SQL scalars from a verified CAR and Foundry paramet
       { connectorId: 'readings', id: 'high', reading: high, amount: '9007199254740993.125',
         observed: '2024-06-30T21:15:03.007005-04:00' },
       { connectorId: 'readings', id: 'low', reading: low, amount: '0.000', observed: '2024-01-15T00:00:00Z' },
+      { connectorId: 'readings', id: 'same-ms', reading: '0', amount: '0.000', observed: '2024-07-01T01:15:03.007Z' },
     ],
   });
   const b2 = fakeB2();
@@ -394,6 +395,20 @@ test('Worker preserves typed SQL scalars from a verified CAR and Foundry paramet
   assert.deepEqual(dates.rows, [{
     stamp: '2024-07-01T01:15:03.007005Z', period: 3, prior: '1969-12-31T23:59:59.999999Z',
   }]);
+  const wire = createClient('https://yataverse.com', ontology, async () => bearer, undefined,
+    (input, init) => mf.dispatchFetch(input, init));
+  const measurements = wire({ type: 'object', apiName: 'Measurement' } as any);
+  const threshold = '2024-07-01T01:15:03.007Z';
+  assert.deepEqual((await measurements.where({ observed: { $gt: threshold } })
+    .fetchPage({ $pageSize: 10 })).data.map(row => row.$primaryKey), ['high']);
+  const ordered = await SqlQueries.executeOntology(platform, {
+    ontologyIdentifier: ontology,
+    query: 'SELECT id, observed FROM Measurement WHERE observed >= ? ORDER BY observed LIMIT 10',
+    parameters: { type: 'unnamedParameterValues', values: [{ type: 'timestamp', value: threshold }] },
+  }, { preview: true });
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await ordered.arrayBuffer())).rows, [
+    { id: 'same-ms', observed: threshold }, { id: 'high', observed: '2024-07-01T01:15:03.007005Z' },
+  ]);
 });
 
 test('Worker runs the official WriteableClient inside an authorized staged Action', { timeout: 30_000 }, async t => {

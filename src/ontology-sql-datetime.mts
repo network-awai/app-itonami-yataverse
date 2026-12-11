@@ -46,6 +46,7 @@ function millisInZone(wallClock: number, zone: string): number | undefined {
 }
 
 export function parseSqlCalendar(value: unknown, dateOnly = false): CalendarInstant | undefined {
+  if (value instanceof SqlTimestamp) value = value.toString();
   if (value instanceof Date && Number.isFinite(value.getTime())) {
     return { date: value, micros: String(value.getUTCMilliseconds()).padStart(3, '0') + '000' };
   }
@@ -77,6 +78,32 @@ export function sqlCalendarText(value: CalendarInstant, dateOnly: boolean): stri
   if (dateOnly) return iso.split('T', 1)[0];
   const fraction = value.micros.endsWith('000') ? value.micros.slice(0, 3) : value.micros;
   return iso.slice(0, -5) + '.' + fraction + 'Z';
+}
+
+export class SqlTimestamp {
+  readonly microsSinceEpoch: bigint;
+  readonly #iso: string;
+
+  constructor(instant: CalendarInstant) {
+    const wholeSecondMs = instant.date.getTime() - instant.date.getUTCMilliseconds();
+    this.microsSinceEpoch = BigInt(wholeSecondMs) * 1000n + BigInt(instant.micros);
+    this.#iso = sqlCalendarText(instant, false);
+  }
+
+  toString(): string { return this.#iso; }
+  toJSON(): string { return this.#iso; }
+}
+
+export function parseSqlTimestamp(value: unknown): SqlTimestamp | undefined {
+  if (value instanceof SqlTimestamp) return value;
+  const instant = parseSqlCalendar(value);
+  return instant && new SqlTimestamp(instant);
+}
+
+export function compareSqlTimestamps(left: unknown, right: unknown): number | undefined {
+  const a = parseSqlTimestamp(left)?.microsSinceEpoch;
+  const b = parseSqlTimestamp(right)?.microsSinceEpoch;
+  return a === undefined || b === undefined ? undefined : a < b ? -1 : a > b ? 1 : 0;
 }
 
 const patternWidths = new Map(Object.entries({

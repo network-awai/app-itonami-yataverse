@@ -12,6 +12,7 @@
 // without stopping the server (see backup.mts).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { parseSqlTimestamp } from '../ontology-sql-datetime.mts';
 import { castDecimal, decimalType } from '../ontology-sql-decimal.mts';
 import { int64ToJson, parseInt64 } from '../ontology-sql-int64.mts';
 import { makeSqlMap, sqlMapEntries } from '../ontology-sql-map.mts';
@@ -103,7 +104,7 @@ export function coerceValue(dataType: WireDataType, value: unknown): unknown {
       return value;
     case 'timestamp': {
       if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) throw new Error('expected an ISO-8601 timestamp');
-      return new Date(value).toISOString();
+      return parseSqlTimestamp(value)?.toString() ?? new Date(value).toISOString();
     }
     case 'date':
       if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error('expected a YYYY-MM-DD date');

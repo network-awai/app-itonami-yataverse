@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
 import { createClient, createPlatformClient } from '@osdk/client';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
@@ -931,4 +933,98 @@ test('Ontology SQL formats Spark calendar patterns and returns typed quarter val
   }
   await assert.rejects(run("SELECT DATE_FORMAT('invalid date', 'yyyy-MM-dd')"), { errorName: 'OntologyQueryFailed' });
   await assert.rejects(run("SELECT DATE '2024-02-30'"), { errorName: 'QueryParseError' });
+});
+
+test('Ontology timestamps survive Action writes, a restart, Object Set predicates, and SQL at microsecond precision', async (t) => {
+  const dataDir = mkdtempSync(join(process.cwd(), '.agent-output', 'timestamp-store-'));
+  const model = deleteProbe();
+  model.objectTypes.ProbeItem.properties.observed = { dataType: { type: 'timestamp' } };
+  const add = model.actionTypes['create-probe-item'];
+  add.parameters.observed = { dataType: { type: 'timestamp' }, required: true, displayName: 'Observed' };
+  add.parameterOrdering.push('observed');
+  for (const rule of add.rules) {
+    if (rule.type === 'addObject') rule.propertyValues.observed = { type: 'parameterId', parameterId: 'observed' };
+  }
+  const epoch = '1970-01-01T00:00:00.000Z';
+  const before = '1969-12-31T23:59:59.999999Z';
+  const after = '1970-01-01T00:00:00.000001Z';
+  const equivalent = '1969-12-31T19:00:00.000001-05:00';
+  model.actionTypes['guard-timestamp'] = {
+    ...add,
+    apiName: 'guard-timestamp',
+    parameters: { ...add.parameters, existing: { dataType: { type: 'object', objectTypeApiName: 'ProbeItem' }, required: true, displayName: 'Existing' } },
+    parameterOrdering: [...add.parameterOrdering, 'existing'],
+    criteria: [{ condition: { type: 'comparison', comparison: {
+      operator: 'GREATER_THAN',
+      left: { type: 'objectParameterPropertyValue', objectParameterPropertyValue: { parameterId: 'existing', propertyTypeId: 'observed' } },
+      right: { type: 'parameterId', parameterId: 'observed' },
+    } } }],
+  };
+  const token = randomBytes(32).toString('base64url');
+  const options = { models: [model], token, seed: false, dataDir };
+  let server = await startOsdkServer(options);
+  t.after(async () => {
+    await server.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [{ itemId: 'a-epoch', observed: epoch }] });
+  const definition = { type: 'object', apiName: 'ProbeItem' } as const;
+  const action = { type: 'action', apiName: add.apiName } as const;
+  const first = createClient(server.url, model.rid, async () => token);
+  await first(action as any).applyAction({ itemId: 'z-before', observed: before });
+  await first(action as any).applyAction({ itemId: 'b-after', observed: equivalent });
+  const read = async (client, key) => (await client(definition as any).fetchOne(key)).observed;
+  assert.equal(await read(first, 'z-before'), before);
+  assert.equal(await read(first, 'b-after'), after);
+
+  await server.close();
+  server = await startOsdkServer(options);
+  const sdk = createClient(server.url, model.rid, async () => token);
+  assert.equal(await read(sdk, 'a-epoch'), epoch);
+  assert.equal(await read(sdk, 'b-after'), after);
+  const guard = sdk({ type: 'action', apiName: 'guard-timestamp' } as any);
+  const validation = observed => guard.applyAction({ itemId: 'validate', existing: 'b-after', observed }, { $validateOnly: true });
+  assert.equal((await validation(epoch)).result, 'VALID');
+  assert.equal((await validation(equivalent)).result, 'INVALID');
+  const view = sdk(definition as any);
+  const fetchedIds = result => result.data.map(row => row.$primaryKey);
+  assert.deepEqual(fetchedIds(await view.where({ observed: { $gt: epoch } }).fetchPage({ $pageSize: 10 })), ['b-after']);
+  assert.deepEqual(fetchedIds(await view.where({ observed: { $eq: equivalent } }).fetchPage({ $pageSize: 10 })), ['b-after']);
+  assert.deepEqual(fetchedIds(await view.where({ observed: { $lt: after } })
+    .fetchPage({ $pageSize: 10, $orderBy: { observed: 'asc' } })), ['z-before', 'a-epoch']);
+  assert.deepEqual(fetchedIds(await view.fetchPage({ $pageSize: 10, $orderBy: { observed: 'asc' } })),
+    ['z-before', 'a-epoch', 'b-after']);
+  assert.deepEqual(await view.aggregate({
+    $select: { 'observed:min': 'unordered', 'observed:max': 'unordered', 'observed:exactDistinct': 'unordered' },
+  }), { observed: { min: before, max: after, exactDistinct: 3 } });
+
+  const platform = createPlatformClient(server.url, async () => token);
+  const run = async (query, extra = {}) => {
+    const response = await SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...extra }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+  const sorted = await run('SELECT itemId, observed FROM ProbeItem ORDER BY observed LIMIT 10');
+  assert.deepEqual(sorted.schema.map(field => field.type), ['Utf8', 'TimestampMicrosecond']);
+  assert.deepEqual(sorted.rows, [
+    { itemId: 'z-before', observed: before }, { itemId: 'a-epoch', observed: epoch }, { itemId: 'b-after', observed: after },
+  ]);
+  assert.deepEqual((await run("SELECT itemId FROM ProbeItem WHERE observed > TIMESTAMP '1970-01-01 00:00:00Z'")).rows,
+    [{ itemId: 'b-after' }]);
+  const equality = await run('SELECT itemId, ? AS echoed FROM ProbeItem WHERE observed = ?', {
+    parameters: { type: 'unnamedParameterValues', values: [
+      { type: 'timestamp', value: equivalent }, { type: 'timestamp', value: equivalent },
+    ] },
+  });
+  assert.deepEqual(equality.schema.map(field => field.type), ['Utf8', 'TimestampMicrosecond']);
+  assert.deepEqual(equality.rows, [{ itemId: 'b-after', echoed: after }]);
+  assert.deepEqual((await run("SELECT itemId FROM ProbeItem WHERE observed IN ('" + equivalent + "')")).rows,
+    [{ itemId: 'b-after' }]);
+  assert.deepEqual((await run('SELECT MIN(observed) AS earliest, MAX(observed) AS latest FROM ProbeItem')).rows,
+    [{ earliest: before, latest: after }]);
+  const window = await run('SELECT observed, LAG(observed) OVER (ORDER BY observed) AS previous FROM ProbeItem ORDER BY observed');
+  assert.deepEqual(window.rows, [
+    { observed: before, previous: null }, { observed: epoch, previous: before }, { observed: after, previous: epoch },
+  ]);
+  assert.deepEqual((await run(`SELECT a.itemId FROM ProbeItem a JOIN ProbeItem b
+    ON a.observed = CAST(b.observed AS TIMESTAMP) WHERE b.itemId = 'b-after'`)).rows, [{ itemId: 'b-after' }]);
 });

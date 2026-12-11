@@ -6,7 +6,8 @@
 // and sort strategy planning (index-order / top-n-heap / full-sort) from execution.
 
 import { compareCodeUnits, FORBIDDEN_OBJECT_KEYS } from './ontology.mts';
-import { commonSqlType, containsSqlDecimal, containsSqlInt64, expressionSqlType, listElementType, needsSqlValueDecoding } from './ontology-sql-types.mts';
+import { commonSqlType, containsSqlDecimal, containsSqlInt64, containsSqlTimestamp, expressionSqlType, listElementType, needsSqlValueDecoding } from './ontology-sql-types.mts';
+import { compareSqlTimestamps, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { fitsInt64, isSqlIntegerType, parseInt64 } from './ontology-sql-int64.mts';
 import { castDecimal, compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, decimalRoundType, decimalType, isDecimalType, numericLiteralText, SqlDecimal } from './ontology-sql-decimal.mts';
 
@@ -63,6 +64,10 @@ export function compareValues(a, b) {
   if (a === b) return 0;
   if (a === null || a === undefined) return -1;
   if (b === null || b === undefined) return 1;
+  if (a instanceof SqlTimestamp || b instanceof SqlTimestamp) {
+    const comparison = compareSqlTimestamps(a, b);
+    if (comparison !== undefined) return comparison;
+  }
   if (a instanceof SqlDecimal || b instanceof SqlDecimal) {
     const comparison = compareDecimals(a, b);
     if (comparison !== undefined) return comparison;
@@ -202,6 +207,7 @@ export function getOrBuildHashIndex(table, canonicalCol) {
  * to signal a safe fallback to table scan.
  */
 export function probeHashIndex(index, litVal) {
+  if (litVal instanceof SqlTimestamp) return index.map.get(litVal.microsSinceEpoch);
   if (litVal === null || litVal === undefined) return [];
   const t = typeof litVal;
   if (t === 'number') {
@@ -1116,7 +1122,7 @@ function resolveSingleTableColumn(expr, tableEntry, aliasLower) {
   const canonical = tableEntry.columnMap.get(expr.column.toLowerCase()) ?? null;
   // Raw JSON indexes cannot compare canonical numeric values stored as strings.
   const type = canonical ? tableEntry.table.columnTypes?.get(canonical) : undefined;
-  return containsSqlDecimal(type) || containsSqlInt64(type) ? null : canonical;
+  return containsSqlDecimal(type) || containsSqlInt64(type) || containsSqlTimestamp(type) ? null : canonical;
 }
 
 const FLIP_CMP_OP = Object.freeze({
@@ -1433,9 +1439,11 @@ function extractEquiKeysAndResidual(predAsts, leftSlotsSet, rightSlot, scope, Er
         const rightType = expressionSqlType(rightCompiled, [rightEntry]);
         // Two declared BIGINT columns use decoded keys without a raw-value index.
         const typedInt64Pair = leftCompiled.valueType === 'Int64' && rightCompiled.valueType === 'Int64';
+        const typedTimestampPair = leftType === 'TimestampMicrosecond' && rightType === 'TimestampMicrosecond';
         const rawCompatible = !containsSqlDecimal(leftType) && !containsSqlDecimal(rightType)
-          && !containsSqlInt64(leftType) && !containsSqlInt64(rightType);
-        if (rawCompatible || typedInt64Pair) {
+          && !containsSqlInt64(leftType) && !containsSqlInt64(rightType)
+          && !containsSqlTimestamp(leftType) && !containsSqlTimestamp(rightType);
+        if (rawCompatible || typedInt64Pair || typedTimestampPair) {
           equiKeys.push({
             leftAst, rightAst, leftCompiled, rightCompiled,
             rightColumn: resolveSingleTableColumn(rightAst, rightEntry, rightEntry.aliasLower),
@@ -1976,7 +1984,7 @@ export function compileQueryPlan(
       && ast.limit !== null
     ) {
       const ordExpr = compiledOrderBy[0].expr;
-      if (ordExpr.kind === 'col_single' && !containsSqlDecimal(ordExpr.valueType) && !containsSqlInt64(ordExpr.valueType)) {
+      if (ordExpr.kind === 'col_single' && !needsSqlValueDecoding(ordExpr.valueType)) {
         const existingRange = getExistingRangeIndex(baseScan.table, ordExpr.key);
         if (existingRange && existingRange.valueType !== 'mixed') {
           sortStrategy = 'index-order';

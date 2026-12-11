@@ -1,4 +1,5 @@
 // SQL result types encoded natively by the Arrow transport.
+import { SqlTimestamp } from './ontology-sql-datetime.mts';
 import { decimalAggregateType, decimalArithmeticType, decimalIntegralType, decimalType, isDecimalType, SqlDecimal, type DecimalType } from './ontology-sql-decimal.mts';
 import { vectorDimension, vectorMetric, type VectorMetric } from './ontology-vector-types.mts';
 
@@ -160,8 +161,16 @@ export function containsSqlInt64(type: SqlArrowType | undefined): boolean {
   return type.kind === 'Struct' && type.fields.some(field => containsSqlInt64(field.type));
 }
 
+export function containsSqlTimestamp(type: SqlArrowType | undefined): boolean {
+  if (type === 'TimestampMicrosecond') return true;
+  if (typeof type !== 'object' || type.kind === 'Decimal') return false;
+  if (type.kind === 'Map') return type.key === 'TimestampMicrosecond' || containsSqlTimestamp(type.value);
+  if (type.kind === 'List') return containsSqlTimestamp(type.element);
+  return type.fields.some(field => containsSqlTimestamp(field.type));
+}
+
 export function needsSqlValueDecoding(type: SqlArrowType | undefined): boolean {
-  return containsSqlMap(type) || containsSqlDecimal(type) || containsSqlInt64(type);
+  return containsSqlMap(type) || containsSqlDecimal(type) || containsSqlInt64(type) || containsSqlTimestamp(type);
 }
 
 export function nativeSqlType(value: unknown, depth = 0): SqlArrowType | undefined {
@@ -264,6 +273,7 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
       const value = expr.value;
       if (value === null) return 'Null';
       if (value instanceof SqlDecimal) return value.type;
+      if (value instanceof SqlTimestamp) return 'TimestampMicrosecond';
       if (typeof value === 'bigint') return 'Int64';
       if (typeof value === 'string') return expr.arrowType === 'Date32' || expr.arrowType === 'TimestampMicrosecond' ? expr.arrowType : 'Utf8';
       if (typeof value === 'boolean') return 'Bool';

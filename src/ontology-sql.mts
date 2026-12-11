@@ -21,8 +21,8 @@
 // non-leading or duplicate DECLARE, unallowlisted functions, deep nesting, prototype-polluting
 // identifiers, caller limit escalation, timeouts, and scans/results exceeding bounds.
 
-import { commonSqlType, containsSqlInt64, containsSqlMap, expressionSqlType, listElementType, MAX_ARROW_NESTING, nativeSqlType, type SqlArrowType } from './ontology-sql-types.mts';
-import { parseSqlCalendar, sqlCalendarText } from './ontology-sql-datetime.mts';
+import { commonSqlType, containsSqlInt64, containsSqlMap, containsSqlTimestamp, expressionSqlType, listElementType, MAX_ARROW_NESTING, nativeSqlType, type SqlArrowType } from './ontology-sql-types.mts';
+import { parseSqlCalendar, sqlCalendarText, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { lookupSqlMapKey, readTypedSqlValue, SqlMap } from './ontology-sql-map.mts';
 import {
   calculateDecimal, calculateDecimalAggregate, castDecimal, decimalFromLiteral, decimalFromText,
@@ -1552,7 +1552,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
   if (depth > MAX_AST_DEPTH) bad('sql-expression-too-deep', `exceeded max nesting depth ${MAX_AST_DEPTH}`);
   switch (expr.kind) {
     case 'literal':
-      return expr.value;
+      return containsSqlTimestamp(expr.arrowType) ? readTypedSqlValue(expr.value, expr.arrowType, SqlError) : expr.value;
     case 'col_single': {
       const v = rowOrTuple[expr.key];
       return readTypedSqlValue(v ?? null, expr.valueType, SqlError);
@@ -2231,6 +2231,8 @@ function makeCompositeHashKey(values) {
       }
     } else if (typeof v === 'boolean') {
       part = v ? 'b:1' : 'b:0';
+    } else if (v instanceof SqlTimestamp) {
+      part = `t:${v.microsSinceEpoch}`;
     } else {
       part = `o:${String(v)}`;
     }
@@ -2245,7 +2247,7 @@ function makeSingleJoinMap() {
 
 function addSingleJoinEntry(jm, val, item) {
   if (val === null || val === undefined) return;
-  let key = val;
+  let key = val instanceof SqlTimestamp ? val.microsSinceEpoch : val;
   if (typeof val === 'number') {
     jm.hasNumbers = true;
     if (val === 0) key = 0;
@@ -4196,6 +4198,7 @@ export function explainSql(snapshot, sql, opts = {}) {
 
 function publicSqlValue(value: unknown): unknown {
   if (typeof value === 'bigint') return int64ToJson(value);
+  if (value instanceof SqlTimestamp) return value.toString();
   if (value instanceof SqlMap) {
     return new SqlMap(Array.from(value, ([key, field]) => [key, publicSqlValue(field)]));
   }
