@@ -596,12 +596,12 @@ test('approved catalogs are readable by exact CID without changing the primary F
   const unpublishedClient = temporaryClient(bearer, { FOUNDRY_ADDITIONAL_SNAPSHOT_CID: undefined });
   assert.deepEqual((await hydrateObjectSetFromRid(unpublishedClient, snapshotType, setRid).fetchPage()).data, []);
   const sqlToken = await token({ scope: 'api:ontologies-read api:sql-queries-execute' });
-  const execute = (overrides = {}, jwt = sqlToken) => {
+  const execute = (overrides = {}, jwt = sqlToken, query = 'SELECT basisCid, factCount FROM saved') => {
     const platform = createPlatformClient('https://yataverse.com', async () => jwt, undefined,
       (input, init) => handle(new Request(input, init), { ...tempBindings, ...overrides }, deps));
     return SqlQueries.executeOntology(platform, {
       ontologyIdentifier: 'yataverse',
-      query: 'SELECT basisCid, factCount FROM saved',
+      query,
       tableProviders: { saved: { type: 'reference', reference: setRid } },
     }, { preview: true });
   };
@@ -609,6 +609,13 @@ test('approved catalogs are readable by exact CID without changing the primary F
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await arrow.arrayBuffer())).rows, [{
     basisCid: snapshot.basisCid, factCount: snapshot.stats.facts,
   }]);
+  const unicodeQuery = `SELECT LENGTH(CONCAT('💡', basisCid)) AS n,
+    SUBSTRING(CONCAT('💡', basisCid), 1, 1) AS firstChar,
+    CONCAT('💡', basisCid) LIKE '_b%' AS matches FROM saved`;
+  const unicode = await execute({}, sqlToken, unicodeQuery);
+  const unicodeResult = decodeArrowIpcStream(new Uint8Array(await unicode.arrayBuffer()));
+  assert.deepEqual(unicodeResult.schema.map(field => field.type), ['Int32', 'Utf8', 'Bool']);
+  assert.deepEqual(unicodeResult.rows, [{ n: snapshot.basisCid.length + 1, firstChar: '💡', matches: true }]);
   await assert.rejects(execute({ READ_DENY_CIDS: snapshot.blockCids.quads }), error => error.statusCode === 451);
   const anotherSubject = await token({ subject: 'unrelated', scope: 'api:ontologies-read api:sql-queries-execute' });
   await assert.rejects(execute({}, anotherSubject), error => error.statusCode === 404);

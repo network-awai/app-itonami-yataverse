@@ -318,6 +318,8 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
         return structOf(fields);
       }
       if (expr.fn === 'SPLIT') return listOf('Utf8');
+      if (['LENGTH', 'CHAR_LENGTH', 'CHARACTER_LENGTH'].includes(expr.fn)) return 'Int32';
+      if (expr.fn === 'SUBSTR' || expr.fn === 'SUBSTRING') return 'Utf8';
       if (expr.fn === 'ARRAY') return listOf(expr.args.map(typeOf).reduce(commonSqlType, 'Null'));
       if (expr.fn === 'ARRAY_CONTAINS' || expr.fn === 'MAP_CONTAINS_KEY') return 'Bool';
       if (expr.fn === 'SIZE' || expr.fn === 'CARDINALITY') return 'Int32';
