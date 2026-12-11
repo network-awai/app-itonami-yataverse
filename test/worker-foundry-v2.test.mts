@@ -500,6 +500,23 @@ test('official SDK Worker Object Set reads paginate, project, aggregate, and tra
   const next = await objectSet.fetchPage({ ...sort, $nextPageToken: first.nextPageToken });
   const expected = all.data.map(row => row.stageId).sort().reverse();
   assert.deepEqual([first.data[0].stageId, next.data[0].stageId], expected.slice(0, 2));
+  const store = fakeStore();
+  const bindings = { ...ENV, ...env, FOUNDRY_TEMPORARY_OBJECT_SET_KEY: randomBytes(32).toString('base64url') };
+  const list = async (pageToken?: string) => {
+    const url = new URL(`${base}/${ontology}/objects/AndroidReleaseStage`);
+    url.search = new URLSearchParams({ snapshot: 'true', pageSize: '1', orderBy: 'stageId:desc',
+      excludeRid: 'true', select: 'stageId', ...(pageToken ? { pageToken } : {}) }).toString();
+    const response = await handle(new Request(url, { headers: { authorization: `Bearer ${authorization}` } }),
+      bindings, { now: NOW, fetchImpl: store.fetchImpl });
+    const body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body));
+    return body;
+  };
+  const snapshotFirst = await list();
+  assert.match(snapshotFirst.nextPageToken, /^ys1\./);
+  const snapshotNext = await list(snapshotFirst.nextPageToken);
+  assert.deepEqual([snapshotFirst.data[0].stageId, snapshotNext.data[0].stageId], expected.slice(0, 2));
+  assert.equal(snapshotFirst.data[0].__rid, undefined);
   assert.ok(Object.keys(all.data[0]).some(key => !key.startsWith('$') && key !== 'stageId'));
   assert.deepEqual(Object.keys(first.data[0]).filter(key => !key.startsWith('$')), ['stageId']);
   const count = await objectSet.aggregate({ $select: { $count: 'unordered' } });
@@ -963,6 +980,7 @@ test('official SDKs read CAR links through Object Sets, link pages and a pinned 
   const initial = {
     ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
     FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_TEMPORARY_OBJECT_SET_KEY: randomBytes(32).toString('base64url'),
   };
   let bindings = initial;
   const fetcher: typeof fetch = (input, init) => handle(new Request(input, init), bindings, { now: NOW, fetchImpl: store.fetchImpl });

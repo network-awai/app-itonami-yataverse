@@ -8,6 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { OntologyScenarios } from '@osdk/foundry.ontologies';
+import { list as listObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
+import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import WebSocket from 'ws';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
@@ -113,6 +115,43 @@ test('official OSDK scenario actions, edited locators and SQL share an isolated 
     error => error.statusCode === 404 && error.errorName === 'OntologyScenarioNotFound');
   await assert.rejects(SqlQueries.executeOntology(sql, { query, branch: 'main', scenarioRid: branchRid }, { preview: true }),
     error => error.errorName === 'ScenarioBranchMismatch');
+});
+
+test('official Platform SDK GET lists retain projected rows after a source is deleted', async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const model = modelForScenario();
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const live = server.stores.get(model.id)!;
+  live.replaceAll({
+    ProbeParent: [{ parentId: 'p', label: 'Original' }],
+    ProbeItem: [
+      { itemId: 'b', parentId: 'p', label: 'Beta', weight: 2 },
+      { itemId: 'a', parentId: 'p', label: 'Alpha', weight: 1 },
+    ],
+  });
+  const platform = createPlatformClient(server.url, async () => token);
+  const options = { select: ['label'], orderBy: 'properties.label:asc', excludeRid: true, pageSize: 1, snapshot: true };
+  const list = (query = options) => listObjects(platform, model.rid, item.apiName, query);
+  const linked = (query = options) => listLinkedObjects(platform, model.rid, parent.apiName, 'p', 'items', query);
+  const [first, firstLinked] = await Promise.all([list(), linked()]);
+  for (const page of [first, firstLinked]) {
+    assert.deepEqual(page.data, [{ __primaryKey: 'a', __apiName: item.apiName, __title: 'Alpha', itemId: 'a', label: 'Alpha' }]);
+    assert.equal(page.totalCount, '2');
+    assert.match(page.nextPageToken!, /^ys1\./);
+  }
+  live.replaceAll({ ProbeParent: [], ProbeItem: [{ itemId: 'b', label: 'Changed' }] });
+  const [second, secondLinked] = await Promise.all([
+    list({ ...options, pageToken: first.nextPageToken }),
+    linked({ ...options, pageToken: firstLinked.nextPageToken }),
+  ]);
+  for (const page of [second, secondLinked]) {
+    assert.deepEqual(page.data, [{ __primaryKey: 'b', __apiName: item.apiName, __title: 'Beta', itemId: 'b', label: 'Beta' }]);
+    assert.equal(page.totalCount, '2');
+    assert.equal(page.nextPageToken, undefined);
+  }
+  assert.equal((await list({ ...options, snapshot: false })).data[0].label, 'Changed');
+  await assert.rejects(linked({ ...options, snapshot: false }), { statusCode: 404, errorName: 'ObjectNotFound' });
 });
 
 test('official OSDK snapshot pages retain values, membership and order through Scenario actions', async (t) => {

@@ -12,6 +12,8 @@ import { on, once } from 'node:events';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
+import { list as listObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
+import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
 import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
 import WebSocket from 'ws';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
@@ -921,12 +923,16 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
     connectors: [{ id: 'parents', objectType: 'Parent' }, { id: 'children', objectType: 'Child' }],
     facts: [
       { connectorId: 'parents', id: 'p' },
+      ...(!parentBasisCid ? [{ connectorId: 'parents', id: 'archived' }] : []),
       { connectorId: 'children', id: 'common', label: 'unchanged' },
       { connectorId: 'children', id, label: id },
     ],
     relations: [{
       sourceObjectType: 'Parent', targetObjectType: 'Child', sourceRelationApiName: 'children', targetRelationApiName: 'parent',
-      links: [{ source: 'p', target: id }],
+      links: [
+        { source: 'p', target: id },
+        ...(!parentBasisCid ? [{ source: 'archived', target: id }, { source: 'archived', target: 'common' }] : []),
+      ],
     }],
     actionTypes: { [edit.apiName]: {
       apiName: edit.apiName, displayName: 'Rename child', parameterOrdering: ['object', 'label'], criteria: [],
@@ -1011,6 +1017,21 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   await assert.rejects(sdk(read)(child).fetchPage({ ...next, $select: ['label'] }), { errorName: 'InvalidPageToken' });
   const tamperedCursor = cursor.slice(0, -1) + (cursor.endsWith('a') ? 'b' : 'a');
   await assert.rejects(sdk(read)(child).fetchPage({ ...next, $nextPageToken: tamperedCursor }), { errorName: 'InvalidPageToken' });
+  const platform = createPlatformClient('https://yataverse.com', async () => read, undefined, fetcher);
+  const getOptions = { pageSize: 1, orderBy: 'properties.id:asc', select: ['label'], excludeRid: true, snapshot: true };
+  const getObjects = (query, client = platform) => listObjects(client, ontology, 'Child', query);
+  const getLinks = (query, client = platform) => listLinkedObjects(client, ontology, 'Parent', 'archived', 'children', query);
+  const [getFirst, linkFirst] = await Promise.all([getObjects(getOptions), getLinks(getOptions)]);
+  for (const page of [getFirst, linkFirst]) {
+    assert.deepEqual(page.data.map(row => [row.__primaryKey, row.label, row.id, row.__rid]), [['common', 'unchanged', 'common', undefined]]);
+    assert.equal(page.totalCount, '2');
+    assert.match(page.nextPageToken!, /^ys1\./);
+  }
+  const getNext = { ...getOptions, pageToken: getFirst.nextPageToken };
+  const linkNext = { ...getOptions, pageToken: linkFirst.nextPageToken };
+  const delegatedPlatform = createPlatformClient('https://yataverse.com', async () => delegated, undefined, fetcher);
+  await assert.rejects(getObjects(getNext, delegatedPlatform), { errorName: 'InvalidPageToken' });
+  await assert.rejects(getLinks({ ...linkNext, select: ['id'] }), { errorName: 'InvalidPageToken' });
   const scenarioOptions = { $snapshot: true, $pageSize: 1, $orderBy: { id: 'desc' } } as const;
   const scenarioFirst = await scenario(child).fetchPage(scenarioOptions);
   assert.equal(scenarioFirst.data[0].label, 'old');
@@ -1058,6 +1079,13 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
     await linkWatch.unsubscribe();
   }
   assert.equal((await sdk(read)(child).fetchOne('new')).label, 'new');
+  for (const page of await Promise.all([getObjects(getNext), getLinks(linkNext)])) {
+    assert.deepEqual(page.data.map(row => [row.__primaryKey, row.label, row.id, row.__rid]), [['old', 'old', 'old', undefined]]);
+    assert.equal(page.totalCount, '2');
+    assert.equal(page.nextPageToken, undefined);
+  }
+  assert.deepEqual((await getObjects({ ...getOptions, snapshot: false, pageSize: 2 })).data.map(row => row.label), ['unchanged', 'new']);
+  await assert.rejects(getLinks({ ...getOptions, snapshot: false }), { statusCode: 404, errorName: 'ObjectNotFound' });
   const revisions = await mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
   const coordinator = revisions.get(revisions.idFromName(`main:${ontology}`));
   const mainState = await coordinator.getMainState();
@@ -1074,10 +1102,12 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
     (input, init) => deniesOld.mf.dispatchFetch(input, init));
   assert.equal((await blockedSdk(child).fetchOne('new')).label, 'new');
   await assert.rejects(blockedSdk(child).fetchPage(next), error => error.statusCode === 451);
+  const blockedPlatform = createPlatformClient('https://yataverse.com', async () => read, undefined,
+    (input, init) => deniesOld.mf.dispatchFetch(input, init));
+  await assert.rejects(getLinks(linkNext, blockedPlatform), { statusCode: 451 });
   assert.equal((await scenario(child).fetchOne('old')).label, 'old');
   await scenario.EXPERIMENTAL_DO_NOT_USE_rebase();
   assert.equal((await scenario(child).fetchOne('new')).label, 'new');
-  const platform = createPlatformClient('https://yataverse.com', async () => read, undefined, fetcher);
   const sql = await SqlQueries.executeOntology(platform, {
     ontologyIdentifier: ontology, query: "SELECT label FROM Child WHERE id = 'new'",
   }, { preview: true });
@@ -1098,6 +1128,7 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   assert.deepEqual(await active(), publication);
   assert.equal((await sdk(read)(child).fetchOne('common')).label, 'retained');
   assert.deepEqual((await sdk(read)(child).fetchPage(next)).data.map(row => row.label), ['old']);
+  assert.equal((await getLinks(linkNext)).data[0].label, 'old');
   b2.objects.delete(storedPage[0]);
   await assert.rejects(sdk(read)(child).fetchPage(next), { errorName: 'ConsistentSnapshotError' });
 

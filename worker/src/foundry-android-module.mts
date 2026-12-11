@@ -6,7 +6,9 @@ import { androidApps, integrationQaEvidence, integrationQaItems, terms } from '.
 import { products } from '../../examples/android-module-control/products.mts';
 import type { OntologyModel } from '../../src/osdk/model.mts';
 import { fullMetadata, ontologyV2, wireObject } from '../../src/osdk/object-wire.mts';
-import { findLink, page, traverse } from '../../src/osdk/query.mts';
+import { findLink, order, page, traverse } from '../../src/osdk/query.mts';
+import { objectListingQuery, selection } from '../../src/osdk/object-set-reads.mts';
+import { projectSnapshotRows } from '../../src/osdk/object-set-snapshot.mts';
 import { OntologyStore, StoreError, type Row } from '../../src/osdk/store.mts';
 
 const catalog = {
@@ -42,24 +44,40 @@ export function androidOntologyPath(pathname: string) {
   return catalog ? { catalog, parts } : undefined;
 }
 
+export function androidListingQuery(url: URL, parts: string[]) {
+  const paginated = parts[0] === 'objects' && (parts.length === 2 || (parts.length === 5 && parts[3] === 'links'));
+  if (!paginated) return undefined;
+  const allowed = ['pageSize', 'pageToken', 'snapshot', 'orderBy', 'excludeRid', 'sdkPackageRid', 'sdkVersion'];
+  const valid = [...url.searchParams.keys()].every(name => name === 'select'
+    || (allowed.includes(name) && url.searchParams.getAll(name).length === 1));
+  const excludeRid = url.searchParams.get('excludeRid');
+  if (!valid || (excludeRid !== null && excludeRid !== 'true' && excludeRid !== 'false')) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
+  }
+  return objectListingQuery(url);
+}
+
 export async function readAndroidOntology(
   url: URL,
   { catalog: { model, store }, parts }: NonNullable<ReturnType<typeof androidOntologyPath>>,
+  listing = androidListingQuery(url, parts), materialize = false,
 ): Promise<object> {
   const [collection, typeName, key, links, linkName, linkedKey] = parts;
-  const paginated = collection === 'objects' && (parts.length === 2 || parts.length === 5);
   const metadataPreview = collection === 'objectTypes' && key === 'fullMetadata' && url.search === '?preview=true';
-  const pageOptions = paginated && [...url.searchParams.keys()].every(name =>
-    ['pageSize', 'pageToken'].includes(name) && url.searchParams.getAll(name).length === 1);
-  if (url.search && !metadataPreview && !pageOptions) {
+  if (url.search && !metadataPreview && !listing) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
   }
-  const list = (type: string, rows: Row[], options: { pageSize?: unknown; pageToken?: unknown } = {}) => ({
-    ...page(rows.map(row => wireObject(model, type, row, undefined, false)),
-      options.pageSize ?? url.searchParams.get('pageSize'), options.pageToken ?? url.searchParams.get('pageToken'),
-      [url.pathname, type, options.pageSize ?? url.searchParams.get('pageSize')]),
-    totalCount: String(rows.length),
-  });
+  function list(type: string, rows: Row[]) {
+    const body = listing!;
+    const { pageSize, pageToken, orderBy, excludeRid } = body;
+    const fields = selection(model, [type], body);
+    const ordered = orderBy ? order(rows.map(row => ({ type, row })), model, orderBy).map(hit => hit.row) : rows;
+    const context = [url.pathname, type, pageSize ?? null];
+    if (orderBy || fields || excludeRid) context.push(JSON.stringify([orderBy, fields, excludeRid]));
+    const result = materialize ? { data: ordered } : page(ordered, pageSize, pageToken, context);
+    return { ...result, totalCount: String(ordered.length),
+      data: projectSnapshotRows(result.data, row => wireObject(model, type, row, fields, excludeRid), materialize) };
+  }
   if (!parts.length) return ontologyV2(model);
   if (collection === 'fullMetadata' && parts.length === 1) {
     return {
