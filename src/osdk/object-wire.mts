@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { interfacePropertyMappings, type InterfaceScope } from './interface-sets.mts';
 import { geoPropertyValue, isGeoProperty } from './geo-filters.mts';
 import type { LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
@@ -8,8 +9,24 @@ import { timeSeriesMetadataType } from './time-series.mts';
 type Json = Record<string, any>;
 const ICON = { type: 'blueprint', name: 'cube', color: '#2D72D2' };
 
-export function ontologyV2(model: OntologyModel): Json {
-  return { apiName: model.apiName, displayName: model.displayName, description: model.description, rid: model.rid };
+type OntologyIdentity = Pick<OntologyModel, 'apiName' | 'displayName' | 'description' | 'rid'>;
+
+export function ontologyV2(identity: OntologyIdentity, schema: unknown): Json {
+  const { apiName, displayName, description, rid } = identity;
+  const canonical = JSON.stringify([rid, apiName, displayName, description, schema], (_key, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
+  const digest = createHash('sha256').update(canonical).digest();
+  // Deterministic RFC 9562 version 8 UUID for this default-branch schema.
+  digest[6] = (digest[6] & 0x0f) | 0x80;
+  digest[8] = (digest[8] & 0x3f) | 0x80;
+  const hex = digest.subarray(0, 16).toString('hex');
+  const defaultBranchOntologyVersion = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+  return { apiName, displayName, description, rid, defaultBranchOntologyVersion };
+}
+
+export function objectNotFoundParameters(type: ObjectTypeModel, key: PrimaryKey) {
+  return { objectType: type.apiName, primaryKey: { [type.primaryKey]: key } };
 }
 
 export function objectTypeRid(model: Pick<OntologyModel, 'id'> & Partial<Pick<OntologyModel, 'objectTypes'>>, apiName: string): string {
@@ -37,7 +54,7 @@ export function objectTypeV2(model: OntologyModel, type: ObjectTypeModel): Json 
     primaryKey: type.primaryKey,
     titleProperty: type.titleProperty,
     properties: Object.fromEntries(Object.entries(type.properties).map(([name, prop]) => [name, {
-      dataType: timeSeriesMetadataType(prop.dataType),
+      dataType: prop.dataType.type === 'keyword' ? { type: 'string' } : timeSeriesMetadataType(prop.dataType),
       rid: propertyTypeRid(rid, name),
       ...(prop.displayName ? { displayName: prop.displayName } : {}),
       ...(prop.description ? { description: prop.description } : {}),

@@ -5,7 +5,8 @@ import { shipmentRows } from '../../examples/android-os/shipment-data.mts';
 import { androidApps, integrationQaEvidence, integrationQaItems, terms } from '../../examples/android-module-control/integration-qa.mts';
 import { products } from '../../examples/android-module-control/products.mts';
 import type { OntologyModel } from '../../src/osdk/model.mts';
-import { fullMetadata, ontologyV2, wireObject } from '../../src/osdk/object-wire.mts';
+import { metadataOptions, ontologyFullMetadata } from '../../src/osdk/ontology-metadata.mts';
+import { fullMetadata, objectNotFoundParameters, objectTypeV2, ontologyV2, wireObject } from '../../src/osdk/object-wire.mts';
 import { findLink, order, page, traverse } from '../../src/osdk/query.mts';
 import { objectListingQuery, selection } from '../../src/osdk/object-set-reads.mts';
 import { projectSnapshotRows } from '../../src/osdk/object-set-snapshot.mts';
@@ -68,7 +69,13 @@ export async function readAndroidOntology(
 ): Promise<object> {
   const [collection, typeName, key, links, linkName, linkedKey] = parts;
   const metadataPreview = collection === 'objectTypes' && key === 'fullMetadata' && url.search === '?preview=true';
-  if (url.search && !metadataPreview && !listing) {
+  const fullOntology = collection === 'fullMetadata' && parts.length === 1;
+  const listTypes = collection === 'objectTypes' && parts.length === 1;
+  const metadataOptionsAllowed = fullOntology && [...url.searchParams.keys()].every(name =>
+    ['preview', 'includeActionTypeFullMetadata', 'includeDatasources'].includes(name));
+  const typePagination = listTypes && [...url.searchParams.keys()].every(name =>
+    ['pageSize', 'pageToken', 'preview'].includes(name) && url.searchParams.getAll(name).length === 1);
+  if (url.search && !metadataPreview && !listing && !metadataOptionsAllowed && !typePagination) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
   }
   function list(type: string, rows: Row[]) {
@@ -82,22 +89,23 @@ export async function readAndroidOntology(
     return { ...result, totalCount: String(ordered.length),
       data: projectSnapshotRows(result.data, row => wireObject(model, type, row, fields, excludeRid), materialize) };
   }
-  if (!parts.length) return ontologyV2(model);
-  if (collection === 'fullMetadata' && parts.length === 1) {
-    return {
-      ontology: ontologyV2(model),
-      objectTypes: Object.fromEntries(Object.values(model.objectTypes).map(type => [type.apiName, fullMetadata(model, type)])),
-      actionTypes: {}, queryTypes: {}, interfaceTypes: {}, sharedPropertyTypes: {}, valueTypes: {},
-    };
+  if (!parts.length) return ontologyV2(model, model);
+  if (fullOntology) return ontologyFullMetadata(ontologyV2(model, model), model, [], metadataOptions(url));
+  if (listTypes) {
+    const size = url.searchParams.get('pageSize');
+    return page(Object.values(model.objectTypes).map(type => objectTypeV2(model, type)),
+      size, url.searchParams.get('pageToken'), [url.pathname, size]);
   }
+  if (collection === 'objectTypes' && typeName && parts.length === 2) return objectTypeV2(model, store.type(typeName));
   if (collection === 'objectTypes' && typeName && key === 'fullMetadata' && parts.length === 3) {
     return fullMetadata(model, store.type(typeName));
   }
   if (collection === 'objects' && typeName && parts.length <= 6) {
     const type = store.type(typeName);
     if (key === undefined) return list(typeName, store.all(typeName));
-    const row = store.get(typeName, store.primaryKey(typeName, decodeURIComponent(key)));
-    if (!row) throw new StoreError(404, 'NOT_FOUND', 'ObjectNotFound');
+    const primaryKey = store.primaryKey(typeName, decodeURIComponent(key));
+    const row = store.get(typeName, primaryKey);
+    if (!row) throw new StoreError(404, 'NOT_FOUND', 'ObjectNotFound', objectNotFoundParameters(type, primaryKey));
     if (links === undefined) return wireObject(model, type.apiName, row, undefined, false);
     if (links === 'links' && linkName) {
       const link = findLink(model, typeName, linkName);

@@ -311,12 +311,31 @@ export function actionTypeV2(model: OntologyModel, action: ActionTypeModel): Jso
     parameters: Object.fromEntries(Object.entries(action.parameters).map(([name, param]) => [name, {
       dataType: param.dataType,
       required: param.required,
-      ...(param.displayName ? { displayName: param.displayName } : {}),
+      displayName: param.displayName || name,
       ...(param.description ? { description: param.description } : {}),
     }])),
     rid: `ri.actions.yataverse.action-type.${model.id}.${action.apiName}`,
     operations: operations(action, model),
   };
+}
+
+export function actionTypeFullMetadata(model: OntologyModel, action: ActionTypeModel) {
+  const fullLogicRules = action.rules.map(rule => {
+    if (rule.type === 'applyScenario') {
+      return { type: rule.type, scenarioParameter: rule.scenarioParameter, objectTypeApiNames: rule.objectTypes,
+        linkTypes: linkTypeMappings(model, rule.linkTypes ?? []) };
+    }
+    if (isLinkActionRule(rule)) {
+      return { type: rule.type === 'addLink' ? 'createLink' : 'deleteLink',
+        linkTypeApiName: relationDirections(model, rule.relationRid).forward.apiName,
+        sourceObject: rule.sourceParameter, targetObject: rule.targetParameter };
+    }
+    if (rule.type === 'deleteObject') return { type: rule.type, objectToDelete: rule.objectParameter };
+    const args = { propertyArguments: rule.propertyValues, structPropertyArguments: {} };
+    if (rule.type === 'modifyObject') return { type: rule.type, objectToModify: rule.objectParameter, ...args };
+    return { type: 'createObject', objectTypeApiName: rule.objectType, ...args };
+  });
+  return { actionType: actionTypeV2(model, action), fullLogicRules };
 }
 
 export function editsResponse(changes: Change[], returnEdits: string | undefined, links: Json[] = []): Json | undefined {

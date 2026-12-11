@@ -230,6 +230,51 @@ test('Foundry v2 lists and resolves the configured ontology by name and RID', as
   assert.equal((await get('?pageToken=unrecognized', bearer)).status, 400);
 });
 
+test('Foundry metadata reflects the approved schema and returns structured missing-object errors', async () => {
+  const snapshot = stagedSnapshot();
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const bindings = { ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid };
+  const bearer = await token();
+  async function read(path: string, status = 200) {
+    const response = await handle(new Request(base + path, { headers: { authorization: 'Bearer ' + bearer } }), bindings,
+      { fetchImpl: store.fetchImpl, now: NOW });
+    const body = await response.json();
+    assert.equal(response.status, status, JSON.stringify(body));
+    return body;
+  }
+
+  const { data: [ontology] } = await read('');
+  assert.match(ontology.defaultBranchOntologyVersion, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.deepEqual(await read('/' + rid), ontology);
+  const root = '/' + rid;
+  const metadata = await read(root + '/fullMetadata');
+  assert.deepEqual(metadata.ontology, ontology);
+  assert.deepEqual(metadata.actionTypesFullMetadata, {});
+  assert.equal(metadata.actionTypes[setLabel.apiName].parameters.label.displayName, 'label');
+  assert.match(metadata.objectTypes.OntologySnapshot.objectType.properties.basisCid.rid, /\.property\.basisCid$/);
+  const branch = await read(root + '/fullMetadata?branch=lab&includeActionTypeFullMetadata=true&includeDatasources=true');
+  assert.deepEqual(branch.ontology, ontology);
+  assert.deepEqual(branch.objectTypes.Child.objectType.datasources, []);
+  assert.deepEqual(branch.actionTypesFullMetadata[setLabel.apiName].fullLogicRules, [{
+    type: 'modifyObject', objectToModify: 'id',
+    propertyArguments: { label: { type: 'parameterId', parameterId: 'label' } }, structPropertyArguments: {},
+  }]);
+  assert.equal(branch.actionTypesFullMetadata[staged.apiName], undefined);
+  const invalid = await read(root + '/fullMetadata?includeDatasources=true&includeDatasources=false', 400);
+  assert.equal(invalid.errorCode, 'INVALID_ARGUMENT');
+  const first = await read(root + '/objectTypes?pageSize=1');
+  assert.equal(first.data.length, 1);
+  assert.ok(first.nextPageToken);
+  const next = await read(root + '/objectTypes?pageSize=1&pageToken=' + encodeURIComponent(first.nextPageToken));
+  assert.notEqual(first.data[0].apiName, next.data[0].apiName);
+  assert.deepEqual(await read(root + '/objectTypes/Child'), metadata.objectTypes.Child.objectType);
+  assert.equal((await read(root + '/objectTypes/missing', 404)).errorName, 'ObjectTypeNotFound');
+  const missing = await read(root + '/objects/Child/no%2Fsuch%2Fkey', 404);
+  assert.equal(missing.errorName, 'ObjectNotFound');
+  assert.deepEqual(missing.parameters, { objectType: 'Child', primaryKey: { id: 'no/such/key' } });
+});
+
 test('Foundry v2 challenges unauthenticated clients and rejects invalid OAuth access tokens', async () => {
   const response = await get('/yataverse');
   assert.equal(response.status, 401);
