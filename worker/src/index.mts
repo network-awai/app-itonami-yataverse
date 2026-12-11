@@ -88,6 +88,7 @@ import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, 
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
 import { conjureLinksRoute } from '../../src/osdk/conjure-links.mts';
+import { STREAMING_QUERY_ROUTE } from '../../src/osdk/streaming-query.mts';
 import { FOUNDRY_ONTOLOGIES, FOUNDRY_SQL_QUERIES, FOUNDRY_SUBSCRIPTIONS, handleFoundryOntologies } from './foundry-v2.mts';
 import type { WorkerStagedAction } from './foundry-staged-actions.mts';
 import { isPublicFoundryRequest } from './foundry-ontology.mts';
@@ -1024,6 +1025,7 @@ async function handleCore(request, env, deps = {}) {
   // is the OAuth-protected API (foundry-v2.mts). See docs/foundry-ontology-v2.md#routing.
   if (((url.pathname === FOUNDRY_ONTOLOGIES || url.pathname.startsWith(FOUNDRY_ONTOLOGIES + '/'))
       && !isPublicFoundryRequest(request, url))
+      || STREAMING_QUERY_ROUTE.test(url.pathname)
       || conjureLinksRoute(url.pathname)
       || url.pathname.startsWith(FOUNDRY_MEDIA_SETS + '/')
       || url.pathname.startsWith(FOUNDRY_SUBSCRIPTIONS + '/')

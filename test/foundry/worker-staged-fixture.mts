@@ -1,3 +1,4 @@
+import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction } from '@osdk/api/unstable';
 import { createWriteableClient, flushEdits } from '@osdk/functions/unstable-do-not-use';
 import { buildOntologySnapshot } from '../../src/ontology.mts';
 import type { ActionTypeModel } from '../../src/osdk/model.mts';
@@ -69,7 +70,9 @@ export function hostedStagedActions(wait?: (context: WorkerStagedActionContext) 
       if (mode === 'fail') throw new Error('staged fixture aborted');
       if (mode === 'wait-after-edit') await wait?.(context);
       const linked = await client(parent).where({ id: 'p' }).pivotTo('children').fetchPage();
-      const report = await client(sqlFn).executeFunction({});
+      const report = mode === 'stream-commit'
+        ? await Array.fromAsync(client(streamingFunction).executeStreamingFunction(sqlFn, {}))
+        : await client(sqlFn).executeFunction({});
       return {
         label: (await client(parent).fetchOne('p')).label,
         linked: linked.data.map(item => [item.$primaryKey, item.label]),

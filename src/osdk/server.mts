@@ -22,6 +22,10 @@ import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, pa
 import { actionEdits, actionTypeV2, editsResponse, validateAction } from './actions.mts';
 import { syntheticRows } from './seed.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology } from './conjure-links.mts';
+import {
+  FUNCTION_EVENT_STREAM, STREAMING_QUERY_ROUTE, functionDataEvent, functionErrorEvent,
+  parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview, selectStreamingQuery,
+} from './streaming-query.mts';
 import { StagedOntologyTransaction } from './staged-transaction.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
@@ -185,10 +189,18 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   const temporary = new Map<string, { store: OntologyStore | StagedOntologyTransaction; definition: Json; expiresAt: number }>();
   const snapshotPages = localSnapshotPages();
   const sqlFunctionsMap = new Map<string, Json>();
+  const sqlFunctionVersions = new Map<string, ReturnType<typeof defineOntologySqlFunction> & { publishedAt?: string }>();
   for (const fnDef of options.sqlFunctions ?? []) {
     const validated = defineOntologySqlFunction(fnDef);
     sqlFunctionsMap.set(validated.apiName, validated);
+    sqlFunctionVersions.set(JSON.stringify([validated.apiName, validated.version]),
+      { ...validated, publishedAt: fnDef.publishedAt });
   }
+  function sqlFunction(apiName: string, version: string | undefined) {
+    return selectStreamingQuery(sqlFunctionVersions.values(), apiName, { version, latestVersionResolution: 'SEMANTIC_VERSION' })
+      ?? (version === undefined ? sqlFunctionsMap.get(apiName) : undefined);
+  }
+  for (const apiName of sqlFunctionsMap.keys()) sqlFunctionsMap.set(apiName, sqlFunction(apiName, undefined)!);
   interface SqlQueryEntry {
     queryId: string;
     status: 'succeeded' | 'failed' | 'canceled';
@@ -635,6 +647,32 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (transactionQuery && transaction?.id !== transactionQuery) {
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
+    const streamingQuery = STREAMING_QUERY_ROUTE.exec(url.pathname);
+    if (streamingQuery) {
+      if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+      requireStreamingQueryPreview(url);
+      const input = parseStreamingQueryRequest(await readJson(request));
+      verifyExecution();
+      if (input.ontology === undefined) throw queryNotFound(streamingQuery[1]);
+      const owner = resolveStore(input.ontology);
+      if (transaction && (transaction.id !== transactionQuery || transaction.owner !== owner || input.branch !== undefined)) {
+        throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+      }
+      const branch = branchOverlay(input.branch);
+      const query = selectStreamingQuery(sqlFunctionVersions.values(), streamingQuery[1], input);
+      if (!query) throw queryNotFound(streamingQuery[1]);
+      const snapshot = buildSqlSnapshot(transaction ? stagedView(transaction) : owner);
+      let event: string;
+      try {
+        const tables = branch ? applyOverlayToTables(snapshot, branch) : snapshot.tables;
+        const result = executeOntologySqlFunction({ ...snapshot, tables }, query, input.parameters);
+        event = functionDataEvent(result.value);
+      } catch (error) {
+        if (!(error instanceof SqlError)) throw error;
+        event = functionErrorEvent('INVALID_ARGUMENT', 'QueryRuntimeError', {}, error.message);
+      }
+      return [200, { __rawBody: new TextEncoder().encode(event), __contentType: FUNCTION_EVENT_STREAM }];
+    }
     if (transaction && (parts[0] !== 'ontologies' || !parts[1] || parts[1] === 'attachments' || scenarioQuery || branchQuery)) {
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
@@ -980,8 +1018,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         })) }];
       }
       if (b === undefined) {
-        const f = sqlFunctionsMap.get(a);
-        if (!f) throw new HttpError(404, 'NOT_FOUND', 'QueryTypeNotFound', { queryType: a });
+        const version = url.searchParams.get('version') ?? undefined;
+        const f = sqlFunction(a, version);
+        if (!f) throw queryNotFound(a);
         return [200, {
           apiName: f.apiName,
           rid: f.rid,
@@ -993,8 +1032,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
     }
     if (collection === 'queries' && post && a !== undefined && b === 'execute' && c === undefined) {
-      const f = sqlFunctionsMap.get(a);
-      if (!f) throw new HttpError(404, 'NOT_FOUND', 'QueryTypeNotFound', { queryType: a });
+      const f = sqlFunction(a, url.searchParams.get('version') ?? undefined);
+      if (!f) throw queryNotFound(a);
       const body = await readJson(request);
       refreshScope();
       const sqlSnap = buildSqlSnapshot(store);

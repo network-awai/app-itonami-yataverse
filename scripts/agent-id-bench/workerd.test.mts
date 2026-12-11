@@ -18,6 +18,7 @@ import { aggregate as aggregateObjects, list as listObjects, loadLinks as loadLi
 import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
 import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
 import WebSocket from 'ws';
+import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction } from '@osdk/api/unstable';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
@@ -127,7 +128,7 @@ test('Worker runs the official WriteableClient inside an authorized staged Actio
   const jwt = (subject: string, scope: string) => new SignJWT({ scope, client_id: writer })
     .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'staged' }).setIssuer('https://auth.awai.network')
     .setAudience('https://yataverse.com').setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
-  const scopes = 'api:ontologies-read api:ontologies-write';
+  const scopes = 'api:ontologies-read api:ontologies-write api:functions-execute';
   const bearer = await jwt(writer, scopes);
   const delegated = await jwt('reader', scopes);
   const { mf } = await start({
@@ -140,6 +141,38 @@ test('Worker runs the official WriteableClient inside an authorized staged Actio
   const fetcher: typeof fetch = (input, init) => mf.dispatchFetch(input, init);
   const client = (token: string) => createClient('https://yataverse.com', ontology, async () => token, undefined, fetcher);
   const main = client(bearer);
+  const query = { type: 'query', apiName: 'readStagedChildren' } as const;
+  const streamUrl = 'https://yataverse.com/api/v2/functions/queries/readStagedChildren/streamingExecute?preview=true';
+  const stream = (token: string, suffix = '') => fetcher(streamUrl + suffix, {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+    body: JSON.stringify({ ontology, parameters: {} }),
+  });
+  const readOnly = await jwt(writer, 'api:ontologies-read');
+  const noScope = await stream(readOnly);
+  assert.equal(noScope.status, 403);
+  assert.equal((await noScope.json()).errorName, 'StreamingExecuteQueryPermissionDenied');
+  assert.match(noScope.headers.get('www-authenticate'), /scope="api:functions-execute"/);
+  const functionOnly = await jwt(writer, 'api:functions-execute');
+  const direct = await stream(functionOnly);
+  assert.equal(direct.status, 200);
+  assert.equal(direct.headers.get('content-type'), 'text/event-stream');
+  assert.equal(await direct.text(), 'data: {"type":"data","value":[{"id":"old","label":"before"},{"id":"other","label":"unrelated"}]}\n\n');
+  await assert.rejects(client(functionOnly)(stagedChild).fetchOne('old'), { statusCode: 403 });
+  const outsideTransaction = await stream(bearer, '&transactionId=unowned-transaction');
+  assert.equal(outsideTransaction.status, 404);
+  assert.equal((await outsideTransaction.json()).errorName, 'OntologyTransactionNotFound');
+  const policy = await fetcher(streamUrl.replace(query.apiName, 'getAwaiVmUiPolicy'), {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + functionOnly },
+    body: JSON.stringify({ ontology: 'yataverse' }),
+  });
+  assert.equal(policy.status, 200);
+  const policyFrame = await policy.text();
+  assert.match(policyFrame, /^data: [^\n]+\n\n$/);
+  const policyEvent = JSON.parse(policyFrame.slice('data: '.length));
+  assert.equal(policyEvent.type, 'data');
+  assert.equal(typeof JSON.parse(policyEvent.value), 'object');
+  const rows = await Array.fromAsync(main(streamingFunction).executeStreamingFunction(query, {}));
+  assert.deepEqual(rows, [{ id: 'old', label: 'before' }, { id: 'other', label: 'unrelated' }]);
   await assert.rejects(client(delegated)(staged).applyAction({ mode: 'commit' }), { statusCode: 403 });
   const browser = await fetcher('https://yataverse.com/api/v2/ontologies/yataverse/actions/stage-children/apply', {
     method: 'POST', headers: { origin: 'http://localhost:3000', authorization: 'Bearer ' + bearer },
@@ -154,7 +187,7 @@ test('Worker runs the official WriteableClient inside an authorized staged Actio
   assert.equal((await main(stagedChild).fetchOne('old')).label, 'before');
   const applied = await fetcher('https://yataverse.com/api/v2/ontologies/yataverse/actions/stage-children/apply', {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + bearer },
-    body: JSON.stringify({ parameters: { mode: 'commit' }, options: { returnEdits: 'ALL_V2_WITH_DELETIONS' } }),
+    body: JSON.stringify({ parameters: { mode: 'stream-commit' }, options: { returnEdits: 'ALL_V2_WITH_DELETIONS' } }),
   });
   const result = await applied.json();
   assert.equal(applied.status, 200, JSON.stringify(result));
