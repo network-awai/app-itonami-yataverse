@@ -541,6 +541,28 @@ sources require separate implementation and verification.
 [FoundryTS rolling aggregation](https://www.palantir.com/docs/foundry/foundryts/functions-rolling-aggregate) ·
 [FoundryTS periodic aggregation](https://www.palantir.com/docs/foundry/foundryts/functions-periodic-aggregate)
 
+## Stored SQL query results
+
+For the published Ontology CAR on the Worker and the selected Ontology on
+loopback, submit a query with
+`POST /api/v2/sqlQueries/execute`. The returned query ID identifies a
+completed result within that runtime. The execute request selects
+`serializationFormat` as `ARROW` (the default) or `CSV`.
+`GET /api/v2/sqlQueries/{queryId}/getResults` uses that format. CSV supports
+scalar columns and reports `ColumnTypesNotSupported` for nested ones.
+Yataverse's JSON response is available with `?format=json`.
+Canceling a completed query returns 204 with the stored result still available.
+
+Worker execute and cancel require `api:sql-queries-execute`.
+Status and results require `api:sql-queries-read`. On continuation the
+Worker checks the original Ontology, OAuth subject and client, and current
+access to the exact source CAR. The loopback server uses its normal bearer.
+
+[Foundry execute](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/execute-sql-query) ·
+[Get results](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/get-results-sql-query) ·
+[Get status](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/get-status-sql-query) ·
+[Cancel](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/cancel-sql-query)
+
 ## Ontology SQL table providers
 
 `POST /api/v2/sqlQueries/executeOntology?preview=true` accepts

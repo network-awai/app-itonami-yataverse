@@ -26,6 +26,7 @@ import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
 import WebSocket from 'ws';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction } from '@osdk/api/unstable';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
+import { assertSavedSqlFormats } from '../../test/foundry/saved-sql-fixture.mts';
 import { startFunctionExecutionCoordinator } from '../../src/osdk/function-execution-coordinator.mts';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
@@ -67,12 +68,14 @@ test('official SDKs read encrypted private Ontology CARs without publishing thei
 
 test('workerd scopes stored SQL results and cancellation to the OAuth client', { timeout: 15000 }, async t => {
   const { privateKey, publicKey } = await generateKeyPair('ES256');
-  const issue = clientId => new SignJWT({ scope: 'api:ontologies-read', client_id: clientId })
+  const issue = (clientId: string, scope = 'api:sql-queries-execute api:sql-queries-read') => new SignJWT({ scope, client_id: clientId })
     .setProtectedHeader({ alg: 'ES256', kid: 'sql-scope', typ: 'at+jwt' })
     .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
     .setSubject('sql-reader').setIssuedAt().setExpirationTime('5m').sign(privateKey);
   const owner = await issue('client-a');
   const otherClient = await issue('client-b');
+  const executeOnly = await issue('client-a', 'api:sql-queries-execute');
+  const readOnly = await issue('client-a', 'api:sql-queries-read');
   const snapshot = stagedSnapshot();
   const b2 = fakeB2();
   for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
@@ -82,6 +85,9 @@ test('workerd scopes stored SQL results and cancellation to the OAuth client', {
     FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'sql-scope' }] }),
   }, b2);
   t.after(() => mf.dispose());
+  const sdk = (bearer: string) => createPlatformClient('https://yataverse.com', async () => bearer, undefined,
+    (input, init) => mf.dispatchFetch(input, init));
+  await assertSavedSqlFormats(sdk(executeOnly), sdk(readOnly), "FROM Child WHERE id = 'old'");
   const sql = (path, bearer, options: RequestInit = {}) => mf.dispatchFetch('https://yataverse.com/api/v2/sqlQueries/' + path, {
     ...options, headers: { authorization: `Bearer ${bearer}`, ...options.headers },
   });

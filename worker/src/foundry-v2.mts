@@ -64,7 +64,9 @@ import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAc
 import uiPolicy from '../../ontology/awai-vm-ui.json' with { type: 'json' };
 import { forecastAwaiVm } from '../../src/awai-vm-forecast.mts';
 import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlFunctionMetadata, ontologySqlSchemaTables, sqlJsonRows, SqlError } from '../../src/ontology-sql.mts';
-import { ARROW_IPC_MIME, encodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
+import {
+  savedSqlFormat, SAVED_SQL_READ_SCOPE, serializeSavedSql, validateSavedSqlFormat,
+} from '../../src/foundry-saved-sql.mts';
 import {
   executeFoundryOntologySql, ONTOLOGY_SQL_BODY_LIMIT, ONTOLOGY_SQL_CONTENT_TYPE,
   ONTOLOGY_SQL_EXECUTE_SCOPE, parseOntologySqlRequest, requireOntologySqlPreview,
@@ -310,10 +312,16 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const executingFunction = functionRoute?.kind === 'execute' || functionRoute?.kind === 'executeAsync';
   const functionScope = executingFunction || functionExecution || streamingQuery ? FUNCTIONS_EXECUTE_SCOPE
     : functionRoute || valueType ? FUNCTIONS_READ_SCOPE : undefined;
+  const savedSqlScope = sqlExecute || sqlCancel ? ONTOLOGY_SQL_EXECUTE_SCOPE
+    : sqlStatus || sqlResults ? SAVED_SQL_READ_SCOPE : undefined;
   const requiredScopes = sqlExecuteOntology ? [readScope, ONTOLOGY_SQL_EXECUTE_SCOPE]
-    : [functionScope ?? (attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope)];
+    : [savedSqlScope ?? functionScope ?? (attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope)];
   if (requiredScopes.some(scope => !scopes.includes(scope))) {
     const name = sqlExecuteOntology ? 'ExecuteOntologySqlQueryPermissionDenied'
+      : sqlExecute ? 'ExecuteSqlQueryPermissionDenied'
+      : sqlCancel ? 'CancelSqlQueryPermissionDenied'
+      : sqlStatus ? 'GetStatusSqlQueryPermissionDenied'
+      : sqlResults ? 'GetResultsSqlQueryPermissionDenied'
       : streamingQuery?.[2] === 'streamingExecuteEvents' ? 'StreamingExecuteEventsQueryPermissionDenied'
       : streamingQuery ? 'StreamingExecuteQueryPermissionDenied'
       : functionRoute?.kind === 'execute' ? 'ExecuteQueryPermissionDenied'
@@ -2085,6 +2093,8 @@ async function handleFoundrySqlRoute({
     if (!body || typeof body.query !== 'string' || !body.query.trim()) {
       return error(400, 'INVALID_ARGUMENT', 'InvalidSqlQuery');
     }
+    const serializationFormat = savedSqlFormat(body.serializationFormat);
+    if (!serializationFormat) return error(400, 'INVALID_ARGUMENT', 'InvalidSerializationFormat');
     const cid = approvedSnapshot(env, body.basisCid ?? env.FOUNDRY_SNAPSHOT_CID);
     if (!cid) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
     let snapshot;
@@ -2105,9 +2115,11 @@ async function handleFoundrySqlRoute({
         scenario: body.scenario,
         hardLimits: WORKER_FOUNDRY_SQL_LIMITS,
       });
+      validateSavedSqlFormat(serializationFormat, res);
       storeSqlQueryResult({
         queryId,
         owner,
+        serializationFormat,
         status: 'succeeded',
         columns: res.columns,
         columnTypes: res.columnTypes,
@@ -2129,6 +2141,7 @@ async function handleFoundrySqlRoute({
         storeSqlQueryResult({
           queryId,
           owner,
+          serializationFormat,
           status: 'failed',
           columns: [],
           rows: [],
@@ -2175,13 +2188,8 @@ async function handleFoundrySqlRoute({
   }
 
   if (sqlCancel) {
-    entry.status = 'canceled';
-    entry.rows = [];
-    return reply({
-      queryId,
-      type: 'canceled',
-      status: { type: 'canceled' },
-    });
+    // This executor finishes before returning a query ID.
+    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
   }
 
   // getResults
@@ -2194,15 +2202,10 @@ async function handleFoundrySqlRoute({
       errorMessage: entry.errorMessage,
     }, 400);
   }
-  const accept = (request.headers.get('accept') ?? '').toLowerCase();
-  if (accept.includes(ARROW_IPC_MIME) || url.searchParams.get('format') === 'arrow') {
-    const ipc = encodeArrowIpcStream({ columns: entry.columns, rows: entry.rows, columnTypes: entry.columnTypes });
-    return new Response(ipc, {
-      status: 200,
-      headers: {
-        'content-type': ARROW_IPC_MIME,
-        'cache-control': 'no-store',
-      },
+  if (url.searchParams.get('format') !== 'json') {
+    const { bytes, contentType } = serializeSavedSql(entry.serializationFormat, entry);
+    return new Response(bytes, {
+      headers: { 'content-type': contentType, 'cache-control': 'no-store' },
     });
   }
   const rows = sqlJsonRows(entry.rows);
