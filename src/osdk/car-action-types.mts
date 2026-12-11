@@ -17,7 +17,8 @@ export function validateCarActionTypes(input: unknown, objectTypes: ReadonlyMap<
     if (!safeName(name) || !record(action) || action.apiName !== name || typeof action.displayName !== 'string'
         || (action.description !== undefined && typeof action.description !== 'string')
         || !record(action.parameters) || !Array.isArray(action.parameterOrdering)
-        || !Array.isArray(action.rules) || !action.rules.length || action.rules.length > 64 || !Array.isArray(action.criteria)) {
+        || !Array.isArray(action.rules) || action.rules.length > 64 || !Array.isArray(action.criteria)
+        || (action.execution === 'staged' ? action.rules.length !== 0 : action.execution !== undefined || !action.rules.length)) {
       throw new Error(`invalid Action definition ${name}`);
     }
     const parameterNames = Object.keys(action.parameters);

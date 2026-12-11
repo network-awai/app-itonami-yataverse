@@ -12,10 +12,10 @@ let script = null;
 export async function workerScript() {
   if (script) return script;
   const out = await build({ entryPoints: [`${here}bench-worker.mts`], bundle: true, write: false, format: 'esm',
-    platform: 'neutral', target: 'es2022', mainFields: ['module', 'main'], conditions: ['workerd', 'worker', 'import'],
+    platform: 'neutral', target: 'es2022', mainFields: ['browser', 'module', 'main'], conditions: ['workerd', 'worker', 'browser', 'import'],
     external: ['cloudflare:workers', 'node:*'], loader: { '.mts': 'ts' }, logLevel: 'error',
     banner: { js: "import { Buffer } from 'node:buffer'; globalThis.Buffer ??= Buffer;" },
-    alias: { crypto: 'node:crypto', buffer: 'node:buffer' } });
+    alias: { crypto: 'node:crypto', buffer: 'node:buffer', fs: 'node:fs' } });
   return (script = out.outputFiles[0].text);
 }
 

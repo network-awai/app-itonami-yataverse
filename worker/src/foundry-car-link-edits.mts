@@ -13,6 +13,7 @@ export interface CarLinkEdit {
   relationRid: string;
   sourceKey: PrimaryKey;
   targetKey: PrimaryKey;
+  lastRevision?: string;
 }
 
 export function isCarLinkEdit(edit: Edit | CarLinkEdit): edit is CarLinkEdit {

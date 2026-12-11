@@ -22,6 +22,8 @@ import * as OntologyInterface from '@osdk/foundry.ontologies/OntologyInterface';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { decodeArrowIpcStream } from '../src/ontology-flight-sql.mts';
 import { handle } from '../worker/src/index.mts';
+import type { WorkerStagedActionContext } from '../worker/src/foundry-staged-actions.mts';
+import { child as stagedChild, hostedStagedActions, setLabel, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from './foundry/worker-staged-fixture.mts';
 
 const base = 'https://yataverse.com/api/v2/ontologies';
 const browserOrigin = 'https://example.com';
@@ -52,6 +54,77 @@ function get(path = '', bearer, bindings = env) {
   const headers = bearer ? { authorization: `Bearer ${bearer}` } : {};
   return handle(new Request(base + path, { headers }), bindings);
 }
+
+test('Worker staged Action keeps edits private and detects changes since the object was read', { timeout: 15_000 }, async t => {
+  for (const conflict of [false, true]) {
+    await t.test(conflict ? 'a concurrent change and revert still conflicts' : 'an unrelated latest commit survives', async t => {
+      const snapshot = stagedSnapshot();
+      const store = fakeStore();
+      for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+      const writer = 'staged-writer';
+      const bearer = await token({ clientId: writer, subject: writer, scope: 'api:ontologies-read api:ontologies-write' });
+      const stagedAt = Promise.withResolvers<WorkerStagedActionContext>();
+      const resume = Promise.withResolvers<void>();
+      t.after(() => resume.resolve());
+      const stages = hostedStagedActions(async context => {
+        stagedAt.resolve(context);
+        await resume.promise;
+      });
+      let persisted;
+      const bindings = {
+        ...ENV, ...env, MAX_BLOCK_BYTES: '16777216',
+        FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_MAIN_WRITER_CLIENT_ID: writer,
+        FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'), FOUNDRY_SQL_FUNCTIONS: stagedSqlFunctions,
+        FOUNDRY_SCENARIO_REVISIONS: { getByName: () => ({
+          getRevision: async () => persisted ?? null,
+          async compareAndSet(expected, next) {
+            if (expected !== (persisted?.revision ?? null)) return 'conflict';
+            persisted = next;
+            return 'committed';
+          },
+        }) },
+      };
+      const deps = { fetchImpl: store.fetchImpl, now: NOW, stagedActions: stages };
+      const fetcher: typeof fetch = (input, init) => handle(new Request(input, init), bindings, deps);
+      const client = createClient('https://yataverse.com', rid, async () => bearer, undefined, fetcher);
+      const body = { mode: conflict ? 'wait-before-edit' : 'wait-after-edit' };
+      const run = client(staged).applyAction(body);
+      const outcome = run.then(() => undefined, failure => failure);
+      const context = await Promise.race([stagedAt.promise, run.then(() => assert.fail('Action finished before the concurrency check'))]);
+      const privateUrl = base + '/yataverse/objects/Child/new?transactionId=' + context.transactionId;
+      const headers = { authorization: 'Bearer ' + bearer };
+      const fromOutside = await fetcher(privateUrl, { headers });
+      assert.equal((await fromOutside.json()).errorName, 'OntologyTransactionNotFound');
+      const privateEdit = await fetcher(base + '/yataverse/transactions/' + context.transactionId + '/edits', {
+        method: 'POST', headers: { authorization: 'Bearer ' + context.token },
+      });
+      assert.equal((await privateEdit.json()).errorName, 'OntologyTransactionNotFound');
+      assert.equal((await client(stagedChild).where({ id: 'new' }).fetchPage()).data.length, 0);
+      assert.equal((await client(stagedChild).fetchOne('old')).label, 'before');
+      if (conflict) {
+        await client(setLabel).applyAction({ id: 'old', label: 'concurrent' });
+        await client(setLabel).applyAction({ id: 'old', label: 'before' });
+      } else {
+        await client(setLabel).applyAction({ id: 'other', label: 'concurrent' });
+      }
+      const afterOutside = persisted;
+      resume.resolve();
+      if (conflict) {
+        assert.equal((await outcome).errorName, 'OntologyTransactionConflict');
+        assert.equal(persisted, afterOutside);
+        assert.equal((await client(stagedChild).where({ id: 'new' }).fetchPage()).data.length, 0);
+        assert.equal((await client(stagedChild).fetchOne('old')).label, 'before');
+      } else {
+        assert.equal(await outcome, undefined);
+        assert.notEqual(persisted, afterOutside);
+        assert.equal((await client(stagedChild).fetchOne('new')).label, 'staged');
+        assert.equal((await client(stagedChild).fetchOne('other')).label, 'concurrent');
+      }
+      const closed = await context.fetch(privateUrl, { headers: { authorization: 'Bearer ' + context.token } });
+      assert.equal((await closed.json()).errorName, 'OntologyTransactionNotFound');
+    });
+  }
+});
 
 test('Worker attachment upload enforces staging expiry, size, budget and encrypted storage', async () => {
   const snapshot = buildOntologySnapshot({

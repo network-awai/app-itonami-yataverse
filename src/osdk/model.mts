@@ -107,6 +107,7 @@ export interface ActionTypeModel {
   parameterOrdering: string[];
   parameters: Record<string, ActionParameterModel>;
   rules: ActionRuleModel[];
+  execution?: 'staged';
   criteria: SubmissionCriterionModel[];
 }
 

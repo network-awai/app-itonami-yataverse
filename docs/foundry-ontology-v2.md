@@ -234,12 +234,41 @@ subscribers. If an execution fails or a concurrent commit changes an object it
 writes, the server discards all staged changes. Failed edit batches leave
 earlier successful batches in the same execution intact.
 
-This path covers registered main-view loopback Actions and foreign-key
-links. Worker execution, Scenario and Branch transactions, registered Action
-batches, and direct staging of SQL requests have separate contracts. The
-Foundry lifecycle and exact error behavior still need live comparison.
+This loopback path covers registered main-view Actions and foreign-key
+links. Scenario and Branch transactions, registered Action batches, and
+direct staging of SQL requests are outside this coverage. The Foundry
+lifecycle and exact error behavior still need live comparison.
 [Foundry staged writes](https://www.palantir.com/docs/foundry/functions/typescript-v2-staged-writes) ·
 [Action consistency and isolation](https://www.palantir.com/docs/foundry/action-types/consistency-guarantees#current-staged-writes-behavior)
+
+## Staged writes in Worker Actions
+
+A trusted Worker entry point can use `createWorker({ stagedActions })`. The
+approved CAR must declare the Action with `execution: 'staged'` and an empty
+`rules` array. Each server-side registration names the ontology and Action,
+the object and link types it can edit, and any other Actions it may call.
+The existing main-writer OAuth and browser restrictions apply to invocation.
+
+Construct the official WriteableClient with the supplied transaction ID,
+base URL, ontology RID, token provider and `fetch`. The provided Fetch stays
+inside the Action execution and resolves the SDK's transaction edit, object,
+link, aggregation and published SQL Function requests against the private
+view. Await the SDK's pending edits before returning. `VALIDATE_ONLY` validates
+the Action parameters without calling the function.
+
+The Worker reads current committed revisions and overlays its own staged
+edits. It commits one encrypted main revision on success using the existing
+Durable Object compare-and-set. Concurrent revisions of objects or links
+written by the Action cause a conflict, including a change followed by a
+revert. A new source publication also invalidates the transaction. Failures
+discard all pending edits. Successful revision changes follow the existing
+subscription path.
+
+Coverage is for registered main Actions in a Worker built with the function
+registration. Scenario and Branch transactions, registered Action batches,
+saved transaction Object Sets, snapshot pagination and live Foundry
+comparison remain open. The default Worker entry point has no staged
+function registrations.
 
 ## Experimental OSDK bulk links
 
@@ -432,9 +461,10 @@ declare an optional `rid`, ordered object edits and relation changes. The
 snapshot commits the map to its own DAG-CBOR child block, and the gateway
 applies its read-deny policy to that block, including cached reads. Omitting
 `branches` or using an empty map preserves the branchless snapshot CID.
-The loopback endpoint accepts `scenarioRid` for Ontology SQL. Worker
-scenario SQL, heterogeneous Object Sets without a shared interface and untyped
-empty static sets remain unsupported.
+Both endpoints accept `scenarioRid` for Ontology SQL. The Worker resolves a
+Scenario against its verified CAR and applies its committed overlay. Mixed
+object sets without a shared interface and untyped empty static sets remain
+unsupported.
 
 An `interfaceBase` provider projects the interface's declared properties over
 its implementing object types. Filters use interface property names, and

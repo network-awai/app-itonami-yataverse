@@ -8,12 +8,12 @@ import { WORKER_MAIN_ENVELOPE_CAP, type ScenarioRevisions } from './foundry-scen
 
 type Store = EvalContext['store'];
 type ObjectLocator = { objectType: string; primaryKey: PrimaryKey };
-type UserEdit = ObjectLocator & (
+type UserEdit = ObjectLocator & { lastRevision?: string } & (
   | { type: 'addObject'; row: Row }
   | { type: 'modifyObject'; values: Row; fallback: Row }
   | { type: 'deleteObject' }
 );
-interface MainRevision {
+export interface MainRevision {
   revision: string | null;
   edits: UserEdit[];
   linkEdits?: CarLinkEdit[];
@@ -54,11 +54,11 @@ export function projectMainEdits(base: Store, saved: MainRevision): Edit[] {
 }
 
 /** Collapse each committed transaction to one record per object. */
-function mergeEdits(saved: MainRevision, edits: Edit[], changes: Change[]): UserEdit[] {
+function mergeEdits(saved: MainRevision, edits: Edit[], changes: Change[], lastRevision: string): UserEdit[] {
   const merged = new Map(saved.edits.map(edit => [locatorKey(edit), edit]));
   for (const [index, edit] of edits.entries()) {
     const { objectType, primaryKey, after } = changes[index];
-    const locator = { objectType, primaryKey };
+    const locator = { objectType, primaryKey, lastRevision };
     const key = locatorKey(locator);
     const prior = merged.get(key);
     if (edit.type === 'deleteObject') {
@@ -111,9 +111,11 @@ export function workerMainWriteback(
     async commit(saved: MainRevision, edits: Edit[], changes: Change[], linkEdits: CarLinkEdit[]): Promise<void> {
       if (!revisions) throw unavailable();
       const revision = crypto.randomUUID();
-      const nextLinks = linkEdits.length ? mergeCarLinkEdits(saved.linkEdits ?? [], linkEdits) : saved.linkEdits;
+      const nextLinks = linkEdits.length
+        ? mergeCarLinkEdits(saved.linkEdits ?? [], linkEdits.map(edit => ({ ...edit, lastRevision: revision })))
+        : saved.linkEdits;
       const value = {
-        version: nextLinks?.length ? 2 : 1, ontology, revision, edits: mergeEdits(saved, edits, changes), linkEdits: nextLinks,
+        version: nextLinks?.length ? 2 : 1, ontology, revision, edits: mergeEdits(saved, edits, changes, revision), linkEdits: nextLinks,
       };
       let envelope: string;
       try {
