@@ -38,6 +38,7 @@ import { fakeB2, start } from './harness.mts';
 import { assertPrivateCarRoutes, carReader, privateCarFixture } from '../../test/foundry/private-ontology-car-fixture.mts';
 import { accessScopes, assertPrivateAccessView, privateAccessFixture, restrictedReader } from '../../test/foundry/private-access-view-fixture.mts';
 import { assertPrivateMarkings, privateMarkingsFixture } from '../../test/foundry/private-property-markings-fixture.mts';
+import { assertPrivateBranches, branchScopes, privateBranchesFixture } from '../../test/foundry/private-branch-fixture.mts';
 import { DEFAULT_LIMITS } from '../../worker/src/agent-identity.mts';
 import { child as stagedChild, functionBranchRid, setLabel as stagedSetLabel, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from '../../test/foundry/worker-staged-fixture.mts';
 
@@ -102,6 +103,24 @@ test('official SDKs decode private property markings and receive only the curren
   t.after(() => mf.dispose());
   const fetcher: typeof fetch = (input, init) => mf.dispatchFetch(input, init);
   await assertPrivateMarkings(fetcher, fixture.ontologyRid, await issue(restrictedReader.clientId), await issue(carReader.clientId));
+});
+
+test('official SDKs isolate private branch rows, cells and markings through workerd', { timeout: 15000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (clientId: string) => new SignJWT({ scope: branchScopes, client_id: clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'private-branches', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(carReader.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const fixture = await privateBranchesFixture('ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222');
+  const b2 = fakeB2();
+  b2.objects.set('/bucket/ipld/' + fixture.storeKey, fixture.encrypted);
+  const { mf } = await start({
+    ...fixture.configuration,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'private-branches' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  const fetcher: typeof fetch = (input, init) => mf.dispatchFetch(input, init);
+  await assertPrivateBranches(fetcher, fixture.ontologyRid, await issue(restrictedReader.clientId), await issue(carReader.clientId));
 });
 
 test('workerd scopes stored SQL results and cancellation to the OAuth client', { timeout: 15000 }, async t => {

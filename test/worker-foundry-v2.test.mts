@@ -28,6 +28,7 @@ import { child as stagedChild, hostedStagedActions, setLabel, staged, stagedSnap
 import { assertPrivateCarRoutes, carReader, privateCarFixture } from './foundry/private-ontology-car-fixture.mts';
 import { accessScopes, assertPrivateAccessView, privateAccessFixture, restrictedReader } from './foundry/private-access-view-fixture.mts';
 import { assertPrivateMarkings, privateMarkingsFixture } from './foundry/private-property-markings-fixture.mts';
+import { assertPrivateBranches, branchRid as privateBranchRid, branchScopes, privateBranchesFixture } from './foundry/private-branch-fixture.mts';
 import { sealPrivateOntologyCar } from '../src/osdk/private-ontology-car.mts';
 
 const base = 'https://yataverse.com/api/v2/ontologies';
@@ -350,6 +351,26 @@ test('Worker emits only the authorized property markings from each page of a pri
     assert.equal(response.status, 503);
     await response.body?.cancel();
   }
+});
+
+test('Worker authenticates each private CAR branch and reauthorizes stored branch results', async () => {
+  const fixture = await privateBranchesFixture(rid);
+  const store = fakeStore();
+  store.objects.set('ipld/' + fixture.storeKey, fixture.encrypted);
+  const bindings = { ...ENV, ...env, ...fixture.configuration, MAX_BLOCK_BYTES: '16777216' };
+  const restricted = await token({ ...restrictedReader, scope: branchScopes });
+  const full = await token({ ...carReader, scope: branchScopes });
+  const fetcher = (overrides = {}): typeof fetch => (input, init) =>
+    handle(new Request(input, init), { ...bindings, ...overrides }, { fetchImpl: store.fetchImpl, now: NOW });
+  const { queryId, body, pageToken } = await assertPrivateBranches(fetcher(), rid, restricted, full);
+  const changed = fetcher({ FOUNDRY_PRIVATE_SNAPSHOTS: fixture.config({}) });
+  const platform = createPlatformClient('https://yataverse.com', async () => restricted, undefined, changed);
+  await assert.rejects(SqlQueries.getResults(platform, queryId), { errorName: 'ReadQueryInputsPermissionDenied' });
+  await assert.rejects(SqlQueries.getStatus(platform, queryId), { errorName: 'ReadQueryInputsPermissionDenied' });
+  await assert.rejects(OntologyObjectSets.load(platform, rid, { ...body, pageToken }, { branch: privateBranchRid }),
+    { errorName: 'InvalidPageToken' });
+  await assert.rejects(OntologyObjectSets.load(platform, rid, body, { branch: privateBranchRid }),
+    { errorName: 'RestrictedOntologySnapshot' });
 });
 
 test('stored Worker SQL results require the original OAuth client and a currently readable CAR', async () => {

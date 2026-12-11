@@ -156,10 +156,36 @@ computed by a query still require their own evaluated outcomes. A derived
 property with a declared CAR type exposes that type to the SDK, which can
 then decode the secured value.
 
-Restricted views apply to the immutable main basis. Branches, scenario
-overlays, main writeback, publication changes by restricted readers, and live
-subscriptions are unavailable in this mode. This configuration carries
-evaluated read outcomes and marking summaries from the deployment operator.
+Each restricted reader may also have a `branches` map alongside `view`.
+Keys are the names in the verified CAR's branch map. Each value has the
+same `rows` format as the main view, including optional cell markings:
+
+    {
+      "<basisCid>": [{
+        "subject": "<oauth-subject>",
+        "clientId": "<oauth-client-id>",
+        "view": { "rows": [] },
+        "branches": {
+          "lab": { "rows": [{ "objectType": "Child", "primaryKey": "old", "properties": ["label"] }] }
+        }
+      }]
+    }
+
+The Worker resolves a branch name or its declared RID against the approved
+CAR and applies the named view to the facts and links after the branch edits.
+A name with no matching grant is refused. Saved SQL selects the first
+existing `fallbackBranchIds` candidate, or the default basis if none
+exists. An existing candidate requires its own grant. Stored SQL results
+are tied to that branch and the current private access configuration.
+
+Restricted views cover the immutable CAR and its explicitly granted
+branches. Scenario overlays, main writeback, publication changes by
+restricted readers, and live subscriptions are unavailable in this mode.
+Configuration carries evaluated read outcomes and marking summaries from
+the deployment operator.
+
+[Foundry Ontology branching](https://www.palantir.com/docs/foundry/ontologies/branching-ontology) ·
+[Saved SQL branch selection](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/execute-sql-query)
 
 [Foundry Object Set Load](https://www.palantir.com/docs/foundry/api/ontologies-v2-resources/ontology-object-sets/load-object-set) ·
 [Property security markings](https://www.palantir.com/docs/foundry/security/property-security-markings)
