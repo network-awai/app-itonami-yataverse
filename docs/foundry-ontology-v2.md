@@ -714,6 +714,21 @@ aborted when the consumer disconnects. Scoped registrations also expose
 Query Type metadata for the OSDK. Omit the registration's Ontology to expose
 a global Function for REST calls that omit the Ontology in the request.
 
+Functions v2 also serves `GET /api/v2/functions/queries/{queryApiName}`,
+`GET /api/v2/functions/queries/getByRid`, and
+`POST /api/v2/functions/queries/getByRidBatch` with `preview=true` and
+`api:functions-read`. A batch accepts up to 100 identifiers and omits
+missing definitions. These endpoints return Function metadata from trusted
+registrations and the Ontology Function catalog.
+
+Register a normal Function through `functions` on the same server entry
+points. Its parameters and result use Foundry JSON encodings such as strings
+for Long values. When this registration has no Ontology, the preview
+`POST /api/v2/functions/queries/{queryApiName}/execute` endpoint uses
+`api:functions-execute` and returns a JSON result. The same definition can
+return one result event through `streamingExecute`. A registration scoped
+to an Ontology uses the Ontology execute endpoint for a JSON result.
+
 [Palantir Streaming Execute Query](https://www.palantir.com/docs/foundry/api/functions-v2-resources/queries/streaming-execute-query)
 
 ## Awai VM forecasts and public-site registry

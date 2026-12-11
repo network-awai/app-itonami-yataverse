@@ -24,6 +24,7 @@ import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { page } from '../../src/osdk/query.mts';
+import { assertFunctionsV2, globalName, preview, Query, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
 import { fakeB2, start } from './harness.mts';
 import { DEFAULT_LIMITS } from '../../worker/src/agent-identity.mts';
 import { child as stagedChild, functionBranchRid, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from '../../test/foundry/worker-staged-fixture.mts';
@@ -35,6 +36,33 @@ async function readRevision(coordinator) {
   const value = await coordinator.getRevision();
   return value && { revision: value.revision, envelope: value.envelope, expiresAt: value.expiresAt };
 }
+
+test('official Platform SDK reads and executes preview Functions v2 through workerd', { timeout: 15000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const auth = (scope: string) => new SignJWT({ scope })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'functions' }).setIssuer('https://auth.awai.network')
+    .setAudience('https://yataverse.com').setSubject('functions-client').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222',
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'functions' }] }),
+    FOUNDRY_SQL_FUNCTIONS: JSON.stringify([sqlPriceFunction, { apiName: 'unrelatedInvalidSql', sql: '' }]),
+  });
+  t.after(() => mf.dispose());
+  const scopedClient = (scope: string) => createPlatformClient('https://yataverse.com', () => auth(scope), undefined,
+    (input, init) => mf.dispatchFetch(input, init));
+  const both = scopedClient('api:functions-read api:functions-execute');
+  await assertFunctionsV2(both);
+
+  const reader = scopedClient('api:functions-read');
+  assert.equal((await Query.get(reader, 'getAwaiVmUiPolicy', preview)).apiName, 'getAwaiVmUiPolicy');
+  await assert.rejects(Query.execute(reader, globalName, { parameters: { price: 2 } }, preview),
+    { statusCode: 403, errorName: 'ExecuteQueryPermissionDenied' });
+  const executor = scopedClient('api:functions-execute');
+  assert.deepEqual(await Query.execute(executor, globalName, { parameters: { price: 2 } }, preview), { value: 12 });
+  await assert.rejects(Query.get(executor, globalName, preview), { statusCode: 403 });
+  const ontologyReader = scopedClient('api:ontologies-read');
+  await assert.rejects(Query.get(ontologyReader, globalName, preview), { statusCode: 403 });
+});
 
 test('workerd streams hosted Function batches to the official SDK and cancels disconnected producers', { timeout: 20000 }, async t => {
   const { privateKey, publicKey } = await generateKeyPair('ES256');

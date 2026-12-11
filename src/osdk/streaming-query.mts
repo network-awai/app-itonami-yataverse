@@ -34,20 +34,22 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-export function requireStreamingQueryPreview(url: URL) {
+export function requireStreamingQueryPreview(url: URL, fields = queryFields) {
   const query = url.searchParams;
   const previews = query.getAll('preview');
   if (previews.length !== 1 || previews[0] !== 'true') {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'PreviewModeRequired');
   }
   for (const [name, value] of query) {
-    if (!queryFields.has(name) || !value || query.getAll(name).length !== 1) invalid(name);
+    if (!fields.has(name) || !value || query.getAll(name).length !== 1) invalid(name);
   }
 }
 
-export function parseStreamingQueryRequest(value: unknown): StreamingQueryRequest {
+export function parseStreamingQueryRequest(value: unknown, allowsOntology = true): StreamingQueryRequest {
   if (!record(value)) invalid('body');
-  for (const field of Object.keys(value)) if (!bodyFields.has(field)) invalid(field);
+  for (const field of Object.keys(value)) {
+    if (!bodyFields.has(field) || (field === 'ontology' && !allowsOntology)) invalid(field);
+  }
   const { ontology, branch, version, parameters, includePrerelease } = value;
   const latestVersionResolution = value.latestVersionResolution === undefined ? 'SEMANTIC_VERSION' : value.latestVersionResolution;
   if (ontology !== undefined && (typeof ontology !== 'string' || !ontology.trim())) invalid('ontology');
