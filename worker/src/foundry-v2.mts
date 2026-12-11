@@ -632,8 +632,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       // Bind live traversal to the original request, before replacing references with CID-specific selectors.
       const requestKey = paginated && !snapshot && !objectSearch ? pageRequestKey(pageScope(query.branch), body) : undefined;
       const pagination = (previousPath: string) => requestKey ? { requestKey, previousPath } : previousPath;
-      const searchPath = objectSearch && JSON.stringify([url.pathname, claims.sub, claims.client_id, scenarioRid, query.branch,
-        ...(staged ? [staged.id] : [])]);
+      const searchPath = objectSearch
+        ? JSON.stringify([url.pathname, claims.sub, claims.client_id, scenarioRid, query.branch, ...(staged ? [staged.id] : [])])
+        : undefined;
       const evaluatePage = async (materialize: boolean) => {
         const read = materialize ? (cid: string) => {
           cids.add(cid);
