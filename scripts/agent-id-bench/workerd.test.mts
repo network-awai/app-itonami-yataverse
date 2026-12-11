@@ -13,7 +13,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { OntologyObjectSets } from '@osdk/foundry.ontologies';
-import { list as listObjects, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
+import { aggregate as aggregateObjects, list as listObjects, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
 import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
 import WebSocket from 'ws';
@@ -1030,6 +1030,17 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   const tamperedCursor = cursor.slice(0, -1) + (cursor.endsWith('a') ? 'b' : 'a');
   await assert.rejects(sdk(read)(child).fetchPage({ ...next, $nextPageToken: tamperedCursor }), { errorName: 'InvalidPageToken' });
   const platform = createPlatformClient('https://yataverse.com', async () => read, undefined, fetcher);
+  const countOptions = { aggregation: [{ type: 'count' as const, name: 'matched' }], groupBy: [] };
+  const countLabel = (label: string) => aggregateObjects(platform, ontology, 'Child', {
+    ...countOptions, where: { type: 'eq', field: 'label', value: label },
+  });
+  assert.deepEqual((await countLabel('old')).data[0].metrics, [{ name: 'matched', value: 1 }]);
+  const scenarioAggregate = (credential: string) => fetcher(
+    `https://yataverse.com/api/v2/ontologies/${ontology}/objects/Child/aggregate?scenarioRid=${scenario.getScenarioReference()}`, {
+      method: 'POST', headers: { authorization: `Bearer ${credential}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...countOptions, where: { type: 'eq', field: 'label', value: 'scenario edit' } }),
+    });
+  assert.deepEqual((await (await scenarioAggregate(write)).json()).data[0].metrics, [{ name: 'matched', value: 0 }]);
   const getOptions = { pageSize: 1, orderBy: 'properties.id:asc', select: ['label'], excludeRid: true, snapshot: true };
   const getObjects = (query, client = platform) => listObjects(client, ontology, 'Child', query);
   const getLinks = (query, client = platform) => listLinkedObjects(client, ontology, 'Parent', 'archived', 'children', query);
@@ -1130,6 +1141,8 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   assert.equal(scenarioLiveFirst.data[0].label, 'old');
   assert.match(scenarioLiveFirst.nextPageToken, /^y1\./);
   await scenario(edit).applyAction({ object: 'common', label: 'scenario edit' });
+  assert.deepEqual((await (await scenarioAggregate(write)).json()).data[0].metrics, [{ name: 'matched', value: 1 }]);
+  assert.equal((await scenarioAggregate(read)).status, 404);
   scenarioLink.searchParams.set('pageToken', scenarioLiveFirst.nextPageToken);
   assert.equal((await getLiveScenario()).data[0].label, 'scenario edit');
   const scenarioNext = { ...scenarioOptions, $nextPageToken: scenarioFirst.nextPageToken! };
@@ -1175,6 +1188,8 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
     await linkWatch.unsubscribe();
   }
   assert.equal((await sdk(read)(child).fetchOne('new')).label, 'new');
+  assert.deepEqual((await countLabel('old')).data[0].metrics, [{ name: 'matched', value: 0 }]);
+  assert.deepEqual((await countLabel('new')).data[0].metrics, [{ name: 'matched', value: 1 }]);
   for (const page of await Promise.all([getObjects(getNext), getLinks(linkNext)])) {
     assert.deepEqual(page.data.map(row => [row.__primaryKey, row.label, row.id, row.__rid]), [['old', 'old', 'old', undefined]]);
     assert.equal(page.totalCount, '2');

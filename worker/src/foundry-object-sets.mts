@@ -1,5 +1,5 @@
 import { loadObjectLinksPage, loadObjectsPage, type ObjectSetPagination } from '../../src/osdk/object-set-reads.mts';
-import { aggregate, evaluateObjectSet, validateFilterFields, type ReadOntologyStore } from '../../src/osdk/query.mts';
+import { aggregate, evaluateObjectSet, validAggregationDuration, validateFilterFields, type ReadOntologyStore } from '../../src/osdk/query.mts';
 import { field, record, scalar, supportsObjectSet, supportsWhere } from '../../src/osdk/object-set-validation.mts';
 import { StoreError, type OntologyStore } from '../../src/osdk/store.mts';
 
@@ -7,7 +7,7 @@ type Json = Record<string, any>;
 type ReadBody = (request: Request, limit: number) => Promise<Uint8Array | null>;
 
 const readOperations = ['loadObjects', 'loadObjectsMultipleObjectTypes', 'loadObjectsOrInterfaces', 'aggregate', 'loadLinks'] as const;
-export type ObjectSetRead = typeof readOperations[number] | 'searchObjects';
+export type ObjectSetRead = typeof readOperations[number] | 'searchObjects' | 'aggregateObjects' | 'countObjects';
 type ObjectSetOperation = typeof readOperations[number] | 'createTemporary';
 
 export function objectSetRead(parts: string[]): typeof readOperations[number] | undefined {
@@ -58,8 +58,10 @@ function supportsGroup(spec: unknown): boolean {
   if (!record(spec) || !field(spec)) return false;
   switch (spec.type) {
     case 'exact': return (spec.defaultValue === undefined || scalar(spec.defaultValue))
+      && (spec.includeNullValues === undefined || typeof spec.includeNullValues === 'boolean')
       && (spec.maxGroupCount === undefined || (Number.isInteger(spec.maxGroupCount) && spec.maxGroupCount >= 0));
     case 'fixedWidth': return typeof spec.fixedWidth === 'number' && Number.isFinite(spec.fixedWidth) && spec.fixedWidth > 0;
+    case 'duration': return validAggregationDuration(spec);
     case 'ranges': return Array.isArray(spec.ranges) && spec.ranges.every((range: unknown) => record(range)
       && (range.startValue === undefined || scalar(range.startValue))
       && (range.endValue === undefined || scalar(range.endValue)));
@@ -90,11 +92,53 @@ const searchFields = new Set([
   'where', 'orderBy', 'pageSize', 'pageToken', 'select', 'selectV2', 'defaultLoadLevel',
   'loadOntologyDefinedDerivedProperties', 'excludeRid', 'snapshot', 'referenceSigningOptions',
 ]);
+const aggregateFields = new Set(['where', 'aggregation', 'groupBy', 'accuracy']);
+const aggregationTypes = ['count', 'exactDistinct', 'approximateDistinct', 'min', 'max', 'avg', 'sum', 'approximatePercentile'];
 
 function searchWhere(where: Json): Json {
   if (where.type === 'and' || where.type === 'or') return { ...where, value: where.value.map(searchWhere) };
   if (where.type === 'not') return { ...where, value: searchWhere(where.value) };
   return where.type === 'startsWith' ? { ...where, type: 'containsAllTermsInOrderPrefixLastTerm' } : where;
+}
+
+function supportsMetric(metric: unknown, direct: boolean): boolean {
+  if (!record(metric) || !aggregationTypes.includes(metric.type) || (metric.type !== 'count' && !field(metric))
+      || (metric.name !== undefined && typeof metric.name !== 'string')
+      || (metric.direction !== undefined && !['ASC', 'DESC', 'asc', 'desc'].includes(metric.direction))) return false;
+  const percentile = metric.approximatePercentile;
+  if (percentile === undefined) return !direct || metric.type !== 'approximatePercentile';
+  return typeof percentile === 'number' && percentile >= 0 && percentile <= 1;
+}
+
+function validateAggregateOptions(body: Json, direct = false) {
+  if ((body.aggregation !== undefined && (!Array.isArray(body.aggregation) || !body.aggregation.every(metric => supportsMetric(metric, direct))))
+    || (body.groupBy !== undefined && (!Array.isArray(body.groupBy) || !body.groupBy.every(supportsGroup)))
+    || (body.accuracy !== undefined && !['REQUIRE_ACCURATE', 'ALLOW_APPROXIMATE'].includes(body.accuracy))) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedAggregation');
+  }
+}
+
+export async function readAggregateObjectsRequest(request: Request, url: URL, objectType: string, readBody: ReadBody): Promise<Json> {
+  if (!supportsReadQuery(url)) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
+  const body = await readObjectSetJson(request, readBody);
+  if (!record(body) || Object.keys(body).some(key => !aggregateFields.has(key))) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidAggregateObjectsRequest');
+  }
+  if (body.where !== undefined && !supportsWhere(body.where, 1)) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedSearchFilter');
+  }
+  validateAggregateOptions(body, true);
+  const base = { type: 'base', objectType };
+  const { where, ...options } = body;
+  return { ...options, objectSet: where ? { type: 'filter', objectSet: base, where: searchWhere(where) } : base };
+}
+
+export async function readCountObjectsRequest(request: Request, url: URL, objectType: string, readBody: ReadBody): Promise<Json> {
+  if (!supportsReadQuery(url)) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
+  if (request.body && (await readBody(request, 1))?.byteLength !== 0) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidCountObjectsRequest');
+  }
+  return { objectSet: { type: 'base', objectType } };
 }
 
 export async function readSearchObjectsRequest(request: Request, url: URL, objectType: string, readBody: ReadBody): Promise<Json> {
@@ -138,14 +182,7 @@ export async function readObjectSetRequest(request: Request, url: URL, operation
   if (operation === 'createTemporary') return body;
   validatePageOptions(body);
   if (operation === 'aggregate') {
-    if ((body.aggregation !== undefined && (!Array.isArray(body.aggregation) || !body.aggregation.every((metric) =>
-      record(metric) && (metric.type === 'count' || field(metric))
-      && (metric.name === undefined || typeof metric.name === 'string')
-      && (metric.approximatePercentile === undefined || (typeof metric.approximatePercentile === 'number'
-        && metric.approximatePercentile >= 0 && metric.approximatePercentile <= 1)))))
-      || (body.groupBy !== undefined && (!Array.isArray(body.groupBy) || !body.groupBy.every(supportsGroup)))) {
-      throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedAggregation');
-    }
+    validateAggregateOptions(body);
   } else if (operation !== 'loadLinks' && !supportsLoadOptions(body)) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSet');
   }
@@ -159,9 +196,10 @@ export function validateSearchFields(store: ReadOntologyStore, objectSet: Json):
 }
 
 export function queryObjectSet(store: OntologyStore, operation: ObjectSetRead, body: Json, pagination: ObjectSetPagination, materialize = false): Json {
-  if (operation === 'searchObjects') validateSearchFields(store, body.objectSet);
+  if (operation === 'searchObjects' || operation === 'aggregateObjects') validateSearchFields(store, body.objectSet);
   const result = evaluateObjectSet(body.objectSet, { store, temporary: new Map() });
-  if (operation === 'aggregate') return aggregate(result, store.model, body);
+  if (operation === 'countObjects') return { count: result.hits.length };
+  if (operation === 'aggregate' || operation === 'aggregateObjects') return aggregate(result, store.model, body);
   if (operation === 'loadLinks') {
     const path = typeof pagination === 'string' ? pagination : pagination.previousPath;
     return loadObjectLinksPage(store.model, store, result.hits, body, path);

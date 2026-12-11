@@ -447,6 +447,44 @@ function metric(spec: Json, rows: Row[], type: ObjectTypeModel): unknown {
   }
 }
 
+const millisecondsPerDay = 86_400_000;
+const durationUnits = new Map([
+  ['MILLISECONDS', 1], ['SECONDS', 1000], ['MINUTES', 60_000], ['HOURS', 3_600_000], ['DAYS', millisecondsPerDay],
+]);
+const calendarUnits = new Set(['WEEKS', 'MONTHS', 'QUARTERS', 'YEARS']);
+
+export function validAggregationDuration(spec: Json): boolean {
+  if (!Number.isSafeInteger(spec.value) || spec.value < 1) return false;
+  if (calendarUnits.has(spec.unit)) return spec.value === 1;
+  const width = durationUnits.get(spec.unit);
+  return width !== undefined && Number.isSafeInteger(width * spec.value);
+}
+
+function durationBucket(spec: Json, value: unknown, isDate: boolean): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const instant = Date.parse(value);
+  if (!Number.isFinite(instant)) return undefined;
+  const width = durationUnits.get(spec.unit);
+  let start: Date;
+  if (width !== undefined) {
+    const step = width * spec.value;
+    start = new Date(Math.floor(instant / step) * step);
+  } else {
+    start = new Date(instant);
+    start.setUTCHours(0, 0, 0, 0);
+    if (spec.unit === 'WEEKS') {
+      start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
+    } else {
+      const month = start.getUTCMonth();
+      const firstMonth = spec.unit === 'YEARS' ? 0 : spec.unit === 'QUARTERS' ? month - month % 3 : month;
+      start.setUTCMonth(firstMonth, 1);
+    }
+  }
+  if (!Number.isFinite(start.getTime())) throw bad('InvalidAggregationDuration');
+  const iso = start.toISOString();
+  return isDate ? iso.split('T')[0] : iso;
+}
+
 function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean; value: unknown } {
   const field = aggregationField(spec, type);
   const value = row[field];
@@ -459,6 +497,10 @@ function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean;
       const width = Number(spec.fixedWidth);
       const start = Math.floor(value / width) * width;
       return { skip: false, value: { startValue: start, endValue: start + width } };
+    }
+    case 'duration': {
+      const bucket = durationBucket(spec, value, type.properties[field].dataType.type === 'date');
+      return { skip: bucket === undefined, value: bucket };
     }
     case 'ranges': {
       if (value === undefined) return { skip: true, value };
@@ -476,14 +518,23 @@ function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean;
   }
 }
 
-export function aggregate({ hits, scope }: ObjectSetResult, model: OntologyModel, body: Json): Json {
-  const typeName = scope ? undefined : single(hits, 'aggregate');
+export function aggregate({ hits, scope, types }: ObjectSetResult, model: OntologyModel, body: Json): Json {
+  const typeName = scope ? undefined : single(hits, 'aggregate') ?? (types.size === 1 ? [...types][0] : undefined);
   const type = scope?.type ?? (typeName ? model.objectTypes[typeName] : undefined);
   const aggregations: Json[] = body.aggregation ?? [];
   const groupBy: Json[] = body.groupBy ?? [];
-  if (scope) {
-    for (const spec of aggregations) if (spec.type !== 'count') aggregationField(spec, scope.type);
-    for (const spec of groupBy) aggregationField(spec, scope.type);
+  if (type) {
+    for (const spec of aggregations) if (spec.type !== 'count') aggregationField(spec, type);
+    for (const spec of groupBy) {
+      const property = aggregationField(spec, type);
+      if (spec.type === 'duration') {
+        if (!validAggregationDuration(spec)) throw bad('InvalidAggregationDuration', { property });
+        const kind = type.properties[property].dataType.type;
+        if (kind !== 'timestamp' && !(kind === 'date' && (spec.unit === 'DAYS' || calendarUnits.has(spec.unit)))) {
+          throw bad('InvalidAggregationProperty', { property, groupBy: 'duration' });
+        }
+      }
+    }
   }
   if (!hits.length && (aggregations.some((spec) => spec.type !== 'count') || groupBy.length)) {
     // Keep one count row for an ungrouped request, and omit undefined metrics.
@@ -521,7 +572,7 @@ export function aggregate({ hits, scope }: ObjectSetResult, model: OntologyModel
   }));
   const ordered = aggregations.findIndex((spec) => spec.direction);
   if (ordered >= 0) {
-    const direction = aggregations[ordered].direction === 'DESC' ? -1 : 1;
+    const direction = String(aggregations[ordered].direction).toUpperCase() === 'DESC' ? -1 : 1;
     data.sort((a, b) => {
       const x = a.metrics[ordered].value as number;
       const y = b.metrics[ordered].value as number;

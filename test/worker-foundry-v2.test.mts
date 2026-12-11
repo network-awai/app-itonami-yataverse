@@ -16,7 +16,7 @@ import { createClient, createPlatformClient, createScenario, withScenario } from
 import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
 import { OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
 import * as LinkedObjectV2 from '@osdk/foundry.ontologies/v2/LinkedObjectV2';
-import { search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
+import { aggregate as aggregateObjects, count as countObjects, get as getObject, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import * as OntologyInterface from '@osdk/foundry.ontologies/OntologyInterface';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { decodeArrowIpcStream } from '../src/ontology-flight-sql.mts';
@@ -1030,6 +1030,105 @@ test('Worker creates encrypted temporary sets and resolves them for the same OAu
   corrupted[corrupted.length - 4] = corrupted[corrupted.length - 4] === 65 ? 66 : 65;
   store.objects.set(key, corrupted);
   assert.equal((await dispatch(request(setRid, readToken))).status, 503);
+});
+
+test('Platform SDK aggregates concrete CAR objects, including date and timestamp buckets', async () => {
+  const branch = 'ri.branch..branch.lab';
+  const snapshot = buildOntologySnapshot({
+    id: 'aggregate-objects',
+    objectTypes: [{
+      id: 'Report', key: ['id'], attributes: { id: 'string', score: 'integer', day: 'date', instant: 'timestamp' },
+    }],
+    connectors: [{ id: 'reports', objectType: 'Report' }],
+    facts: [
+      { connectorId: 'reports', id: 'a', score: 1, day: '2022-10-01', instant: '2022-10-01T00:00:00Z' },
+      { connectorId: 'reports', id: 'b', score: 2, day: '2022-10-02', instant: '2022-10-01T01:59:59Z' },
+      { connectorId: 'reports', id: 'c', score: 3, day: '2022-10-03', instant: '2022-10-01T02:00:00Z' },
+      { connectorId: 'reports', id: 'aggregate', score: 0, day: null, instant: null },
+    ],
+    branches: { lab: {
+      rid: branch, deletes: [{ objectType: 'Report', primaryKey: 'c' }],
+      modifies: [{ objectType: 'Report', primaryKey: 'b', properties: { score: 8 } }],
+    } },
+  });
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const bindings = { ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid };
+  const auth = await token();
+  const fetcher = (next = bindings) => (input, init) => handle(new Request(input, init), next, { fetchImpl: store.fetchImpl, now: NOW });
+  const client = (credentials = auth, next = bindings) =>
+    createPlatformClient('https://yataverse.com', async () => credentials, undefined, fetcher(next));
+  const platform = client();
+  const count = { type: 'count', name: 'count' } as const;
+  const filter = { type: 'gte', field: 'score', value: 1 } as const;
+  const options: Parameters<typeof aggregateObjects>[3] = {
+    where: filter, aggregation: [count, { type: 'sum', field: 'score', name: 'sum' }],
+    groupBy: [{ type: 'duration', propertyIdentifier: { type: 'property', apiName: 'day' }, value: 2, unit: 'DAYS' }],
+    accuracy: 'REQUIRE_ACCURATE',
+  };
+  const bucket = (group, count, sum) => ({ group, metrics: [{ name: 'count', value: count }, { name: 'sum', value: sum }] });
+  assert.deepEqual(await aggregateObjects(platform, rid, 'Report', options), {
+    accuracy: 'ACCURATE', data: [bucket({ day: '2022-10-01' }, 2, 3), bucket({ day: '2022-10-03' }, 1, 3)],
+  });
+  const osdk = createClient('https://yataverse.com', rid, async () => auth, undefined, fetcher());
+  const report = { type: 'object', apiName: 'Report' } as const;
+  assert.deepEqual((await osdk(report).where({ score: { $gte: 1 } }).aggregate({
+    $select: { $count: 'unordered' }, $groupBy: { day: { $duration: [2, 'days'] } },
+  })).map(row => [row.$group.day, row.$count]), [['2022-10-01', 2], ['2022-10-03', 1]]);
+  assert.deepEqual((await aggregateObjects(platform, rid, 'Report', options, { branch })).data, [bucket({ day: '2022-10-01' }, 2, 9)]);
+  const hourly = await aggregateObjects(platform, rid, 'Report', {
+    ...options, groupBy: [{ type: 'duration', field: 'instant', value: 2, unit: 'HOURS' }],
+  });
+  assert.deepEqual(hourly.data, [bucket({ instant: '2022-10-01T00:00:00.000Z' }, 2, 3), bucket({ instant: '2022-10-01T02:00:00.000Z' }, 1, 3)]);
+  const weekly = await aggregateObjects(platform, rid, 'Report', {
+    ...options, groupBy: [{ type: 'duration', field: 'day', value: 1, unit: 'WEEKS' }],
+  });
+  assert.deepEqual(weekly.data, [bucket({ day: '2022-09-26' }, 2, 3), bucket({ day: '2022-10-03' }, 1, 3)]);
+  const exact = await aggregateObjects(platform, rid, 'Report', {
+    ...options, where: { type: 'lt', field: 'score', value: 2 }, groupBy: [{ type: 'exact', field: 'day', includeNullValues: true }],
+  });
+  assert.deepEqual(exact.data, [bucket({ day: '2022-10-01' }, 1, 1), bucket({ day: null }, 1, 0)]);
+  const fixed = await aggregateObjects(platform, rid, 'Report', {
+    ...options, groupBy: [{ type: 'fixedWidth', field: 'score', fixedWidth: 2 }],
+  });
+  assert.deepEqual(fixed.data, [bucket({ score: { startValue: 0, endValue: 2 } }, 1, 1), bucket({ score: { startValue: 2, endValue: 4 } }, 2, 5)]);
+  const ranges = await aggregateObjects(platform, rid, 'Report', {
+    ...options, groupBy: [{ type: 'ranges', field: 'score', ranges: [{ startValue: 1, endValue: 3 }, { startValue: 3, endValue: 4 }] }],
+  });
+  assert.deepEqual(ranges.data, [bucket({ score: { startValue: 1, endValue: 3 } }, 2, 3), bucket({ score: { startValue: 3, endValue: 4 } }, 1, 3)]);
+  const metrics = await aggregateObjects(platform, rid, 'Report', {
+    ...options, groupBy: [], aggregation: [
+      ...options.aggregation,
+      ...(['min', 'max', 'avg', 'exactDistinct', 'approximateDistinct'] as const).map(type => ({ type, name: type, field: 'score' })),
+      { type: 'approximatePercentile', field: 'score', name: 'median', approximatePercentile: 0.5 },
+    ],
+  });
+  assert.deepEqual(Object.fromEntries(metrics.data[0].metrics.map(metric => [metric.name, metric.value])),
+    { count: 3, sum: 6, min: 1, max: 3, avg: 2, exactDistinct: 3, approximateDistinct: 3, median: 2 });
+  const capped: Parameters<typeof aggregateObjects>[3] = {
+    ...options, groupBy: [{ type: 'exact', field: 'score', maxGroupCount: 1 }],
+  };
+  await assert.rejects(aggregateObjects(platform, rid, 'Report', capped), { errorName: 'AggregationAccuracyNotSupported' });
+  assert.equal((await aggregateObjects(platform, rid, 'Report', { ...capped, accuracy: 'ALLOW_APPROXIMATE' })).accuracy, 'APPROXIMATE');
+  const empty = { type: 'eq', field: 'id', value: 'missing' } as const;
+  assert.deepEqual((await aggregateObjects(platform, rid, 'Report', { ...options, where: empty })).data, []);
+  await assert.rejects(aggregateObjects(platform, rid, 'Report', {
+    ...options, where: empty, aggregation: [{ type: 'sum', field: 'unknown' }],
+  }), { statusCode: 400, errorName: 'PropertyNotFound' });
+  await assert.rejects(aggregateObjects(platform, rid, 'Report', {
+    ...options, groupBy: [{ type: 'duration', field: 'day', value: 1, unit: 'HOURS' }],
+  }), { statusCode: 400, errorName: 'InvalidAggregationProperty' });
+  await assert.rejects(aggregateObjects(platform, rid, 'Report', {
+    ...options, groupBy: [{ type: 'duration', field: 'day', value: 2, unit: 'MONTHS' }],
+  }), { statusCode: 400, errorName: 'UnsupportedAggregation' });
+  assert.equal((await getObject(platform, rid, 'Report', 'aggregate', { select: [] })).score, 0);
+  assert.deepEqual(await countObjects(platform, rid, 'Report', { preview: true }), { count: 4 });
+  assert.deepEqual(await countObjects(platform, rid, 'Report', { branch, preview: true }), { count: 3 });
+  await assert.rejects(aggregateObjects(client(await token({ scope: 'api:sql-queries-execute' })), rid, 'Report', options), { statusCode: 403 });
+  await assert.rejects(aggregateObjects(client(auth, { ...bindings, READ_DENY_CIDS: snapshot.blockCids.facts }),
+    rid, 'Report', options, { branch }), { statusCode: 451 });
+  await assert.rejects(countObjects(client(auth, { ...bindings, READ_DENY_CIDS: snapshot.blockCids.facts }),
+    rid, 'Report', { branch, preview: true }), { statusCode: 451 });
 });
 
 test('official SDKs read CAR links through Object Sets, link pages and a pinned Worker Scenario', async () => {

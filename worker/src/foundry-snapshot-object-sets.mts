@@ -72,7 +72,7 @@ export async function readSnapshotObjectSet(
   const model = snapshotModel(ontology);
   const store = new OntologyStore(model);
   const context = { store, temporary: new Map<string, Json>() };
-  if (operation === 'searchObjects') validateSearchFields(store, body.objectSet);
+  if (operation === 'searchObjects' || operation === 'aggregateObjects') validateSearchFields(store, body.objectSet);
 
   async function load(cid: string): Promise<void> {
     if (store.get(typeName, cid)) return;
