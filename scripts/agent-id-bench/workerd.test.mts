@@ -106,6 +106,30 @@ test('workerd streams hosted Function batches to the official SDK and cancels di
   const query = { type: 'query', apiName: 'sampleBatches' } as const;
   const batches = sdk(streamingFunction).executeStreamingFunction(query, { mode: 'multiple' });
   assert.deepEqual(await Array.fromAsync(batches), ['first', 'second']);
+  const platform = createPlatformClient(base, async () => token, undefined, fetcher);
+  const requestEvents = { ontology, parameters: { mode: 'multiple' } };
+  const events = await Query.streamingExecuteEvents(platform, query.apiName, requestEvents, preview);
+  assert.deepEqual(await Array.fromAsync(events), [
+    { type: 'data', value: ['first'] }, { type: 'data', value: ['second'] },
+  ]);
+  const reader = createPlatformClient(base, () => auth('api:ontologies-read'), undefined, fetcher);
+  await assert.rejects(Query.streamingExecuteEvents(reader, query.apiName, requestEvents, preview), error => {
+    assert.equal(error.statusCode, 403);
+    assert.equal(error.errorName, 'StreamingExecuteEventsQueryPermissionDenied');
+    assert.equal(error.parameters.queryApiName, query.apiName);
+    return true;
+  });
+  const failedEvents = await Query.streamingExecuteEvents(platform, query.apiName, {
+    ontology, parameters: { mode: 'error' },
+  }, preview);
+  assert.deepEqual(await failedEvents.next(), { done: false, value: { type: 'data', value: ['first'] } });
+  await assert.rejects(failedEvents.next(), error => {
+    assert.equal(error.statusCode, 200);
+    assert.equal(error.errorName, 'QueryRuntimeError');
+    assert.match(error.errorInstanceId, /^[a-f0-9-]{36}$/);
+    assert.doesNotMatch(JSON.stringify(error), /private producer diagnostic/);
+    return true;
+  });
 
   const stream = (mode: string, bearer = token, signal?: AbortSignal) =>
     fetcher(base + '/api/v2/functions/queries/sampleBatches/streamingExecute?preview=true', {
@@ -123,7 +147,7 @@ test('workerd streams hosted Function batches to the official SDK and cancels di
   assert.equal(frames[1].errorDescription, undefined);
 
   const body = JSON.stringify({ ontology, parameters: { mode: 'cancel' } });
-  const request = requestHttp(base + '/api/v2/functions/queries/sampleBatches/streamingExecute?preview=true', {
+  const request = requestHttp(base + '/api/v2/functions/queries/sampleBatches/streamingExecuteEvents?preview=true', {
     method: 'POST', agent: false,
     headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), authorization: 'Bearer ' + token },
   });
@@ -269,6 +293,13 @@ test('Worker runs the official WriteableClient inside an authorized staged Actio
   const outsideTransaction = await stream(bearer, '&transactionId=unowned-transaction');
   assert.equal(outsideTransaction.status, 404);
   assert.equal((await outsideTransaction.json()).errorName, 'OntologyTransactionNotFound');
+  const eventsClient = createPlatformClient('https://yataverse.com', async () => functionOnly, undefined, fetcher);
+  const sqlEvents = await Query.streamingExecuteEvents(eventsClient, query.apiName, { ontology, parameters: {} }, preview);
+  assert.deepEqual(await Array.fromAsync(sqlEvents), [{
+    type: 'data', value: [{ id: 'old', label: 'before' }, { id: 'other', label: 'unrelated' }],
+  }]);
+  await assert.rejects(Query.streamingExecuteEvents(eventsClient, query.apiName, { ontology, parameters: {} },
+    { ...preview, transactionId: 'unowned-transaction' }), { statusCode: 404, errorName: 'OntologyTransactionNotFound' });
   const policy = await fetcher(streamUrl.replace(query.apiName, 'getAwaiVmUiPolicy'), {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + functionOnly },
     body: JSON.stringify({ ontology: 'yataverse' }),

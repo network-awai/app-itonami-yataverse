@@ -34,6 +34,12 @@ export async function assertFunctionsV2(platform: ReturnType<typeof createPlatfo
   }, preview), { value: 25 });
   const sse = await Query.streamingExecute(platform, globalName, { parameters: { price: 5 } }, preview);
   assert.deepEqual(await Array.fromAsync(sse), [{ type: 'data', value: 15 }]);
+  const events = await Query.streamingExecuteEvents(platform, globalName, {
+    parameters: { price: 5 }, branch: branchRid, version: '3.0.0',
+  }, preview);
+  assert.deepEqual(await Array.fromAsync(events), [{ type: 'data', value: 35 }]);
+  await assert.rejects(Query.streamingExecuteEvents(platform, globalName, { parameters: { price: 5 } }, {}),
+    { statusCode: 400, errorName: 'PreviewModeRequired' });
   await assert.rejects(Query.get(platform, globalName, {}), { statusCode: 400, errorName: 'PreviewModeRequired' });
   await assert.rejects(Query.getByRid(platform, { ...preview, rid: 'invalid' }), { statusCode: 400, errorName: 'InvalidFunctionRid' });
   await assert.rejects(Query.getByRidBatch(platform, Array.from({ length: 101 }, () => ({ rid: globalRid })), preview),
