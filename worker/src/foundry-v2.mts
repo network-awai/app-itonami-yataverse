@@ -49,7 +49,7 @@ import {
 import { DATASETS_WRITE_SCOPE, datasetCloseRoute, datasetTransactionWriter, datasetUploadRoute } from './foundry-dataset-transactions.mts';
 import { datasetTransactionCars } from './foundry-dataset-cars.mts';
 import { datasetPutSchemaRoute, datasetSchemaRegistry, type DatasetSchemaRegistry } from './foundry-dataset-schemas.mts';
-import { csvDatasetSource } from './foundry-dataset-csv.mts';
+import { fileDatasetSource } from './foundry-dataset-file-table.mts';
 import { datasetSqlReferences } from '../../src/foundry-dataset-reference.mts';
 import type { SavedSqlExecutionOutcome, SavedSqlScope } from '../../src/osdk/saved-sql-execution-state.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
@@ -1376,7 +1376,7 @@ function readableDatasetTables(env, snapshotReader, loadSnapshot,
     if (!approvedSnapshot(env, cid)) throw new StoreError(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
     return loadApprovedCar(cid, loadSnapshot);
   }, env.FOUNDRY_DATASET_REVISIONS ? { published: transactions.published, load: cars.load } : undefined,
-  schemas ? (resource, selected, range) => csvDatasetSource(resolver, schemas, resource, selected, range) : undefined);
+  schemas ? (resource, selected, range) => fileDatasetSource(resolver, schemas, resource, selected, range) : undefined);
   return resolver;
 }
 

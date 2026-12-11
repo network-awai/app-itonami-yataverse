@@ -34,6 +34,7 @@ const ARROW_TYPE_MAP = 17;
 const PRECISION_SINGLE = 1;
 const PRECISION_DOUBLE = 2;
 const TIME_UNIT_MICROSECOND = 2;
+const timestampUnits = new Map([[0, 1_000_000n], [1, 1_000n], [2, 1n]]);
 const MILLIS_PER_DAY = 86_400_000;
 const integerBits = new Map([['Int8', 8], ['Int16', 16], ['Int32', 32], ['Int64', 64]]);
 const fixedWidths = new Map([
@@ -582,7 +583,10 @@ function readFixedValue(view, offset, field) {
     case 'Float64': return view.getFloat64(offset, true);
     case 'Date32': return new Date(view.getInt32(offset, true) * MILLIS_PER_DAY).toISOString().split('T', 1)[0];
     case 'TimestampMicrosecond': {
-      const micros = view.getBigInt64(offset, true);
+      const raw = view.getBigInt64(offset, true);
+      const unit = field.timestampUnit ?? TIME_UNIT_MICROSECOND;
+      if (unit === 3 && raw % 1_000n !== 0n) throw new Error('Arrow timestamp cannot be represented in microseconds');
+      const micros = unit === 3 ? raw / 1_000n : raw * timestampUnits.get(unit);
       const remainder = (micros % 1_000_000n + 1_000_000n) % 1_000_000n;
       const second = new Date(Number((micros - remainder) / 1_000n)).toISOString();
       const digits = remainder.toString().padStart(6, '0');
@@ -814,7 +818,7 @@ export function encodeArrowIpcStream({ columns = [], rows = [], schema = null, c
 /**
  * Decode an Apache Arrow IPC Stream (`Uint8Array`) back into `{ schema, columns, rows, rowCount, batches }`.
  */
-export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
+export function decodeArrowIpcStream(bytes, { parseJsonComplex = true, strictTypes = false, maxRows = Number.MAX_SAFE_INTEGER } = {}) {
   const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   let pos = 0;
@@ -863,6 +867,7 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
         const typePos = r.readTable(fp, 3);
         let type = 'Utf8';
         let decimal;
+        let timestamp;
         if (typeEnum === ARROW_TYPE_NULL) type = 'Null';
         else if (typeEnum === ARROW_TYPE_INT) {
           const bits = typePos ? r.readInt32(typePos, 0, 64) : 64;
@@ -883,7 +888,9 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
           if (r.readInt16(typePos, 0, 1) !== 0) throw new Error('Unsupported Arrow date unit');
           type = 'Date32';
         } else if (typeEnum === ARROW_TYPE_TIMESTAMP) {
-          if (r.readInt16(typePos, 0, 0) !== TIME_UNIT_MICROSECOND) throw new Error('Unsupported Arrow timestamp unit');
+          const unit = r.readInt16(typePos, 0, 0);
+          if (!timestampUnits.has(unit) && unit !== 3) throw new Error('Unsupported Arrow timestamp unit');
+          if (unit !== TIME_UNIT_MICROSECOND) timestamp = { timestampUnit: unit };
           type = 'TimestampMicrosecond';
         } else if (typeEnum === ARROW_TYPE_LIST) {
           type = 'List';
@@ -895,6 +902,8 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
           type = 'Bool';
         } else if (typeEnum === ARROW_TYPE_UTF8) {
           type = 'Utf8';
+        } else if (strictTypes) {
+          throw new Error('Unsupported Arrow field type');
         }
         const kvPositions = r.readOffsetVector(fp, 6);
         const metadata = {};
@@ -910,13 +919,16 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true } = {}) {
           if (type === 'Map') mapFields(fields);
           return { name, type, nullable, metadata, children: fields };
         }
-        return { name, type, nullable, metadata, ...decimal };
+        return { name, type, nullable, metadata, ...decimal, ...timestamp };
       }
       schema = fieldPositions.map(fp => readField(fp));
     } else if (headerType === MSG_HEADER_RECORD_BATCH) {
       if (!schema) throw new Error('Arrow IPC RecordBatch arrived before Schema');
       batches += 1;
       const rowCount = Number(r.readBigInt64(headerPos, 0, 0n));
+      if (!Number.isSafeInteger(rowCount) || rowCount < 0 || allRows.length + rowCount > maxRows) {
+        throw new Error('Arrow IPC row count exceeds the supported limit');
+      }
       const bufMeta = r.readVectorMeta(headerPos, 2);
       const bufDescs = new Array(bufMeta.len);
       for (let i = 0; i < bufMeta.len; i++) {

@@ -59,6 +59,7 @@
     "@noble/hashes": "1.8.0",
     "jose": "6.2.19",
     "jsts": "2.12.1",
+    "parquet-wasm": "0.9.0",
     "semver": "7.8.6",
     "stripe": "23.2.0"
   },

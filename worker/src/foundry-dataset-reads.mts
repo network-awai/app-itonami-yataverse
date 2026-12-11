@@ -330,9 +330,9 @@ export async function readFoundryDataset(
     const multiTransaction = startTransactionRid !== undefined && startTransactionRid !== transactionRid;
     let table = selected.table;
     if (!table || multiTransaction) {
-      const csv = await resolver.csvTable(resource, selected,
+      const files = await resolver.tableFromFiles(resource, selected,
         startTransactionRid === undefined ? undefined : { start: startTransactionRid, url });
-      if (csv) table = csv.decode(limit);
+      if (files) table = await files.decode(limit);
       else if (multiTransaction) throw invalidTableRange(url);
     }
     if (!table) throw new StoreError(400, 'INVALID_ARGUMENT', 'DatasetReadNotSupported', { datasetRid });

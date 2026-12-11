@@ -2,18 +2,25 @@
 // account is used. Keys are generated in memory for one run.
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import { RECEIPT_KEY } from '../../test/worker-fixtures.mts';
 import { TERMS, POLICY } from '../../test/agent-identity-fixtures.mts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
+const parquetModule = 'parquet-wasm/esm/parquet_wasm_bg.wasm';
+const parquetWasm = readFile(fileURLToPath(import.meta.resolve(parquetModule)));
 let script = null;
 export async function workerScript() {
   if (script) return script;
   const out = await build({ entryPoints: [`${here}bench-worker.mts`], bundle: true, write: false, format: 'esm',
     platform: 'neutral', target: 'es2022', mainFields: ['browser', 'module', 'main'], conditions: ['workerd', 'worker', 'browser', 'import'],
     external: ['cloudflare:workers', 'node:*'], loader: { '.mts': 'ts' }, logLevel: 'error',
+    plugins: [{ name: 'compiled-parquet', setup(build) {
+      build.onResolve({ filter: /^parquet-wasm\/esm\/parquet_wasm_bg\.wasm$/ },
+        () => ({ path: './dataset-parquet.wasm', external: true }));
+    } }],
     banner: { js: "import { Buffer } from 'node:buffer'; globalThis.Buffer ??= Buffer;" },
     alias: { crypto: 'node:crypto', buffer: 'node:buffer', fs: 'node:fs' } });
   return (script = out.outputFiles[0].text);
@@ -35,7 +42,10 @@ export function fakeB2() {
 
 export async function start(extra = {}, b2 = fakeB2(), durableObjectsPersist?: string, directSocket = false) {
   const mf = new Miniflare({
-    modules: true, script: await workerScript(),
+    modules: [
+      { type: 'ESModule', path: 'bench-worker.js', contents: await workerScript() },
+      { type: 'CompiledWasm', path: 'dataset-parquet.wasm', contents: await parquetWasm },
+    ],
     compatibilityDate: '2026-08-06' /* newest this workerd supports; production uses 2026-11-01 */,
     compatibilityFlags: ['nodejs_compat', 'enable_request_signal'],
     ...(directSocket ? { unsafeDirectSockets: [{ host: '127.0.0.1', port: 0, proxy: false }] } : {}),
