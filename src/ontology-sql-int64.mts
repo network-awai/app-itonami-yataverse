@@ -1,3 +1,5 @@
+import { encodeSqlBinary } from './ontology-sql-types.mts';
+
 const MIN = -(1n << 63n);
 const MAX = (1n << 63n) - 1n;
 
@@ -35,6 +37,7 @@ export function int64ToJson(integer: bigint): number | string {
 export function stringifySqlJson(value: unknown): string {
   return JSON.stringify(value, (_key, field) => {
     if (typeof field === 'bigint') return int64ToJson(field);
+    if (field instanceof Uint8Array) return { $binary: encodeSqlBinary(field) };
     return field instanceof Map ? [...field] : field;
   });
 }

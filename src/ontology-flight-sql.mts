@@ -22,6 +22,7 @@ const MSG_HEADER_RECORD_BATCH = 3;
 const ARROW_TYPE_NULL = 1;
 const ARROW_TYPE_INT = 2;
 const ARROW_TYPE_FLOATING_POINT = 3;
+const ARROW_TYPE_BINARY = 4;
 const ARROW_TYPE_UTF8 = 5;
 const ARROW_TYPE_BOOL = 6;
 const ARROW_TYPE_DECIMAL = 7;
@@ -29,7 +30,9 @@ const ARROW_TYPE_DATE = 8;
 const ARROW_TYPE_TIMESTAMP = 10;
 const ARROW_TYPE_LIST = 12;
 const ARROW_TYPE_STRUCT = 13;
+const ARROW_TYPE_FIXED_SIZE_BINARY = 15;
 const ARROW_TYPE_MAP = 17;
+const ARROW_TYPE_LARGE_BINARY = 19;
 
 const PRECISION_SINGLE = 1;
 const PRECISION_DOUBLE = 2;
@@ -303,6 +306,7 @@ function inferMapComponent(value: unknown, depth: number): SqlArrowType | undefi
   if (depth > MAX_ARROW_NESTING) return undefined;
   if (value == null) return 'Null';
   if (typeof value === 'string') return 'Utf8';
+  if (value instanceof Uint8Array) return 'Binary';
   if (typeof value === 'boolean') return 'Bool';
   if (typeof value === 'bigint') return 'Int64';
   if (value instanceof SqlDecimal) return value.type;
@@ -348,6 +352,7 @@ export function inferArrowSchema(columns, rows, columnTypes = undefined) {
     let sawInt = false;
     let sawFloat = false;
     let sawString = false;
+    let sawBinary = false;
     let sawComplex = false;
     let sawNull = false;
     let inferredComplex: SqlArrowType | undefined = 'Null';
@@ -366,13 +371,15 @@ export function inferArrowSchema(columns, rows, columnTypes = undefined) {
         sawInt = true;
       } else if (t === 'string') {
         sawString = true;
+      } else if (v instanceof Uint8Array) {
+        sawBinary = true;
       } else {
         sawComplex = true;
       }
     }
 
     if (typeof inferredComplex === 'object') return typedArrowField(name, inferredComplex);
-    const nonNullKinds = (sawBool ? 1 : 0) + ((sawInt || sawFloat) ? 1 : 0) + ((sawString || sawComplex) ? 1 : 0);
+    const nonNullKinds = Number(sawBool) + Number(sawInt || sawFloat) + Number(sawString || sawComplex) + Number(sawBinary);
     if (nonNullKinds === 0) {
       return { name, type: 'Null', nullable: true, metadata: {} };
     }
@@ -385,6 +392,7 @@ export function inferArrowSchema(columns, rows, columnTypes = undefined) {
       };
     }
     if (sawBool) return { name, type: 'Bool', nullable: true, metadata: {} };
+    if (sawBinary) return { name, type: 'Binary', nullable: true, metadata: {} };
     if (sawFloat) return { name, type: 'Float64', nullable: true, metadata: {} };
     return { name, type: 'Int64', nullable: true, metadata: {} };
   });
@@ -464,7 +472,7 @@ function encodeSchemaMessageBytes(schemaFields) {
       b.startObject(0);
       typeTableOff = b.endObject();
     } else {
-      typeEnum = ARROW_TYPE_UTF8;
+      typeEnum = f.type === 'Binary' ? ARROW_TYPE_BINARY : ARROW_TYPE_UTF8;
       b.startObject(0);
       typeTableOff = b.endObject();
     }
@@ -697,11 +705,16 @@ function encodeRecordBatchMessage(schemaFields, rows) {
       for (let i = 0; i < length; i++) {
         const value = get(i);
         if (value != null) {
-          const content = json || typeof value === 'object'
-            ? stringifySqlJson(value) : String(value);
-          const encoded = textEncoder.encode(content);
+          if (field.type === 'Binary' && !(value instanceof Uint8Array)) {
+            throw new SqlError('sql-arrow-invalid-binary', 'result value is not a byte sequence');
+          }
+          const encoded = field.type === 'Binary' ? value
+            : textEncoder.encode(json || typeof value === 'object' ? stringifySqlJson(value) : String(value));
           parts[i] = encoded;
           bytes += encoded.byteLength;
+          if (bytes > 0x7fffffff) {
+            throw new SqlError('output-size-exceeded', 'Arrow variable-width offsets exceed the signed 32-bit limit');
+          }
         }
         view.setInt32((i + 1) * 4, bytes, true);
       }
@@ -868,6 +881,7 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true, strictTyp
         let type = 'Utf8';
         let decimal;
         let timestamp;
+        let binary;
         if (typeEnum === ARROW_TYPE_NULL) type = 'Null';
         else if (typeEnum === ARROW_TYPE_INT) {
           const bits = typePos ? r.readInt32(typePos, 0, 64) : 64;
@@ -900,6 +914,14 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true, strictTyp
           type = 'Struct';
         } else if (typeEnum === ARROW_TYPE_BOOL) {
           type = 'Bool';
+        } else if (typeEnum === ARROW_TYPE_BINARY || typeEnum === ARROW_TYPE_LARGE_BINARY) {
+          type = 'Binary';
+          if (typeEnum === ARROW_TYPE_LARGE_BINARY) binary = { largeBinaryOffsets: true };
+        } else if (typeEnum === ARROW_TYPE_FIXED_SIZE_BINARY) {
+          type = 'Binary';
+          const fixedBinaryWidth = r.readInt32(typePos, 0, 0);
+          if (fixedBinaryWidth < 0) throw new Error('Invalid Arrow fixed-size binary width');
+          binary = { fixedBinaryWidth };
         } else if (typeEnum === ARROW_TYPE_UTF8) {
           type = 'Utf8';
         } else if (strictTypes) {
@@ -919,7 +941,7 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true, strictTyp
           if (type === 'Map') mapFields(fields);
           return { name, type, nullable, metadata, children: fields };
         }
-        return { name, type, nullable, metadata, ...decimal, ...timestamp };
+        return { name, type, nullable, metadata, ...decimal, ...timestamp, ...binary };
       }
       schema = fieldPositions.map(fp => readField(fp));
     } else if (headerType === MSG_HEADER_RECORD_BATCH) {
@@ -979,6 +1001,12 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true, strictTyp
             ? Object.fromEntries(field.children.map((child, j) => [child.name, children[j].get(i)]))
             : null };
         }
+        if (field.fixedBinaryWidth !== undefined) {
+          const bytes = nextBuffer();
+          const width = field.fixedBinaryWidth;
+          if (count * width > bytes.byteLength) throw new Error('Invalid Arrow fixed-size binary buffer');
+          return { count, get: i => valid(i) ? Uint8Array.from(bytes.subarray(i * width, (i + 1) * width)) : null };
+        }
         const offsets = nextView();
         if (field.type === 'List' || field.type === 'Map') {
           const child = readColumn(field.children[0]);
@@ -1006,6 +1034,18 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true, strictTyp
           } };
         }
         const bytes = nextBuffer();
+        if (field.type === 'Binary') {
+          const offsetWidth = field.largeBinaryOffsets ? 8 : 4;
+          if ((count + 1) * offsetWidth > offsets.byteLength) throw new Error('Invalid Arrow Binary offset buffer');
+          const at = i => field.largeBinaryOffsets ? Number(offsets.getBigInt64(i * 8, true)) : offsets.getInt32(i * 4, true);
+          let previous = 0;
+          for (let i = 0; i <= count; i++) {
+            const offset = at(i);
+            if (offset < previous || offset > bytes.byteLength) throw new Error('Invalid Arrow Binary offset');
+            previous = offset;
+          }
+          return { count, get: i => valid(i) ? Uint8Array.from(bytes.subarray(at(i), at(i + 1))) : null };
+        }
         const isJson = parseJsonComplex && field.metadata?.['yataverse:encoding'] === 'json';
         return { count, get: i => {
           if (!valid(i)) return null;

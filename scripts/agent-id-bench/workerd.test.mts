@@ -1279,11 +1279,13 @@ async function verifyRegisteredDatasetFiles(format: 'Avro' | 'Parquet', t: impor
   const base = await privateCarFixture(ontology, buildOntologySnapshot({
     id: extension + '-empty', datasetFileChanges: { data: [] },
   }), randomBytes(32).toString('base64url'));
+  const binary = Uint8Array.of(0, 255, 128, 0, 195, 40, 0);
   const fixtureRows = [
     { id: '9223372036854775807', balance: '-12345678901234567890.1250', at: '1969-12-31T23:59:59.123456Z',
-      day: '2026-01-01', owner: { label: '夏' }, flags: [true, false], tags: new Map([['key', 7]]) },
+      day: '2026-01-01', owner: { label: '夏' }, flags: [true, false], tags: new Map([['key', 7]]),
+      payload: binary, packets: [binary.slice(), new Uint8Array(), null] },
     { id: 2, balance: '0.8750', at: '2026-10-11T00:01:02.654321Z', day: null,
-      owner: { label: '冬' }, flags: [], tags: new Map() },
+      owner: { label: '冬' }, flags: [], tags: new Map(), payload: null, packets: [] },
   ];
   const arrowTypes = new Map([
     ['id', 'Int64'], ['balance', { kind: 'Decimal', precision: 24, scale: 4 }],
@@ -1291,6 +1293,7 @@ async function verifyRegisteredDatasetFiles(format: 'Avro' | 'Parquet', t: impor
     ['owner', { kind: 'Struct', fields: [{ name: 'label', type: 'Utf8' }] }],
     ['flags', { kind: 'List', element: 'Bool' }],
     ['tags', { kind: 'Map', key: 'Utf8', value: 'Int32' }],
+    ['payload', 'Binary'], ['packets', { kind: 'List', element: 'Binary' }],
   ]);
   const { Compression, Table, writeParquet, WriterPropertiesBuilder } = await import('parquet-wasm/node');
   const { encodeArrowIpcStream } = await import('../../src/ontology-flight-sql.mts');
@@ -1357,29 +1360,48 @@ async function verifyRegisteredDatasetFiles(format: 'Avro' | 'Parquet', t: impor
     { name: 'flags', type: 'ARRAY', nullable: false, arraySubtype: { type: 'BOOLEAN', nullable: false } },
     { name: 'tags', type: 'MAP', nullable: false,
       mapKeyType: { type: 'STRING', nullable: false }, mapValueType: { type: 'INTEGER', nullable: false } },
+    { name: 'payload', type: 'BINARY', nullable: true },
+    { name: 'packets', type: 'ARRAY', nullable: false, arraySubtype: { type: 'BINARY', nullable: true } },
   ] };
   const register = (value = schema) => Datasets.putSchema(sdk, rid, {
     schema: value, ...(avro ? { dataframeReader: 'AVRO' } : {}), // PARQUET is the wire default.
   });
   const registration = await register();
   assert.equal(registration.endTransactionRid, second.transactionRid);
+  const readArrow = async (options: Partial<Parameters<typeof Datasets.readTable>[2]> = {}) =>
+    new Uint8Array(await (await Datasets.readTable(observer, rid, { format: 'ARROW', columns: [], ...options })).arrayBuffer());
   const read = async (options: Partial<Parameters<typeof Datasets.readTable>[2]> = {}) =>
-    decodeArrowIpcStream(new Uint8Array(await (await Datasets.readTable(observer, rid,
-      { format: 'ARROW', columns: [], ...options })).arrayBuffer())).rows;
-  assert.deepEqual(await read(), fixtureRows);
+    decodeArrowIpcStream(await readArrow(options)).rows;
+  const actual = decodeArrowIpcStream(await readArrow());
+  assert.deepEqual(actual.rows, fixtureRows);
+  assert.equal(actual.schema.find(field => field.name === 'payload')?.type, 'Binary');
+  assert.equal(actual.schema.find(field => field.name === 'packets')?.children?.[0]?.type, 'Binary');
+  // Independent Arrow reader in parquet-wasm accepts the HTTP response as a native Arrow table.
+  const responseTable = Table.fromIPCStream(await readArrow({ columns: ['payload'] }));
+  assert.deepEqual(decodeArrowIpcStream(responseTable.intoIPCStream()).rows, [{ payload: binary }, { payload: null }]);
   assert.deepEqual(await read({ startTransactionRid: first.transactionRid, endTransactionRid: second.transactionRid,
     columns: ['id', 'balance'], rowLimit: 1 }), [{ id: fixtureRows[0].id, balance: fixtureRows[0].balance }]);
   assert.deepEqual(await read({ startTransactionRid: second.transactionRid, endTransactionRid: second.transactionRid,
     columns: ['id'] }), [{ id: 2 }]);
+  assert.deepEqual(await read({ startTransactionRid: first.transactionRid, endTransactionRid: second.transactionRid,
+    columns: ['payload'], rowLimit: 1 }), [{ payload: binary }]);
+  await assert.rejects(Datasets.readTable(observer, rid, { format: 'CSV', columns: ['payload'] }),
+    { errorName: 'ColumnTypesNotSupported' });
   const csv = await Datasets.readTable(observer, rid, { format: 'CSV', columns: ['balance'] });
   assert.match(await csv.text(), /-12345678901234567890\.1250/);
-  const query = 'SELECT id, at, balance FROM `' + path + '` ORDER BY id';
+  const query = 'SELECT id, at, balance, payload, LENGTH(payload) AS bytes FROM `' + path + '` ORDER BY id';
   const stored = await SqlQueries.execute(observer, { query });
   assert.equal(stored.type, 'succeeded');
   const readResult = async (queryId: string) =>
     decodeArrowIpcStream(new Uint8Array(await (await SqlQueries.getResults(observer, queryId)).arrayBuffer())).rows;
-  const expected = [fixtureRows[1], fixtureRows[0]].map(({ id, at, balance }) => ({ id, at, balance }));
+  const expected = [fixtureRows[1], fixtureRows[0]].map(({ id, at, balance, payload }) =>
+    ({ id, at, balance, payload, bytes: payload?.byteLength ?? null }));
   assert.deepEqual(await readResult(stored.queryId), expected);
+  const byBytes = await SqlQueries.execute(observer, {
+    query: 'SELECT payload, COUNT(*) AS matches FROM `' + path + '` WHERE payload = packets[0] GROUP BY payload',
+  });
+  assert.equal(byBytes.type, 'succeeded');
+  assert.deepEqual(await readResult(byBytes.queryId), [{ payload: binary, matches: 1 }]);
 
   await running.mf.dispose();
   running = undefined;

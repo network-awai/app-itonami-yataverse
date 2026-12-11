@@ -31,6 +31,7 @@ function validCell(value: unknown, type: SqlArrowType): boolean {
       && pair[0] != null && validCell(pair[0], type.key) && validCell(pair[1], type.value)));
   }
   if (type === 'Utf8') return typeof value === 'string';
+  if (type === 'Binary') return value instanceof Uint8Array;
   if (type === 'Bool') return typeof value === 'boolean';
   if (type === 'Int64') return parseInt64(value) !== undefined;
   if (type === 'TimestampMicrosecond') return typeof value === 'string' && Boolean(parseSqlTimestamp(value));

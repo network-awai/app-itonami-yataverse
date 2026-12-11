@@ -219,6 +219,11 @@ function schemaReader(writer: unknown, field: DatasetFieldSchema, names: Map<str
       const read = schemaReader(schema.values, field.mapValueType!, names, namespace, depth + 1);
       return input => input.map(read);
     }
+    case 'BINARY': {
+      if (schema.logicalType !== undefined || (kind !== 'bytes' &&
+          (kind !== 'fixed' || !Number.isSafeInteger(schema.size) || Number(schema.size) < 1))) return invalid();
+      return input => Uint8Array.from(input.take(kind === 'bytes' ? input.size() : Number(schema.size)));
+    }
     case 'DECIMAL': {
       const type = decimalType(field.precision ?? 10, field.scale ?? 0);
       if (!type || schema.logicalType !== 'decimal' || schema.precision !== type.precision || (schema.scale ?? 0) !== type.scale ||

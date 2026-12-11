@@ -21,7 +21,7 @@
 // non-leading or duplicate DECLARE, unallowlisted functions, deep nesting, prototype-polluting
 // identifiers, caller limit escalation, timeouts, and scans/results exceeding bounds.
 
-import { commonSqlType, containsSqlInt64, containsSqlMap, containsSqlTimestamp, expressionSqlType, listElementType, MAX_ARROW_NESTING, nativeSqlType, type SqlArrowType } from './ontology-sql-types.mts';
+import { commonSqlType, containsSqlInt64, containsSqlMap, containsSqlTimestamp, encodeSqlBinary, expressionSqlType, listElementType, MAX_ARROW_NESTING, nativeSqlType, type SqlArrowType } from './ontology-sql-types.mts';
 import { parseSqlCalendar, sqlCalendarText, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { datasetSqlTableKey, isDatasetBranch, isDatasetPath, isDatasetRid, isDatasetTransactionRid,
   type DatasetSqlReference } from './foundry-dataset-reference.mts';
@@ -2260,6 +2260,8 @@ function makeCompositeHashKey(values) {
       }
     } else if (typeof v === 'boolean') {
       part = v ? 'b:1' : 'b:0';
+    } else if (v instanceof Uint8Array) {
+      part = `x:${encodeSqlBinary(v)}`;
     } else if (v instanceof SqlTimestamp) {
       part = `t:${v.microsSinceEpoch}`;
     } else {
@@ -2277,7 +2279,10 @@ function makeSingleJoinMap() {
 function addSingleJoinEntry(jm, val, item) {
   if (val === null || val === undefined) return;
   let key = val instanceof SqlTimestamp ? val.microsSinceEpoch : val;
-  if (typeof val === 'number') {
+  const buckets = val instanceof Uint8Array ? (jm.binaryMap ??= new Map()) : jm.map;
+  if (val instanceof Uint8Array) {
+    key = encodeSqlBinary(val);
+  } else if (typeof val === 'number') {
     jm.hasNumbers = true;
     if (val === 0) key = 0;
   } else if (typeof val === 'string') {
@@ -2287,10 +2292,10 @@ function addSingleJoinEntry(jm, val, item) {
       if (Number.isFinite(num) && String(num) !== val) jm.hasNonCanonicalNumericStrings = true;
     }
   }
-  let bucket = jm.map.get(key);
+  let bucket = buckets.get(key);
   if (!bucket) {
     bucket = [item];
-    jm.map.set(key, bucket);
+    buckets.set(key, bucket);
   } else {
     bucket.push(item);
   }
@@ -2954,7 +2959,9 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
             return ['decimal', normalized];
           }));
         } else {
-          key = pVals.length === 1 ? `${typeof pVals[0]}:${String(pVals[0])}` : stringifySqlJson(pVals);
+          const first = pVals[0];
+          key = pVals.length !== 1 ? stringifySqlJson(pVals)
+            : first instanceof Uint8Array ? `binary:${encodeSqlBinary(first)}` : `${typeof first}:${String(first)}`;
         }
         let part = partitions.get(key);
         if (!part) { part = [i]; partitions.set(key, part); }
@@ -3823,7 +3830,8 @@ function executeSelectNode(ast, ctx) {
           checkTimeout();
           const rowOrTuple = working[i];
           const v = evalCompiled(gExpr, rowOrTuple, null, null, checkTimeout, 0, evalCtx);
-          const key = v === undefined ? null : (v === 0 ? 0 : v);
+          const key = v instanceof Uint8Array ? `x:${encodeSqlBinary(v)}`
+            : typeof v === 'string' ? `s:${v}` : v ?? null;
           let bucket = groups.get(key);
           if (!bucket) { bucket = [rowOrTuple]; groups.set(key, bucket); }
           else bucket.push(rowOrTuple);
@@ -4226,6 +4234,7 @@ export function explainSql(snapshot, sql, opts = {}) {
 }
 
 function publicSqlValue(value: unknown): unknown {
+  if (value instanceof Uint8Array) return encodeSqlBinary(value);
   if (typeof value === 'bigint') return int64ToJson(value);
   if (value instanceof SqlTimestamp) return value.toString();
   if (value instanceof SqlMap) {

@@ -19,8 +19,8 @@ export function savedSqlFormat(value: unknown): SavedSqlFormat | undefined {
 export function validateSavedSqlFormat(format: SavedSqlFormat, result: SavedSqlResult): void {
   if (format !== 'CSV') return;
   for (const type of result.columnTypes?.values() ?? []) {
-    if (typeof type === 'object' && type.kind !== 'Decimal') {
-      throw new SqlError('ColumnTypesNotSupported', 'CSV requires scalar result columns');
+    if (type === 'Binary' || (typeof type === 'object' && type.kind !== 'Decimal')) {
+      throw new SqlError('ColumnTypesNotSupported', 'CSV cannot represent these result column types');
     }
   }
 }

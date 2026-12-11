@@ -146,7 +146,7 @@ export const SCALAR_FUNC_NAMES = new Set([
 ]);
 
 export const CAST_TYPE_NAMES = new Set([
-  'STRING', 'VARCHAR', 'CHAR', 'TEXT',
+  'STRING', 'VARCHAR', 'CHAR', 'TEXT', 'BINARY',
   'INT', 'INTEGER', 'SMALLINT', 'TINYINT', 'BIGINT', 'LONG',
   'DOUBLE', 'FLOAT', 'REAL', 'DECIMAL', 'NUMERIC',
   'BOOLEAN', 'BOOL',
@@ -340,12 +340,17 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
     case 'VARCHAR':
     case 'CHAR':
     case 'TEXT':
+      if (val instanceof Uint8Array) return new TextDecoder('utf-8', { ignoreBOM: true }).decode(val);
       if (isSqlFloatingType(sourceType) && (typeof val === 'number' || typeof val === 'bigint' || val instanceof SqlDecimal)) {
         return sparkFloatText(Number(val), sourceType);
       }
       if (val instanceof SqlDecimal || val instanceof SqlTimestamp) return val.toString();
       if (typeof val === 'object') return stringifySqlJson(val);
       return String(val);
+
+    case 'BINARY':
+      if (val instanceof Uint8Array) return val;
+      return typeof val === 'string' ? new TextEncoder().encode(val) : fail('expected a string or byte sequence');
 
     case 'INT':
     case 'INTEGER':
@@ -480,7 +485,8 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
     case 'CHAR_LENGTH':
     case 'CHARACTER_LENGTH': {
       const v0 = args[0];
-      return v0 == null ? null : [...String(v0)].length;
+      if (v0 == null || v0 instanceof Uint8Array) return v0?.byteLength ?? null;
+      return [...String(v0)].length;
     }
     case 'TRIM': {
       if (args[0] == null) return null;
