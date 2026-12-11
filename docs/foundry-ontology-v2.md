@@ -793,6 +793,13 @@ The Worker exposes these Foundry v2 reads for entries in the same
 | `/getSchema` | Ordered Foundry fields and a version ID. Accepts `branchName`, `endTransactionRid` and `versionId`. |
 | `/readTable` | Arrow or CSV with optional branch, column projection, row limit and a pinned transaction. |
 
+For a batch, send `POST /api/v2/datasets/getSchemaBatch` with an array of up
+to 1,000 entries. Each entry has a `datasetRid` and can specify
+`branchName`, `endTransactionRid` and `versionId` as in the single schema
+read. The `data` map omits missing or inaccessible selections. The last
+selection wins if a Dataset RID appears more than once. Batch reads apply
+the same 16 MiB aggregate CAR read limit as registered Dataset SQL.
+
 Every returned branch or table requires read access to its registered CAR and
 the entire dataset table. The catalog's optional `readers` also restricts the
 OAuth subject and client. Read-only views with object-level or property-level
@@ -816,13 +823,14 @@ in both transaction parameters. A range spanning distinct transactions
 requires file history. The Worker accepts repeated column parameters from
 the SDK or a comma-separated list. CSV supports scalar columns. Read-table
 responses are bounded to 10,000 rows and 4 MiB. The Dataset writes, file and
-transaction APIs, batch schemas, and Foundry tenant readback require further
+transaction APIs, and Foundry tenant readback require further
 work.
 
 [Foundry Get Dataset](https://www.palantir.com/docs/foundry/api/datasets-v2-resources/datasets/get-dataset) ·
 [Get Branch](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/branches/get-branch) ·
 [List Branches](https://www.palantir.com/docs/foundry/api/datasets-v2-resources/branches/list-branches) ·
 [Get Dataset Schema](https://www.palantir.com/docs/foundry/api/datasets-v2-resources/datasets/get-dataset-schema) ·
+[Get Schema Datasets Batch](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/datasets/get-schema-datasets-batch) ·
 [Read Table Dataset](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/datasets/read-table-dataset)
 
 ## Ontology SQL table providers

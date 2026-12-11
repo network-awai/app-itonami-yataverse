@@ -40,7 +40,10 @@ import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql
 import { isDurableSavedSqlId, workerSavedSql } from './foundry-saved-sql-results.mts';
 import { isAsyncSavedSqlId, savedSqlCoordinator, sqlExecutionUnavailable } from './foundry-saved-sql-execution.mts';
 import { foundryDatasetTables } from './foundry-dataset-sql.mts';
-import { DATASETS_READ_SCOPE, datasetReadRoute, readFoundryDataset } from './foundry-dataset-reads.mts';
+import {
+  DATASETS_READ_SCOPE, DATASET_SCHEMA_BATCH_BODY_LIMIT, DATASET_SCHEMA_BATCH_PATH,
+  datasetReadRoute, readFoundryDataset, readFoundryDatasetSchemaBatch,
+} from './foundry-dataset-reads.mts';
 import { datasetSqlReferences } from '../../src/foundry-dataset-reference.mts';
 import type { SavedSqlExecutionOutcome, SavedSqlScope } from '../../src/osdk/saved-sql-execution-state.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
@@ -223,7 +226,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const stream = /^\/api\/v2\/ontologySubscriptions\/ontologies\/([a-zA-Z0-9_.-]+)\/(streamSubscriptions|linkTypeSubscriptions)$/.exec(url.pathname);
   const publicationRoute = MAIN_PUBLICATION.exec(url.pathname);
   const conjure = conjureLinksRoute(url.pathname);
-  const datasetMatch = datasetReadRoute.exec(url.pathname);
+  const datasetSchemaBatch = url.pathname === DATASET_SCHEMA_BATCH_PATH;
+  const datasetMatch = datasetSchemaBatch ? undefined : datasetReadRoute.exec(url.pathname);
   const datasetRead = datasetMatch && (!datasetMatch[3] || datasetMatch[2] === 'branches') ? datasetMatch : undefined;
   const sqlExecute = url.pathname === `${FOUNDRY_SQL_QUERIES}/execute`;
   const sqlStatus = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getStatus$/.exec(url.pathname);
@@ -274,10 +278,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(fullMetadata))?)?$/.exec(url.pathname);
   const fullOntology = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(fullMetadata|metadata)$/.exec(url.pathname);
   const selectiveMetadata = fullOntology?.[2] === 'metadata';
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !conjure && !stream && !publicationRoute && !isSqlRoute && !datasetRead && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !fullOntology && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !action && !actionMetadata) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !conjure && !stream && !publicationRoute && !isSqlRoute && !datasetRead && !datasetSchemaBatch && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !fullOntology && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !action && !actionMetadata) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
-  const method = selectiveMetadata || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
+  const method = datasetSchemaBatch || selectiveMetadata || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
   const methods = publicationRoute ? ['GET', 'PUT'] : [functionRoute?.method ?? actionMetadata?.method ?? queryCatalog?.method ?? (conjure ? conjureLinksMethod(conjure) : method)];
   if (!methods.includes(request.method)) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: methods.join(', ') });
@@ -324,7 +328,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const savedSqlScope = sqlExecute || sqlCancel ? ONTOLOGY_SQL_EXECUTE_SCOPE
     : sqlStatus || sqlResults ? SAVED_SQL_READ_SCOPE : undefined;
   const requiredScopes = sqlExecuteOntology ? [readScope, ONTOLOGY_SQL_EXECUTE_SCOPE]
-    : [datasetRead ? DATASETS_READ_SCOPE : savedSqlScope ?? functionScope ?? (attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope)];
+    : [datasetRead || datasetSchemaBatch ? DATASETS_READ_SCOPE : savedSqlScope ?? functionScope ?? (attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope)];
   if (requiredScopes.some(scope => !scopes.includes(scope))) {
     const name = sqlExecuteOntology ? 'ExecuteOntologySqlQueryPermissionDenied'
       : sqlExecute ? 'ExecuteSqlQueryPermissionDenied'
@@ -384,9 +388,15 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     if (!(failure instanceof StoreError)) throw failure;
     return error(failure.status, failure.errorCode, failure.errorName);
   }
-  if (datasetRead) {
+  if (datasetRead || datasetSchemaBatch) {
+    const resolver = () => readableDatasetTables(env, snapshotReader, loadSnapshot);
     try {
-      return await readFoundryDataset(datasetRead, url, snapshotReader, readableDatasetTables(env, snapshotReader, loadSnapshot));
+      if (datasetSchemaBatch) {
+        const bytes = await readCapped(request, DATASET_SCHEMA_BATCH_BODY_LIMIT);
+        if (!bytes) return error(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
+        return await readFoundryDatasetSchemaBatch(url, bytes, resolver);
+      }
+      return await readFoundryDataset(datasetRead!, url, snapshotReader, resolver());
     } catch (failure) {
       if (!(failure instanceof StoreError)) throw failure;
       return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);

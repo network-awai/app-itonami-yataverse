@@ -779,6 +779,9 @@ test('Foundry Dataset SQL resolves verified tables by path, RID, branch and tran
 test('official Platform SDK reads Dataset metadata, branches, schemas and tables with CAR authorization', { timeout: 25000 }, async t => {
   const ontology = 'ri.ontology.main.ontology.4d3ce075-5d95-4cd1-afd6-feb1b59d4a72';
   const rid = 'ri.foundry.main.dataset.4b655e46-b08c-4dcb-9c26-b882215f2249';
+  const ridLab = 'ri.foundry.main.dataset.844841c3-cfdc-4348-b8a6-1df4c9ae82c0';
+  const ridHidden = 'ri.foundry.main.dataset.edd530b4-ca40-4167-ba57-d2e7b4671276';
+  const ridUnknown = 'ri.foundry.main.dataset.839e9a24-e969-4627-9a32-d15f04db772f';
   const parentFolderRid = 'ri.compass.main.folder.d8186b62-4410-454b-bd4a-48ee43216286';
   const historical = 'ri.foundry.main.transaction.47532637-2f94-438c-b13c-da44b3a09679';
   const explicitHead = 'ri.foundry.main.transaction.11532637-2f94-438c-b13c-da44b3a09679';
@@ -822,7 +825,11 @@ test('official Platform SDK reads Dataset metadata, branches, schemas and tables
       [master.snapshot.basisCid]: [carReader, branchReader, restricted],
       [lab.snapshot.basisCid]: [carReader], [old.snapshot.basisCid]: [carReader],
     }),
-    FOUNDRY_SQL_DATASETS: JSON.stringify([catalog]),
+    FOUNDRY_SQL_DATASETS: JSON.stringify([
+      catalog,
+      { rid: ridLab, path: '/Pilot/Lab', branches: { master: pin(lab) } },
+      { rid: ridHidden, path: '/Pilot/Restricted', branches: { master: pin(master) }, readers: [] },
+    ]),
   };
   const { mf } = await start(bindings, b2);
   t.after(() => mf.dispose());
@@ -858,6 +865,60 @@ test('official Platform SDK reads Dataset metadata, branches, schemas and tables
   assert.equal(past.endTransactionRid, historical);
   assert.equal((await Datasets.getSchema(sdk, rid, { branchName: branch })).endTransactionRid, explicitHead);
   await assert.rejects(Datasets.getSchema(sdk, rid, { versionId: 'unknown' }), { errorName: 'SchemaNotFound' });
+
+  await t.test('official SDK fetches a batch of authorized Dataset schemas', async () => {
+    const labSchema = await Datasets.getSchema(sdk, ridLab);
+    assert.deepEqual(await Datasets.getSchemaBatch(sdk, [
+      { datasetRid: ridHidden }, { datasetRid: ridUnknown }, { datasetRid: ridLab },
+      { datasetRid: rid, branchName: 'master', endTransactionRid: historical, versionId: past.versionId },
+    ]), { data: { [ridLab]: labSchema, [rid]: past } });
+    assert.deepEqual(await Datasets.getSchemaBatch(sdk, [{ datasetRid: rid, versionId: 'unknown' }]), { data: {} });
+    assert.deepEqual(await Datasets.getSchemaBatch(sdk, []), { data: {} });
+
+    const limitedClient = client(await issue(branchReader));
+    assert.deepEqual(await Datasets.getSchemaBatch(limitedClient, [
+      { datasetRid: rid }, { datasetRid: ridLab }, { datasetRid: ridHidden }, { datasetRid: ridUnknown },
+    ]), { data: { [rid]: schema } });
+    assert.deepEqual(await Datasets.getSchemaBatch(limitedClient, [{ datasetRid: rid, endTransactionRid: historical }]), { data: {} });
+    assert.deepEqual(await Datasets.getSchemaBatch(limitedClient, [
+      { datasetRid: rid }, { datasetRid: rid, branchName: branch },
+    ]), { data: {} });
+    const onlyRowView = client(await issue(restricted));
+    assert.deepEqual(await Datasets.getSchemaBatch(onlyRowView, [{ datasetRid: rid }]), { data: {} });
+    const deniedWorker = (await start({ ...bindings, READ_DENY_CIDS: lab.snapshot.basisCid }, b2)).mf;
+    t.after(() => deniedWorker.dispose());
+    const deniedClient = createPlatformClient('https://yataverse.com', async () => owner, undefined,
+      (input, init) => deniedWorker.dispatchFetch(input, init));
+    assert.deepEqual(await Datasets.getSchemaBatch(deniedClient, [
+      { datasetRid: rid }, { datasetRid: ridLab },
+    ]), { data: { [rid]: schema } });
+    await assert.rejects(Datasets.getSchemaBatch(client(await issue(carReader, 'api:ontologies-read')), [{ datasetRid: rid }]),
+      { statusCode: 403, errorName: 'PermissionDenied' });
+
+    const inputs = Array.from({ length: 1000 }, () => ({ datasetRid: rid }));
+    assert.deepEqual(await Datasets.getSchemaBatch(sdk, inputs), { data: { [rid]: schema } });
+    await assert.rejects(Datasets.getSchemaBatch(sdk, [...inputs, { datasetRid: rid }]),
+      { statusCode: 400, errorName: 'InvalidBatchRequest' });
+
+    const url = 'https://yataverse.com/api/v2/datasets/getSchemaBatch';
+    const headers = { authorization: 'Bearer ' + owner, 'content-type': 'application/json', origin: 'http://localhost:3000' };
+    const wire = await mf.dispatchFetch(url, { method: 'POST', headers, body: JSON.stringify([{ datasetRid: rid }]) });
+    assert.equal(wire.headers.get('access-control-allow-origin'), headers.origin);
+    assert.equal(wire.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await wire.json(), { data: { [rid]: schema } });
+    const wrongMethod = await mf.dispatchFetch(url, { headers });
+    assert.equal(wrongMethod.status, 405);
+    assert.equal(wrongMethod.headers.get('allow'), 'POST');
+    await wrongMethod.body?.cancel();
+    for (const body of [null, [null], [{ datasetRid: rid, branchName: true }], [{ datasetRid: rid, endTransactionRid: 'bad' }]]) {
+      const invalid = await mf.dispatchFetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+      assert.equal(invalid.status, 400);
+      assert.equal((await invalid.json()).errorName, 'InvalidBatchRequest');
+    }
+    const tooLarge = await mf.dispatchFetch(url, { method: 'POST', headers, body: ' '.repeat(2 * 1024 * 1024 + 1) });
+    assert.equal(tooLarge.status, 413);
+    assert.equal((await tooLarge.json()).errorName, 'RequestBodyTooLarge');
+  });
 
   const csv = await Datasets.readTable(sdk, rid, { format: 'CSV', columns: ['units', 'sku', 'price'], rowLimit: 1 });
   assert.match(csv.headers.get('content-type')!, /^text\/csv/);
