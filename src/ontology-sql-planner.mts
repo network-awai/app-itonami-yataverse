@@ -6,7 +6,7 @@
 // and sort strategy planning (index-order / top-n-heap / full-sort) from execution.
 
 import { compareCodeUnits, FORBIDDEN_OBJECT_KEYS } from './ontology.mts';
-import { containsSqlDecimal, containsSqlInt64, expressionSqlType, needsSqlValueDecoding } from './ontology-sql-types.mts';
+import { commonSqlType, containsSqlDecimal, containsSqlInt64, expressionSqlType, needsSqlValueDecoding } from './ontology-sql-types.mts';
 import { fitsInt64, isSqlIntegerType, parseInt64 } from './ontology-sql-int64.mts';
 import { castDecimal, compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, isDecimalType, SqlDecimal } from './ontology-sql-decimal.mts';
 
@@ -37,8 +37,8 @@ export function getSqlAstCacheStats() {
   };
 }
 
-export function getCachedAst(sql, parseFn) {
-  const key = sql.trim();
+export function getCachedAst(sql, parseFn, dialect) {
+  const key = `${dialect}\0${sql.trim()}`;
   const hit = astCache.get(key);
   if (hit !== undefined) {
     // Refresh LRU recency
@@ -448,7 +448,7 @@ export function splitConjuncts(expr, out = []) {
 
 export function extractConstant(expr) {
   if (!expr) return { ok: false, value: null };
-  if (expr.kind === 'literal') return { ok: true, value: expr.value };
+  if (expr.kind === 'literal') return { ok: true, value: expr.value, arrowType: expr.arrowType };
   if (expr.kind === 'unary' && expr.op === '-') {
     const inner = extractConstant(expr.expr);
     if (!inner.ok) return { ok: false, value: null };
@@ -459,7 +459,7 @@ export function extractConstant(expr) {
     }
     if (inner.value instanceof SqlDecimal) return { ok: true, value: new SqlDecimal(-inner.value.coefficient, inner.value.type) };
     const n = -Number(inner.value);
-    return Number.isFinite(n) ? { ok: true, value: n } : { ok: false, value: null };
+    return Number.isFinite(n) ? { ok: true, value: n, arrowType: inner.arrowType } : { ok: false, value: null };
   }
   if (expr.kind === 'binary' && (expr.op === '+' || expr.op === '-' || expr.op === '*' || expr.op === '/' || expr.op === '%')) {
     const l = extractConstant(expr.left);
@@ -467,6 +467,8 @@ export function extractConstant(expr) {
     const r = extractConstant(expr.right);
     if (!r.ok) return { ok: false, value: null };
     if (l.value === null || r.value === null) return { ok: true, value: null };
+    // Binary FLOAT arithmetic rounds at each operation in the evaluator.
+    if (l.arrowType === 'Float32' || r.arrowType === 'Float32') return { ok: false, value: null };
     if (typeof l.value === 'bigint' || typeof r.value === 'bigint'
         || l.value instanceof SqlDecimal || r.value instanceof SqlDecimal) return { ok: false, value: null };
     const ln = Number(l.value);
@@ -1025,13 +1027,11 @@ export function compileExpr(expr, scope, ErrorCtor, {
         const value = decimalFromLiteral(left);
         if (value) { left = { kind: 'literal', value }; leftType = value.type; }
       }
-      const hasLong = leftType === 'Int64' || rightType === 'Int64';
-      const integral = hasLong && (isSqlIntegerType(leftType) || leftType === 'Null')
-        && (isSqlIntegerType(rightType) || rightType === 'Null');
+      const commonType = commonSqlType(leftType, rightType);
       const numericType = ['+', '-', '*', '/', '%'].includes(expr.op)
-        ? integral && expr.op !== '/' ? 'Int64'
-          : hasLong && (integral || leftType === 'Float32' || leftType === 'Float64'
-            || rightType === 'Float32' || rightType === 'Float64') ? 'Float64' : undefined
+        ? commonType === 'Int64' || commonType === 'Float32' || commonType === 'Float64'
+          ? expr.op === '/' ? 'Float64' : commonType
+          : undefined
         : undefined;
       return {
         kind: 'binary', op: expr.op, left, right,

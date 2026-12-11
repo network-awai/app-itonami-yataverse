@@ -92,6 +92,60 @@ test('Arrow IPC writes signed 64-bit and sub-millisecond values without rounding
   }), { code: 'sql-arrow-value-out-of-range' });
 });
 
+test('Ontology SQL parses Spark numeric literals with their declared Arrow types', async t => {
+  const model = deleteProbe();
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const platform = createPlatformClient(server.url, async () => token);
+  const call = (query: string, options = {}) =>
+    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true });
+  const run = async (query: string, options = {}) =>
+    decodeArrowIpcStream(new Uint8Array(await (await call(query, options)).arrayBuffer()));
+  const result = await run(`SELECT -128y AS tiny, 32767S AS shortValue,
+    -9223372036854775808l AS minimum, 9223372036854775807L AS maximum,
+    1.1f AS singleValue, 1.1D AS doubleValue, 1e0 AS exponentDouble,
+    .00120bD AS exactFraction, -1.20E-2BD AS negativeExponent,
+    2E3BD AS positiveExponent, 1.20 AS plainDecimal, -2147483648 AS defaultInt,
+    +2147483648 AS inferredLong, 9223372036854775808 AS inferredDecimal`);
+  assert.deepEqual(result.schema.map(field => field.type), [
+    'Int8', 'Int16', 'Int64', 'Int64', 'Float32', 'Float64', 'Float64',
+    'Decimal', 'Decimal', 'Decimal', 'Decimal', 'Int32', 'Int64', 'Decimal',
+  ]);
+  assert.deepEqual(result.schema.filter(field => field.type === 'Decimal').map(field => [field.precision, field.scale]),
+    [[5, 5], [4, 4], [4, 0], [3, 2], [19, 0]]);
+  assert.deepEqual(result.rows, [{
+    tiny: -128, shortValue: 32767, minimum: '-9223372036854775808', maximum: '9223372036854775807',
+    singleValue: Math.fround(1.1), doubleValue: 1.1, exponentDouble: 1, exactFraction: '0.00120',
+    negativeExponent: '-0.0120', positiveExponent: '2000', plainDecimal: '1.20', defaultInt: -2147483648,
+    inferredLong: 2147483648, inferredDecimal: '9223372036854775808',
+  }]);
+
+  const bound = await run('SELECT 0.1 + 0.2 AS exact, ? AS bound, 1 L', {
+    parameters: { type: 'unnamedParameterValues', values: [{ type: 'long', value: '9223372036854775807' }] },
+  });
+  assert.deepEqual(bound.rows, [{ exact: '0.3', bound: '9223372036854775807', L: 1 }]);
+  assert.deepEqual(bound.schema.map(field => field.type), ['Decimal', 'Int64', 'Int32']);
+  const midpoint = await run(`SELECT 1.000000059604644775390625F AS tie,
+    1.0000000596046447753906250001F AS above,
+    -1.0000000596046447753906250001F AS negative,
+    0.999999970197677612304687499999F AS below`);
+  assert.deepEqual(midpoint.rows, [{
+    tie: 1, above: 1 + 2 ** -23, negative: -(1 + 2 ** -23), below: 1 - 2 ** -24,
+  }]);
+  const approximate = await run('SELECT (16777216F + 1F) - 16777216F AS rounded, 1D + 2D AS doubleSum');
+  assert.deepEqual(approximate.schema.map(field => field.type), ['Float32', 'Float64']);
+  assert.deepEqual(approximate.rows, [{ rounded: 0, doubleSum: 3 }]);
+  const declared = await run(`DECLARE @amount DECIMAL(30,28) = 0.1000000000000000000000000001BD + 0.2;
+    SELECT @amount AS value`);
+  assert.deepEqual(declared.rows, [{ value: '0.3000000000000000000000000001' }]);
+  assert.equal((await call('SELECT -9223372036854775808L, .125BD', { dryRun: true })).status, 200);
+  for (const literal of ['-129Y', '32768S', '9223372036854775808L', '-9223372036854775809L',
+    '1.5L', '3.5e38F', '3.4028235e38F', '1e309D', '1.79769313486231571e308D', '1e-39BD', '1e38BD']) {
+    await assert.rejects(call(`SELECT ${literal} AS invalid`, { dryRun: true }), { errorName: 'QueryParseError' });
+  }
+});
+
 test('Foundry long and Ontology SQL BIGINT retain signed 64-bit values through Arrow', async (t) => {
   const model = deleteProbe();
   model.objectTypes.ProbeItem.properties.longValue = { dataType: { type: 'long' } };
