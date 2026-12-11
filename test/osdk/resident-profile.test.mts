@@ -183,6 +183,15 @@ test('resident server: object types and actions outside the profile are 404 ever
       assert.equal((await api.post('objectSets/loadObjects', { objectSet: { type: 'union', objectSets: [{ type: 'base', objectType: 'Market' }, { type: 'base', objectType: type }] } })).status, 404);
     }
     assert.equal((await api.post('objectSets/loadObjects', { objectSet: { type: 'searchAround', objectSet: { type: 'base', objectType: 'Market' }, link: 'positions' } })).status, 404, 'a link to a hidden type');
+    const positionRid = `ri.ontology.yataverse.object-type.${model.id}.Position`;
+    const hiddenSql = await fetch(`${server.url}api/v2/sqlQueries/executeOntology?preview=true`, {
+      method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ontologyIdentifier: model.rid, query: `SELECT * FROM ${positionRid}` }),
+    });
+    assert.equal(hiddenSql.status, 404);
+    const error = await hiddenSql.json();
+    assert.equal(error.errorName, 'OntologyObjectTypeNotFound');
+    assert.deepEqual(error.parameters, { objectTypeRid: positionRid });
     for (const objectSet of [
       { type: 'base', objectType: 'Position' },
       { type: 'searchAround', objectSet: { type: 'base', objectType: 'Market' }, link: 'positions' },

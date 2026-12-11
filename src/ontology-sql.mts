@@ -3,7 +3,7 @@
 //
 // Supported Palantir Ontology SQL features:
 //   - Optional single leading DECLARE (scalar & Palantir Object Set variables)
-//   - Backtick-quoted identifiers & RIDs (`ri.ontology.main.object-type.<uuid>`, `ri.ontology.main.relation.<rid>`, `@var`)
+//   - Backtick-quoted identifiers, bare or quoted Ontology table RIDs, and `@var` table references
 //   - Non-recursive CTEs (WITH ... AS (...))
 //   - Derived tables, scalar / IN / EXISTS subqueries (including correlated subqueries)
 //   - Set operations (UNION, UNION ALL, INTERSECT, EXCEPT)
@@ -82,6 +82,18 @@ const MAX_AST_DEPTH = 64;
 const EMPTY_ROW = Object.freeze({});
 const NUMERIC_STRING_RE = /^-?\d+(\.\d+)?$/;
 const VAR_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const ONTOLOGY_TABLE_RID = /ri\.ontology\.[a-z0-9_-]*\.(object-type|relation|link-type|interface|interface-type)\.[a-z0-9_-]+(?:\.[a-z0-9_-]+)*/iy;
+
+function ontologyTableRid(text: string, start: number) {
+  ONTOLOGY_TABLE_RID.lastIndex = start;
+  return ONTOLOGY_TABLE_RID.exec(text);
+}
+
+export function isOntologySqlObjectTypeRid(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const rid = ontologyTableRid(value, 0);
+  return rid !== null && rid[0] === value && rid[1].toLowerCase() === 'object-type';
+}
 
 const DUAL_TABLE = Object.freeze({
   name: '__dual',
@@ -109,15 +121,18 @@ const DECLARE_SCALAR_TYPES = new Set([
 ]);
 
 export class SqlError extends Error {
-  constructor(code, detail) {
+  readonly parameters?: Record<string, unknown>;
+
+  constructor(code, detail, parameters?: Record<string, unknown>) {
     super(detail ? `${code}: ${detail}` : code);
     this.name = 'SqlError';
     this.code = code;
     this.detail = detail ?? null;
+    this.parameters = parameters;
   }
 }
 
-const bad = (code, detail) => { throw new SqlError(code, detail); };
+const bad = (code, detail, parameters?: Record<string, unknown>) => { throw new SqlError(code, detail, parameters); };
 
 function assertSafeSqlIdent(name) {
   if (typeof name !== 'string' || !name || FORBIDDEN_OBJECT_KEYS.has(name)) {
@@ -248,6 +263,14 @@ function tokenize(sql) {
       i += 1;
       continue;
     }
+    if (ch === 'r' || ch === 'R') {
+      const rid = ontologyTableRid(sql, i);
+      if (rid) {
+        tokens.push({ type: 'rid', value: rid[0] });
+        i += rid[0].length;
+        continue;
+      }
+    }
     if (/[a-zA-Z_]/.test(ch)) {
       const start = i;
       while (i < n && /[a-zA-Z0-9_]/.test(sql[i])) i += 1;
@@ -300,9 +323,9 @@ function parseSqlUncached(sql) {
     if (depth > MAX_AST_DEPTH) bad('sql-expression-too-deep', `exceeded max nesting depth ${MAX_AST_DEPTH}`);
   }
 
-  function parseIdent() {
+  function parseIdent(allowRid = false) {
     const t = peek();
-    if (t.type === 'ident' || t.type === 'word') { next(); return assertSafeSqlIdent(t.value); }
+    if (t.type === 'ident' || t.type === 'word' || (allowRid && t.type === 'rid')) { next(); return assertSafeSqlIdent(t.value); }
     bad('sql-syntax-error', `expected identifier, got ${t.value ?? 'EOF'}`);
   }
 
@@ -312,7 +335,7 @@ function parseSqlUncached(sql) {
       next();
       return assertSafeSqlIdent(`@${t.value}`);
     }
-    return parseIdent();
+    return parseIdent(true);
   }
 
   function parseOptionalAlias() {
@@ -1008,10 +1031,10 @@ function parseSqlUncached(sql) {
       // or DECLARE @employees OBJECT_SET `...`
       if (typeTok.type === 'word' && typeTok.upper === 'OBJECT_SET') {
         next();
-        const objectType = parseIdent();
+        const objectType = parseIdent(true);
         declares.push({ kind: 'objectSet', name, objectType });
-      } else if (typeTok.type === 'ident') {
-        const objectType = parseIdent();
+      } else if (typeTok.type === 'ident' || typeTok.type === 'rid') {
+        const objectType = parseIdent(true);
         declares.push({ kind: 'objectSet', name, objectType });
       } else if (typeTok.type === 'word' && DECLARE_SCALAR_TYPES.has(typeTok.upper)) {
         const dataType = parseTypeSpec();
@@ -1294,7 +1317,7 @@ function resolveDeclaresAndBindings(ast, tablesMap, opts) {
       if (decl.kind === 'objectSet') {
         const baseTable = tablesMap.get(decl.objectType.toLowerCase());
         if (!baseTable) {
-          bad('sql-unknown-table', `DECLARE @${decl.name} references unknown object type "${decl.objectType}"`);
+          bad('sql-unknown-table', `DECLARE @${decl.name} references unknown object type "${decl.objectType}"`, { tableName: decl.objectType });
         }
         const override = objSetMap.has(low) ? objSetMap.get(low) : (paramMap.has(low) ? paramMap.get(low) : undefined);
         const resolvedTable = resolveObjectSetOverride(baseTable, override);
@@ -3747,7 +3770,8 @@ function executeQueryNode(ast, ctx) {
       const cte = ast.ctes[i];
       const cteRes = executeQueryNode(cte.query, { ...ctx, virtualTables: localVirtual, outerScope: null, outerBindings: null });
       if (cteRes.rows.length > ctx.limits.maxScanRows) {
-        bad('scan-limit-exceeded', `CTE "${cte.name}" materialized ${cteRes.rows.length} rows (maxScanRows=${ctx.limits.maxScanRows})`);
+        bad('scan-limit-exceeded', `CTE "${cte.name}" materialized ${cteRes.rows.length} rows (maxScanRows=${ctx.limits.maxScanRows})`,
+          { scannedRows: cteRes.rows.length, maxScanRows: ctx.limits.maxScanRows });
       }
       localVirtual.set(cte.name.toLowerCase(), materializeVirtualTable(cte.name, cteRes, cteRes.tableKind));
     }
@@ -3930,7 +3954,7 @@ export function executeSql(snapshot, sql, opts = {}) {
   const tickScan = (n = 1) => {
     scannedRows += n;
     if (scannedRows > limits.maxScanRows) {
-      bad('scan-limit-exceeded', `exceeded maxScanRows=${limits.maxScanRows}`);
+      bad('scan-limit-exceeded', `exceeded maxScanRows=${limits.maxScanRows}`, { scannedRows, maxScanRows: limits.maxScanRows });
     }
   };
 

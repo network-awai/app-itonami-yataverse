@@ -1,5 +1,5 @@
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from './ontology-flight-sql.mts';
-import { DEFAULT_SQL_LIMITS, executeSql, explainSql, PALANTIR_MAX_RESULT_ROWS, SqlError } from './ontology-sql.mts';
+import { DEFAULT_SQL_LIMITS, executeSql, explainSql, isOntologySqlObjectTypeRid, PALANTIR_MAX_RESULT_ROWS, SqlError } from './ontology-sql.mts';
 import { StoreError } from './osdk/store.mts';
 import { supportsObjectSet } from './osdk/object-set-validation.mts';
 import type { MaterializeSqlProviders } from './osdk/sql-object-set-tables.mts';
@@ -151,6 +151,15 @@ export function executeFoundryOntologySql(
     return arrow;
   } catch (err) {
     if (!(err instanceof SqlError)) throw err;
+    const { tableName, scannedRows, maxScanRows } = err.parameters ?? {};
+    if (err.code === 'sql-unknown-table' && isOntologySqlObjectTypeRid(tableName)) {
+      throw new StoreError(404, 'NOT_FOUND', 'OntologyObjectTypeNotFound', { objectTypeRid: tableName });
+    }
+    if (err.code === 'scan-limit-exceeded' && typeof scannedRows === 'number' && typeof maxScanRows === 'number') {
+      throw new StoreError(400, 'INVALID_ARGUMENT', 'OntologyQueryNestedObjectSetTooLarge', {
+        nestedObjectSetSize: scannedRows, maxAllowedNestedObjectSetSize: maxScanRows,
+      });
+    }
     const syntax = ['sql-syntax-error', 'sql-write-refused', 'sql-unsupported-construct', 'sql-query-too-large'].includes(err.code);
     throw new StoreError(
       syntax ? 400 : 500,

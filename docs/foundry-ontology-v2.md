@@ -454,6 +454,19 @@ visibility on loopback and publication and deny checks for Worker snapshots
 and saved references. Worker OAuth requires both `api:ontologies-read` and
 `api:sql-queries-execute`.
 
+Ontology table RIDs can be used bare or as quoted identifiers. A missing or
+inaccessible object type RID in a query returns HTTP 404
+`OntologyObjectTypeNotFound` with `objectTypeRid`. The Worker returns HTTP 403
+`ExecuteOntologySqlQueryPermissionDenied` if either of the two scopes is
+missing. The SQL scan budget returns HTTP 400
+`OntologyQueryNestedObjectSetTooLarge` with the observed
+`nestedObjectSetSize` at the point of interruption and
+`maxAllowedNestedObjectSetSize`.
+
+The adapter does not model Object Storage V1 or enforce a Foundry per-cell
+string size limit. Those errors and exact execution thresholds still need
+comparison against a Foundry tenant.
+
 Both the loopback endpoint and the Worker can select a named branch or its
 declared Foundry RID using the request's `branch` field. For the Worker, the
 published CAR must include a `branches` map in its build input. Each value can
