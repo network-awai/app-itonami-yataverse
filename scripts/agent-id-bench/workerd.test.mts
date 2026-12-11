@@ -24,6 +24,7 @@ import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { page } from '../../src/osdk/query.mts';
 import { fakeB2, start } from './harness.mts';
 import { DEFAULT_LIMITS } from '../../worker/src/agent-identity.mts';
+import { child as stagedChild, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from '../../test/foundry/worker-staged-fixture.mts';
 
 const now = Date.now();
 const many = (n, f) => Promise.all(Array.from({ length: n }, (_, i) => f(i)));
@@ -32,6 +33,56 @@ async function readRevision(coordinator) {
   const value = await coordinator.getRevision();
   return value && { revision: value.revision, envelope: value.envelope, expiresAt: value.expiresAt };
 }
+
+test('Worker runs the official WriteableClient inside an authorized staged Action', { timeout: 30_000 }, async t => {
+  const snapshot = stagedSnapshot();
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const ontology = 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222';
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const writer = 'staged-writer';
+  const jwt = (subject: string, scope: string) => new SignJWT({ scope, client_id: writer })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'staged' }).setIssuer('https://auth.awai.network')
+    .setAudience('https://yataverse.com').setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const scopes = 'api:ontologies-read api:ontologies-write';
+  const bearer = await jwt(writer, scopes);
+  const delegated = await jwt('reader', scopes);
+  const { mf } = await start({
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'staged' }] }),
+    FOUNDRY_MAIN_WRITER_CLIENT_ID: writer, FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SQL_FUNCTIONS: stagedSqlFunctions,
+  }, b2);
+  t.after(() => mf.dispose());
+  const fetcher: typeof fetch = (input, init) => mf.dispatchFetch(input, init);
+  const client = (token: string) => createClient('https://yataverse.com', ontology, async () => token, undefined, fetcher);
+  const main = client(bearer);
+  await assert.rejects(client(delegated)(staged).applyAction({ mode: 'commit' }), { statusCode: 403 });
+  const browser = await fetcher('https://yataverse.com/api/v2/ontologies/yataverse/actions/stage-children/apply', {
+    method: 'POST', headers: { origin: 'http://localhost:3000', authorization: 'Bearer ' + bearer },
+  });
+  assert.equal((await browser.json()).errorName, 'BrowserActionNotAllowed');
+  const revisions = await mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
+  const saved = revisions.get(revisions.idFromName('main:' + ontology));
+  assert.equal((await main(staged).applyAction({ mode: 'commit' }, { $validateOnly: true })).result, 'VALID');
+  assert.equal(await readRevision(saved), null);
+  await assert.rejects(main(staged).applyAction({ mode: 'fail' }), { statusCode: 500, errorName: 'StagedActionExecutionFailed' });
+  assert.equal(await readRevision(saved), null);
+  assert.equal((await main(stagedChild).fetchOne('old')).label, 'before');
+  const applied = await fetcher('https://yataverse.com/api/v2/ontologies/yataverse/actions/stage-children/apply', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + bearer },
+    body: JSON.stringify({ parameters: { mode: 'commit' }, options: { returnEdits: 'ALL_V2_WITH_DELETIONS' } }),
+  });
+  const result = await applied.json();
+  assert.equal(applied.status, 200, JSON.stringify(result));
+  assert.deepEqual(result.returnValue, {
+    label: 'staged', linked: [['new', 'staged']], report: [['new', 'staged'], ['other', 'unrelated']],
+  });
+  assert.ok(result.edits.edits.some(edit => edit.type === 'addLink'));
+  assert.equal((await main(stagedChild).fetchOne('new')).label, 'staged');
+  assert.equal((await main(stagedChild).where({ id: 'old' }).fetchPage()).data.length, 0);
+  assert.ok((await readRevision(saved)).envelope);
+});
 
 test('Scenario revision has one winner under concurrency and its expiry alarm removes the record', async (t) => {
   const { mf } = await start();

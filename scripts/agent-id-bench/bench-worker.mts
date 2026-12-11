@@ -1,8 +1,11 @@
 // item 876 bench: the real ledger Durable Object plus the real Worker, in workerd (miniflare).
 // /bench/* talks to the ledger directly; everything else goes to the production handler.
-import entry from '../../worker/src/index.mts';
+import { createWorker } from '../../worker/src/index.mts';
+import { hostedStagedActions } from '../../test/foundry/worker-staged-fixture.mts';
 import { AgentIdLedger as Ledger } from '../../worker/src/agent-id-ledger-do.mts';
 export { FoundryScenarioRevision } from '../../worker/src/foundry-scenario-revision-do.mts';
+
+const entry = createWorker({ stagedActions: hostedStagedActions() });
 
 /** The production class plus bench-only methods: run the alarm at a given time, bulk calls. */
 export class AgentIdLedger extends Ledger {

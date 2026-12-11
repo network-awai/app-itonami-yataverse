@@ -2,7 +2,7 @@ import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureO
 import { createLocalJWKSet, jwtVerify } from 'jose';
 import { androidListingQuery, androidOntologyCatalogs, androidOntologyByIdentifier, androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
 import { carObjectSetSchema } from './foundry-car-object-sets.mts';
-import { mergeCarLinkEdits, projectCarLinkTables } from './foundry-car-link-edits.mts';
+import { mergeCarLinkEdits, projectCarLinkTables, wireCarLink } from './foundry-car-link-edits.mts';
 import { objectSetRead, queryObjectSet, readAggregateObjectsRequest, readBulkObjectLinksRequest, readCountObjectsRequest, readObjectSetRequest, readSearchObjectsRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet, validateSearchFields } from './foundry-object-sets.mts';
 import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
 import { workerSnapshotPages } from './foundry-snapshot-pages.mts';
@@ -13,7 +13,8 @@ import {
   approvedSnapshot, loadPublicationScope, mainPublicationPin, publicationCoordinator, publicationEnabled,
   publicationScope, publicationUnavailable,
 } from './foundry-publication.mts';
-import { carScenarioChanges, findCarAction, planCarScenarioAction, stageCarScenarioEdits } from './foundry-scenario-actions.mts';
+import { carScenarioChanges, findCarAction, planCarScenarioAction, stageCarScenarioEdits, validateStagedAttachments } from './foundry-scenario-actions.mts';
+import { transactionEdits, transactionNotFound, WorkerStagedTransaction, type WorkerStagedAction } from './foundry-staged-actions.mts';
 import { isScenarioRid, parseScenarioCreate, scenarioNotFound, scenarioQueryParameters } from '../../src/osdk/scenario-wire.mts';
 import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql-table-providers.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
@@ -25,14 +26,14 @@ import { isPrivateAttachmentRid, workerPrivateAttachments } from './foundry-priv
 import { rowAttachmentRids } from '../../src/osdk/attachment-values.mts';
 import { MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_ROUTE, MEDIA_SET_READ_SCOPE, readMediaItem, readMediaProperty } from './foundry-media.mts';
 import { TIME_SERIES_ROUTE, readTimeSeries } from './foundry-time-series.mts';
-import { pkKey, StoreError } from '../../src/osdk/store.mts';
+import { pkKey, StoreError, type PrimaryKey } from '../../src/osdk/store.mts';
 import { applyOverlayToTables, findOntologyBranch } from '../../src/ontology.mts';
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
 import { interfaceMetadata, requireInterface, requireInterfaceLink } from '../../src/osdk/interface-sets.mts';
 import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, objectListingQuery, selection } from '../../src/osdk/object-set-reads.mts';
 import { fullMetadata, wireObject } from '../../src/osdk/object-wire.mts';
-import { aggregate, evaluateObjectSet, findLink, order, page, parseObjectRid } from '../../src/osdk/query.mts';
-import { actionTypeV2, linkTypeMappings } from '../../src/osdk/actions.mts';
+import { aggregate, evaluateObjectSet, findLink, order, page, parseObjectRid, type EvalContext } from '../../src/osdk/query.mts';
+import { actionTypeV2, editsResponse, linkTypeMappings } from '../../src/osdk/actions.mts';
 import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
 import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAction, listAwaiPublicResources, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
@@ -110,7 +111,9 @@ function configuredKeys(env) {
   return createLocalJWKSet(jwks);
 }
 
-export async function handleFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now) {
+export async function handleFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now,
+  stagedActions: readonly WorkerStagedAction[] = [],
+) {
   const origin = request.headers.get('origin');
   const headers = new Headers({ vary: 'Origin', 'cache-control': 'no-store' });
   const mediaRead = MEDIA_PROPERTY_ROUTE.test(url.pathname) || MEDIA_ITEM_ROUTE.test(url.pathname);
@@ -152,14 +155,30 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     headers.set('access-control-max-age', '600');
     return new Response(null, { status: 204, headers });
   }
-  const response = await serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now);
+  const response = await serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now, stagedActions);
   if (response.status === 101) return response;
   const responseHeaders = new Headers(response.headers);
   for (const [key, value] of headers) responseHeaders.set(key, value);
   return new Response(response.body, { status: response.status, headers: responseHeaders });
 }
 
-async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now) {
+type StagedScope = Omit<Awaited<ReturnType<typeof publishedCarScope>>, 'revision'> & {
+  revision: [string, string | undefined, number];
+  observe(context: EvalContext): EvalContext;
+  observeObject(type: string, key: PrimaryKey): void;
+};
+
+type StagedRead = {
+  id: string;
+  read: () => Promise<StagedScope>;
+};
+
+async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now,
+  stagedActions: readonly WorkerStagedAction[], staged?: StagedRead,
+) {
+  if (!staged && (url.searchParams.has('transactionId') || /^\/api\/v2\/ontologies\/[^/]+\/transactions(?:\/|$)/.test(url.pathname))) {
+    return error(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+  }
   const stream = /^\/api\/v2\/ontologySubscriptions\/ontologies\/([a-zA-Z0-9_.-]+)\/(streamSubscriptions|linkTypeSubscriptions)$/.exec(url.pathname);
   const publicationRoute = MAIN_PUBLICATION.exec(url.pathname);
   const conjure = conjureLinksRoute(url.pathname);
@@ -337,7 +356,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const subjectScenarios = () => workerScenarios(openStore, env.FOUNDRY_SCENARIO_KEY, readCapped,
     claims.sub, ontology.rid, now, env.FOUNDRY_SCENARIO_REVISIONS);
   const pageScope = (branch: string | undefined) => [claims.sub, claims.client_id,
-    androidOntology?.catalog.model.rid ?? ontology.rid, url.pathname, branch, scenarioRid, url.searchParams.get('preview')];
+    androidOntology?.catalog.model.rid ?? ontology.rid, url.pathname, branch, scenarioRid, url.searchParams.get('preview'),
+    ...(staged ? [staged.id] : [])];
   function consistentPage(body: Record<string, unknown>, branch: string | undefined, materialize: Parameters<typeof readSnapshotPage>[0]['materialize']) {
     const store = workerSnapshotPages(openStore, env.FOUNDRY_TEMPORARY_OBJECT_SET_KEY, readCapped, async bytes => {
       const limited = await admitWriteRequest(request, env) ?? await admitWriteBytes(request, env, bytes);
@@ -419,7 +439,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       const query = carReadQuery(url);
       if (!supportsReadQuery(query.url)) return unsupportedQuery();
       const branch = query.branch;
-      const scope = scenarioRid === null
+      const scope = staged ? await staged.read() : scenarioRid === null
         ? await publishedCarScope(env, branch, loadSnapshot, ontology)
         : await scopedScenario(scenarioRid, branch, env, subjectScenarios(), loadSnapshot);
       const { context: { store } } = carView(ontology, scope);
@@ -443,7 +463,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
         return readMediaItem(snapshot.mediaItems, mediaItem, request);
       }
       const branch = url.searchParams.get('branch') ?? undefined;
-      const scope = scenarioRid === null
+      const scope = staged ? await staged.read() : scenarioRid === null
         ? await publishedCarScope(env, branch, loadSnapshot, ontology)
         : await scopedScenario(scenarioRid, branch, env, subjectScenarios(), loadSnapshot);
       const { context: { store } } = carView(ontology, scope);
@@ -465,7 +485,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
         catch { return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody'); }
         if (!body) return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
       }
-      const scope = await publishedCarScope(env, url.searchParams.get('branch') ?? undefined, loadSnapshot, ontology);
+      const scope = staged ? await staged.read() : await publishedCarScope(env, url.searchParams.get('branch') ?? undefined, loadSnapshot, ontology);
       const { context: { store } } = carView(ontology, scope);
       return readTimeSeries(store, scope.snapshot.timeSeries, timeSeries, body, now());
     } catch (failure) {
@@ -549,11 +569,12 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       if (!supportsReadQuery(remaining, allowed) || flags.some(key => remaining.searchParams.has(key)
           && !['true', 'false'].includes(remaining.searchParams.get(key)))) return unsupportedQuery();
       const body = objectListingQuery(query.url);
+      if (staged && wantsSnapshotPage(body)) return unsupportedQuery();
       const scenarioScope = scenarioRid === null ? undefined
         : await scopedScenario(scenarioRid, query.branch, env, scenarios, loadSnapshot);
-      const loadScope = () => scenarioScope ?? publishedCarScope(env, query.branch, loadSnapshot, ontology);
-      const principal = [claims.sub, claims.client_id];
-      if (listing && wantsSnapshotPage(body)) {
+      const loadScope = () => staged?.read() ?? scenarioScope ?? publishedCarScope(env, query.branch, loadSnapshot, ontology);
+      const principal = staged ? [claims.sub, claims.client_id, staged.id] : [claims.sub, claims.client_id];
+      if (!staged && listing && wantsSnapshotPage(body)) {
         return reply(await consistentPage(body, query.branch, async () => {
           const scope = await loadScope();
           return { result: readCarObject(ontology, scope, query.url, pathParts, scenarioRid, body, principal, true), cids: [scope.snapshot.basisCid] };
@@ -576,7 +597,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       claims.sub, androidOntology?.catalog.model.rid ?? ontology.rid, now);
     try {
       const query = loadOperation && !androidOntology ? carReadQuery(url) : { url, branch: undefined };
-      const scope = scenarioRid === null ? undefined : await scopedScenario(scenarioRid, query.branch, env, subjectScenarios(), loadSnapshot);
+      const scope = staged ? await staged.read()
+        : scenarioRid === null ? undefined : await scopedScenario(scenarioRid, query.branch, env, subjectScenarios(), loadSnapshot);
       if (getTemporary) {
         validateTemporaryObjectSetQuery(query.url, false);
         return reply(await sets.get(load[2]));
@@ -600,16 +622,19 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       const objectSet = objectRead ? body.objectSet
         : await resolveObjectSetReferences(body.objectSet, sets.get, androidOntology ? undefined : ontologySnapshot.apiName);
       const resolved = createTemporary ? { objectSet, pageSize: 1 } : { ...body, objectSet };
+      if (staged && wantsSnapshotPage(body)) return unsupportedQuery();
       const readOperation = createTemporary ? 'loadObjectsMultipleObjectTypes' : loadOperation;
       const catalog = !androidOntology && usesSnapshotMetadata(objectSet, snapshotModel(ontology), ontologySnapshot.apiName);
       if (catalog && !scope && query.branch !== undefined && query.branch !== 'main' && query.branch !== 'master') return unsupportedQuery();
       const cids = new Set<string>();
       const paginated = !createTemporary && !['aggregate', 'aggregateObjects', 'countObjects', 'loadLinks', 'loadLinksByType'].includes(readOperation);
-      const snapshot = paginated && wantsSnapshotPage(body);
+      const snapshot = !staged && paginated && wantsSnapshotPage(body);
       // Bind live traversal to the original request, before replacing references with CID-specific selectors.
       const requestKey = paginated && !snapshot && !objectSearch ? pageRequestKey(pageScope(query.branch), body) : undefined;
       const pagination = (previousPath: string) => requestKey ? { requestKey, previousPath } : previousPath;
-      const searchPath = objectSearch ? JSON.stringify([url.pathname, claims.sub, claims.client_id, scenarioRid, query.branch]) : undefined;
+      const searchPath = objectSearch
+        ? JSON.stringify([url.pathname, claims.sub, claims.client_id, scenarioRid, query.branch, ...(staged ? [staged.id] : [])])
+        : undefined;
       const evaluatePage = async (materialize: boolean) => {
         const read = materialize ? (cid: string) => {
           cids.add(cid);
@@ -739,6 +764,17 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
         const writeback = mainWriteback(env, ontology);
         const state = await writeback.load();
         const scope = await publishedCarScope(env, query.branch, loadSnapshot, ontology, state);
+        const bindings = stagedActions.filter(binding => binding.ontology === ontology.rid || binding.ontology === ontology.apiName);
+        const binding = bindings.find(candidate => candidate.actionType === actionName);
+        if (binding) {
+          if (action?.[3] === 'applyBatch') throw new StoreError(400, 'INVALID_ARGUMENT', 'StagedActionBatchUnsupported');
+          return await runWorkerStagedAction({
+            binding, bindings, body, initialScope: scope, state, request, env: publicationConfig,
+            ontology, readCapped, loadSnapshot, canUse: (store, rid) => canUseAttachment(store, scope.snapshot.attachments, uploads, rid),
+            read: (nested, nestedUrl, transaction) => serveFoundryOntologies(nested, nestedUrl, publicationConfig,
+              readCapped, loadSnapshot, importCar, fetchImpl, openStore, now, stagedActions, transaction),
+          });
+        }
         const { output, edits, changes, linkEdits } = await plan(scope);
         if (edits.length || linkEdits.length) await writeback.commit(state, edits, changes, linkEdits);
         return reply(output);
@@ -795,6 +831,23 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       loadSnapshot,
       functionName,
       isMetadata: Boolean(queryType),
+      scopedSnapshot: staged && (async () => {
+        const scope = await staged.read();
+        const schema = carObjectSetSchema(ontology, branchRegistry(scope.snapshot, scope.branch), MAX_INTERFACE_SCAN_ROWS);
+        const tables = carTables(ontology, scope, schema);
+        const { store } = schema.view(tables).context;
+        return {
+          snapshot: { ...scope.snapshot, tables },
+          visible: row => {
+            const type = row.ontology_type;
+            if (typeof type === 'string' && Object.hasOwn(store.model.objectTypes, type)) {
+              const column = tables.get(type.toLowerCase())?.pkColumn;
+              if (column && row[column] != null) scope.observeObject(type, store.primaryKey(type, row[column]));
+            }
+            return true;
+          },
+        };
+      }),
     });
     if (sqlFnRes) return sqlFnRes;
     return error(404, 'NOT_FOUND', 'QueryTypeNotFound');
@@ -1045,7 +1098,177 @@ function carTables(ontology, { snapshot, branch, edits, linkEdits }, schema?) {
 
 function carView(ontology, scope) {
   const schema = carObjectSetSchema(ontology, branchRegistry(scope.snapshot, scope.branch), MAX_INTERFACE_SCAN_ROWS);
-  return schema.view(carTables(ontology, scope, schema), true);
+  const view = schema.view(carTables(ontology, scope, schema), true);
+  return scope.observe ? { ...view, context: scope.observe(view.context) } : view;
+}
+
+async function runWorkerStagedAction({ binding, bindings, body, initialScope, state, request, env, ontology, readCapped, loadSnapshot, canUse, read }) {
+  const transaction = new WorkerStagedTransaction();
+  const baseUrl = new URL(request.url).origin;
+  const basisCid = initialScope.snapshot.basisCid;
+  const readCap = 32 * 1024;
+  const actionFor = name => bindings.find(candidate => candidate.actionType === name);
+  const rejectScenarioMerge = () => {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'StagedActionScopeUnsupported');
+  };
+  const publicationConflict = () => new StoreError(409, 'CONFLICT', 'OntologyTransactionConflict', { basisCid });
+
+  async function loadMain() {
+    transaction.assertActive();
+    const current = await loadPublicationScope(env, mainRevisionName(ontology.rid));
+    if (approvedSnapshot(current) !== basisCid) throw publicationConflict();
+    const writeback = mainWriteback(current, ontology);
+    const saved = await writeback.load();
+    const scope = await publishedCarScope(current, undefined, loadSnapshot, ontology, saved);
+    return { writeback, saved, scope };
+  }
+
+  async function stagedScope() {
+    const { saved, scope } = await loadMain();
+    const overlay = transaction.overlay(carView(ontology, scope).context.store);
+    return {
+      ...scope, edits: [...(scope.edits ?? []), ...overlay.edits],
+      linkEdits: mergeCarLinkEdits(scope.linkEdits ?? [], overlay.linkEdits),
+      revision: [transaction.id, scope.revision, transaction.revision] as StagedScope['revision'],
+      observe: context => transaction.observe(context, saved),
+      observeObject: transaction.observeObjects(saved),
+      saved,
+    };
+  }
+
+  const readStage: StagedRead = { id: transaction.id, read: stagedScope };
+  const currentView = async () => {
+    const scope = await stagedScope();
+    return { context: carView(ontology, scope).context, saved: scope.saved };
+  };
+  const stageRequest = (plan, active) => transaction.stage(currentView, plan,
+    ({ store }, changes) => validateStagedAttachments(store, changes, rid => canUse(store, rid)), active);
+  const validate = (context, name, input, batch = false, registered = false) => planCarScenarioAction(
+    context, name, input, batch, rejectScenarioMerge, rid => canUse(context.store, rid), registered,
+  );
+  const runs = new Set<string>();
+
+  async function invoke(registered: WorkerStagedAction, values) {
+    transaction.assertActive();
+    if (runs.has(registered.actionType) || runs.size >= 16) {
+      throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidNestedStagedAction');
+    }
+    if (bindings.filter(candidate => candidate.actionType === registered.actionType).length !== 1) {
+      throw new StoreError(503, 'UNAVAILABLE', 'StagedActionRegistrationInvalid');
+    }
+    const token = crypto.randomUUID();
+    let active = true;
+    const scopedFetch: typeof fetch = async (input, init) => {
+      try {
+        transaction.assertActive();
+        if (!active) throw transactionNotFound();
+        const source = new Request(input, init);
+        const url = new URL(source.url);
+        const [, api, version, collection, selector, route, name, operation, ...tail] = url.pathname.split('/');
+        if (url.origin !== baseUrl || url.username || url.password
+            || source.headers.get('authorization') !== `Bearer ${token}`
+            || api !== 'api' || version !== 'v2' || collection !== 'ontologies'
+            || ![ontology.apiName, ontology.rid].includes(selector)
+            || url.searchParams.has('scenarioRid') || url.searchParams.has('branch')) {
+          throw transactionNotFound();
+        }
+        if (route === 'transactions') {
+          if (name !== transaction.id || operation !== 'edits' || tail.length) throw transactionNotFound();
+          if (source.method !== 'POST') return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: 'POST' });
+          if (!supportsReadQuery(url)) return unsupportedQuery();
+          const input = await readBoundedJson(source, readCapped, readCap);
+          await stageRequest(context => transactionEdits(context, registered, input), () => active);
+          return reply({});
+        }
+        const ids = url.searchParams.getAll('transactionId');
+        if (ids.length > 1 || (ids.length === 1 && ids[0] !== transaction.id)) throw transactionNotFound();
+        url.searchParams.delete('transactionId');
+        if (route === 'actions') {
+          if (source.method !== 'POST' || !['apply', 'applyBatch'].includes(operation) || tail.length) throw transactionNotFound();
+          if (!supportsReadQuery(url)) return unsupportedQuery();
+          if (!registered.invokeActions?.includes(name) || name === importCarAction.apiName) {
+            return error(403, 'PERMISSION_DENIED', 'NestedActionNotPermitted', {}, { actionType: name });
+          }
+          const input = await readBoundedJson(source, readCapped, readCap);
+          if (!input) return error(400, 'INVALID_ARGUMENT', 'InvalidActionRequest');
+          const nested = actionFor(name);
+          if (nested) {
+            if (operation === 'applyBatch') return error(400, 'INVALID_ARGUMENT', 'StagedActionBatchUnsupported');
+            const { context } = await currentView();
+            const { output, values } = await validateRegistered(context, nested, input);
+            if (output.validation?.result !== 'VALID' || input.options?.mode === 'VALIDATE_ONLY') return reply(output);
+            return reply({ ...output, returnValue: await invoke(nested, values) });
+          }
+          let output;
+          await stageRequest(async context => {
+            const plan = await validate(context, name, input, operation === 'applyBatch');
+            output = plan.output;
+            return [...plan.edits, ...plan.linkEdits];
+          }, () => active);
+          return reply(output);
+        }
+        if (!['objects', 'objectSets', 'objectTypes', 'interfaceTypes', 'actionTypes', 'queries', 'queryTypes'].includes(route)
+            || (route === 'objectSets' && !objectSetRead(['objectSets', name]))) throw transactionNotFound();
+        const headers = new Headers(source.headers);
+        headers.set('authorization', request.headers.get('authorization'));
+        const response = await read(new Request(source, { headers }), url, readStage);
+        if (!active) throw transactionNotFound();
+        return response;
+      } catch (failure) {
+        if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+        if (failure instanceof SyntaxError || failure instanceof TypeError) return error(400, 'INVALID_ARGUMENT', 'InvalidRequest');
+        throw failure;
+      }
+    };
+    runs.add(registered.actionType);
+    try {
+      const output = await registered.execute({
+        baseUrl, ontologyRid: ontology.rid, transactionId: transaction.id, token, fetch: scopedFetch,
+      }, values);
+      const wire = JSON.stringify(output);
+      return wire === undefined ? undefined : JSON.parse(wire);
+    } catch (failure) {
+      transaction.fail();
+      if (failure instanceof StoreError) throw failure;
+      throw new StoreError(500, 'INTERNAL', 'StagedActionExecutionFailed');
+    } finally {
+      active = false;
+      runs.delete(registered.actionType);
+    }
+  }
+
+  function validateRegistered(context, registered: WorkerStagedAction, input) {
+    if (findCarAction(context.store, registered.actionType).execution !== 'staged') {
+      throw new StoreError(503, 'UNAVAILABLE', 'StagedActionRegistrationInvalid');
+    }
+    return validate(context, registered.actionType, input, false, true);
+  }
+
+  try {
+    const initial = transaction.observe(carView(ontology, initialScope).context, state);
+    const checked = await validateRegistered(initial, binding, body);
+    if (checked.output.validation?.result !== 'VALID' || body.options?.mode === 'VALIDATE_ONLY') return reply(checked.output);
+    const result = await invoke(binding, checked.values);
+    const output = { ...checked.output, returnValue: result };
+    if (!transaction.hasEdits) return reply(output);
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const { writeback, saved, scope } = await loadMain();
+      const { context } = carView(ontology, scope);
+      const prepared = transaction.prepareCommit(context, saved);
+      try {
+        await writeback.commit(saved, prepared.edits, prepared.changes, prepared.linkEdits);
+      } catch (failure) {
+        if (failure instanceof StoreError && failure.errorName === 'OntologyWritebackRevisionConflict') continue;
+        throw failure;
+      }
+      const edits = editsResponse(prepared.changes, body.options?.returnEdits,
+        prepared.linkChanges.map(edit => wireCarLink(context.store.model, edit)));
+      return reply(edits ? { ...output, edits } : output);
+    }
+    throw new StoreError(409, 'CONFLICT', 'OntologyTransactionConflict');
+  } finally {
+    transaction.close();
+  }
 }
 
 function readCarObject(ontology, scope, url, pathParts, scenarioRid, body, principal, materialize = false) {
@@ -1552,7 +1775,7 @@ async function handleFoundrySqlRoute({
   });
 }
 
-async function handlePublishedSqlFunction({ request, env, readCapped, loadSnapshot, functionName, isMetadata }) {
+async function handlePublishedSqlFunction({ request, env, readCapped, loadSnapshot, functionName, isMetadata, scopedSnapshot = undefined }) {
   const cid = env.FOUNDRY_SNAPSHOT_CID ? approvedSnapshot(env, env.FOUNDRY_SNAPSHOT_CID) : undefined;
   let configuredFns = [];
   if (typeof env.FOUNDRY_SQL_FUNCTIONS === 'string' && env.FOUNDRY_SQL_FUNCTIONS.trim()) {
@@ -1562,7 +1785,10 @@ async function handlePublishedSqlFunction({ request, env, readCapped, loadSnapsh
     } catch { /* ignore malformed env */ }
   }
   let snapshot = null;
-  if (cid) {
+  let visible;
+  if (scopedSnapshot) {
+    ({ snapshot, visible } = await scopedSnapshot());
+  } else if (cid) {
     try {
       snapshot = await loadSnapshot(cid);
     } catch (failure) {
@@ -1596,6 +1822,7 @@ async function handlePublishedSqlFunction({ request, env, readCapped, loadSnapsh
   try {
     const res = executeOntologySqlFunction(snapshot, fnDef, body.parameters ?? {}, {
       hardLimits: WORKER_FOUNDRY_SQL_LIMITS,
+      visible,
     });
     return reply({ value: res.rows, columns: res.columns, rowCount: res.rowCount, basisCid: res.basisCid });
   } catch (err) {

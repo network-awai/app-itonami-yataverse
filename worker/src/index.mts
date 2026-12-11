@@ -89,6 +89,7 @@ import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEA
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
 import { conjureLinksRoute } from '../../src/osdk/conjure-links.mts';
 import { FOUNDRY_ONTOLOGIES, FOUNDRY_SQL_QUERIES, FOUNDRY_SUBSCRIPTIONS, handleFoundryOntologies } from './foundry-v2.mts';
+import type { WorkerStagedAction } from './foundry-staged-actions.mts';
 import { isPublicFoundryRequest } from './foundry-ontology.mts';
 import { FOUNDRY_MEDIA_SETS } from './foundry-media.mts';
 import { byteRange } from './byte-range.mts';
@@ -1045,7 +1046,7 @@ async function handleCore(request, env, deps = {}) {
       } catch (failure) {
         return storeFailure(failure);
       }
-    }, deps.fetchImpl, () => b2(env, deps), deps.now);
+    }, deps.fetchImpl, () => b2(env, deps), deps.now, deps.stagedActions);
   }
   if (url.pathname.startsWith('/agent-id/')) {
     const agent = agentIdentityConfig(env);
@@ -1189,4 +1190,8 @@ export async function handleLogged(request, env, deps = {}) {
   }
 }
 
-export default { fetch: (request, env) => handleLogged(request, env) };
+export function createWorker({ stagedActions }: { stagedActions?: readonly WorkerStagedAction[] } = {}) {
+  return { fetch: (request, env) => handleLogged(request, env, { stagedActions }) };
+}
+
+export default createWorker();

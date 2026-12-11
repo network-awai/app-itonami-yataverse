@@ -162,9 +162,13 @@ export async function planCarScenarioAction(
   context: EvalContext, name: string, body: Json, batch: boolean,
   readScenarioChanges: (rid: string) => Promise<ScenarioChanges>,
   canUseAttachment?: (rid: string) => Promise<boolean>,
+  registered = false,
 ) {
   const base = context.store;
   const action = findCarAction(base, name);
+  if (action.execution === 'staged' && !registered) {
+    throw new StoreError(503, 'UNAVAILABLE', 'StagedActionNotRegistered');
+  }
   const options = body.options ?? {};
   if (!record(options) || (options.returnEdits !== undefined && !['NONE', 'ALL', 'ALL_V2_WITH_DELETIONS'].includes(options.returnEdits))
       || (options.mode !== undefined && !['VALIDATE_ONLY', 'VALIDATE_AND_EXECUTE'].includes(options.mode))
@@ -202,7 +206,7 @@ export async function planCarScenarioAction(
   const validation = checked[0].validation;
   const validationOnly = options.mode === 'VALIDATE_ONLY';
   const mergeRules = action.rules.filter(rule => rule.type === 'applyScenario');
-  const validationResult = { output: { validation }, edits: [], changes: [], linkEdits: [] };
+  const validationResult = { output: { validation }, values: checked[0].values, edits: [], changes: [], linkEdits: [] };
   if (validation.result === 'INVALID' || (validationOnly && !mergeRules.length && !action.rules.some(isLinkActionRule))) return validationResult;
   const sources = new Map<string, ScenarioChanges>();
   const planned: PlannedEdit[] = [];
@@ -223,19 +227,23 @@ export async function planCarScenarioAction(
     })));
   }
   const { changes, edits, linkEdits, linkChanges } = stageCarScenarioEdits(base, planned, context, true);
+  await validateStagedAttachments(base, changes, async rid => attachments.get(rid) ?? await canUseAttachment?.(rid) ?? false);
+  if (validationOnly) return validationResult;
+  const output = batch ? {} : { validation };
+  const details = editsResponse(changes, options.returnEdits, linkChanges.map(edit => wireCarLink(base.model, edit)));
+  return { output: details ? { ...output, edits: details } : output, values: checked[0].values, edits, changes, linkEdits };
+}
+
+export async function validateStagedAttachments(base: ActionContext, changes: Change[], canUse?: (rid: string) => Promise<boolean>) {
   for (const change of changes) {
     if (!change.after) continue;
     const type = base.type(change.objectType);
     const previous = new Set(rowAttachmentRids(type, change.before ?? {}));
     for (const rid of rowAttachmentRids(type, change.after)) {
       if (isPrivateAttachmentRid(rid) && !previous.has(rid)
-          && !(attachments.get(rid) ?? await canUseAttachment?.(rid))) {
+          && !(await canUse?.(rid))) {
         throw new StoreError(404, 'NOT_FOUND', 'AttachmentNotFound', { attachmentRid: rid });
       }
     }
   }
-  if (validationOnly) return validationResult;
-  const output = batch ? {} : { validation };
-  const details = editsResponse(changes, options.returnEdits, linkChanges.map(edit => wireCarLink(base.model, edit)));
-  return { output: details ? { ...output, edits: details } : output, edits, changes, linkEdits };
 }
