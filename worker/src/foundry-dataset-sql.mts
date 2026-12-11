@@ -10,6 +10,7 @@ import { parseSqlTimestamp } from '../../src/ontology-sql-datetime.mts';
 import type { SavedSqlDatasetInput } from '../../src/osdk/saved-sql-execution-state.mts';
 import type { SqlTable } from '../../src/osdk/sql-object-set-tables.mts';
 import { StoreError } from '../../src/osdk/store.mts';
+import type { DatasetAnchor, FoundryDatasetRevision } from './foundry-dataset-revision-do.mts';
 
 type Reader = { subject: string; clientId?: string };
 type Pin = { basisCid: string; table: string };
@@ -18,7 +19,11 @@ type TransactionMetadata = {
   createdNanos: bigint;
   fields: { transactionType: typeof datasetTransactionTypes[number]; createdTime: string; closedTime?: string };
 };
-type TransactionPin = Pin & { metadata?: TransactionMetadata; parentTransactionRid?: string | null };
+type TransactionPin = Pin & {
+  metadata?: TransactionMetadata;
+  parentTransactionRid?: string | null;
+  managed?: { rid: string; anchor: DatasetAnchor };
+};
 type Head = TransactionPin & { transactionRid: string };
 type Transaction = TransactionPin & { branch: string };
 type Resource = {
@@ -33,6 +38,10 @@ type Snapshot = {
   accessViewRevision?: string;
 };
 type Load = (cid: string) => Promise<Snapshot>;
+type ManagedDatasets = {
+  published(rid: string): ReturnType<FoundryDatasetRevision['published']>;
+  load(dataset: string, transaction: string, cid: string): Promise<Snapshot>;
+};
 
 const invalidCatalog = () => new StoreError(503, 'UNAVAILABLE', 'DatasetSqlCatalogUnavailable');
 const denied = (rid: string) => new StoreError(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied', { rids: [rid] });
@@ -175,15 +184,53 @@ function readCatalog(encoded: unknown): Map<string, Resource> {
   return catalog;
 }
 
-export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Load) {
+function overlayPublication(resource: Resource, published: Awaited<ReturnType<ManagedDatasets['published']>>): Resource {
+  if (!published.transactions.length && !published.heads.length) return resource;
+  const branches = new Map(resource.branches);
+  const transactions = new Map(resource.transactions);
+  for (const { branch, anchor, parentTransactionRid, transaction, basisCid } of published.transactions) {
+    const original = resource.branches.get(branch);
+    if (!original || anchor.transactionRid !== original.transactionRid || anchor.basisCid !== original.basisCid
+        || anchor.table !== original.table || transactions.has(transaction.rid) || transaction.status !== 'COMMITTED') {
+      throw invalidCatalog();
+    }
+    const { rid, transactionType, createdTime, closedTime } = transaction;
+    const fields = { transactionType, createdTime, closedTime };
+    transactions.set(rid, {
+      basisCid, table: anchor.table, branch, parentTransactionRid,
+      metadata: { createdNanos: transactionInstant(fields.createdTime), fields },
+      managed: { anchor, rid },
+    });
+  }
+  for (const [name, rid] of published.heads) {
+    const transaction = transactions.get(rid);
+    if (!transaction?.managed || transaction.branch !== name) throw invalidCatalog();
+    branches.set(name, { ...transaction, transactionRid: rid });
+  }
+  return { ...resource, branches, transactions };
+}
+
+export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Load, managed?: ManagedDatasets) {
   const catalog = readCatalog(encoded);
   const sources = new Map<string, Promise<Snapshot>>();
+  const datasets = new Map<string, Promise<Resource>>();
   let totalBytes = 0;
 
   function canRead(resource: Resource) {
     if (resource.readers && !resource.readers.some(entry => entry.subject === reader.subject && entry.clientId === reader.clientId)) {
       throw denied(resource.rid);
     }
+  }
+
+  async function publishedResource(identifier: string) {
+    const resource = catalog.get(identifier);
+    if (!resource) return undefined;
+    canRead(resource);
+    if (!managed) return resource;
+    if (!datasets.has(resource.rid)) {
+      datasets.set(resource.rid, managed.published(resource.rid).then(state => overlayPublication(resource, state)));
+    }
+    return datasets.get(resource.rid)!;
   }
 
   function selection(resource: Resource, reference: DatasetSqlReference, fallbacks: string[]) {
@@ -198,16 +245,20 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
     return branch !== undefined && pin ? { pin, branch } : undefined;
   }
 
-  async function readSource(resource: Resource, pin: Pin) {
-    if (!sources.has(pin.basisCid)) {
-      const pending = Promise.resolve().then(() => load(pin.basisCid)).then(snapshot => {
+  async function readSource(resource: Resource, pin: TransactionPin) {
+    const publication = pin.managed;
+    if (publication) await readSource(resource, publication.anchor);
+    const cacheKey = publication ? JSON.stringify([resource.rid, publication.rid, pin.basisCid]) : pin.basisCid;
+    if (!sources.has(cacheKey)) {
+      const pending = Promise.resolve().then(() => publication
+        ? managed!.load(resource.rid, publication.rid, pin.basisCid) : load(pin.basisCid)).then(snapshot => {
         for (const block of snapshot.blocks.values()) totalBytes += block.byteLength;
         if (totalBytes > 16 * 1024 * 1024) throw invalidSelection('Dataset inputs exceed the CAR read limit');
         return snapshot;
       });
-      sources.set(pin.basisCid, pending);
+      sources.set(cacheKey, pending);
     }
-    const snapshot = await sources.get(pin.basisCid)!.catch(failure => {
+    const snapshot = await sources.get(cacheKey)!.catch(failure => {
       if (failure instanceof StoreError && failure.status === 403) throw denied(resource.rid);
       throw failure;
     });
@@ -219,19 +270,20 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
     return snapshot.datasetTables && Object.hasOwn(snapshot.datasetTables, pin.table) ? snapshot.datasetTables[pin.table] : undefined;
   }
 
-  async function table(resource: Resource, pin: Pin) {
+  async function table(resource: Resource, pin: TransactionPin) {
     const snapshot = await readSource(resource, pin);
     const entry = sourceTable(snapshot, pin);
-    if (!entry) throw invalidCatalog();
+    if (!entry) {
+      if (pin.managed) throw new StoreError(400, 'INVALID_ARGUMENT', 'DatasetReadNotSupported', { datasetRid: resource.rid });
+      throw invalidCatalog();
+    }
     return { snapshot, entry };
   }
 
   return {
-    dataset(rid: string) {
-      const resource = catalog.get(rid);
-      if (!resource || resource.rid !== rid) return undefined;
-      canRead(resource);
-      return resource;
+    async dataset(rid: string) {
+      if (catalog.get(rid)?.rid !== rid) return undefined;
+      return publishedResource(rid);
     },
 
     async read(resource: Resource, branchName?: string, transactionRid?: string) {
@@ -256,9 +308,8 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
       const inputs = new Map<string, SavedSqlDatasetInput>();
       let snapshot: Snapshot | undefined;
       for (const reference of references) {
-        const resource = catalog.get(reference.identifier);
+        const resource = await publishedResource(reference.identifier);
         if (!resource) throw invalidSelection('Dataset identifier is not registered');
-        canRead(resource);
         const selected = selection(resource, reference, fallbacks);
         if (!selected) throw invalidSelection('Dataset branch or transaction is not registered');
         const loaded = await table(resource, selected.pin);
@@ -274,9 +325,8 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
 
     async authorize(inputs: readonly SavedSqlDatasetInput[]) {
       for (const input of inputs) {
-        const resource = catalog.get(input.rid);
+        const resource = await publishedResource(input.rid);
         if (!resource) throw denied(input.rid);
-        canRead(resource);
         const selected = selection(resource, { identifier: input.rid, branch: input.branch, version: input.version }, []);
         if (!selected || binding(selected.pin) !== input.binding) throw denied(input.rid);
         await table(resource, selected.pin);

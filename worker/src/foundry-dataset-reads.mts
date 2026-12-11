@@ -21,7 +21,7 @@ const transactionRoute = /^\/api\/v2\/datasets\/([^/]+)\/transactions(?:\/([^/]+
 const branchHistoryRoute = /^\/api\/v2\/datasets\/([^/]+)\/branches\/([^/]+)\/transactions$/;
 
 export type DatasetResolver = ReturnType<typeof foundryDatasetTables>;
-export type DatasetResource = NonNullable<ReturnType<DatasetResolver['dataset']>>;
+export type DatasetResource = NonNullable<Awaited<ReturnType<DatasetResolver['dataset']>>>;
 export type DatasetReader = { subject: string; clientId?: string };
 type DatasetSnapshot = NonNullable<Awaited<ReturnType<DatasetResolver['read']>>>;
 
@@ -59,8 +59,8 @@ export function denyHidden(failure: unknown, hideStorageDeny = false): undefined
   throw failure;
 }
 
-export function readableDataset(resolver: DatasetResolver, rid: string) {
-  try { return isDatasetRid(rid) ? resolver.dataset(rid) : undefined; }
+export async function readableDataset(resolver: DatasetResolver, rid: string) {
+  try { return isDatasetRid(rid) ? await resolver.dataset(rid) : undefined; }
   catch (failure) { return denyHidden(failure); }
 }
 
@@ -110,7 +110,7 @@ export async function readFoundryDatasetTransactions(
   }
 
   const missing = () => notFound('DatasetNotFound', { datasetRid });
-  const resource = readableDataset(resolver, datasetRid);
+  const resource = await readableDataset(resolver, datasetRid);
   if (!resource) throw missing();
   if (route.kind === 'transaction') {
     const transactionRid = decodeSegment(route.transaction);
@@ -188,7 +188,7 @@ export async function readFoundryDatasetSchemaBatch(url: URL, body: Uint8Array, 
   if (requests.size === 0) return Response.json({ data });
   const resolver = openResolver();
   for (const [rid, request] of requests) {
-    const resource = readableDataset(resolver, rid);
+    const resource = await readableDataset(resolver, rid);
     if (!resource) continue;
     const selected = await resolver.read(resource, request.branchName ?? resource.defaultBranch, request.endTransactionRid)
       .catch(failure => denyHidden(failure, true));
@@ -273,7 +273,7 @@ export async function readFoundryDataset(
     });
   }
 
-  const resource = readableDataset(resolver, datasetRid);
+  const resource = await readableDataset(resolver, datasetRid);
   if (!resource) throw missingDataset();
 
   const branchName = branchParameter ?? resource.defaultBranch;

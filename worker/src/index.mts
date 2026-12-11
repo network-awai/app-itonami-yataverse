@@ -245,6 +245,10 @@ function b2(env, deps) {
       body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/jose' },
     }),
     getPrivateOntologyCar: (cid) => call('GET', `foundry-private-ontology-cars/${cid}`),
+    getDatasetTransactionCar: (key) => call('GET', `foundry-dataset-transactions/${key}`),
+    putDatasetTransactionCar: (key, bytes) => call('PUT', `foundry-dataset-transactions/${key}`, {
+      body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/jose' },
+    }),
     getPrivateAttachment: (key) => call('GET', `foundry-private-attachments/${key}`),
     putPrivateAttachment: (key, bytes) => call('PUT', `foundry-private-attachments/${key}`, {
       body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/octet-stream' },
