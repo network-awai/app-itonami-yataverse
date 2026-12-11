@@ -1269,12 +1269,15 @@ test('official SDK reads committed CSV dataset files as tables and saved SQL inp
   await assert.rejects(SqlQueries.getResults(sqlReader, pinned), { errorName: 'ReadQueryInputsPermissionDenied' });
 });
 
-test('official SDK reads Snappy and GZIP Parquet files with the registered Dataset types', { timeout: 25000 }, async t => {
+async function verifyRegisteredDatasetFiles(format: 'Avro' | 'Parquet', t: import('node:test').TestContext) {
+  const avro = format === 'Avro';
+  const extension = format.toLowerCase();
+  const path = '/Pilot/' + format;
   const ontology = 'ri.ontology.main.ontology.4d3ce075-5d95-4cd1-afd6-feb1b59d4a72';
   const rid = 'ri.foundry.main.dataset.4b655e46-b08c-4dcb-9c26-b882215f2249';
-  const secondReader = { ...carReader, clientId: 'parquet-read-access' };
+  const secondReader = { ...carReader, clientId: extension + '-read-access' };
   const base = await privateCarFixture(ontology, buildOntologySnapshot({
-    id: 'parquet-empty', datasetFileChanges: { data: [] },
+    id: extension + '-empty', datasetFileChanges: { data: [] },
   }), randomBytes(32).toString('base64url'));
   const fixtureRows = [
     { id: '9223372036854775807', balance: '-12345678901234567890.1250', at: '1969-12-31T23:59:59.123456Z',
@@ -1291,15 +1294,19 @@ test('official SDK reads Snappy and GZIP Parquet files with the registered Datas
   ]);
   const { Compression, Table, writeParquet, WriterPropertiesBuilder } = await import('parquet-wasm/node');
   const { encodeArrowIpcStream } = await import('../../src/ontology-flight-sql.mts');
-  const physical = (row: typeof fixtureRows[number], compression: number) => writeParquet(
+  const parquet = (row: typeof fixtureRows[number], compression: number) => writeParquet(
     Table.fromIPCStream(encodeArrowIpcStream({ columns: Object.keys(row), rows: [row], columnTypes: arrowTypes })),
     new WriterPropertiesBuilder().setCompression(compression).build(),
   );
+  const { writeAvroLedger } = await import('../../test/foundry/avro-fixture.mts');
+  const physical = (row: typeof fixtureRows[number], codec: 'first' | 'second') => avro
+    ? writeAvroLedger(row, codec === 'first' ? 'null' : 'deflate')
+    : parquet(row, codec === 'first' ? Compression.SNAPPY : Compression.GZIP);
   const b2 = fakeB2();
   b2.objects.set('/bucket/ipld/' + base.storeKey, base.encrypted);
   const { privateKey, publicKey } = await generateKeyPair('ES256');
   const issue = identity => new SignJWT({ scope: accessScopes + ' api:datasets-read api:datasets-write', client_id: identity.clientId })
-    .setProtectedHeader({ alg: 'ES256', kid: 'parquet-dataset', typ: 'at+jwt' })
+    .setProtectedHeader({ alg: 'ES256', kid: extension + '-dataset', typ: 'at+jwt' })
     .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
     .setSubject(identity.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
   const [owner, reader] = await Promise.all([issue(carReader), issue(secondReader)]);
@@ -1307,21 +1314,21 @@ test('official SDK reads Snappy and GZIP Parquet files with the registered Datas
   const bindings = {
     ...base.configuration,
     FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify({ [base.snapshot.basisCid]: allReaders }),
-    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'parquet-dataset' }] }),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: extension + '-dataset' }] }),
     FOUNDRY_DATASET_TRANSACTION_KEY: randomBytes(32).toString('base64url'),
     FOUNDRY_SQL_RESULT_KEY: randomBytes(32).toString('base64url'),
     FOUNDRY_SQL_DATASETS: JSON.stringify([{
-      rid, path: '/Pilot/Parquet', readers: allReaders, writers: [carReader],
+      rid, path: path, readers: allReaders, writers: [carReader],
       branches: { master: { basisCid: base.snapshot.basisCid, table: 'data',
         parentTransactionRid: null, transactionMetadata: { transactionType: 'SNAPSHOT', createdTime: '2026-01-01T00:00:00Z' } } },
     }]),
   };
-  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'parquet-dataset-'));
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', extension + '-dataset-'));
   const coordinatorKey = randomBytes(32).toString('base64url');
   const coordinator = await startFunctionExecutionCoordinator({ directory: join(directory, 'sql'), key: coordinatorKey });
   const egress = { ...b2, outbound: async (request: Request) => {
     const url = new URL(request.url);
-    if (url.hostname !== 'parquet-coordinator.yataverse.test') return b2.outbound(request);
+    if (url.hostname !== 'dataset-coordinator.yataverse.test') return b2.outbound(request);
     return fetch(new URL(url.pathname, coordinator.url), {
       method: request.method, headers: request.headers, body: await request.arrayBuffer(),
     });
@@ -1339,8 +1346,8 @@ test('official SDK reads Snappy and GZIP Parquet files with the registered Datas
   running = await start(bindings, egress, directory);
   const upload = (path: string, bytes: Uint8Array, transactionType: 'APPEND' | 'SNAPSHOT' = 'APPEND') =>
     Files.upload(sdk, rid, path, new Blob([bytes], { type: 'application/octet-stream' }), { transactionType });
-  const first = await upload('01.parquet', physical(fixtureRows[0], Compression.SNAPPY));
-  const second = await upload('02.parquet', physical(fixtureRows[1], Compression.GZIP));
+  const first = await upload('01.' + extension, await physical(fixtureRows[0], 'first'));
+  const second = await upload('02.' + extension, await physical(fixtureRows[1], 'second'));
   const schema: Parameters<typeof Datasets.putSchema>[2]['schema'] = { fieldSchemaList: [
     { name: 'id', type: 'LONG', nullable: false },
     { name: 'balance', type: 'DECIMAL', precision: 24, scale: 4, nullable: false },
@@ -1351,7 +1358,10 @@ test('official SDK reads Snappy and GZIP Parquet files with the registered Datas
     { name: 'tags', type: 'MAP', nullable: false,
       mapKeyType: { type: 'STRING', nullable: false }, mapValueType: { type: 'INTEGER', nullable: false } },
   ] };
-  const registration = await Datasets.putSchema(sdk, rid, { schema }); // PARQUET is the wire default.
+  const register = (value = schema) => Datasets.putSchema(sdk, rid, {
+    schema: value, ...(avro ? { dataframeReader: 'AVRO' } : {}), // PARQUET is the wire default.
+  });
+  const registration = await register();
   assert.equal(registration.endTransactionRid, second.transactionRid);
   const read = async (options: Partial<Parameters<typeof Datasets.readTable>[2]> = {}) =>
     decodeArrowIpcStream(new Uint8Array(await (await Datasets.readTable(observer, rid,
@@ -1363,7 +1373,7 @@ test('official SDK reads Snappy and GZIP Parquet files with the registered Datas
     columns: ['id'] }), [{ id: 2 }]);
   const csv = await Datasets.readTable(observer, rid, { format: 'CSV', columns: ['balance'] });
   assert.match(await csv.text(), /-12345678901234567890\.1250/);
-  const query = 'SELECT id, at, balance FROM `/Pilot/Parquet` ORDER BY id';
+  const query = 'SELECT id, at, balance FROM `' + path + '` ORDER BY id';
   const stored = await SqlQueries.execute(observer, { query });
   assert.equal(stored.type, 'succeeded');
   const readResult = async (queryId: string) =>
@@ -1374,31 +1384,54 @@ test('official SDK reads Snappy and GZIP Parquet files with the registered Datas
   await running.mf.dispose();
   running = undefined;
   running = await start({ ...bindings, FOUNDRY_SQL_ASYNC_ENABLED: 'true',
-    FOUNDRY_EXECUTION_COORDINATOR_URL: 'https://parquet-coordinator.yataverse.test',
+    FOUNDRY_EXECUTION_COORDINATOR_URL: 'https://dataset-coordinator.yataverse.test',
     FOUNDRY_EXECUTION_COORDINATOR_KEY: coordinatorKey }, egress, directory);
   const submitted = await SqlQueries.execute(observer, { query });
   assert.equal(submitted.type, 'running');
   assert.deepEqual(await readResult(submitted.queryId), expected);
-  await Datasets.putSchema(sdk, rid, { schema: { fieldSchemaList: schema.fieldSchemaList.map(field =>
-    ({ ...field, customMetadata: { revision: 'schema-changed' } })) } });
+  await register({ fieldSchemaList: schema.fieldSchemaList.map(field =>
+    ({ ...field, customMetadata: { revision: 'schema-changed' } })) });
   await assert.rejects(SqlQueries.getStatus(observer, submitted.queryId), { errorName: 'ReadQueryInputsPermissionDenied' });
 
-  const oversized = physical({ ...fixtureRows[0], owner: { label: 'x'.repeat(17 * 1024 * 1024) } }, Compression.GZIP);
+  if (avro) {
+    const repeated = { ...fixtureRows[0], owner: { label: 'Snappy copy sequence '.repeat(256) } };
+    const snappy = await writeAvroLedger(repeated, 'snappy');
+    assert.ok(snappy.length < repeated.owner.label.length);
+    await upload('valid-snappy.avro', snappy, 'SNAPSHOT');
+    await register();
+    assert.deepEqual(await read(), [repeated]);
+
+    await register({ fieldSchemaList: schema.fieldSchemaList.map(field =>
+      field.name === 'balance' ? { ...field, scale: 3 } : field) });
+    await assert.rejects(Datasets.readTable(observer, rid, { format: 'ARROW', columns: [] }), { errorName: 'ReadTableError' });
+
+    snappy[snappy.length - 17] ^= 0x01; // Corrupt the Snappy CRC immediately before the OCF sync marker.
+    await upload('bad-checksum.avro', snappy, 'SNAPSHOT');
+    await register();
+    await assert.rejects(Datasets.readTable(observer, rid, { format: 'ARROW', columns: [] }), { errorName: 'ReadTableError' });
+  }
+  const oversized = await physical({ ...fixtureRows[0], owner: { label: 'x'.repeat(17 * 1024 * 1024) } }, 'second');
   assert.ok(oversized.byteLength < 1024 * 1024);
-  await upload('oversized.parquet', oversized, 'SNAPSHOT');
-  await Datasets.putSchema(sdk, rid, { schema });
+  await upload('oversized.' + extension, oversized, 'SNAPSHOT');
+  await register();
   const overBudget = await running.mf.dispatchFetch('https://yataverse.com/api/v2/datasets/' + rid + '/readTable?format=ARROW',
     { headers: { authorization: 'Bearer ' + owner } });
   assert.equal(overBudget.status, 400);
   assert.equal((await overBudget.json()).errorName, 'DatasetReadNotSupported');
 
-  await upload('corrupt.parquet', new TextEncoder().encode('PAR1corrupt bytesPAR1'), 'SNAPSHOT');
-  await Datasets.putSchema(sdk, rid, { schema });
+  await upload('corrupt.' + extension, new TextEncoder().encode('PAR1corrupt bytesPAR1'), 'SNAPSHOT');
+  await register();
   const malformed = await running.mf.dispatchFetch('https://yataverse.com/api/v2/datasets/' + rid + '/readTable?format=ARROW',
     { headers: { authorization: 'Bearer ' + owner } });
   assert.equal(malformed.status, 500);
   assert.equal((await malformed.json()).errorName, 'ReadTableError');
-});
+}
+
+test('official SDK reads Snappy and GZIP Parquet files with the registered Dataset types', { timeout: 25000 },
+  t => verifyRegisteredDatasetFiles('Parquet', t));
+
+test('official SDK reads null, deflate and Snappy Avro files with the registered Dataset types', { timeout: 25000 },
+  t => verifyRegisteredDatasetFiles('Avro', t));
 
 test('Foundry Dataset SQL resolves verified tables by path, RID, branch and transaction with per-input authorization', { timeout: 20000 }, async t => {
   const ontology = 'ri.ontology.main.ontology.4d3ce075-5d95-4cd1-afd6-feb1b59d4a72';

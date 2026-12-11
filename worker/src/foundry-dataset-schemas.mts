@@ -28,6 +28,23 @@ export const datasetScalarFields: Partial<Record<DatasetFieldSchema['type'], str
   STRING: 'string', BOOLEAN: 'boolean', BYTE: 'byte', SHORT: 'short', INTEGER: 'integer', LONG: 'long',
   FLOAT: 'float', DOUBLE: 'double', DATE: 'date', TIMESTAMP: 'timestamp',
 };
+
+export function datasetFileSqlType(field: DatasetFieldSchema, datasetRid: string): string {
+  switch (field.type) {
+    case 'DECIMAL': return `decimal(${field.precision ?? 10},${field.scale ?? 0})`;
+    case 'ARRAY': return `array<${datasetFileSqlType(field.arraySubtype!, datasetRid)}>`;
+    case 'MAP': return `map<${datasetFileSqlType(field.mapKeyType!, datasetRid)},${datasetFileSqlType(field.mapValueType!, datasetRid)}>`;
+    case 'STRUCT':
+      return `struct<${field.subSchemas!.map(child =>
+        '`' + child.name!.replaceAll('`', '``') + '`:' + datasetFileSqlType(child, datasetRid)).join(',')}>`;
+    default: {
+      const type = datasetScalarFields[field.type];
+      if (!type) throw new StoreError(400, 'INVALID_ARGUMENT', 'DatasetReadNotSupported', { datasetRid });
+      return type;
+    }
+  }
+}
+
 const commonFields = new Set(['type', 'name', 'nullable', 'customMetadata', 'userDefinedTypeClass']);
 const typeFields: Partial<Record<DatasetFieldSchema['type'], string[]>> = {
   ARRAY: ['arraySubtype'], DECIMAL: ['precision', 'scale'], MAP: ['mapKeyType', 'mapValueType'], STRUCT: ['subSchemas'],
