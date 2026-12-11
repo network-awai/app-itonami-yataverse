@@ -33,7 +33,7 @@ import { interfaceMetadata, interfaceScopes, requireInterface, requireInterfaceL
 import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type EditPlanner, type PrimaryKey, type Row } from './store.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
-import { actionEdits, actionTypeV2, editsResponse, validateAction } from './actions.mts';
+import { actionEdits, actionTypeFullMetadata, actionTypeV2, editsResponse, validateAction } from './actions.mts';
 import { syntheticRows } from './seed.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology } from './conjure-links.mts';
 import {
@@ -42,7 +42,7 @@ import {
 } from './streaming-query.mts';
 import { StagedOntologyTransaction } from './staged-transaction.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
-import { metadataOptions, ontologyFullMetadata } from './ontology-metadata.mts';
+import { metadataOptions, metadataSelection, ontologyFullMetadata, selectedQueryMetadata } from './ontology-metadata.mts';
 import { fullMetadata, linkTypeSide, objectNotFoundParameters, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
 import { selection, loadObjectsPage, loadBulkObjectLinks, loadObjectLinksPage, objectListingQuery, parseBulkObjectLinks } from './object-set-reads.mts';
 import { localSnapshotPages, projectSnapshotRows, readSnapshotPage, wantsSnapshotPage } from './object-set-snapshot.mts';
@@ -774,9 +774,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (transaction && (parts[0] !== 'ontologies' || !parts[1] || parts[1] === 'attachments' || scenarioQuery || branchQuery)) {
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
-    const queryBranch = parts[0] === 'ontologies' && ((method === 'GET' && parts[2] === 'queryTypes')
-      || (method === 'POST' && parts.length === 5 && parts[2] === 'queries' && parts[4] === 'execute'));
-    if (branchQuery && !scenarioQuery && !bulkLinks && !queryBranch) {
+    const metadataOrQueryBranch = parts[0] === 'ontologies' && (
+      (method === 'GET' && ['queryTypes', 'actionTypes'].includes(parts[2]))
+      || (method === 'POST' && ((parts.length === 3 && parts[2] === 'metadata')
+        || (parts.length === 5 && parts[2] === 'queries' && parts[4] === 'execute'))));
+    if (branchQuery && !scenarioQuery && !bulkLinks && !metadataOrQueryBranch) {
       throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'branch' });
     }
 
@@ -984,14 +986,16 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       return [200, {}];
     }
     if (transaction && (transaction.owner !== owner
-        || !['objectTypes', 'interfaceTypes', 'actionTypes', 'queryTypes', 'fullMetadata', 'objects', 'objectSets', 'queries', 'actions'].includes(collection ?? ''))) {
+        || !['objectTypes', 'interfaceTypes', 'actionTypes', 'queryTypes', 'fullMetadata', 'metadata', 'objects', 'objectSets', 'queries', 'actions'].includes(collection ?? ''))) {
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
     if (execution && collection === 'actions' && (!a || !execution.binding.invokeActions?.includes(a) || b !== 'apply')) {
       throw new HttpError(403, 'PERMISSION_DENIED', 'TransactionActionNotPermitted', { actionType: a });
     }
     const pagedList = (items: unknown[]) => {
-      const result = page(items, url.searchParams.get('pageSize') ?? undefined, url.searchParams.get('pageToken') ?? undefined, [url.pathname, url.searchParams.get('pageSize')]);
+      const size = url.searchParams.get('pageSize');
+      const context = branchQuery ? [url.pathname, size, branchQuery] : [url.pathname, size];
+      const result = page(items, size ?? undefined, url.searchParams.get('pageToken') ?? undefined, context);
       return [200, result] as [number, Json];
     };
 
@@ -1067,6 +1071,24 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const ontology = ontologyV2(model, [model, view.interfaces.map(interfaceMetadata)]);
       return [200, collection === undefined ? ontology : ontologyFullMetadata(ontology, model, view.interfaces, metadataOptions(url))];
     }
+    if (collection === 'metadata' && post && a === undefined) {
+      const branch = branchQuery ?? undefined;
+      branchOverlay(branch);
+      const requested = metadataSelection(await readJson(request));
+      refreshScope();
+      const ontology = ontologyV2(model, [model, view.interfaces.map(interfaceMetadata)]);
+      const queries = selectedQueryMetadata(requested.queryTypes, (name, version) => {
+        const hosted = hostedQueries.get([model.apiName, model.rid], name, branch,
+          { version, latestVersionResolution: 'SEMANTIC_VERSION' });
+        if (hosted) return hostedQueryMetadata(hosted);
+        const fn = sqlFunction(name, version);
+        if (!fn) return undefined;
+        const { apiName, rid, version: resolvedVersion, description, parameters, output } = fn;
+        return { apiName, rid, version: resolvedVersion, description, parameters, output };
+      });
+      return [200, ontologyFullMetadata(ontology, model, view.interfaces,
+        { actions: requested.includeActionTypeFullMetadata, datasources: true }, { queries }, requested)];
+    }
     if (collection === 'objectTypes' && get) {
       if (a === undefined) return pagedList(Object.values(model.objectTypes).map((type) => objectTypeV2(model, type)));
       const type = typeIn(view, store, a);
@@ -1078,16 +1100,19 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
     }
     if (collection === 'actionTypes' && get) {
-      if (a === undefined) return pagedList(Object.values(model.actionTypes).map((action) => actionTypeV2(model, action)));
+      branchOverlay(branchQuery ?? undefined);
+      if (a === undefined) return pagedList(Object.values(model.actionTypes).map(action => actionTypeV2(model, action)));
       if (a === 'byRid' && b !== undefined && c === undefined) {
         const action = Object.values(model.actionTypes).find((item) => actionTypeV2(model, item).rid === b);
         if (!action) throw new HttpError(404, 'NOT_FOUND', 'ActionTypeNotFound', { actionTypeRid: b });
         return [200, actionTypeV2(model, action)];
       }
-      if (b === undefined) {
-        const action = model.actionTypes[a];
-        if (!action) throw new HttpError(404, 'NOT_FOUND', 'ActionTypeNotFound', { actionType: a });
-        return [200, actionTypeV2(model, action)];
+      if (b === undefined || (b === 'fullMetadata' && c === undefined)) {
+        const action = Object.hasOwn(model.actionTypes, a) ? model.actionTypes[a] : undefined;
+        if (!action || (b && action.execution === 'staged')) {
+          throw new HttpError(404, 'NOT_FOUND', 'ActionTypeNotFound', { actionType: a });
+        }
+        return [200, b ? actionTypeFullMetadata(model, action) : actionTypeV2(model, action)];
       }
     }
     if (collection === 'interfaceTypes' && get) {
