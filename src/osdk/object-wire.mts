@@ -1,4 +1,5 @@
 import { interfacePropertyMappings, type InterfaceScope } from './interface-sets.mts';
+import { geoPropertyValue, isGeoProperty } from './geo-filters.mts';
 import type { LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
 import { linksFrom, objectRid } from './query.mts';
 import type { PrimaryKey, Row } from './store.mts';
@@ -86,7 +87,12 @@ export function wireObject(model: OntologyModel, typeName: string, row: Row, sel
   if (!excludeRid) out.__rid = objectRid(model, typeName, pk);
   const title = row[type.titleProperty];
   if (title !== undefined) out.__title = String(title);
-  for (const name of props) if (row[name] !== undefined) out[name] = row[name];
+  for (const name of props) {
+    if (row[name] === undefined) continue;
+    const propertyType = type.properties[name]?.dataType.type;
+    const value = propertyType && isGeoProperty(propertyType) ? geoPropertyValue(propertyType, row[name]) : row[name];
+    if (value !== undefined) out[name] = value;
+  }
   // The primary key property is always present.
   out[type.primaryKey] = pk;
   return out;

@@ -1,4 +1,5 @@
 import { MAX_VECTOR_NEIGHBORS, vectorValues } from '../ontology-vector-types.mts';
+import { compileGeoFilter, isGeoFilter } from './geo-filters.mts';
 
 type Json = Record<string, any>;
 
@@ -27,6 +28,7 @@ export function supportsWhere(where: unknown, depth: number, maxDepth = 12): boo
   }
   if (type === 'not') return supportsWhere(value, depth + 1, maxDepth);
   if (!field(where)) return false;
+  if (isGeoFilter(type)) return compileGeoFilter(where) !== undefined;
   if (type === 'in') return Array.isArray(value) && value.length <= 128 && value.every(scalar);
   if (type === 'isNull') return value === undefined || typeof value === 'boolean';
   if (['eq', 'lt', 'gt', 'lte', 'gte', 'contains'].includes(type)) return scalar(value);

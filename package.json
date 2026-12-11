@@ -58,6 +58,7 @@
     "@noble/curves": "1.9.7",
     "@noble/hashes": "1.8.0",
     "jose": "6.2.19",
+    "jsts": "2.12.1",
     "stripe": "23.2.0"
   },
   "packageManager": "pnpm@10.17.1",

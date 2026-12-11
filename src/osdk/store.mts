@@ -15,6 +15,7 @@ import path from 'node:path';
 import { castDecimal, decimalType } from '../ontology-sql-decimal.mts';
 import { makeSqlMap, sqlMapEntries } from '../ontology-sql-map.mts';
 import { vectorDimension, vectorValues } from '../ontology-vector-types.mts';
+import { validGeoProperty } from './geo-filters.mts';
 import type { ObjectTypeModel, OntologyModel, WireDataType } from './model.mts';
 import { attachmentCardinality, isAttachmentReference } from './attachment-values.mts';
 
@@ -58,6 +59,11 @@ const JOURNAL_COMPACT_LINES = 500;
 export function coerceValue(dataType: WireDataType, value: unknown): unknown {
   if (value === null || value === undefined) return undefined;
   switch (dataType.type) {
+    case 'geopoint': case 'geohash': case 'geoshape': {
+      const parsed = validGeoProperty(dataType.type, value);
+      if (!parsed) throw new Error(`expected valid WGS 84 ${dataType.type} geometry`);
+      return parsed;
+    }
     case 'attachment':
       if (!isAttachmentReference(value)) throw new Error('expected an attachment reference');
       return { rid: value.rid };

@@ -55,6 +55,7 @@ export function parseOntologyType(name: string): WireType {
     if (depth > MAX_ARROW_NESTING) return undefined;
     const type = consume(identifier);
     if (!type) return undefined;
+    if (type.toLowerCase() === 'geopoint') return { type: 'geohash' };
     if (['decimal', 'numeric'].includes(type.toLowerCase()) && consume(/\(/y)) {
       const precision = Number(consume(/[0-9]+/y));
       const scale = consume(/,/y) ? Number(consume(/[0-9]+/y)) : 0;

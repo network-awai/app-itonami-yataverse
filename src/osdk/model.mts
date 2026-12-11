@@ -143,6 +143,8 @@ type Json = Record<string, any>;
 function wireType(irType: Json, path: string): WireDataType {
   const kind = String(irType?.type ?? 'string');
   switch (kind) {
+    case 'geopoint':
+      return { type: 'geohash' };
     case 'vector': {
       const { dimension, supportsSearchWith = [], embeddingModel } = irType.vector ?? {};
       if (!vectorDimension(dimension) || !Array.isArray(supportsSearchWith)

@@ -166,10 +166,32 @@ change. Either cursor must be used by the same caller with the same query and
 scope. The Worker performs the search in memory and supports
 `executeInMemoryOnly`.
 
-Relevance ranking, vector and geo filters, regular expressions, struct
+Relevance ranking, vector filters, regular expressions, struct
 selectors and reducers, and reference signing are outside this coverage.
 Text analysis and error behavior still need comparison with a live tenant.
 [Foundry Search Objects](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/ontology-objects/search-objects)
+
+## Geospatial filters
+
+The loopback Object Set and authenticated Worker Object Set and Search
+Objects routes handle the official OSDK `$within` and `$intersects`
+filters on geospatial properties. Search also accepts
+`doesNotIntersectBoundingBox`, `doesNotIntersectPolygon`, and
+`geoShapeV2` with envelope or GeoJSON geometry. A filter is evaluated
+within the selected ontology, branch or Scenario. It can be used inside an
+Ontology SQL table provider.
+
+Point data can use a GeoJSON Point, a WGS 84 `latitude,longitude` string,
+or a geohash. Shape data accepts GeoJSON geometries, including GeoJSON
+strings. Reads project the geometry in GeoJSON. Distance uses a
+great-circle calculation for point properties. Region predicates use JSTS
+planar topology and include boundaries. A bounding box with west longitude
+greater than east is split at the antimeridian. Individual geometries are
+bounded to 8,192 positions. Foundry's exact boundary and distance
+behavior still needs tenant comparison.
+
+[Palantir OSDK geospatial filters](https://palantir.github.io/osdk-ts/sdk/filtering#geospatial-filters) ·
+[Foundry geospatial properties](https://www.palantir.com/docs/foundry/geospatial/ontology)
 
 ## Runtime derived properties
 
