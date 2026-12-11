@@ -27,6 +27,7 @@ import WebSocket from 'ws';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction } from '@osdk/api/unstable';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { Branches, Datasets, Files, Transactions } from '@osdk/foundry.datasets';
+import { assertOntologySqlParameterTransport } from '../../test/foundry/ontology-sql-parameter-fixture.mts';
 import { assertSavedSqlFormats } from '../../test/foundry/saved-sql-fixture.mts';
 import { startFunctionExecutionCoordinator } from '../../src/osdk/function-execution-coordinator.mts';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
@@ -2505,6 +2506,8 @@ test('Worker preserves typed SQL scalars from a verified CAR and Foundry paramet
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await ordered.arrayBuffer())).rows, [
     { id: 'same-ms', observed: threshold }, { id: 'high', observed: '2024-07-01T01:15:03.007005Z' },
   ]);
+  await assertOntologySqlParameterTransport((query, options) =>
+    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: ontology, ...options }, { preview: true }));
 });
 
 test('Worker runs the official WriteableClient inside an authorized staged Action', { timeout: 30_000 }, async t => {

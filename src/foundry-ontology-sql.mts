@@ -1,7 +1,5 @@
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from './ontology-flight-sql.mts';
-import { parseInt64 } from './ontology-sql-int64.mts';
-import { isSqlFloatingType } from './ontology-sql-float-text.mts';
-import { commonSqlType, nativeSqlType, type SqlArrowType } from './ontology-sql-types.mts';
+import { decodeOntologySqlParameters } from './foundry-ontology-sql-parameters.mts';
 import { DEFAULT_SQL_LIMITS, executeSql, isOntologySqlObjectTypeRid, PALANTIR_MAX_RESULT_ROWS, SqlError, validateSql } from './ontology-sql.mts';
 import { StoreError } from './osdk/store.mts';
 import { supportsObjectSet } from './osdk/object-set-validation.mts';
@@ -21,93 +19,6 @@ function object(value: unknown): value is JsonObject {
 
 function invalid(parameter: string): never {
   throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidSqlQueryParameter', { parameter });
-}
-
-function parameterValue(value: unknown, depth = 0): unknown {
-  if (!object(value) || depth >= 32) invalid('parameters');
-  const next = (item: unknown) => parameterValue(item, depth + 1);
-  switch (value.type) {
-    case 'null': return null;
-    case 'boolean':
-      if (typeof value.value === 'boolean') return value.value;
-      break;
-    case 'double':
-      if (typeof value.value === 'number' && Number.isFinite(value.value)) return value.value;
-      break;
-    case 'float':
-      if (typeof value.value === 'number') {
-        const rounded = Math.fround(value.value);
-        if (Number.isFinite(rounded)) return rounded;
-      }
-      break;
-    case 'integer':
-    case 'short': {
-      const bits = value.type === 'short' ? 16 : 32;
-      const limit = 2 ** (bits - 1);
-      if (typeof value.value === 'number' && Number.isInteger(value.value)
-          && value.value >= -limit && value.value < limit) return value.value;
-      break;
-    }
-    case 'long': {
-      if (typeof value.value !== 'string' || !/^-?\d+$/.test(value.value)) break;
-      const parsed = parseInt64(value.value);
-      if (parsed !== undefined) return parsed;
-      break;
-    }
-    case 'date':
-    case 'decimal':
-    case 'string':
-    case 'timestamp':
-      if (typeof value.value === 'string') return value.value;
-      break;
-    case 'any':
-      if (Object.hasOwn(value, 'value')) return value.value;
-      break;
-    case 'list':
-      if (Array.isArray(value.values)) return value.values.map(next);
-      break;
-    case 'map':
-      if (object(value.values)) return Object.fromEntries(Object.entries(value.values).map(([key, item]) => [key, next(item)]));
-      break;
-    case 'struct':
-      if (!Array.isArray(value.structElements)) break;
-      return Object.fromEntries(value.structElements.map((entry) => {
-        if (!object(entry) || typeof entry.structElementName !== 'string') invalid('parameters');
-        return [entry.structElementName, next(entry.structElementValue)];
-      }));
-  }
-  return invalid('parameters');
-}
-
-function parameterType(value: unknown, depth = 0): SqlArrowType | undefined {
-  if (!object(value) || depth >= 32) return undefined;
-  if (value.type === 'null') return 'Null';
-  if (value.type === 'list' && Array.isArray(value.values)) {
-    const element = value.values.map(item => parameterType(item, depth + 1)).reduce(commonSqlType, 'Null');
-    return element === undefined ? undefined : { kind: 'List', element };
-  }
-  return typeof value.type === 'string' ? nativeSqlType(value.type) : undefined;
-}
-
-function decodeParameters(parameters: unknown) {
-  if (parameters === undefined) return {};
-  if (!object(parameters)) return invalid('parameters');
-  let entries: [string, unknown][];
-  if (parameters.type === 'namedParameterMapping' && object(parameters.mapping)) {
-    entries = Object.entries(parameters.mapping);
-  } else if (parameters.type === 'unnamedParameterValues' && Array.isArray(parameters.values)) {
-    entries = parameters.values.map((value, index) => [`\0${index}`, value]);
-  } else {
-    return invalid('parameters');
-  }
-  const values = Object.fromEntries(entries.map(([name, value]) => [name, parameterValue(value)]));
-  const parameterTypes = Object.fromEntries(entries.flatMap(([name, raw]) => {
-    const type = parameterType(raw);
-    return isSqlFloatingType(type) || type === 'TimestampMicrosecond'
-      || (typeof type === 'object' && type.kind === 'List' && (isSqlFloatingType(type.element) || type.element === 'TimestampMicrosecond'))
-      ? [[name, type] as const] : [];
-  }));
-  return { parameters: values, parameterTypes };
 }
 
 export function requireOntologySqlPreview(search: URLSearchParams): void {
@@ -141,7 +52,7 @@ export function parseOntologySqlRequest(body: unknown) {
       tableProviders.set(normalized, objectSet as Record<string, any>);
     }
   }
-  return { query, ontologyIdentifier, branch, scenarioRid, dryRun, rowLimit, tableProviders, ...decodeParameters(body.parameters) };
+  return { query, ontologyIdentifier, branch, scenarioRid, dryRun, rowLimit, tableProviders, ...decodeOntologySqlParameters(body.parameters) };
 }
 
 export function executeFoundryOntologySql(
