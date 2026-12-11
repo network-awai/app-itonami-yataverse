@@ -8,7 +8,7 @@
 import { compareCodeUnits, FORBIDDEN_OBJECT_KEYS } from './ontology.mts';
 import { commonSqlType, containsSqlDecimal, containsSqlInt64, expressionSqlType, listElementType, needsSqlValueDecoding } from './ontology-sql-types.mts';
 import { fitsInt64, isSqlIntegerType, parseInt64 } from './ontology-sql-int64.mts';
-import { castDecimal, compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, decimalRoundType, isDecimalType, SqlDecimal } from './ontology-sql-decimal.mts';
+import { castDecimal, compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, decimalRoundType, decimalType, isDecimalType, numericLiteralText, SqlDecimal } from './ontology-sql-decimal.mts';
 
 export const SQL_AST_CACHE_MAX_ENTRIES = 256;
 export const MAX_SECONDARY_INDEXES_PER_TABLE = 16;
@@ -691,6 +691,14 @@ function bindTypedColumn(column, tableScope) {
   return needsSqlValueDecoding(valueType) ? { ...column, valueType } : column;
 }
 
+function decimalRemainderOperandType(expr, type) {
+  if (!isSqlIntegerType(type) || numericLiteralText(expr) === undefined) return type;
+  const literal = extractConstant(expr);
+  if (!literal.ok) return type;
+  const digits = String(literal.value).replace(/^-/, '').length;
+  return decimalType(digits, 0) ?? type;
+}
+
 export function compileExpr(expr, scope, ErrorCtor, {
   singleTableSlot = null,
   projectedAliases = null,
@@ -1073,6 +1081,11 @@ export function compileExpr(expr, scope, ErrorCtor, {
       if (isDecimalType(rightType) && leftType === undefined) {
         const value = decimalFromLiteral(left);
         if (value) { left = { kind: 'literal', value }; leftType = value.type; }
+      }
+      if (expr.op === '%' && scope.dialect === 'palantir' && (isDecimalType(leftType) || isDecimalType(rightType))) {
+        // Spark narrows integer literal precision when finding a decimal remainder type.
+        leftType = decimalRemainderOperandType(left, leftType);
+        rightType = decimalRemainderOperandType(right, rightType);
       }
       const commonType = commonSqlType(leftType, rightType);
       const numericType = ['+', '-', '*', '/', '%'].includes(expr.op)
