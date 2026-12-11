@@ -94,6 +94,70 @@ test('Arrow IPC writes signed 64-bit and sub-millisecond values without rounding
   }), { code: 'sql-arrow-value-out-of-range' });
 });
 
+test('Ontology SQL formats typed floating-point values as Spark text', async t => {
+  const model = deleteProbe();
+  Object.assign(model.objectTypes.ProbeItem.properties, {
+    single: { dataType: { type: 'float' } },
+    wide: { dataType: { type: 'double' } },
+  });
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({
+    ProbeItem: [{ itemId: 'typed', single: 1.2, wide: 1 }, { itemId: 'nulls' }],
+  });
+  const platform = createPlatformClient(server.url, async () => token);
+  const run = async (query: string, extra = {}) => {
+    const response = await SqlQueries.executeOntology(platform, {
+      ontologyIdentifier: model.rid, query, ...extra,
+    }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+  const literals = await run(`SELECT CAST(1.2F AS STRING) AS single_text, CAST(1.0D AS STRING) AS double_text,
+    CAST(ABS(-1.2F) AS STRING) AS computed, CAST(-0.0D AS STRING) AS signed_zero,
+    CAST(0.001D AS STRING) AS fixed_point, CAST(0.0001D AS STRING) AS small_exponent,
+    CAST(1E7 AS STRING) AS large_exponent, CAST(1.4E-45F AS STRING) AS float_subnormal,
+    CAST(4.9E-324D AS STRING) AS double_subnormal,
+    CAST(1.0000000596046447753906250001F AS STRING) AS rounded,
+    ARRAY_JOIN(ARRAY(1.0D,4.25D), ',') AS joined,
+    CAST(CAST(CAST(1.2 AS FLOAT) AS DOUBLE) AS STRING) AS widened`);
+  assert.deepEqual(literals.rows, [{
+    single_text: '1.2', double_text: '1.0', computed: '1.2', signed_zero: '-0.0',
+    fixed_point: '0.001', small_exponent: '1.0E-4', large_exponent: '1.0E7',
+    float_subnormal: '1.4E-45', double_subnormal: '4.9E-324', rounded: '1.0000001', joined: '1.0,4.25',
+    widened: '1.2000000476837158',
+  }]);
+  assert(literals.schema.every(field => field.type === 'Utf8'));
+
+  const projections = `SELECT CAST(single AS STRING) AS single_text, TRY_CAST(wide AS STRING) AS double_text,
+    ARRAY_JOIN(ARRAY(single, NULL), '/', '~') AS joined FROM ProbeItem`;
+  assert.deepEqual((await run(`${projections} WHERE itemId = 'typed'`)).rows,
+    [{ single_text: '1.2', double_text: '1.0', joined: '1.2/~' }]);
+  assert.deepEqual((await run(`${projections} WHERE itemId = 'nulls'`)).rows,
+    [{ single_text: null, double_text: null, joined: '~/~' }]);
+  const empty = await run(`${projections} WHERE itemId = 'missing'`);
+  assert.equal(empty.rowCount, 0);
+  assert.deepEqual(empty.schema.map(field => field.type), ['Utf8', 'Utf8', 'Utf8']);
+
+  const parameters = await run(`SELECT CAST(? AS STRING) AS single_text, CAST(? AS STRING) AS double_text,
+    CAST(? AS STRING) AS integer_text, ARRAY_JOIN(?, '/') AS joined,
+    CAST(CAST(? AS DOUBLE) AS STRING) AS widened`, {
+    parameters: { type: 'unnamedParameterValues', values: [
+      { type: 'float', value: 1.2 }, { type: 'double', value: 1 }, { type: 'integer', value: 1 },
+      { type: 'list', values: [{ type: 'float', value: 1.2 }, { type: 'null' }, { type: 'float', value: 4 }] },
+      { type: 'float', value: 1.2 },
+    ] },
+  });
+  assert.deepEqual(parameters.rows, [{
+    single_text: '1.2', double_text: '1.0', integer_text: '1', joined: '1.2/4.0', widened: '1.2000000476837158',
+  }]);
+  const declared = await run(`DECLARE @f FLOAT = 1.2F, @text STRING = CAST(1.0D AS STRING);
+    SELECT CAST(@f AS STRING) AS single_text, @text AS double_text`);
+  assert.deepEqual(declared.rows, [{ single_text: '1.2', double_text: '1.0' }]);
+  const emptySnapshot = buildOntologySnapshot({ id: 'legacy-float-text', objectTypes: [], connectors: [], facts: [] });
+  assert.deepEqual(executeSql(emptySnapshot, 'SELECT CAST(CAST(1 AS DOUBLE) AS STRING) AS legacy').rows, [{ legacy: '1' }]);
+});
+
 test('Ontology SQL supports array access, sizing, joining, and three-valued membership', async t => {
   const model = deleteProbe();
   Object.assign(model.objectTypes.ProbeItem.properties, {
