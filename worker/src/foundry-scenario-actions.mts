@@ -1,4 +1,6 @@
 import { actionEdits, editsResponse, relationDirections, validateAction } from '../../src/osdk/actions.mts';
+import { attachmentCardinality, isAttachmentRid, rowAttachmentRids } from '../../src/osdk/attachment-values.mts';
+import { isPrivateAttachmentRid } from './foundry-private-attachments.mts';
 import { isLinkActionRule } from '../../src/osdk/model.mts';
 import type { EvalContext } from '../../src/osdk/query.mts';
 import { mergeScenarioChanges } from '../../src/osdk/scenario-merge.mts';
@@ -159,6 +161,7 @@ export function carScenarioChanges(base: EvalContext, scenarioEdits: Edit[], lin
 export async function planCarScenarioAction(
   context: EvalContext, name: string, body: Json, batch: boolean,
   readScenarioChanges: (rid: string) => Promise<ScenarioChanges>,
+  canUseAttachment?: (rid: string) => Promise<boolean>,
 ) {
   const base = context.store;
   const action = findCarAction(base, name);
@@ -172,17 +175,30 @@ export async function planCarScenarioAction(
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidBatchSize');
   }
   const requests: Json[] = batch ? body.requests : [body];
-  const checked = requests.map(({ parameters }, requestIndex) => {
+  const checked = [];
+  const attachments = new Map<string, boolean>();
+  for (const [requestIndex, { parameters }] of requests.entries()) {
     if (parameters !== undefined && !record(parameters)) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidActionParameters');
-    const { validation, values } = validateAction(base, action, parameters ?? {});
+    for (const [key, { dataType }] of Object.entries(action.parameters)) {
+      const cardinality = attachmentCardinality(dataType);
+      if (!cardinality) continue;
+      const value = parameters?.[key];
+      const values = cardinality === 'multiple' ? (Array.isArray(value) ? value : []) : [value];
+      for (const rid of values) {
+        if (isAttachmentRid(rid) && !attachments.has(rid)) {
+          attachments.set(rid, await canUseAttachment?.(rid) ?? false);
+        }
+      }
+    }
+    const { validation, values } = validateAction(base, action, parameters ?? {}, rid => attachments.get(rid) === true);
     if (validation.result === 'INVALID' && (batch || (options.mode !== 'VALIDATE_ONLY'
         && Object.values(validation.parameters).some(param => param.evaluatedConstraints.some(constraint => constraint.type === 'oneOf'))))) {
       throw new StoreError(400, 'INVALID_ARGUMENT', 'ActionValidationFailed', {
         actionType: name, ...(batch ? { requestIndex } : { validation }),
       });
     }
-    return { validation, values };
-  });
+    checked.push({ validation, values });
+  }
   const validation = checked[0].validation;
   const validationOnly = options.mode === 'VALIDATE_ONLY';
   const mergeRules = action.rules.filter(rule => rule.type === 'applyScenario');
@@ -207,6 +223,17 @@ export async function planCarScenarioAction(
     })));
   }
   const { changes, edits, linkEdits, linkChanges } = stageCarScenarioEdits(base, planned, context, true);
+  for (const change of changes) {
+    if (!change.after) continue;
+    const type = base.type(change.objectType);
+    const previous = new Set(rowAttachmentRids(type, change.before ?? {}));
+    for (const rid of rowAttachmentRids(type, change.after)) {
+      if (isPrivateAttachmentRid(rid) && !previous.has(rid)
+          && !(attachments.get(rid) ?? await canUseAttachment?.(rid))) {
+        throw new StoreError(404, 'NOT_FOUND', 'AttachmentNotFound', { attachmentRid: rid });
+      }
+    }
+  }
   if (validationOnly) return validationResult;
   const output = batch ? {} : { validation };
   const details = editsResponse(changes, options.returnEdits, linkChanges.map(edit => wireCarLink(base.model, edit)));

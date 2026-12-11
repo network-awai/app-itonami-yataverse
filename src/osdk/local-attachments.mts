@@ -1,15 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
-import { isAttachmentReference, isAttachmentRid } from './attachment-values.mts';
+import {
+  ATTACHMENT_PENDING_TTL_MS, ATTACHMENT_UPLOAD_LIMIT, isAttachmentReference, isAttachmentRid,
+  validAttachmentFilename, validAttachmentMediaType,
+} from './attachment-values.mts';
 import { isScenarioRid } from './scenario-wire.mts';
 import { StoreError } from './store.mts';
 
 const RID_PREFIX = 'ri.attachments.main.attachment.';
-export const ATTACHMENT_UPLOAD_LIMIT = 200_000_000;
-const PENDING_TTL = 60 * 60 * 1000;
-const ORPHAN_TTL = 14 * 24 * PENDING_TTL;
-const MIME_TYPE = /^[\w!#$&^.+-]+\/[\w!#$&^.+-]+$/;
+export { ATTACHMENT_UPLOAD_LIMIT };
+const ORPHAN_TTL = 14 * 24 * ATTACHMENT_PENDING_TTL_MS;
 
 export interface LocalAttachment {
   rid: string;
@@ -34,8 +35,7 @@ export function readLocalAttachment(directory: string, rid: string): LocalAttach
   const file = JSON.parse(readFileSync(metadataPath, 'utf8')) as LocalAttachment;
   const content = lstatSync(join(directory, 'content'));
   if (file?.rid !== rid || !Number.isSafeInteger(file.size) || file.size < 0 || file.size > ATTACHMENT_UPLOAD_LIMIT
-      || typeof file.filename !== 'string' || !file.filename.trim() || file.filename.length > 255 || /[\u0000-\u001f\u007f/\\]/.test(file.filename)
-      || !Number.isFinite(file.expiresAt) || typeof file.mediaType !== 'string' || !MIME_TYPE.test(file.mediaType)
+      || !validAttachmentFilename(file.filename) || !Number.isFinite(file.expiresAt) || !validAttachmentMediaType(file.mediaType)
       || !content.isFile() || content.size !== file.size) {
     throw new Error('Invalid local OSDK attachment record');
   }
@@ -120,11 +120,11 @@ export class LocalAttachments {
   }
 
   async upload(filename: string, contentType: string | undefined, body: AsyncIterable<Buffer>, owner: string, now: () => number) {
-    if (!filename.trim() || filename.length > 255 || /[\u0000-\u001f\u007f/\\]/.test(filename)) {
+    if (!validAttachmentFilename(filename)) {
       throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidAttachmentFilename');
     }
     const mediaType = contentType?.split(';', 1)[0].trim().toLowerCase() || 'application/octet-stream';
-    if (mediaType.length > 127 || !MIME_TYPE.test(mediaType)) {
+    if (mediaType.length > 127 || !validAttachmentMediaType(mediaType)) {
       throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidAttachmentMediaType');
     }
     if (this.#inFlight >= 4) throw new StoreError(429, 'RESOURCE_EXHAUSTED', 'TooManyAttachmentUploads');
@@ -154,7 +154,7 @@ export class LocalAttachments {
         closeSync(fd);
         fd = undefined;
       }
-      const file = { rid, filename, mediaType, size, owner, expiresAt: now() + PENDING_TTL };
+      const file = { rid, filename, mediaType, size, owner, expiresAt: now() + ATTACHMENT_PENDING_TTL_MS };
       if (this.#root && staging) {
         writeFileSync(join(staging, 'attachment.json'), JSON.stringify(file), { mode: 0o600, flush: true });
         renameSync(staging, join(this.#root, rid));

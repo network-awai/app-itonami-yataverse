@@ -1,10 +1,13 @@
 import { attachmentCardinality, attachmentReferences, isAttachmentRid } from '../../src/osdk/attachment-values.mts';
 import type { EvalContext } from '../../src/osdk/query.mts';
 import { StoreError } from '../../src/osdk/store.mts';
+import type { PrivateAttachment, WorkerPrivateAttachments } from './foundry-private-attachments.mts';
 
-type Attachment = { rid: string; filename: string; mediaType: string; bytes: Uint8Array<ArrayBuffer> };
-type AttachmentRecords = Map<string, Attachment>;
+type CarAttachment = { rid: string; filename: string; mediaType: string; bytes: Uint8Array<ArrayBuffer> };
+type AttachmentRecords = Map<string, CarAttachment>;
+type Attachment = CarAttachment | PrivateAttachment;
 
+export const ATTACHMENT_UPLOAD_ROUTE = '/api/v2/ontologies/attachments/upload';
 export const ATTACHMENT_ROUTE = /^\/api\/v2\/ontologies\/attachments\/([^/]+)(?:\/(content))?$/;
 export const ATTACHMENT_PROPERTY_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)\/attachments\/([^/]+)(?:\/([^/]+))?(?:\/(content))?$/;
 
@@ -12,11 +15,14 @@ function notFound(rid?: string) {
   return new StoreError(404, 'NOT_FOUND', 'AttachmentNotFound', rid === undefined ? {} : { attachmentRid: rid });
 }
 
-function metadata({ rid, filename, mediaType, bytes }: Attachment) {
-  return { rid, filename, sizeBytes: String(bytes.byteLength), mediaType };
+export function attachmentMetadata(attachment: Attachment) {
+  const { rid, filename, mediaType } = attachment;
+  return { rid, filename, sizeBytes: String('bytes' in attachment ? attachment.bytes.byteLength : attachment.size), mediaType };
 }
 
-function contents({ mediaType, bytes }: Attachment) {
+async function contents(attachment: Attachment, uploads: WorkerPrivateAttachments) {
+  const { mediaType } = attachment;
+  const bytes = 'bytes' in attachment ? attachment.bytes : await uploads.content(attachment);
   return new Response(bytes, {
     headers: {
       'content-type': mediaType,
@@ -35,12 +41,7 @@ function pathSegments(segments: (string | undefined)[]) {
   }
 }
 
-export function readAttachmentByRid(store: EvalContext['store'], records: AttachmentRecords | undefined, path: RegExpExecArray): Response {
-  const [rid, content] = pathSegments(path.slice(1));
-  const record = isAttachmentRid(rid) ? records?.get(rid) : undefined;
-  if (!record) throw notFound(rid);
-
-  // Knowing an RID cannot grant access after all readable references are removed.
+export function hasAttachmentReference(store: EvalContext['store'], rid: string): boolean {
   for (const type of Object.values(store.model.objectTypes)) {
     const fields = Object.entries(type.properties).flatMap(([name, { dataType }]) => {
       const cardinality = attachmentCardinality(dataType);
@@ -48,13 +49,34 @@ export function readAttachmentByRid(store: EvalContext['store'], records: Attach
     });
     if (fields.length && store.all(type.apiName).some(row => fields.some(({ name, cardinality }) =>
       attachmentReferences(cardinality, row[name])?.some(reference => reference.rid === rid)))) {
-      return content ? contents(record) : Response.json(metadata(record));
+      return true;
     }
   }
-  throw notFound(rid);
+  return false;
 }
 
-export function readAttachmentProperty(store: EvalContext['store'], records: AttachmentRecords | undefined, path: RegExpExecArray): Response {
+export async function canUseAttachment(
+  store: EvalContext['store'], records: AttachmentRecords | undefined, uploads: WorkerPrivateAttachments, rid: string,
+): Promise<boolean> {
+  if (records?.has(rid)) return hasAttachmentReference(store, rid);
+  const file = await uploads.get(rid);
+  return Boolean(file && (uploads.pendingForCaller(file) || hasAttachmentReference(store, rid)));
+}
+
+export async function readAttachmentByRid(
+  store: EvalContext['store'], records: AttachmentRecords | undefined, uploads: WorkerPrivateAttachments, path: RegExpExecArray,
+): Promise<Response> {
+  const [rid, content] = pathSegments(path.slice(1));
+  if (!isAttachmentRid(rid)) throw notFound(rid);
+  const record = records?.get(rid) ?? await uploads.get(rid);
+  const pending = record && !('bytes' in record) && uploads.pendingForCaller(record);
+  if (!record || (!pending && !hasAttachmentReference(store, rid))) throw notFound(rid);
+  return content ? contents(record, uploads) : Response.json(attachmentMetadata(record));
+}
+
+export async function readAttachmentProperty(
+  store: EvalContext['store'], records: AttachmentRecords | undefined, uploads: WorkerPrivateAttachments, path: RegExpExecArray,
+): Promise<Response> {
   const [typeName, key, property, selector, tail] = pathSegments(path.slice(2));
   const type = store.type(typeName!);
   const primaryKey = store.primaryKey(type.apiName, key);
@@ -66,19 +88,22 @@ export function readAttachmentProperty(store: EvalContext['store'], records: Att
 
   const references = attachmentReferences(cardinality, row[property!]);
   if (!references) throw notFound();
-  const attachments = references.map(({ rid }) => {
-    const record = records?.get(rid);
-    if (!record) throw notFound(rid);
-    return record;
-  });
   const rid = selector === 'content' && !tail ? undefined : selector;
   const content = Boolean(tail || selector === 'content');
   if (!rid && cardinality === 'multiple') {
     if (content) throw new StoreError(400, 'INVALID_ARGUMENT', 'AttachmentRidRequired', { property });
-    return Response.json({ type: 'multiple', data: attachments.map(metadata) });
+    const data = [];
+    for (const reference of references) {
+      const record = records?.get(reference.rid) ?? await uploads.get(reference.rid);
+      if (!record) throw notFound(reference.rid);
+      data.push(attachmentMetadata(record));
+    }
+    return Response.json({ type: 'multiple', data });
   }
-  const attachment = rid ? attachments.find(entry => entry.rid === rid) : attachments[0];
-  if (!attachment) throw notFound(rid);
-  if (content) return contents(attachment);
-  return Response.json(rid ? metadata(attachment) : { type: 'single', ...metadata(attachment) });
+  const reference = rid ? references.find(entry => entry.rid === rid) : references[0];
+  if (!reference) throw notFound(rid);
+  const attachment = records?.get(reference.rid) ?? await uploads.get(reference.rid);
+  if (!attachment) throw notFound(reference.rid);
+  if (content) return contents(attachment, uploads);
+  return Response.json(rid ? attachmentMetadata(attachment) : { type: 'single', ...attachmentMetadata(attachment) });
 }

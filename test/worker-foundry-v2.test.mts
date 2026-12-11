@@ -52,6 +52,69 @@ function get(path = '', bearer, bindings = env) {
   return handle(new Request(base + path, { headers }), bindings);
 }
 
+test('Worker attachment upload enforces staging expiry, size, budget and encrypted storage', async () => {
+  const snapshot = buildOntologySnapshot({
+    id: 'private-attachment-expiry',
+    objectTypes: [{ id: 'Doc', key: ['id'], attributes: { id: 'string' } }],
+    connectors: [{ id: 'docs', objectType: 'Doc' }], facts: [{ connectorId: 'docs', id: 'a' }],
+  });
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const bindings = { ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_ATTACHMENT_KEY: randomBytes(32).toString('base64url') };
+  const owner = await token({ scope: 'api:ontologies-read api:ontologies-write' });
+  const other = await token({ subject: 'another-user' });
+  let elapsed = 0;
+  const dispatch = (path, bearer = owner, init = {}, configuration = bindings) =>
+    handle(new Request(base + '/attachments/' + path, {
+      ...init, headers: { authorization: `Bearer ${bearer}`, ...init.headers },
+    }), configuration, { fetchImpl: store.fetchImpl, now: () => new Date(NOW().getTime() + elapsed) });
+  const upload = (headers = {}, configuration = bindings) => dispatch('upload?filename=expiring.bin', owner,
+    { method: 'POST', headers: { 'content-type': 'application/octet-stream', ...headers }, body: 'files' }, configuration);
+  assert.equal((await upload({ 'content-length': '200000001' })).status, 413);
+  assert.equal((await upload({}, { ...bindings, WRITE_MIB_LIMITER: { limit: async () => ({ success: false }) } })).status, 429);
+  assert.equal((await upload({}, { ...bindings, FOUNDRY_ATTACHMENT_KEY: 'invalid' })).status, 503);
+  assert.ok([...store.objects.keys()].every(key => !key.includes('foundry-private-attachments/')));
+  const response = await upload();
+  assert.equal(response.status, 200);
+  const { rid: attachment } = await response.json();
+  assert.equal((await dispatch(attachment, other)).status, 404);
+  assert.equal(await (await dispatch(attachment + '/content')).text(), 'files');
+  assert.equal((await dispatch(attachment, owner, {}, { ...bindings, READ_DENY_CIDS: snapshot.blockCids.facts })).status, 451);
+  const key = [...store.objects.keys()].find(key => key.endsWith('/manifest'))!;
+  const original = store.objects.get(key);
+  const corrupted = Buffer.from(original);
+  corrupted[corrupted.length - 1] ^= 0x80;
+  store.objects.set(key, corrupted);
+  assert.equal((await dispatch(attachment)).status, 503);
+  store.objects.set(key, original);
+  const chunkKey = key.replace(/\/manifest$/, '/0');
+  const chunk = store.objects.get(chunkKey);
+  const altered = Buffer.from(chunk);
+  altered[altered.length - 1] ^= 0x80;
+  store.objects.set(chunkKey, altered);
+  const unreadable = await dispatch(attachment + '/content');
+  await assert.rejects(unreadable.arrayBuffer());
+  store.objects.set(chunkKey, chunk);
+  elapsed = 3_599_999;
+  assert.equal((await dispatch(attachment)).status, 200);
+  elapsed++;
+  assert.equal((await dispatch(attachment)).status, 404);
+  assert.equal((await dispatch(attachment + '/content')).status, 404);
+
+  const existing = new Set(store.objects.keys());
+  let allowedMiB = 8;
+  const partial = await dispatch('upload?filename=partial.bin', owner, {
+    method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: new Uint8Array(8 * 1024 * 1024 + 1),
+  }, { ...bindings, WRITE_MIB_LIMITER: { limit: async () => ({ success: allowedMiB-- > 0 }) } });
+  assert.equal(partial.status, 429);
+  const abandoned = [...store.objects.keys()].filter(key => !existing.has(key));
+  assert.equal(abandoned.length, 1);
+  assert.match(abandoned[0], /\/upload-[a-f0-9-]+\/0$/);
+  const abandonedRid = 'ri.attachments.main.attachment.' + abandoned[0].split('/').at(-2);
+  assert.equal((await dispatch(abandonedRid)).status, 404);
+});
+
 test('Worker refuses scenario-scoped catalog, Function and Action requests without executing against main', async () => {
   const rid = 'ri.actions..scenario.29b5a48c-209f-453f-adee-54ef00ba8c17';
   const writer = await token({ scope: 'api:ontologies-read api:ontologies-write api:sql-queries-execute' });

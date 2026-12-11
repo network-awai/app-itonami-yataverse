@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { on, once } from 'node:events';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
-import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
+import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { OntologyObjectSets } from '@osdk/foundry.ontologies';
 import { list as listObjects, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
@@ -1262,6 +1262,138 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   assert.equal((await recovery.json()).basisCid, initial.basisCid);
   assert.equal((await sdk(read)(child).fetchOne('old')).label, 'old');
   assert.equal((await sdk(read)(child).fetchOne('common')).label, 'retained');
+});
+
+test('official SDK uploads private attachments through Worker Actions and reopens them after restart', async (t) => {
+  const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
+  await mkdir(output, { recursive: true });
+  const directory = await mkdtemp(join(output, 'attachment-upload-workerd-'));
+  const ontology = 'ri.ontology.main.ontology.8f6154b4-9b65-42d7-a0f0-ef0402f63960';
+  const item = { type: 'object', apiName: 'Report' } as const;
+  const add = { type: 'action', apiName: 'add-report' } as const;
+  const merge = { type: 'action', apiName: 'merge-reports' } as const;
+  const snapshot = buildOntologySnapshot({
+    id: 'attachment-upload',
+    objectTypes: [{
+      id: item.apiName, key: ['id'], attributes: { id: 'string', document: 'attachment', files: 'array<attachment>' },
+    }],
+    connectors: [{ id: 'reports', objectType: item.apiName }],
+    facts: [{ connectorId: 'reports', id: 'baseline', document: null, files: [] }],
+    actionTypes: {
+      [add.apiName]: {
+        apiName: add.apiName, displayName: 'Add report', criteria: [], parameterOrdering: ['id', 'document', 'files'],
+        parameters: {
+          id: { dataType: { type: 'string' }, required: true },
+          document: { dataType: { type: 'attachment' }, required: true },
+          files: { dataType: { type: 'array', subType: { type: 'attachment' } }, required: false },
+        },
+        rules: [{ type: 'addObject', objectType: item.apiName, propertyValues: {
+          id: { type: 'parameterId', parameterId: 'id' }, document: { type: 'parameterId', parameterId: 'document' },
+          files: { type: 'parameterId', parameterId: 'files' },
+        } }],
+      },
+      [merge.apiName]: {
+        apiName: merge.apiName, displayName: 'Merge reports', criteria: [], parameterOrdering: ['scenario'],
+        parameters: { scenario: { dataType: { type: 'scenarioReference' }, required: true } },
+        rules: [{ type: 'applyScenario', scenarioParameter: 'scenario', objectTypes: [item.apiName] }],
+      },
+    },
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (subject, clientId, scope) => new SignJWT({ scope, client_id: clientId })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'private-attachment' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com').setSubject(subject)
+    .setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const readScope = 'api:ontologies-read';
+  const writeScope = 'api:ontologies-write';
+  const reader = await issue('reader', 'reader', readScope);
+  const writer = await issue('writer', 'writer', `${readScope} ${writeScope}`);
+  const writerUpload = await issue('writer', 'writer', writeScope);
+  const scenarioWriter = await issue('writer', 'scenario-client', `${readScope} ${writeScope}`);
+  const config = {
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'private-attachment' }] }),
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_MAIN_WRITER_CLIENT_ID: 'writer',
+    FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_ATTACHMENT_KEY: randomBytes(32).toString('base64url'),
+  };
+  let { mf } = await start(config, b2, directory);
+  t.after(async () => { await mf.dispose(); await rm(directory, { recursive: true, force: true }); });
+  const base = 'https://yataverse.com';
+  const attachments = '/api/v2/ontologies/attachments/';
+  const action = `/api/v2/ontologies/${ontology}/actions/${add.apiName}`;
+  const raw = (path, credential, init = {}) => mf.dispatchFetch(base + path, {
+    ...init, headers: { authorization: `Bearer ${credential}`, ...init.headers },
+  });
+  const upload = (credential, filename, bytes, headers = {}) => raw(attachments + 'upload?filename=' + encodeURIComponent(filename),
+    credential, { method: 'POST', headers: { 'content-type': 'application/octet-stream', ...headers }, body: bytes });
+  const bytes = Uint8Array.of(0, 128, 255);
+  assert.equal((await upload(reader, 'denied.bin', bytes)).status, 403);
+  assert.equal((await upload(writerUpload, 'forbidden.bin', bytes, { origin: 'http://localhost:3000' })).status, 403);
+  assert.equal((await upload(writerUpload, '../bad.bin', bytes)).status, 400);
+  const pending = await upload(writerUpload, 'pending.bin', bytes);
+  assert.equal(pending.status, 200);
+  const pendingRid = (await pending.json()).rid;
+  assert.equal((await raw(attachments + pendingRid, reader)).status, 404);
+  assert.equal((await raw(attachments + pendingRid, scenarioWriter)).status, 404);
+  assert.deepEqual(new Uint8Array(await (await raw(attachments + pendingRid + '/content', writer)).arrayBuffer()), bytes);
+
+  const requests: string[] = [];
+  const sdk = (credential: string) => createClient(base, ontology, async () => credential, undefined, (input, init) => {
+    requests.push(new URL(input instanceof Request ? input.url : input).pathname);
+    return mf.dispatchFetch(input, init);
+  });
+  const large = new Uint8Array(8 * 1024 * 1024 + 33);
+  large.set(bytes);
+  large.set(bytes, large.length - bytes.length);
+  await sdk(writer)(add).applyAction({
+    id: 'uploaded', document: createAttachmentUpload(new Blob([large], { type: 'application/pdf' }), '報告.pdf'),
+    files: [createAttachmentUpload(new Blob([]), 'empty.bin')],
+  });
+  assert.deepEqual(requests.filter(path => path === attachments + 'upload' || path === action + '/apply').sort(),
+    [attachments + 'upload', attachments + 'upload', action + '/apply'].sort());
+  const report = await sdk(reader)(item).fetchOne('uploaded');
+  assert.equal((await report.document.fetchMetadata()).filename, '報告.pdf');
+  const largeResponse = await report.document.fetchContents();
+  assert.deepEqual(new Uint8Array(await largeResponse.arrayBuffer()), large);
+  assert.equal((await (await report.files[0].fetchContents()).arrayBuffer()).byteLength, 0);
+  assert.ok([...b2.objects.keys()].some(key => key.endsWith('/1') && key.includes('foundry-private-attachments')));
+  for (const [key, stored] of b2.objects) {
+    if (key.includes('foundry-private-attachments')) assert.ok(!Buffer.from(stored).includes(Buffer.from('報告.pdf')));
+  }
+
+  const rawAction = (path, body, credential = writer) => raw(path, credential, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const missing = 'ri.attachments.main.attachment.upload-' + randomUUID();
+  const rejected = await rawAction(action + '/applyBatch', { requests: [
+    { parameters: { id: 'aborted', document: pendingRid } }, { parameters: { id: 'missing', document: missing } },
+  ] });
+  assert.equal(rejected.status, 400);
+  assert.deepEqual((await sdk(reader)(item).where({ id: 'aborted' }).fetchPage()).data, []);
+  const wrongClient = await rawAction(action + '/apply?scenarioRid=' + (await createScenario(sdk(scenarioWriter))).getScenarioReference(),
+    { parameters: { id: 'forbidden', document: pendingRid } }, scenarioWriter);
+  assert.equal((await wrongClient.json()).validation.result, 'INVALID');
+
+  const scenario = await createScenario(sdk(scenarioWriter));
+  await scenario(add).applyAction({ id: 'scenario-only', document: createAttachmentUpload(new Blob([bytes]), 'scenario.bin') });
+  const scenarioItem = await scenario(item).fetchOne('scenario-only');
+  const scenarioAttachment = (await scenarioItem.document.fetchMetadata()).rid;
+  assert.equal((await raw(attachments + scenarioAttachment, reader)).status, 404);
+  await assert.rejects(withScenario(sdk(reader), scenario.getScenarioReference())(item).fetchOne('scenario-only'), { statusCode: 404 });
+  await sdk(writer)(merge).applyAction({ scenario: scenario.getScenarioReference() });
+  assert.deepEqual(new Uint8Array(await (await raw(attachments + scenarioAttachment + '/content', reader)).arrayBuffer()), bytes);
+
+  await mf.dispose();
+  ({ mf } = await start(config, b2, directory));
+  const persisted = await sdk(reader)(item).fetchOne('uploaded');
+  assert.equal((await persisted.document.fetchMetadata()).filename, '報告.pdf');
+  assert.deepEqual(new Uint8Array(await (await persisted.document.fetchContents()).arrayBuffer()), large);
+  assert.equal((await raw(attachments + scenarioAttachment, reader)).status, 200);
 });
 
 test('official SDK reads single and multiple CAR attachments through the Worker', async (t) => {
