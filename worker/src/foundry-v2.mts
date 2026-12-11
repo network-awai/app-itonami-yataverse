@@ -934,14 +934,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       if (functionRoute.kind === 'execute') {
         const input = parseStreamingQueryRequest(await readBoundedJson(request, readCapped, 32 * 1024), false);
         const hosted = hostedQueries?.get([undefined], functionRoute.apiName, input.branch, input);
-        if (hosted) return reply(await executeQueryFunction(hosted, input.parameters, request.signal));
-        const result = await handlePublishedSqlFunction({
-          request, env, readCapped, loadSnapshot, functionName: functionRoute.apiName, isMetadata: false, streaming: input,
-          scopedSnapshot: approvedSnapshot(env) ? publishedSqlSnapshot(input.branch) : undefined,
-        });
-        if (!result) throw queryNotFound(functionRoute.apiName);
-        if (!result.ok) return result;
-        return reply({ value: (await result.json()).value });
+        if (!hosted) throw queryNotFound(functionRoute.apiName);
+        return reply(await executeQueryFunction(hosted, input.parameters, request.signal));
       }
       if (functionRoute.kind === 'executeAsync') {
         const input = parseStreamingQueryRequest(await readBoundedJson(request, readCapped, 32 * 1024));

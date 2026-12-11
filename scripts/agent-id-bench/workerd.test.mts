@@ -139,12 +139,17 @@ test('official SDK reads and executes SQL Function versions pinned by an approve
     assert.equal(latest.version, '2.0.0');
     assert.deepEqual(latest.typeReferences, v1.typeReferences);
     assert.equal((await Query.getByRid(client, { ...preview, rid: v1.rid, version: v1.version })).version, '1.0.0');
-    assert.deepEqual(await Query.execute(client, name, {}, preview), { value: [{ total: 42 }] });
-    assert.deepEqual(await Query.execute(client, name, { version: v1.version }, preview), { value: [{ total: 41 }] });
-    assert.deepEqual(await Query.execute(client, name, { latestVersionResolution: 'PUBLISH_TIME' }, preview), { value: [{ total: 41 }] });
-    assert.deepEqual(await Query.execute(client, 'legacyQuery', {}, preview), { value: [{ total: 47 }] });
+    const scope = { ontology: config.FOUNDRY_ONTOLOGY_RID };
+    await assert.rejects(Query.execute(client, name, {}, preview), { statusCode: 404 });
+    assert.deepEqual(await Query.executeAsync(client, name, scope, preview), { type: 'completed', value: [{ total: 42 }] });
+    assert.deepEqual(await Query.executeAsync(client, name, { ...scope, version: v1.version }, preview),
+      { type: 'completed', value: [{ total: 41 }] });
+    assert.deepEqual(await Query.executeAsync(client, name, { ...scope, latestVersionResolution: 'PUBLISH_TIME' }, preview),
+      { type: 'completed', value: [{ total: 41 }] });
+    assert.deepEqual(await Query.executeAsync(client, 'legacyQuery', scope, preview),
+      { type: 'completed', value: [{ total: 47 }] });
     await assert.rejects(Query.get(client, 'unapprovedQuery', preview), { statusCode: 404 });
-    await assert.rejects(Query.execute(client, name, { branch: 'missing' }, preview), { statusCode: 404 });
+    await assert.rejects(Query.executeAsync(client, name, { ...scope, branch: 'missing' }, preview), { statusCode: 404 });
     const metadata = await OntologiesV2.getFullMetadata(client, config.FOUNDRY_ONTOLOGY_RID, preview);
     assert.equal(metadata.queryTypes[name].version, '1.0.0');
   }
@@ -161,7 +166,8 @@ test('official SDK reads and executes SQL Function versions pinned by an approve
   const denied = await clients({ READ_DENY_CIDS: snapshot.blockCids.sqlFunctions });
   t.after(() => denied.mf.dispose());
   await assert.rejects(Query.get(denied.client, name, preview), { statusCode: 451 });
-  await assert.rejects(Query.execute(denied.client, name, {}, preview), { statusCode: 451 });
+  await assert.rejects(Query.executeAsync(denied.client, name, { ontology: config.FOUNDRY_ONTOLOGY_RID }, preview),
+    { statusCode: 451 });
   assert.equal(b2.calls.put, 0);
 });
 
