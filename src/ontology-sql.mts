@@ -23,6 +23,8 @@
 
 import { commonSqlType, containsSqlInt64, containsSqlMap, containsSqlTimestamp, expressionSqlType, listElementType, MAX_ARROW_NESTING, nativeSqlType, type SqlArrowType } from './ontology-sql-types.mts';
 import { parseSqlCalendar, sqlCalendarText, SqlTimestamp } from './ontology-sql-datetime.mts';
+import { datasetSqlTableKey, isDatasetBranch, isDatasetPath, isDatasetRid, isDatasetTransactionRid,
+  type DatasetSqlReference } from './foundry-dataset-reference.mts';
 import { lookupSqlMapKey, readTypedSqlValue, SqlMap } from './ontology-sql-map.mts';
 import {
   calculateDecimal, calculateDecimalAggregate, castDecimal, decimalFromLiteral, decimalFromText,
@@ -984,6 +986,33 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
       return { table: null, subquery, alias };
     }
     const table = parseTableRefIdent();
+    if (dialect === 'palantir') {
+      const datasetName = name => isDatasetPath(name) || isDatasetRid(name);
+      let dataset: DatasetSqlReference | undefined;
+      if (datasetName(table)) {
+        dataset = { identifier: table };
+        if (isPunc('.')) {
+          next();
+          const suffix = parseIdent();
+          if (!suffix.startsWith('branch_') || !isDatasetBranch(suffix.slice(7))) bad('sql-syntax-error', 'invalid Dataset branch qualifier');
+          dataset.branch = suffix.slice(7);
+        }
+      } else if (isPunc('.') && peek(1).type === 'ident' && datasetName(peek(1).value)) {
+        if (!isDatasetBranch(table)) bad('sql-syntax-error', 'invalid Dataset branch qualifier');
+        next();
+        dataset = { identifier: parseIdent(), branch: table };
+      }
+      if (dataset) {
+        if (eatWord('VERSION')) {
+          expectWord('AS');
+          expectWord('OF');
+          const version = parseIdent();
+          if (!isDatasetTransactionRid(version)) bad('sql-syntax-error', 'expected a Dataset transaction RID');
+          dataset.version = version;
+        }
+        return { table: datasetSqlTableKey(dataset), subquery: null, alias: parseOptionalAlias() ?? dataset.identifier, dataset };
+      }
+    }
     const alias = parseOptionalAlias() ?? table;
     return { table, subquery: null, alias };
   }
@@ -1026,7 +1055,7 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
           expectWord('ON');
           on = parseOr(depth);
         }
-        joins.push({ kind: joinKind, table: src.table, subquery: src.subquery, alias: src.alias, on });
+        joins.push({ ...src, kind: joinKind, on });
       }
     } else {
       from = { table: '__dual', subquery: null, alias: '__dual' };

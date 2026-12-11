@@ -94,7 +94,8 @@ export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccess
       lookupCellMarkings(markingsByObject.get(pkKey([objectType, primaryKey])), property, element)
     : undefined;
   const scoped = {
-    ...snapshot, facts, quads, mediaItems, branches: [], accessViewRevision: revision, accessViewBranch, accessViewScenario, propertyMarkings,
+    ...snapshot, facts, quads, mediaItems, branches: [], datasetTables: undefined,
+    accessViewRevision: revision, accessViewBranch, accessViewScenario, propertyMarkings,
     stats: { ...snapshot.stats, facts: facts.length, quads: quads.length },
   };
   return { ...scoped, tables: projectTables(scoped, { maxJoinedRows: limits.maxJoinedRows, requireVisibleLinkEndpoints: true }) };

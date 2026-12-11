@@ -351,3 +351,27 @@ test('Ontology CAR binds SQL Function definitions and versions without changing 
     { code: 'duplicate-sql-function-version' });
   assert.throws(() => buildOntologySnapshot({ ...spec, sqlFunctions: [{ ...first, version: 1 }] }), { code: 'invalid-sql-function' });
 });
+
+test('typed Dataset tables are CID-bound and keep their empty schema without joining the Ontology catalog', () => {
+  const dataset = (quantity: number | undefined) => buildOntologySnapshot({
+    id: 'same-dataset-snapshot',
+    datasetTables: {
+      items: {
+        columns: [{ name: 'id', type: 'string' }, { name: 'quantity', type: 'integer' }],
+        rows: quantity === undefined ? [] : [{ id: 'a', quantity }],
+      },
+    },
+  });
+  const first = dataset(1);
+  const updated = dataset(2);
+  const empty = dataset(undefined);
+  assert.notEqual(first.blockCids.datasetTables, updated.blockCids.datasetTables);
+  assert.notEqual(first.basisCid, updated.basisCid);
+  const verified = verifyOntologySnapshot(empty.carBytes);
+  assert.deepEqual(verified.datasetTables.items, { columns: [{ name: 'id', type: 'string' }, { name: 'quantity', type: 'integer' }], rows: [] });
+  assert.equal(verified.tables.has('items'), false);
+  const incomplete = new Map(first.blocks);
+  incomplete.delete(first.blockCids.datasetTables);
+  assert.throws(() => verifyOntologySnapshot(incomplete, { rootCid: first.basisCid }), { code: 'closure-incomplete' });
+  assert.throws(() => dataset(1.5), { code: 'invalid-dataset-cell' });
+});

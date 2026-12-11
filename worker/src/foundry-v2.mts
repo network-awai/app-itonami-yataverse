@@ -39,6 +39,8 @@ import { isScenarioRid, parseScenarioCreate, scenarioNotFound, scenarioQueryPara
 import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql-table-providers.mts';
 import { isDurableSavedSqlId, workerSavedSql } from './foundry-saved-sql-results.mts';
 import { isAsyncSavedSqlId, savedSqlCoordinator, sqlExecutionUnavailable } from './foundry-saved-sql-execution.mts';
+import { foundryDatasetTables } from './foundry-dataset-sql.mts';
+import { datasetSqlReferences } from '../../src/foundry-dataset-reference.mts';
 import type { SavedSqlExecutionOutcome, SavedSqlScope } from '../../src/osdk/saved-sql-execution-state.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
 import { pageRequestKey, projectSnapshotRows, readSnapshotPage, staleSnapshot, wantsSnapshotPage } from '../../src/osdk/object-set-snapshot.mts';
@@ -67,7 +69,7 @@ import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAc
 
 import uiPolicy from '../../ontology/awai-vm-ui.json' with { type: 'json' };
 import { forecastAwaiVm } from '../../src/awai-vm-forecast.mts';
-import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlFunctionMetadata, ontologySqlSchemaTables, sqlJsonRows, SqlError } from '../../src/ontology-sql.mts';
+import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlFunctionMetadata, ontologySqlSchemaTables, parseSql, sqlJsonRows, SqlError } from '../../src/ontology-sql.mts';
 import {
   savedSqlFormat, SAVED_SQL_READ_SCOPE, serializeSavedSql, validateSavedSqlFormat,
 } from '../../src/foundry-saved-sql.mts';
@@ -520,6 +522,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         loadSnapshot,
         openStore,
         now,
+        snapshotReader,
         owner: JSON.stringify([ontology.rid, claims.sub, claims.client_id ?? null]),
         sqlExecute,
         sqlStatus,
@@ -2151,6 +2154,7 @@ async function handleFoundrySqlRoute({
   loadSnapshot,
   openStore,
   now,
+  snapshotReader,
   owner,
   sqlExecute,
   sqlStatus,
@@ -2175,7 +2179,16 @@ async function handleFoundrySqlRoute({
     });
   }
 
+  const datasetResolver = () => foundryDatasetTables(env.FOUNDRY_SQL_DATASETS, snapshotReader, cid => {
+    if (!approvedSnapshot(env, cid)) throw new StoreError(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
+    return loadApprovedCar(cid, loadSnapshot);
+  });
+
   async function authorize(scope: SavedSqlScope) {
+    if (scope.datasetInputs) {
+      await datasetResolver().authorize(scope.datasetInputs);
+      return;
+    }
     const cid = approvedSnapshot(env, scope.basisCid);
     if (!cid) return error(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
     try {
@@ -2209,28 +2222,49 @@ async function handleFoundrySqlRoute({
     }
     const serializationFormat = savedSqlFormat(body.serializationFormat);
     if (!serializationFormat) return error(400, 'INVALID_ARGUMENT', 'InvalidSerializationFormat');
-    const cid = approvedSnapshot(env, body.basisCid ?? env.FOUNDRY_SNAPSHOT_CID);
-    if (!cid) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
-    const requestedBranch = body.branch ?? (Array.isArray(body.fallbackBranchIds) ? body.fallbackBranchIds : undefined);
-    let snapshot;
-    try {
-      snapshot = await loadApprovedCar(cid, loadSnapshot, requestedBranch);
-    } catch (failure) {
-      return snapshotError(failure);
+    const dialect = body.dialect ?? 'palantir';
+    let ast;
+    if (dialect === 'palantir') {
+      try { ast = parseSql(body.query, { dialect, maxQueryBytes: WORKER_FOUNDRY_SQL_LIMITS.maxQueryBytes }); }
+      catch (failure) {
+        // Keep the established saved-query failure response when the SQL parser rejects the input.
+        if (!(failure instanceof SqlError)) throw failure;
+      }
     }
-    const scope = {
-      basisCid: snapshot.basisCid, accessViewRevision: snapshot.accessViewRevision, accessViewBranch: snapshot.accessViewBranch?.name,
-    };
+    const references = ast ? datasetSqlReferences(ast) : [];
+    let snapshot;
+    let scope: SavedSqlScope;
+    if (references.length) {
+      if (body.basisCid !== undefined || body.scenario !== undefined || body.branch !== undefined || body.objectSets !== undefined
+          || ast.explain || ast.declares?.length) {
+        return error(400, 'INVALID_ARGUMENT', 'QueryParseError', {}, { errorMessage: 'Dataset queries require SELECT with Dataset sources' });
+      }
+      const data = await datasetResolver().resolve(references, body.fallbackBranchIds);
+      snapshot = data.snapshot;
+      scope = { basisCid: snapshot.basisCid, datasetInputs: data.datasetInputs };
+    } else {
+      const cid = approvedSnapshot(env, body.basisCid ?? env.FOUNDRY_SNAPSHOT_CID);
+      if (!cid) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
+      const requestedBranch = body.branch ?? (Array.isArray(body.fallbackBranchIds) ? body.fallbackBranchIds : undefined);
+      try {
+        snapshot = await loadApprovedCar(cid, loadSnapshot, requestedBranch);
+      } catch (failure) {
+        return snapshotError(failure);
+      }
+      scope = {
+        basisCid: snapshot.basisCid, accessViewRevision: snapshot.accessViewRevision, accessViewBranch: snapshot.accessViewBranch?.name,
+      };
+    }
     const restricted = scope.accessViewRevision !== undefined;
     if (restricted && body.scenario) return error(403, 'PERMISSION_DENIED', 'RestrictedOntologySnapshot');
     const execute = () => {
       const res = executeSql(snapshot, body.query, {
-        dialect: body.dialect ?? 'palantir',
+        dialect,
         preserveBigInt: true,
         parameters: body.parameters,
         objectSets: body.objectSets,
         branch: restricted ? undefined : body.branch,
-        fallbackBranchIds: restricted ? undefined : body.fallbackBranchIds,
+        fallbackBranchIds: restricted || scope.datasetInputs ? undefined : body.fallbackBranchIds,
         scenario: body.scenario,
         hardLimits: WORKER_FOUNDRY_SQL_LIMITS,
       });
