@@ -53,11 +53,14 @@ test('documented React spec gaps still reproduce (update docs/osdk-react-spec-ga
     const derived = await call('POST', '/objectSets/loadObjects', { objectSet: { type: 'withProperties', objectSet: set, derivedProperties: {} } });
     assert.equal(derived.body.errorName, 'UnsupportedObjectSetType');
 
-    // G5 time-bucketed aggregation (FilterList TIMELINE / date histograms).
+    // G5: verify the daily bucket used by time histograms and the interval filter gap.
     const duration = await call('POST', '/objectSets/aggregate', {
       objectSet: set, aggregation: [{ type: 'count', name: 'count' }], groupBy: [{ type: 'duration', field: 'recordedAt', value: 1, unit: 'DAYS' }],
     });
-    assert.equal(duration.body.errorName, 'UnsupportedGroupByType');
+    assert.equal(duration.status, 200);
+    assert.deepEqual(duration.body, { accuracy: 'ACCURATE', data: [
+      { group: { recordedAt: '2026-12-03T00:00:00.000Z' }, metrics: [{ name: 'count', value: 1 }] },
+    ] });
     const interval = await call('POST', '/objectSets/loadObjects', { objectSet: { type: 'filter', objectSet: set, where: { type: 'interval', field: 'summary', rule: {} } } });
     assert.equal(interval.body.errorName, 'UnsupportedFilterType');
 
