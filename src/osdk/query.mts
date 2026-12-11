@@ -385,14 +385,19 @@ function tokenDigest(context: unknown, offset: number): string {
 }
 
 /** Offset pagination whose tokens are bound to the request (minus the token). */
-export function page<T>(items: T[], rawSize: unknown, token: unknown, context: unknown): { data: T[]; nextPageToken?: string } {
+export function page<T>(
+  items: T[], rawSize: unknown, token: unknown, context: unknown, previousContext?: unknown,
+): { data: T[]; nextPageToken?: string } {
   const size = rawSize === undefined || rawSize === null ? DEFAULT_PAGE_SIZE : Number(rawSize);
   if (!Number.isInteger(size) || size < 1 || size > MAX_PAGE_SIZE) throw bad('InvalidPageSize', { pageSize: rawSize });
   let offset = 0;
   if (token !== undefined && token !== null && token !== '') {
     const match = /^y1\.(\d{1,9})\.([\w-]{32})$/.exec(String(token));
     offset = Number(match?.[1]);
-    if (!match || match[2] !== tokenDigest(context, offset)) throw bad('InvalidPageToken');
+    if (!match || (match[2] !== tokenDigest(context, offset)
+      && (previousContext === undefined || match[2] !== tokenDigest(previousContext, offset)))) {
+      throw bad('InvalidPageToken');
+    }
   }
   const data = items.slice(offset, offset + size);
   const next = offset + size;
