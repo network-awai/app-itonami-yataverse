@@ -4357,7 +4357,13 @@ export function defineOntologySqlFunction(def) {
     sql: def.sql,
     parameters: Object.freeze(parameters),
     output: def.output ?? { type: 'array', subType: { type: 'struct', fields: [] } },
+    typeReferences: def.typeReferences ?? {},
   });
+}
+
+export function ontologySqlFunctionMetadata(definition: ReturnType<typeof defineOntologySqlFunction>) {
+  const { apiName, rid, version, description, parameters, output, typeReferences } = definition;
+  return { apiName, rid, version, description, parameters, output, typeReferences };
 }
 
 /**

@@ -39,7 +39,7 @@ import { syntheticRows } from './seed.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology } from './conjure-links.mts';
 import {
   FUNCTION_EVENT_STREAM, STREAMING_QUERY_ROUTE, functionDataEvent, functionErrorEvent,
-  parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview, selectStreamingQuery,
+  parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview, selectOntologyQueryVersion, selectStreamingQuery,
 } from './streaming-query.mts';
 import { StagedOntologyTransaction } from './staged-transaction.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
@@ -59,7 +59,7 @@ import {
   isTemporaryObjectSetRid, objectSetNotFound, TEMPORARY_OBJECT_SET_RID_PREFIX,
   TEMPORARY_OBJECT_SET_TTL_MS, validateTemporaryObjectSetQuery,
 } from './temporary-object-set.mts';
-import { DEFAULT_SQL_LIMITS, executeSql, executeOntologySqlFunction, defineOntologySqlFunction, sqlJsonRows, SqlError } from '../ontology-sql.mts';
+import { DEFAULT_SQL_LIMITS, executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlFunctionMetadata, sqlJsonRows, SqlError } from '../ontology-sql.mts';
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from '../ontology-flight-sql.mts';
 import {
   executeFoundryOntologySql, ONTOLOGY_SQL_CONTENT_TYPE, parseOntologySqlRequest, requireOntologySqlPreview,
@@ -221,7 +221,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       { ...validated, publishedAt: fnDef.publishedAt });
   }
   function sqlFunction(apiName: string, version: string | undefined) {
-    return selectStreamingQuery(sqlFunctionVersions.values(), apiName, { version, latestVersionResolution: 'SEMANTIC_VERSION' })
+    return selectOntologyQueryVersion(sqlFunctionVersions.values(), apiName, version)
       ?? (version === undefined ? sqlFunctionsMap.get(apiName) : undefined);
   }
   for (const apiName of sqlFunctionsMap.keys()) sqlFunctionsMap.set(apiName, sqlFunction(apiName, undefined)!);
@@ -1084,9 +1084,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           { version, latestVersionResolution: 'SEMANTIC_VERSION' });
         if (hosted) return hostedQueryMetadata(hosted);
         const fn = sqlFunction(name, version);
-        if (!fn) return undefined;
-        const { apiName, rid, version: resolvedVersion, description, parameters, output } = fn;
-        return { apiName, rid, version: resolvedVersion, description, parameters, output };
+        return fn && ontologySqlFunctionMetadata(fn);
       });
       return [200, ontologyFullMetadata(ontology, model, view.interfaces,
         { actions: requested.includeActionTypeFullMetadata, datasources: true }, { queries }, requested)];
@@ -1132,27 +1130,13 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
       branchOverlay(branchQuery ?? undefined);
       if (a === undefined) {
-        return [200, { data: [...sqlFunctionsMap.values()].map((f) => ({
-          apiName: f.apiName,
-          rid: f.rid,
-          version: f.version,
-          description: f.description,
-          parameters: f.parameters,
-          output: f.output,
-        })) }];
+        return [200, { data: [...sqlFunctionsMap.values()].map(ontologySqlFunctionMetadata) }];
       }
       if (b === undefined) {
         const version = url.searchParams.get('version') ?? undefined;
         const f = sqlFunction(a, version);
         if (!f) throw queryNotFound(a);
-        return [200, {
-          apiName: f.apiName,
-          rid: f.rid,
-          version: f.version,
-          description: f.description,
-          parameters: f.parameters,
-          output: f.output,
-        }];
+        return [200, ontologySqlFunctionMetadata(f)];
       }
     }
     if (collection === 'queries' && post && a !== undefined && b === 'execute' && c === undefined) {

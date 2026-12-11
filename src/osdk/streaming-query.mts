@@ -103,6 +103,18 @@ export function selectStreamingQuery<T extends QueryVersion>(
   return versions.sort((a, b) => compareSemanticVersions(b.version, a.version))[0]?.definition;
 }
 
+export function selectOntologyQueryVersion<T extends QueryVersion>(
+  definitions: Iterable<T>, apiName: string, version?: string,
+): T | undefined {
+  const candidates = [...definitions].filter(definition => definition?.apiName === apiName);
+  // Legacy SQL definitions can have no recorded publication time.
+  const hasPublicationTimes = candidates.every(definition => Number.isFinite(Date.parse(definition.publishedAt ?? '')));
+  return selectStreamingQuery(candidates, apiName, {
+    version,
+    latestVersionResolution: hasPublicationTimes ? 'PUBLISH_TIME' : 'SEMANTIC_VERSION',
+  });
+}
+
 export function queryNotFound(queryApiName: string): StoreError {
   return new StoreError(404, 'NOT_FOUND', 'QueryTypeNotFound', { queryType: queryApiName });
 }

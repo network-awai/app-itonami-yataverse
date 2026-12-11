@@ -12,7 +12,7 @@ import { remoteFunctionExecutions } from '../../src/osdk/remote-function-executi
 import { FUNCTIONS_READ_SCOPE, functionsQueryRoute, readFunctionsQueryMetadata, requireFunctionsQueryPreview } from '../../src/osdk/functions-query.mts';
 import {
   FUNCTION_EVENT_STREAM, FUNCTIONS_EXECUTE_SCOPE, STREAMING_QUERY_ROUTE, functionDataEvent, functionErrorEvent,
-  parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview, selectStreamingQuery,
+  parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview, selectOntologyQueryVersion, selectStreamingQuery,
 } from '../../src/osdk/streaming-query.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology, type ConjureView } from '../../src/osdk/conjure-links.mts';
 import { createLocalJWKSet, jwtVerify } from 'jose';
@@ -58,7 +58,7 @@ import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAc
 
 import uiPolicy from '../../ontology/awai-vm-ui.json' with { type: 'json' };
 import { forecastAwaiVm } from '../../src/awai-vm-forecast.mts';
-import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlSchemaTables, sqlJsonRows, SqlError } from '../../src/ontology-sql.mts';
+import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlFunctionMetadata, ontologySqlSchemaTables, sqlJsonRows, SqlError } from '../../src/ontology-sql.mts';
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import {
   executeFoundryOntologySql, ONTOLOGY_SQL_BODY_LIMIT, ONTOLOGY_SQL_CONTENT_TYPE,
@@ -981,7 +981,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
           if (typeof item?.apiName !== 'string') return [];
           const apiName = item.apiName.trim();
           const rid = item.rid ?? `ri.function-registry.main.function.${apiName}`;
-          return matches({ apiName, rid }) ? [{ ...defineOntologySqlFunction(item), publishedAt: item.publishedAt }] : [];
+          return matches({ apiName, rid }) ? [{ ...ontologySqlFunctionMetadata(publishedSqlDefinition(item)), publishedAt: item.publishedAt }] : [];
         });
       }));
     } catch (failure) {
@@ -1101,20 +1101,17 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       ontologyQueries: fullOntology ? builtInQueries : undefined,
       objectTypes: Boolean(metadata), objectName: metadata?.[2], fullObject: Boolean(metadata?.[3]),
       selected,
-      loadQueries: async (snapshot, branch, requested: MetadataSelection['queryTypes']) => {
-        if (!requested.size) return {};
-        const { allFns } = await publishedSqlFunctionScope({ env, loadSnapshot, scopedSnapshot: () => ({ snapshot }) });
-        return selectedQueryMetadata(requested, (name, version) => {
+      loadQueries: async (snapshot, branch, requested?: MetadataSelection['queryTypes']) => {
+        const { allFns, publishedFns } = await publishedSqlFunctionScope({ env, loadSnapshot, scopedSnapshot: () => ({ snapshot }) });
+        const names = requested ?? new Set<string>(publishedFns.map(definition => definition.apiName));
+        return selectedQueryMetadata(names, (name, version) => {
           const hosted = hostedQueries?.get([ontology.rid, ontology.apiName], name, branch,
             { version, latestVersionResolution: 'SEMANTIC_VERSION' });
           if (hosted) return hostedQueryMetadata(hosted);
           const builtIn = builtInQueries.find(definition => definition.apiName === name);
           if (builtIn) return isMainBranch(branch) && (version === undefined || version === builtIn.version) ? builtIn : undefined;
-          const rawFn = selectStreamingQuery(allFns, name, { version, latestVersionResolution: 'SEMANTIC_VERSION' })
-            ?? (version === undefined ? allFns.find(definition => definition?.apiName === name) : undefined);
-          if (!rawFn) return undefined;
-          const { apiName, rid, version: resolvedVersion, description, parameters, output } = defineOntologySqlFunction(rawFn);
-          return { apiName, rid, version: resolvedVersion, description, parameters, output };
+          const rawFn = selectPublishedSqlFunction(allFns, name, version);
+          return rawFn && ontologySqlFunctionMetadata(publishedSqlDefinition(rawFn));
         });
       },
     });
@@ -1670,8 +1667,9 @@ async function readCarMetadata(ontology, cid, loadSnapshot, url, {
     if (ontologyQueries) {
       const metadata = ontologyV2(ontology, snapshot.blockCids.registry);
       const flags = selected ? { actions: selected.includeActionTypeFullMetadata, datasources: true } : metadataOptions(url);
-      const queries = selected ? await loadQueries(snapshot, branchName, selected.queryTypes)
-        : isMainBranch(branchName) ? Object.fromEntries(ontologyQueries.map(definition => [definition.apiName, definition])) : {};
+      const builtIns = !selected && isMainBranch(branchName)
+        ? Object.fromEntries(ontologyQueries.map(definition => [definition.apiName, definition])) : {};
+      const queries = { ...builtIns, ...await loadQueries(snapshot, branchName, selected?.queryTypes) };
       return reply(ontologyFullMetadata(metadata, model, interfaces, flags, {
         objects: { [ontologySnapshot.apiName]: snapshotTypeMetadata() },
         actions: !selected || isMainBranch(branchName) ? { [importCarAction.apiName]: importCarAction } : {},
@@ -2146,12 +2144,30 @@ async function publishedSqlFunctionScope({ env, loadSnapshot, scopedSnapshot = u
   if (scopedSnapshot) {
     ({ snapshot, visible } = await scopedSnapshot());
   } else if (cid) {
-    snapshot = await loadSnapshot(cid);
+    snapshot = await loadApprovedCar(cid, loadSnapshot);
   }
-  return { snapshot, visible, allFns: [
-    ...configuredFns,
-    ...(Array.isArray(snapshot?.sqlFunctions) ? snapshot.sqlFunctions : Object.values(snapshot?.sqlFunctions ?? {})),
-  ] };
+  const publishedFns = Object.values(snapshot?.sqlFunctions ?? {});
+  const publishedNames = new Set(publishedFns.map(definition => definition.apiName));
+  // An approved CAR owns every version of a name it publishes. Legacy bindings
+  // continue to supply names that the published snapshot does not define.
+  const allFns = [...publishedFns, ...configuredFns.filter(definition =>
+    !publishedNames.has(typeof definition?.apiName === 'string' ? definition.apiName.trim() : definition?.apiName))];
+  return { snapshot, visible, allFns, publishedFns };
+}
+
+function publishedSqlDefinition(definition) {
+  try {
+    return defineOntologySqlFunction(definition);
+  } catch (failure) {
+    if (!(failure instanceof SqlError)) throw failure;
+    throw new StoreError(503, 'UNAVAILABLE', 'SqlFunctionDefinitionUnavailable', { queryApiName: definition.apiName });
+  }
+}
+
+function selectPublishedSqlFunction(definitions, name, version, selection = undefined) {
+  if (selection) return selectStreamingQuery(definitions, name, selection);
+  return selectOntologyQueryVersion(definitions, name, version)
+    ?? (version === undefined ? definitions.find(definition => definition?.apiName === name) : undefined);
 }
 
 async function handlePublishedSqlFunction({ request, env, readCapped, loadSnapshot, functionName, isMetadata, version = undefined, scopedSnapshot = undefined, streaming = undefined }) {
@@ -2163,20 +2179,10 @@ async function handlePublishedSqlFunction({ request, env, readCapped, loadSnapsh
     return snapshotError(failure);
   }
   const { allFns, snapshot, visible } = scope;
-  const rawFn = selectStreamingQuery(allFns, functionName, streaming ?? { version, latestVersionResolution: 'SEMANTIC_VERSION' })
-    ?? (!streaming && version === undefined ? allFns.find(f => f?.apiName === functionName) : undefined);
+  const rawFn = selectPublishedSqlFunction(allFns, functionName, version, streaming);
   if (!rawFn) return null;
-  const fnDef = defineOntologySqlFunction(rawFn);
-  if (isMetadata) {
-    return reply({
-      apiName: fnDef.apiName,
-      rid: fnDef.rid,
-      version: fnDef.version,
-      description: fnDef.description,
-      parameters: fnDef.parameters,
-      output: fnDef.output,
-    });
-  }
+  const fnDef = publishedSqlDefinition(rawFn);
+  if (isMetadata) return reply(ontologySqlFunctionMetadata(fnDef));
   if (!snapshot) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
   let body = {};
   try {
