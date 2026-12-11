@@ -59,6 +59,7 @@
     "@noble/hashes": "1.8.0",
     "jose": "6.2.19",
     "jsts": "2.12.1",
+    "semver": "7.8.6",
     "stripe": "23.2.0"
   },
   "packageManager": "pnpm@10.17.1",
@@ -75,6 +76,7 @@
     "@osdk/maker": "0.94.0",
     "@osdk/react": "2.96.0",
     "@osdk/react-components": "0.74.0",
+    "@types/semver": "7.8.0",
     "classnames": "2.5.1",
     "esbuild": "0.28.2",
     "happy-dom": "21.0.4",

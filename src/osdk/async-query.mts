@@ -1,5 +1,8 @@
 import { StoreError } from './store.mts';
-import { functionDataEvent, functionErrorEvent, queryNotFound, selectStreamingQuery, type QuerySelection } from './streaming-query.mts';
+import {
+  functionDataEvent, functionErrorEvent, queryNotFound, selectOntologyQueryVersion, selectStreamingQuery,
+  type OntologyQuerySelection, type QuerySelection,
+} from './streaming-query.mts';
 
 type QueryDataType = Readonly<{ type: string; [key: string]: unknown }>;
 type QueryParameter = Readonly<{ dataType: QueryDataType; required?: boolean; description?: string }>;
@@ -59,7 +62,10 @@ export function registerHostedQueries(queries: readonly HostedQuery[]) {
   return {
     catalog: queries.filter(query => branchKey(query.branch) === undefined)
       .map(query => ({ ...hostedQueryMetadata(query), publishedAt: query.publishedAt })),
-    get(ontology: readonly (string | undefined)[], apiName: string, branch?: string, selection: QuerySelection = defaultVersion) {
+    get(
+      ontology: readonly (string | undefined)[], apiName: string, branch?: string,
+      selection: QuerySelection | OntologyQuerySelection = defaultVersion,
+    ) {
       const scoped = registrations.get(apiName)?.filter(query => ontology.includes(query.ontology));
       if (!scoped?.length) return undefined;
       const candidates = scoped.filter(query => branchKey(query.branch) === branchKey(branch));
@@ -68,7 +74,8 @@ export function registerHostedQueries(queries: readonly HostedQuery[]) {
       if (registeredVersions.size !== candidates.length) {
         throw new StoreError(503, 'UNAVAILABLE', 'StreamingQueryRegistrationInvalid', { queryApiName: apiName });
       }
-      const query = selectStreamingQuery(candidates, apiName, selection);
+      const query = 'kind' in selection ? selectOntologyQueryVersion(candidates, apiName, selection)
+        : selectStreamingQuery(candidates, apiName, selection);
       if (!query) throw queryNotFound(apiName);
       return query;
     },
@@ -81,6 +88,10 @@ export function hostedQueryMetadata(query: HostedQuery) {
   const { apiName, rid, version, description = '', displayName, typeReferences, parameters } = query;
   const output = isAsyncQuery(query) ? { type: 'array', subType: query.elementType } : query.output;
   return { apiName, rid, version, description, displayName, typeReferences, parameters, output };
+}
+
+export function hostedOntologyQueryType(query: HostedQuery) {
+  return { ...hostedQueryMetadata(query), typeReferences: query.typeReferences ?? {} };
 }
 
 export function asyncQueryNeedsStreaming(query: AsyncQuery): never {
