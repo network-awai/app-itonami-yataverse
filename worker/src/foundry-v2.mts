@@ -467,7 +467,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       env,
       readCapped,
       loadSnapshot,
-      subject: claims.sub,
+      owner: JSON.stringify([ontology.rid, claims.sub, claims.client_id ?? null]),
       sqlExecute,
       sqlStatus,
       sqlResults,
@@ -2058,7 +2058,7 @@ async function handleFoundrySqlRoute({
   env,
   readCapped,
   loadSnapshot,
-  subject,
+  owner,
   sqlExecute,
   sqlStatus,
   sqlResults,
@@ -2096,7 +2096,7 @@ async function handleFoundrySqlRoute({
       });
       storeSqlQueryResult({
         queryId,
-        subject,
+        owner,
         status: 'succeeded',
         columns: res.columns,
         columnTypes: res.columnTypes,
@@ -2117,7 +2117,7 @@ async function handleFoundrySqlRoute({
       if (err instanceof SqlError) {
         storeSqlQueryResult({
           queryId,
-          subject,
+          owner,
           status: 'failed',
           columns: [],
           rows: [],
@@ -2142,8 +2142,15 @@ async function handleFoundrySqlRoute({
 
   const queryId = (sqlStatus ?? sqlResults ?? sqlCancel)?.[1];
   const entry = queryId ? sqlQueryCache.get(queryId) : null;
-  if (!entry || entry.subject !== subject) {
+  if (!entry || entry.owner !== owner) {
     return error(404, 'NOT_FOUND', 'SqlQueryNotFound');
+  }
+  const cid = approvedSnapshot(env, entry.basisCid);
+  if (!cid) return error(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
+  try {
+    await loadApprovedCar(cid, loadSnapshot);
+  } catch (failure) {
+    return snapshotError(failure);
   }
 
   if (sqlStatus) {

@@ -113,7 +113,9 @@ function snapshotStoreScope(env, fetchImpl) {
     id = nextFetchScopeId++;
     fetchScopeIds.set(fetchImpl, id);
   }
-  return `${id}|${env?.B2_ENDPOINT ?? ''}|${env?.B2_BUCKET ?? ''}`;
+  return JSON.stringify([
+    id, env?.B2_ENDPOINT, env?.B2_BUCKET, env?.B2_PREFIX ?? 'ipld/', env?.B2_KEY_ID, env?.READ_FALLBACK_URL,
+  ]);
 }
 
 export const DEFAULT_MAX_BLOCK_BYTES = 16 * 1024 * 1024;

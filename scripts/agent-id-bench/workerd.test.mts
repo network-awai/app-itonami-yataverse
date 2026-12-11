@@ -45,6 +45,44 @@ async function readRevision(coordinator) {
   return value && { revision: value.revision, envelope: value.envelope, expiresAt: value.expiresAt };
 }
 
+test('workerd scopes stored SQL results and cancellation to the OAuth client', { timeout: 15000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = clientId => new SignJWT({ scope: 'api:ontologies-read', client_id: clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'sql-scope', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject('sql-reader').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const owner = await issue('client-a');
+  const otherClient = await issue('client-b');
+  const snapshot = stagedSnapshot();
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222',
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'sql-scope' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  const sql = (path, bearer, options: RequestInit = {}) => mf.dispatchFetch('https://yataverse.com/api/v2/sqlQueries/' + path, {
+    ...options, headers: { authorization: `Bearer ${bearer}`, ...options.headers },
+  });
+  const submitted = await sql('execute', owner, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ query: "SELECT label FROM Child WHERE id = 'old'" }),
+  });
+  assert.equal(submitted.status, 200);
+  const { queryId } = await submitted.json();
+  for (const [operation, method] of [['getStatus', 'GET'], ['getResults', 'GET'], ['cancel', 'POST']]) {
+    const denied = await sql(`${queryId}/${operation}`, otherClient, { method });
+    assert.equal(denied.status, 404);
+    assert.equal((await denied.json()).errorName, 'SqlQueryNotFound');
+  }
+  const status = await sql(`${queryId}/getStatus`, owner);
+  assert.equal((await status.json()).status.type, 'succeeded');
+  const arrow = await sql(`${queryId}/getResults?format=arrow`, owner);
+  assert.equal(arrow.status, 200);
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await arrow.arrayBuffer())).rows, [{ label: 'before' }]);
+});
+
 test('official Platform SDK reads and executes preview Functions v2 through workerd', { timeout: 15000 }, async t => {
   const { privateKey, publicKey } = await generateKeyPair('ES256');
   const auth = (scope: string, subject: string, clientId: string) => new SignJWT({ scope, client_id: clientId })

@@ -213,6 +213,68 @@ test('Worker refuses scenario-scoped catalog, Function and Action requests witho
   assert.equal((await sql.json()).errorName, 'OntologyScenariosUnavailable');
 });
 
+test('stored Worker SQL results require the original OAuth client and a currently readable CAR', async () => {
+  const first = stagedSnapshot();
+  const replacement = buildOntologySnapshot({
+    id: 'replacement-sql-car',
+    objectTypes: [{ id: 'Child', key: ['id'], attributes: { id: 'string', label: 'string' } }],
+    connectors: [{ id: 'children', objectType: 'Child' }],
+    facts: [{ connectorId: 'children', id: 'old', label: 'replacement' }],
+  });
+  const store = fakeStore();
+  for (const snapshot of [first, replacement]) {
+    for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  }
+  const bindings = { ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: first.basisCid };
+  const owner = await token({ subject: 'sql-reader', clientId: 'client-a' });
+  const otherClient = await token({ subject: 'sql-reader', clientId: 'client-b' });
+  const otherSubject = await token({ subject: 'another-reader', clientId: 'client-a' });
+  const endpoint = 'https://yataverse.com/api/v2/sqlQueries';
+  const dispatch = (path, bearer = owner, options: RequestInit = {}, active = bindings) =>
+    handle(new Request(endpoint + path, {
+      ...options, headers: { authorization: `Bearer ${bearer}`, ...options.headers },
+    }), active, { fetchImpl: store.fetchImpl, now: NOW });
+  const execution = await dispatch('/execute', owner, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ query: "SELECT id, label FROM Child WHERE id = 'old'" }),
+  });
+  assert.equal(execution.status, 200);
+  const { queryId } = await execution.json();
+  const operations = [
+    ['getStatus', 'GET'], ['getResults', 'GET'], ['cancel', 'POST'],
+  ] as const;
+  const access = async (bearer, expectedStatus, expectedError, active = bindings) => {
+    for (const [operation, method] of operations) {
+      const response = await dispatch(`/${queryId}/${operation}`, bearer, { method }, active);
+      assert.equal(response.status, expectedStatus, operation);
+      assert.equal((await response.json()).errorName, expectedError, operation);
+    }
+  };
+  await access(otherClient, 404, 'SqlQueryNotFound');
+  await access(otherSubject, 404, 'SqlQueryNotFound');
+  await access(owner, 404, 'SqlQueryNotFound', {
+    ...bindings, FOUNDRY_ONTOLOGY_RID: 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222',
+  });
+  await access(owner, 403, 'ReadQueryInputsPermissionDenied', { ...bindings, FOUNDRY_SNAPSHOT_CID: replacement.basisCid });
+  await access(owner, 451, 'SnapshotUnavailable', { ...bindings, READ_DENY_CIDS: first.blockCids.facts });
+  await access(owner, 503, 'SnapshotUnavailable', { ...bindings, B2_PREFIX: 'independent-source/' });
+  const oldStillApproved = {
+    ...bindings, FOUNDRY_SNAPSHOT_CID: replacement.basisCid, FOUNDRY_ADDITIONAL_SNAPSHOT_CID: first.basisCid,
+  };
+  const result = await dispatch(`/${queryId}/getResults`, owner, {}, oldStillApproved);
+  assert.equal(result.status, 200);
+  assert.deepEqual((await result.json()).rows, [{ id: 'old', label: 'before' }]);
+  const arrow = await dispatch(`/${queryId}/getResults?format=arrow`, owner);
+  assert.equal(arrow.status, 200);
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await arrow.arrayBuffer())).rows, [{ id: 'old', label: 'before' }]);
+  const canceled = await dispatch(`/${queryId}/cancel`, owner, { method: 'POST' });
+  assert.equal(canceled.status, 200);
+  assert.equal((await canceled.json()).status.type, 'canceled');
+  const afterCancel = await dispatch(`/${queryId}/getResults`, owner);
+  assert.equal(afterCancel.status, 400);
+  assert.equal((await afterCancel.json()).errorName, 'SqlQueryCanceled');
+});
+
 test('Foundry v2 lists and resolves the configured ontology by name and RID', async () => {
   const bearer = await token();
   const listed = await get('?pageSize=1', bearer);
