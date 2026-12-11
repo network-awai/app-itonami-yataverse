@@ -21,7 +21,7 @@
 // non-leading or duplicate DECLARE, unallowlisted functions, deep nesting, prototype-polluting
 // identifiers, caller limit escalation, timeouts, and scans/results exceeding bounds.
 
-import { commonSqlType, containsSqlInt64, containsSqlMap, expressionSqlType, listElementType, MAX_ARROW_NESTING, type SqlArrowType } from './ontology-sql-types.mts';
+import { commonSqlType, containsSqlInt64, containsSqlMap, expressionSqlType, listElementType, MAX_ARROW_NESTING, nativeSqlType, type SqlArrowType } from './ontology-sql-types.mts';
 import { lookupSqlMapKey, readTypedSqlValue, SqlMap } from './ontology-sql-map.mts';
 import {
   calculateDecimal, calculateDecimalAggregate, castDecimal, decimalFromLiteral, decimalFromText,
@@ -1336,7 +1336,7 @@ function normalizeParamMap(raw) {
   return map;
 }
 
-function evalConstAstExpr(expr) {
+function evalConstAstExpr(expr, dialect) {
   if (!expr) return null;
   const c = extractConstant(expr);
   if (c.ok) return c.value;
@@ -1344,6 +1344,7 @@ function evalConstAstExpr(expr) {
     tables: [{ columnMap: new Map(), table: {} }],
     aliasToSlot: new Map(),
     isSingleTable: true,
+    dialect,
   };
   return evalCompiled(compileExpr(expr, scope, SqlError, { singleTableSlot: 0 }), EMPTY_ROW, null, null, () => {}, 0, null);
 }
@@ -1361,16 +1362,16 @@ function astContainsVar(node) {
   return false;
 }
 
-function substituteVarsInAst(node, scalarBindings) {
+function substituteVarsInAst(node, scalarBindings, scalarTypes) {
   if (!node || typeof node !== 'object') return node;
-  if (Array.isArray(node)) return node.map((item) => substituteVarsInAst(item, scalarBindings));
+  if (Array.isArray(node)) return node.map(item => substituteVarsInAst(item, scalarBindings, scalarTypes));
   if (node.kind === 'literal') return node;
   if (node.kind === 'var') {
     const key = node.name.toLowerCase();
     if (!scalarBindings.has(key)) {
       bad('sql-unbound-variable', `variable "@${node.name}" is not declared or bound`);
     }
-    return { kind: 'literal', value: scalarBindings.get(key) };
+    return { kind: 'literal', value: scalarBindings.get(key), arrowType: scalarTypes.get(key) };
   }
   const out = {};
   for (const [k, v] of Object.entries(node)) {
@@ -1385,7 +1386,7 @@ function substituteVarsInAst(node, scalarBindings) {
         out[k] = v;
       }
     } else if (v && typeof v === 'object') {
-      out[k] = substituteVarsInAst(v, scalarBindings);
+      out[k] = substituteVarsInAst(v, scalarBindings, scalarTypes);
     } else {
       out[k] = v;
     }
@@ -1437,6 +1438,7 @@ function resolveDeclaresAndBindings(ast, tablesMap, opts) {
   const paramMap = normalizeParamMap(opts.parameters);
   const objSetMap = normalizeParamMap(opts.objectSets);
   const scalarBindings = new Map();
+  const scalarTypes = normalizeParamMap(opts.parameterTypes);
   const virtualTables = new Map();
   virtualTables.set('__dual', DUAL_TABLE);
 
@@ -1458,19 +1460,25 @@ function resolveDeclaresAndBindings(ast, tablesMap, opts) {
         virtualTables.set(`@${low}`, resolvedTable);
       } else {
         let val;
+        const sourceType = opts.dialect === 'palantir'
+          ? paramMap.has(low) ? scalarTypes.get(low) : expressionSqlType(decl.defaultExpr, [])
+          : undefined;
         if (paramMap.has(low)) {
           val = paramMap.get(low);
         } else if (decl.defaultExpr) {
           val = decl.dataType?.startsWith('DECIMAL(')
-            ? numericLiteralText(decl.defaultExpr) ?? evalConstAstExpr(decl.defaultExpr)
-            : evalConstAstExpr(decl.defaultExpr);
+            ? numericLiteralText(decl.defaultExpr) ?? evalConstAstExpr(decl.defaultExpr, opts.dialect)
+            : evalConstAstExpr(decl.defaultExpr, opts.dialect);
         } else {
           val = null;
         }
         if (decl.dataType && val !== null && val !== undefined) {
-          val = castValue(val, decl.dataType, false, SqlError);
+          val = castValue(val, decl.dataType, false, SqlError, sourceType);
         }
         scalarBindings.set(low, val);
+        if (opts.dialect === 'palantir') {
+          scalarTypes.set(low, decl.dataType ? nativeSqlType(decl.dataType) : sourceType);
+        }
       }
     }
   }
@@ -1495,7 +1503,7 @@ function resolveDeclaresAndBindings(ast, tablesMap, opts) {
     }
   }
 
-  const effectiveAst = astContainsVar(ast) ? substituteVarsInAst(ast, scalarBindings) : ast;
+  const effectiveAst = astContainsVar(ast) ? substituteVarsInAst(ast, scalarBindings, scalarTypes) : ast;
   return { ast: effectiveAst, scalarBindings, virtualTables };
 }
 
@@ -1628,7 +1636,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
     case 'cast': {
       const literal = expr.targetType.startsWith('DECIMAL(') ? numericLiteralText(expr.expr) : undefined;
       const v = literal ?? evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
-      return castValue(v, expr.targetType, expr.tryCast, SqlError);
+      return castValue(v, expr.targetType, expr.tryCast, SqlError, expr.sourceType);
     }
     case 'extract': {
       const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
@@ -1759,7 +1767,8 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
         if (expr.nullIntolerant && value == null) return null;
         evalArgs[i] = value;
       }
-      return evalScalarFunction(expr.fn, evalArgs, compareValues, SqlError, ctx?.limits?.maxOutputBytes ?? DEFAULT_SQL_LIMITS.maxOutputBytes);
+      return evalScalarFunction(expr.fn, evalArgs, compareValues, SqlError,
+        ctx?.limits?.maxOutputBytes ?? DEFAULT_SQL_LIMITS.maxOutputBytes, expr.sourceElementType);
     }
     case 'agg': {
       if (!groupRows) bad('sql-aggregate-not-allowed-here', expr.fn);

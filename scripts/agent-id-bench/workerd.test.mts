@@ -105,6 +105,16 @@ test('Worker preserves signed BIGINT from a verified CAR and Foundry long parame
   const arrayValues = decodeArrowIpcStream(new Uint8Array(await arrays.arrayBuffer()));
   assert.deepEqual(arrayValues.schema.map(field => field.type), ['Int64', 'Int64', 'Int32', 'Utf8', 'Bool']);
   assert.deepEqual(arrayValues.rows, [{ item: low, missing: null, size: 2, joined: `${low}/∅`, unknown: null }]);
+
+  const floats = await SqlQueries.executeOntology(platform, {
+    ontologyIdentifier: ontology,
+    query: `SELECT CAST(? AS STRING) AS single_text, CAST(-0.0D AS STRING) AS negative_zero,
+      ARRAY_JOIN(ARRAY(1.0D,4.25D), ',') AS joined FROM Measurement WHERE reading = -9223372036854775808L`,
+    parameters: { type: 'unnamedParameterValues', values: [{ type: 'float', value: 1.2 }] },
+  }, { preview: true });
+  const floatText = decodeArrowIpcStream(new Uint8Array(await floats.arrayBuffer()));
+  assert.deepEqual(floatText.schema.map(field => field.type), ['Utf8', 'Utf8', 'Utf8']);
+  assert.deepEqual(floatText.rows, [{ single_text: '1.2', negative_zero: '-0.0', joined: '1.0,4.25' }]);
 });
 
 test('Worker runs the official WriteableClient inside an authorized staged Action', { timeout: 30_000 }, async t => {

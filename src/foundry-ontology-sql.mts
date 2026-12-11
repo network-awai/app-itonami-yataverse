@@ -1,5 +1,7 @@
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from './ontology-flight-sql.mts';
 import { parseInt64 } from './ontology-sql-int64.mts';
+import { isSqlFloatingType } from './ontology-sql-float-text.mts';
+import { commonSqlType, nativeSqlType, type SqlArrowType } from './ontology-sql-types.mts';
 import { DEFAULT_SQL_LIMITS, executeSql, isOntologySqlObjectTypeRid, PALANTIR_MAX_RESULT_ROWS, SqlError, validateSql } from './ontology-sql.mts';
 import { StoreError } from './osdk/store.mts';
 import { supportsObjectSet } from './osdk/object-set-validation.mts';
@@ -30,8 +32,13 @@ function parameterValue(value: unknown, depth = 0): unknown {
       if (typeof value.value === 'boolean') return value.value;
       break;
     case 'double':
-    case 'float':
       if (typeof value.value === 'number' && Number.isFinite(value.value)) return value.value;
+      break;
+    case 'float':
+      if (typeof value.value === 'number') {
+        const rounded = Math.fround(value.value);
+        if (Number.isFinite(rounded)) return rounded;
+      }
       break;
     case 'integer':
     case 'short': {
@@ -72,16 +79,34 @@ function parameterValue(value: unknown, depth = 0): unknown {
   return invalid('parameters');
 }
 
-function decodeParameters(parameters: unknown): JsonObject | undefined {
-  if (parameters === undefined) return undefined;
+function parameterType(value: unknown, depth = 0): SqlArrowType | undefined {
+  if (!object(value) || depth >= 32) return undefined;
+  if (value.type === 'null') return 'Null';
+  if (value.type === 'list' && Array.isArray(value.values)) {
+    const element = value.values.map(item => parameterType(item, depth + 1)).reduce(commonSqlType, 'Null');
+    return element === undefined ? undefined : { kind: 'List', element };
+  }
+  return typeof value.type === 'string' ? nativeSqlType(value.type) : undefined;
+}
+
+function decodeParameters(parameters: unknown) {
+  if (parameters === undefined) return {};
   if (!object(parameters)) return invalid('parameters');
+  let entries: [string, unknown][];
   if (parameters.type === 'namedParameterMapping' && object(parameters.mapping)) {
-    return Object.fromEntries(Object.entries(parameters.mapping).map(([name, value]) => [name, parameterValue(value)]));
+    entries = Object.entries(parameters.mapping);
+  } else if (parameters.type === 'unnamedParameterValues' && Array.isArray(parameters.values)) {
+    entries = parameters.values.map((value, index) => [`\0${index}`, value]);
+  } else {
+    return invalid('parameters');
   }
-  if (parameters.type === 'unnamedParameterValues' && Array.isArray(parameters.values)) {
-    return Object.fromEntries(parameters.values.map((value, index) => [`\0${index}`, parameterValue(value)]));
-  }
-  return invalid('parameters');
+  const values = Object.fromEntries(entries.map(([name, value]) => [name, parameterValue(value)]));
+  const parameterTypes = Object.fromEntries(entries.flatMap(([name, raw]) => {
+    const type = parameterType(raw);
+    return isSqlFloatingType(type) || (typeof type === 'object' && type.kind === 'List' && isSqlFloatingType(type.element))
+      ? [[name, type] as const] : [];
+  }));
+  return { parameters: values, parameterTypes };
 }
 
 export function requireOntologySqlPreview(search: URLSearchParams): void {
@@ -115,7 +140,7 @@ export function parseOntologySqlRequest(body: unknown) {
       tableProviders.set(normalized, objectSet as Record<string, any>);
     }
   }
-  return { query, ontologyIdentifier, branch, scenarioRid, dryRun, rowLimit, tableProviders, parameters: decodeParameters(body.parameters) };
+  return { query, ontologyIdentifier, branch, scenarioRid, dryRun, rowLimit, tableProviders, ...decodeParameters(body.parameters) };
 }
 
 export function executeFoundryOntologySql(
@@ -131,6 +156,7 @@ export function executeFoundryOntologySql(
   const options = {
     dialect: 'palantir',
     parameters: request.parameters,
+    parameterTypes: request.parameterTypes,
     branch: request.branch,
     resultRowLimit: request.rowLimit ?? PALANTIR_MAX_RESULT_ROWS,
     hardLimits,

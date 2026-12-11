@@ -290,7 +290,7 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
     case 'call':
       if (expr.fn === 'ABS') {
         const input = typeOf(expr.args[0]);
-        if (isDecimalType(input) || input === 'Int64') return input;
+        if (isDecimalType(input) || input === 'Int64' || input === 'Float32' || input === 'Float64') return input;
       }
       if (expr.fn === 'MOD' && expr.args.some(arg => typeOf(arg) === 'Int64')) {
         return commonSqlType(typeOf(expr.args[0]), typeOf(expr.args[1]));

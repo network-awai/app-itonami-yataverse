@@ -830,13 +830,17 @@ export function compileExpr(expr, scope, ErrorCtor, {
         })),
         elseExpr: expr.elseExpr ? compileExpr(expr.elseExpr, scope, ErrorCtor, subOpts) : null,
       };
-    case 'cast':
+    case 'cast': {
+      const input = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
+      const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
       return {
         kind: 'cast',
-        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        expr: input,
         targetType: expr.targetType,
         tryCast: Boolean(expr.tryCast),
+        sourceType: scope.dialect === 'palantir' ? expressionSqlType(input, sources) : undefined,
       };
+    }
     case 'extract':
       return {
         kind: 'extract',
@@ -960,6 +964,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
           if ([second, replacement].some(type => type !== undefined && type !== 'Null' && type !== 'Utf8')) {
             throw new ErrorCtor('sql-syntax-error', 'ARRAY_JOIN requires a string delimiter and string null replacement');
           }
+          return { ...expr, args, sourceElementType: scope.dialect === 'palantir' ? element : undefined };
         }
       }
       return { ...expr, args };
@@ -1521,6 +1526,7 @@ export function compileQueryPlan(
   const scope = {
     tables,
     aliasToSlot,
+    dialect,
     isSingleTable: tables.length === 1,
     hasOntologyTable,
     hasDatasetTable,

@@ -5,7 +5,8 @@
 
 import { castDecimal, parseDecimalType, SqlDecimal } from './ontology-sql-decimal.mts';
 import { fitsInt64, parseInt64, stringifySqlJson } from './ontology-sql-int64.mts';
-import { ontologyTypeName, parseOntologyType, validStructFieldNames } from './ontology-sql-types.mts';
+import { listElementType, ontologyTypeName, parseOntologyType, validStructFieldNames, type SqlArrowType } from './ontology-sql-types.mts';
+import { isSqlFloatingType, sparkFloatText } from './ontology-sql-float-text.mts';
 import { lookupSqlMapKey, makeSqlMap } from './ontology-sql-map.mts';
 import { decodeFormUrl, encodeFormUrl } from './ontology-sql-url.mts';
 
@@ -298,8 +299,9 @@ export function extractDateField(field, val, ErrorCtor) {
 
 // --- CAST / TRY_CAST ---
 
-export function castValue(val, targetType, tryCast, ErrorCtor) {
+export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlArrowType) {
   if (val === null || val === undefined) return null;
+  if (sourceType === 'Float32' && typeof val === 'number') val = Math.fround(val);
   const t = String(targetType).toUpperCase();
   const fail = (detail) => {
     if (tryCast) return null;
@@ -311,7 +313,8 @@ export function castValue(val, targetType, tryCast, ErrorCtor) {
   if (t.startsWith('ARRAY<') && t.endsWith('>')) {
     if (!Array.isArray(val)) return fail('expected an array');
     const element = t.slice(6, -1);
-    return val.map(value => castValue(value, element, tryCast, ErrorCtor));
+    const sourceElement = listElementType(sourceType);
+    return val.map(value => castValue(value, element, tryCast, ErrorCtor, sourceElement));
   }
   if (t.startsWith('MAP<') && t.endsWith('>')) {
     const map = parseOntologyType(String(targetType));
@@ -333,6 +336,9 @@ export function castValue(val, targetType, tryCast, ErrorCtor) {
     case 'VARCHAR':
     case 'CHAR':
     case 'TEXT':
+      if (isSqlFloatingType(sourceType) && (typeof val === 'number' || typeof val === 'bigint' || val instanceof SqlDecimal)) {
+        return sparkFloatText(Number(val), sourceType);
+      }
       if (val instanceof SqlDecimal) return val.toString();
       if (typeof val === 'object') return stringifySqlJson(val);
       return String(val);
@@ -434,7 +440,7 @@ function toFiniteNumber(v) {
 
 // --- Scalar Function Evaluator ---
 
-export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutputBytes) {
+export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutputBytes, sourceElementType?: SqlArrowType) {
   const n = args.length;
   switch (fn) {
     // --- General / Null handling ---
@@ -915,7 +921,7 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
         if (value !== null && typeof value === 'object' && !(value instanceof SqlDecimal)) {
           throw new ErrorCtor('sql-syntax-error', 'ARRAY_JOIN requires scalar array elements');
         }
-        const part: string = value == null ? replacement : castValue(value, 'STRING', false, ErrorCtor);
+        const part: string = value == null ? replacement : castValue(value, 'STRING', false, ErrorCtor, sourceElementType);
         length += (parts.length ? delimiter.length : 0) + part.length;
         if (length > maxOutputBytes) {
           throw new ErrorCtor('output-size-exceeded', `ARRAY_JOIN exceeds maxOutputBytes=${maxOutputBytes}`);
