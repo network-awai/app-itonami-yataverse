@@ -367,7 +367,7 @@ test('Worker preserves signed BIGINT from a verified CAR and Foundry long parame
   assert.deepEqual(floatText.rows, [{ single_text: '1.2', negative_zero: '-0.0', joined: '1.0,4.25' }]);
 
   const decimalQuery = `SELECT ROUND(amount, 2) AS rounded, CEIL(amount) AS ceiling,
-    FLOOR(-amount) AS floor, MOD(-amount, CAST(2 AS DECIMAL(2))) AS remainder FROM Measurement`;
+    FLOOR(-amount) AS floor, MOD(-amount, 2) AS remainder FROM Measurement`;
   for (const id of ['high', 'missing']) {
     const response = await SqlQueries.executeOntology(platform, {
       ontologyIdentifier: ontology,
@@ -375,7 +375,7 @@ test('Worker preserves signed BIGINT from a verified CAR and Foundry long parame
     }, { preview: true });
     const decimals = decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
     assert.deepEqual(decimals.schema.map(({ type, precision, scale, bitWidth }) => [type, precision, scale, bitWidth]), [
-      ['Decimal', 22, 2, 128], ['Decimal', 20, 0, 128], ['Decimal', 20, 0, 128], ['Decimal', 5, 3, 128],
+      ['Decimal', 22, 2, 128], ['Decimal', 20, 0, 128], ['Decimal', 20, 0, 128], ['Decimal', 4, 3, 128],
     ]);
     assert.deepEqual(decimals.rows, id === 'high'
       ? [{ rounded: '9007199254740993.13', ceiling: '9007199254740994', floor: '-9007199254740994', remainder: '-1.125' }]

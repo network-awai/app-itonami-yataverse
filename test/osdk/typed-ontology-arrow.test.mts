@@ -786,6 +786,15 @@ test('qualified DECIMAL retains precision in official SDK queries over stored va
   const nullMath = await run(`SELECT ${decimalMath} FROM ProbeItem WHERE itemId = 'd'`);
   assert.ok(Object.values(nullMath.rows[0]).every(v => v === null));
   assert.deepEqual(fields(nullMath), fields(math));
+  const integralRemainders = await run(`SELECT MOD(amount, 2) AS small, MOD(amount, -2L) AS negative_long,
+    MOD(amount, CAST(2 AS BIGINT)) AS explicit_long, MOD(amount, 2147483647) AS large,
+    amount % 2 AS operator FROM ProbeItem WHERE itemId = 'a'`);
+  assert.deepEqual(integralRemainders.rows, [{ small: '1.125', negative_long: '1.125', explicit_long: '1.125',
+    large: '4194305.125', operator: '1.125' }]);
+  assert.deepEqual(fields(integralRemainders).map(field => field.slice(1)), [
+    ['Decimal', 4, 3, 128], ['Decimal', 4, 3, 128], ['Decimal', 22, 3, 128], ['Decimal', 13, 3, 128],
+    ['Decimal', 4, 3, 128],
+  ]);
   await assert.rejects(run("SELECT MOD(amount, 0) FROM ProbeItem WHERE itemId = 'a'"), { errorName: 'OntologyQueryFailed' });
   await assert.rejects(run("SELECT ROUND(amount, CAST(amount AS INT)) FROM ProbeItem WHERE itemId = 'a'"),
     { errorName: 'OntologyQueryFailed' });
