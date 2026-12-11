@@ -749,8 +749,12 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
             do { args.push(parseOr(depth + 1)); } while (isPunc(',') && next());
           }
           expectPunc(')');
-          if ((fn === 'URL_ENCODE' || fn === 'URL_DECODE') && args.length !== 1) {
+          if ((fn === 'URL_ENCODE' || fn === 'URL_DECODE' || fn === 'ARRAY_SIZE') && args.length !== 1) {
             bad('sql-syntax-error', `${fn}() requires exactly 1 argument`);
+          }
+          if (fn === 'GET' && args.length !== 2) bad('sql-syntax-error', 'GET() requires exactly 2 arguments');
+          if (fn === 'ARRAY_JOIN' && args.length !== 2 && args.length !== 3) {
+            bad('sql-syntax-error', 'ARRAY_JOIN() requires 2 or 3 arguments');
           }
           return { kind: 'call', fn, args };
         }
@@ -1755,7 +1759,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
         if (expr.nullIntolerant && value == null) return null;
         evalArgs[i] = value;
       }
-      return evalScalarFunction(expr.fn, evalArgs, compareValues, SqlError);
+      return evalScalarFunction(expr.fn, evalArgs, compareValues, SqlError, ctx?.limits?.maxOutputBytes ?? DEFAULT_SQL_LIMITS.maxOutputBytes);
     }
     case 'agg': {
       if (!groupRows) bad('sql-aggregate-not-allowed-here', expr.fn);

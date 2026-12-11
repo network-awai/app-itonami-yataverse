@@ -6,7 +6,7 @@
 // and sort strategy planning (index-order / top-n-heap / full-sort) from execution.
 
 import { compareCodeUnits, FORBIDDEN_OBJECT_KEYS } from './ontology.mts';
-import { commonSqlType, containsSqlDecimal, containsSqlInt64, expressionSqlType, needsSqlValueDecoding } from './ontology-sql-types.mts';
+import { commonSqlType, containsSqlDecimal, containsSqlInt64, expressionSqlType, listElementType, needsSqlValueDecoding } from './ontology-sql-types.mts';
 import { fitsInt64, isSqlIntegerType, parseInt64 } from './ontology-sql-int64.mts';
 import { castDecimal, compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, isDecimalType, SqlDecimal } from './ontology-sql-decimal.mts';
 
@@ -940,11 +940,30 @@ export function compileExpr(expr, scope, ErrorCtor, {
       };
     case 'explode':
       throw new ErrorCtor('sql-unsupported-construct', `${expr.fn}() is only allowed as a top-level SELECT expression`);
-    case 'call':
-      return {
-        ...expr,
-        args: expr.args.map((a) => compileExpr(a, scope, ErrorCtor, subOpts)),
-      };
+    case 'call': {
+      const { fn } = expr;
+      const args = expr.args.map(a => compileExpr(a, scope, ErrorCtor, subOpts));
+      if (fn === 'GET' || fn === 'ARRAY_SIZE' || fn === 'ARRAY_JOIN') {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        const [array, second, replacement] = args.map(arg => expressionSqlType(arg, sources));
+        const element = listElementType(array);
+        if (array !== undefined && array !== 'Null' && element === undefined) {
+          throw new ErrorCtor('sql-syntax-error', `${fn} requires an array as its first argument`);
+        }
+        if (fn === 'GET' && second !== undefined && second !== 'Null' && !isSqlIntegerType(second)) {
+          throw new ErrorCtor('sql-syntax-error', 'GET requires an integer index');
+        }
+        if (fn === 'ARRAY_JOIN') {
+          if (typeof element === 'object' && !isDecimalType(element)) {
+            throw new ErrorCtor('sql-syntax-error', 'ARRAY_JOIN requires scalar array elements');
+          }
+          if ([second, replacement].some(type => type !== undefined && type !== 'Null' && type !== 'Utf8')) {
+            throw new ErrorCtor('sql-syntax-error', 'ARRAY_JOIN requires a string delimiter and string null replacement');
+          }
+        }
+      }
+      return { ...expr, args };
+    }
     case 'agg': {
       const innerOpts = { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope };
       const arg = compileExpr(expr.arg, scope, ErrorCtor, innerOpts);
