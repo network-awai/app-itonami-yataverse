@@ -43,9 +43,10 @@ import { foundryDatasetTables } from './foundry-dataset-sql.mts';
 import { datasetFilesRoute, fileContentPermissionParameters, readFoundryDatasetFiles } from './foundry-dataset-files.mts';
 import {
   DATASETS_READ_SCOPE, DATASET_SCHEMA_BATCH_BODY_LIMIT, DATASET_SCHEMA_BATCH_PATH,
-  datasetHistoryPermissionParameters, datasetReadRoute, datasetTransactionRoute,
+  datasetHistoryPermissionParameters, datasetReadRoute, datasetTransactionRoute, decodeSegment,
   readFoundryDataset, readFoundryDatasetSchemaBatch, readFoundryDatasetTransactions,
 } from './foundry-dataset-reads.mts';
+import { DATASETS_WRITE_SCOPE, datasetAbortRoute, datasetTransactionWriter } from './foundry-dataset-transactions.mts';
 import { datasetSqlReferences } from '../../src/foundry-dataset-reference.mts';
 import type { SavedSqlExecutionOutcome, SavedSqlScope } from '../../src/osdk/saved-sql-execution-state.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
@@ -177,6 +178,10 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     if (request.method === 'PUT' && MAIN_PUBLICATION.test(url.pathname)) {
       return error(403, 'PERMISSION_DENIED', 'BrowserPublicationNotAllowed', headers);
     }
+    const method = request.method === 'OPTIONS' ? request.headers.get('access-control-request-method') : request.method;
+    if (method === 'POST' && (datasetTransactionRoute(url.pathname)?.kind === 'dataset' || datasetAbortRoute.test(url.pathname))) {
+      return error(403, 'PERMISSION_DENIED', 'BrowserDatasetWriteNotAllowed', headers);
+    }
     headers.set('access-control-allow-origin', origin);
     if (mediaRead) headers.set('access-control-expose-headers', 'Accept-Ranges, Content-Range');
   }
@@ -231,9 +236,12 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const datasetSchemaBatch = url.pathname === DATASET_SCHEMA_BATCH_PATH;
   const datasetTransactions = datasetTransactionRoute(url.pathname);
   const datasetFiles = datasetFilesRoute.exec(url.pathname);
+  const datasetAbort = datasetAbortRoute.exec(url.pathname);
+  const datasetCreate = request.method === 'POST' && datasetTransactions?.kind === 'dataset' ? datasetTransactions : undefined;
+  const datasetWriting = Boolean(datasetCreate || datasetAbort);
   const datasetMatch = datasetSchemaBatch || datasetTransactions || datasetFiles ? undefined : datasetReadRoute.exec(url.pathname);
   const datasetRead = datasetMatch && (!datasetMatch[3] || datasetMatch[2] === 'branches') ? datasetMatch : undefined;
-  const datasetRoute = Boolean(datasetRead || datasetFiles || datasetTransactions || datasetSchemaBatch);
+  const datasetRoute = Boolean(datasetRead || datasetFiles || datasetTransactions || datasetSchemaBatch || datasetAbort);
   const sqlExecute = url.pathname === `${FOUNDRY_SQL_QUERIES}/execute`;
   const sqlStatus = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getStatus$/.exec(url.pathname);
   const sqlResults = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getResults$/.exec(url.pathname);
@@ -287,7 +295,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = datasetSchemaBatch || selectiveMetadata || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
-  const methods = publicationRoute ? ['GET', 'PUT'] : [functionRoute?.method ?? actionMetadata?.method ?? queryCatalog?.method ?? (conjure ? conjureLinksMethod(conjure) : method)];
+  const methods = publicationRoute ? ['GET', 'PUT'] : datasetAbort ? ['POST'] : datasetTransactions?.kind === 'dataset' ? ['GET', 'POST']
+    : [functionRoute?.method ?? actionMetadata?.method ?? queryCatalog?.method ?? (conjure ? conjureLinksMethod(conjure) : method)];
   if (!methods.includes(request.method)) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: methods.join(', ') });
   }
@@ -333,13 +342,15 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const savedSqlScope = sqlExecute || sqlCancel ? ONTOLOGY_SQL_EXECUTE_SCOPE
     : sqlStatus || sqlResults ? SAVED_SQL_READ_SCOPE : undefined;
   const requiredScopes = sqlExecuteOntology ? [readScope, ONTOLOGY_SQL_EXECUTE_SCOPE]
-    : [datasetRoute ? DATASETS_READ_SCOPE : savedSqlScope ?? functionScope ?? (attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope)];
+    : [datasetWriting ? DATASETS_WRITE_SCOPE : datasetRoute ? DATASETS_READ_SCOPE : savedSqlScope ?? functionScope ?? (attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope)];
   if (requiredScopes.some(scope => !scopes.includes(scope))) {
     const name = sqlExecuteOntology ? 'ExecuteOntologySqlQueryPermissionDenied'
       : sqlExecute ? 'ExecuteSqlQueryPermissionDenied'
       : sqlCancel ? 'CancelSqlQueryPermissionDenied'
       : sqlStatus ? 'GetStatusSqlQueryPermissionDenied'
       : sqlResults ? 'GetResultsSqlQueryPermissionDenied'
+      : datasetCreate ? 'CreateTransactionPermissionDenied'
+      : datasetAbort ? 'AbortTransactionPermissionDenied'
       : datasetFiles?.[3] ? 'GetFileContentPermissionDenied'
       : datasetTransactions?.kind === 'branch' ? 'GetBranchTransactionHistoryPermissionDenied'
       : datasetRead?.[2] === 'getSchema' ? 'GetDatasetSchemaPermissionDenied'
@@ -350,11 +361,16 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       : functionRoute?.kind === 'executeAsync' ? 'ExecuteAsyncQueryPermissionDenied'
       : functionExecution ? (functionExecution.cancel ? 'CancelExecutionPermissionDenied' : 'GetResultExecutionPermissionDenied')
       : functionRoute?.kind === 'rid' ? 'GetByRidPermissionDenied' : 'PermissionDenied';
+    let writeParameters;
+    try {
+      if (datasetCreate) writeParameters = { datasetRid: decodeSegment(datasetCreate.dataset) };
+      if (datasetAbort) writeParameters = { datasetRid: decodeSegment(datasetAbort[1]), transactionRid: decodeSegment(datasetAbort[2]) };
+    } catch { /* malformed paths disclose no parameters */ }
     return error(403, 'PERMISSION_DENIED', name, {
       'www-authenticate': `Bearer error="insufficient_scope", scope="${requiredScopes.join(' ')}"`,
     }, streamingQuery ? { queryApiName: streamingQuery[1] } : executingFunction ? { queryApiName: functionRoute.apiName }
       : functionExecution ? { executionId: functionExecution.id } : datasetRead ? { datasetRid: datasetRead[1] }
-      : datasetTransactions ? datasetHistoryPermissionParameters(datasetTransactions)
+      : datasetWriting ? writeParameters : datasetTransactions ? datasetHistoryPermissionParameters(datasetTransactions)
       : datasetFiles?.[3] ? fileContentPermissionParameters(datasetFiles) : undefined);
   }
   const snapshotReader = {
@@ -405,8 +421,17 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         if (!bytes) return error(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
         return await readFoundryDatasetSchemaBatch(url, bytes, resolver);
       }
+      const transactions = datasetTransactionWriter(env.FOUNDRY_DATASET_REVISIONS, snapshotReader);
+      if (datasetCreate || datasetAbort) {
+        const limited = await admitWriteRequest(request, env);
+        if (limited) {
+          return error(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'DatasetTransactionWriteLimited', limited[2]);
+        }
+        return await transactions.write(datasetCreate?.dataset ?? datasetAbort![1], datasetAbort?.[2], request, url,
+          resolver(), readCapped, now);
+      }
       if (datasetFiles) return await readFoundryDatasetFiles(datasetFiles, url, snapshotReader, resolver());
-      if (datasetTransactions) return await readFoundryDatasetTransactions(datasetTransactions, url, snapshotReader, resolver());
+      if (datasetTransactions) return await readFoundryDatasetTransactions(datasetTransactions, url, snapshotReader, resolver(), transactions.get);
       return await readFoundryDataset(datasetRead!, url, snapshotReader, resolver());
     } catch (failure) {
       if (!(failure instanceof StoreError)) throw failure;

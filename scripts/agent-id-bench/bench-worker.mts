@@ -69,3 +69,4 @@ export default {
     }
   },
 };
+export { FoundryDatasetRevision } from '../../worker/src/foundry-dataset-revision-do.mts';

@@ -243,22 +243,25 @@ test('metrics route: off without its token setting, 401 with a wrong token, aggr
 });
 
 
-test('wrangler.jsonc declares the ledger and Scenario Durable Objects and leaves the agent path off', () => {
+test('wrangler.jsonc declares the ledger, Scenario and Dataset Durable Objects and leaves the agent path off', () => {
   const t = fs.readFileSync(new URL('../worker/wrangler.jsonc', import.meta.url), 'utf8');
   const cfg = JSON.parse(t.replace(/^\s*\/\/.*$/mg, '').replace(/,(\s*[}\]])/g, '$1'));
   assert.deepEqual(cfg.durable_objects.bindings, [
     { name: 'AGENT_ID_LEDGER', class_name: 'AgentIdLedger' },
     { name: 'FOUNDRY_SCENARIO_REVISIONS', class_name: 'FoundryScenarioRevision' },
+    { name: 'FOUNDRY_DATASET_REVISIONS', class_name: 'FoundryDatasetRevision' },
   ]);
   assert.deepEqual(cfg.migrations, [
     { tag: 'v1-agent-id-ledger', new_sqlite_classes: ['AgentIdLedger'] },
     { tag: 'v2-foundry-scenario-revisions', new_sqlite_classes: ['FoundryScenarioRevision'] },
+    { tag: 'v3-foundry-dataset-revisions', new_sqlite_classes: ['FoundryDatasetRevision'] },
   ]);
   assert.ok(!Object.keys(cfg.vars).some((k) => k.startsWith('AGENT_')), 'no AGENT_* var in production');
   assert.equal(agentIdentityConfig({ ...cfg.vars, AGENT_ID_LEDGER: {} }), null);
   const entry = fs.readFileSync(new URL('../worker/src/entry.mts', import.meta.url), 'utf8');
   assert.match(entry, /export \{ AgentIdLedger \}/);
   assert.match(entry, /export \{ FoundryScenarioRevision \}/);
+  assert.match(entry, /export \{ FoundryDatasetRevision \}/);
 });
 
 const day0 = NOW().getTime();  // 2026-11-18T00:00:00Z

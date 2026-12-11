@@ -1,4 +1,4 @@
-import { isDatasetBranch, isDatasetFilePath, isDatasetTransactionRid } from '../../src/foundry-dataset-reference.mts';
+import { isDatasetBranch, isDatasetFilePath, isDatasetTransactionRid, looksLikeDatasetResourceId } from '../../src/foundry-dataset-reference.mts';
 import { compareCodeUnits, type DatasetFileChange } from '../../src/ontology.mts';
 import { page } from '../../src/osdk/query.mts';
 import { StoreError } from '../../src/osdk/store.mts';
@@ -8,7 +8,6 @@ import {
 } from './foundry-dataset-reads.mts';
 import { supportsReadQuery } from './foundry-object-sets.mts';
 
-const looksLikeResourceId = /^(?:ri\.|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$)/i;
 export const datasetFilesRoute = /^\/api\/v2\/datasets\/([^/]+)\/files(?:\/([^/]+)(\/content)?)?$/;
 
 type FileVersion = Extract<DatasetFileChange, { bytes: Uint8Array }> & { transactionRid: string };
@@ -77,7 +76,7 @@ export async function readFoundryDatasetFiles(
     }
   }
   if (!supportsReadQuery(query, selectKeys)) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameters');
-  if (branchName !== undefined && (!isDatasetBranch(branchName) || looksLikeResourceId.test(branchName))) {
+  if (branchName !== undefined && (!isDatasetBranch(branchName) || looksLikeDatasetResourceId.test(branchName))) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidBranchName', { branchName });
   }
   if ((start !== undefined && (!end || !isDatasetTransactionRid(start))) || (end !== undefined && !isDatasetTransactionRid(end))) {

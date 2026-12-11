@@ -13,16 +13,16 @@ import { StoreError } from '../../src/osdk/store.mts';
 
 type Reader = { subject: string; clientId?: string };
 type Pin = { basisCid: string; table: string };
-const transactionTypes = ['APPEND', 'UPDATE', 'SNAPSHOT', 'DELETE'] as const;
+export const datasetTransactionTypes = ['APPEND', 'UPDATE', 'SNAPSHOT', 'DELETE'] as const;
 type TransactionMetadata = {
   createdNanos: bigint;
-  fields: { transactionType: typeof transactionTypes[number]; createdTime: string; closedTime?: string };
+  fields: { transactionType: typeof datasetTransactionTypes[number]; createdTime: string; closedTime?: string };
 };
 type TransactionPin = Pin & { metadata?: TransactionMetadata; parentTransactionRid?: string | null };
 type Head = TransactionPin & { transactionRid: string };
 type Transaction = TransactionPin & { branch: string };
 type Resource = {
-  rid: string; path: string; parentFolderRid: string; defaultBranch: string; readers?: Reader[];
+  rid: string; path: string; parentFolderRid: string; defaultBranch: string; readers?: Reader[]; writers?: Reader[];
   branches: Map<string, Head>; transactions: Map<string, Transaction>;
 };
 type Snapshot = {
@@ -73,7 +73,7 @@ function readTransactionMetadata(value: unknown): TransactionMetadata | undefine
   if (value === undefined) return undefined;
   if (!record(value)) throw invalidCatalog();
   const { createdTime, closedTime } = value;
-  const transactionType = transactionTypes.find(type => type === value.transactionType);
+  const transactionType = datasetTransactionTypes.find(type => type === value.transactionType);
   if (!transactionType || typeof createdTime !== 'string' || (closedTime !== undefined && typeof closedTime !== 'string')
       || (value.status !== undefined && value.status !== 'COMMITTED')) {
     throw invalidCatalog();
@@ -103,6 +103,16 @@ function validateTransactionLineage(transactions: ReadonlyMap<string, Transactio
     }
     for (const entry of lineage) visited.add(entry);
   }
+}
+
+function readIdentities(value: unknown): Reader[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) throw invalidCatalog();
+  return value.map(entry => {
+    if (!record(entry) || typeof entry.subject !== 'string' || !entry.subject
+        || typeof entry.clientId !== 'string' || !entry.clientId) throw invalidCatalog();
+    return { subject: entry.subject, clientId: entry.clientId };
+  });
 }
 
 function readCatalog(encoded: unknown): Map<string, Resource> {
@@ -155,16 +165,10 @@ function readCatalog(encoded: unknown): Map<string, Resource> {
       });
     }
     validateTransactionLineage(transactions);
-    let readers: Reader[] | undefined;
-    if (item.readers !== undefined) {
-      if (!Array.isArray(item.readers)) throw invalidCatalog();
-      readers = item.readers.map(reader => {
-        if (!record(reader) || typeof reader.subject !== 'string' || !reader.subject
-            || typeof reader.clientId !== 'string' || !reader.clientId) throw invalidCatalog();
-        return { subject: reader.subject, clientId: reader.clientId };
-      });
-    }
-    const resource = { rid: item.rid, path: item.path, parentFolderRid, defaultBranch, readers, branches, transactions };
+    const resource = {
+      rid: item.rid, path: item.path, parentFolderRid, defaultBranch,
+      readers: readIdentities(item.readers), writers: readIdentities(item.writers), branches, transactions,
+    };
     catalog.set(item.rid, resource);
     catalog.set(item.path, resource);
   }
