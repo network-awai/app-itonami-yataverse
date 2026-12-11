@@ -1601,16 +1601,9 @@ export function projectTables(
   return tables;
 }
 
-/**
- * Non-destructively apply a branch or scenario overlay (creates / modifies / deletes / edits)
- * onto an immutable OntologySnapshot, returning a fresh `tables` Map without mutating the snapshot.
- */
-export function applyOverlayToTables(
-  snapshot,
-  overlay,
-  { maxJoinedRows = DEFAULT_LIMITS.maxJoinedRows, derivedEvaluator = registeredDerivedEvaluator } = {},
-) {
-  if (!overlay || typeof overlay !== 'object') return snapshot.tables;
+/** Apply an overlay to facts and schema before projecting derived values or tables. */
+export function applyOntologyOverlay(snapshot, overlay) {
+  if (!overlay || typeof overlay !== 'object') return snapshot;
   const facts = snapshot.facts.map((f) => ({ ...f }));
   const registry = snapshot.registry;
 
@@ -1712,12 +1705,17 @@ export function applyOverlayToTables(
     };
   }
 
-  const overlaidSnapshot = {
-    ...snapshot,
-    registry: overlaidRegistry,
-    facts,
-  };
-  return projectTables(overlaidSnapshot, { maxJoinedRows, derivedEvaluator });
+  return { ...snapshot, registry: overlaidRegistry, facts };
+}
+
+/** Project a branch or scenario overlay without mutating the original snapshot. */
+export function applyOverlayToTables(
+  snapshot,
+  overlay,
+  { maxJoinedRows = DEFAULT_LIMITS.maxJoinedRows, derivedEvaluator = registeredDerivedEvaluator } = {},
+) {
+  const overlaid = applyOntologyOverlay(snapshot, overlay);
+  return overlaid === snapshot ? snapshot.tables : projectTables(overlaid, { maxJoinedRows, derivedEvaluator });
 }
 
 const BRANCH_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/;
@@ -1729,6 +1727,11 @@ export function findOntologyBranch(branches, identifier) {
   if (!branches || !identifier) return undefined;
   if (Object.hasOwn(branches, identifier)) return branches[identifier];
   return Object.values(branches).find(branch => branch?.rid === identifier);
+}
+
+export function firstOntologyFallbackBranch(branches, fallbackBranchIds) {
+  if (!Array.isArray(fallbackBranchIds)) return undefined;
+  return fallbackBranchIds.find(branch => branch === 'main' || branch === 'master' || findOntologyBranch(branches, branch));
 }
 
 function branchObject(value, context) {

@@ -11,6 +11,7 @@ import type { WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
 type Snapshot = Awaited<ReturnType<typeof openPrivateOntologyCar>>;
 type Grant = { objectType: string; primaryKey: PrimaryKey; properties: string[]; markings?: RowMarkings };
 export type PrivateAccessView = { rows: Grant[] };
+export type PrivateAccessBranch = { name: string; rid?: string };
 
 export function accessViewRevision(config: string | undefined): string | undefined {
   if (config === undefined) return undefined;
@@ -40,7 +41,7 @@ export function parsePrivateAccessView(value: unknown): PrivateAccessView {
 }
 
 export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccessView, revision: string,
-  limits: typeof WORKER_SNAPSHOT_LIMITS) {
+  limits: typeof WORKER_SNAPSHOT_LIMITS, accessViewBranch?: PrivateAccessBranch) {
   const types = new Map(snapshot.registry.objectTypes.map(type => [type.id, type]));
   const grants = new Map(view.rows.map(row => [pkKey([row.objectType, row.primaryKey]), row]));
   const unmatched = new Set(grants.keys());
@@ -92,14 +93,23 @@ export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccess
       lookupCellMarkings(markingsByObject.get(pkKey([objectType, primaryKey])), property, element)
     : undefined;
   const scoped = {
-    ...snapshot, facts, quads, mediaItems, branches: [], accessViewRevision: revision, propertyMarkings,
+    ...snapshot, facts, quads, mediaItems, branches: [], accessViewRevision: revision, accessViewBranch, propertyMarkings,
     stats: { ...snapshot.stats, facts: facts.length, quads: quads.length },
   };
   return { ...scoped, tables: projectTables(scoped, { maxJoinedRows: limits.maxJoinedRows, requireVisibleLinkEndpoints: true }) };
 }
 
+export function matchingPrivateAccessBranch(snapshot: { accessViewBranch?: PrivateAccessBranch } | null | undefined,
+  branch: string | undefined,
+): PrivateAccessBranch | undefined {
+  const applied = snapshot?.accessViewBranch;
+  if (branch !== undefined && applied && (applied.name === branch || applied.rid === branch)) return applied;
+}
+
+export function restrictedOntologySnapshot(): StoreError {
+  return new StoreError(403, 'PERMISSION_DENIED', 'RestrictedOntologySnapshot');
+}
+
 export function requireUnrestrictedSnapshot(snapshot: { accessViewRevision?: string }): void {
-  if (snapshot.accessViewRevision) {
-    throw new StoreError(403, 'PERMISSION_DENIED', 'RestrictedOntologySnapshot');
-  }
+  if (snapshot.accessViewRevision) throw restrictedOntologySnapshot();
 }

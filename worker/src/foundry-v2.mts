@@ -23,8 +23,8 @@ import { mergeCarLinkEdits, projectCarLinkTables, wireCarLink } from './foundry-
 import { objectSetRead, queryObjectSet, readAggregateObjectsRequest, readBulkObjectLinksRequest, readCountObjectsRequest, readObjectSetRequest, readSearchObjectsRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet, validateSearchFields } from './foundry-object-sets.mts';
 import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
 import { workerSnapshotPages } from './foundry-snapshot-pages.mts';
-import { requirePrivateSnapshotReader } from './foundry-private-snapshots.mts';
-import { accessViewRevision, requireUnrestrictedSnapshot } from './foundry-private-access-view.mts';
+import { requirePrivateSnapshotReader, type SnapshotBranchSelection } from './foundry-private-snapshots.mts';
+import { accessViewRevision, matchingPrivateAccessBranch, requireUnrestrictedSnapshot } from './foundry-private-access-view.mts';
 import { SCENARIO_REVISION_FEED_PATH, workerScenarios } from './foundry-scenarios.mts';
 import { serveScenarioSubscriptions } from './foundry-scenario-subscriptions.mts';
 import { isMainBranch, mainObjectRevisions, mainRevisionName, projectMainEdits, workerMainWriteback } from './foundry-main-writeback.mts';
@@ -337,7 +337,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const snapshotReader = {
     ontologyRid: ontology.rid, subject: claims.sub, clientId: typeof claims.client_id === 'string' ? claims.client_id : undefined,
   };
-  const loadSnapshot = cid => readSnapshot(cid, snapshotReader);
+  const loadSnapshot = (cid: string, branch?: SnapshotBranchSelection) => readSnapshot(cid, snapshotReader, branch);
   const publicationConfig = env;
   const uploads = workerPrivateAttachments(openStore, env.FOUNDRY_ATTACHMENT_KEY, readCapped, ontology.rid,
     { subject: claims.sub, clientId: typeof claims.client_id === 'string' ? claims.client_id : undefined }, now);
@@ -434,7 +434,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       authorize: async pinnedCids => {
         for (const cid of pinnedCids) {
           if (!approvedSnapshot(env, cid) && approvedParent(env, approvedSnapshot(env)) !== cid) throw staleSnapshot();
-          await loadApprovedCar(cid, loadSnapshot);
+          await loadApprovedCar(cid, loadSnapshot, branch);
         }
       },
     });
@@ -710,9 +710,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         ? JSON.stringify([url.pathname, claims.sub, claims.client_id, scenarioRid, query.branch, ...(staged ? [staged.id] : [])])
         : undefined;
       const evaluatePage = async (materialize: boolean) => {
-        const read = materialize ? (cid: string) => {
+        const read = materialize ? (cid: string, branch?: string) => {
           cids.add(cid);
-          return loadSnapshot(cid);
+          return loadSnapshot(cid, branch);
         } : loadSnapshot;
         if (scope && materialize) cids.add(scope.snapshot.basisCid);
         if (androidOntology) {
@@ -1091,7 +1091,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       let metadataSnapshot;
       if (queryType && !staged && !isMainBranch(branch)) {
         const cid = approvedSnapshot(env);
-        if (cid) metadataSnapshot = await loadApprovedCar(cid, loadSnapshot);
+        if (cid) metadataSnapshot = await loadApprovedCar(cid, loadSnapshot, branch);
         const hostedOnBranch = hostedQueries?.ontologyCatalog([ontology.rid, ontology.apiName], branch);
         const overlay = queryTypeBranchOverlay(branch, metadataSnapshot, Boolean(hostedOnBranch?.length));
         if (!overlay || definition) throw queryNotFound(functionName);
@@ -1206,20 +1206,20 @@ function projectSnapshot(snapshot) {
 }
 
 function snapshotError(failure) {
-  if (failure instanceof StoreError && failure.errorName === 'SnapshotPermissionDenied') {
+  if (failure instanceof StoreError && ['SnapshotPermissionDenied', 'RestrictedOntologySnapshot'].includes(failure.errorName)) {
     return error(failure.status, failure.errorCode, failure.errorName);
   }
   if (failure?.status === 451) return error(451, 'PERMISSION_DENIED', 'SnapshotUnavailable');
   return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
 }
 
-async function loadApprovedCar(cid, loadSnapshot) {
+async function loadApprovedCar(cid, loadSnapshot, branch?: string) {
   if (!cid) throw new StoreError(503, 'UNAVAILABLE', 'SnapshotUnavailable');
   let snapshot;
   try {
-    snapshot = await loadSnapshot(cid);
+    snapshot = await loadSnapshot(cid, branch);
   } catch (failure) {
-    if (failure instanceof StoreError && failure.errorName === 'SnapshotPermissionDenied') throw failure;
+    if (failure instanceof StoreError && ['SnapshotPermissionDenied', 'RestrictedOntologySnapshot'].includes(failure.errorName)) throw failure;
     if (failure?.status === 451) throw new StoreError(451, 'PERMISSION_DENIED', 'SnapshotUnavailable');
     throw new StoreError(503, 'UNAVAILABLE', 'SnapshotUnavailable');
   }
@@ -1251,7 +1251,7 @@ function decodeObjectType(segment: string) {
 }
 
 function scenarioBranch(snapshot, branch) {
-  if (isMainBranch(branch)) return undefined;
+  if (isMainBranch(branch) || matchingPrivateAccessBranch(snapshot, branch)) return undefined;
   requireUnrestrictedSnapshot(snapshot);
   const resolved = findOntologyBranch(snapshot.branches, branch);
   if (!resolved) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
@@ -1372,11 +1372,11 @@ function scenarioBase(scope) {
 }
 
 async function publishedCarScope(env, branchName, loadSnapshot, ontology?, state?) {
-  const snapshot = await loadApprovedCar(approvedSnapshot(env), loadSnapshot);
+  const snapshot = await loadApprovedCar(approvedSnapshot(env), loadSnapshot, branchName);
   const branch = scenarioBranch(snapshot, branchName);
-  const scope = { snapshot, branch, branchName: branch ? branchName : undefined,
+  const scope = { snapshot, branch, branchName: snapshot.accessViewBranch?.name ?? (branch ? branchName : undefined),
     edits: undefined, linkEdits: undefined, revision: undefined, objectRevisions: undefined };
-  if (branch || !ontology) return scope;
+  if (scope.branchName || !ontology) return scope;
   const saved = state ?? await mainWriteback(env, ontology).load();
   if (saved.revision === null) return { ...scope, objectRevisions: {} };
   requireUnrestrictedSnapshot(snapshot);
@@ -1665,7 +1665,7 @@ function readCarObjectSet(ontology, scope, operation, body, pagination, material
 
 function queryTypeBranchOverlay(branch, snapshot, hasHostedQueries) {
   if (isMainBranch(branch)) return undefined;
-  const overlay = findOntologyBranch(snapshot?.branches, branch);
+  const overlay = matchingPrivateAccessBranch(snapshot, branch) ?? findOntologyBranch(snapshot?.branches, branch);
   if (!overlay && !hasHostedQueries) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
   return overlay;
 }
@@ -1710,7 +1710,7 @@ async function readCarQueryTypeCatalog({
       return reply(readQueryTypeCatalog([], url, scope, requests));
     }
     const { snapshot, allFns } = await publishedSqlFunctionScope({
-      env, loadSnapshot, scopedSnapshot: staged ? () => staged.read() : undefined,
+      env, loadSnapshot, branch, scopedSnapshot: staged ? () => staged.read() : undefined,
     });
     const { sources } = workerQueryTypeSources({ ontology, branch, snapshot, allFns, hostedQueries, builtInQueries });
     return reply(readQueryTypeCatalog(sources, url, [...scope, snapshot?.basisCid], requests));
@@ -1742,7 +1742,7 @@ async function readCarActionMetadata(ontology, cid, loadSnapshot, url, route, re
       return reply(readActionMetadata(route, url, undefined, builtIns, context, true, types));
     }
     if (!catalogModel && cid) {
-      const snapshot = await loadApprovedCar(cid, loadSnapshot);
+      const snapshot = await loadApprovedCar(cid, loadSnapshot, branch);
       const overlay = scenarioBranch(snapshot, branch);
       ({ model } = carObjectSetSchema(ontology, branchRegistry(snapshot, overlay), MAX_INTERFACE_SCAN_ROWS));
     } else if (!main) {
@@ -1763,8 +1763,8 @@ async function readCarMetadata(ontology, cid, loadSnapshot, url, {
     : paginated ? ['pageSize', 'pageToken', 'branch'] : ['branch'];
   if (!supportsReadQuery(url, supported)) return unsupportedQuery();
   try {
-    const snapshot = await loadApprovedCar(cid, loadSnapshot);
     const branchName = url.searchParams.get('branch') ?? undefined;
+    const snapshot = await loadApprovedCar(cid, loadSnapshot, branchName);
     const queryMetadata = loadQueries && await loadQueries(snapshot, branchName, selected?.queryTypes);
     const branch = queryMetadata ? queryMetadata.overlay : scenarioBranch(snapshot, branchName);
     const { model, interfaces } = carObjectSetSchema(ontology, branchRegistry(snapshot, branch), MAX_INTERFACE_SCAN_ROWS);
@@ -1977,6 +1977,7 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
     }
     let sqlRequest = parseOntologySqlRequest(body);
     const scenarioRid = sqlRequest.scenarioRid;
+    const requestedBranch = sqlRequest.branch;
     const identifier = sqlRequest.ontologyIdentifier;
     const catalog = identifier ? androidOntologyByIdentifier(identifier) : undefined;
     if (identifier !== undefined && !catalog && identifier !== ontology.apiName && identifier !== ontology.rid) {
@@ -1996,7 +1997,7 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
     function loadBasis(cid) {
       if (!loadedSnapshots.has(cid)) {
         if (loadedSnapshots.size >= 8) throw new StoreError(400, 'INVALID_ARGUMENT', 'TooManyOntologySnapshots');
-        loadedSnapshots.set(cid, loadSnapshot(cid));
+        loadedSnapshots.set(cid, loadSnapshot(cid, requestedBranch));
       }
       return loadedSnapshots.get(cid);
     }
@@ -2017,7 +2018,8 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
       } catch (failure) {
         return snapshotError(failure);
       }
-      if (!isMainBranch(sqlRequest.branch)) requireUnrestrictedSnapshot(snapshot);
+      if (matchingPrivateAccessBranch(snapshot, requestedBranch)) sqlRequest = { ...sqlRequest, branch: undefined };
+      else if (!isMainBranch(sqlRequest.branch)) requireUnrestrictedSnapshot(snapshot);
     }
     let providers;
     if (sqlRequest.tableProviders.size) {
@@ -2113,15 +2115,14 @@ async function handleFoundrySqlRoute({
     const cid = approvedSnapshot(env, body.basisCid ?? env.FOUNDRY_SNAPSHOT_CID);
     if (!cid) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
     let snapshot;
+    const requestedBranch = body.branch ?? (Array.isArray(body.fallbackBranchIds) ? body.fallbackBranchIds : undefined);
     try {
-      snapshot = await loadSnapshot(cid);
+      snapshot = await loadSnapshot(cid, requestedBranch);
     } catch (failure) {
       return snapshotError(failure);
     }
-    if (snapshot.accessViewRevision && (body.scenario || !isMainBranch(body.branch)
-        || (Array.isArray(body.fallbackBranchIds) && body.fallbackBranchIds.some(branch => !isMainBranch(branch))))) {
-      return error(403, 'PERMISSION_DENIED', 'RestrictedOntologySnapshot');
-    }
+    const restricted = snapshot.accessViewRevision !== undefined;
+    if (restricted && body.scenario) return error(403, 'PERMISSION_DENIED', 'RestrictedOntologySnapshot');
     const queryId = crypto.randomUUID();
     try {
       const res = executeSql(snapshot, body.query, {
@@ -2129,8 +2130,8 @@ async function handleFoundrySqlRoute({
         preserveBigInt: true,
         parameters: body.parameters,
         objectSets: body.objectSets,
-        branch: body.branch,
-        fallbackBranchIds: body.fallbackBranchIds,
+        branch: restricted ? undefined : body.branch,
+        fallbackBranchIds: restricted ? undefined : body.fallbackBranchIds,
         scenario: body.scenario,
         hardLimits: WORKER_FOUNDRY_SQL_LIMITS,
       });
@@ -2146,6 +2147,7 @@ async function handleFoundrySqlRoute({
         rowCount: res.rowCount,
         basisCid: res.basisCid,
         accessViewRevision: snapshot.accessViewRevision,
+        accessViewBranch: snapshot.accessViewBranch?.name,
         errorMessage: null,
       });
       return reply({
@@ -2168,6 +2170,7 @@ async function handleFoundrySqlRoute({
           rowCount: 0,
           basisCid: snapshot.basisCid,
           accessViewRevision: snapshot.accessViewRevision,
+          accessViewBranch: snapshot.accessViewBranch?.name,
           errorMessage: err.message,
         });
         return reply({
@@ -2193,11 +2196,14 @@ async function handleFoundrySqlRoute({
   const cid = approvedSnapshot(env, entry.basisCid);
   if (!cid) return error(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
   try {
-    const snapshot = await loadApprovedCar(cid, loadSnapshot);
-    if (snapshot.accessViewRevision !== entry.accessViewRevision) {
+    const snapshot = await loadApprovedCar(cid, loadSnapshot, entry.accessViewBranch);
+    if (snapshot.accessViewRevision !== entry.accessViewRevision || snapshot.accessViewBranch?.name !== entry.accessViewBranch) {
       return error(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
     }
   } catch (failure) {
+    if (failure instanceof StoreError && failure.errorName === 'RestrictedOntologySnapshot') {
+      return error(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
+    }
     return snapshotError(failure);
   }
 
@@ -2243,7 +2249,7 @@ async function handleFoundrySqlRoute({
   });
 }
 
-async function publishedSqlFunctionScope({ env, loadSnapshot, scopedSnapshot = undefined }) {
+async function publishedSqlFunctionScope({ env, loadSnapshot, branch = undefined, scopedSnapshot = undefined }) {
   const cid = env.FOUNDRY_SNAPSHOT_CID ? approvedSnapshot(env, env.FOUNDRY_SNAPSHOT_CID) : undefined;
   let configuredFns = [];
   if (typeof env.FOUNDRY_SQL_FUNCTIONS === 'string' && env.FOUNDRY_SQL_FUNCTIONS.trim()) {
@@ -2257,7 +2263,7 @@ async function publishedSqlFunctionScope({ env, loadSnapshot, scopedSnapshot = u
   if (scopedSnapshot) {
     ({ snapshot, visible } = await scopedSnapshot());
   } else if (cid) {
-    snapshot = await loadApprovedCar(cid, loadSnapshot);
+    snapshot = await loadApprovedCar(cid, loadSnapshot, branch);
   }
   const publishedFns = Object.values(snapshot?.sqlFunctions ?? {});
   const publishedNames = new Set(publishedFns.map(definition => definition.apiName));

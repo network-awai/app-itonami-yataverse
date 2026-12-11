@@ -38,7 +38,7 @@ import {
   ROW_AUTO_ID,
   registerDerivedPropertyEvaluator,
   applyOverlayToTables,
-  findOntologyBranch,
+  findOntologyBranch, firstOntologyFallbackBranch,
 } from './ontology.mts';
 import {
   getCachedAst,
@@ -4104,7 +4104,7 @@ function resolveTablesForQuery(snapshot, opts, schemaOnly = false) {
     : applyOverlayToTables(source, overlay, { derivedEvaluator: evalPureSqlExpression });
 
   // Resolve branch overlay
-  const requestedBranch = opts.branch ?? (Array.isArray(opts.fallbackBranchIds) && opts.fallbackBranchIds.length > 0 ? opts.fallbackBranchIds[0] : null);
+  const requestedBranch = opts.branch ?? firstOntologyFallbackBranch(snapshot.branches, opts.fallbackBranchIds);
   const branchOverlay = requestedBranch === 'main' || requestedBranch === 'master'
     ? undefined : findOntologyBranch(snapshot.branches, requestedBranch);
   if (opts.branchOverlay) {
