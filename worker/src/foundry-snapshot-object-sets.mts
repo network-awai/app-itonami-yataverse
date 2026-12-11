@@ -2,7 +2,7 @@ import { ontologySnapshot, parentSnapshotLink } from '../../ontology/yataverse.m
 import type { OntologyModel } from '../../src/osdk/model.mts';
 import { evaluateObjectSet, objectRid, parseObjectRid, type Hit } from '../../src/osdk/query.mts';
 import { OntologyStore, StoreError } from '../../src/osdk/store.mts';
-import { queryObjectSet, type ObjectSetRead } from './foundry-object-sets.mts';
+import { queryObjectSet, type ObjectSetRead, validateSearchFields } from './foundry-object-sets.mts';
 
 type Json = Record<string, any>;
 type OntologyIdentity = Pick<OntologyModel, 'apiName' | 'rid' | 'displayName' | 'description'>;
@@ -71,6 +71,7 @@ export async function readSnapshotObjectSet(
   const model = snapshotModel(ontology);
   const store = new OntologyStore(model);
   const context = { store, temporary: new Map<string, Json>() };
+  if (operation === 'searchObjects') validateSearchFields(store, body.objectSet);
 
   async function load(cid: string): Promise<void> {
     if (store.get(typeName, cid)) return;

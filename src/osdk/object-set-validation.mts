@@ -17,13 +17,13 @@ export function field(spec: Json): boolean {
       || (identifier.type === 'property' && typeof identifier.apiName === 'string'));
 }
 
-function supportsWhere(where: unknown, depth: number): boolean {
-  if (!record(where) || depth > 12) return false;
+export function supportsWhere(where: unknown, depth: number, maxDepth = 12): boolean {
+  if (!record(where) || depth > maxDepth) return false;
   const { type, value } = where;
   if (type === 'and' || type === 'or') {
-    return Array.isArray(value) && value.length <= 128 && value.every((item) => supportsWhere(item, depth + 1));
+    return Array.isArray(value) && value.length <= 128 && value.every((item) => supportsWhere(item, depth + 1, maxDepth));
   }
-  if (type === 'not') return supportsWhere(value, depth + 1);
+  if (type === 'not') return supportsWhere(value, depth + 1, maxDepth);
   if (!field(where)) return false;
   if (type === 'in') return Array.isArray(value) && value.length <= 128 && value.every(scalar);
   if (type === 'isNull') return value === undefined || typeof value === 'boolean';

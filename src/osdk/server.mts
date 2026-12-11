@@ -863,7 +863,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         const body = await readJson(request);
         verifyScenario();
         const objectSet = body.where ? { type: 'filter', objectSet: { type: 'base', objectType: a }, where: body.where } : { type: 'base', objectType: a };
-        return [200, await loadObjectPage({ ...body, objectSet }, 'loadObjects')];
+        return [200, await loadObjectPage({ ...body, objectSet }, 'searchObjects')];
       }
       if (post && c === undefined && b === 'aggregate') {
         const body = await readJson(request);

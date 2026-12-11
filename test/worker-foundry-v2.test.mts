@@ -16,6 +16,7 @@ import { createClient, createPlatformClient, createScenario, withScenario } from
 import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
 import { OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
 import * as LinkedObjectV2 from '@osdk/foundry.ontologies/v2/LinkedObjectV2';
+import { search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import * as OntologyInterface from '@osdk/foundry.ontologies/OntologyInterface';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { decodeArrowIpcStream } from '../src/ontology-flight-sql.mts';
@@ -517,6 +518,11 @@ test('official SDK Worker Object Set reads paginate, project, aggregate, and tra
   const snapshotNext = await list(snapshotFirst.nextPageToken);
   assert.deepEqual([snapshotFirst.data[0].stageId, snapshotNext.data[0].stageId], expected.slice(0, 2));
   assert.equal(snapshotFirst.data[0].__rid, undefined);
+  const searchPlatform = createPlatformClient('https://yataverse.com', async () => authorization, undefined, fetcher);
+  const match = await searchObjects(searchPlatform, ontology, stages.apiName, {
+    select: ['stageId'], selectV2: [], where: { type: 'eq', field: 'stageId', value: 'transfer' },
+  });
+  assert.deepEqual(match.data.map(row => row.stageId), ['transfer']);
   assert.ok(Object.keys(all.data[0]).some(key => !key.startsWith('$') && key !== 'stageId'));
   assert.deepEqual(Object.keys(first.data[0]).filter(key => !key.startsWith('$')), ['stageId']);
   const count = await objectSet.aggregate({ $select: { $count: 'unordered' } });
@@ -954,7 +960,8 @@ test('official SDKs read CAR links through Object Sets, link pages and a pinned 
     id: 'worker-concrete-links',
     objectTypes: [
       { id: device.apiName, name: 'Device', key: ['id'], attributes: { id: 'string', label: 'string' } },
-      { id: 'Room', name: 'Room', key: ['id'], attributes: { id: 'string', label: 'string', number: 'integer' } },
+      { id: 'Room', name: 'Room', key: ['id'], attributes: { id: 'string', label: 'string', number: 'integer' },
+        derivedProperties: { upperLabel: 'UPPER(label)' } },
     ],
     connectors: [{ id: 'devices', objectType: device.apiName }, { id: 'rooms', objectType: 'Room' }],
     facts: [
@@ -962,6 +969,7 @@ test('official SDKs read CAR links through Object Sets, link pages and a pinned 
       { connectorId: 'rooms', id: 'one', label: 'Floor 1', number: 1 },
       { connectorId: 'rooms', id: 'floor/2', label: 'Floor 2', number: 2 },
       { connectorId: 'rooms', id: 'three', label: 'Floor 3', number: 3 },
+      { connectorId: 'rooms', id: 'search', label: 'Lookup sentinel', number: 0 },
     ],
     relations: [{
       sourceObjectType: device.apiName, sourceRelationApiName: 'rooms',
@@ -993,6 +1001,46 @@ test('official SDKs read CAR links through Object Sets, link pages and a pinned 
   const platform = createPlatformClient(origin, async () => readerToken, undefined, fetcher);
   const scenario = await createScenario(branchClient);
   const scenarioRid = scenario.getScenarioReference();
+  const searchBase = { select: [], selectV2: [] };
+  const filter: Parameters<typeof searchObjects>[3] = {
+    ...searchBase,
+    where: { type: 'and', value: [
+      { type: 'gte', field: 'number', value: 1 },
+      { type: 'containsAllTermsInOrderPrefixLastTerm', field: 'label', value: 'lab fl' },
+    ] },
+    selectV2: [{ type: 'property', apiName: 'label' }, { type: 'primaryKeyProperty' }],
+    defaultLoadLevel: { type: 'noLoadLevel' }, excludeRid: true, snapshot: true,
+  };
+  const found = await searchObjects(platform, rid, 'Room', filter, { branch, executeInMemoryOnly: true });
+  assert.deepEqual(found, { data: [{ __apiName: 'Room', __primaryKey: 'floor/2', __title: 'floor/2', id: 'floor/2', label: 'Lab floor' }], totalCount: '1' });
+  const one = { ...searchBase, where: { type: 'eq', field: 'id', value: 'one' } } as const;
+  assert.equal((await searchObjects(platform, rid, 'Room', { ...one })).data[0].upperLabel, undefined);
+  assert.equal((await searchObjects(platform, rid, 'Room', { ...one, loadOntologyDefinedDerivedProperties: true })).data[0].upperLabel, 'FLOOR 1');
+  assert.equal((await searchObjects(platform, rid, 'Room', { ...one, select: ['upperLabel'] })).data[0].upperLabel, 'FLOOR 1');
+  await assert.rejects(searchObjects(platform, rid, 'Missing', searchBase), { statusCode: 404, errorName: 'ObjectTypeNotFound' });
+  await assert.rejects(searchObjects(platform, rid, 'Room', { ...searchBase, select: ['label'], selectV2: filter.selectV2 }),
+    { statusCode: 400, errorName: 'InvalidSearchProjection' });
+  await assert.rejects(searchObjects(platform, rid, 'Room', { ...searchBase, orderBy: { orderType: 'relevance', fields: [] } }),
+    { statusCode: 400, errorName: 'UnsupportedSearchOrdering' });
+  await assert.rejects(searchObjects(platform, rid, 'Room', { ...searchBase, where: { type: 'and', value: [
+    { type: 'eq', field: 'id', value: 'missing' },
+    { type: 'eq', field: 'unknown', value: 'value' },
+  ] } }), { statusCode: 400, errorName: 'PropertyNotFound' });
+  const deep = { type: 'not', value: { type: 'not', value: { type: 'not', value: one.where } } } as const;
+  await assert.rejects(searchObjects(platform, rid, 'Room', { ...searchBase, where: deep }),
+    { statusCode: 400, errorName: 'UnsupportedSearchFilter' });
+  const detail = await fetcher(`${base}/${rid}/objects/Room/search`, { headers: { authorization: `Bearer ${readerToken}` } });
+  assert.equal((await detail.json()).__primaryKey, 'search');
+  const metadata = await searchObjects(platform, rid, 'OntologySnapshot', {
+    ...searchBase, where: { type: 'gte', field: 'factCount', value: 1 },
+  });
+  assert.deepEqual(metadata.data.map(row => row.basisCid), [snapshot.basisCid]);
+  const scenarioSearch = (credential = readerToken) => fetcher(`${base}/${rid}/objects/Room/search?scenarioRid=${scenarioRid}`, {
+    method: 'POST', headers: { authorization: `Bearer ${credential}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ ...searchBase, select: ['label'], where: { type: 'eq', field: 'id', value: 'floor/2' } }),
+  });
+  assert.equal((await (await scenarioSearch()).json()).data[0].label, 'Lab floor');
+  assert.equal((await (await scenarioSearch(other)).json()).errorName, 'OntologyScenarioNotFound');
   const selected = { $select: ['label'], $orderBy: { label: 'asc' } } as const;
   assert.deepEqual((await client(device).pivotTo('rooms').fetchPage(selected)).data.map(room => room.label),
     ['Floor 1', 'Floor 2', 'Floor 3']);
