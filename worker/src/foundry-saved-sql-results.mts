@@ -3,20 +3,18 @@ import { base64url, CompactEncrypt, compactDecrypt } from 'jose';
 import { StoreError } from '../../src/osdk/store.mts';
 import { sqlJsonRows } from '../../src/ontology-sql.mts';
 import { serializeSavedSql, type SavedSqlFormat } from '../../src/foundry-saved-sql.mts';
+import { savedSqlRetentionMs, type SavedSqlScope } from '../../src/osdk/saved-sql-execution-state.mts';
 
 interface Storage {
   getSavedSql: (key: string) => Promise<Response>;
   putSavedSql: (key: string, bytes: Uint8Array) => Promise<Response>;
 }
-type Entry = Parameters<typeof serializeSavedSql>[1] & {
+type Entry = Parameters<typeof serializeSavedSql>[1] & SavedSqlScope & {
   queryId: string;
   owner: string;
   serializationFormat: SavedSqlFormat;
   status: 'succeeded' | 'failed' | 'canceled';
   rowCount: number;
-  basisCid: string;
-  accessViewRevision?: string;
-  accessViewBranch?: string;
   errorMessage: string | null;
 };
 type SavedRecord = Omit<Entry, 'columnTypes'> & {
@@ -27,7 +25,6 @@ type SavedRecord = Omit<Entry, 'columnTypes'> & {
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const type = 'yataverse.saved-sql-result.v1';
-const retentionMs = 60 * 60 * 1000;
 const maxBytes = 16 * 1024 * 1024;
 const maxEnvelopeBytes = 4 * Math.ceil(maxBytes / 3) + 1024;
 const unavailable = () => new StoreError(503, 'UNAVAILABLE', 'SqlQueryStorageUnavailable');
@@ -58,7 +55,7 @@ export function workerSavedSql(
   return {
     async save(entry: Entry, admit: (bytes: number) => Promise<void>) {
       const { columnTypes, rows, ...meta } = entry;
-      const record: SavedRecord = { ...meta, rows: sqlJsonRows(rows), expiresAt: now().getTime() + retentionMs };
+      const record: SavedRecord = { ...meta, rows: sqlJsonRows(rows), expiresAt: now().getTime() + savedSqlRetentionMs };
       if (entry.status === 'succeeded') {
         const { bytes, contentType } = serializeSavedSql(entry.serializationFormat, { columns: entry.columns, rows, columnTypes });
         record.result = { base64: base64url.encode(bytes), contentType };

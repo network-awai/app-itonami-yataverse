@@ -38,6 +38,8 @@ import { transactionEdits, transactionNotFound, WorkerStagedTransaction, type Wo
 import { isScenarioRid, parseScenarioCreate, scenarioNotFound, scenarioQueryParameters } from '../../src/osdk/scenario-wire.mts';
 import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql-table-providers.mts';
 import { isDurableSavedSqlId, workerSavedSql } from './foundry-saved-sql-results.mts';
+import { isAsyncSavedSqlId, savedSqlCoordinator, sqlExecutionUnavailable } from './foundry-saved-sql-execution.mts';
+import type { SavedSqlExecutionOutcome, SavedSqlScope } from '../../src/osdk/saved-sql-execution-state.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
 import { pageRequestKey, projectSnapshotRows, readSnapshotPage, staleSnapshot, wantsSnapshotPage } from '../../src/osdk/object-set-snapshot.mts';
 import { admitWriteBytes, admitWriteRequest } from './write-limits.mts';
@@ -523,6 +525,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         sqlStatus,
         sqlResults,
         sqlCancel,
+        fetchImpl,
+        executionContext,
       });
     } catch (failure) {
       if (!(failure instanceof StoreError)) throw failure;
@@ -1254,7 +1258,7 @@ function snapshotError(failure) {
   return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
 }
 
-async function loadApprovedCar(cid, loadSnapshot, branch?: string, scenario?: SnapshotScenarioSelection) {
+async function loadApprovedCar(cid, loadSnapshot, branch?: SnapshotBranchSelection, scenario?: SnapshotScenarioSelection) {
   if (!cid) throw new StoreError(503, 'UNAVAILABLE', 'SnapshotUnavailable');
   let snapshot;
   try {
@@ -2152,10 +2156,17 @@ async function handleFoundrySqlRoute({
   sqlStatus,
   sqlResults,
   sqlCancel,
+  fetchImpl,
+  executionContext,
 }) {
-  const queryId = (sqlStatus ?? sqlResults ?? sqlCancel)?.[1];
-  const durable = sqlExecute ? env.FOUNDRY_SQL_RESULT_KEY !== undefined : queryId && isDurableSavedSqlId(queryId);
+  const id = (sqlStatus ?? sqlResults ?? sqlCancel)?.[1];
+  const asynchronous = sqlExecute ? env.FOUNDRY_SQL_ASYNC_ENABLED === 'true' : id && isAsyncSavedSqlId(id);
+  const durable = asynchronous || (sqlExecute ? env.FOUNDRY_SQL_RESULT_KEY !== undefined : id && isDurableSavedSqlId(id));
   const storage = durable ? workerSavedSql(openStore, env.FOUNDRY_SQL_RESULT_KEY, readCapped, now) : undefined;
+  const coordinator = asynchronous
+    ? savedSqlCoordinator(env.FOUNDRY_EXECUTION_COORDINATOR_URL, env.FOUNDRY_EXECUTION_COORDINATOR_KEY, fetchImpl, owner)
+    : undefined;
+
   async function save(entry) {
     if (!storage) return storeSqlQueryResult(entry);
     await storage.save(entry, async bytes => {
@@ -2164,7 +2175,24 @@ async function handleFoundrySqlRoute({
     });
   }
 
+  async function authorize(scope: SavedSqlScope) {
+    const cid = approvedSnapshot(env, scope.basisCid);
+    if (!cid) return error(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
+    try {
+      const snapshot = await loadApprovedCar(cid, loadSnapshot, scope.accessViewBranch);
+      if (snapshot.accessViewRevision !== scope.accessViewRevision || snapshot.accessViewBranch?.name !== scope.accessViewBranch) {
+        return error(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
+      }
+    } catch (failure) {
+      if (failure instanceof StoreError && failure.errorName === 'RestrictedOntologySnapshot') {
+        return error(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
+      }
+      return snapshotError(failure);
+    }
+  }
+
   if (sqlExecute) {
+    if (coordinator && !executionContext) throw sqlExecutionUnavailable();
     if (storage) {
       const limited = await admitWriteRequest(request, env);
       if (limited) return error(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE',
@@ -2183,17 +2211,19 @@ async function handleFoundrySqlRoute({
     if (!serializationFormat) return error(400, 'INVALID_ARGUMENT', 'InvalidSerializationFormat');
     const cid = approvedSnapshot(env, body.basisCid ?? env.FOUNDRY_SNAPSHOT_CID);
     if (!cid) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
-    let snapshot;
     const requestedBranch = body.branch ?? (Array.isArray(body.fallbackBranchIds) ? body.fallbackBranchIds : undefined);
+    let snapshot;
     try {
-      snapshot = await loadSnapshot(cid, requestedBranch);
+      snapshot = await loadApprovedCar(cid, loadSnapshot, requestedBranch);
     } catch (failure) {
       return snapshotError(failure);
     }
-    const restricted = snapshot.accessViewRevision !== undefined;
+    const scope = {
+      basisCid: snapshot.basisCid, accessViewRevision: snapshot.accessViewRevision, accessViewBranch: snapshot.accessViewBranch?.name,
+    };
+    const restricted = scope.accessViewRevision !== undefined;
     if (restricted && body.scenario) return error(403, 'PERMISSION_DENIED', 'RestrictedOntologySnapshot');
-    const queryId = (storage ? 'ysq1-' : '') + crypto.randomUUID();
-    try {
+    const execute = () => {
       const res = executeSql(snapshot, body.query, {
         dialect: body.dialect ?? 'palantir',
         preserveBigInt: true,
@@ -2205,100 +2235,99 @@ async function handleFoundrySqlRoute({
         hardLimits: WORKER_FOUNDRY_SQL_LIMITS,
       });
       validateSavedSqlFormat(serializationFormat, res);
-      await save({
-        queryId,
-        owner,
-        serializationFormat,
-        status: 'succeeded',
-        columns: res.columns,
-        columnTypes: res.columnTypes,
-        rows: res.rows,
-        rowCount: res.rowCount,
-        basisCid: res.basisCid,
-        accessViewRevision: snapshot.accessViewRevision,
-        accessViewBranch: snapshot.accessViewBranch?.name,
-        errorMessage: null,
-      });
+      return {
+        ...scope, basisCid: res.basisCid, owner, serializationFormat, status: 'succeeded',
+        columns: res.columns, columnTypes: res.columnTypes, rows: res.rows, rowCount: res.rowCount, errorMessage: null,
+      };
+    };
+
+    if (coordinator) {
+      const queryId = await coordinator.submit(scope);
+      const background = async () => {
+        let outcome: SavedSqlExecutionOutcome;
+        try {
+          if ((await coordinator.status(queryId)).outcome.type !== 'running') return;
+          const entry = execute();
+          if ((await coordinator.status(queryId)).outcome.type !== 'running') return;
+          // Persist the body before the coordinator can commit success. A cancellation that
+          // wins this race never exposes this record, even if the PUT was already in flight.
+          await save({ ...entry, queryId });
+          outcome = { type: 'succeeded' };
+        } catch (failure) {
+          // Keep query text and SQL diagnostics with the Worker. The coordinator gets a status code.
+          outcome = { type: 'failed', errorMessage: failure instanceof SqlError
+            ? failure.code.slice(0, 128) : 'SQL query execution failed' };
+        }
+        try { await coordinator.finish(queryId, outcome); }
+        catch { /* The coordinator provides a terminal timeout if this request cannot commit. */ }
+      };
+      executionContext.waitUntil(background());
+      return reply({ queryId, type: 'running', status: { type: 'running', queryId } });
+    }
+
+    const queryId = (storage ? 'ysq1-' : '') + crypto.randomUUID();
+    try {
+      const res = execute();
+      await save({ ...res, queryId });
       return reply({
-        queryId,
-        type: 'succeeded',
-        status: { type: 'succeeded', queryId },
-        columns: res.columns,
-        rowCount: res.rowCount,
-        basisCid: res.basisCid,
+        queryId, type: 'succeeded', status: { type: 'succeeded', queryId },
+        columns: res.columns, rowCount: res.rowCount, basisCid: res.basisCid,
       });
     } catch (err) {
-      if (err instanceof SqlError) {
-        await save({
-          queryId,
-          owner,
-          serializationFormat,
-          status: 'failed',
-          columns: [],
-          rows: [],
-          rowCount: 0,
-          basisCid: snapshot.basisCid,
-          accessViewRevision: snapshot.accessViewRevision,
-          accessViewBranch: snapshot.accessViewBranch?.name,
-          errorMessage: err.message,
-        });
-        return reply({
-          queryId,
-          type: 'failed',
-          status: { type: 'failed', errorMessage: err.message },
-          errorMessage: err.message,
-          errorCode: 'INVALID_ARGUMENT',
-          errorName: err.code,
-          errorInstanceId: crypto.randomUUID(),
-          parameters: {},
-        }, 400);
-      }
-      throw err;
+      if (!(err instanceof SqlError)) throw err;
+      await save({
+        ...scope, queryId, owner, serializationFormat, status: 'failed',
+        columns: [], rows: [], rowCount: 0, errorMessage: err.message,
+      });
+      return reply({
+        queryId, type: 'failed', status: { type: 'failed', errorMessage: err.message },
+        errorMessage: err.message, errorCode: 'INVALID_ARGUMENT', errorName: err.code,
+        errorInstanceId: crypto.randomUUID(), parameters: {},
+      }, 400);
     }
   }
 
-  const entry = queryId
-    ? storage ? await storage.get(queryId, owner) : sqlQueryCache.get(queryId)
-    : undefined;
-  if (!entry || entry.owner !== owner) {
-    return error(404, 'NOT_FOUND', 'SqlQueryNotFound');
-  }
-  const cid = approvedSnapshot(env, entry.basisCid);
-  if (!cid) return error(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
-  try {
-    const snapshot = await loadApprovedCar(cid, loadSnapshot, entry.accessViewBranch);
-    if (snapshot.accessViewRevision !== entry.accessViewRevision || snapshot.accessViewBranch?.name !== entry.accessViewBranch) {
-      return error(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
+  if (!id) return error(404, 'NOT_FOUND', 'SqlQueryNotFound');
+  if (coordinator) {
+    const current = await coordinator.status(id);
+    const refusal = await authorize(current.scope);
+    if (refusal) return refusal;
+    if (sqlStatus) {
+      const { outcome } = current;
+      const status = outcome.type === 'failed' ? { type: 'failed', errorMessage: outcome.errorMessage } : { type: outcome.type, queryId: id };
+      return reply({ ...status, queryId: id, status });
     }
-  } catch (failure) {
-    if (failure instanceof StoreError && failure.errorName === 'RestrictedOntologySnapshot') {
-      return error(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
+    if (sqlCancel) {
+      await coordinator.cancel(id);
+      return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
     }
-    return snapshotError(failure);
+    const waited = await coordinator.wait(id, current, request.signal);
+    const denied = waited === current ? undefined : await authorize(waited.scope);
+    if (denied) return denied;
+    if (waited.outcome.type === 'running') return error(400, 'INVALID_ARGUMENT', 'QueryRunning');
+    if (waited.outcome.type === 'canceled') return error(400, 'INVALID_ARGUMENT', 'QueryCanceled');
+    if (waited.outcome.type === 'failed') {
+      const { errorMessage } = waited.outcome;
+      return error(500, 'INTERNAL', 'QueryFailed', {}, { errorMessage });
+    }
   }
 
+  const entry = storage ? await storage.get(id, owner) : sqlQueryCache.get(id);
+  if (!entry || entry.owner !== owner) return error(404, 'NOT_FOUND', 'SqlQueryNotFound');
+  const refusal = await authorize(entry);
+  if (refusal) return refusal;
   if (sqlStatus) {
     return reply({
-      queryId,
-      type: entry.status,
-      status: entry.status === 'failed'
+      queryId: id, type: entry.status, status: entry.status === 'failed'
         ? { type: 'failed', errorMessage: entry.errorMessage }
-        : { type: entry.status, queryId },
+        : { type: entry.status, queryId: id },
     });
   }
-
-  if (sqlCancel) {
-    // This executor finishes before returning a query ID.
-    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
-  }
-
-  // getResults
+  if (sqlCancel) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
   if (entry.status === 'canceled') return error(400, 'INVALID_ARGUMENT', 'SqlQueryCanceled');
   if (entry.status === 'failed') {
     return reply({
-      queryId,
-      type: 'failed',
-      status: { type: 'failed', errorMessage: entry.errorMessage },
+      queryId: id, type: 'failed', status: { type: 'failed', errorMessage: entry.errorMessage },
       errorMessage: entry.errorMessage,
     }, 400);
   }
@@ -2306,19 +2335,10 @@ async function handleFoundrySqlRoute({
     const { bytes, contentType } = entry.result
       ? { bytes: base64url.decode(entry.result.base64), contentType: entry.result.contentType }
       : serializeSavedSql(entry.serializationFormat, entry);
-    return new Response(bytes, {
-      headers: { 'content-type': contentType, 'cache-control': 'no-store' },
-    });
+    return new Response(bytes, { headers: { 'content-type': contentType, 'cache-control': 'no-store' } });
   }
   const rows = sqlJsonRows(entry.rows);
-  return reply({
-    queryId,
-    columns: entry.columns,
-    rows,
-    data: rows,
-    rowCount: entry.rowCount,
-    basisCid: entry.basisCid,
-  });
+  return reply({ queryId: id, columns: entry.columns, rows, data: rows, rowCount: entry.rowCount, basisCid: entry.basisCid });
 }
 
 async function publishedSqlFunctionScope({ env, loadSnapshot, branch = undefined, scopedSnapshot = undefined }) {
