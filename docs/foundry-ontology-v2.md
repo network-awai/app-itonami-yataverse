@@ -663,8 +663,8 @@ sources require separate implementation and verification.
 For the published Ontology CAR on the Worker and the selected Ontology on
 loopback, submit a query with
 `POST /api/v2/sqlQueries/execute`. The returned query ID identifies a
-completed result within that runtime. The execute request selects
-`serializationFormat` as `ARROW` (the default) or `CSV`.
+completed result. The execute request selects `serializationFormat` as
+`ARROW` (the default) or `CSV`.
 `GET /api/v2/sqlQueries/{queryId}/getResults` uses that format. CSV supports
 scalar columns and reports `ColumnTypesNotSupported` for nested ones.
 Yataverse's JSON response is available with `?format=json`.
@@ -674,6 +674,20 @@ Worker execute and cancel require `api:sql-queries-execute`.
 Status and results require `api:sql-queries-read`. On continuation the
 Worker checks the original Ontology, OAuth subject and client, and current
 access to the exact source CAR. The loopback server uses its normal bearer.
+
+Set the Worker secret `FOUNDRY_SQL_RESULT_KEY` to a dedicated random 32-byte
+base64url key to retain results across instances and restarts. The Worker
+stores authenticated encrypted records under
+`<B2_PREFIX>foundry-sql-results/` and issues query IDs beginning with
+`ysq1-`. Records expire for readers after an hour. The deployment's B2
+lifecycle policy controls physical deletion under that prefix. Changing the
+key makes records written with the previous key unavailable. The result
+record is limited to 16 MiB before encryption.
+
+Without the secret, new submissions use the existing instance cache.
+Persistent IDs always require the configured private store. Both modes
+execute before returning the ID. Dataset SQL and running query states are
+outside this contract.
 
 [Foundry execute](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/execute-sql-query) ·
 [Get results](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/get-results-sql-query) ·

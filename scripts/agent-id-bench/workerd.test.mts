@@ -404,6 +404,110 @@ test('workerd scopes stored SQL results and cancellation to the OAuth client', {
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await arrow.arrayBuffer())).rows, [{ label: 'before' }]);
 });
 
+
+test('saved SQL returns authorized Arrow, CSV and status after a Worker restart', { timeout: 20000 }, async t => {
+  const fixture = await privateAccessFixture('ri.ontology.main.ontology.e7c65991-337a-4571-8a2c-2a8d554830e1');
+  const b2 = fakeB2();
+  b2.objects.set('/bucket/ipld/' + fixture.storeKey, fixture.encrypted);
+  const outbound = b2.outbound;
+  let storageDown = false;
+  b2.outbound = req => storageDown && req.method === 'PUT' && new URL(req.url).pathname.includes('/foundry-sql-results/')
+    ? Promise.resolve(new Response(null, { status: 503 })) : outbound(req);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (subject: string, clientId: string) => new SignJWT({ scope: accessScopes, client_id: clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'durable-sql', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const owner = await issue(restrictedReader.subject, restrictedReader.clientId);
+  const otherApp = await issue(restrictedReader.subject, carReader.clientId);
+  const otherSubject = await issue('another-sql-reader', restrictedReader.clientId);
+  const config = {
+    ...fixture.configuration,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'durable-sql' }] }),
+    FOUNDRY_SQL_RESULT_KEY: randomBytes(32).toString('base64url'),
+  };
+  let running = await start(config, b2);
+  t.after(() => running.mf.dispose());
+  async function restart(extra: Record<string, string | undefined> = {}) {
+    await running.mf.dispose();
+    const bindings = Object.fromEntries(Object.entries({ ...config, ...extra }).filter(([, value]) => value !== undefined));
+    running = await start(bindings, b2);
+  }
+  const base = 'https://yataverse.com';
+  const fetcher: typeof fetch = (input, init) => running.mf.dispatchFetch(input, init);
+  const sdk = (token: string) => createPlatformClient(base, async () => token, undefined, fetcher);
+  const client = sdk(owner);
+  const request = (path: string, init: RequestInit = {}) => fetcher(`${base}/api/v2/sqlQueries/${path}`, {
+    ...init, headers: { authorization: `Bearer ${owner}`, ...init.headers },
+  });
+  const query = 'SELECT id, label, 9007199254740993L AS exact FROM Child ORDER BY id';
+  const submit = async (serializationFormat: 'ARROW' | 'CSV') => {
+    const submitted = await SqlQueries.execute(client, { query, serializationFormat });
+    assert.equal(submitted.type, 'succeeded');
+    assert.match(submitted.queryId, /^ysq1-/);
+    return submitted.queryId;
+  };
+  async function assertStorageUnavailable(response: Response) {
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).errorName, 'SqlQueryStorageUnavailable');
+  }
+  storageDown = true;
+  await assertStorageUnavailable(await request('execute', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query }),
+  }));
+  assert.equal([...b2.objects.keys()].filter(key => key.includes('/foundry-sql-results/')).length, 0);
+  storageDown = false;
+  const arrowId = await submit('ARROW');
+  const csvId = await submit('CSV');
+  const failed = await request('execute', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ query: 'SELECT label FROM MissingTable' }),
+  });
+  assert.equal(failed.status, 400);
+  const { queryId: failedId } = await failed.json();
+  assert.match(failedId, /^ysq1-/);
+
+  const resultRecords = [...b2.objects.entries()].filter(([k]) => k.includes('/foundry-sql-results/'));
+  assert.equal(resultRecords.length, 3);
+  for (const [path, envelope] of resultRecords) {
+    assert.match(path, /\/foundry-sql-results\/[0-9a-f]{64}$/);
+    assert.match(new TextDecoder().decode(envelope), /^[-\w]+\.\.[-\w]+\.[-\w]+\.[-\w]+$/);
+    const publicResponse = await fetcher(`${base}/ipfs/${path.split('/').at(-1)}`);
+    assert.equal(publicResponse.status, 400);
+    await publicResponse.body?.cancel();
+  }
+
+  await restart();
+  for (const id of [arrowId, csvId]) assert.equal((await SqlQueries.getStatus(client, id)).type, 'succeeded');
+  assert.equal((await SqlQueries.getStatus(client, failedId)).type, 'failed');
+  await SqlQueries.cancel(client, arrowId);
+  const expectedRows = [{ id: 'old', label: null, exact: '9007199254740993' },
+    { id: 'second', label: 'visible-property', exact: '9007199254740993' }];
+  const arrow = await SqlQueries.getResults(client, arrowId);
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await arrow.arrayBuffer())).rows, expectedRows);
+  const csv = await SqlQueries.getResults(client, csvId);
+  assert.equal(await csv.text(), 'id,label,exact\r\nold,,9007199254740993\r\nsecond,visible-property,9007199254740993\r\n');
+  const json = await request(`${arrowId}/getResults?format=json`);
+  assert.deepEqual((await json.json()).rows, expectedRows);
+  for (const token of [otherApp, otherSubject]) {
+    for (const operation of [SqlQueries.getStatus, SqlQueries.getResults, SqlQueries.cancel]) {
+      await assert.rejects(operation(sdk(token), arrowId), { statusCode: 404, errorName: 'SqlQueryNotFound' });
+    }
+  }
+
+  const [first, second] = resultRecords;
+  b2.objects.set(first[0], second[1]);
+  await assertStorageUnavailable(await request(`${arrowId}/getStatus`));
+  b2.objects.set(first[0], first[1]);
+
+  await restart({ FOUNDRY_PRIVATE_SNAPSHOTS: fixture.access(fixture.rows.filter(row => row.primaryKey !== 'old')) });
+  await assert.rejects(SqlQueries.getResults(client, arrowId), { errorName: 'ReadQueryInputsPermissionDenied' });
+  await restart({ READ_DENY_CIDS: fixture.snapshot.blockCids.facts });
+  await assert.rejects(SqlQueries.getStatus(client, arrowId), { statusCode: 451 });
+  await restart({ FOUNDRY_SQL_RESULT_KEY: undefined });
+  await assertStorageUnavailable(await request(`${arrowId}/getResults`));
+});
+
 test('official Platform SDK reads and executes preview Functions v2 through workerd', { timeout: 15000 }, async t => {
   const { privateKey, publicKey } = await generateKeyPair('ES256');
   const auth = (scope: string, subject: string, clientId: string) => new SignJWT({ scope, client_id: clientId })

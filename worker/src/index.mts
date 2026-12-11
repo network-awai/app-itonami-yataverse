@@ -239,6 +239,10 @@ function b2(env, deps) {
     putTemporaryObjectSet: (id, bytes) => call('PUT', `foundry-temporary-object-sets/${id}`, {
       body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/jose' },
     }),
+    getSavedSql: (key) => call('GET', `foundry-sql-results/${key}`),
+    putSavedSql: (key, bytes) => call('PUT', `foundry-sql-results/${key}`, {
+      body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/jose' },
+    }),
     getPrivateOntologyCar: (cid) => call('GET', `foundry-private-ontology-cars/${cid}`),
     getPrivateAttachment: (key) => call('GET', `foundry-private-attachments/${key}`),
     putPrivateAttachment: (key, bytes) => call('PUT', `foundry-private-attachments/${key}`, {
