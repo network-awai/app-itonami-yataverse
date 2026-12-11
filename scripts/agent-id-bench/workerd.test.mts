@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { on, once } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
 import { request as requestHttp } from 'node:http';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
@@ -21,10 +22,11 @@ import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
 import WebSocket from 'ws';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction } from '@osdk/api/unstable';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
+import { startFunctionExecutionCoordinator } from '../../src/osdk/function-execution-coordinator.mts';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { page } from '../../src/osdk/query.mts';
-import { assertAsyncFunctionsV2, assertFunctionsV2, Execution, globalName, preview, Query, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
+import { assertAsyncFunctionsV2, assertFunctionsV2, deferredName, Execution, globalName, preview, Query, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
 import { assertFunctionValueTypes, ValueType, VersionId } from '../../test/foundry/function-value-types-fixture.mts';
 import { previousValueType, valueTypeCatalog, valueTypeRid } from '../../test/foundry/function-value-types-model.mts';
 import { fakeB2, start } from './harness.mts';
@@ -94,6 +96,113 @@ test('official Platform SDK reads and executes preview Functions v2 through work
     { statusCode: 403, errorName: 'PermissionDenied' });
   const ontologyReader = scopedClient('api:ontologies-read');
   await assert.rejects(Query.get(ontologyReader, globalName, preview), { statusCode: 403 });
+});
+
+test('independent workerd instances share Function execution results and cancellation through the node', { timeout: 25_000 }, async t => {
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'function-executions-'));
+  const key = randomBytes(32).toString('base64url');
+  let coordinator = await startFunctionExecutionCoordinator({ directory, key });
+  const workers = [];
+  t.after(async () => {
+    await Promise.all(workers.map(worker => worker.dispose()));
+    await coordinator.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const coordinatorHost = 'execution-node.yataverse.test';
+  const b2 = fakeB2();
+  const egress = { ...b2, outbound: async request => {
+    const url = new URL(request.url);
+    if (url.hostname !== coordinatorHost) return b2.outbound(request);
+    return fetch(new URL(url.pathname, coordinator.url), {
+      method: request.method, headers: request.headers, body: await request.arrayBuffer(),
+    });
+  } };
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  async function authorization(subject: string) {
+    return new SignJWT({ scope: 'api:functions-execute', client_id: 'test-client' })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'shared-state' })
+      .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com').setSubject(subject)
+      .setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  }
+  const bindings = {
+    FOUNDRY_ONTOLOGY_RID: 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222',
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'shared-state' }] }),
+    FOUNDRY_EXECUTION_COORDINATOR_URL: 'https://' + coordinatorHost,
+    FOUNDRY_EXECUTION_COORDINATOR_KEY: key,
+  };
+  const first = (await start(bindings, egress)).mf;
+  workers.push(first);
+  const second = (await start(bindings, egress)).mf;
+  workers.push(second);
+  const bearer = await authorization('test-user');
+  const client = (worker, token = bearer) => createPlatformClient('https://yataverse.com', async () => token, undefined,
+    (request, init) => worker.dispatchFetch(request, init));
+  const producer = client(first);
+  const observer = client(second);
+  const other = client(second, await authorization('other-user'));
+  async function submit(price: number) {
+    const answer = await Query.executeAsync(producer, deferredName, { parameters: { price } }, preview);
+    assert.equal(answer.type, 'submitted');
+    return answer.executionId;
+  }
+  const cancellable = await submit(-2);
+  assert.deepEqual(await Execution.getResult(observer, cancellable, {}, preview), { type: 'running' });
+  await assert.rejects(Execution.getResult(other, cancellable, {}, preview), { statusCode: 404, errorName: 'ExecutionNotFound' });
+  await assert.rejects(Execution.cancel(other, cancellable, preview), { statusCode: 404, errorName: 'ExecutionNotFound' });
+  assert.deepEqual(await Execution.cancel(observer, cancellable, preview), { id: cancellable });
+  assert.deepEqual(await Execution.cancel(producer, cancellable, preview), { id: cancellable });
+  await assert.rejects(Execution.getResult(producer, cancellable, {}, preview), { statusCode: 400, errorName: 'AsyncQueryCanceled' });
+  const deadline = Date.now() + 4_000;
+  let aborted = 0;
+  while (Date.now() < deadline) {
+    aborted = await (await first.dispatchFetch('https://yataverse.com/bench/function-canceled')).json();
+    if (aborted) break;
+    await delay(50);
+  }
+  assert.equal(aborted, 1);
+
+  const completed = await submit(7);
+  assert.deepEqual(await Execution.getResult(observer, completed, { timeout: 4 }, preview), { type: 'succeeded', value: 14 });
+  assert.deepEqual(await Execution.cancel(observer, completed, preview), { id: completed });
+  await coordinator.close();
+  coordinator = await startFunctionExecutionCoordinator({ directory, key });
+  assert.deepEqual(await Execution.getResult(observer, completed, {}, preview), { type: 'succeeded', value: 14 });
+  await assert.rejects(Execution.getResult(observer, cancellable, {}, preview), { statusCode: 400, errorName: 'AsyncQueryCanceled' });
+
+  const expired = await submit(-2);
+  const db = new DatabaseSync(join(directory, 'function-executions', 'state.sqlite'));
+  try { db.prepare('UPDATE function_executions SET deadline=? WHERE id=?').run(Date.now() - 1_000, expired); }
+  finally { db.close(); }
+  await assert.rejects(Execution.getResult(observer, expired, {}, preview), { statusCode: 400, errorName: 'AsyncQueryTimeExceededLimit' });
+  await Execution.cancel(observer, expired, preview);
+  await assert.rejects(Execution.getResult(observer, expired, {}, preview), { statusCode: 400, errorName: 'AsyncQueryTimeExceededLimit' });
+
+  const racing = await submit(-2);
+  const replica = await startFunctionExecutionCoordinator({ directory, key });
+  try {
+    const owner = JSON.stringify([bindings.FOUNDRY_ONTOLOGY_RID, 'test-user', 'test-client']);
+    const [finish, cancel] = await Promise.all([
+      fetch(replica.url + '/v1/function-executions/finish', {
+        method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
+        body: JSON.stringify({ id: racing, owner, outcome: { type: 'succeeded', value: 77 } }),
+      }),
+      Execution.cancel(observer, racing, preview),
+    ]);
+    assert.equal(finish.status, 200);
+    assert.deepEqual(cancel, { id: racing });
+    const settled = await finish.json();
+    for (const participant of [observer, producer]) {
+      const result = Execution.getResult(participant, racing, {}, preview);
+      if (settled.type === 'failed') {
+        await assert.rejects(result, { statusCode: 400, errorName: 'AsyncQueryCanceled' });
+      } else {
+        assert.deepEqual(await result, { type: 'succeeded', value: 77 });
+      }
+    }
+  } finally { await replica.close(); }
+  await first.dispose();
+  workers.splice(workers.indexOf(first), 1);
+  assert.deepEqual(await Execution.getResult(observer, completed, {}, preview), { type: 'succeeded', value: 14 });
 });
 
 test('workerd streams hosted Function batches to the official SDK and cancels disconnected producers', { timeout: 20000 }, async t => {

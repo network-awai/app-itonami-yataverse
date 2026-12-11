@@ -54,7 +54,11 @@ const models = loadModels().map((model) => withCriteriaOverlay(model, overlay[mo
 const log = (entry: Record<string, unknown>) => process.stdout.write(JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n');
 
 const valueTypes = parseFunctionValueTypes(process.env.FOUNDRY_VALUE_TYPES);
-const server = await startOsdkServer({ models, token, dataDir: values['data-dir'], port, log, seed: values['seed-synthetic'], profile, valueTypes });
+const coordinatorUrl = process.env.FOUNDRY_EXECUTION_COORDINATOR_URL;
+const coordinatorKey = process.env.FOUNDRY_EXECUTION_COORDINATOR_KEY;
+const executionCoordinator = coordinatorUrl !== undefined || coordinatorKey !== undefined
+  ? { url: coordinatorUrl ?? '', key: coordinatorKey ?? '' } : undefined;
+const server = await startOsdkServer({ models, token, dataDir: values['data-dir'], port, log, seed: values['seed-synthetic'], profile, valueTypes, executionCoordinator });
 token = '';
 log({ event: 'listening', url: server.url, pid: process.pid, ontologies: models.map((model) => model.rid), overlay: Object.keys(overlay), profile, residentProfiles: models.filter((model) => model.resident).map((model) => model.id), seed: values['seed-synthetic'] ? 'synthetic' : 'none' });
 

@@ -1,21 +1,20 @@
 import { StoreError } from './store.mts';
+import {
+  canceledExecution, executionNotFound, executionRetentionMs, executionRunMs, exposeExecutionResult,
+  functionExecutionOutcome, maximumRunningExecutions, timedOutExecution,
+  type FunctionExecutionIdentity, type FunctionExecutionStatus,
+} from './function-execution-state.mts';
 import { requireStreamingQueryPreview } from './streaming-query.mts';
 
 const executionRoute = /^\/api\/v2\/functions\/executions\/([A-Za-z0-9_.-]+)\/(getResult|cancel)$/;
 const previewFields = new Set(['preview', 'sdkPackageRid', 'sdkVersion']);
-const maximumEntries = 64;
-const maximumResultBytes = 512 * 1024;
-const retentionMs = 5 * 60_000;
-const maximumRunMs = 25_000;
 const stateCheckMs = 50;
 const maximumPollSeconds = 280;
 
-type Identity = { functionRid: string; functionVersion: string };
-type Outcome = { type: 'running' } | { type: 'succeeded'; value: unknown } | { type: 'failed'; error: StoreError };
 type Job = {
   owner: string;
-  identity: Identity;
-  outcome: Outcome;
+  identity: FunctionExecutionIdentity;
+  outcome: FunctionExecutionStatus;
   expiresAt?: number;
 };
 
@@ -42,18 +41,14 @@ export function parseFunctionResultTimeout(body: unknown): number {
   return Math.min(timeout, maximumPollSeconds) * 1_000;
 }
 
-function executionError(name: string, identity: Identity) {
-  return new StoreError(400, 'INVALID_ARGUMENT', name, identity);
-}
-
 /** Bounded execution state within one loopback process or one Worker isolate. */
 export function createFunctionExecutions() {
   const jobs = new Map<string, Job>();
 
-  function finish(job: Job, outcome: Outcome) {
+  function finish(job: Job, outcome: FunctionExecutionStatus) {
     if (job.outcome.type !== 'running') return;
     job.outcome = outcome;
-    job.expiresAt = Date.now() + retentionMs;
+    job.expiresAt = Date.now() + executionRetentionMs;
   }
 
   function sweep() {
@@ -65,20 +60,20 @@ export function createFunctionExecutions() {
   function get(id: string, owner: string) {
     sweep();
     const job = jobs.get(id);
-    if (!job || job.owner !== owner) throw new StoreError(404, 'NOT_FOUND', 'ExecutionNotFound', { executionId: id });
+    if (!job || job.owner !== owner) throw executionNotFound(id);
     return job;
   }
 
   function cancel(job: Job) {
     if (job.outcome.type !== 'running') return;
-    finish(job, { type: 'failed', error: executionError('AsyncQueryCanceled', job.identity) });
+    finish(job, canceledExecution(job.identity));
   }
 
   return {
-    submit(owner: string, identity: Identity, execute: (signal: AbortSignal) => Promise<unknown>,
+    submit(owner: string, identity: FunctionExecutionIdentity, execute: (signal: AbortSignal) => Promise<unknown>,
       waitUntil?: (task: Promise<void>) => void) {
       sweep();
-      if (jobs.size >= maximumEntries) {
+      if (jobs.size >= maximumRunningExecutions) {
         const finished = [...jobs].find(([, job]) => job.outcome.type !== 'running');
         if (!finished) throw new StoreError(429, 'RESOURCE_EXHAUSTED', 'FunctionExecutionCapacityExceeded');
         jobs.delete(finished[0]);
@@ -91,27 +86,17 @@ export function createFunctionExecutions() {
         const abort = new AbortController();
         let timer: ReturnType<typeof setInterval> | undefined;
         try {
-          const stopAt = Date.now() + maximumRunMs;
-          const stopped = new Promise<never>((_, reject) => {
+          const stopAt = Date.now() + executionRunMs;
+          const stopped = new Promise<FunctionExecutionStatus>(resolve => {
             // A Worker must signal cancellation in the invocation that owns the Function's I/O.
             timer = setInterval(() => {
               if (job.outcome.type === 'running' && Date.now() < stopAt) return;
-              reject(executionError('AsyncQueryTimeExceededLimit', identity));
+              resolve(timedOutExecution(identity));
               abort.abort();
             }, stateCheckMs);
           });
-          const value = await Promise.race([stopped, execute(abort.signal)]);
-          if (job.outcome.type !== 'running') return;
-          const wire = JSON.stringify(value ?? null);
-          if (wire === undefined || new TextEncoder().encode(wire).byteLength > maximumResultBytes) {
-            throw new StoreError(408, 'TIMEOUT', 'AsyncQueryMemoryExceededLimit', identity);
-          }
-          finish(job, { type: 'succeeded', value: JSON.parse(wire) });
-        } catch (failure) {
-          const error = failure instanceof StoreError && failure.errorName !== 'QueryRuntimeError' ? failure
-            : new StoreError(400, 'INVALID_ARGUMENT', 'AsyncQueryRuntimeError',
-              { ...identity, message: 'Function execution failed', stacktrace: '', parameters: {} });
-          finish(job, { type: 'failed', error });
+          const outcome = await Promise.race([stopped, functionExecutionOutcome(identity, execute, abort.signal)]);
+          finish(job, outcome);
         } finally {
           clearInterval(timer);
         }
@@ -126,8 +111,7 @@ export function createFunctionExecutions() {
       while (job.outcome.type === 'running' && Date.now() < deadline) {
         await new Promise<void>(resolve => setTimeout(resolve, Math.min(stateCheckMs, deadline - Date.now())));
       }
-      if (job.outcome.type === 'failed') throw job.outcome.error;
-      return job.outcome;
+      return exposeExecutionResult(job.outcome);
     },
     cancel(id: string, owner: string) {
       cancel(get(id, owner));

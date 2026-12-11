@@ -8,6 +8,7 @@ import {
 import {
   functionValueTypeRoute, parseFunctionValueTypes, readFunctionValueType, registerFunctionValueTypes,
 } from '../../src/osdk/function-value-types.mts';
+import { remoteFunctionExecutions } from '../../src/osdk/remote-function-executions.mts';
 import { FUNCTIONS_READ_SCOPE, functionsQueryRoute, readFunctionsQueryMetadata, requireFunctionsQueryPreview } from '../../src/osdk/functions-query.mts';
 import {
   FUNCTION_EVENT_STREAM, FUNCTIONS_EXECUTE_SCOPE, STREAMING_QUERY_ROUTE, functionDataEvent, functionErrorEvent,
@@ -902,14 +903,20 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   if (functionExecution || functionRoute) {
     try {
       const owner = JSON.stringify([ontology.rid, claims.sub, claims.client_id ?? null]);
+      const coordinator = env.FOUNDRY_EXECUTION_COORDINATOR_URL !== undefined
+        || env.FOUNDRY_EXECUTION_COORDINATOR_KEY !== undefined;
+      const executionRegistry = () => coordinator
+        ? remoteFunctionExecutions(env.FOUNDRY_EXECUTION_COORDINATOR_URL, env.FOUNDRY_EXECUTION_COORDINATOR_KEY, fetchImpl)
+        : executions;
       if (functionExecution) {
         if (staged) throw transactionNotFound();
         requireFunctionExecutionPreview(url);
-        if (!executions) throw new StoreError(503, 'UNAVAILABLE', 'FunctionExecutionUnavailable');
+        const registry = executionRegistry();
+        if (!registry) throw new StoreError(503, 'UNAVAILABLE', 'FunctionExecutionUnavailable');
         const { id, cancel } = functionExecution;
-        if (cancel) return reply(executions.cancel(id, owner));
+        if (cancel) return reply(await registry.cancel(id, owner));
         const body = await readBoundedJson(request, readCapped, 1024);
-        return reply(await executions.result(id, owner, parseFunctionResultTimeout(body)));
+        return reply(await registry.result(id, owner, parseFunctionResultTimeout(body)));
       }
       requireFunctionsQueryPreview(functionRoute, url);
       if (staged || url.searchParams.has('transactionId')) throw transactionNotFound();
@@ -929,8 +936,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
         if (hosted) {
           if (isAsyncQuery(hosted)) asyncQueryNeedsStreaming(hosted);
           requireQueryParameters(hosted, input.parameters);
-          if (!executions || !executionContext) throw new StoreError(503, 'UNAVAILABLE', 'FunctionExecutionUnavailable');
-          return reply(executions.submit(owner, { functionRid: hosted.rid, functionVersion: hosted.version },
+          const registry = executionRegistry();
+          if (!registry || !executionContext) throw new StoreError(503, 'UNAVAILABLE', 'FunctionExecutionUnavailable');
+          return reply(await registry.submit(owner, { functionRid: hosted.rid, functionVersion: hosted.version },
             async signal => (await executeQueryFunction(hosted, input.parameters, signal)).value,
             task => executionContext.waitUntil(task)));
         }
