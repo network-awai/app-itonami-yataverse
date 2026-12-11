@@ -7,7 +7,7 @@ type Json = Record<string, any>;
 type ReadBody = (request: Request, limit: number) => Promise<Uint8Array | null>;
 
 const readOperations = ['loadObjects', 'loadObjectsMultipleObjectTypes', 'loadObjectsOrInterfaces', 'aggregate', 'loadLinks'] as const;
-export type ObjectSetRead = typeof readOperations[number] | 'searchObjects' | 'aggregateObjects';
+export type ObjectSetRead = typeof readOperations[number] | 'searchObjects' | 'aggregateObjects' | 'countObjects';
 type ObjectSetOperation = typeof readOperations[number] | 'createTemporary';
 
 export function objectSetRead(parts: string[]): typeof readOperations[number] | undefined {
@@ -133,6 +133,14 @@ export async function readAggregateObjectsRequest(request: Request, url: URL, ob
   return { ...options, objectSet: where ? { type: 'filter', objectSet: base, where: searchWhere(where) } : base };
 }
 
+export async function readCountObjectsRequest(request: Request, url: URL, objectType: string, readBody: ReadBody): Promise<Json> {
+  if (!supportsReadQuery(url)) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
+  if (request.body && (await readBody(request, 1))?.byteLength !== 0) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidCountObjectsRequest');
+  }
+  return { objectSet: { type: 'base', objectType } };
+}
+
 export async function readSearchObjectsRequest(request: Request, url: URL, objectType: string, readBody: ReadBody): Promise<Json> {
   const inMemory = url.searchParams.get('executeInMemoryOnly');
   if (!supportsReadQuery(url, ['executeInMemoryOnly']) || (inMemory !== null && !['true', 'false'].includes(inMemory))) {
@@ -190,6 +198,7 @@ export function validateSearchFields(store: ReadOntologyStore, objectSet: Json):
 export function queryObjectSet(store: OntologyStore, operation: ObjectSetRead, body: Json, pagination: ObjectSetPagination, materialize = false): Json {
   if (operation === 'searchObjects' || operation === 'aggregateObjects') validateSearchFields(store, body.objectSet);
   const result = evaluateObjectSet(body.objectSet, { store, temporary: new Map() });
+  if (operation === 'countObjects') return { count: result.hits.length };
   if (operation === 'aggregate' || operation === 'aggregateObjects') return aggregate(result, store.model, body);
   if (operation === 'loadLinks') {
     const path = typeof pagination === 'string' ? pagination : pagination.previousPath;

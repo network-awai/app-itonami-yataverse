@@ -2,7 +2,7 @@ import { createLocalJWKSet, jwtVerify } from 'jose';
 import { androidListingQuery, androidOntologyByIdentifier, androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
 import { carObjectSetSchema } from './foundry-car-object-sets.mts';
 import { mergeCarLinkEdits, projectCarLinkTables } from './foundry-car-link-edits.mts';
-import { objectSetRead, queryObjectSet, readAggregateObjectsRequest, readObjectSetRequest, readSearchObjectsRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet, validateSearchFields } from './foundry-object-sets.mts';
+import { objectSetRead, queryObjectSet, readAggregateObjectsRequest, readCountObjectsRequest, readObjectSetRequest, readSearchObjectsRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet, validateSearchFields } from './foundry-object-sets.mts';
 import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
 import { workerSnapshotPages } from './foundry-snapshot-pages.mts';
 import { SCENARIO_REVISION_FEED_PATH, workerScenarios } from './foundry-scenarios.mts';
@@ -176,8 +176,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const streamTimeSeries = timeSeries && ['streamPoints', 'streamValues'].includes(timeSeries[5]);
   const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
   const objectRead = request.method === 'POST'
-    && /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/(search|aggregate)$/.exec(url.pathname);
+    && /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/(search|aggregate|count)$/.exec(url.pathname);
   const objectSearch = objectRead?.[3] === 'search';
+  const objectCount = objectRead?.[3] === 'count';
   const carObject = !objectRead && !androidOntology && !objects && !links
     && /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)(?:\/([^/]+)(?:\/links\/([^/]+)(?:\/([^/]+))?)?)?$/.exec(url.pathname);
   const action = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actions\/([a-zA-Z0-9_.-]+)\/(apply|applyBatch)$/.exec(url.pathname);
@@ -187,7 +188,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const query = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queries\/([a-zA-Z0-9_-]+)\/execute$/.exec(url.pathname);
   const queryType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/queryTypes\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
   const load = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectSets\/([^/]+)$/.exec(url.pathname);
-  const loadOperation = objectRead ? (objectSearch ? 'searchObjects' : 'aggregateObjects')
+  const loadOperation = objectRead ? (objectSearch ? 'searchObjects' : objectCount ? 'countObjects' : 'aggregateObjects')
     : load && objectSetRead(['objectSets', load[2]]);
   const createTemporary = load?.[2] === 'createTemporary';
   const getTemporary = load?.[2].startsWith(TEMPORARY_OBJECT_SET_RID_PREFIX);
@@ -532,7 +533,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
         if (limited) return error(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'TemporaryObjectSetWriteLimited', limited[2]);
       }
       const operation = createTemporary ? 'createTemporary' : loadOperation;
-      const readObjects = objectSearch ? readSearchObjectsRequest : readAggregateObjectsRequest;
+      const readObjects = objectSearch ? readSearchObjectsRequest : objectCount ? readCountObjectsRequest : readAggregateObjectsRequest;
       const body = objectRead ? await readObjects(request, query.url, decodeObjectType(objectRead[2]), readCapped)
         : await readObjectSetRequest(request, query.url, operation, async (source, limit) => {
           const bytes = await readCapped(source, limit);
@@ -549,7 +550,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       const catalog = !androidOntology && usesSnapshotMetadata(objectSet, snapshotModel(ontology), ontologySnapshot.apiName);
       if (catalog && !scope && query.branch !== undefined && query.branch !== 'main' && query.branch !== 'master') return unsupportedQuery();
       const cids = new Set<string>();
-      const paginated = !createTemporary && readOperation !== 'aggregate' && readOperation !== 'aggregateObjects' && readOperation !== 'loadLinks';
+      const paginated = !createTemporary && !['aggregate', 'aggregateObjects', 'countObjects', 'loadLinks'].includes(readOperation);
       const snapshot = paginated && wantsSnapshotPage(body);
       // Bind live traversal to the original request, before replacing references with CID-specific selectors.
       const requestKey = paginated && !snapshot && !objectSearch ? pageRequestKey(pageScope(query.branch), body) : undefined;
@@ -1039,6 +1040,7 @@ function readCarObjectSet(ontology, scope, operation, body, pagination, material
   const { store } = context;
   if (operation === 'searchObjects' || operation === 'aggregateObjects') validateSearchFields(store, body.objectSet);
   const result = evaluateObjectSet(body.objectSet, context);
+  if (operation === 'countObjects') return { count: result.hits.length };
   if (operation === 'aggregate' || operation === 'aggregateObjects') return aggregate(result, store.model, body);
   if (operation === 'loadLinks') {
     if (result.scope) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');

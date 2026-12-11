@@ -179,6 +179,9 @@ with `api:ontologies-read`. It uses the same current CAR, branch or owned
 Scenario and CID checks as Object Set reads. Filters, metrics, grouping
 and accuracy share the Object Set aggregation engine.
 
+The Platform SDK's preview `POST /objects/{objectType}/count` uses the same
+view and returns the number of objects of that type as `count`.
+
 The engine supports exact, fixed-width, range and duration groups.
 Duration buckets return the start as an ISO date or timestamp. Fixed
 durations use the UTC epoch, and calendar buckets use UTC boundaries

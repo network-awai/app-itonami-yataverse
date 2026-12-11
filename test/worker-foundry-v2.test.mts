@@ -16,7 +16,7 @@ import { createClient, createPlatformClient, createScenario, withScenario } from
 import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
 import { OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
 import * as LinkedObjectV2 from '@osdk/foundry.ontologies/v2/LinkedObjectV2';
-import { aggregate as aggregateObjects, get as getObject, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
+import { aggregate as aggregateObjects, count as countObjects, get as getObject, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import * as OntologyInterface from '@osdk/foundry.ontologies/OntologyInterface';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { decodeArrowIpcStream } from '../src/ontology-flight-sql.mts';
@@ -1122,9 +1122,13 @@ test('Platform SDK aggregates concrete CAR objects, including date and timestamp
     ...options, groupBy: [{ type: 'duration', field: 'day', value: 2, unit: 'MONTHS' }],
   }), { statusCode: 400, errorName: 'UnsupportedAggregation' });
   assert.equal((await getObject(platform, rid, 'Report', 'aggregate', { select: [] })).score, 0);
+  assert.deepEqual(await countObjects(platform, rid, 'Report', { preview: true }), { count: 4 });
+  assert.deepEqual(await countObjects(platform, rid, 'Report', { branch, preview: true }), { count: 3 });
   await assert.rejects(aggregateObjects(client(await token({ scope: 'api:sql-queries-execute' })), rid, 'Report', options), { statusCode: 403 });
   await assert.rejects(aggregateObjects(client(auth, { ...bindings, READ_DENY_CIDS: snapshot.blockCids.facts }),
     rid, 'Report', options, { branch }), { statusCode: 451 });
+  await assert.rejects(countObjects(client(auth, { ...bindings, READ_DENY_CIDS: snapshot.blockCids.facts }),
+    rid, 'Report', { branch, preview: true }), { statusCode: 451 });
 });
 
 test('official SDKs read CAR links through Object Sets, link pages and a pinned Worker Scenario', async () => {
