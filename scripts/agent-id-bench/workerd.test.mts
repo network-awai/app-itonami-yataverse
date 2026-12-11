@@ -26,6 +26,7 @@ import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
 import WebSocket from 'ws';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction } from '@osdk/api/unstable';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
+import { Branches, Datasets } from '@osdk/foundry.datasets';
 import { assertSavedSqlFormats } from '../../test/foundry/saved-sql-fixture.mts';
 import { startFunctionExecutionCoordinator } from '../../src/osdk/function-execution-coordinator.mts';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
@@ -773,6 +774,141 @@ test('Foundry Dataset SQL resolves verified tables by path, RID, branch and tran
   ]) }, egress)).mf;
   workers.push(advanced);
   await assert.rejects(SqlQueries.getResults(client(advanced), submitted.queryId), { errorName: 'ReadQueryInputsPermissionDenied' });
+});
+
+test('official Platform SDK reads Dataset metadata, branches, schemas and tables with CAR authorization', { timeout: 25000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.4d3ce075-5d95-4cd1-afd6-feb1b59d4a72';
+  const rid = 'ri.foundry.main.dataset.4b655e46-b08c-4dcb-9c26-b882215f2249';
+  const parentFolderRid = 'ri.compass.main.folder.d8186b62-4410-454b-bd4a-48ee43216286';
+  const historical = 'ri.foundry.main.transaction.47532637-2f94-438c-b13c-da44b3a09679';
+  const explicitHead = 'ri.foundry.main.transaction.11532637-2f94-438c-b13c-da44b3a09679';
+  const branch = 'lab/2026';
+  const branchReader = { ...carReader, clientId: 'dataset-master-only' };
+  const restricted = { ...restrictedReader, view: { rows: [] } };
+  const key = randomBytes(32).toString('base64url');
+  const sku = { name: 'sku', type: 'string' };
+  const units = { name: 'units', type: 'long' };
+  const price = { name: 'price', type: 'decimal(22,3)' };
+  const labels = { name: 'labels', type: 'array<string>' };
+  const entry = (id, columns, rows) => privateCarFixture(ontology,
+    buildOntologySnapshot({ id, datasetTables: { rows: { columns, rows } } }), key);
+  const [master, lab, old] = await Promise.all([
+    entry('dataset-head', [sku, units, price, labels], [
+      { sku: 'a,z', units: '9223372036854775807', price: '1234567890123456789.125', labels: ['fresh'] },
+      { sku: 'b', units: null, price: null, labels: [] },
+    ]),
+    entry('dataset-lab', [sku, units], [{ sku: 'experiment', units: 1 }]),
+    entry('dataset-historical', [sku, units], [{ sku: 'archive', units: 3 }]),
+  ]);
+  const b2 = fakeB2();
+  for (const item of [master, lab, old]) b2.objects.set('/bucket/ipld/' + item.storeKey, item.encrypted);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (identity = carReader, scope = 'api:datasets-read') => new SignJWT({ scope, client_id: identity.clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'dataset-reads', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(identity.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const pin = item => ({ basisCid: item.snapshot.basisCid, table: 'rows' });
+  const catalog = {
+    rid, path: '/Pilot/Orders', parentFolderRid,
+    readers: [carReader, branchReader, restricted],
+    branches: { master: pin(master), [branch]: { ...pin(lab), transactionRid: explicitHead } },
+    transactions: { [historical]: { ...pin(old), branch: 'master' } },
+  };
+  const bindings = {
+    ...master.configuration,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'dataset-reads' }] }),
+    FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: [lab, old].map(item => item.snapshot.basisCid).join(','),
+    FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify({
+      [master.snapshot.basisCid]: [carReader, branchReader, restricted],
+      [lab.snapshot.basisCid]: [carReader], [old.snapshot.basisCid]: [carReader],
+    }),
+    FOUNDRY_SQL_DATASETS: JSON.stringify([catalog]),
+  };
+  const { mf } = await start(bindings, b2);
+  t.after(() => mf.dispose());
+  const owner = await issue();
+  const client = (token = owner) => createPlatformClient('https://yataverse.com', async () => token, undefined,
+    (input, init) => mf.dispatchFetch(input, init));
+  const sdk = client();
+  assert.deepEqual(await Datasets.get(sdk, rid), { rid, name: 'Orders', parentFolderRid });
+  assert.deepEqual(await Branches.get(sdk, rid, branch), { name: branch, transactionRid: explicitHead });
+  const first = await Branches.list(sdk, rid, { pageSize: 1 });
+  assert.deepEqual(first.data, [{ name: branch, transactionRid: explicitHead }]);
+  assert.ok(first.nextPageToken);
+  const second = await Branches.list(sdk, rid, { pageSize: 1, pageToken: first.nextPageToken });
+  const [head] = second.data;
+  assert.match(head.transactionRid!, /^ri\.foundry\.yataverse\.transaction\./);
+  assert.equal(head.name, 'master');
+  assert.equal(second.nextPageToken, undefined);
+  await assert.rejects(Branches.list(sdk, rid, { pageSize: 0 }), { errorName: 'InvalidPageSize' });
+
+  const schema = await Datasets.getSchema(sdk, rid);
+  assert.equal(schema.endTransactionRid, head.transactionRid);
+  assert.deepEqual(schema.schema.fieldSchemaList, [
+    { name: 'sku', nullable: true, type: 'STRING' },
+    { name: 'units', nullable: true, type: 'LONG' },
+    { name: 'price', nullable: true, type: 'DECIMAL', precision: 22, scale: 3 },
+    { name: 'labels', nullable: true, type: 'ARRAY', arraySubtype: { nullable: true, type: 'STRING' } },
+  ]);
+  assert.deepEqual(await Datasets.getSchema(sdk, rid, {
+    endTransactionRid: head.transactionRid, versionId: schema.versionId,
+  }), schema);
+  const past = await Datasets.getSchema(sdk, rid, { endTransactionRid: historical });
+  assert.notEqual(past.versionId, schema.versionId);
+  assert.equal(past.endTransactionRid, historical);
+  assert.equal((await Datasets.getSchema(sdk, rid, { branchName: branch })).endTransactionRid, explicitHead);
+  await assert.rejects(Datasets.getSchema(sdk, rid, { versionId: 'unknown' }), { errorName: 'SchemaNotFound' });
+
+  const csv = await Datasets.readTable(sdk, rid, { format: 'CSV', columns: ['units', 'sku', 'price'], rowLimit: 1 });
+  assert.match(csv.headers.get('content-type')!, /^text\/csv/);
+  assert.equal(csv.headers.get('cache-control'), 'no-store');
+  assert.equal(await csv.text(), 'units,sku,price\r\n9223372036854775807,"a,z",1234567890123456789.125\r\n');
+  const readArrow = async (options: Parameters<typeof Datasets.readTable>[2]) =>
+    decodeArrowIpcStream(new Uint8Array(await (await Datasets.readTable(sdk, rid, options)).arrayBuffer()));
+  const result = await readArrow({ format: 'ARROW', columns: ['labels', 'units'], endTransactionRid: head.transactionRid });
+  assert.deepEqual(result.rows, [{ labels: ['fresh'], units: '9223372036854775807' }, { labels: [], units: null }]);
+  const noRows = await readArrow({ format: 'ARROW', columns: [], rowLimit: 0 });
+  assert.deepEqual(noRows.columns, ['sku', 'units', 'price', 'labels']);
+  assert.deepEqual(noRows.rows, []);
+  assert.deepEqual((await readArrow({
+    format: 'ARROW', columns: [], startTransactionRid: historical, endTransactionRid: historical,
+  })).rows, [{ sku: 'archive', units: 3 }]);
+  const csvQuery = new URL('https://yataverse.com/api/v2/datasets/' + rid + '/readTable');
+  csvQuery.search = 'format=CSV&columns=units%2Csku&rowLimit=1';
+  const anonymous = await mf.dispatchFetch(csvQuery.href);
+  assert.equal(anonymous.status, 401);
+  assert.equal((await anonymous.json()).errorName, 'Unauthorized');
+  const requestHeaders = { authorization: 'Bearer ' + owner, origin: 'http://localhost:3000' };
+  const wire = await mf.dispatchFetch(csvQuery.href, { headers: requestHeaders });
+  assert.equal(wire.headers.get('access-control-allow-origin'), requestHeaders.origin);
+  assert.equal(await wire.text(), 'units,sku\r\n9223372036854775807,"a,z"\r\n');
+  await assert.rejects(Datasets.readTable(sdk, rid, { format: 'CSV', columns: [] }), { errorName: 'ColumnTypesNotSupported' });
+  await assert.rejects(Datasets.readTable(sdk, rid, {
+    format: 'ARROW', columns: [], startTransactionRid: historical, endTransactionRid: head.transactionRid,
+  }), { errorName: 'InvalidParameterCombination' });
+
+  const sdkMasterOnly = client(await issue(branchReader));
+  assert.deepEqual(await Branches.list(sdkMasterOnly, rid), { data: [head] });
+  await assert.rejects(Branches.list(sdkMasterOnly, rid, { pageSize: 1, pageToken: first.nextPageToken }),
+    { errorName: 'InvalidPageToken' });
+  await assert.rejects(Branches.get(sdkMasterOnly, rid, branch), { errorName: 'BranchNotFound' });
+  await assert.rejects(Datasets.getSchema(sdkMasterOnly, rid, { branchName: branch }), { errorName: 'BranchNotFound' });
+  await assert.rejects(Datasets.readTable(sdkMasterOnly, rid, { format: 'ARROW', columns: [], endTransactionRid: historical }),
+    { errorName: 'SchemaNotFound' });
+  const sdkRestricted = client(await issue(restricted));
+  await assert.rejects(Datasets.get(sdkRestricted, rid), { errorName: 'DatasetNotFound' });
+  await assert.rejects(Branches.list(sdkRestricted, rid), { errorName: 'DatasetNotFound' });
+  const sdkOutsideCatalog = client(await issue({ ...carReader, clientId: 'unknown' }));
+  await assert.rejects(Datasets.get(sdkOutsideCatalog, rid), { errorName: 'DatasetNotFound' });
+  const sdkSqlOnly = client(await issue(carReader, 'api:sql-queries-read api:sql-queries-execute api:ontologies-read'));
+  await assert.rejects(Datasets.getSchema(sdkSqlOnly, rid), { errorName: 'GetDatasetSchemaPermissionDenied' });
+  await assert.rejects(Datasets.readTable(sdkSqlOnly, rid, { format: 'ARROW', columns: [] }),
+    { errorName: 'ReadTableDatasetPermissionDenied' });
+  const sql = 'SELECT sku FROM ' + '`' + rid + '` VERSION AS OF `' + head.transactionRid + '`';
+  await assert.rejects(SqlQueries.execute(sdk, { query: sql }), { errorName: 'ExecuteSqlQueryPermissionDenied' });
+  const saved = await SqlQueries.execute(sdkSqlOnly, { query: sql });
+  const savedRows = decodeArrowIpcStream(new Uint8Array(await (await SqlQueries.getResults(sdkSqlOnly, saved.queryId)).arrayBuffer()));
+  assert.deepEqual(savedRows.rows, [{ sku: 'a,z' }, { sku: 'b' }]);
 });
 
 test('official Platform SDK reads and executes preview Functions v2 through workerd', { timeout: 15000 }, async t => {

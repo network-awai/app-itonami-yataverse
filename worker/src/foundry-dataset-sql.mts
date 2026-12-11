@@ -11,10 +11,11 @@ import { StoreError } from '../../src/osdk/store.mts';
 
 type Reader = { subject: string; clientId?: string };
 type Pin = { basisCid: string; table: string };
+type Head = Pin & { transactionRid: string };
 type Transaction = Pin & { branch: string };
 type Resource = {
-  rid: string; path: string; defaultBranch: string; readers?: Reader[];
-  branches: Map<string, Pin>; transactions: Map<string, Transaction>;
+  rid: string; path: string; parentFolderRid: string; defaultBranch: string; readers?: Reader[];
+  branches: Map<string, Head>; transactions: Map<string, Transaction>;
 };
 type Snapshot = {
   basisCid: string;
@@ -28,6 +29,15 @@ const invalidCatalog = () => new StoreError(503, 'UNAVAILABLE', 'DatasetSqlCatal
 const denied = (rid: string) => new StoreError(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied', { rids: [rid] });
 const invalidSelection = (message: string) => new StoreError(400, 'INVALID_ARGUMENT', 'QueryParseError', { errorMessage: message });
 const binding = (pin: Pin) => createHash('sha256').update(JSON.stringify([pin.basisCid, pin.table])).digest('hex');
+
+/** Stable local UUIDs for immutable references that were not supplied in an import. */
+export function datasetReferenceUuid(...parts: string[]): string {
+  const bytes = createHash('sha256').update(JSON.stringify(parts)).digest().subarray(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x80;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -51,10 +61,18 @@ function readCatalog(encoded: unknown): Map<string, Resource> {
     if (!record(item) || !isDatasetRid(item.rid) || !isDatasetPath(item.path)
         || catalog.has(item.rid) || catalog.has(item.path) || !record(item.branches)) throw invalidCatalog();
     const defaultBranch = item.defaultBranch ?? 'master';
+    const parentFolderRid = item.parentFolderRid
+      ?? ('ri.compass.yataverse.folder.' + datasetReferenceUuid('folder', item.path.slice(0, item.path.lastIndexOf('/'))));
+    if (typeof parentFolderRid !== 'string' || parentFolderRid.length > 128
+        || !/^ri\.compass\.[a-zA-Z0-9_-]*\.folder\.[a-zA-Z0-9_-]+$/.test(parentFolderRid)) throw invalidCatalog();
     if (!isDatasetBranch(defaultBranch)) throw invalidCatalog();
     const branches = new Map(Object.entries(item.branches).map(([name, value]) => {
-      if (!isDatasetBranch(name)) throw invalidCatalog();
-      return [name, readPin(value)];
+      if (!isDatasetBranch(name) || !record(value)) throw invalidCatalog();
+      const pin = readPin(value);
+      const transactionRid = value.transactionRid ?? ('ri.foundry.yataverse.transaction.'
+        + datasetReferenceUuid('head', item.rid, name, pin.basisCid, pin.table));
+      if (!isDatasetTransactionRid(transactionRid)) throw invalidCatalog();
+      return [name, { ...pin, transactionRid }];
     }));
     if (!branches.has(defaultBranch)) throw invalidCatalog();
     const transactions = new Map<string, Transaction>();
@@ -66,6 +84,11 @@ function readCatalog(encoded: unknown): Map<string, Resource> {
         transactions.set(rid, { ...readPin(value), branch: value.branch });
       }
     }
+    for (const [branch, pin] of branches) {
+      const old = transactions.get(pin.transactionRid);
+      if (old && (old.branch !== branch || old.basisCid !== pin.basisCid || old.table !== pin.table)) throw invalidCatalog();
+      transactions.set(pin.transactionRid, { basisCid: pin.basisCid, table: pin.table, branch });
+    }
     let readers: Reader[] | undefined;
     if (item.readers !== undefined) {
       if (!Array.isArray(item.readers)) throw invalidCatalog();
@@ -75,7 +98,7 @@ function readCatalog(encoded: unknown): Map<string, Resource> {
         return { subject: reader.subject, clientId: reader.clientId };
       });
     }
-    const resource = { rid: item.rid, path: item.path, defaultBranch, readers, branches, transactions };
+    const resource = { rid: item.rid, path: item.path, parentFolderRid, defaultBranch, readers, branches, transactions };
     catalog.set(item.rid, resource);
     catalog.set(item.path, resource);
   }
@@ -107,17 +130,17 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
 
   async function table(resource: Resource, pin: Pin) {
     if (!sources.has(pin.basisCid)) {
-      const pending = load(pin.basisCid).catch(failure => {
-        if (failure instanceof StoreError && failure.status === 403) throw denied(resource.rid);
-        throw failure;
-      }).then(snapshot => {
+      const pending = Promise.resolve().then(() => load(pin.basisCid)).then(snapshot => {
         for (const block of snapshot.blocks.values()) totalBytes += block.byteLength;
         if (totalBytes > 16 * 1024 * 1024) throw invalidSelection('Dataset inputs exceed the CAR read limit');
         return snapshot;
       });
       sources.set(pin.basisCid, pending);
     }
-    const snapshot = await sources.get(pin.basisCid)!;
+    const snapshot = await sources.get(pin.basisCid)!.catch(failure => {
+      if (failure instanceof StoreError && failure.status === 403) throw denied(resource.rid);
+      throw failure;
+    });
     if (snapshot.accessViewRevision !== undefined) throw denied(resource.rid);
     const entry = snapshot.datasetTables && Object.hasOwn(snapshot.datasetTables, pin.table) ? snapshot.datasetTables[pin.table] : undefined;
     if (!entry) throw invalidCatalog();
@@ -125,6 +148,23 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
   }
 
   return {
+    dataset(rid: string) {
+      const resource = catalog.get(rid);
+      if (!resource || resource.rid !== rid) return undefined;
+      canRead(resource);
+      return resource;
+    },
+
+    async read(resource: Resource, branchName?: string, transactionRid?: string) {
+      const selected = selection(resource, { identifier: resource.rid, branch: branchName, version: transactionRid }, []);
+      if (!selected) return undefined;
+      const loaded = await table(resource, selected.pin);
+      return {
+        table: loaded.entry, branchName: selected.branch,
+        endTransactionRid: transactionRid ?? resource.branches.get(selected.branch)!.transactionRid,
+      };
+    },
+
     async resolve(references: DatasetSqlReference[], fallbackBranchIds: unknown) {
       if (references.length > maxDatasetInputs) throw invalidSelection('Too many Dataset references');
       const fallbacks = fallbackBranchIds === undefined ? [] : fallbackBranchIds;

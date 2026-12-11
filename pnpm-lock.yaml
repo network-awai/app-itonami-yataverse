@@ -42,6 +42,9 @@ importers:
       '@osdk/foundry.core':
         specifier: 2.87.0
         version: 2.87.0
+      '@osdk/foundry.datasets':
+        specifier: 2.90.0
+        version: 2.90.0
       '@osdk/foundry.ontologies':
         specifier: 2.90.0
         version: 2.90.0

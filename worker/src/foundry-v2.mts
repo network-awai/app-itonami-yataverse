@@ -40,6 +40,7 @@ import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql
 import { isDurableSavedSqlId, workerSavedSql } from './foundry-saved-sql-results.mts';
 import { isAsyncSavedSqlId, savedSqlCoordinator, sqlExecutionUnavailable } from './foundry-saved-sql-execution.mts';
 import { foundryDatasetTables } from './foundry-dataset-sql.mts';
+import { DATASETS_READ_SCOPE, datasetReadRoute, readFoundryDataset } from './foundry-dataset-reads.mts';
 import { datasetSqlReferences } from '../../src/foundry-dataset-reference.mts';
 import type { SavedSqlExecutionOutcome, SavedSqlScope } from '../../src/osdk/saved-sql-execution-state.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
@@ -222,6 +223,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const stream = /^\/api\/v2\/ontologySubscriptions\/ontologies\/([a-zA-Z0-9_.-]+)\/(streamSubscriptions|linkTypeSubscriptions)$/.exec(url.pathname);
   const publicationRoute = MAIN_PUBLICATION.exec(url.pathname);
   const conjure = conjureLinksRoute(url.pathname);
+  const datasetMatch = datasetReadRoute.exec(url.pathname);
+  const datasetRead = datasetMatch && (!datasetMatch[3] || datasetMatch[2] === 'branches') ? datasetMatch : undefined;
   const sqlExecute = url.pathname === `${FOUNDRY_SQL_QUERIES}/execute`;
   const sqlStatus = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getStatus$/.exec(url.pathname);
   const sqlResults = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getResults$/.exec(url.pathname);
@@ -271,7 +274,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(fullMetadata))?)?$/.exec(url.pathname);
   const fullOntology = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(fullMetadata|metadata)$/.exec(url.pathname);
   const selectiveMetadata = fullOntology?.[2] === 'metadata';
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !conjure && !stream && !publicationRoute && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !fullOntology && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !action && !actionMetadata) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !conjure && !stream && !publicationRoute && !isSqlRoute && !datasetRead && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !fullOntology && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !action && !actionMetadata) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = selectiveMetadata || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
@@ -321,13 +324,15 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const savedSqlScope = sqlExecute || sqlCancel ? ONTOLOGY_SQL_EXECUTE_SCOPE
     : sqlStatus || sqlResults ? SAVED_SQL_READ_SCOPE : undefined;
   const requiredScopes = sqlExecuteOntology ? [readScope, ONTOLOGY_SQL_EXECUTE_SCOPE]
-    : [savedSqlScope ?? functionScope ?? (attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope)];
+    : [datasetRead ? DATASETS_READ_SCOPE : savedSqlScope ?? functionScope ?? (attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope)];
   if (requiredScopes.some(scope => !scopes.includes(scope))) {
     const name = sqlExecuteOntology ? 'ExecuteOntologySqlQueryPermissionDenied'
       : sqlExecute ? 'ExecuteSqlQueryPermissionDenied'
       : sqlCancel ? 'CancelSqlQueryPermissionDenied'
       : sqlStatus ? 'GetStatusSqlQueryPermissionDenied'
       : sqlResults ? 'GetResultsSqlQueryPermissionDenied'
+      : datasetRead?.[2] === 'getSchema' ? 'GetDatasetSchemaPermissionDenied'
+      : datasetRead?.[2] === 'readTable' ? 'ReadTableDatasetPermissionDenied'
       : streamingQuery?.[2] === 'streamingExecuteEvents' ? 'StreamingExecuteEventsQueryPermissionDenied'
       : streamingQuery ? 'StreamingExecuteQueryPermissionDenied'
       : functionRoute?.kind === 'execute' ? 'ExecuteQueryPermissionDenied'
@@ -337,7 +342,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     return error(403, 'PERMISSION_DENIED', name, {
       'www-authenticate': `Bearer error="insufficient_scope", scope="${requiredScopes.join(' ')}"`,
     }, streamingQuery ? { queryApiName: streamingQuery[1] } : executingFunction ? { queryApiName: functionRoute.apiName }
-      : functionExecution ? { executionId: functionExecution.id } : undefined);
+      : functionExecution ? { executionId: functionExecution.id } : datasetRead ? { datasetRid: datasetRead[1] } : undefined);
   }
   const snapshotReader = {
     ontologyRid: ontology.rid, subject: claims.sub, clientId: typeof claims.client_id === 'string' ? claims.client_id : undefined,
@@ -378,6 +383,14 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   } catch (failure) {
     if (!(failure instanceof StoreError)) throw failure;
     return error(failure.status, failure.errorCode, failure.errorName);
+  }
+  if (datasetRead) {
+    try {
+      return await readFoundryDataset(datasetRead, url, snapshotReader, readableDatasetTables(env, snapshotReader, loadSnapshot));
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
   }
   if (conjure) {
     if (url.search) return unsupportedQuery();
@@ -1274,6 +1287,13 @@ async function loadApprovedCar(cid, loadSnapshot, branch?: SnapshotBranchSelecti
   }
   if (snapshot.basisCid !== cid) throw new StoreError(503, 'UNAVAILABLE', 'SnapshotUnavailable');
   return snapshot;
+}
+
+function readableDatasetTables(env, snapshotReader, loadSnapshot) {
+  return foundryDatasetTables(env.FOUNDRY_SQL_DATASETS, snapshotReader, cid => {
+    if (!approvedSnapshot(env, cid)) throw new StoreError(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
+    return loadApprovedCar(cid, loadSnapshot);
+  });
 }
 
 function scenarioWriteLimit(limited) {
@@ -2179,10 +2199,7 @@ async function handleFoundrySqlRoute({
     });
   }
 
-  const datasetResolver = () => foundryDatasetTables(env.FOUNDRY_SQL_DATASETS, snapshotReader, cid => {
-    if (!approvedSnapshot(env, cid)) throw new StoreError(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
-    return loadApprovedCar(cid, loadSnapshot);
-  });
+  const datasetResolver = () => readableDatasetTables(env, snapshotReader, loadSnapshot);
 
   async function authorize(scope: SavedSqlScope) {
     if (scope.datasetInputs) {
