@@ -221,6 +221,11 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
       const androidRecoveryDecision = await read('objects/AndroidSource/' + androidRecovery.sourceId);
       assert.match(androidRecoveryDecision.url, /AWAI-3612#comment-c0f9712d-058f-45de-ac53-47886606f34b$/);
       assert.match(internalRecovery.completionEvidence, /両スロットが起動不能.*ログイン不要/);
+      assert.equal(internalRecovery.label, 'Awai OS Recovery');
+      assert.match(internalRecovery.bootSelection, /NVMe の起動メニュー.*試行回数を消費しない/);
+      assert.match(internalRecovery.diskWritePolicy, /署名済み OTA.*明示確認.*データ初期化/);
+      assert.match(internalRecovery.completionEvidence, /データ保持.*不正署名.*消去後の Welcome/);
+      assert.match(externalRecovery.bootLocation, /Comet 仮想 USB または物理 USB/);
       assert.match(externalRecovery.completionEvidence, /NVMe 不在.*署名不正.*期限切れ/);
       for (const recovery of [internalRecovery, externalRecovery]) {
         assert.equal(recovery.targetId, 'awai-desktop-7735hs');
