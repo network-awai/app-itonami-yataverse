@@ -25,6 +25,8 @@ import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontolog
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { page } from '../../src/osdk/query.mts';
 import { assertAsyncFunctionsV2, assertFunctionsV2, Execution, globalName, preview, Query, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
+import { assertFunctionValueTypes, ValueType, VersionId } from '../../test/foundry/function-value-types-fixture.mts';
+import { previousValueType, valueTypeCatalog, valueTypeRid } from '../../test/foundry/function-value-types-model.mts';
 import { fakeB2, start } from './harness.mts';
 import { DEFAULT_LIMITS } from '../../worker/src/agent-identity.mts';
 import { child as stagedChild, functionBranchRid, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from '../../test/foundry/worker-staged-fixture.mts';
@@ -45,8 +47,10 @@ test('official Platform SDK reads and executes preview Functions v2 through work
   const snapshot = stagedSnapshot();
   const b2 = fakeB2();
   for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const ontology = 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222';
   const { mf } = await start({
-    FOUNDRY_ONTOLOGY_RID: 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222',
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_VALUE_TYPES: JSON.stringify(valueTypeCatalog(ontology)),
     FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'functions' }] }),
     FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
     FOUNDRY_SQL_FUNCTIONS: JSON.stringify([sqlPriceFunction, { apiName: 'unrelatedInvalidSql', sql: '' }]),
@@ -79,11 +83,15 @@ test('official Platform SDK reads and executes preview Functions v2 through work
     { statusCode: 403, errorName: 'GetResultExecutionPermissionDenied' });
   await assert.rejects(Execution.cancel(reader, id, preview), { statusCode: 403, errorName: 'CancelExecutionPermissionDenied' });
   assert.equal((await Query.get(reader, 'getAwaiVmUiPolicy', preview)).apiName, 'getAwaiVmUiPolicy');
+  await assertFunctionValueTypes(reader);
   await assert.rejects(Query.execute(reader, globalName, { parameters: { price: 2 } }, preview),
     { statusCode: 403, errorName: 'ExecuteQueryPermissionDenied' });
   const executor = scopedClient('api:functions-execute');
   assert.deepEqual(await Query.execute(executor, globalName, { parameters: { price: 2 } }, preview), { value: 12 });
   await assert.rejects(Query.get(executor, globalName, preview), { statusCode: 403 });
+  await assert.rejects(ValueType.get(executor, valueTypeRid, preview), { statusCode: 403, errorName: 'PermissionDenied' });
+  await assert.rejects(VersionId.get(executor, valueTypeRid, previousValueType.versionId, preview),
+    { statusCode: 403, errorName: 'PermissionDenied' });
   const ontologyReader = scopedClient('api:ontologies-read');
   await assert.rejects(Query.get(ontologyReader, globalName, preview), { statusCode: 403 });
 });

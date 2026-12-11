@@ -5,6 +5,9 @@ import {
 import {
   type createFunctionExecutions, functionExecutionRoute, parseFunctionResultTimeout, requireFunctionExecutionPreview,
 } from '../../src/osdk/function-executions.mts';
+import {
+  functionValueTypeRoute, parseFunctionValueTypes, readFunctionValueType, registerFunctionValueTypes,
+} from '../../src/osdk/function-value-types.mts';
 import { FUNCTIONS_READ_SCOPE, functionsQueryRoute, readFunctionsQueryMetadata, requireFunctionsQueryPreview } from '../../src/osdk/functions-query.mts';
 import {
   FUNCTION_EVENT_STREAM, FUNCTIONS_EXECUTE_SCOPE, STREAMING_QUERY_ROUTE, functionDataEvent, functionErrorEvent,
@@ -199,6 +202,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const streamingQuery = STREAMING_QUERY_ROUTE.exec(url.pathname);
   const functionRoute = functionsQueryRoute(url.pathname);
   const functionExecution = functionExecutionRoute(url.pathname);
+  const valueType = functionValueTypeRoute(url.pathname);
   const stream = /^\/api\/v2\/ontologySubscriptions\/ontologies\/([a-zA-Z0-9_.-]+)\/(streamSubscriptions|linkTypeSubscriptions)$/.exec(url.pathname);
   const publicationRoute = MAIN_PUBLICATION.exec(url.pathname);
   const conjure = conjureLinksRoute(url.pathname);
@@ -247,7 +251,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const objectSetRoute = loadOperation || createTemporary || getTemporary;
   const interfaceTypes = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/interfaceTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(outgoingLinkTypes)(?:\/([a-zA-Z0-9_.-]+))?)?)?$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/([a-zA-Z0-9_.-]+)\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !conjure && !stream && !publicationRoute && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !action && !actionType) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !conjure && !stream && !publicationRoute && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
@@ -293,7 +297,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const scopes = typeof claims.scope === 'string' ? claims.scope.split(' ') : [];
   const executingFunction = functionRoute?.kind === 'execute' || functionRoute?.kind === 'executeAsync';
   const functionScope = executingFunction || functionExecution || streamingQuery ? FUNCTIONS_EXECUTE_SCOPE
-    : functionRoute ? FUNCTIONS_READ_SCOPE : undefined;
+    : functionRoute || valueType ? FUNCTIONS_READ_SCOPE : undefined;
   const requiredScopes = sqlExecuteOntology ? [readScope, ONTOLOGY_SQL_EXECUTE_SCOPE]
     : [functionScope ?? (attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope)];
   if (requiredScopes.some(scope => !scopes.includes(scope))) {
@@ -880,6 +884,21 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     const scope = await publishedCarScope(env, branch, loadSnapshot, ontology);
     return { snapshot: { ...scope.snapshot, registry: branchRegistry(scope.snapshot, scope.branch), tables: carTables(ontology, scope) } };
   };
+  if (valueType) {
+    if (staged) return error(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+    let valueTypes;
+    try {
+      valueTypes = registerFunctionValueTypes(parseFunctionValueTypes(env.FOUNDRY_VALUE_TYPES));
+    } catch {
+      return error(503, 'UNAVAILABLE', 'FunctionValueTypesUnavailable');
+    }
+    try {
+      return reply(readFunctionValueType(valueType, url, valueTypes, rid => rid === ontology.rid));
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
+  }
   if (functionExecution || functionRoute) {
     try {
       const owner = JSON.stringify([ontology.rid, claims.sub, claims.client_id ?? null]);

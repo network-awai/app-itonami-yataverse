@@ -7,6 +7,9 @@ import {
 import {
   createFunctionExecutions, functionExecutionRoute, parseFunctionResultTimeout, requireFunctionExecutionPreview,
 } from './function-executions.mts';
+import {
+  functionValueTypeRoute, readFunctionValueType, registerFunctionValueTypes, type FunctionValueType,
+} from './function-value-types.mts';
 import { functionsQueryRoute, readFunctionsQueryMetadata, requireFunctionsQueryPreview } from './functions-query.mts';
 // Loopback Foundry Ontology API v2 server for the official @osdk/client.
 //
@@ -85,6 +88,8 @@ export interface OsdkServerOptions {
   streamingFunctions?: readonly AsyncQuery[];
   /** Trusted Functions that return a single result. */
   functions?: readonly QueryFunction[];
+  /** Published Value Type metadata for the spaces served by this loopback server. */
+  valueTypes?: readonly FunctionValueType[];
   /** Optional M:N relations projected into /api/v2/sqlQueries. */
   relations?: Json[];
   /** Optional interfaces projected into /api/v2/sqlQueries. */
@@ -581,6 +586,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   }
 
   const functionExecutions = createFunctionExecutions();
+  const functionValueTypes = registerFunctionValueTypes(options.valueTypes);
+  const servedOntologyRids = new Set(options.models.map(model => model.rid));
   const hostedQueries = registerHostedQueries([...(options.functions ?? []), ...(options.streamingFunctions ?? [])]);
 
   const stagedActions = new Map<OntologyStore, Map<string, StagedAction>>();
@@ -669,6 +676,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       && parts[2] === 'objects' && parts[4] === 'loadLinks';
     if (transactionQuery && transaction?.id !== transactionQuery) {
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+    }
+    const valueType = functionValueTypeRoute(url.pathname);
+    if (valueType) {
+      if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+      if (transaction) throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+      return [200, readFunctionValueType(valueType, url, functionValueTypes, rid => servedOntologyRids.has(rid))];
     }
     const functionExecution = functionExecutionRoute(url.pathname);
     if (functionExecution) {
