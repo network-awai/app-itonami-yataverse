@@ -214,6 +214,33 @@ page sizing, cursor lifetime, and link ordering still need comparison with a
 live Foundry tenant. The optional `computeUsage` field is currently omitted.
 [Palantir Platform SDK load links](https://github.com/palantir/foundry-platform-python/blob/develop/foundry_sdk/v2/ontologies/ontology_object.py)
 
+## Staged writes in loopback Actions
+
+A trusted loopback host can register a function on an existing Action type
+with `startOsdkServer({ stagedActions })`. Each registration names the
+ontology and Action, the object and link types it can edit, and any nested
+Actions it may invoke. The host executes the function with a dedicated local
+bearer and the supplied `transactionId`, and awaits the SDK's pending edits
+before the execution returns. `VALIDATE_ONLY` continues to check Action
+parameters without running the function.
+
+The official WriteableClient sends ordered batches to
+`POST /api/v2/ontologies/{ontology}/transactions/{transactionId}/edits`.
+The execution reads its unpublished writes and the latest committed values
+for other objects. Nested registered Actions and published Ontology SQL
+Functions reuse the private transaction.
+On success the store commits the edit batch atomically and notifies
+subscribers. If an execution fails or a concurrent commit changes an object it
+writes, the server discards all staged changes. Failed edit batches leave
+earlier successful batches in the same execution intact.
+
+This path covers registered main-view loopback Actions and foreign-key
+links. Worker execution, Scenario and Branch transactions, registered Action
+batches, and direct staging of SQL requests have separate contracts. The
+Foundry lifecycle and exact error behavior still need live comparison.
+[Foundry staged writes](https://www.palantir.com/docs/foundry/functions/typescript-v2-staged-writes) ·
+[Action consistency and isolation](https://www.palantir.com/docs/foundry/action-types/consistency-guarantees#current-staged-writes-behavior)
+
 ## Experimental OSDK bulk links
 
 The official TypeScript OSDK's experimental `getBulkLinks()` uses these

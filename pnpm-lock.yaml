@@ -42,6 +42,9 @@ importers:
       '@osdk/foundry.sqlqueries':
         specifier: 2.90.0
         version: 2.90.0
+      '@osdk/functions':
+        specifier: 1.32.0
+        version: 1.32.0(@osdk/client@2.96.0)
       '@osdk/generator':
         specifier: 2.96.0
         version: 2.96.0
@@ -411,6 +414,9 @@ packages:
       '@ai-sdk/provider':
         optional: true
 
+  '@osdk/aliases@0.4.0':
+    resolution: {integrity: sha512-sUUcXn971W+xCMNOy80kd6+ZEyyN/K3nnhebq/wpdCrLOSmGURysIOARc+jojzOjLwBgNZvR9CY+jeV3NSYc9g==}
+
   '@osdk/api@2.95.0':
     resolution: {integrity: sha512-YRT9vMhrvFggbyKl4529/w+5q6mDwr98Hsk2Wx1B/8mduCxX6n9IzggTr3vzdNqcWd1HkqYV6mQJ/ExhI4n+zw==}
 
@@ -495,6 +501,11 @@ packages:
 
   '@osdk/foundry.sqlqueries@2.90.0':
     resolution: {integrity: sha512-VfqJl33QAu5nlcIYyQ7heANVGSo9i1eyp1r4WI+d0c1On3hEWVrdIvuT0Wy0Pr9tXRPR5IfuHNs0s53EeBLdUQ==}
+
+  '@osdk/functions@1.32.0':
+    resolution: {integrity: sha512-jDDYXaE6Phfhb2WpQyDgdIMZGTMnp8uLhVJnIkl7ffsSnlkh+cPkBSL9KsZWHdpRuAA8Inpq5KydDYOoJwvmkg==}
+    peerDependencies:
+      '@osdk/client': ^2.96.0
 
   '@osdk/generator-converters.ontologyir@2.95.0':
     resolution: {integrity: sha512-Lh+u1yhvrqWr01B2eGxS1YrQ7shkesZ+kq+1OnaRYb6twaHcXrTktjcYOtBdbnyDFnX7FOZO1SJBu6KR7EHSCg==}
@@ -1384,6 +1395,11 @@ packages:
     resolution: {integrity: sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA==}
     engines: {node: '>=10'}
 
+  yaml@2.9.1:
+    resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
+    engines: {node: '>= 14.6'}
+    hasBin: true
+
   yargs-parser@21.1.1:
     resolution: {integrity: sha512-tVpsJW7DdjecAiFpbIB1e3qxIQsE6NoPc5/eTdrbbIC4h0LVsWhnoa3g+m2HclBIujHzsxZ4VJVA+GUuc2/LBw==}
     engines: {node: '>=12'}
@@ -1640,6 +1656,8 @@ snapshots:
       '@osdk/client': 2.96.0
       '@osdk/language-models': 0.12.0(@osdk/client@2.96.0)
 
+  '@osdk/aliases@0.4.0': {}
+
   '@osdk/api@2.95.0':
     dependencies:
       '@types/geojson': 7946.0.16
@@ -1856,6 +1874,16 @@ snapshots:
       '@osdk/shared.client': 1.0.1
       '@osdk/shared.client2': 1.0.0
       '@osdk/shared.net.platformapi': 1.9.0
+
+  '@osdk/functions@1.32.0(@osdk/client@2.96.0)':
+    dependencies:
+      '@osdk/aliases': 0.4.0
+      '@osdk/client': 2.96.0
+      '@osdk/foundry.core': 2.87.0
+      '@osdk/foundry.mediasets': 2.87.0
+      '@osdk/foundry.ontologies': 2.90.0
+      '@types/geojson': 7946.0.16
+      yaml: 2.9.1
 
   '@osdk/generator-converters.ontologyir@2.95.0':
     dependencies:
@@ -3030,6 +3058,8 @@ snapshots:
   xlsx-republish@0.20.3: {}
 
   y18n@5.0.8: {}
+
+  yaml@2.9.1: {}
 
   yargs-parser@21.1.1: {}
 

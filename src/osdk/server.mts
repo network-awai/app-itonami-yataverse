@@ -22,6 +22,7 @@ import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, pa
 import { actionEdits, actionTypeV2, editsResponse, validateAction } from './actions.mts';
 import { syntheticRows } from './seed.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology } from './conjure-links.mts';
+import { StagedOntologyTransaction } from './staged-transaction.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
 import { selection, loadObjectsPage, loadBulkObjectLinks, loadObjectLinksPage, objectListingQuery, parseBulkObjectLinks } from './object-set-reads.mts';
@@ -64,6 +65,8 @@ export interface OsdkServerOptions {
   profile?: 'resident' | 'full';
   /** Optional reusable Palantir Ontology SQL Functions served via /api/v2/ontologies/:ont/queries/:fn/execute. */
   sqlFunctions?: Json[];
+  /** Trusted host functions backing explicitly registered loopback Action types. */
+  stagedActions?: StagedAction[];
   /** Optional M:N relations projected into /api/v2/sqlQueries. */
   relations?: Json[];
   /** Optional interfaces projected into /api/v2/sqlQueries. */
@@ -71,6 +74,23 @@ export interface OsdkServerOptions {
   /** Optional named branches (read-time overlays) for /api/v2/sqlQueries. */
   branches?: Record<string, Json>;
   log?: (entry: Json) => void;
+}
+
+export interface StagedActionContext {
+  baseUrl: string;
+  ontologyRid: string;
+  transactionId: string;
+  token: string;
+}
+
+export interface StagedAction {
+  ontology: string;
+  actionType: string;
+  editObjectTypes?: readonly string[];
+  editLinks?: readonly { objectType: string; linkType: string }[];
+  invokeActions?: readonly string[];
+  /** Resolve after the hosted function and its pending SDK edits have finished. */
+  execute(context: StagedActionContext, parameters: Record<string, unknown>): unknown | Promise<unknown>;
 }
 
 export interface OsdkServer {
@@ -162,7 +182,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
     stores.set(model.id, store);
   }
-  const temporary = new Map<string, { store: OntologyStore; definition: Json; expiresAt: number }>();
+  const temporary = new Map<string, { store: OntologyStore | StagedOntologyTransaction; definition: Json; expiresAt: number }>();
   const snapshotPages = localSnapshotPages();
   const sqlFunctionsMap = new Map<string, Json>();
   for (const fnDef of options.sqlFunctions ?? []) {
@@ -191,7 +211,13 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
 
   // What each store serves. The store itself keeps the full model, so rows of
   // object types a profile hides stay on disk untouched.
-  interface View { model: OntologyModel; interfaces: InterfaceScope[]; modes?: Record<string, ResidentActionMode>; scenarioRid?: string }
+  interface View {
+    model: OntologyModel;
+    interfaces: InterfaceScope[];
+    modes?: Record<string, ResidentActionMode>;
+    scenarioRid?: string;
+    transaction?: StagedOntologyTransaction;
+  }
   const views = new WeakMap<OntologyStore, View>();
   for (const store of stores.values()) {
     const profile = options.profile === 'resident' ? store.model.resident : undefined;
@@ -314,7 +340,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       temporary.delete(rid);
       return undefined;
     }
-    if (saved.store !== store) return undefined;
+    if (saved.store !== (viewOf(store).transaction ?? store)) return undefined;
     guardObjectSet(viewOf(store), saved.definition);
     return saved.definition;
   };
@@ -334,6 +360,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const sorted = order(hits, view, orderBy);
       const context = [url.pathname, select, orderBy ?? null, pageSize ?? null, store.model.id];
       if (url.searchParams.has('scenarioRid')) context.push(url.searchParams.get('scenarioRid')!);
+      const transaction = viewOf(store).transaction;
+      if (transaction) context.push(transaction.id);
       const result = materialize ? { data: sorted } : page(sorted, pageSize, pageToken, context);
       return {
         ...result, data: projectSnapshotRows(result.data, hit => wireObject(view, hit.type, hit.row, select, excludeRid), materialize),
@@ -341,7 +369,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       };
     }
     return wantsSnapshotPage(body) ? readSnapshotPage({
-      body, scope: [url.pathname, view.rid, url.searchParams.get('branch'), url.searchParams.get('scenarioRid'), options.profile],
+      body, scope: [url.pathname, view.rid, url.searchParams.get('branch'), url.searchParams.get('scenarioRid'), options.profile,
+        ...(viewOf(store).transaction ? [viewOf(store).transaction!.id] : [])],
       now: Date.now, store: snapshotPages, materialize: () => ({ result: load(true), cids: [] }),
     }) : load(false);
   };
@@ -518,9 +547,78 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
   }
 
-  async function route(request: IncomingMessage, url: URL): Promise<[number, Json]> {
+  const stagedActions = new Map<OntologyStore, Map<string, StagedAction>>();
+  for (const binding of options.stagedActions ?? []) {
+    const owner = resolveStore(binding.ontology);
+    const model = owner.model;
+    const bindings = stagedActions.get(owner) ?? new Map<string, StagedAction>();
+    const action = Object.hasOwn(model.actionTypes, binding.actionType) ? model.actionTypes[binding.actionType] : undefined;
+    if (!action || action.rules.length || bindings.has(binding.actionType) || typeof binding.execute !== 'function') {
+      throw new Error(`Invalid staged Action registration: ${binding.actionType}`);
+    }
+    for (const type of binding.editObjectTypes ?? []) owner.type(type);
+    for (const { objectType, linkType } of binding.editLinks ?? []) findLink(model, objectType, linkType);
+    for (const action of binding.invokeActions ?? []) {
+      if (!Object.hasOwn(model.actionTypes, action)) throw new Error(`Unknown nested Action: ${action}`);
+    }
+    bindings.set(binding.actionType, binding);
+    stagedActions.set(owner, bindings);
+  }
+
+  interface StagedExecution {
+    transaction: StagedOntologyTransaction;
+    binding: StagedAction;
+    active: boolean;
+  }
+  const stagedCredentials = new Map<string, StagedExecution>();
+  const activeTransactions = new Set<StagedOntologyTransaction>();
+  const stagedView = (transaction: StagedOntologyTransaction) => {
+    const store = transaction.view();
+    views.set(store, { ...viewOf(transaction.owner), transaction });
+    return store;
+  };
+  const allowStagedObject = (binding: StagedAction, type: string) => {
+    if (!binding.editObjectTypes?.includes(type)) {
+      throw new HttpError(403, 'PERMISSION_DENIED', 'TransactionEditNotPermitted', { objectType: type });
+    }
+  };
+  const allowStagedLink = (binding: StagedAction, type: string, name: string) => {
+    if (!binding.editLinks?.some(link => link.objectType === type && link.linkType === name)) {
+      throw new HttpError(403, 'PERMISSION_DENIED', 'TransactionEditNotPermitted', { objectType: type, linkType: name });
+    }
+  };
+
+  async function invokeStagedAction(binding: StagedAction, transaction: StagedOntologyTransaction, values: Record<string, unknown>) {
+    transaction.assertActive();
+    const token = randomUUID() + randomUUID();
+    const execution = { binding, transaction, active: true };
+    stagedCredentials.set(token, execution);
+    try {
+      const output = await binding.execute({
+        baseUrl: `http://${LOOPBACK}:${port}/`, ontologyRid: transaction.model.rid, transactionId: transaction.id, token,
+      }, values);
+      const wire = JSON.stringify(output);
+      return wire === undefined ? undefined : JSON.parse(wire);
+    } catch (failure) {
+      transaction.fail();
+      if (failure instanceof StoreError) throw failure;
+      throw new HttpError(500, 'INTERNAL', 'StagedActionExecutionFailed');
+    } finally {
+      execution.active = false;
+      stagedCredentials.delete(token);
+    }
+  }
+
+  async function route(request: IncomingMessage, url: URL, execution?: StagedExecution): Promise<[number, Json]> {
     const scenarioQuery = url.searchParams.get('scenarioRid');
     const branchQuery = url.searchParams.get('branch');
+    const transactionQuery = url.searchParams.get('transactionId');
+    const transaction = execution?.transaction;
+    const verifyExecution = () => {
+      if (execution && !execution.active) throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+      transaction?.assertActive();
+    };
+    verifyExecution();
     for (const name of ['branch', 'transactionId', 'scenarioRid']) {
       const values = url.searchParams.getAll(name);
       if (values.length > 1 || (values.length && !values[0])) {
@@ -533,10 +631,14 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const method = request.method ?? 'GET';
     const bulkLinks = method === 'POST' && parts.length === 5 && parts[0] === 'ontologies'
       && parts[2] === 'objects' && parts[4] === 'loadLinks';
-    if (url.searchParams.has('transactionId') || (branchQuery && !scenarioQuery && !bulkLinks)) {
-      throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', {
-        parameter: branchQuery && !scenarioQuery && !bulkLinks ? 'branch' : 'transactionId',
-      });
+    if (transactionQuery && transaction?.id !== transactionQuery) {
+      throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+    }
+    if (transaction && (parts[0] !== 'ontologies' || !parts[1] || parts[1] === 'attachments' || scenarioQuery || branchQuery)) {
+      throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+    }
+    if (branchQuery && !scenarioQuery && !bulkLinks) {
+      throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'branch' });
     }
 
     // Foundry v2 SQL Query API: /api/v2/sqlQueries/...
@@ -710,6 +812,38 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const [, , collection, a, b, c, d, e, f] = parts;
     const get = method === 'GET';
     const post = method === 'POST';
+    if (collection === 'transactions') {
+      if (!transaction || transaction.owner !== owner || transaction.id !== a || b !== 'edits' || c !== undefined) {
+        throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+      }
+      if (!post) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+      const fields = ['preview', 'sdkPackageRid', 'sdkVersion'];
+      if ([...url.searchParams].some(([key, value]) => !fields.includes(key) || !value
+        || url.searchParams.getAll(key).length !== 1 || (key === 'preview' && value !== 'true'))) {
+        throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
+      }
+      const body = await readJson(request);
+      verifyExecution();
+      const binding = execution!.binding;
+      transaction.postEdits(body, {
+        allowObject: type => allowStagedObject(binding, type),
+        allowLink: (type, name) => allowStagedLink(binding, type, name),
+        validateProperties: (type, properties) => {
+          const schema = transaction.model.objectTypes[type];
+          for (const rid of rowAttachmentRids(schema, properties)) {
+            if (!canReadAttachment(rid)) throw attachmentMissing(rid);
+          }
+        },
+      });
+      return [200, {}];
+    }
+    if (transaction && (transaction.owner !== owner
+        || !['objectTypes', 'interfaceTypes', 'actionTypes', 'queryTypes', 'fullMetadata', 'objects', 'objectSets', 'queries', 'actions'].includes(collection ?? ''))) {
+      throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+    }
+    if (execution && collection === 'actions' && (!a || !execution.binding.invokeActions?.includes(a) || b !== 'apply')) {
+      throw new HttpError(403, 'PERMISSION_DENIED', 'TransactionActionNotPermitted', { actionType: a });
+    }
     const pagedList = (items: unknown[]) => {
       const result = page(items, url.searchParams.get('pageSize') ?? undefined, url.searchParams.get('pageToken') ?? undefined, [url.pathname, url.searchParams.get('pageSize')]);
       return [200, result] as [number, Json];
@@ -761,12 +895,19 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
     const scenario = scenarioQuery ? scenarios.get(scenarioQuery, owner) : undefined;
     if (scenario) checkScenarioBranch(scenario, branchQuery ?? undefined);
-    const store = scenario?.store ?? owner;
+    let store = transaction ? stagedView(transaction) : scenario?.store ?? owner;
     const view = viewOf(store);
     const model = view.model;
-    const pagePath = scenario ? `${url.pathname}?scenarioRid=${scenario.rid}` : url.pathname;
-    // Recheck lifetime after reading an async request body, before using the scenario.
-    const verifyScenario = () => { if (scenario) scenarios.get(scenario.rid, owner); };
+    const scope = scenario ? `scenarioRid=${scenario.rid}` : transaction ? `transactionId=${transaction.id}` : '';
+    const pagePath = scope ? `${url.pathname}?${scope}` : url.pathname;
+    // A fresh view after an awaited request body sees any intervening committed edits.
+    const refreshScope = () => {
+      if (scenario) scenarios.get(scenario.rid, owner);
+      if (transaction) {
+        verifyExecution();
+        store = stagedView(transaction);
+      }
+    };
     function loadObjectPage(body: Json, operation: Parameters<typeof loadObjectsPage>[4]) {
       const load = (materialize: boolean) => loadObjectsPage(model, evaluate(store, body.objectSet), body, pagePath, operation, materialize);
       if (!wantsSnapshotPage(body)) return load(false);
@@ -850,7 +991,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const f = sqlFunctionsMap.get(a);
       if (!f) throw new HttpError(404, 'NOT_FOUND', 'QueryTypeNotFound', { queryType: a });
       const body = await readJson(request);
-      verifyScenario();
+      refreshScope();
       const sqlSnap = buildSqlSnapshot(store);
       try {
         const res = executeOntologySqlFunction(sqlSnap, f, body.parameters ?? {});
@@ -866,13 +1007,13 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const type = typeIn(view, store, a);
       if (post && c === undefined && b === 'search') {
         const body = await readJson(request);
-        verifyScenario();
+        refreshScope();
         const objectSet = body.where ? { type: 'filter', objectSet: { type: 'base', objectType: a }, where: body.where } : { type: 'base', objectType: a };
         return [200, await loadObjectPage({ ...body, objectSet }, 'searchObjects')];
       }
       if (post && c === undefined && b === 'aggregate') {
         const body = await readJson(request);
-        verifyScenario();
+        refreshScope();
         const objectSet = body.where ? { type: 'filter', objectSet: { type: 'base', objectType: a }, where: body.where } : { type: 'base', objectType: a };
         return [200, aggregate(evaluate(store, objectSet), model, body)];
       }
@@ -882,7 +1023,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         params.searchParams.delete('scenarioRid');
         params.searchParams.delete('branch');
         const body = parseBulkObjectLinks(await readJson(request), params);
-        verifyScenario();
+        refreshScope();
         const overlay = scenario ? undefined : branchOverlay(branchQuery ?? undefined);
         const branchStore = overlay ? sqlObjectSetView(model, applyOverlayToTables(buildSqlSnapshot(owner), overlay)).context.store : store;
         return [200, loadBulkObjectLinks(model, branchStore, a, body, [pagePath, branchQuery, options.profile, store.version])];
@@ -946,7 +1087,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
     if (collection === 'objectSets' && post && b === undefined) {
       const body = await readJson(request);
-      verifyScenario();
+      refreshScope();
       switch (a) {
         case 'loadObjects': case 'loadObjectsMultipleObjectTypes': case 'loadObjectsOrInterfaces':
           return [200, await loadObjectPage(body, a)];
@@ -966,7 +1107,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           }
           if (temporary.size >= 10_000) throw new HttpError(429, 'RESOURCE_EXHAUSTED', 'TooManyTemporaryObjectSets');
           const rid = `${TEMPORARY_OBJECT_SET_RID_PREFIX}${randomUUID()}`;
-          temporary.set(rid, { store, definition: body.objectSet, expiresAt: now + TEMPORARY_OBJECT_SET_TTL_MS });
+          temporary.set(rid, { store: transaction ?? store, definition: body.objectSet, expiresAt: now + TEMPORARY_OBJECT_SET_TTL_MS });
           return [200, { objectSetRid: rid }];
         }
         case 'loadLinks': {
@@ -980,7 +1121,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const action = model.actionTypes[a];
       if (!action) throw new HttpError(404, 'NOT_FOUND', 'ActionTypeNotFound', { actionType: a });
       const body = await readJson(request);
-      verifyScenario();
+      refreshScope();
       const mode = view.modes?.[a];
       if (mode === 'validate-only' && (b === 'applyBatch' || body.options?.mode !== 'VALIDATE_ONLY')) {
         // Refused before validation, so nothing is planned or written.
@@ -990,6 +1131,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           allowed: 'VALIDATE_ONLY',
           reason: b === 'applyBatch' ? 'applyBatch is not served by the resident profile' : 'this action is validate-only on the resident server',
         });
+      }
+      const staged = stagedActions.get(owner)?.get(a);
+      if (staged && (scenario || b === 'applyBatch')) {
+        throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedStagedActionScope');
       }
       const executeActions = (requests: Record<string, unknown>[], validateOnly = false) => {
         const plan: EditPlanner = function* (read) {
@@ -1003,12 +1148,13 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
               return scenarioMergeEdits(source, rule.objectTypes, read);
             });
             for (const edit of edits) {
+              if (execution) allowStagedObject(execution.binding, edit.objectType);
               const type = store.type(edit.objectType);
               const properties = edit.type === 'addObject' ? edit.row : edit.type === 'modifyObject' ? edit.values : {};
               for (const rid of rowAttachmentRids(type, properties)) {
                 if (!canReadAttachment(rid)) throw attachmentMissing(rid);
               }
-              if (!validateOnly && attachments.size && edit.type !== 'addObject') {
+              if (!execution && !validateOnly && attachments.size && edit.type !== 'addObject') {
                 const before = store.get(edit.objectType, edit.primaryKey);
                 if (before) for (const rid of rowAttachmentRids(type, before)) existingRids.add(rid);
               }
@@ -1019,6 +1165,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           // fails, their existing object references still govern access.
           if (existingRids.size) attachments.markLinked(existingRids);
         };
+        if (transaction && !validateOnly) return transaction.stage(plan);
         return scenario && !validateOnly ? scenarios.commit(scenario, plan) : store.commit(plan, { validateOnly });
       };
       if (b === 'apply') {
@@ -1033,6 +1180,23 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         if (body.options?.mode === 'VALIDATE_ONLY') {
           if (action.rules.some(rule => rule.type === 'applyScenario')) executeActions([values], true);
           return [200, { validation }];
+        }
+        if (staged) {
+          if (transaction) {
+            const returnValue = await invokeStagedAction(staged, transaction, values);
+            return [200, { validation, returnValue }];
+          }
+          const run = new StagedOntologyTransaction(owner, model);
+          activeTransactions.add(run);
+          try {
+            const returnValue = await invokeStagedAction(staged, run, values);
+            const edits = editsResponse(run.commit(), body.options?.returnEdits, run.linkEdits);
+            return [200, { validation, returnValue, ...(edits ? { edits } : {}) }];
+          } finally {
+            run.close();
+            activeTransactions.delete(run);
+            for (const [rid, entry] of temporary) if (entry.store === run) temporary.delete(rid);
+          }
         }
         const changes = executeActions([values]);
         const edits = editsResponse(changes, body.options?.returnEdits);
@@ -1107,7 +1271,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         send(200, { ok: true, ontologies: [...stores.values()].map((store) => ({ apiName: store.model.apiName, objects: store.count(), version: store.version })) });
         return;
       }
-      if (!tokenMatches(expected, bearer(request))) { send(401, { errorCode: 'UNAUTHORIZED', errorName: 'MissingCredentials', parameters: {} }); return; }
+      const token = bearer(request);
+      const execution = token ? stagedCredentials.get(token) : undefined;
+      if (!tokenMatches(expected, token) && (!execution || origin !== undefined || conjure)) {
+        send(401, { errorCode: 'UNAUTHORIZED', errorName: 'MissingCredentials', parameters: {} });
+        return;
+      }
       if (conjure) {
         if (request.method !== conjureLinksMethod(conjure)) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
         if (url.search) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
@@ -1115,7 +1284,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return;
       }
       if (!url.pathname.startsWith(API)) { send(404, { errorCode: 'NOT_FOUND', errorName: 'RouteNotFound', parameters: {} }); return; }
-      const [code, body] = await route(request, url);
+      const [code, body] = await route(request, url, execution);
       if (body && body.__rawBody instanceof Uint8Array) {
         status = code;
         response.writeHead(code, {
@@ -1336,6 +1505,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   const close = async () => {
     try {
       clearInterval(attachmentSweep);
+      for (const execution of stagedCredentials.values()) execution.active = false;
+      stagedCredentials.clear();
+      for (const transaction of activeTransactions) transaction.close();
+      activeTransactions.clear();
       for (const unsubscribe of unsubscribeStore) unsubscribe();
       for (const ws of sockets.keys()) ws.terminate();
       wss.close();

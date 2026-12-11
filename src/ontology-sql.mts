@@ -4028,7 +4028,7 @@ export function defineOntologySqlFunction(def) {
     description: def.description ?? '',
     sql: def.sql,
     parameters: Object.freeze(parameters),
-    output: def.output ?? { type: 'array', subType: { type: 'struct' } },
+    output: def.output ?? { type: 'array', subType: { type: 'struct', fields: [] } },
   });
 }
 
