@@ -5,6 +5,7 @@
 // from the same IR and compared byte for byte.
 
 import { validStructFieldNames } from '../ontology-sql-types.mts';
+import { vectorDimension, vectorMetric } from '../ontology-vector-types.mts';
 
 export type WireDataType = { type: string; structFieldTypes?: StructFieldModel[]; [key: string]: unknown };
 
@@ -142,6 +143,15 @@ type Json = Record<string, any>;
 function wireType(irType: Json, path: string): WireDataType {
   const kind = String(irType?.type ?? 'string');
   switch (kind) {
+    case 'vector': {
+      const { dimension, supportsSearchWith = [], embeddingModel } = irType.vector ?? {};
+      if (!vectorDimension(dimension) || !Array.isArray(supportsSearchWith)
+          || supportsSearchWith.some(item => !vectorMetric(item?.value))) {
+        throw new Error(`invalid vector declaration in ${path}`);
+      }
+      return { type: 'vector', dimension, supportsSearchWith,
+        ...(embeddingModel === undefined ? {} : { embeddingModel }) };
+    }
     case 'array':
       return { type: 'array', subType: wireType(irType.array?.subtype ?? irType.array?.subType ?? { type: 'string' }, path + '.item') };
     case 'struct': {

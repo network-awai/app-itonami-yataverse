@@ -151,16 +151,19 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       id: 'scenario-workerd',
       connectors: [{ id: 'devices', objectType: item.apiName }],
       objectTypes: [{
-        id: item.apiName, name: 'Device', key: ['id'], attributes: { id: 'string', label: 'string', version: 'integer' },
+        id: item.apiName, name: 'Device', key: ['id'],
+        attributes: { id: 'string', label: 'string', version: 'integer', embedding: 'vector<2,EUCLIDEAN_DISTANCE>' },
         implements: ['VersionedDevice'], propertyMapping: { VersionedDevice: { revisionNumber: 'version' } },
       }],
       interfaces: [{ id: 'VersionedDevice', properties: { revisionNumber: 'integer' } }],
       facts: [
-        ...(includeFirst ? [{ connectorId: 'devices', id: 'a', label, version: 0 }] : []),
-        { connectorId: 'devices', id: 'b', label: 'second', version: 0 },
-        ...(overlappingCreate ? [{ connectorId: 'devices', id: 'c', label: 'already present', version: 0 }] : []),
+        ...(includeFirst ? [{ connectorId: 'devices', id: 'a', label, version: 0, embedding: [1, 0] }] : []),
+        { connectorId: 'devices', id: 'b', label: 'second', version: 0, embedding: [0.5, 0] },
+        ...(overlappingCreate ? [{ connectorId: 'devices', id: 'c', label: 'already present', version: 0, embedding: [0, 0] }] : []),
       ],
-      branches: withBranch ? { lab: { rid: branch, modifies: [{ objectType: 'Device', primaryKey: 'a', properties: { version: 7 } }] } } : {},
+      branches: withBranch ? { lab: { rid: branch, modifies: [{
+        objectType: 'Device', primaryKey: 'a', properties: { version: 7, embedding: [4, 0] },
+      }] } } : {},
       actionTypes,
     });
     assert.throws(() => snapshot('invalid', true, false, {
@@ -196,6 +199,11 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
     const created = await createScenario(client(write, branch), { expireAfter: expiresAt });
     const rid = created.getScenarioReference();
     const scoped = token => withScenario(client(token), rid);
+    const branchNeighbor = await scoped(read)(item).nearestNeighbors([1, 0], 1, 'embedding')
+      .fetchPage({ $orderBy: 'relevance', $select: ['embedding'] });
+    assert.deepEqual(branchNeighbor.data.map(row => [row.$primaryKey, row.embedding]), [['b', [0.5, 0]]]);
+    const mainNeighbor = await client(read)(item).nearestNeighbors([1, 0], 1, 'embedding').fetchPage({ $orderBy: 'relevance' });
+    assert.deepEqual(mainNeighbor.data.map(row => [row.$primaryKey, row.$score, row.embedding]), [['a', 1, undefined]]);
     const options = { $pageSize: 1, $orderBy: { id: 'asc' } } as const;
     const page = await scoped(read)(item).fetchPage(options);
     assert.equal(page.data[0].label, 'old');

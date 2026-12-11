@@ -3,18 +3,20 @@
 // @osdk/client 2.x sends.
 import { createHash } from 'node:crypto';
 import { withDerivedProperties } from './derived-properties.mts';
+import { nearestNeighbors } from './nearest-neighbors.mts';
 import { interfaceRow, requireInterface, requireInterfaceLink, type InterfaceScope } from './interface-sets.mts';
 import type { LinkModel, ObjectTypeModel, OntologyModel, PropertyModel } from './model.mts';
 import { type OntologyStore, StoreError, pkKey, type PrimaryKey, type Row } from './store.mts';
 import { objectSetNotFound } from './temporary-object-set.mts';
 
-export interface Hit { type: string; row: Row; derived?: Row }
+export interface Hit { type: string; row: Row; derived?: Row; score?: number }
 export interface ObjectSetResult {
   types: Set<string>;
   hits: Hit[];
   scope?: InterfaceScope;
   includeAllBaseObjectProperties?: boolean;
   derivedProperties?: Record<string, PropertyModel>;
+  hasRelevance?: boolean;
 }
 
 export function objectSetRow(hit: Hit, scope?: InterfaceScope): Row {
@@ -319,21 +321,25 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
       if (ctx.allowDerivedProperties === false) throw bad('UnsupportedObjectSet');
       return withDerivedProperties(objectSet.derivedProperties, evaluateObjectSet(objectSet.objectSet, ctx, depth + 1), ctx);
     }
+    case 'nearestNeighbors':
+      return nearestNeighbors(objectSet, evaluateObjectSet(objectSet.objectSet, ctx, depth + 1), store.model);
     case 'asType': {
       const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
       const entity = objectSet.entityType;
       if (Object.hasOwn(store.model.objectTypes, entity)) {
-        return { derivedProperties: inner.derivedProperties, types: new Set([entity]), hits: inner.hits.filter(hit => hit.type === entity) };
+        return { derivedProperties: inner.derivedProperties, hasRelevance: inner.hasRelevance,
+          types: new Set([entity]), hits: inner.hits.filter(hit => hit.type === entity) };
       }
       const scope = requireInterface(ctx.interfaces, entity);
       return {
-        scope, derivedProperties: inner.derivedProperties, types: new Set([...inner.types].filter(type => scope.mappings.has(type))),
+        scope, derivedProperties: inner.derivedProperties, hasRelevance: inner.hasRelevance,
+        types: new Set([...inner.types].filter(type => scope.mappings.has(type))),
         hits: inner.hits.filter(hit => scope.mappings.has(hit.type)),
       };
     }
     case 'asBaseObjectTypes': {
-      const { types, hits, derivedProperties } = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
-      return { types, hits, derivedProperties };
+      const { types, hits, derivedProperties, hasRelevance } = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
+      return { types, hits, derivedProperties, hasRelevance };
     }
     case 'union': case 'intersect': case 'subtract': {
       const parts = (objectSet.objectSets as Json[]).map((item) => evaluateObjectSet(item, ctx, depth + 1));
@@ -344,11 +350,12 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
       const key = (hit: Hit) => `${hit.type}\0${pkKey(hit.row[store.model.objectTypes[hit.type].primaryKey])}`;
       const types = new Set(parts.flatMap((part) => [...part.types]));
       const [first, ...rest] = parts;
+      const hasRelevance = parts.every(part => part.hasRelevance);
       if (objectSet.type === 'union') {
         if (parts.some(part => part.scope !== first.scope)) throw bad('UnsupportedMixedObjectSetScopes');
         const seen = new Map<string, Hit>();
         for (const part of parts) for (const hit of part.hits) seen.set(key(hit), hit);
-        return { ...first, types, hits: [...seen.values()] };
+        return { ...first, types, hits: [...seen.values()], hasRelevance };
       }
       const sets = rest.map((part) => new Set(part.hits.map(key)));
       const hits = first.hits.filter((hit) => objectSet.type === 'intersect'
@@ -358,7 +365,7 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
         objectSet.type === 'intersect' && first.scope !== undefined
         && rest.some(part => part.scope === first.scope && part.includeAllBaseObjectProperties)
       );
-      return { ...first, hits, includeAllBaseObjectProperties };
+      return { ...first, hits, includeAllBaseObjectProperties, hasRelevance };
     }
     case 'interfaceLinkSearchAround':
       return followInterfaceLink(evaluateObjectSet(objectSet.objectSet, ctx, depth + 1), ctx, objectSet.interfaceLink);
@@ -389,6 +396,11 @@ export function order(hits: Hit[], model: OntologyModel, orderBy: Json | undefin
     ? new Map(hits.map(hit => [hit, objectSetRow(hit, scope)])) : undefined;
   const sorted = [...hits];
   sorted.sort((a, b) => {
+    if (orderBy?.orderType === 'relevance' && a.score !== b.score) {
+      if (a.score === undefined) return 1;
+      if (b.score === undefined) return -1;
+      return b.score - a.score;
+    }
     for (const { field, direction } of fields) {
       const name = field.includes('.') ? field.split('.').pop()! : field;
       const x = (projected?.get(a) ?? a.row)[name];

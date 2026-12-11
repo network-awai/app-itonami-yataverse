@@ -1308,7 +1308,8 @@ function readCarObject(ontology, scope, url, pathParts, scenarioRid, body, princ
   let fields = selection(model, [resultType], body);
   if (!fields && (body.derivedProperties === 'false' || (primaryKey === undefined && body.derivedProperties === null))) {
     const derived = scope.snapshot.registry.objectTypes.find(item => item.id === resultType)?.derivedProperties ?? {};
-    fields = Object.keys(model.objectTypes[resultType].properties).filter(name => !Object.hasOwn(derived, name));
+    fields = Object.entries(model.objectTypes[resultType].properties)
+      .filter(([name, property]) => !Object.hasOwn(derived, name) && property.dataType.type !== 'vector').map(([name]) => name);
   }
   const { excludeRid, orderBy, pageSize, pageToken } = body;
   const wire = value => wireObject(model, resultType, value, fields, excludeRid);
@@ -1351,7 +1352,8 @@ function readCarObjectSet(ontology, scope, operation, body, pagination, material
     const [typeName] = result.types;
     const derived = scope.snapshot.registry.objectTypes.find(type => type.id === typeName)?.derivedProperties;
     if (derived && typeName) body = { ...body,
-      select: Object.keys(store.model.objectTypes[typeName].properties).filter(name => !Object.hasOwn(derived, name)) };
+      select: Object.entries(store.model.objectTypes[typeName].properties)
+        .filter(([name, property]) => !Object.hasOwn(derived, name) && property.dataType.type !== 'vector').map(([name]) => name) };
   }
   return loadObjectsPage(store.model, result, body, pagination, operation, materialize);
 }
@@ -1537,7 +1539,7 @@ function usesSnapshotMetadata(set, model, apiName) {
     case 'base': return set.objectType === apiName;
     case 'static': return set.objects.some(rid => parseObjectRid(model, rid)?.type === apiName);
     case 'asType': return set.entityType === apiName || usesSnapshotMetadata(set.objectSet, model, apiName);
-    case 'filter': case 'searchAround': case 'interfaceLinkSearchAround': case 'asBaseObjectTypes': case 'withProperties':
+    case 'filter': case 'searchAround': case 'interfaceLinkSearchAround': case 'asBaseObjectTypes': case 'withProperties': case 'nearestNeighbors':
       return usesSnapshotMetadata(set.objectSet, model, apiName);
     case 'union': case 'intersect': case 'subtract':
       return set.objectSets.some(child => usesSnapshotMetadata(child, model, apiName));

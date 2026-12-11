@@ -191,6 +191,27 @@ separate verification. Foundry subscriptions exclude sets with
 [Palantir OSDK derived properties](https://palantir.github.io/osdk-ts/sdk/derived-properties) ·
 [Palantir OSDK subscriptions](https://palantir.github.io/osdk-ts/sdk/subscriptions)
 
+## Vector nearest neighbors
+
+The official TypeScript OSDK sends `nearestNeighbors` as part of an Object
+Set. Loopback and the OAuth Worker search the rows visible to that set and
+branch or Scenario and return at most the requested 1–500 neighbors. The
+vector property's metadata sets its dimension, up to 2,048, and its
+similarity function. CAR registries declare these with
+`vector<2,COSINE_SIMILARITY>`, `DOT_PRODUCT`, or `EUCLIDEAN_DISTANCE`.
+Vector properties are returned when explicitly selected.
+
+`$orderBy: "relevance"` orders by descending score and exposes `$score`.
+The adapter uses a bounded exact scan. Scores use `(1 + cosine) / 2`
+with a positive floor, `1 + dot` for nonnegative dot products and
+`1 / (1 - dot)` for negative products, and `1 / (1 + distance)` for
+Euclidean distance. The optional threshold applies to the returned score.
+Foundry's exact score scale and approximate rankings require tenant
+comparison. Text input requires a configured embedding model and currently
+returns `EmbeddingModelUnavailable`.
+
+[Palantir TypeScript OSDK nearest neighbors](https://www.palantir.com/docs/foundry/ontology-sdk/typescript-osdk#nearest-neighbors)
+
 ## Aggregate Objects
 
 The authenticated Worker implements

@@ -174,7 +174,7 @@ export async function readSnapshotObjectSet(
       case 'asType':
         store.type(set.entityType);
         return { ...set, objectSet: await prepare(set.objectSet) };
-      case 'asBaseObjectTypes':
+      case 'asBaseObjectTypes': case 'nearestNeighbors':
         return { ...set, objectSet: await prepare(set.objectSet) };
       case 'withProperties': {
         const objectSet = await prepare(set.objectSet);

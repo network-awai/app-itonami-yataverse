@@ -1,3 +1,5 @@
+import { MAX_VECTOR_NEIGHBORS, vectorValues } from '../ontology-vector-types.mts';
+
 type Json = Record<string, any>;
 
 export function record(value: unknown): value is Json {
@@ -82,6 +84,16 @@ export function supportsDerivedProperties(definitions: unknown): definitions is 
       && name !== 'constructor' && name !== 'prototype' && supportsDerivedExpression(value, 0));
 }
 
+export function supportsNearestNeighbors(node: Json): boolean {
+  const { numNeighbors, propertyIdentifier, query, similarityThreshold } = node;
+  return Number.isInteger(numNeighbors) && numNeighbors >= 1 && numNeighbors <= MAX_VECTOR_NEIGHBORS
+    && record(propertyIdentifier) && propertyIdentifier.type === 'property'
+    && typeof propertyIdentifier.apiName === 'string' && propertyIdentifier.apiName.length > 0
+    && (similarityThreshold === undefined || (typeof similarityThreshold === 'number' && Number.isFinite(similarityThreshold)))
+    && record(query) && ((query.type === 'vector' && vectorValues(query.value))
+      || (query.type === 'text' && typeof query.value === 'string' && query.value.trim().length > 0));
+}
+
 export function derivedLinkDepth(expression: Json): number {
   switch (expression.type) {
     case 'selection': {
@@ -112,6 +124,7 @@ export function supportsObjectSet(set: unknown, depth = 0): boolean {
     case 'reference': return typeof set.reference === 'string';
     case 'filter': return supportsWhere(set.where, depth) && supportsObjectSet(set.objectSet, depth + 1);
     case 'withProperties': return supportsDerivedProperties(set.derivedProperties) && supportsObjectSet(set.objectSet, depth + 1);
+    case 'nearestNeighbors': return supportsNearestNeighbors(set) && supportsObjectSet(set.objectSet, depth + 1);
     case 'searchAround': return typeof set.link === 'string' && supportsObjectSet(set.objectSet, depth + 1);
     case 'interfaceLinkSearchAround': return typeof set.interfaceLink === 'string' && set.interfaceLink.length > 0
       && supportsObjectSet(set.objectSet, depth + 1);

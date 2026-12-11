@@ -16,7 +16,9 @@ function property(type: ObjectTypeModel, name: string) {
   if (!Object.hasOwn(type.properties, name)) {
     throw invalid('PropertyNotFound', { objectType: type.apiName, property: name });
   }
-  return type.properties[name].dataType;
+  const dataType = type.properties[name].dataType;
+  if (dataType.type === 'vector') throw invalid('UnsupportedDerivedVectorProperty', { property: name });
+  return dataType;
 }
 
 function compileSource(node: Json, type: ObjectTypeModel, ctx: EvalContext, charge: (count: number) => void): Traversal {

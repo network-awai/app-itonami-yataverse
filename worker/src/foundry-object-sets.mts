@@ -18,7 +18,7 @@ export function objectSetRead(parts: string[]): typeof readOperations[number] | 
 export function usesInterfaceObjectSet(set: Json): boolean {
   switch (set.type) {
     case 'interfaceBase': case 'interfaceLinkSearchAround': return true;
-    case 'filter': case 'searchAround': case 'asType': case 'asBaseObjectTypes': case 'withProperties':
+    case 'filter': case 'searchAround': case 'asType': case 'asBaseObjectTypes': case 'withProperties': case 'nearestNeighbors':
       return usesInterfaceObjectSet(set.objectSet);
     case 'union': case 'intersect': case 'subtract':
       return set.objectSets.some(usesInterfaceObjectSet);
@@ -42,6 +42,9 @@ function supportsProjection(body: Json, search = false): boolean {
 }
 
 function supportsOrdering(orderBy: unknown): boolean {
+  if (record(orderBy) && orderBy.orderType === 'relevance') {
+    return orderBy.fields === undefined || (Array.isArray(orderBy.fields) && orderBy.fields.length === 0);
+  }
   return orderBy === undefined || (record(orderBy) && Array.isArray(orderBy.fields)
     && orderBy.fields.every((entry: unknown) => record(entry) && typeof entry.field === 'string'
       && (entry.direction === undefined || ['ASC', 'DESC', 'asc', 'desc'].includes(entry.direction))));
@@ -232,7 +235,7 @@ export async function resolveObjectSetReferences(
         // References have their own lifetime, even when another set refers to them.
         return resolve(definition, depth + 1);
       }
-      case 'filter': case 'searchAround': case 'interfaceLinkSearchAround': case 'asType': case 'asBaseObjectTypes': case 'withProperties': {
+      case 'filter': case 'searchAround': case 'interfaceLinkSearchAround': case 'asType': case 'asBaseObjectTypes': case 'withProperties': case 'nearestNeighbors': {
         const inner = await resolve(set.objectSet, depth + 1);
         return inner === set.objectSet ? set : { ...set, objectSet: inner };
       }

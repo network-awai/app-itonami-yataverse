@@ -61,7 +61,7 @@ export function selection(model: OntologyModel, types: Iterable<string>, body: J
 }
 
 export function loadObjectsPage(
-  model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties, derivedProperties }: ObjectSetResult,
+  model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties, derivedProperties, hasRelevance }: ObjectSetResult,
   body: Json, pagination: ObjectSetPagination, operation: ObjectSetPage, materialize = false,
 ): Json & { data: Json[] } {
   if (scope && operation === 'loadObjects') {
@@ -91,7 +91,8 @@ export function loadObjectsPage(
       selection(model, types, { select: body.orderBy.fields.map(({ field }: { field: string }) => field.split('.').pop()) });
     }
   }
-  const sorted = order(hits, model, body.orderBy, scope);
+  const includeScore = hasRelevance && body.orderBy?.orderType === 'relevance' && !body.orderBy?.fields?.length;
+  const sorted = order(hits, model, body.orderBy?.orderType === 'relevance' && !includeScore ? undefined : body.orderBy, scope);
   const live = typeof pagination !== 'string';
   const path = live ? pagination.previousPath : pagination;
   const previousContext = [path, body.objectSet, body.orderBy ?? null, select ?? null, body.pageSize ?? null, model.id];
@@ -105,17 +106,21 @@ export function loadObjectsPage(
       const derived = hit.derived && select
         ? Object.fromEntries(Object.entries(hit.derived).filter(([name]) => select.includes(name))) : hit.derived;
       const mapping = scope?.mappings.get(hit.type);
+      const interfaceSelection = scope && (select ?? Object.keys(scope.type.properties)
+        .filter(name => scope.type.properties[name].dataType.type !== 'vector'));
       const concreteSelection = mapping && !(includeAllBaseObjectProperties && !select)
-        ? (select ?? Object.keys(scope!.type.properties)).flatMap(name => Object.hasOwn(mapping, name) ? [mapping[name]] : [])
+        ? interfaceSelection!.flatMap(name => Object.hasOwn(mapping, name) ? [mapping[name]] : [])
         : mapping ? undefined : select;
       const row = wireObject(model, hit.type, hit.row, concreteSelection, excludeRid);
+      if (includeScore && hit.score !== undefined && (operation === 'loadObjects' || operation === 'searchObjects')) row.__score = hit.score;
       if (operation === 'loadObjects' || operation === 'searchObjects') return derived ? { ...row, ...derived } : row;
       const { __apiName, __primaryKey, __rid, __title, ...concrete } = row;
       const properties = scope && operation === 'loadObjectsOrInterfaces' && !(includeAllBaseObjectProperties && !select)
-        ? Object.fromEntries(Object.entries(interfaceRow(scope, hit.type, hit.row)).filter(([name]) => !select || select.includes(name)))
+        ? Object.fromEntries(Object.entries(interfaceRow(scope, hit.type, hit.row)).filter(([name]) => interfaceSelection!.includes(name)))
         : concreteSelection?.length === 0 ? { [model.objectTypes[hit.type].primaryKey]: __primaryKey } : concrete;
       return {
         ...properties, ...derived, $apiName: __apiName, $primaryKey: __primaryKey,
+        ...(includeScore && hit.score !== undefined ? { $score: hit.score } : {}),
         ...(__rid === undefined ? {} : { $rid: __rid }),
         ...(__title === undefined ? {} : { $title: __title }),
       };

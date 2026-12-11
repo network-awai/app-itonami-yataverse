@@ -828,6 +828,54 @@ test('loopback and Tauri WebView origins may read through the Worker; others get
   }
 });
 
+test('official OSDK searches a vector property within the authorized CAR branch', async () => {
+  const embedding = { type: 'object', apiName: 'Embedding' } as const;
+  const branch = 'ri.branch..branch.vectors';
+  const snapshot = buildOntologySnapshot({
+    id: 'worker-vector-test',
+    objectTypes: [{
+      id: embedding.apiName, name: 'Embedding', key: ['id'],
+      attributes: { id: 'string', vector: 'vector<2,DOT_PRODUCT>', category: 'string' },
+    }],
+    connectors: [{ id: 'vectors', objectType: embedding.apiName }],
+    facts: [
+      { connectorId: 'vectors', id: 'a', category: 'selected', vector: [1, 0] },
+      { connectorId: 'vectors', id: 'b', category: 'selected', vector: [2, 0] },
+      { connectorId: 'vectors', id: 'c', category: 'excluded', vector: [3, 0] },
+    ],
+    branches: { vectors: { rid: branch, modifies: [
+      { objectType: embedding.apiName, primaryKey: 'a', properties: { vector: [4, 0] } },
+    ] } },
+  });
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const bindings = { ...ENV, ...env, FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, MAX_BLOCK_BYTES: '16777216' };
+  const fetcher: typeof fetch = (input, init) => handle(new Request(input, init), bindings, { now: NOW, fetchImpl: store.fetchImpl });
+  const bearer = await token();
+  const origin = 'https://yataverse.com';
+  const makeClient = (branch?: string) => createClient(origin, rid, async () => bearer,
+    branch ? { UNSTABLE_DO_NOT_USE_BRANCH: branch } : undefined, fetcher);
+  const nearest = (of: ReturnType<typeof makeClient>) => of(embedding).where({ category: 'selected' })
+    .nearestNeighbors([1, 0], 2, 'vector');
+  const first = await nearest(makeClient()).fetchPage({ $pageSize: 1, $orderBy: 'relevance' });
+  assert.deepEqual(first.data.map(row => [row.$primaryKey, row.$score, row.vector]), [['b', 3, undefined]]);
+  assert.ok(first.nextPageToken);
+  const second = await nearest(makeClient()).fetchPage({ $pageSize: 1, $orderBy: 'relevance', $nextPageToken: first.nextPageToken });
+  assert.deepEqual(second.data.map(row => row.$primaryKey), ['a']);
+  const selected = await nearest(makeClient(branch)).fetchPage({ $orderBy: 'relevance', $select: ['vector'] });
+  assert.deepEqual(selected.data.map(row => [row.$primaryKey, row.vector, row.$score]), [['a', [4, 0], 5], ['b', [2, 0], 3]]);
+  assert.equal((await makeClient()(embedding).fetchOne('a')).vector, undefined);
+  assert.deepEqual((await makeClient()(embedding).fetchOne('a', { $select: ['vector'] })).vector, [1, 0]);
+
+  const noRead = await token({ scope: 'api:ontologies-write' });
+  const unauthorized = createClient(origin, rid, async () => noRead, undefined, fetcher);
+  await assert.rejects(nearest(unauthorized).fetchPage({ $orderBy: 'relevance' }), { statusCode: 403 });
+  const denied = createClient(origin, rid, async () => bearer, undefined,
+    (input, init) => handle(new Request(input, init), { ...bindings, READ_DENY_CIDS: snapshot.blockCids.facts },
+      { now: NOW, fetchImpl: store.fetchImpl }));
+  await assert.rejects(nearest(denied).fetchPage(), { statusCode: 451 });
+});
+
 test('official OSDK reads and aggregates Interface Object Sets from the approved Worker CAR', async () => {
   const namedPart = { type: 'interface', apiName: 'NamedPart' } as const;
   const definition = { type: 'interfaceBase', interfaceType: namedPart.apiName } as const;

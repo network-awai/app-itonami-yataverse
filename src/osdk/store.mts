@@ -14,6 +14,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import path from 'node:path';
 import { castDecimal, decimalType } from '../ontology-sql-decimal.mts';
 import { makeSqlMap, sqlMapEntries } from '../ontology-sql-map.mts';
+import { vectorDimension, vectorValues } from '../ontology-vector-types.mts';
 import type { ObjectTypeModel, OntologyModel, WireDataType } from './model.mts';
 import { attachmentCardinality, isAttachmentReference } from './attachment-values.mts';
 
@@ -96,6 +97,11 @@ export function coerceValue(dataType: WireDataType, value: unknown): unknown {
     case 'date':
       if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error('expected a YYYY-MM-DD date');
       return value;
+    case 'vector':
+      if (!vectorDimension(dataType.dimension) || !vectorValues(value, dataType.dimension)) {
+        throw new Error(`expected a finite vector of dimension ${String(dataType.dimension)}`);
+      }
+      return [...value];
     case 'array': {
       if (!Array.isArray(value)) throw new Error('expected an array');
       if (attachmentCardinality(dataType) === 'multiple' && !value.every(isAttachmentReference)) {
