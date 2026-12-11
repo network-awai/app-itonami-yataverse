@@ -4,6 +4,7 @@
 // Zero external dependencies. Fail-closed on ReDoS-prone regex patterns and invalid casts.
 
 import { castDecimal, decimalIntegral, parseDecimalType, roundDecimal, SqlDecimal } from './ontology-sql-decimal.mts';
+import { formatSqlCalendar, parseSqlCalendar, sqlCalendarText } from './ontology-sql-datetime.mts';
 import { fitsInt64, parseInt64, stringifySqlJson } from './ontology-sql-int64.mts';
 import { listElementType, ontologyTypeName, parseOntologyType, validStructFieldNames, type SqlArrowType } from './ontology-sql-types.mts';
 import { isSqlFloatingType, sparkFloatText } from './ontology-sql-float-text.mts';
@@ -94,6 +95,8 @@ export const SCALAR_FUNC_NAMES = new Set([
   // Date / Time
   'CURRENT_DATE',
   'CURRENT_TIMESTAMP',
+  'DATE_FORMAT',
+  'QUARTER',
   'DATE_ADD',
   'DATE_SUB',
   'DATE_DIFF',
@@ -401,6 +404,8 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
     }
 
     case 'TIMESTAMP': {
+      const instant = parseSqlCalendar(val);
+      if (instant) return sqlCalendarText(instant, false);
       const d = parseSqlDate(val);
       if (!d) return fail('invalid timestamp');
       return formatIsoTimestamp(d);
@@ -440,7 +445,7 @@ function toFiniteNumber(v) {
 
 // --- Scalar Function Evaluator ---
 
-export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutputBytes, sourceElementType?: SqlArrowType) {
+export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutputBytes, sourceType?: SqlArrowType) {
   const n = args.length;
   switch (fn) {
     // --- General / Null handling ---
@@ -660,6 +665,20 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
       return formatIsoDate(new Date());
     case 'CURRENT_TIMESTAMP':
       return formatIsoTimestamp(new Date());
+    case 'DATE_FORMAT': {
+      if (args[0] == null || args[1] == null) return null;
+      const instant = parseSqlCalendar(args[0]);
+      if (!instant) throw new ErrorCtor('sql-invalid-argument', 'DATE_FORMAT requires a valid date or timestamp');
+      const formatted = formatSqlCalendar(instant, String(args[1]));
+      if (formatted === undefined) throw new ErrorCtor('sql-invalid-argument', 'invalid DATE_FORMAT pattern');
+      return formatted;
+    }
+    case 'QUARTER': {
+      if (args[0] == null) return null;
+      const instant = parseSqlCalendar(args[0], sourceType !== 'TimestampMicrosecond');
+      if (!instant) throw new ErrorCtor('sql-invalid-argument', 'QUARTER requires a valid date or timestamp');
+      return extractDateField('QUARTER', instant.date, ErrorCtor);
+    }
     case 'DATE_ADD':
     case 'DATE_SUB': {
       if (args[0] == null || args[1] == null) return null;
@@ -933,7 +952,7 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
         if (value !== null && typeof value === 'object' && !(value instanceof SqlDecimal)) {
           throw new ErrorCtor('sql-syntax-error', 'ARRAY_JOIN requires scalar array elements');
         }
-        const part: string = value == null ? replacement : castValue(value, 'STRING', false, ErrorCtor, sourceElementType);
+        const part: string = value == null ? replacement : castValue(value, 'STRING', false, ErrorCtor, sourceType);
         length += (parts.length ? delimiter.length : 0) + part.length;
         if (length > maxOutputBytes) {
           throw new ErrorCtor('output-size-exceeded', `ARRAY_JOIN exceeds maxOutputBytes=${maxOutputBytes}`);

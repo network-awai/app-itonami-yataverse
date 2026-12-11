@@ -887,3 +887,48 @@ test('windowed DECIMAL uses exact totals, typed empty frames, and value-based RA
     await assert.rejects(run(`SELECT SUM(amount) OVER (${frame}) FROM ProbeItem`), { errorName: 'QueryParseError' });
   }
 });
+
+test('Ontology SQL formats Spark calendar patterns and returns typed quarter values', async (t) => {
+  const model = deleteProbe();
+  model.objectTypes.ProbeItem.properties.observed = { dataType: { type: 'timestamp' } };
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [
+    { itemId: 'a', observed: '2024-06-30T21:15:03.007-04:00' }, { itemId: 'b' },
+  ] });
+  const client = createPlatformClient(server.url, async () => token);
+  const run = async (query: string) => {
+    const response = await SqlQueries.executeOntology(client, { query, ontologyIdentifier: model.rid }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
+  };
+  const expression = "DATE_FORMAT(observed, 'yyyy-MM-dd''T''HH:mm:ss.SSSSSSSSSXXX') AS formatted, QUARTER(observed) AS period";
+  const rows = await run("SELECT " + expression + " FROM ProbeItem ORDER BY itemId");
+  assert.deepEqual(rows.schema.map(field => field.type), ['Utf8', 'Int32']);
+  assert.deepEqual(rows.rows, [{ formatted: '2024-07-01T01:15:03.007000000Z', period: 3 }, { formatted: null, period: null }]);
+  const empty = await run("SELECT " + expression + " FROM ProbeItem WHERE itemId = 'missing'");
+  assert.deepEqual(empty.rows, []);
+  assert.deepEqual(empty.schema.map(field => field.type), ['Utf8', 'Int32']);
+  const literals = await run(`SELECT DATE '2024-02-29' AS leap, TIMESTAMP '2024-04-01 00:00:00.123456789Z' AS instant,
+    DATE_FORMAT(TIMESTAMP '2024-01-15 10:30:00 Asia/Tokyo', 'yyyy-MM-dd HH:mm VV') AS named_zone,
+    DATE_FORMAT(CAST('1969-12-31 23:59:59.999999Z' AS TIMESTAMP), 'SSSSSSXXX') AS fraction,
+    DATE_FORMAT(DATE '-0001-04-01', 'G y yy yyyy D') AS era,
+    DATE_FORMAT(DATE '2024-02-29', '[yyyy[-MM[-dd]]] ''it''''s'' ''''') AS words,
+    QUARTER('2024-06-30 21:15:00-04:00') AS local_quarter,
+    DATE_FORMAT(DATE '2024-01-15', NULL) AS null_pattern, DATE '-0001-04-01' AS early_date,
+    TIMESTAMP '-0001-04-01 00:00:00Z' AS early_instant`);
+  assert.deepEqual(literals.schema.map(field => field.type), [
+    'Date32', 'TimestampMicrosecond', 'Utf8', 'Utf8', 'Utf8', 'Utf8', 'Int32', 'Utf8', 'Date32', 'TimestampMicrosecond',
+  ]);
+  assert.deepEqual(literals.rows, [{
+    leap: '2024-02-29', instant: '2024-04-01T00:00:00.123456Z',
+    named_zone: '2024-01-15 01:30 UTC', fraction: '999999Z', era: 'BC 2 02 0002 91',
+    words: "2024-02-29 it's '", local_quarter: 2, null_pattern: null,
+    early_date: '-000001-04-01', early_instant: '-000001-04-01T00:00:00.000Z',
+  }]);
+  for (const pattern of ['YYYY', 'MMMMM', 'HHH', 'yyyy]', '#']) {
+    await assert.rejects(run("SELECT DATE_FORMAT(DATE '2024-01-15', '" + pattern + "')"), { errorName: 'OntologyQueryFailed' });
+  }
+  await assert.rejects(run("SELECT DATE_FORMAT('invalid date', 'yyyy-MM-dd')"), { errorName: 'OntologyQueryFailed' });
+  await assert.rejects(run("SELECT DATE '2024-02-30'"), { errorName: 'QueryParseError' });
+});
