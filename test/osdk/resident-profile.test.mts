@@ -168,6 +168,21 @@ test('resident server: object types and actions outside the profile are 404 ever
   const model = { ...orders(), resident: PROFILE };
   await withServer([model], 'resident', async (server, token) => {
     const api = http(server, token, model.rid);
+    const selection = {
+      objectTypes: ['Market', 'Position', 'constructor'], linkTypes: ['positions'],
+      actionTypes: ['preview-order-draft', 'constructor'], queryTypes: [], interfaceTypes: [],
+      includeActionTypeFullMetadata: true,
+    };
+    const selected = await api.post('metadata', selection);
+    assert.equal(selected.status, 200);
+    assert.deepEqual(Object.keys(selected.body.objectTypes), ['Market']);
+    assert.deepEqual(selected.body.objectTypes.Market.linkTypes, []);
+    assert.deepEqual(Object.keys(selected.body.actionTypes), ['preview-order-draft']);
+    const action = await api.get('actionTypes/preview-order-draft/fullMetadata');
+    assert.equal(action.status, 200);
+    assert.deepEqual(action.body, selected.body.actionTypesFullMetadata['preview-order-draft']);
+    assert.equal((await api.get('actionTypes/constructor/fullMetadata')).status, 404);
+    assert.equal((await api.post('metadata', { ...selection, objectTypes: false })).status, 400);
     const before = snapshot(server, model.id);
     for (const type of ['OrderDraft', 'Position']) {
       assert.equal((await api.get(`objectTypes/${type}`)).status, 404, type);

@@ -275,6 +275,53 @@ test('Foundry metadata reflects the approved schema and returns structured missi
   assert.deepEqual(missing.parameters, { objectType: 'Child', primaryKey: { id: 'no/such/key' } });
 });
 
+test('Worker selects Ontology metadata and expands only modeled Action rules with read permission', async () => {
+  const snapshot = stagedSnapshot();
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const functions = ['1.0.0', '2.0.0'].map(version => ({ apiName: 'childLabels', version, sql: 'SELECT label FROM Child' }));
+  const bindings = { ...ENV, ...env, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_SQL_FUNCTIONS: JSON.stringify(functions) };
+  const bearer = await token();
+  const selected = {
+    objectTypes: ['Child', 'missing'], linkTypes: ['children'], actionTypes: [setLabel.apiName, staged.apiName, 'missing'],
+    queryTypes: ['childLabels', 'childLabels:1.0.0', 'childLabels:9.0.0', 'unknown'], interfaceTypes: [],
+    includeActionTypeFullMetadata: true,
+  };
+  function send(path: string, auth: string, body?: unknown) {
+    return handle(new Request(base + '/' + rid + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { authorization: 'Bearer ' + auth, 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }), bindings, { fetchImpl: store.fetchImpl, now: NOW });
+  }
+  const response = await send('/metadata?branch=lab', bearer, selected);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(Object.keys(body.objectTypes).sort(), ['Child', 'Parent']);
+  assert.deepEqual(body.objectTypes.Parent.linkTypes.map(link => link.apiName), ['children']);
+  assert.deepEqual(Object.keys(body.actionTypes).sort(), [setLabel.apiName, staged.apiName].sort());
+  assert.deepEqual(Object.keys(body.actionTypesFullMetadata), [setLabel.apiName]);
+  assert.deepEqual(Object.fromEntries(Object.entries(body.queryTypes).map(([name, query]: [string, any]) => [name, query.version])),
+    { childLabels: '2.0.0', 'childLabels:1.0.0': '1.0.0' });
+
+  const full = await send('/actionTypes/' + setLabel.apiName + '/fullMetadata?branch=lab', bearer);
+  assert.equal(full.status, 200);
+  assert.deepEqual(await full.json(), body.actionTypesFullMetadata[setLabel.apiName]);
+  assert.equal((await send('/actionTypes/' + staged.apiName + '/fullMetadata', bearer)).status, 404);
+  const pageUrl = '/actionTypes?branch=lab&pageSize=1';
+  const first = await (await send(pageUrl, bearer)).json();
+  assert.equal(first.data.length, 1);
+  assert.ok(first.nextPageToken);
+  const tail = await (await send(pageUrl + '&pageToken=' + encodeURIComponent(first.nextPageToken), bearer)).json();
+  assert.notEqual(first.data[0].apiName, tail.data[0].apiName);
+  assert.equal((await send('/metadata', await token({ scope: 'other' }), selected)).status, 403);
+  assert.equal((await send('/metadata?branch=unknown', bearer, selected)).status, 404);
+  const invalid = await send('/metadata', bearer, { ...selected, actionTypes: [null] });
+  assert.equal(invalid.status, 400);
+  assert.equal((await invalid.json()).parameters.parameter, 'actionTypes');
+});
+
 test('Foundry v2 challenges unauthenticated clients and rejects invalid OAuth access tokens', async () => {
   const response = await get('/yataverse');
   assert.equal(response.status, 401);
