@@ -17,7 +17,7 @@ import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
 import { execute as executeOntologyQuery } from '@osdk/foundry.ontologies/Query';
-import { getByRidBatch as getOntologyQueryTypeBatch, list as listOntologyQueryTypes } from '@osdk/foundry.ontologies/QueryType';
+import { get as getOntologyQueryType, getByRidBatch as getOntologyQueryTypeBatch, list as listOntologyQueryTypes } from '@osdk/foundry.ontologies/QueryType';
 import { aggregate as aggregateObjects, list as listObjects, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
 import { search as searchActionTypes } from '@osdk/foundry.ontologies/ActionTypeV2';
@@ -30,7 +30,7 @@ import { startFunctionExecutionCoordinator } from '../../src/osdk/function-execu
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { page } from '../../src/osdk/query.mts';
-import { assertAsyncFunctionsV2, assertFunctionsV2, assertGeneratedQuerySdk, assertOntologyQueryCatalog, assertOntologyQueryVersions, deferredName, Execution, globalName, preview, Query, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
+import { assertAsyncFunctionsV2, assertFunctionsV2, assertGeneratedQuerySdk, assertOntologyQueryCatalog, assertOntologyQueryVersions, branchRid, deferredName, Execution, globalName, preview, Query, sqlName, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
 import { assertFunctionValueTypes, ValueType, VersionId } from '../../test/foundry/function-value-types-fixture.mts';
 import { previousValueType, valueTypeCatalog, valueTypeRid } from '../../test/foundry/function-value-types-model.mts';
 import { fakeB2, start } from './harness.mts';
@@ -107,6 +107,13 @@ test('official Platform SDK reads and executes preview Functions v2 through work
     (input, init) => mf.dispatchFetch(input, init));
   await assertGeneratedQuerySdk(t, full, sdk);
   await assert.rejects(listOntologyQueryTypes(both, ontology), { statusCode: 403, errorName: 'PermissionDenied' });
+  for (const branch of [branchRid, functionBranchRid]) {
+    await assert.rejects(getOntologyQueryType(ontologyReader, ontology, 'getAwaiVmUiPolicy', { branch }),
+      { statusCode: 404, errorName: 'QueryTypeNotFound' });
+  }
+  assert.equal((await getOntologyQueryType(ontologyReader, ontology, sqlName, { branch: functionBranchRid })).apiName, sqlName);
+  await assert.rejects(getOntologyQueryType(both, ontology, sqlName, { branch: branchRid }),
+    { statusCode: 403, errorName: 'PermissionDenied' });
   const page = await listOntologyQueryTypes(ontologyReader, ontology, { pageSize: 1 });
   const otherReader = scopedClient('api:ontologies-read', 'other-subject');
   await assert.rejects(listOntologyQueryTypes(otherReader, ontology, { pageSize: 1, pageToken: page.nextPageToken }),
@@ -207,6 +214,8 @@ test('official SDK reads and executes SQL Function versions pinned by an approve
   await assert.rejects(listOntologyQueryTypes(denied.client, config.FOUNDRY_ONTOLOGY_RID), { statusCode: 451 });
   await assert.rejects(OntologiesV2.getFullMetadata(denied.client, config.FOUNDRY_ONTOLOGY_RID, preview), { statusCode: 451 });
   await assert.rejects(selected(denied.client), { statusCode: 451 });
+  await assert.rejects(getOntologyQueryType(denied.client, config.FOUNDRY_ONTOLOGY_RID, name, { branch: branchRid }),
+    { statusCode: 451 });
   await assert.rejects(getOntologyQueryTypeBatch(denied.client, config.FOUNDRY_ONTOLOGY_RID,
     { requests: [{ queryTypeRid: v1.rid }] }, preview), { statusCode: 451 });
   await assert.rejects(Query.executeAsync(denied.client, name, { ontology: config.FOUNDRY_ONTOLOGY_RID }, preview),

@@ -1071,6 +1071,14 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
         return reply(await executeQueryFunction(hosted, parameters, request.signal));
       }
       const definition = builtInQueries.find(item => item.apiName === functionName);
+      let metadataSnapshot;
+      if (queryType && !staged && !isMainBranch(branch)) {
+        const cid = approvedSnapshot(env);
+        if (cid) metadataSnapshot = await loadApprovedCar(cid, loadSnapshot);
+        const hostedOnBranch = hostedQueries?.ontologyCatalog([ontology.rid, ontology.apiName], branch);
+        const overlay = queryTypeBranchOverlay(branch, metadataSnapshot, Boolean(hostedOnBranch?.length));
+        if (!overlay || definition) throw queryNotFound(functionName);
+      }
       if (definition) {
         if (!selectOntologyQueryVersion([definition], functionName, selection)) throw queryNotFound(functionName);
         if (!isMainBranch(branch)) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
@@ -1080,7 +1088,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       // Check published Ontology SQL Functions on the configured snapshot or env binding.
       const sqlFnRes = await handlePublishedSqlFunction({
         request, env, readCapped, loadSnapshot, functionName, isMetadata: Boolean(queryType), version: selection,
-        scopedSnapshot: stagedSqlSnapshot || (branch !== undefined ? publishedSqlSnapshot(branch) : undefined),
+        scopedSnapshot: metadataSnapshot ? () => ({ snapshot: metadataSnapshot })
+          : stagedSqlSnapshot || (branch !== undefined ? publishedSqlSnapshot(branch) : undefined),
       });
       if (sqlFnRes) return sqlFnRes;
       throw queryNotFound(functionName);
@@ -1621,12 +1630,18 @@ function readCarObjectSet(ontology, scope, operation, body, pagination, material
   return loadObjectsPage(store.model, result, body, pagination, operation, materialize);
 }
 
+function queryTypeBranchOverlay(branch, snapshot, hasHostedQueries) {
+  if (isMainBranch(branch)) return undefined;
+  const overlay = findOntologyBranch(snapshot?.branches, branch);
+  if (!overlay && !hasHostedQueries) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
+  return overlay;
+}
+
 function workerQueryTypeSources({ ontology, branch, snapshot, allFns, hostedQueries, builtInQueries }) {
   const main = isMainBranch(branch);
   const hosted = hostedQueries?.ontologyCatalog([ontology.rid, ontology.apiName], branch) ?? [];
-  const overlay = !main && snapshot ? findOntologyBranch(snapshot.branches, branch) : undefined;
+  const overlay = queryTypeBranchOverlay(branch, snapshot, hosted.length > 0);
   const sqlVisible = main || Boolean(overlay);
-  if (!sqlVisible && !hosted.length) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
   const reserved = new Set(builtInQueries.map(definition => definition.apiName));
   const sql = sqlVisible ? allFns.flatMap(definition => {
     if (typeof definition?.apiName !== 'string' || (!main && reserved.has(definition.apiName))) return [];
