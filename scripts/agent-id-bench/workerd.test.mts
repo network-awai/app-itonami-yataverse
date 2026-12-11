@@ -151,6 +151,11 @@ test('official SDK reads and executes SQL Function versions pinned by an approve
     const client = createPlatformClient('https://yataverse.com', async () => authorization, undefined, fetcher);
     return { mf, client };
   }
+  const selected = (client: Awaited<ReturnType<typeof clients>>['client']) =>
+    OntologiesV2.loadMetadata(client, config.FOUNDRY_ONTOLOGY_RID, {
+      objectTypes: [], linkTypes: [], actionTypes: [], interfaceTypes: [],
+      queryTypes: [name, name + ':2.0.0', name + ':9.0.0', 'unapprovedQuery'],
+    }, preview);
   async function verify(client: Awaited<ReturnType<typeof clients>>['client']) {
     const latest = await Query.get(client, name, preview);
     assert.equal(latest.version, '2.0.0');
@@ -173,6 +178,10 @@ test('official SDK reads and executes SQL Function versions pinned by an approve
     await assert.rejects(ranged('^9.0.0'), { statusCode: 404, errorName: 'QueryTypeNotFound' });
     const metadata = await OntologiesV2.getFullMetadata(client, config.FOUNDRY_ONTOLOGY_RID, preview);
     assert.equal(metadata.queryTypes[name].version, '1.0.0');
+    const selection = (await selected(client)).queryTypes;
+    assert.deepEqual(Object.keys(selection), [name, name + ':2.0.0']);
+    assert.deepEqual(selection[name], metadata.queryTypes[name]);
+    assert.equal(selection[name + ':2.0.0'].version, '2.0.0');
     const catalog = await listOntologyQueryTypes(client, scope.ontology);
     assert.deepEqual(catalog.data.find(entry => entry.apiName === name), metadata.queryTypes[name]);
     assert.ok(!catalog.data.some(entry => entry.apiName === 'unapprovedQuery'));
@@ -197,6 +206,7 @@ test('official SDK reads and executes SQL Function versions pinned by an approve
   await assert.rejects(Query.get(denied.client, name, preview), { statusCode: 451 });
   await assert.rejects(listOntologyQueryTypes(denied.client, config.FOUNDRY_ONTOLOGY_RID), { statusCode: 451 });
   await assert.rejects(OntologiesV2.getFullMetadata(denied.client, config.FOUNDRY_ONTOLOGY_RID, preview), { statusCode: 451 });
+  await assert.rejects(selected(denied.client), { statusCode: 451 });
   await assert.rejects(getOntologyQueryTypeBatch(denied.client, config.FOUNDRY_ONTOLOGY_RID,
     { requests: [{ queryTypeRid: v1.rid }] }, preview), { statusCode: 451 });
   await assert.rejects(Query.executeAsync(denied.client, name, { ontology: config.FOUNDRY_ONTOLOGY_RID }, preview),
