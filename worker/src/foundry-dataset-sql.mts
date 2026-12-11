@@ -296,6 +296,7 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
       if (!entry && !fileChanges) throw invalidCatalog();
       return {
         table: entry, fileChanges, branchName: selected.branch,
+        basisCid: selected.pin.basisCid, tableName: selected.pin.table,
         endTransactionRid: transactionRid ?? resource.branches.get(selected.branch)!.transactionRid,
       };
     },

@@ -48,6 +48,7 @@ import {
 } from './foundry-dataset-reads.mts';
 import { DATASETS_WRITE_SCOPE, datasetCloseRoute, datasetTransactionWriter, datasetUploadRoute } from './foundry-dataset-transactions.mts';
 import { datasetTransactionCars } from './foundry-dataset-cars.mts';
+import { datasetPutSchemaRoute, datasetSchemaRegistry } from './foundry-dataset-schemas.mts';
 import { datasetSqlReferences } from '../../src/foundry-dataset-reference.mts';
 import type { SavedSqlExecutionOutcome, SavedSqlScope } from '../../src/osdk/saved-sql-execution-state.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
@@ -183,7 +184,8 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     const files = datasetFilesRoute.exec(url.pathname);
     if ((method === 'POST' && (datasetTransactionRoute(url.pathname)?.kind === 'dataset'
           || datasetCloseRoute.test(url.pathname) || datasetUploadRoute.test(url.pathname)))
-        || (method === 'DELETE' && files?.[2] && !files[3])) {
+        || (method === 'DELETE' && files?.[2] && !files[3])
+        || (method === 'PUT' && datasetPutSchemaRoute.test(url.pathname))) {
       return error(403, 'PERMISSION_DENIED', 'BrowserDatasetWriteNotAllowed', headers);
     }
     headers.set('access-control-allow-origin', origin);
@@ -238,16 +240,17 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const publicationRoute = MAIN_PUBLICATION.exec(url.pathname);
   const conjure = conjureLinksRoute(url.pathname);
   const datasetSchemaBatch = url.pathname === DATASET_SCHEMA_BATCH_PATH;
+  const datasetSchemaPut = datasetPutSchemaRoute.exec(url.pathname);
   const datasetTransactions = datasetTransactionRoute(url.pathname);
   const datasetFiles = datasetFilesRoute.exec(url.pathname);
   const datasetClose = datasetCloseRoute.exec(url.pathname);
   const datasetUpload = datasetUploadRoute.exec(url.pathname);
   const datasetDelete = request.method === 'DELETE' && datasetFiles?.[2] && !datasetFiles[3] ? datasetFiles : undefined;
   const datasetCreate = request.method === 'POST' && datasetTransactions?.kind === 'dataset' ? datasetTransactions : undefined;
-  const datasetWriting = Boolean(datasetCreate || datasetClose || datasetUpload || datasetDelete);
+  const datasetWriting = Boolean(datasetCreate || datasetClose || datasetUpload || datasetDelete || datasetSchemaPut);
   const datasetMatch = datasetSchemaBatch || datasetTransactions || datasetFiles ? undefined : datasetReadRoute.exec(url.pathname);
   const datasetRead = datasetMatch && (!datasetMatch[3] || datasetMatch[2] === 'branches') ? datasetMatch : undefined;
-  const datasetRoute = Boolean(datasetRead || datasetFiles || datasetTransactions || datasetSchemaBatch || datasetClose || datasetUpload);
+  const datasetRoute = Boolean(datasetRead || datasetFiles || datasetTransactions || datasetSchemaBatch || datasetClose || datasetUpload || datasetSchemaPut);
   const sqlExecute = url.pathname === `${FOUNDRY_SQL_QUERIES}/execute`;
   const sqlStatus = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getStatus$/.exec(url.pathname);
   const sqlResults = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getResults$/.exec(url.pathname);
@@ -302,6 +305,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   }
   const method = datasetSchemaBatch || selectiveMetadata || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
   const methods = publicationRoute ? ['GET', 'PUT']
+    : datasetSchemaPut ? ['PUT']
     : datasetClose || datasetUpload ? ['POST']
     : datasetFiles?.[2] && !datasetFiles[3] ? ['GET', 'DELETE']
     : datasetTransactions?.kind === 'dataset' ? ['GET', 'POST']
@@ -358,6 +362,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       : sqlCancel ? 'CancelSqlQueryPermissionDenied'
       : sqlStatus ? 'GetStatusSqlQueryPermissionDenied'
       : sqlResults ? 'GetResultsSqlQueryPermissionDenied'
+      : datasetSchemaPut ? 'PutDatasetSchemaPermissionDenied'
       : datasetCreate ? 'CreateTransactionPermissionDenied'
       : datasetClose ? (datasetClose[3] === 'commit' ? 'CommitTransactionPermissionDenied' : 'AbortTransactionPermissionDenied')
       : datasetUpload ? 'UploadFilePermissionDenied' : datasetDelete ? 'DeleteFilePermissionDenied'
@@ -373,6 +378,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       : functionRoute?.kind === 'rid' ? 'GetByRidPermissionDenied' : 'PermissionDenied';
     let writeParameters;
     try {
+      if (datasetSchemaPut) writeParameters = { datasetRid: decodeSegment(datasetSchemaPut[1]) };
       if (datasetCreate) writeParameters = { datasetRid: decodeSegment(datasetCreate.dataset) };
       if (datasetClose) writeParameters = { datasetRid: decodeSegment(datasetClose[1]), transactionRid: decodeSegment(datasetClose[2]) };
       if (datasetUpload || datasetDelete) writeParameters = fileContentPermissionParameters(datasetUpload ?? datasetDelete!);
@@ -428,29 +434,37 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     const cars = datasetTransactionCars(env, snapshotReader.ontologyRid, openStore, readCapped);
     const transactions = datasetTransactionWriter(env.FOUNDRY_DATASET_REVISIONS, snapshotReader, cars);
     const resolver = () => readableDatasetTables(env, snapshotReader, loadSnapshot, transactions, cars);
+    const schemas = env.FOUNDRY_DATASET_REVISIONS
+      ? datasetSchemaRegistry(snapshotReader.ontologyRid, env.FOUNDRY_DATASET_TRANSACTION_KEY, transactions) : undefined;
     try {
       if (datasetSchemaBatch) {
         const bytes = await readCapped(request, DATASET_SCHEMA_BATCH_BODY_LIMIT);
         if (!bytes) return error(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
-        return await readFoundryDatasetSchemaBatch(url, bytes, resolver);
+        return await readFoundryDatasetSchemaBatch(url, bytes, resolver, schemas);
       }
       if (datasetWriting) {
+        const limitName = datasetSchemaPut ? 'DatasetSchemaWriteLimited' : 'DatasetTransactionWriteLimited';
         const limited = await admitWriteRequest(request, env);
         if (limited) {
-          return error(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'DatasetTransactionWriteLimited', limited[2]);
+          return error(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', limitName, limited[2]);
+        }
+        const charge = async (size: number) => {
+          const limit = await admitWriteBytes(request, env, size);
+          if (limit) throw new StoreError(limit[0], limit[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', limitName);
+        };
+        if (datasetSchemaPut) {
+          if (!schemas) return error(503, 'UNAVAILABLE', 'DatasetSchemaUnavailable');
+          return await schemas.put(datasetSchemaPut[1], request, url, resolver(), readCapped, charge);
         }
         if (datasetCreate) return await transactions.create(datasetCreate.dataset, request, url, resolver(), readCapped, now);
         if (datasetClose) return await transactions.close(datasetClose, url, resolver(), now);
         const operation = datasetUpload ?? datasetDelete!;
         return await transactions.stage({ mode: datasetUpload ? 'upload' : 'delete', dataset: operation[1], file: operation[2] },
-          request, url, resolver, readCapped, now, async size => {
-            const charge = await admitWriteBytes(request, env, size);
-            if (charge) throw new StoreError(charge[0], 'RESOURCE_EXHAUSTED', 'DatasetTransactionWriteLimited');
-          });
+          request, url, resolver, readCapped, now, charge);
       }
       if (datasetFiles) return await readFoundryDatasetFiles(datasetFiles, url, snapshotReader, resolver());
       if (datasetTransactions) return await readFoundryDatasetTransactions(datasetTransactions, url, snapshotReader, resolver(), transactions.get);
-      return await readFoundryDataset(datasetRead!, url, snapshotReader, resolver());
+      return await readFoundryDataset(datasetRead!, url, snapshotReader, resolver(), schemas);
     } catch (failure) {
       if (!(failure instanceof StoreError)) throw failure;
       return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);

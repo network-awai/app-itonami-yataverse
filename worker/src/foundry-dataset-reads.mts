@@ -10,6 +10,7 @@ import { page } from '../../src/osdk/query.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import { datasetReferenceUuid, type foundryDatasetTables } from './foundry-dataset-sql.mts';
 import { supportsReadQuery } from './foundry-object-sets.mts';
+import type { DatasetSchemaRegistry } from './foundry-dataset-schemas.mts';
 
 export const FOUNDRY_DATASETS = '/api/v2/datasets';
 export const DATASETS_READ_SCOPE = 'api:datasets-read';
@@ -23,7 +24,7 @@ const branchHistoryRoute = /^\/api\/v2\/datasets\/([^/]+)\/branches\/([^/]+)\/tr
 export type DatasetResolver = ReturnType<typeof foundryDatasetTables>;
 export type DatasetResource = NonNullable<Awaited<ReturnType<DatasetResolver['dataset']>>>;
 export type DatasetReader = { subject: string; clientId?: string };
-type DatasetSnapshot = NonNullable<Awaited<ReturnType<DatasetResolver['read']>>>;
+export type DatasetSnapshot = NonNullable<Awaited<ReturnType<DatasetResolver['read']>>>;
 
 const maxSchemaBatchSize = 1_000;
 const maxRows = 10_000;
@@ -148,7 +149,11 @@ export async function readFoundryDatasetTransactions(
     ['datasetTransactions', datasetRid, branchName, reader.subject, reader.clientId, transactions]));
 }
 
-function datasetSchema(rid: string, selected: DatasetSnapshot, requestedVersion?: string) {
+async function datasetSchema(rid: string, selected: DatasetSnapshot, requestedVersion?: string,
+  registry?: Pick<DatasetSchemaRegistry, 'get'>,
+) {
+  const registered = await registry?.get(rid, selected, requestedVersion);
+  if (registered) return registered;
   if (!selected.table) return undefined;
   const types = datasetSqlTable(rid, selected.table).columnTypes!;
   const schema = { fieldSchemaList: selected.table.columns.map(({ name }) => schemaField(types.get(name)!, name)) };
@@ -178,13 +183,15 @@ function schemaBatchRequests(body: unknown) {
   return requests;
 }
 
-export async function readFoundryDatasetSchemaBatch(url: URL, body: Uint8Array, openResolver: () => DatasetResolver) {
+export async function readFoundryDatasetSchemaBatch(url: URL, body: Uint8Array, openResolver: () => DatasetResolver,
+  schemaRegistry?: Pick<DatasetSchemaRegistry, 'get'>,
+) {
   if (!supportsReadQuery(url)) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameters');
   let payload: unknown;
   try { payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)); }
   catch { throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody'); }
   const requests = schemaBatchRequests(payload);
-  const data: Record<string, NonNullable<ReturnType<typeof datasetSchema>>> = {};
+  const data: Record<string, NonNullable<Awaited<ReturnType<typeof datasetSchema>>>> = {};
   if (requests.size === 0) return Response.json({ data });
   const resolver = openResolver();
   for (const [rid, request] of requests) {
@@ -193,7 +200,7 @@ export async function readFoundryDatasetSchemaBatch(url: URL, body: Uint8Array, 
     const selected = await resolver.read(resource, request.branchName ?? resource.defaultBranch, request.endTransactionRid)
       .catch(failure => denyHidden(failure, true));
     if (!selected) continue;
-    const schema = datasetSchema(rid, selected, request.versionId);
+    const schema = await datasetSchema(rid, selected, request.versionId, schemaRegistry);
     if (schema) data[rid] = schema;
   }
   return Response.json({ data });
@@ -243,6 +250,7 @@ function tableResponse(datasetRid: string, dataset: DatasetTable, url: URL) {
 export async function readFoundryDataset(
   route: RegExpExecArray, url: URL, reader: DatasetReader,
   resolver: DatasetResolver,
+  schemaRegistry?: Pick<DatasetSchemaRegistry, 'get'>,
 ) {
   const datasetRid = decodeSegment(route[1]);
   const operation = route[2];
@@ -311,7 +319,7 @@ export async function readFoundryDataset(
     return tableResponse(datasetRid, selected.table, url);
   }
 
-  const schema = datasetSchema(datasetRid, selected, url.searchParams.get('versionId') ?? undefined);
+  const schema = await datasetSchema(datasetRid, selected, url.searchParams.get('versionId') ?? undefined, schemaRegistry);
   if (!schema) throw schemaMissing();
   return Response.json(schema);
 }
