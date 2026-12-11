@@ -51,6 +51,19 @@ async function readRevision(coordinator) {
   return value && { revision: value.revision, envelope: value.envelope, expiresAt: value.expiresAt };
 }
 
+async function watchWire(origin: string, ontology: string, token: string, stream: string, query?: Record<string, string>) {
+  const url = new URL(`/api/v2/ontologySubscriptions/ontologies/${ontology}/${stream}`, origin.replace(/^http/, 'ws'));
+  if (query) url.search = new URLSearchParams(query).toString();
+  const socket = new WebSocket(url, [`Bearer-${token}`]);
+  const messages = on(socket, 'message', { close: ['close'] });
+  await once(socket, 'open');
+  return {
+    socket,
+    send: (id: string, requests: unknown[]) => socket.send(JSON.stringify({ id, requests })),
+    next: async () => JSON.parse(String((await messages.next()).value[0])),
+  };
+}
+
 test('official SDKs read encrypted private Ontology CARs without publishing their blocks', { timeout: 15000 }, async t => {
   const { privateKey, publicKey } = await generateKeyPair('ES256');
   const issue = (clientId: string) => new SignJWT({
@@ -153,10 +166,199 @@ test('official SDK reauthorizes the selected private Scenario revision through w
   await running.mf.dispose();
   running = await start({ ...initial, FOUNDRY_PRIVATE_SNAPSHOTS: fixture.config(scenarioRid, stored.revision) }, b2, directory);
   const { body, pageToken } = await assertPrivateScenario(fetcher, fixture.ontologyRid, scenarioRid, { full, restricted, otherClient, otherSubject });
-  await editScenarioFixture(fetcher, fixture.ontologyRid, full, scenarioRid);
+  const origin = (await running.mf.ready).origin;
+  const objectReady = Promise.withResolvers<void>();
+  const objectUpdates = [];
+  const objectClosed = Promise.withResolvers<unknown>();
+  const client = withScenario(createClient(origin, fixture.ontologyRid, async () => restricted, undefined, fetcher), scenarioRid);
+  const objectWatch = client(stagedChild).subscribe({
+    onSuccessfulSubscription: () => objectReady.resolve(),
+    onChange: update => objectUpdates.push(update),
+    onError: error => { objectReady.reject(error); objectClosed.resolve(error); },
+  });
+  const linkSocket = await watchWire(origin, fixture.ontologyRid, restricted, 'linkTypeSubscriptions', { scenarioRid });
+  t.after(() => linkSocket.socket.terminate());
+  const linkRequest = { selectedObjects: [{ objectType: 'Parent', primaryKey: { id: 'p' } }], linkTypes: ['children'] };
+  try {
+    linkSocket.send('start', [linkRequest]);
+    const { responses: [link] } = await linkSocket.next();
+    assert.equal(link.type, 'success');
+    await objectReady.promise;
+    await editScenarioFixture(fetcher, fixture.ontologyRid, full, scenarioRid);
+    const cause = { type: 'error', error: 'RestrictedOntologySnapshot', args: [] };
+    assert.deepEqual(await linkSocket.next(), { type: 'subscriptionClosed', id: link.id, cause });
+    assert.deepEqual(await objectClosed.promise, { subscriptionClosed: true, error: cause });
+    assert.deepEqual(objectUpdates, []);
+  } finally {
+    await objectWatch.unsubscribe();
+  }
   const platform = createPlatformClient('https://yataverse.com', async () => restricted, undefined, fetcher);
   await assert.rejects(OntologyObjectSets.load(platform, fixture.ontologyRid, { ...body, pageToken }, { scenarioRid }),
     { errorName: 'RestrictedOntologySnapshot' });
+});
+
+
+test('private publication subscriptions emit only current authorized object and link changes', { timeout: 20000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.f53e8e64-d061-4f20-85dc-07ec68bb9b33';
+  const publisher = 'restricted-view-publisher';
+  const branch = 'ri.branch.main.branch.restricted-live';
+  const key = randomBytes(32).toString('base64url');
+  async function revision(label: string, hidden: boolean, linked: string) {
+    return privateCarFixture(ontology, buildOntologySnapshot({
+      id: 'private-live-publication',
+      objectTypes: [
+        { id: 'Parent', key: ['id'], attributes: { id: 'string' } },
+        { id: 'Child', key: ['id'], attributes: { id: 'string', label: 'string', secret: 'string' } },
+      ],
+      connectors: [{ id: 'parents', objectType: 'Parent' }, { id: 'children', objectType: 'Child' }],
+      facts: [
+        { connectorId: 'parents', id: 'p' },
+        { connectorId: 'children', id: 'shared', label, secret: hidden ? 'unreadable' : 'old secret' },
+        { connectorId: 'children', id: 'next', label: linked === 'next' ? label : 'next', secret: 'next secret' },
+        ...(hidden ? [{ connectorId: 'children', id: 'hidden', label: 'private row', secret: 'hidden secret' }] : []),
+      ],
+      relations: [{ sourceObjectType: 'Parent', targetObjectType: 'Child', sourceRelationApiName: 'children',
+        targetRelationApiName: 'parents', links: [
+          { source: 'p', target: linked }, ...(hidden ? [{ source: 'p', target: 'hidden' }] : []),
+        ] }],
+      branches: { lab: { rid: branch, modifies: [
+        { objectType: 'Child', primaryKey: 'shared', properties: { label: `${label} (lab)` } },
+      ] } },
+    }), key);
+  }
+  const [initial, hidden, visible, stale, denied] = await Promise.all([
+    revision('before', false, 'shared'), revision('before', true, 'shared'), revision('after', true, 'next'),
+    revision('stale', true, 'next'), revision('denied', true, 'shared'),
+  ]);
+  const publisherGrant = { subject: publisher, clientId: publisher };
+  const view = (child: string) => ({ rows: [
+    { objectType: 'Parent', primaryKey: 'p', properties: [] },
+    { objectType: 'Child', primaryKey: child, properties: ['label'] },
+  ] });
+  const grant = (child: string) => ({ ...restrictedReader, view: view(child), branches: { lab: view('shared') } });
+  const cars = [initial, hidden, visible, stale, denied];
+  const b2 = fakeB2();
+  for (const car of cars) b2.objects.set('/bucket/ipld/' + car.storeKey, car.encrypted);
+  const refreshEntered = Promise.withResolvers<void>();
+  const releaseRefresh = Promise.withResolvers<void>();
+  const hiddenRead = Promise.withResolvers<void>();
+  let staleReads = 0;
+  let hiddenReads = 0;
+  const outbound = b2.outbound;
+  b2.outbound = async request => {
+    const path = new URL(request.url).pathname;
+    if (request.method === 'GET') {
+      // The publisher reads the encrypted candidate first. The next read evaluates the subscription.
+      if (path.endsWith(hidden.storeKey) && ++hiddenReads === 2) hiddenRead.resolve();
+      if (path.endsWith(stale.storeKey) && ++staleReads === 2) {
+        refreshEntered.resolve();
+        await releaseRefresh.promise;
+      }
+    }
+    return outbound(request);
+  };
+
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (subject: string, clientId: string, scope: string) => new SignJWT({ scope, client_id: clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'private-live', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const read = await issue(restrictedReader.subject, restrictedReader.clientId, 'api:ontologies-read');
+  const other = await issue(restrictedReader.subject, 'ungranted-client', 'api:ontologies-read');
+  const publish = await issue(publisher, publisher, 'api:ontologies-read api:ontologies-write');
+  const { mf } = await start({
+    ...initial.configuration,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'private-live' }] }),
+    FOUNDRY_PUBLICATIONS_ENABLED: 'true', FOUNDRY_PUBLICATION_CLIENT_ID: publisher,
+    FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: cars.slice(1).map(car => car.snapshot.basisCid).join(','),
+    FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify(Object.fromEntries(cars.map(car => [
+      car.snapshot.basisCid,
+      car === denied ? [publisherGrant] : [publisherGrant, grant(car === visible || car === stale ? 'next' : 'shared')],
+    ]))),
+  }, b2);
+  t.after(() => mf.dispose());
+  const origin = (await mf.ready).origin;
+  const fetcher: typeof fetch = (input, init) => mf.dispatchFetch(input, init);
+  async function put(car: typeof initial, expectedRevision: string | null) {
+    const response = await fetcher(`https://yataverse.com/api/v2/ontologies/${ontology}/publications/main`, {
+      method: 'PUT', headers: { authorization: `Bearer ${publish}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ basisCid: car.snapshot.basisCid, expectedRevision }),
+    });
+    assert.equal(response.status, 200);
+    return (await response.json()).revision;
+  }
+
+  const request = { objectSet: { type: 'base', objectType: 'Child' }, propertySet: ['label', 'secret'] };
+  const otherSocket = await watchWire(origin, ontology, other, 'streamSubscriptions');
+  try {
+    otherSocket.send('denied', [request]);
+    assert.deepEqual((await otherSocket.next()).responses, [
+      { type: 'error', errors: [{ error: 'SnapshotPermissionDenied', args: [] }] },
+    ]);
+  } finally {
+    otherSocket.socket.terminate();
+  }
+  const raw = await watchWire(origin, ontology, read, 'streamSubscriptions');
+  try {
+    raw.send('start', [request]);
+    const { responses: [sub] } = await raw.next();
+    assert.equal(sub.type, 'success');
+    const hiddenRevision = await put(hidden, null);
+    await hiddenRead.promise;
+    raw.send('barrier', [request]);
+    assert.deepEqual(await raw.next(), { type: 'subscribeResponses', id: 'barrier', responses: [sub] });
+
+    const sdk = createClient(origin, ontology, async () => read, { UNSTABLE_DO_NOT_USE_BRANCH: branch }, fetcher);
+    const objectReady = Promise.withResolvers<void>();
+    const objectChange = Promise.withResolvers<unknown[]>();
+    const objectWatch = sdk(stagedChild).subscribe({
+      onSuccessfulSubscription: () => objectReady.resolve(),
+      onChange: event => objectChange.resolve([event.state, event.object.$primaryKey, event.object.label, event.object.secret ?? null]),
+      onError: error => { objectReady.reject(error); objectChange.reject(error); },
+    }, { properties: ['label', 'secret'] });
+    const linkReady = Promise.withResolvers<void>();
+    const linkChange = Promise.withResolvers<void>();
+    const edges: unknown[][] = [];
+    const mainSdk = createClient(origin, ontology, async () => read, undefined, fetcher);
+    const linkWatch = mainSdk(__EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions).subscribeToLinks(
+      { type: 'object', apiName: 'Parent' }, {
+        links: ['children'], objects: ['p'], listener: {
+          onSuccessfulSubscription: () => linkReady.resolve(),
+          onChange: event => { if (edges.push([event.state, event.target.$primaryKey]) === 2) linkChange.resolve(); },
+          onError: error => { linkReady.reject(error); linkChange.reject(error); },
+        },
+      },
+    );
+    let visibleRevision;
+    try {
+      await Promise.all([objectReady.promise, linkReady.promise]);
+      visibleRevision = await put(visible, hiddenRevision);
+      const changes = await raw.next();
+      assert.equal(changes.type, 'objectSetChanged');
+      const [removed, added] = changes.updates;
+      assert.equal(changes.updates.length, 2);
+      assert.deepEqual(removed, { type: 'object', state: 'REMOVED',
+        object: { __apiName: 'Child', __primaryKey: 'shared', id: 'shared' } });
+      assert.deepEqual([added.state, added.object.__primaryKey, added.object.label, added.object.secret ?? null],
+        ['ADDED_OR_UPDATED', 'next', 'after', null]);
+      const [object] = await Promise.all([objectChange.promise, linkChange.promise]);
+      assert.deepEqual(object, ['ADDED_OR_UPDATED', 'shared', 'after (lab)', null]);
+      assert.deepEqual(edges, [['REMOVED', 'shared'], ['ADDED', 'next']]);
+    } finally {
+      await objectWatch.unsubscribe();
+      await linkWatch.unsubscribe();
+    }
+
+    const staleRevision = await put(stale, visibleRevision);
+    await refreshEntered.promise;
+    await put(denied, staleRevision);
+    releaseRefresh.resolve();
+    assert.deepEqual(await raw.next(), { type: 'subscriptionClosed', id: sub.id,
+      cause: { type: 'error', error: 'SnapshotPermissionDenied', args: [] } });
+  } finally {
+    releaseRefresh.resolve();
+    raw.socket.terminate();
+  }
 });
 
 test('workerd scopes stored SQL results and cancellation to the OAuth client', { timeout: 15000 }, async t => {

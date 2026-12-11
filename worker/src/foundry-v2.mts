@@ -455,7 +455,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   if (stream) {
     if (stream[1] !== ontology.apiName && stream[1] !== ontology.rid) return error(404, 'NOT_FOUND', 'OntologyNotFound');
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return error(426, 'INVALID_ARGUMENT', 'WebSocketUpgradeRequired');
-    if (!supportsReadQuery(url, ['scenarioRid', 'branch']) || (scenarioRid !== null && !isScenarioRid(scenarioRid))) {
+    if (!supportsReadQuery(url, ['scenarioRid', 'branch'])
+        || url.searchParams.getAll('scenarioRid').length > 1 || url.searchParams.getAll('branch').length > 1
+        || (scenarioRid !== null && !isScenarioRid(scenarioRid))) {
       return error(400, 'INVALID_ARGUMENT', 'InvalidScenarioSubscription');
     }
     const revisions = env.FOUNDRY_SCENARIO_REVISIONS;
@@ -466,12 +468,28 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       protocol, expiresAt: claims.exp * 1000, now, urlScope: scenarioRid, urlBranch: url.searchParams.get('branch'),
       mainScope: mainName, linkStream: stream[2] === 'linkTypeSubscriptions',
       resolveObjectSet: objectSet => resolveObjectSetReferences(objectSet, sets.get),
-      openContext: async (rid, branch) => {
+      readView: async (rid, branch, read) => {
+        const publication = await loadPublicationScope(publicationConfig, mainName);
         const scope = rid === mainName
-          ? await publishedCarScope(await loadPublicationScope(publicationConfig, mainName), branch, loadSnapshot, ontology)
-          : await scopedScenario(rid, branch, env, scenarios, loadSnapshot);
-        requireUnrestrictedSnapshot(scope.snapshot);
-        return carView(ontology, scope).context;
+          ? await publishedCarScope(publication, branch, loadSnapshot, ontology)
+          : await scopedScenario(rid, branch, publication, scenarios, loadSnapshot);
+        const result = await read(carView(ontology, scope).context);
+        if (scope.snapshot.accessViewRevision !== undefined) {
+          // An encrypted CAR or saved Object Set read can span a committed revision change.
+          const pin = publication[mainPublicationPin];
+          const selected = scope.snapshot.accessViewScenario;
+          let stillCurrent = true;
+          if (selected) {
+            const current = await scenarios.get(rid);
+            stillCurrent = current.revision === selected.revision && current.basisCid === scope.snapshot.basisCid;
+          } else if (pin) {
+            const current = (await loadPublicationScope(publicationConfig, mainName))[mainPublicationPin];
+            stillCurrent = current.publication?.revision === pin.publication?.revision
+              && current.revision?.revision === pin.revision?.revision;
+          }
+          if (!stillCurrent) throw new StoreError(409, 'CONFLICT', 'SubscriptionViewChanged');
+        }
+        return result;
       },
       connect: async rid => {
         const response = await revisions.getByName(rid).fetch(`https://scenario.invalid${SCENARIO_REVISION_FEED_PATH}`, {

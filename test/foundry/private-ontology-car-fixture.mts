@@ -10,8 +10,9 @@ import { stagedSnapshot, child } from './worker-staged-fixture.mts';
 const origin = 'https://yataverse.com';
 export const carReader = { subject: 'car-reader', clientId: 'reader-app' };
 
-export async function privateCarFixture(ontologyRid: string, snapshot = stagedSnapshot()) {
-  const key = randomBytes(32).toString('base64url');
+export async function privateCarFixture(ontologyRid: string, snapshot = stagedSnapshot(),
+  key = randomBytes(32).toString('base64url'),
+) {
   const car = encodeCarV1([snapshot.basisCid], [...snapshot.blocks].map(([cid, bytes]) => ({ cid, bytes })));
   const { basisCid, envelope } = await sealPrivateOntologyCar(car, ontologyRid, key);
   assert.equal(basisCid, snapshot.basisCid);
