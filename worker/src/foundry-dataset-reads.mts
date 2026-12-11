@@ -12,8 +12,14 @@ import { supportsReadQuery } from './foundry-object-sets.mts';
 
 export const FOUNDRY_DATASETS = '/api/v2/datasets';
 export const DATASETS_READ_SCOPE = 'api:datasets-read';
+export const DATASET_SCHEMA_BATCH_PATH = FOUNDRY_DATASETS + '/getSchemaBatch';
+export const DATASET_SCHEMA_BATCH_BODY_LIMIT = 2 * 1024 * 1024;
 export const datasetReadRoute = /^\/api\/v2\/datasets\/([^/]+)(?:\/(getSchema|readTable|branches)(?:\/([^/]+))?)?$/;
 
+type DatasetResolver = ReturnType<typeof foundryDatasetTables>;
+type DatasetSnapshot = NonNullable<Awaited<ReturnType<DatasetResolver['read']>>>;
+
+const maxSchemaBatchSize = 1_000;
 const maxRows = 10_000;
 const maxOutputBytes = 4 * 1024 * 1024;
 const schemaTypes: Record<Exclude<ScalarArrowType, 'Null'>, DatasetFieldSchema['type']> = {
@@ -45,6 +51,61 @@ function notFound(name: string, parameters: Record<string, string | undefined>) 
 function denyHidden(failure: unknown, hideStorageDeny = false): undefined {
   if (failure instanceof StoreError && (failure.status === 403 || (hideStorageDeny && failure.status === 451))) return;
   throw failure;
+}
+
+function readableDataset(resolver: DatasetResolver, rid: string) {
+  try { return isDatasetRid(rid) ? resolver.dataset(rid) : undefined; }
+  catch (failure) { return denyHidden(failure); }
+}
+
+function datasetSchema(rid: string, selected: DatasetSnapshot, requestedVersion?: string) {
+  const types = datasetSqlTable(rid, selected.table).columnTypes!;
+  const schema = { fieldSchemaList: selected.table.columns.map(({ name }) => schemaField(types.get(name)!, name)) };
+  const versionId = datasetReferenceUuid('schema', rid, JSON.stringify(schema));
+  if (requestedVersion !== undefined && requestedVersion !== versionId) return undefined;
+  return { branchName: selected.branchName, endTransactionRid: selected.endTransactionRid, schema, versionId };
+}
+
+function schemaBatchRequests(body: unknown) {
+  const invalid = (parameter: string): never => {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidBatchRequest', { parameter, maximumBatchSize: maxSchemaBatchSize });
+  };
+  if (!Array.isArray(body) || body.length > maxSchemaBatchSize) return invalid('body');
+  const requests = new Map<string, { branchName?: string; endTransactionRid?: string; versionId?: string }>();
+  for (const [index, value] of body.entries()) {
+    const parameter = 'body[' + index + ']';
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid(parameter);
+    const { datasetRid, branchName, endTransactionRid, versionId, ...unknownFields } = value as Record<string, unknown>;
+    if (Object.keys(unknownFields).length) return invalid(parameter);
+    if (!isDatasetRid(datasetRid)) return invalid(parameter + '.datasetRid');
+    if (branchName !== undefined && !isDatasetBranch(branchName)) return invalid(parameter + '.branchName');
+    if (endTransactionRid !== undefined && !isDatasetTransactionRid(endTransactionRid)) return invalid(parameter + '.endTransactionRid');
+    if (versionId !== undefined && (typeof versionId !== 'string' || !versionId.length)) return invalid(parameter + '.versionId');
+    // The response has one slot per RID. Use the last requested selection, even if it is not visible.
+    requests.set(datasetRid, { branchName, endTransactionRid, versionId });
+  }
+  return requests;
+}
+
+export async function readFoundryDatasetSchemaBatch(url: URL, body: Uint8Array, openResolver: () => DatasetResolver) {
+  if (!supportsReadQuery(url)) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameters');
+  let payload: unknown;
+  try { payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)); }
+  catch { throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody'); }
+  const requests = schemaBatchRequests(payload);
+  const data: Record<string, NonNullable<ReturnType<typeof datasetSchema>>> = {};
+  if (requests.size === 0) return Response.json({ data });
+  const resolver = openResolver();
+  for (const [rid, request] of requests) {
+    const resource = readableDataset(resolver, rid);
+    if (!resource) continue;
+    const selected = await resolver.read(resource, request.branchName ?? resource.defaultBranch, request.endTransactionRid)
+      .catch(failure => denyHidden(failure, true));
+    if (!selected) continue;
+    const schema = datasetSchema(rid, selected, request.versionId);
+    if (schema) data[rid] = schema;
+  }
+  return Response.json({ data });
 }
 
 function tableResponse(datasetRid: string, dataset: DatasetTable, url: URL) {
@@ -90,7 +151,7 @@ function tableResponse(datasetRid: string, dataset: DatasetTable, url: URL) {
 
 export async function readFoundryDataset(
   route: RegExpExecArray, url: URL, reader: { subject: string; clientId?: string },
-  resolver: ReturnType<typeof foundryDatasetTables>,
+  resolver: DatasetResolver,
 ) {
   const datasetRid = decodeSegment(route[1]);
   const operation = route[2];
@@ -121,9 +182,7 @@ export async function readFoundryDataset(
     });
   }
 
-  let resource;
-  try { resource = isDatasetRid(datasetRid) ? resolver.dataset(datasetRid) : undefined; }
-  catch (failure) { denyHidden(failure); }
+  const resource = readableDataset(resolver, datasetRid);
   if (!resource) throw missingDataset();
 
   const branchName = branchParameter ?? resource.defaultBranch;
@@ -132,7 +191,7 @@ export async function readFoundryDataset(
   const accessible = Array.from(resource.branches.keys()).sort();
   async function* visibleBranches() {
     for (const name of accessible) {
-      const head = await resolver.read(resource!, name).catch(failure => denyHidden(failure, true));
+      const head = await resolver.read(resource, name).catch(failure => denyHidden(failure, true));
       if (head) yield { name, transactionRid: head.endTransactionRid };
     }
   }
@@ -166,11 +225,7 @@ export async function readFoundryDataset(
   if (operation === 'branches') return Response.json({ name: selected.branchName, transactionRid: selected.endTransactionRid });
   if (operation === 'readTable') return tableResponse(datasetRid, selected.table, url);
 
-  const types = datasetSqlTable(datasetRid, selected.table).columnTypes!;
-  const schema = { fieldSchemaList: selected.table.columns.map(({ name }) => schemaField(types.get(name)!, name)) };
-  const versionId = datasetReferenceUuid('schema', datasetRid, JSON.stringify(schema));
-  if (url.searchParams.has('versionId') && url.searchParams.get('versionId') !== versionId) throw schemaMissing();
-  return Response.json({
-    branchName: selected.branchName, endTransactionRid: selected.endTransactionRid, schema, versionId,
-  });
+  const schema = datasetSchema(datasetRid, selected, url.searchParams.get('versionId') ?? undefined);
+  if (!schema) throw schemaMissing();
+  return Response.json(schema);
 }
