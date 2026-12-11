@@ -104,11 +104,12 @@ export async function assertOntologyQueryCatalog(platform: ReturnType<typeof cre
   assert.deepEqual(all.find(entry => entry.apiName === rangedHostedName), hosted);
   const full = await OntologiesV2.getFullMetadata(platform, ontology, preview);
   assert.deepEqual(full.queryTypes, Object.fromEntries(all.map(entry => [entry.apiName, entry])));
-  const selected = await OntologiesV2.loadMetadata(platform, ontology, {
-    objectTypes: [], linkTypes: [], actionTypes: [], interfaceTypes: [],
-    queryTypes: [rangedHostedName, rangedHostedName + ':1.2.0', 'missing'],
-  }, preview);
-  assert.deepEqual(Object.keys(selected.queryTypes).sort(), [rangedHostedName, rangedHostedName + ':1.2.0']);
+  const select = (queryTypes: string[], branch?: string) => OntologiesV2.loadMetadata(platform, ontology, {
+    objectTypes: [], linkTypes: [], actionTypes: [], interfaceTypes: [], queryTypes,
+  }, { ...preview, branch });
+  const selected = await select([rangedHostedName, rangedHostedName + ':1.2.0', sqlName, 'unrelatedInvalidSql', 'missing']);
+  assert.deepEqual(Object.keys(selected.queryTypes).sort(), [sqlName, rangedHostedName, rangedHostedName + ':1.2.0'].sort());
+  assert.deepEqual(selected.queryTypes[sqlName], full.queryTypes[sqlName]);
   assert.deepEqual(selected.queryTypes[rangedHostedName], hosted);
   assert.equal(selected.queryTypes[rangedHostedName + ':1.2.0'].version, '1.2.0');
   const batch = (requests: Array<{ queryTypeRid: string; functionVersion?: string }>, branch?: string) =>
@@ -128,6 +129,13 @@ export async function assertOntologyQueryCatalog(platform: ReturnType<typeof cre
   assert.deepEqual(branchPage.data.map(entry => [entry.apiName, entry.version]), [[rangedHostedName, '1.20.0']]);
   const branchMetadata = await OntologiesV2.getFullMetadata(platform, ontology, { ...preview, branch: branchRid });
   assert.deepEqual(branchMetadata.queryTypes, { [rangedHostedName]: branchPage.data[0] });
+  const exact = rangedHostedName + ':1.20.0';
+  const branchSelection = await select([
+    rangedHostedName, exact, rangedHostedName + ':1.2.0', sqlName, globalName, 'foreignScopedPrice', 'missing',
+  ], branchRid);
+  assert.deepEqual(branchSelection.queryTypes, { [rangedHostedName]: branchPage.data[0], [exact]: branchPage.data[0] });
+  assert.deepEqual((await select([], branchRid)).queryTypes, {});
+  await assert.rejects(select([rangedHostedName], 'missing'), { statusCode: 404, errorName: 'OntologyBranchNotFound' });
   await assert.rejects(OntologiesV2.getFullMetadata(platform, ontology, { ...preview, branch: 'missing' }),
     { statusCode: 404, errorName: 'OntologyBranchNotFound' });
   assert.deepEqual((await batch([{ queryTypeRid: hosted.rid }, { queryTypeRid: sqlRid }], branchRid)).data, branchPage.data);

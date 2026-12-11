@@ -4,7 +4,8 @@ import { selectOntologyQueryVersion } from './streaming-query.mts';
 import { StoreError } from './store.mts';
 
 type QueryTypeIdentity = { apiName: string; rid: string; version?: string; publishedAt?: string };
-type Entry = QueryTypeIdentity & { metadata(): unknown };
+type QueryTypeMetadata = Record<string, unknown>;
+type Entry = QueryTypeIdentity & { metadata(): QueryTypeMetadata | undefined };
 type Collection = { entries: Entry[]; missingSemanticVersion?: 'first' | 'last' };
 type CatalogRoute = { kind: 'list'; method: 'GET' } | { kind: 'batch'; method: 'POST' };
 
@@ -15,7 +16,7 @@ export function queryTypeCatalogRoute(parts: string[], method: string): CatalogR
 }
 
 export function queryTypeEntries<T extends QueryTypeIdentity>(
-  definitions: Iterable<T>, metadata: (definition: T) => unknown,
+  definitions: Iterable<T>, metadata: (definition: T) => QueryTypeMetadata | undefined,
 ): Entry[] {
   return Array.from(definitions, definition => {
     const { apiName, rid, version, publishedAt } = definition;
@@ -79,7 +80,15 @@ function select(name: string, { entries, missingSemanticVersion }: Collection, v
     ? entries.at(missingSemanticVersion === 'last' ? -1 : 0) : undefined))?.metadata();
 }
 
-export function* queryTypeMetadataEntries(sources: Collection[]): Iterable<[string, unknown]> {
+export function queryTypeLookup(sources: Collection[]) {
+  const visible = queryTypesByName(sources);
+  return (name: string, version?: string) => {
+    const versions = visible.get(name);
+    return versions && select(name, versions, version);
+  };
+}
+
+export function* queryTypeMetadataEntries(sources: Collection[]): Iterable<[string, QueryTypeMetadata]> {
   const visible = queryTypesByName(sources);
   for (const name of [...visible.keys()].sort()) {
     const metadata = select(name, visible.get(name)!);

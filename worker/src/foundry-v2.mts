@@ -50,7 +50,7 @@ import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts
 import { interfaceMetadata, requireInterface, requireInterfaceLink } from '../../src/osdk/interface-sets.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from '../../src/osdk/action-metadata.mts';
 import {
-  queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, queryTypeMetadataEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
+  queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, queryTypeLookup, queryTypeMetadataEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
 } from '../../src/osdk/ontology-query-catalog.mts';
 import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, objectListingQuery, selection } from '../../src/osdk/object-set-reads.mts';
 import { metadataOptions, metadataSelection, ontologyFullMetadata, selectedQueryMetadata, type MetadataSelection } from '../../src/osdk/ontology-metadata.mts';
@@ -1113,19 +1113,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       selected,
       loadQueries: fullOntology ? async (snapshot, branch, requested?: MetadataSelection['queryTypes']) => {
         const { allFns } = await publishedSqlFunctionScope({ env, loadSnapshot, scopedSnapshot: () => ({ snapshot }) });
-        if (requested === undefined) {
-          const { overlay, sources } = workerQueryTypeSources({ ontology, branch, snapshot, allFns, hostedQueries, builtInQueries });
-          return { overlay, queries: Object.fromEntries(queryTypeMetadataEntries(sources)) };
-        }
-        const overlay = scenarioBranch(snapshot, branch);
-        const queries = selectedQueryMetadata(requested, (name, version) => {
-          const hosted = hostedQueries?.get([ontology.rid, ontology.apiName], name, branch, { kind: 'ontologyQuery', version });
-          if (hosted) return hostedOntologyQueryType(hosted);
-          const builtIn = builtInQueries.find(definition => definition.apiName === name);
-          if (builtIn) return isMainBranch(branch) && (version === undefined || version === builtIn.version) ? builtIn : undefined;
-          const rawFn = selectPublishedSqlFunction(allFns, name, version);
-          return rawFn && ontologySqlFunctionMetadata(publishedSqlDefinition(rawFn));
-        });
+        const { overlay, sources } = workerQueryTypeSources({ ontology, branch, snapshot, allFns, hostedQueries, builtInQueries });
+        const queries = requested === undefined
+          ? Object.fromEntries(queryTypeMetadataEntries(sources))
+          : selectedQueryMetadata(requested, queryTypeLookup(sources));
         return { overlay, queries };
       } : undefined,
     });

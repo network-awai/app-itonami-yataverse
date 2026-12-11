@@ -36,7 +36,7 @@ import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, pa
 import { actionEdits, editsResponse, validateAction } from './actions.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from './action-metadata.mts';
 import {
-  queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, queryTypeMetadataEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
+  queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, queryTypeLookup, queryTypeMetadataEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
 } from './ontology-query-catalog.mts';
 import { syntheticRows } from './seed.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology } from './conjure-links.mts';
@@ -1098,17 +1098,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       return [200, ontologyFullMetadata(ontology, model, view.interfaces, metadataOptions(url), { queries })];
     }
     if (collection === 'metadata' && post && a === undefined) {
-      const branch = branchQuery ?? undefined;
-      branchOverlay(branch);
+      const sources = queryTypeSources(branchQuery ?? undefined);
       const requested = metadataSelection(await readJson(request));
       refreshScope();
       const ontology = ontologyV2(model, [model, view.interfaces.map(interfaceMetadata)]);
-      const queries = selectedQueryMetadata(requested.queryTypes, (name, version) => {
-        const hosted = hostedQueries.get([model.apiName, model.rid], name, branch, { kind: 'ontologyQuery', version });
-        if (hosted) return hostedOntologyQueryType(hosted);
-        const fn = sqlFunction(name, version);
-        return fn && ontologySqlFunctionMetadata(fn);
-      });
+      const queries = selectedQueryMetadata(requested.queryTypes, queryTypeLookup(sources));
       return [200, ontologyFullMetadata(ontology, model, view.interfaces,
         { actions: requested.includeActionTypeFullMetadata, datasources: true }, { queries }, requested)];
     }
