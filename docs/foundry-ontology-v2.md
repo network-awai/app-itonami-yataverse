@@ -663,7 +663,7 @@ sources require separate implementation and verification.
 For the published Ontology CAR on the Worker and the selected Ontology on
 loopback, submit a query with
 `POST /api/v2/sqlQueries/execute`. The returned query ID identifies a
-completed result. The execute request selects `serializationFormat` as
+completed result in synchronous mode. The execute request selects `serializationFormat` as
 `ARROW` (the default) or `CSV`.
 `GET /api/v2/sqlQueries/{queryId}/getResults` uses that format. CSV supports
 scalar columns and reports `ColumnTypesNotSupported` for nested ones.
@@ -684,10 +684,27 @@ lifecycle policy controls physical deletion under that prefix. Changing the
 key makes records written with the previous key unavailable. The result
 record is limited to 16 MiB before encryption.
 
-Without the secret, new submissions use the existing instance cache.
-Persistent IDs always require the configured private store. Both modes
-execute before returning the ID. Dataset SQL and running query states are
-outside this contract.
+Without the secret, synchronous submissions use the instance cache.
+Persistent IDs always require the configured private store.
+
+For asynchronous submissions, set `FOUNDRY_SQL_ASYNC_ENABLED=true`, configure
+the result key, and use a node running the updated execution coordinator
+with `FOUNDRY_EXECUTION_COORDINATOR_URL` and
+`FOUNDRY_EXECUTION_COORDINATOR_KEY`. The node's HTTPS ingress must route
+`/v1/saved-sql-executions/*` to the coordinator. The Worker checks the input, returns
+a `running` status with an ID beginning with `ysa1-`, and runs the query
+in the background. Another Worker using the same coordinator and encrypted
+store can check the status, cancel or wait for results. Result requests poll
+for up to a minute. The coordinator gives a query 25 seconds to finish and
+retains its terminal state for an hour. Its SQL records store ownership
+as a keyed digest, the input scope and the outcome.
+
+Cancellation and completion compete for the same terminal state. A
+cancellation that wins returns `QueryCanceled` from the result endpoint,
+even if a result write was already in flight. Cancellation is checked
+before and after synchronous SQL evaluation. The evaluator can consume CPU
+within its existing budget if cancellation arrives during that interval.
+Dataset SQL and long-running engines are outside this contract.
 
 [Foundry execute](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/execute-sql-query) ·
 [Get results](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/get-results-sql-query) ·

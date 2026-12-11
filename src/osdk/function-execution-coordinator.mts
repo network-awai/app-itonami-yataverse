@@ -4,9 +4,11 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { parseCid } from '../cid.mts';
+import { savedSqlRetentionMs, type SavedSqlExecutionOutcome, type SavedSqlScope } from './saved-sql-execution-state.mts';
 import {
   canceledExecution, executionRetentionMs, executionRunMs, maximumExecutionResultBytes, maximumRunningExecutions,
-  timedOutExecution, type FunctionExecutionIdentity, type FunctionExecutionOutcome, type FunctionExecutionStatus,
+  timedOutExecution, type FunctionExecutionIdentity, type FunctionExecutionOutcome,
 } from './function-execution-state.mts';
 
 const maxRequestBytes = maximumExecutionResultBytes + 8 * 1024;
@@ -24,6 +26,8 @@ type RequestBody = {
   id?: string;
   identity?: FunctionExecutionIdentity;
   outcome?: FunctionExecutionOutcome;
+  scope?: SavedSqlScope;
+  sqlOutcome?: SavedSqlExecutionOutcome;
 };
 
 async function bodyOf(request: IncomingMessage): Promise<RequestBody | undefined> {
@@ -43,6 +47,19 @@ function checkOutcome(value: FunctionExecutionOutcome | undefined): value is Fun
     || (value?.type === 'failed' && Number.isInteger(value.status) && value.status >= 400 && value.status <= 599
       && typeof value.errorName === 'string' && typeof value.errorCode === 'string'
       && value.parameters !== null && typeof value.parameters === 'object' && !Array.isArray(value.parameters));
+}
+
+function checkSqlScope(scope: SavedSqlScope | undefined): scope is SavedSqlScope {
+  return Boolean(scope && typeof scope.basisCid === 'string' && scope.basisCid.length <= 128 && parseCid(scope.basisCid)
+    && Object.keys(scope).every(key => ['basisCid', 'accessViewRevision', 'accessViewBranch'].includes(key))
+    && (scope.accessViewRevision === undefined || (typeof scope.accessViewRevision === 'string' && scope.accessViewRevision.length <= 128))
+    && (scope.accessViewBranch === undefined || (typeof scope.accessViewBranch === 'string' && scope.accessViewBranch.length <= 256)));
+}
+
+function checkSqlOutcome(outcome: SavedSqlExecutionOutcome | undefined): outcome is SavedSqlExecutionOutcome {
+  if (outcome?.type === 'succeeded') return Object.keys(outcome).length === 1;
+  return outcome?.type === 'failed' && typeof outcome.errorMessage === 'string'
+    && outcome.errorMessage.length <= 128 && Object.keys(outcome).length === 2;
 }
 
 /** A trusted protocol service. Bind loopback and expose it only through the node's HTTPS ingress. */
@@ -77,17 +94,21 @@ export async function startFunctionExecutionCoordinator(options: { directory: st
       response.end(JSON.stringify(value));
     }
     const route = request.url?.split('/').at(-1) ?? '';
-    if (!routes.has(route) || request.url !== '/v1/function-executions/' + route) return reply(404, {});
+    const sql = request.url === '/v1/saved-sql-executions/' + route;
+    if (!routes.has(route) || (!sql && request.url !== '/v1/function-executions/' + route)) return reply(404, {});
     if (request.method !== 'POST') return reply(405, {});
     const authorization = Buffer.from(request.headers.authorization ?? '');
     if (authorization.length !== expected.length || !timingSafeEqual(authorization, expected)) return reply(401, {});
     try {
       const body = await bodyOf(request);
       if (typeof body?.owner !== 'string' || !body.owner || body.owner.length > 4096) return reply(400, {});
-      const owner = createHmac('sha256', options.key).update(body.owner).digest('hex');
+      const owner = createHmac('sha256', options.key).update(sql ? '\0saved-sql\0' + body.owner : body.owner).digest('hex');
+      const retention = sql ? savedSqlRetentionMs : executionRetentionMs;
       const now = Date.now();
       if (route === 'submit') {
-        if (typeof body.identity?.functionRid !== 'string' || !body.identity.functionRid || body.identity.functionRid.length > 256
+        if (sql) {
+          if (!checkSqlScope(body.scope)) return reply(400, {});
+        } else if (typeof body.identity?.functionRid !== 'string' || !body.identity.functionRid || body.identity.functionRid.length > 256
           || typeof body.identity.functionVersion !== 'string' || !body.identity.functionVersion
           || body.identity.functionVersion.length > 128) return reply(400, {});
         const id = randomUUID();
@@ -99,7 +120,7 @@ export async function startFunctionExecutionCoordinator(options: { directory: st
             database.exec('ROLLBACK');
             return reply(429, {});
           }
-          insert.run(id, owner, JSON.stringify(body.identity), deadline, deadline + executionRetentionMs);
+          insert.run(id, owner, JSON.stringify(sql ? body.scope : body.identity), deadline, deadline + retention);
           database.exec('COMMIT');
         } catch (error) {
           database.exec('ROLLBACK');
@@ -112,17 +133,28 @@ export async function startFunctionExecutionCoordinator(options: { directory: st
       if (typeof id !== 'string' || !idPattern.test(id)) return reply(404, {});
       let job = select.get(id, owner, now) as Job | undefined;
       if (!job) return reply(404, {});
-      const identity = JSON.parse(job.identity) as FunctionExecutionIdentity;
+      const identity = JSON.parse(job.identity);
       if (job.outcome === null && job.deadline > now && route !== 'status') {
-        const outcome = route === 'cancel' ? canceledExecution(identity) : body.outcome;
-        if (!checkOutcome(outcome)) return reply(400, {});
-        complete.run(JSON.stringify(outcome), executionRetentionMs, id, owner);
+        let outcome;
+        if (sql) {
+          if (route === 'cancel') outcome = { type: 'canceled' };
+          else {
+            if (!checkSqlOutcome(body.sqlOutcome)) return reply(400, {});
+            outcome = body.sqlOutcome;
+          }
+        } else {
+          outcome = route === 'cancel' ? canceledExecution(identity) : body.outcome;
+          if (!checkOutcome(outcome)) return reply(400, {});
+        }
+        complete.run(JSON.stringify(outcome), retention, id, owner);
         job = select.get(id, owner, now) as Job | undefined;
         if (!job) return reply(404, {});
       }
-      const outcome: FunctionExecutionStatus = job.outcome !== null ? JSON.parse(job.outcome)
-        : job.deadline <= now ? timedOutExecution(identity) : { type: 'running' };
-      return reply(200, outcome);
+      const currentTime = Date.now();
+      const outcome = job.outcome !== null ? JSON.parse(job.outcome)
+        : job.deadline > currentTime ? { type: 'running' }
+          : sql ? { type: 'failed', errorMessage: 'SQL query execution timed out' } : timedOutExecution(identity);
+      return reply(200, sql ? { scope: identity, outcome } : outcome);
     } catch {
       return reply(503, {});
     }

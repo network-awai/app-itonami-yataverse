@@ -508,6 +508,147 @@ test('saved SQL returns authorized Arrow, CSV and status after a Worker restart'
   await assertStorageUnavailable(await request(`${arrowId}/getResults`));
 });
 
+
+test('asynchronous saved SQL shares status, polling and cancellation across independent Workers', { timeout: 20000 }, async t => {
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'saved-sql-executions-'));
+  const key = randomBytes(32).toString('base64url');
+  let coordinator = await startFunctionExecutionCoordinator({ directory, key });
+  const workers = [];
+  const releases: Array<() => void> = [];
+  t.after(async () => {
+    for (const release of releases) release();
+    await Promise.all(workers.map(worker => worker.dispose()));
+    await coordinator.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  const fixture = await privateAccessFixture('ri.ontology.main.ontology.01c312b7-2e4a-41af-9c3d-93ccc54e5f55');
+  const b2 = fakeB2();
+  b2.objects.set('/bucket/ipld/' + fixture.storeKey, fixture.encrypted);
+  const host = 'sql-execution-node.yataverse.test';
+  let gate: { entering: () => void; resume: Promise<void> } | undefined;
+  const finishResponses = new Map<string, (outcome: string) => void>();
+  const statusRequests = new Map<string, () => void>();
+  const egress = { ...b2, outbound: async request => {
+    const url = new URL(request.url);
+    if (url.hostname === host) {
+      const body = await request.arrayBuffer();
+      const response = await fetch(new URL(url.pathname, coordinator.url), { method: 'POST', headers: request.headers, body });
+      if (url.pathname === '/v1/saved-sql-executions/status') {
+        const { id } = JSON.parse(new TextDecoder().decode(body));
+        statusRequests.get(id)?.();
+      }
+      if (url.pathname === '/v1/saved-sql-executions/finish') {
+        const { id } = JSON.parse(new TextDecoder().decode(body));
+        const result = await response.clone().json();
+        finishResponses.get(id)?.(result.outcome.type);
+      }
+      return response;
+    }
+    if (gate && request.method === 'PUT' && url.pathname.includes('/foundry-sql-results/')) {
+      const active = gate;
+      gate = undefined;
+      active.entering();
+      await active.resume;
+    }
+    return b2.outbound(request);
+  } };
+  const blockNextWrite = () => {
+    const entering = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    gate = { entering: entering.resolve, resume: resume.promise };
+    releases.push(resume.resolve);
+    return { entered: entering.promise, release: resume.resolve };
+  };
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (subject: string, clientId: string) => new SignJWT({ scope: accessScopes, client_id: clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'async-sql', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const bindings = {
+    ...fixture.configuration,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'async-sql' }] }),
+    FOUNDRY_SQL_RESULT_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SQL_ASYNC_ENABLED: 'true',
+    FOUNDRY_EXECUTION_COORDINATOR_URL: 'https://' + host,
+    FOUNDRY_EXECUTION_COORDINATOR_KEY: key,
+  };
+  const first = (await start(bindings, egress)).mf;
+  workers.push(first);
+  const second = (await start(bindings, egress)).mf;
+  workers.push(second);
+  const bearer = await issue(restrictedReader.subject, restrictedReader.clientId);
+  const client = (worker, token = bearer) => createPlatformClient('https://yataverse.com', async () => token, undefined,
+    (request, init) => worker.dispatchFetch(request, init));
+  const producer = client(first);
+  const observer = client(second);
+  const other = client(second, await issue(restrictedReader.subject, carReader.clientId));
+  async function submit(query = 'SELECT id, label FROM Child ORDER BY id') {
+    const answer = await SqlQueries.execute(producer, { query });
+    assert.equal(answer.type, 'running');
+    assert.match(answer.queryId, /^ysa1-/);
+    return answer.queryId;
+  }
+
+  const blocked = blockNextWrite();
+  const canceled = await submit();
+  await blocked.entered;
+  assert.equal((await SqlQueries.getStatus(observer, canceled)).type, 'running');
+  await assert.rejects(SqlQueries.getStatus(other, canceled), { statusCode: 404, errorName: 'SqlQueryNotFound' });
+  await assert.rejects(SqlQueries.cancel(other, canceled), { statusCode: 404, errorName: 'SqlQueryNotFound' });
+
+  const pollingCanceled = assert.rejects(SqlQueries.getResults(observer, canceled), { errorName: 'QueryCanceled' });
+  await SqlQueries.cancel(observer, canceled);
+  assert.equal((await SqlQueries.getStatus(producer, canceled)).type, 'canceled');
+  await pollingCanceled;
+  const lateFinish = Promise.withResolvers<string>();
+  finishResponses.set(canceled.slice('ysa1-'.length), lateFinish.resolve);
+  blocked.release();
+  assert.equal(await lateFinish.promise, 'canceled');
+  await assert.rejects(SqlQueries.getResults(observer, canceled), { errorName: 'QueryCanceled' });
+
+  const waiting = blockNextWrite();
+  const completed = await submit();
+  await waiting.entered;
+  let settled = false;
+  let polls = 0;
+  const repolled = Promise.withResolvers<void>();
+  const executionId = completed.slice('ysa1-'.length);
+  statusRequests.set(executionId, () => { if (++polls === 2) repolled.resolve(); });
+  const result = SqlQueries.getResults(observer, completed).finally(() => { settled = true; });
+  // Only the result reader polls while the background Worker is blocked in the PUT.
+  await repolled.promise;
+  statusRequests.delete(executionId);
+  assert.equal(settled, false);
+  waiting.release();
+  const arrow = await result;
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await arrow.arrayBuffer())).rows,
+    [{ id: 'old', label: null }, { id: 'second', label: 'visible-property' }]);
+  await SqlQueries.cancel(observer, completed);
+  assert.equal((await SqlQueries.getStatus(producer, completed)).type, 'succeeded');
+
+  await coordinator.close();
+  coordinator = await startFunctionExecutionCoordinator({ directory, key });
+  assert.equal((await SqlQueries.getStatus(observer, completed)).type, 'succeeded');
+  assert.equal((await SqlQueries.getStatus(observer, canceled)).type, 'canceled');
+
+  const revoked = (await start({ ...bindings,
+    FOUNDRY_PRIVATE_SNAPSHOTS: fixture.access(fixture.rows.filter(row => row.primaryKey !== 'old')),
+  }, egress)).mf;
+  workers.push(revoked);
+  await assert.rejects(SqlQueries.getStatus(client(revoked), completed), { errorName: 'ReadQueryInputsPermissionDenied' });
+  await assert.rejects(SqlQueries.getResults(client(revoked), completed), { errorName: 'ReadQueryInputsPermissionDenied' });
+  await assert.rejects(SqlQueries.cancel(client(revoked), completed), { errorName: 'ReadQueryInputsPermissionDenied' });
+
+  const invalid = await submit('SELECT label FROM MissingTable');
+  const failed = await second.dispatchFetch(`https://yataverse.com/api/v2/sqlQueries/${invalid}/getResults`, {
+    headers: { authorization: `Bearer ${bearer}` },
+  });
+  assert.equal(failed.status, 500);
+  assert.equal((await failed.json()).errorName, 'QueryFailed');
+  assert.equal((await SqlQueries.getStatus(observer, invalid)).type, 'failed');
+});
+
 test('official Platform SDK reads and executes preview Functions v2 through workerd', { timeout: 15000 }, async t => {
   const { privateKey, publicKey } = await generateKeyPair('ES256');
   const auth = (scope: string, subject: string, clientId: string) => new SignJWT({ scope, client_id: clientId })

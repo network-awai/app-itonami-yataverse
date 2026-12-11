@@ -7,7 +7,7 @@ import {
 const statusIntervalMs = 1_000;
 const rpcTimeoutMs = 2_500;
 
-function delay(ms: number, signal?: AbortSignal) {
+export function delay(ms: number, signal?: AbortSignal) {
   return new Promise<void>(resolve => {
     if (signal?.aborted) return resolve();
     const timer = setTimeout(done, ms);
@@ -20,16 +20,16 @@ function delay(ms: number, signal?: AbortSignal) {
   });
 }
 
-export function remoteFunctionExecutions(
-  endpoint: unknown, secret: unknown, send: typeof fetch = fetch,
-): FunctionExecutionRegistry {
+export function executionCoordinatorRpc(
+  endpoint: unknown, secret: unknown, send: typeof fetch, service: 'function-executions' | 'saved-sql-executions',
+) {
   const url = typeof endpoint === 'string' ? URL.parse(endpoint) : null;
   if (!url || url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash
     || typeof secret !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(secret)) throw executionUnavailable();
-  const base = url.origin + '/v1/function-executions/';
+  const base = url.origin + '/v1/' + service + '/';
   const headers = { authorization: 'Bearer ' + secret, 'content-type': 'application/json' };
 
-  async function rpc<T>(operation: string, body: { id?: string; owner: string; [key: string]: unknown }): Promise<T> {
+  return async function rpc<T>(operation: string, body: { id?: string; owner: string; [key: string]: unknown }): Promise<T> {
     let response: Response;
     try {
       response = await send(base + operation, {
@@ -46,8 +46,13 @@ export function remoteFunctionExecutions(
     }
     try { return await response.json() as T; }
     catch { throw executionUnavailable(); }
-  }
+  };
+}
 
+export function remoteFunctionExecutions(
+  endpoint: unknown, secret: unknown, send: typeof fetch = fetch,
+): FunctionExecutionRegistry {
+  const rpc = executionCoordinatorRpc(endpoint, secret, send, 'function-executions');
   async function status(id: string, owner: string) {
     return rpc<FunctionExecutionStatus>('status', { id, owner });
   }
