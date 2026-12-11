@@ -516,6 +516,57 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
     return { partitionBy, orderBy, frame };
   }
 
+  function parseSubstring(fn, depth) {
+    const str = parseOr(depth);
+    if (!eatWord('FROM')) expectPunc(',');
+    const start = parseOr(depth);
+    const args = [str, { kind: 'cast', expr: start, targetType: 'INT', tryCast: false }];
+    if (eatWord('FOR') || (isPunc(',') && next())) {
+      const length = parseOr(depth);
+      args.push({ kind: 'cast', expr: length, targetType: 'INT', tryCast: false });
+    }
+    expectPunc(')');
+    return { kind: 'call', fn, args };
+  }
+
+  function trimDirection() {
+    const fn = isWord('LEADING') ? 'LTRIM' : isWord('TRAILING') ? 'RTRIM' : isWord('BOTH') ? 'TRIM' : null;
+    if (!fn) return null;
+    const nextToken = peek(1);
+    if ((nextToken.type === 'punc' || nextToken.type === 'op') && !['(', '+', '-'].includes(nextToken.value)) return null;
+    // Direction keywords are also legal column names in a normal function call.
+    let nesting = 0;
+    for (let i = 1; peek(i).type !== 'eof'; i++) {
+      if (nesting === 0 && isWord('FROM', i)) return fn;
+      if (isPunc('(', i) || isPunc('[', i)) nesting++;
+      if (isPunc(')', i) || isPunc(']', i)) {
+        if (nesting === 0) break;
+        nesting--;
+      }
+    }
+    return null;
+  }
+
+  function parseTrim(depth) {
+    const direction = trimDirection();
+    if (direction) next();
+    const first = isWord('FROM') ? null : parseOr(depth);
+    let source;
+    let chars = { kind: 'literal', value: ' ' };
+    if (eatWord('FROM')) {
+      if (first) chars = first;
+      source = parseOr(depth);
+    } else if (isPunc(',')) {
+      next();
+      chars = first;
+      source = parseOr(depth);
+    } else {
+      source = first;
+    }
+    expectPunc(')');
+    return { kind: 'call', fn: direction ?? 'TRIM', args: [source, chars], nullIntolerant: true };
+  }
+
   function parsePrimary(depth) {
     checkDepth(depth);
     const t = peek();
@@ -618,6 +669,11 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
         const fn = t.upper;
         next();
         expectPunc('(');
+
+        if (dialect === 'palantir') {
+          if (fn === 'SUBSTR' || fn === 'SUBSTRING') return parseSubstring(fn, depth + 1);
+          if (fn === 'TRIM') return parseTrim(depth + 1);
+        }
 
         const isWinOnly = WINDOW_ONLY_FUNC_NAMES.has(fn);
         const isAgg = AGGREGATE_FUNC_NAMES.has(fn);
@@ -1249,7 +1305,7 @@ function compileExprSafeForDerived(expr, scope) {
       };
     case 'cast': return { kind: 'cast', expr: compileExprSafeForDerived(expr.expr, scope), targetType: expr.targetType, tryCast: expr.tryCast };
     case 'extract': return { kind: 'extract', field: expr.field, expr: compileExprSafeForDerived(expr.expr, scope) };
-    case 'call': return { kind: 'call', fn: expr.fn, args: expr.args.map((a) => compileExprSafeForDerived(a, scope)) };
+    case 'call': return { ...expr, args: expr.args.map((a) => compileExprSafeForDerived(a, scope)) };
     case 'in': return { kind: 'in', negated: expr.negated, expr: compileExprSafeForDerived(expr.expr, scope), items: expr.items.map((a) => compileExprSafeForDerived(a, scope)), constSet: null, constType: null, constHasNull: false };
     case 'like': return { kind: 'like', negated: expr.negated, caseInsensitive: expr.caseInsensitive, expr: compileExprSafeForDerived(expr.expr, scope), pattern: compileExprSafeForDerived(expr.pattern, scope), escape: expr.escape ? compileExprSafeForDerived(expr.escape, scope) : null };
     case 'rlike': return { kind: 'rlike', negated: expr.negated, expr: compileExprSafeForDerived(expr.expr, scope), pattern: compileExprSafeForDerived(expr.pattern, scope) };
@@ -1692,7 +1748,9 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       }
       const evalArgs = new Array(args.length);
       for (let i = 0; i < args.length; i++) {
-        evalArgs[i] = evalCompiled(args[i], rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+        const value = evalCompiled(args[i], rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+        if (expr.nullIntolerant && value == null) return null;
+        evalArgs[i] = value;
       }
       return evalScalarFunction(expr.fn, evalArgs, compareValues, SqlError);
     }

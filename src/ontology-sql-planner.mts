@@ -942,8 +942,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
       throw new ErrorCtor('sql-unsupported-construct', `${expr.fn}() is only allowed as a top-level SELECT expression`);
     case 'call':
       return {
-        kind: 'call',
-        fn: expr.fn,
+        ...expr,
         args: expr.args.map((a) => compileExpr(a, scope, ErrorCtor, subOpts)),
       };
     case 'agg': {

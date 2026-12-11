@@ -4,6 +4,8 @@ import test from 'node:test';
 import { createClient, createPlatformClient } from '@osdk/client';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { decodeArrowIpcStream, encodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
+import { executeSql } from '../../src/ontology-sql.mts';
+import { buildOntologySnapshot } from '../../src/ontology.mts';
 import { fromMakerIr } from '../../src/osdk/model.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { deleteProbe } from './load.mts';
@@ -280,6 +282,66 @@ test('Ontology SQL counts, slices and matches Unicode code points with stable Ar
   assert.deepEqual(patterns.rows, [
     { insensitive: true, single: true, escaped: true, clipped: '💡', remaining: '𠮷' },
   ]);
+});
+
+test('Ontology SQL accepts Spark substring and trim keyword forms with Unicode and NULL', async t => {
+  const model = deleteProbe();
+  model.objectTypes.ProbeItem.properties.leading = { dataType: { type: 'string' } };
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({
+    ProbeItem: [{ itemId: 'a', leading: ' x ', label: ' x 💡 x ' }],
+  });
+  const platform = createPlatformClient(server.url, async () => token);
+  const call = (query: string, options = {}) =>
+    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true });
+  const run = async (query: string, options = {}) =>
+    decodeArrowIpcStream(new Uint8Array(await (await call(query, options)).arrayBuffer()));
+
+  const slices = await run(`SELECT substring('A💡界' FROM 2 FOR 1) AS keyword,
+    substr('A💡界', 2 FOR 1) AS mixedFor, substr('A💡界' FROM 2, 1) AS mixedFrom,
+    substr('A💡界' FROM -2) AS tail, substring('A💡界' FROM 2 FOR 0) AS empty,
+    substring('A💡界' FROM NULL FOR 1) AS missing, substring('A💡界' FROM 2 FOR NULL) AS missingLength`);
+  assert.deepEqual(slices.rows, [{
+    keyword: '💡', mixedFor: '💡', mixedFrom: '💡', tail: '💡界', empty: '', missing: null, missingLength: null,
+  }]);
+  assert.ok(slices.schema.every(field => field.type === 'Utf8'));
+
+  const trims = await run(`SELECT trim(BOTH '界💡' FROM '界💡💢漢💢界💡') AS ends,
+    trim(LEADING '界' FROM '界界A界') AS startValue, trim(TRAILING '界' FROM '界A界界') AS endValue,
+    trim(FROM '  A  ') AS fromOnly, trim(LEADING FROM '  A  ') AS leadingSpace,
+    trim(TRAILING FROM '  A  ') AS trailingSpace, trim(' \tA\n ') AS asciiSpace,
+    trim('💡', '💡A💡') AS commaValue, trim('' FROM ' A ') AS emptySet,
+    trim(BOTH NULL FROM ' A ') AS nullChars, trim(TRAILING FROM NULL) AS nullSource`);
+  assert.deepEqual(trims.rows, [{
+    ends: '💢漢💢', startValue: 'A界', endValue: '界A', fromOnly: 'A', leadingSpace: 'A  ',
+    trailingSpace: '  A', asciiSpace: '\tA\n', commaValue: 'A', emptySet: ' A ',
+    nullChars: null, nullSource: null,
+  }]);
+  assert.ok(trims.schema.every(field => field.type === 'Utf8'));
+
+  const bound = await run('SELECT trim(BOTH ? FROM ?) AS value', {
+    parameters: { type: 'unnamedParameterValues', values: [
+      { type: 'string', value: '💡' }, { type: 'string', value: '💡A💡' },
+    ] },
+  });
+  assert.deepEqual(bound.rows, [{ value: 'A' }]);
+  const names = await run('SELECT trim(leading) AS name, trim(leading::STRING FROM label) AS middle FROM ProbeItem');
+  assert.deepEqual(names.rows, [{ name: 'x', middle: '💡' }]);
+  const dryRun = `SELECT trim(BOTH '💡' FROM substring(label FROM 1 FOR 8)) AS value FROM ProbeItem`;
+  assert.equal((await call(dryRun, { dryRun: true })).status, 200);
+  const empty = await run(`${dryRun} WHERE itemId = 'not-found'`);
+  assert.equal(empty.rowCount, 0);
+  assert.equal(empty.schema[0].type, 'Utf8');
+  for (const query of ["SELECT substring('x' FOR 1)", "SELECT trim(BOTH 'x')", "SELECT trim('x', 'y', 'z')"]) {
+    await assert.rejects(call(query, { dryRun: true }), { errorName: 'QueryParseError' });
+  }
+  await assert.rejects(call("SELECT substring('x' FROM 2147483648L FOR 1)"), { errorName: 'OntologyQueryFailed' });
+
+  const native = buildOntologySnapshot({ id: 'legacy-trim', objectTypes: [], connectors: [], facts: [] });
+  assert.deepEqual(executeSql(native, "SELECT trim('xAx', 'x') AS value, trim(' \tA\n ', NULL) AS whitespace").rows,
+    [{ value: 'A', whitespace: 'A' }]);
 });
 
 test('declared lists and nested lists preserve nulls, element types and SQL array operations', async (t) => {
