@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fsp from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const execFileAsync = promisify(execFile);
 import os from 'node:os';
@@ -32,7 +33,7 @@ function statfsForGib(totalGib: number, freeGib: number): () => StatFsSnapshot {
   });
 }
 
-test('fleet-storage RF=2 put, pack-dir, verify-manifest, failover get, scrub-fleet --repair, and copy-before-delete rebalance', async () => {
+test('fleet-storage RF=2 put, pack-dir, verify-manifest, failover get, scrub-fleet --repair, and copy-before-delete rebalance', async t => {
   const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'yv-fleet-test-'));
   const tokenFile = path.join(root, 'fleet.token');
   await fsp.writeFile(tokenFile, TOKEN + '\n', { mode: 0o600 });
@@ -147,6 +148,12 @@ test('fleet-storage RF=2 put, pack-dir, verify-manifest, failover get, scrub-fle
     await fsp.writeFile(path.join(srcDir, 'nested', 'data.bin'), crypto.randomBytes(90 * 1024));
 
     const dirManifestPath = path.join(root, 'project.yataverse-manifest.json');
+    const fetchNode = globalThis.fetch;
+    // Make the local tar producer finish while placement is still querying the fleet.
+    const slowPlacement = t.mock.method(globalThis, 'fetch', async (input, init) => {
+      if (typeof input === 'string' && input.endsWith('/metrics')) await delay(400);
+      return fetchNode(input, init);
+    });
     const dirManifest = await packDirToFleet({
       dirPath: srcDir,
       name: 'my-project-tar',
@@ -155,7 +162,7 @@ test('fleet-storage RF=2 put, pack-dir, verify-manifest, failover get, scrub-fle
       rf: 2,
       chunkSize: 64 * 1024,
       manifestOut: dirManifestPath,
-    });
+    }).finally(() => slowPlacement.mock.restore());
     assert.equal(dirManifest.compression, 'gzip');
     assert.equal(dirManifest.rf, 2);
     assert.equal(dirManifest.readbackVerified, true);
