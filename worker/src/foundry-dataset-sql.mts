@@ -10,6 +10,8 @@ import { parseSqlTimestamp } from '../../src/ontology-sql-datetime.mts';
 import type { SavedSqlDatasetInput } from '../../src/osdk/saved-sql-execution-state.mts';
 import type { SqlTable } from '../../src/osdk/sql-object-set-tables.mts';
 import { StoreError } from '../../src/osdk/store.mts';
+import type { FileDatasetTable } from './foundry-dataset-csv.mts';
+import type { DatasetFileRange } from './foundry-dataset-files.mts';
 import type { DatasetAnchor, FoundryDatasetRevision } from './foundry-dataset-revision-do.mts';
 
 type Reader = { subject: string; clientId?: string };
@@ -37,6 +39,11 @@ type Snapshot = {
   datasetFileChanges?: Record<string, DatasetFileChange[]>;
   accessViewRevision?: string;
 };
+type ReadView = {
+  table?: DatasetTable; fileChanges?: DatasetFileChange[]; branchName: string;
+  basisCid: string; tableName: string; endTransactionRid: string;
+};
+type FileTable = (resource: Resource, view: ReadView, range?: DatasetFileRange) => Promise<FileDatasetTable | undefined>;
 type Load = (cid: string) => Promise<Snapshot>;
 type ManagedDatasets = {
   published(rid: string): ReturnType<FoundryDatasetRevision['published']>;
@@ -210,7 +217,7 @@ function overlayPublication(resource: Resource, published: Awaited<ReturnType<Ma
   return { ...resource, branches, transactions };
 }
 
-export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Load, managed?: ManagedDatasets) {
+export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Load, managed?: ManagedDatasets, fileTable?: FileTable) {
   const catalog = readCatalog(encoded);
   const sources = new Map<string, Promise<Snapshot>>();
   const datasets = new Map<string, Promise<Resource>>();
@@ -270,14 +277,31 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
     return snapshot.datasetTables && Object.hasOwn(snapshot.datasetTables, pin.table) ? snapshot.datasetTables[pin.table] : undefined;
   }
 
-  async function table(resource: Resource, pin: TransactionPin) {
+  function view(snapshot: Snapshot, pin: TransactionPin, branchName: string, endTransactionRid: string): ReadView {
+    const table = sourceTable(snapshot, pin);
+    const fileChanges = snapshot.datasetFileChanges && Object.hasOwn(snapshot.datasetFileChanges, pin.table)
+      ? snapshot.datasetFileChanges[pin.table] : undefined;
+    if (!table && !fileChanges) throw invalidCatalog();
+    return { table, fileChanges, branchName, basisCid: pin.basisCid, tableName: pin.table, endTransactionRid };
+  }
+
+  async function csvTable(resource: Resource, selected: ReadView, range?: DatasetFileRange) {
+    return fileTable?.(resource, selected, range);
+  }
+
+  function sqlFileFailure(resource: Resource, failure: unknown): never {
+    if (failure instanceof StoreError && [403, 404, 451].includes(failure.status)) throw denied(resource.rid);
+    throw failure;
+  }
+
+  async function table(resource: Resource, pin: TransactionPin, branchName: string, endTransactionRid: string) {
     const snapshot = await readSource(resource, pin);
-    const entry = sourceTable(snapshot, pin);
-    if (!entry) {
-      if (pin.managed) throw new StoreError(400, 'INVALID_ARGUMENT', 'DatasetReadNotSupported', { datasetRid: resource.rid });
-      throw invalidCatalog();
-    }
-    return { snapshot, entry };
+    const selected = view(snapshot, pin, branchName, endTransactionRid);
+    if (selected.table) return { snapshot, binding: binding(pin), decode: () => selected.table!, source: undefined };
+    const file = await csvTable(resource, selected).catch(failure => sqlFileFailure(resource, failure));
+    if (file) return { snapshot, ...file, source: 'csv' as const };
+    if (pin.managed) throw new StoreError(400, 'INVALID_ARGUMENT', 'DatasetReadNotSupported', { datasetRid: resource.rid });
+    throw invalidCatalog();
   }
 
   return {
@@ -286,19 +310,13 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
       return publishedResource(rid);
     },
 
+    csvTable,
+
     async read(resource: Resource, branchName?: string, transactionRid?: string) {
       const selected = selection(resource, { identifier: resource.rid, branch: branchName, version: transactionRid }, []);
       if (!selected) return undefined;
       const snapshot = await readSource(resource, selected.pin);
-      const entry = sourceTable(snapshot, selected.pin);
-      const fileChanges = snapshot.datasetFileChanges && Object.hasOwn(snapshot.datasetFileChanges, selected.pin.table)
-        ? snapshot.datasetFileChanges[selected.pin.table] : undefined;
-      if (!entry && !fileChanges) throw invalidCatalog();
-      return {
-        table: entry, fileChanges, branchName: selected.branch,
-        basisCid: selected.pin.basisCid, tableName: selected.pin.table,
-        endTransactionRid: transactionRid ?? resource.branches.get(selected.branch)!.transactionRid,
-      };
+      return view(snapshot, selected.pin, selected.branch, transactionRid ?? resource.branches.get(selected.branch)!.transactionRid);
     },
 
     async resolve(references: DatasetSqlReference[], fallbackBranchIds: unknown) {
@@ -313,11 +331,15 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
         if (!resource) throw invalidSelection('Dataset identifier is not registered');
         const selected = selection(resource, reference, fallbacks);
         if (!selected) throw invalidSelection('Dataset branch or transaction is not registered');
-        const loaded = await table(resource, selected.pin);
+        const end = reference.version ?? resource.branches.get(selected.branch)!.transactionRid;
+        const loaded = await table(resource, selected.pin, selected.branch, end);
         snapshot ??= loaded.snapshot;
         const key = datasetSqlTableKey(reference);
-        tables.set(key, datasetSqlTable(key, loaded.entry));
-        const input = { rid: resource.rid, branch: selected.branch, version: reference.version, binding: binding(selected.pin) };
+        tables.set(key, datasetSqlTable(key, loaded.decode()));
+        const input: SavedSqlDatasetInput = {
+          rid: resource.rid, branch: selected.branch, version: reference.version, binding: loaded.binding,
+          ...(loaded.source ? { source: loaded.source } : {}),
+        };
         inputs.set(JSON.stringify(input), input);
       }
       if (!snapshot) throw invalidSelection('Dataset query requires a registered input');
@@ -329,8 +351,18 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
         const resource = await publishedResource(input.rid);
         if (!resource) throw denied(input.rid);
         const selected = selection(resource, { identifier: input.rid, branch: input.branch, version: input.version }, []);
-        if (!selected || binding(selected.pin) !== input.binding) throw denied(input.rid);
-        await table(resource, selected.pin);
+        if (!selected) throw denied(input.rid);
+        if (input.source === undefined && binding(selected.pin) !== input.binding) throw denied(input.rid);
+        if (input.source === undefined) {
+          const snapshot = await readSource(resource, selected.pin);
+          if (!sourceTable(snapshot, selected.pin)) throw denied(input.rid);
+          continue;
+        }
+        const snapshot = await readSource(resource, selected.pin).catch(failure => sqlFileFailure(resource, failure));
+        const end = input.version ?? resource.branches.get(selected.branch)!.transactionRid;
+        const inputView = view(snapshot, selected.pin, selected.branch, end);
+        const current = await csvTable(resource, inputView).catch(failure => sqlFileFailure(resource, failure));
+        if (!current || current.binding !== input.binding) throw denied(input.rid);
       }
     },
   };

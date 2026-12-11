@@ -42,13 +42,14 @@ import { isAsyncSavedSqlId, savedSqlCoordinator, sqlExecutionUnavailable } from 
 import { foundryDatasetTables } from './foundry-dataset-sql.mts';
 import { datasetFilesRoute, fileContentPermissionParameters, readFoundryDatasetFiles } from './foundry-dataset-files.mts';
 import {
-  DATASETS_READ_SCOPE, DATASET_SCHEMA_BATCH_BODY_LIMIT, DATASET_SCHEMA_BATCH_PATH,
+  DATASETS_READ_SCOPE, DATASET_SCHEMA_BATCH_BODY_LIMIT, DATASET_SCHEMA_BATCH_PATH, type DatasetResolver,
   datasetHistoryPermissionParameters, datasetReadRoute, datasetTransactionRoute, decodeSegment,
   readFoundryDataset, readFoundryDatasetSchemaBatch, readFoundryDatasetTransactions,
 } from './foundry-dataset-reads.mts';
 import { DATASETS_WRITE_SCOPE, datasetCloseRoute, datasetTransactionWriter, datasetUploadRoute } from './foundry-dataset-transactions.mts';
 import { datasetTransactionCars } from './foundry-dataset-cars.mts';
-import { datasetPutSchemaRoute, datasetSchemaRegistry } from './foundry-dataset-schemas.mts';
+import { datasetPutSchemaRoute, datasetSchemaRegistry, type DatasetSchemaRegistry } from './foundry-dataset-schemas.mts';
+import { csvDatasetSource } from './foundry-dataset-csv.mts';
 import { datasetSqlReferences } from '../../src/foundry-dataset-reference.mts';
 import type { SavedSqlExecutionOutcome, SavedSqlScope } from '../../src/osdk/saved-sql-execution-state.mts';
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
@@ -433,9 +434,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   if (datasetRoute) {
     const cars = datasetTransactionCars(env, snapshotReader.ontologyRid, openStore, readCapped);
     const transactions = datasetTransactionWriter(env.FOUNDRY_DATASET_REVISIONS, snapshotReader, cars);
-    const resolver = () => readableDatasetTables(env, snapshotReader, loadSnapshot, transactions, cars);
     const schemas = env.FOUNDRY_DATASET_REVISIONS
       ? datasetSchemaRegistry(snapshotReader.ontologyRid, env.FOUNDRY_DATASET_TRANSACTION_KEY, transactions) : undefined;
+    const resolver = () => readableDatasetTables(env, snapshotReader, loadSnapshot, transactions, cars, schemas);
     try {
       if (datasetSchemaBatch) {
         const bytes = await readCapped(request, DATASET_SCHEMA_BATCH_BODY_LIMIT);
@@ -1369,11 +1370,14 @@ async function loadApprovedCar(cid, loadSnapshot, branch?: SnapshotBranchSelecti
 
 function readableDatasetTables(env, snapshotReader, loadSnapshot,
   transactions: ReturnType<typeof datasetTransactionWriter>, cars: ReturnType<typeof datasetTransactionCars>,
+  schemas?: DatasetSchemaRegistry,
 ) {
-  return foundryDatasetTables(env.FOUNDRY_SQL_DATASETS, snapshotReader, cid => {
+  const resolver: DatasetResolver = foundryDatasetTables(env.FOUNDRY_SQL_DATASETS, snapshotReader, cid => {
     if (!approvedSnapshot(env, cid)) throw new StoreError(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
     return loadApprovedCar(cid, loadSnapshot);
-  }, env.FOUNDRY_DATASET_REVISIONS ? { published: transactions.published, load: cars.load } : undefined);
+  }, env.FOUNDRY_DATASET_REVISIONS ? { published: transactions.published, load: cars.load } : undefined,
+  schemas ? (resource, selected, range) => csvDatasetSource(resolver, schemas, resource, selected, range) : undefined);
+  return resolver;
 }
 
 function scenarioWriteLimit(limited) {
@@ -2281,7 +2285,9 @@ async function handleFoundrySqlRoute({
 
   const datasetCars = datasetTransactionCars(env, snapshotReader.ontologyRid, openStore, readCapped);
   const datasetWriter = datasetTransactionWriter(env.FOUNDRY_DATASET_REVISIONS, snapshotReader, datasetCars);
-  const datasetResolver = () => readableDatasetTables(env, snapshotReader, loadSnapshot, datasetWriter, datasetCars);
+  const datasetSchemas = env.FOUNDRY_DATASET_REVISIONS
+    ? datasetSchemaRegistry(snapshotReader.ontologyRid, env.FOUNDRY_DATASET_TRANSACTION_KEY, datasetWriter) : undefined;
+  const datasetResolver = () => readableDatasetTables(env, snapshotReader, loadSnapshot, datasetWriter, datasetCars, datasetSchemas);
 
   async function authorize(scope: SavedSqlScope) {
     if (scope.datasetInputs) {

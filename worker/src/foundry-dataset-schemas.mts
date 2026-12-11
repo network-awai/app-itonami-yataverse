@@ -112,25 +112,32 @@ export function datasetSchemaRegistry(ontology: string, encodedKey: unknown, sto
     return bytes;
   }
 
+  async function registration(datasetRid: string, selected: DatasetSnapshot, versionId?: string) {
+    if (versionId !== undefined && !versionPattern.test(versionId)) return undefined;
+    const view = viewIdentity(selected);
+    try {
+      const saved = await storage.getDatasetSchema(datasetRid, view, versionId);
+      if (!saved) return undefined;
+      const { plaintext, protectedHeader } = await compactDecrypt(saved.envelope, key(), {
+        keyManagementAlgorithms: ['dir'], contentEncryptionAlgorithms: ['A256GCM'],
+      });
+      if (protectedHeader.typ !== envelopeType || protectedHeader.ontology !== ontology || protectedHeader.dataset !== datasetRid
+          || protectedHeader.view !== view || protectedHeader.version !== saved.versionId) throw unavailable();
+      const body: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext));
+      const dataframeReader = object(body) ? readers.find(reader => reader === body.dataframeReader) : undefined;
+      if (!object(body) || !dataframeReader) throw unavailable();
+      const response: GetDatasetSchemaResponse = {
+        schema: schemaPayload(body.schema), versionId: saved.versionId,
+        branchName: selected.branchName, endTransactionRid: selected.endTransactionRid,
+      };
+      return { response, dataframeReader };
+    } catch { throw unavailable(); }
+  }
+
   return {
+    registration,
     async get(datasetRid: string, selected: DatasetSnapshot, versionId?: string): Promise<GetDatasetSchemaResponse | undefined> {
-      if (versionId !== undefined && !versionPattern.test(versionId)) return undefined;
-      const view = viewIdentity(selected);
-      try {
-        const saved = await storage.getDatasetSchema(datasetRid, view, versionId);
-        if (!saved) return undefined;
-        const { plaintext, protectedHeader } = await compactDecrypt(saved.envelope, key(), {
-          keyManagementAlgorithms: ['dir'], contentEncryptionAlgorithms: ['A256GCM'],
-        });
-        if (protectedHeader.typ !== envelopeType || protectedHeader.ontology !== ontology || protectedHeader.dataset !== datasetRid
-            || protectedHeader.view !== view || protectedHeader.version !== saved.versionId) throw unavailable();
-        const body: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext));
-        if (!object(body) || !readers.some(reader => reader === body.dataframeReader)) throw unavailable();
-        return {
-          schema: schemaPayload(body.schema), versionId: saved.versionId,
-          branchName: selected.branchName, endTransactionRid: selected.endTransactionRid,
-        };
-      } catch { throw unavailable(); }
+      return (await registration(datasetRid, selected, versionId))?.response;
     },
 
     async put(segment: string, request: Request, url: URL, resolver: DatasetResolver,
