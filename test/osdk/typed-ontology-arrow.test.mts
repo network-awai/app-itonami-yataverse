@@ -11,6 +11,7 @@ import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontolog
 import { datasetSqlTable } from '../../src/foundry-dataset-tables.mts';
 import { fromMakerIr } from '../../src/osdk/model.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
+import { assertOntologySqlParameterTransport } from '../foundry/ontology-sql-parameter-fixture.mts';
 import { deleteProbe } from './load.mts';
 
 test('Ontology SQL publishes declared Arrow types for rows, nulls, and empty Object Sets', async (t) => {
@@ -1058,4 +1059,14 @@ test('Dataset SQL compares and groups independently stored binary values by cont
   ]);
   assert.deepEqual(run("SELECT LENGTH(CAST('夏' AS BINARY)) AS bytes, CAST(CAST('夏' AS BINARY) AS STRING) AS text FROM right_data LIMIT 1"),
     [{ bytes: 3, text: '夏' }]);
+});
+
+test('Ontology SQL preserves the official SDK parameter types over loopback HTTP', async t => {
+  const model = deleteProbe();
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const platform = createPlatformClient(server.url, async () => token);
+  await assertOntologySqlParameterTransport((query, options) =>
+    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true }));
 });
