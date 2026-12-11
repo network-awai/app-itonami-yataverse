@@ -7,6 +7,7 @@ import { StoreError, type OntologyStore } from './store.mts';
 
 type Json = Record<string, any>;
 export type ObjectSetPage = 'loadObjects' | 'loadObjectsMultipleObjectTypes' | 'loadObjectsOrInterfaces' | 'searchObjects';
+export type ObjectSetPagination = string | { requestKey: string; previousPath: string };
 
 export function orderByFromQuery(url: URL): Json | undefined {
   const raw = url.searchParams.get('orderBy');
@@ -57,7 +58,7 @@ export function selection(model: OntologyModel, types: Iterable<string>, body: J
 
 export function loadObjectsPage(
   model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties }: ObjectSetResult,
-  body: Json, pathKey: string, operation: ObjectSetPage, materialize = false,
+  body: Json, pagination: ObjectSetPagination, operation: ObjectSetPage, materialize = false,
 ): Json & { data: Json[] } {
   if (scope && operation === 'loadObjects') {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
@@ -86,9 +87,13 @@ export function loadObjectsPage(
     }
   }
   const sorted = order(hits, model, body.orderBy, scope);
-  const context = [pathKey, body.objectSet, body.orderBy ?? null, select ?? null, body.pageSize ?? null, model.id];
-  if (operation === 'searchObjects') context.push(body.excludeRid === true, body.loadOntologyDefinedDerivedProperties === true);
-  const result = materialize ? { data: sorted } : page(sorted, body.pageSize, body.pageToken, context);
+  const live = typeof pagination !== 'string';
+  const path = live ? pagination.previousPath : pagination;
+  const previousContext = [path, body.objectSet, body.orderBy ?? null, select ?? null, body.pageSize ?? null, model.id];
+  if (operation === 'searchObjects') previousContext.push(body.excludeRid === true, body.loadOntologyDefinedDerivedProperties === true);
+  const context = live ? ['objectSet', pagination.requestKey] : previousContext;
+  const result = materialize ? { data: sorted }
+    : page(sorted, body.pageSize, body.pageToken, context, live ? previousContext : undefined);
   const excludeRid = body.excludeRid === true;
   const out: Json & { data: Json[] } = {
     data: projectSnapshotRows(result.data, (hit) => {

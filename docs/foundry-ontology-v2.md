@@ -113,6 +113,14 @@ the authenticated OAuth subject and client and checks the current publication
 policy and CID read denial for the original data before returning each page.
 Current Scenario access also applies.
 
+When `snapshot=false` or the flag is omitted, all three Object Set load
+operations read the current publication, branch or Scenario on every page.
+The cursor binds the caller and original request, including any temporary
+Object Set reference. Each continuation still resolves the reference and
+checks current access. Rows can repeat or be skipped if edits shift the
+offset. Previously issued live cursors remain valid in their original
+revision. Subsequent cursors use the new request binding.
+
 The Platform SDK's GET object and linked object lists also accept
 `snapshot=true`. The same cursor keeps the initial projection, ordering
 and membership for authenticated CAR and Android catalog reads. An
