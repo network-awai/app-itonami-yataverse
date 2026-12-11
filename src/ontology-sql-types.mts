@@ -1,5 +1,6 @@
 // SQL result types encoded natively by the Arrow transport.
 import { decimalAggregateType, decimalArithmeticType, decimalType, isDecimalType, SqlDecimal, type DecimalType } from './ontology-sql-decimal.mts';
+import { vectorDimension, vectorMetric, type VectorMetric } from './ontology-vector-types.mts';
 
 export type ScalarArrowType = 'Null' | 'Utf8' | 'Bool' | 'Int8' | 'Int16' | 'Int32' | 'Int64'
   | 'Float32' | 'Float64' | 'Date32' | 'TimestampMicrosecond';
@@ -19,7 +20,7 @@ const names = new Map<string, ScalarArrowType>([
 ]);
 
 type WireStructField = { apiName: string; dataType: unknown; rid?: string; typeClasses?: unknown[] };
-type WireType = { type: string; subType?: unknown; structFieldTypes?: WireStructField[]; keyType?: WireType; valueType?: WireType; precision?: number; scale?: number };
+type WireType = { type: string; subType?: unknown; structFieldTypes?: WireStructField[]; keyType?: WireType; valueType?: WireType; precision?: number; scale?: number; dimension?: number; supportsSearchWith?: { value?: VectorMetric }[] };
 
 export function validStructFieldNames(names: unknown[]): names is string[] {
   const keys = new Set<string>();
@@ -58,6 +59,12 @@ export function parseOntologyType(name: string): WireType {
       const precision = Number(consume(/[0-9]+/y));
       const scale = consume(/,/y) ? Number(consume(/[0-9]+/y)) : 0;
       return decimalType(precision, scale) && consume(/\)/y) ? { type: 'decimal', precision, scale } : undefined;
+    }
+    if (type.toLowerCase() === 'vector' && consume(/</y)) {
+      const dimension = Number(consume(/[0-9]+/y));
+      const metric = consume(/,/y) ? consume(identifier)?.toUpperCase() : undefined;
+      if (!vectorDimension(dimension) || !vectorMetric(metric) || !consume(/>/y)) return undefined;
+      return { type: 'vector', dimension, supportsSearchWith: [{ value: metric }] };
     }
     if (type.toLowerCase() === 'array' && consume(/</y)) {
       const subType = parse(depth + 1);
@@ -100,6 +107,10 @@ export function ontologyTypeName(value: WireType, depth = 0): string {
   if (depth >= MAX_ARROW_NESTING) return value.type;
   if (value.type.toLowerCase() === 'decimal' && value.precision !== undefined) {
     return `decimal(${value.precision},${value.scale ?? 0})`;
+  }
+  if (value.type === 'vector' && vectorDimension(value.dimension)) {
+    const metric = value.supportsSearchWith?.[0]?.value;
+    if (vectorMetric(metric)) return `vector<${value.dimension},${metric}>`;
   }
   if (value.type === 'array' && isWireType(value.subType)) {
     return `array<${ontologyTypeName(value.subType, depth + 1)}>`;
@@ -148,6 +159,7 @@ export function nativeSqlType(value: unknown, depth = 0): SqlArrowType | undefin
   if (depth > MAX_ARROW_NESTING) return undefined;
   const spec = typeof value === 'string' ? parseOntologyType(value) : value;
   if (!isWireType(spec)) return undefined;
+  if (spec.type === 'vector' && vectorDimension(spec.dimension)) return listOf('Float32');
   if (spec.type === 'array') return listOf(nativeSqlType(spec.subType, depth + 1));
   if (spec.type === 'map') return mapOf(nativeSqlType(spec.keyType, depth + 1), nativeSqlType(spec.valueType, depth + 1));
   if (spec.type === 'struct' && Array.isArray(spec.structFieldTypes)) {

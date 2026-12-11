@@ -81,7 +81,7 @@ export function fullMetadata(model: OntologyModel, type: ObjectTypeModel, interf
 export function wireObject(model: OntologyModel, typeName: string, row: Row, select: string[] | undefined, excludeRid: boolean): Json {
   const type = model.objectTypes[typeName];
   const pk = row[type.primaryKey] as PrimaryKey;
-  const props = select?.length ? select : Object.keys(type.properties);
+  const props = select?.length ? select : Object.keys(type.properties).filter(name => type.properties[name].dataType.type !== 'vector');
   const out: Json = { __apiName: typeName, __primaryKey: pk };
   if (!excludeRid) out.__rid = objectRid(model, typeName, pk);
   const title = row[type.titleProperty];
