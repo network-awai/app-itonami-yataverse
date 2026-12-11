@@ -19,7 +19,9 @@ import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from
 import { pageRequestKey, projectSnapshotRows, readSnapshotPage, staleSnapshot, wantsSnapshotPage } from '../../src/osdk/object-set-snapshot.mts';
 import { admitWriteBytes, admitWriteRequest } from './write-limits.mts';
 import { readSnapshotObjectSet, snapshotModel } from './foundry-snapshot-object-sets.mts';
-import { ATTACHMENT_PROPERTY_ROUTE, ATTACHMENT_ROUTE, readAttachmentByRid, readAttachmentProperty } from './foundry-attachments.mts';
+import { ATTACHMENT_PROPERTY_ROUTE, ATTACHMENT_ROUTE, ATTACHMENT_UPLOAD_ROUTE, attachmentMetadata, canUseAttachment, readAttachmentByRid, readAttachmentProperty } from './foundry-attachments.mts';
+import { isPrivateAttachmentRid, workerPrivateAttachments } from './foundry-private-attachments.mts';
+import { rowAttachmentRids } from '../../src/osdk/attachment-values.mts';
 import { MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_ROUTE, MEDIA_SET_READ_SCOPE, readMediaItem, readMediaProperty } from './foundry-media.mts';
 import { TIME_SERIES_ROUTE, readTimeSeries } from './foundry-time-series.mts';
 import { pkKey, StoreError } from '../../src/osdk/store.mts';
@@ -118,6 +120,9 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     if (/\/actions\/[^/]+\/apply(?:Batch)?$/.test(url.pathname)) {
       return error(403, 'PERMISSION_DENIED', 'BrowserActionNotAllowed', headers);
     }
+    if (url.pathname === ATTACHMENT_UPLOAD_ROUTE && request.method === 'POST') {
+      return error(403, 'PERMISSION_DENIED', 'BrowserAttachmentUploadNotAllowed', headers);
+    }
     if (request.method === 'PUT' && MAIN_PUBLICATION.test(url.pathname)) {
       return error(403, 'PERMISSION_DENIED', 'BrowserPublicationNotAllowed', headers);
     }
@@ -162,7 +167,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const androidOntology = androidOntologyPath(url.pathname);
   const detail = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
   const objects = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot(?:\/([a-z0-9]+))?$/.exec(url.pathname);
-  const attachment = ATTACHMENT_ROUTE.exec(url.pathname);
+  const attachmentUpload = url.pathname === ATTACHMENT_UPLOAD_ROUTE;
+  const attachment = !attachmentUpload && ATTACHMENT_ROUTE.exec(url.pathname);
   const attachmentProperty = ATTACHMENT_PROPERTY_ROUTE.exec(url.pathname);
   const mediaProperty = MEDIA_PROPERTY_ROUTE.exec(url.pathname);
   const mediaItem = MEDIA_ITEM_ROUTE.exec(url.pathname);
@@ -186,10 +192,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const objectSetRoute = loadOperation || createTemporary || getTemporary;
   const interfaceTypes = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/interfaceTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(outgoingLinkTypes)(?:\/([a-zA-Z0-9_.-]+))?)?)?$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/([a-zA-Z0-9_.-]+)\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !stream && !publicationRoute && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !interfaceTypes && !query && !queryType && !action && !actionType) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !stream && !publicationRoute && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !interfaceTypes && !query && !queryType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
-  const method = sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || query || action ? 'POST' : 'GET';
+  const method = sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || query || action ? 'POST' : 'GET';
   const methods = publicationRoute ? ['GET', 'PUT'] : [method];
   if (!methods.includes(request.method)) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: methods.join(', ') });
@@ -230,13 +236,32 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     return error(401, 'UNAUTHORIZED', 'Unauthorized', { 'www-authenticate': 'Bearer error="invalid_token"' });
   }
   const scopes = typeof claims.scope === 'string' ? claims.scope.split(' ') : [];
-  const requiredReadScope = mediaItem ? MEDIA_SET_READ_SCOPE : readScope;
-  if (!scopes.includes(requiredReadScope)) {
+  const requiredScope = attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope;
+  if (!scopes.includes(requiredScope)) {
     return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
-      'www-authenticate': `Bearer error="insufficient_scope", scope="${requiredReadScope}"`,
+      'www-authenticate': `Bearer error="insufficient_scope", scope="${requiredScope}"`,
     });
   }
   const publicationConfig = env;
+  const uploads = workerPrivateAttachments(openStore, env.FOUNDRY_ATTACHMENT_KEY, readCapped, ontology.rid,
+    { subject: claims.sub, clientId: typeof claims.client_id === 'string' ? claims.client_id : undefined }, now);
+  if (attachmentUpload) {
+    const filename = url.searchParams.get('filename');
+    if (!supportsReadQuery(url, ['filename'])) return unsupportedQuery();
+    if (!filename) return error(400, 'INVALID_ARGUMENT', 'InvalidAttachmentFilename');
+    const limited = await admitWriteRequest(request, env);
+    if (limited) return error(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'AttachmentUploadLimited', limited[2]);
+    try {
+      const file = await uploads.upload(request, filename, async size => {
+        const limited = await admitWriteBytes(request, env, size);
+        if (limited) throw new StoreError(429, 'RESOURCE_EXHAUSTED', 'AttachmentUploadLimited');
+      });
+      return reply(attachmentMetadata(file));
+    } catch (failure) {
+      if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+      throw failure;
+    }
+  }
   const mainName = mainRevisionName(ontology.rid);
   if (publicationRoute) {
     if (!publicationEnabled(env)) return error(404, 'NOT_FOUND', 'EndpointNotFound');
@@ -302,7 +327,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
     });
   }
   if (scenarioRid !== null && (!scenarioRid || url.searchParams.getAll('scenarioRid').length !== 1
-      || androidOntology || (!loadOperation && !carObject && !attachmentProperty && !mediaProperty && !scenarioAction))) {
+      || androidOntology || (!loadOperation && !carObject && !attachment && !attachmentProperty && !mediaProperty && !scenarioAction))) {
     return error(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', {}, { parameter: 'scenarioRid' });
   }
   if (sqlExecuteOntology) {
@@ -334,15 +359,16 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   if (attachment || attachmentProperty) {
     try {
       if (androidOntology) return error(404, 'NOT_FOUND', 'AttachmentNotFound');
-      if (!supportsReadQuery(url, attachmentProperty ? ['branch', 'scenarioRid'] : [])) return unsupportedQuery();
-      const branch = url.searchParams.get('branch') ?? undefined;
+      const query = carReadQuery(url);
+      if (!supportsReadQuery(query.url)) return unsupportedQuery();
+      const branch = query.branch;
       const scope = scenarioRid === null
         ? await publishedCarScope(env, branch, loadSnapshot, ontology)
         : await scopedScenario(scenarioRid, branch, env, subjectScenarios(), loadSnapshot);
       const { context: { store } } = carView(ontology, scope);
       return attachment
-        ? readAttachmentByRid(store, scope.snapshot.attachments, attachment)
-        : readAttachmentProperty(store, scope.snapshot.attachments, attachmentProperty!);
+        ? await readAttachmentByRid(store, scope.snapshot.attachments, uploads, attachment)
+        : await readAttachmentProperty(store, scope.snapshot.attachments, uploads, attachmentProperty!);
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
       throw failure;
@@ -628,15 +654,25 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
       const bytesLimited = await admitWriteBytes(request, env, bytes.byteLength);
       if (bytesLimited) return scenarioWriteLimit(bytesLimited);
       const scenarios = subjectScenarios();
-      const plan = scope => planCarScenarioAction(
-        carView(ontology, scope).context, actionName, body, action[3] === 'applyBatch',
-        async rid => {
-          if (rid === scenarioRid) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioMerge', { scenarioRid: rid });
-          const source = await scopedScenario(rid, undefined, env, scenarios, loadSnapshot);
-          const base = carView(ontology, { ...source, edits: source.baseEdits, linkEdits: source.baseLinkEdits }).context;
-          return carScenarioChanges(base, source.scenarioEdits ?? [], source.scenarioLinkEdits ?? []);
-        },
-      );
+      const plan = scope => {
+        const { context } = carView(ontology, scope);
+        const sourceAttachments = new Set<string>();
+        return planCarScenarioAction(context, actionName, body, action[3] === 'applyBatch',
+          async rid => {
+            if (rid === scenarioRid) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioMerge', { scenarioRid: rid });
+            const source = await scopedScenario(rid, undefined, env, scenarios, loadSnapshot);
+            const base = carView(ontology, { ...source, edits: source.baseEdits, linkEdits: source.baseLinkEdits }).context;
+            const changes = carScenarioChanges(base, source.scenarioEdits ?? [], source.scenarioLinkEdits ?? []);
+            for (const change of changes.changes) {
+              if (!change.after) continue;
+              for (const file of rowAttachmentRids(base.store.type(change.objectType), change.after)) {
+                if (isPrivateAttachmentRid(file) && await uploads.get(file)) sourceAttachments.add(file);
+              }
+            }
+            return changes;
+          }, async rid => sourceAttachments.has(rid) || canUseAttachment(context.store, scope.snapshot.attachments, uploads, rid),
+        );
+      };
       if (mainAction) {
         const writeback = mainWriteback(env, ontology);
         const state = await writeback.load();

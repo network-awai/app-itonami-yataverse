@@ -229,6 +229,10 @@ function b2(env, deps) {
     putTemporaryObjectSet: (id, bytes) => call('PUT', `foundry-temporary-object-sets/${id}`, {
       body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/jose' },
     }),
+    getPrivateAttachment: (key) => call('GET', `foundry-private-attachments/${key}`),
+    putPrivateAttachment: (key, bytes) => call('PUT', `foundry-private-attachments/${key}`, {
+      body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/octet-stream' },
+    }),
     get: (cid) => call('GET', cid),
     head: (cid) => call('HEAD', cid),
     // Content-Length is left to fetch (it is derived from the body) and is not signed.

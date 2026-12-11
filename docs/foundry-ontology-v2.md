@@ -193,6 +193,37 @@ allowlist or the CID read-deny policy.
 [Foundry Get Attachment](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/attachments/get-attachment) ·
 [Foundry List Property Attachments](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/attachment-properties/list-property-attachments)
 
+## Private attachment uploads
+
+The authenticated Worker accepts
+`POST /api/v2/ontologies/attachments/upload?filename=...` with
+`api:ontologies-write`. The official SDK uploads a `File` or
+`createAttachmentUpload(blob, filename)` before applying the Action.
+Main and Scenario Actions validate single and multiple attachment parameters.
+An owned Scenario can carry its attachment references into main through
+an authorized Apply Scenario Action.
+
+Configure `FOUNDRY_ATTACHMENT_KEY` as a Worker secret containing a
+base64url-encoded 32-byte key. The Worker uses the existing B2 credential
+to store encrypted chunks and a manifest under
+`<B2_PREFIX>foundry-private-attachments/`. The manifest becomes visible
+after the chunks are written. Uploads have the same 200,000,000-byte
+application limit as loopback and are subject to the gateway's write
+budgets and the hosting plan's request size limit. Browser uploads through
+the public Worker follow its existing Action write boundary.
+
+The OAuth subject and client that uploaded a file can access it for one
+hour. After that, access requires a reference in a readable main, branch,
+or owned Scenario view. A file submitted by an unauthorized caller cannot
+be associated with an object. Attachment downloads authenticate and
+decrypt each chunk while streaming.
+
+The gateway's B2 credential supports reads and writes. Physical removal
+of expired ciphertext and abandoned upload chunks, Foundry's lifetime
+reuse limits, and live tenant comparison remain open.
+[Foundry Upload Attachment](https://www.palantir.com/docs/foundry/api/v2/ontologies-v2-resources/attachments/upload-attachment) ·
+[Cloudflare Worker limits](https://developers.cloudflare.com/workers/platform/limits/)
+
 ## Media references from published CARs
 
 Declare a `mediaReference` property on the object type and set its value to

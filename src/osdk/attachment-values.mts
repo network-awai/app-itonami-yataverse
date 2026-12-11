@@ -2,6 +2,17 @@ import type { ObjectTypeModel, WireDataType } from './model.mts';
 
 type AttachmentReference = { rid: string };
 
+export const ATTACHMENT_UPLOAD_LIMIT = 200_000_000;
+export const ATTACHMENT_PENDING_TTL_MS = 60 * 60 * 1000;
+
+export function validAttachmentFilename(value: unknown): value is string {
+  return typeof value === 'string' && Boolean(value.trim()) && value.length <= 255 && !/[\u0000-\u001f\u007f/\\]/.test(value);
+}
+
+export function validAttachmentMediaType(value: unknown): value is string {
+  return typeof value === 'string' && /^[\w!#$&^.+-]+\/[\w!#$&^.+-]+$/.test(value);
+}
+
 export function isAttachmentRid(value: unknown): value is string {
   return typeof value === 'string' && /^ri\.attachments\.[A-Za-z0-9_-]*\.attachment\.[A-Za-z0-9_-]{1,160}$/.test(value);
 }

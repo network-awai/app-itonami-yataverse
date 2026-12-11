@@ -31,9 +31,9 @@ key it sends exactly three kinds of request, all to `/<bucket>/<B2_PREFIX><name>
 
 | Request | Used for | B2 permission |
 |---|---|---|
-| `GET` object | blocks, Drive packs, receipt records, retention status records | `readFiles` |
+| `GET` object | blocks, Drive packs, receipt records, retention status records, private Foundry attachment manifests and chunks | `readFiles` |
 | `HEAD` object | does a block exist | `readFiles` |
-| `PUT` object | the same four kinds of object | `writeFiles` |
+| `PUT` object | the same kinds of object as `GET` | `writeFiles` |
 
 It never deletes, lists, copies, names a version, sets a retention or touches bucket settings.
 Locking writes and reads by version use the separate lock key (`B2_LOCK_KEY_ID`).
