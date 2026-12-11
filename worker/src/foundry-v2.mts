@@ -1,5 +1,6 @@
+import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology, type ConjureView } from '../../src/osdk/conjure-links.mts';
 import { createLocalJWKSet, jwtVerify } from 'jose';
-import { androidListingQuery, androidOntologyByIdentifier, androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
+import { androidListingQuery, androidOntologyCatalogs, androidOntologyByIdentifier, androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
 import { carObjectSetSchema } from './foundry-car-object-sets.mts';
 import { mergeCarLinkEdits, projectCarLinkTables } from './foundry-car-link-edits.mts';
 import { objectSetRead, queryObjectSet, readAggregateObjectsRequest, readBulkObjectLinksRequest, readCountObjectsRequest, readObjectSetRequest, readSearchObjectsRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet, validateSearchFields } from './foundry-object-sets.mts';
@@ -18,7 +19,7 @@ import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql
 import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
 import { pageRequestKey, projectSnapshotRows, readSnapshotPage, staleSnapshot, wantsSnapshotPage } from '../../src/osdk/object-set-snapshot.mts';
 import { admitWriteBytes, admitWriteRequest } from './write-limits.mts';
-import { readSnapshotObjectSet, snapshotModel } from './foundry-snapshot-object-sets.mts';
+import { readSnapshotObjectSet, snapshotLinkCatalog, snapshotModel } from './foundry-snapshot-object-sets.mts';
 import { ATTACHMENT_PROPERTY_ROUTE, ATTACHMENT_ROUTE, ATTACHMENT_UPLOAD_ROUTE, attachmentMetadata, canUseAttachment, readAttachmentByRid, readAttachmentProperty } from './foundry-attachments.mts';
 import { isPrivateAttachmentRid, workerPrivateAttachments } from './foundry-private-attachments.mts';
 import { rowAttachmentRids } from '../../src/osdk/attachment-values.mts';
@@ -141,10 +142,12 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     const names = (request.headers.get('access-control-request-headers') ?? '')
       .split(',').map(name => name.trim().toLowerCase()).filter(Boolean);
     const allowedHeaders = mediaRead ? [...browserHeaders, 'range'] : browserHeaders;
-    if (origin === null || !['GET', 'POST'].includes(requested) || names.some(name => !allowedHeaders.includes(name))) {
+    const conjure = conjureLinksRoute(url.pathname);
+    const methods = conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS;
+    if (origin === null || !methods.split(', ').includes(requested) || names.some(name => !allowedHeaders.includes(name))) {
       return error(403, 'PERMISSION_DENIED', 'BrowserPreflightNotAllowed', headers);
     }
-    headers.set('access-control-allow-methods', CORS_ALLOW_METHODS);
+    headers.set('access-control-allow-methods', methods);
     headers.set('access-control-allow-headers', allowedHeaders.join(', '));
     headers.set('access-control-max-age', '600');
     return new Response(null, { status: 204, headers });
@@ -159,6 +162,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
 async function serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now) {
   const stream = /^\/api\/v2\/ontologySubscriptions\/ontologies\/([a-zA-Z0-9_.-]+)\/(streamSubscriptions|linkTypeSubscriptions)$/.exec(url.pathname);
   const publicationRoute = MAIN_PUBLICATION.exec(url.pathname);
+  const conjure = conjureLinksRoute(url.pathname);
   const sqlExecute = url.pathname === `${FOUNDRY_SQL_QUERIES}/execute`;
   const sqlStatus = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getStatus$/.exec(url.pathname);
   const sqlResults = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getResults$/.exec(url.pathname);
@@ -201,11 +205,11 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   const objectSetRoute = loadOperation || createTemporary || getTemporary;
   const interfaceTypes = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/interfaceTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(outgoingLinkTypes)(?:\/([a-zA-Z0-9_.-]+))?)?)?$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/([a-zA-Z0-9_.-]+)\/fullMetadata$/.exec(url.pathname);
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !stream && !publicationRoute && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !interfaceTypes && !query && !queryType && !action && !actionType) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !conjure && !stream && !publicationRoute && !isSqlRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !interfaceTypes && !query && !queryType && !action && !actionType) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || query || action ? 'POST' : 'GET';
-  const methods = publicationRoute ? ['GET', 'PUT'] : [method];
+  const methods = publicationRoute ? ['GET', 'PUT'] : [conjure ? conjureLinksMethod(conjure) : method];
   if (!methods.includes(request.method)) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: methods.join(', ') });
   }
@@ -285,6 +289,50 @@ async function serveFoundryOntologies(request, url, env, readCapped, loadSnapsho
   } catch (failure) {
     if (!(failure instanceof StoreError)) throw failure;
     return error(failure.status, failure.errorCode, failure.errorName);
+  }
+  if (conjure) {
+    if (url.search) return unsupportedQuery();
+    const bytes = await readCapped(request, 1024 * 1024);
+    if (!bytes) return error(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
+    let body: unknown;
+    try {
+      body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    } catch {
+      return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
+    }
+    try {
+      const catalogs: ConjureOntology[] = androidOntologyCatalogs().map(({ model, store }) => ({
+        identity: model,
+        open: (_type, branch) => {
+          if (!isMainBranch(branch)) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
+          return { model, store, revision: store.version };
+        },
+      }));
+      const carViews = new Map<string | undefined, Promise<ConjureView>>();
+      catalogs.unshift({
+        identity: { ...ontology, id: ontology.apiName },
+        objectTypesByRid: { [ontologySnapshot.rid]: ontologySnapshot.apiName },
+        open: (typeName, branch, readLinks) => {
+          if (typeName === ontologySnapshot.apiName) {
+            if (!isMainBranch(branch)) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
+            const primary = approvedSnapshot(env);
+            return snapshotLinkCatalog(ontology, primary, cid => approvedSnapshot(env, cid), cid => approvedParent(env, cid), loadSnapshot);
+          }
+          if (!carViews.has(branch)) {
+            carViews.set(branch, (async () => {
+              const scope = await publishedCarScope(env, branch, loadSnapshot, readLinks ? ontology : undefined);
+              const { context } = carView(ontology, scope);
+              return { ...context, model: context.store.model, revision: [scope.snapshot.basisCid, scope.revision] };
+            })());
+          }
+          return carViews.get(branch)!;
+        },
+      });
+      return reply(await serveConjureLinks(conjure, body, catalogs, [claims.sub, claims.client_id]));
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
   }
   const subjectScenarios = () => workerScenarios(openStore, env.FOUNDRY_SCENARIO_KEY, readCapped,
     claims.sub, ontology.rid, now, env.FOUNDRY_SCENARIO_REVISIONS);

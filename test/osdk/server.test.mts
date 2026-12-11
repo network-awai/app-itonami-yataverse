@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { createClient, createPlatformClient } from '@osdk/client';
+import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks } from '@osdk/api/unstable';
 import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
 import { OntologyObjectSets } from '@osdk/foundry.ontologies';
 import { loadLinks as loadLinksByType } from '@osdk/foundry.ontologies/OntologyObjectV2';
@@ -110,6 +111,58 @@ test('official OSDK iterates grouped links across source object pages', async (t
   for await (const link of client(screen).where({ screenId: 's1' }).experimental_asyncIterLinks(['reviews'])) {
     assert.fail(`Unexpected link on an empty source: ${JSON.stringify(link)}`);
   }
+});
+
+test('official experimental getBulkLinks reads both directions across Conjure pages', async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const [model] = loadModels(['itonami-ui']);
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({
+    ItonamiAppScreen: Array.from({ length: 1001 }, (_, index) => ({ screenId: `s${index}` })),
+    ItonamiReviewItem: [{ reviewId: 'r0', screenId: 's0' }, { reviewId: 'r1000', screenId: 's1000' }],
+  });
+  const requests: Array<{ method: string; path: string; status: number; body: any }> = [];
+  const client = createClient(server.url, model.rid, async () => token, undefined, async (input, options) => {
+    const request = new Request(input, options);
+    const path = new URL(request.url).pathname;
+    const body = path.startsWith('/api/v2/') ? undefined : await request.clone().json();
+    const response = await fetch(request);
+    if (body !== undefined) requests.push({ method: request.method, path, status: response.status, body });
+    return response;
+  });
+  const screen = { type: 'object', apiName: 'ItonamiAppScreen' } as any;
+  const review = { type: 'object', apiName: 'ItonamiReviewItem' } as any;
+  const screens = [];
+  for await (const row of client(screen).asyncIter()) screens.push(row);
+  const links = client(getBulkLinks).getBulkLinks;
+  const result = [];
+  // Put one linked source on each page regardless of object ordering.
+  screens.sort((a, b) => Number(a.$primaryKey.slice(1)) - Number(b.$primaryKey.slice(1)));
+  for await (const entry of links(screens, ['reviews'])) {
+    result.push([entry.object.$primaryKey, entry.linkApiName, entry.otherObjectApiName, entry.otherObjectPk]);
+  }
+  assert.deepEqual(result, ['0', '1000'].map(n => [`s${n}`, 'reviews', 'ItonamiReviewItem', `r${n}`]));
+  const reverseName = model.links.find(link => link.sourceType === review.apiName && link.targetType === screen.apiName)!.apiName;
+  const reverse = [];
+  for await (const entry of links([await client(review).fetchOne('r1000')], [reverseName])) reverse.push(entry.otherObjectPk);
+  assert.deepEqual(reverse, ['s1000']);
+  const pages = requests.filter(request => request.path === '/object-set-service/api/bulk-links');
+  assert.equal(pages.length, 3);
+  assert.equal(pages[0].body.pageToken, undefined);
+  assert.equal(pages[1].body.pageToken.type, 'pageToken');
+  assert.ok(requests.every(request => request.status === 200));
+  assert.equal(new Set(requests.map(request => request.path)).size, 4);
+
+  const last = pages[2].body;
+  const path = '/object-set-service/api/bulk-links';
+  const host = `127.0.0.1:${server.port}`;
+  assert.equal((await raw(server.port, path, { host, 'content-type': 'application/json' }, 'PUT', JSON.stringify(last))).status, 401);
+  const headers = { host, authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  const wrongDirection = structuredClone(last);
+  wrongDirection.linksRequests[0].directedLinkTypes[0].linkSide = 'SOURCE';
+  const denied = await raw(server.port, path, headers, 'PUT', JSON.stringify(wrongDirection));
+  assert.equal(JSON.parse(denied.text).errorName, 'LinkTypeNotFound');
 });
 
 test('official Platform SDK loads typed links across pages and loopback branches', async (t) => {

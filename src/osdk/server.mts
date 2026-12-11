@@ -21,6 +21,7 @@ import { OntologyStore, StoreError, pkKey, type Change, type EditPlanner, type P
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
 import { actionEdits, actionTypeV2, editsResponse, validateAction } from './actions.mts';
 import { syntheticRows } from './seed.mts';
+import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology } from './conjure-links.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
 import { fullMetadata, linkTypeSide, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
 import { selection, loadObjectsPage, loadBulkObjectLinks, loadObjectLinksPage, objectListingQuery, parseBulkObjectLinks } from './object-set-reads.mts';
@@ -1051,6 +1052,18 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     throw new HttpError(get || post ? 404 : 405, get || post ? 'NOT_FOUND' : 'METHOD_NOT_ALLOWED', get || post ? 'RouteNotFound' : 'MethodNotAllowed');
   }
 
+  const conjureOntologies: ConjureOntology[] = [...stores.values()].map(owner => {
+    const { model } = viewOf(owner);
+    return {
+      identity: model,
+      open: (_type, branch) => {
+        const overlay = branchOverlay(branch);
+        const store = overlay ? sqlObjectSetView(model, applyOverlayToTables(buildSqlSnapshot(owner), overlay)).context.store : owner;
+        return { model, store, revision: owner.version };
+      },
+    };
+  });
+
   let port = 0;
   const server = createServer(async (request: IncomingMessage, response: ServerResponse) => {
     const started = Date.now();
@@ -1067,6 +1080,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     try {
       const url = new URL(request.url ?? '/', `http://${LOOPBACK}:${port}`);
       pathname = url.pathname;
+      const conjure = conjureLinksRoute(pathname);
       if (!hostAllowed(request, port)) { send(421, { errorCode: 'PERMISSION_DENIED', errorName: 'HostNotAllowed', parameters: {} }); return; }
       if (origin !== undefined && !isAllowedOrigin(origin)) { send(403, { errorCode: 'PERMISSION_DENIED', errorName: 'OriginNotAllowed', parameters: {} }); return; }
       if (request.method === 'OPTIONS') {
@@ -1077,7 +1091,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         const headers: Record<string, string> = {
           ...cors,
           vary: 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
-          'access-control-allow-methods': CORS_ALLOW_METHODS,
+          'access-control-allow-methods': conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
           'access-control-allow-headers': CORS_ALLOW_HEADERS,
           'access-control-max-age': '600',
           'cache-control': 'no-store',
@@ -1094,6 +1108,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return;
       }
       if (!tokenMatches(expected, bearer(request))) { send(401, { errorCode: 'UNAUTHORIZED', errorName: 'MissingCredentials', parameters: {} }); return; }
+      if (conjure) {
+        if (request.method !== conjureLinksMethod(conjure)) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+        if (url.search) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
+        send(200, await serveConjureLinks(conjure, await readJson(request), conjureOntologies, options.profile));
+        return;
+      }
       if (!url.pathname.startsWith(API)) { send(404, { errorCode: 'NOT_FOUND', errorName: 'RouteNotFound', parameters: {} }); return; }
       const [code, body] = await route(request, url);
       if (body && body.__rawBody instanceof Uint8Array) {

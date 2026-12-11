@@ -106,6 +106,33 @@ test('resident profiles parse strictly and project only the listed names', () =>
   assert.deepEqual(residentFindings(orders(), PROFILE), []);
 });
 
+test('Conjure metadata keeps resident-hidden types and links out of the response', async () => {
+  const model = { ...orders(), resident: PROFILE };
+  await withServer([model], 'resident', async (server, token) => {
+    const post = async (suffix: string, body: Json) => {
+      const response = await fetch(new URL(`ontology-metadata/api/ontology/${suffix}`, server.url), {
+        method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      assert.equal(response.status, 200);
+      return response.json();
+    };
+    const identities = await post('ontology/ontologies/load/all', {});
+    const version = identities.ontologies[model.rid].currentOntologyVersion;
+    const prefix = `ri.ontology.yataverse.object-type.${model.id}.`;
+    const market = prefix + 'Market';
+    const position = prefix + 'Position';
+    const metadata = await post('ontology/bulkLoadEntities', { objectTypes: [position, market].map(objectTypeRid => ({
+      identifier: { type: 'objectTypeRid', objectTypeRid }, versionReference: { type: 'ontologyVersion', ontologyVersion: version },
+    })) });
+    assert.deepEqual(metadata.objectTypes.map(entry => entry?.objectType.rid ?? null), [null, market]);
+    const links = await post('linkTypesForObjectTypes', {
+      objectTypeVersions: { [market]: version, [position]: version }, objectTypeBranches: {},
+    });
+    assert.deepEqual(links.linkTypes, { [market]: [] });
+  });
+});
+
 test('resident server: validate-only preview is VALID; returnEdits, execute and applyBatch are refused; the store does not change', async () => {
   const model = { ...orders(), resident: PROFILE };
   await withServer([model], 'resident', async (server, token) => {

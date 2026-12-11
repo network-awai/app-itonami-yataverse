@@ -2,7 +2,7 @@ import { ontologySnapshot, parentSnapshotLink } from '../../ontology/yataverse.m
 import type { OntologyModel } from '../../src/osdk/model.mts';
 import { loadBulkObjectLinks, type ObjectSetPagination } from '../../src/osdk/object-set-reads.mts';
 import { evaluateObjectSet, findLink, objectRid, parseObjectRid, type Hit } from '../../src/osdk/query.mts';
-import { OntologyStore, pkKey, StoreError } from '../../src/osdk/store.mts';
+import { OntologyStore, pkKey, StoreError, type PrimaryKey } from '../../src/osdk/store.mts';
 import { queryObjectSet, type ObjectSetRead, validateSearchFields } from './foundry-object-sets.mts';
 
 type Json = Record<string, any>;
@@ -38,7 +38,7 @@ export function snapshotModel(ontology: OntologyIdentity): OntologyModel {
     id: ontology.apiName,
     objectTypes: {
       [typeName]: {
-        apiName: typeName,
+        apiName: typeName, rid: ontologySnapshot.rid,
         displayName: ontologySnapshot.displayName,
         pluralDisplayName: ontologySnapshot.pluralDisplayName,
         status: 'ACTIVE',
@@ -53,7 +53,7 @@ export function snapshotModel(ontology: OntologyIdentity): OntologyModel {
     links: [{
       apiName: parentSnapshotLink.apiName,
       displayName: parentSnapshotLink.displayName,
-      linkTypeId: parentSnapshotLink.linkTypeRid,
+      linkTypeId: parentSnapshotLink.linkTypeRid, rid: parentSnapshotLink.linkTypeRid,
       cardinality: 'ONE',
       sourceType: typeName, targetType: typeName,
       sourceKey: parentProperty, targetKey: primaryKey,
@@ -63,16 +63,15 @@ export function snapshotModel(ontology: OntologyIdentity): OntologyModel {
   };
 }
 
-export async function readSnapshotObjectSet(
-  ontology: OntologyIdentity, operation: ObjectSetRead, body: Json, pagination: ObjectSetPagination,
-  primary: string | undefined, approvedKey: (cid: string) => string | undefined,
-  approvedParent: (cid: string) => string | undefined, read: ReadSnapshot, materialize = false,
-): Promise<Json> {
+export function snapshotLinkCatalog(
+  ontology: OntologyIdentity, primary: string | undefined,
+  approvedKey: (cid: string) => string | undefined,
+  approvedParent: (cid: string) => string | undefined, read: ReadSnapshot,
+) {
   if (!primary) throw new StoreError(503, 'UNAVAILABLE', 'SnapshotUnavailable');
   const model = snapshotModel(ontology);
   const store = new OntologyStore(model);
   const context = { store, temporary: new Map<string, Json>() };
-  if (operation === 'searchObjects' || operation === 'aggregateObjects') validateSearchFields(store, body.objectSet);
 
   async function load(cid: string): Promise<void> {
     if (store.get(typeName, cid)) return;
@@ -115,14 +114,27 @@ export async function readSnapshotObjectSet(
     return { type: 'static', objects };
   }
 
+  async function prepareSources(keys: readonly PrimaryKey[]) {
+    const selected = evaluateObjectSet(await disclosed(keys.map(key => store.primaryKey(typeName, key) as string)), context).hits;
+    await loadParents(selected);
+    // Loading a parent as a target does not make it an independently published source.
+    return new Set(selected.map(hit => pkKey(hit.row[primaryKey])));
+  }
+
+  return { model, store, context, disclosed, loadParents, prepareSources, revision: primary };
+}
+
+export async function readSnapshotObjectSet(
+  ontology: OntologyIdentity, operation: ObjectSetRead, body: Json, pagination: ObjectSetPagination,
+  primary: string | undefined, approvedKey: (cid: string) => string | undefined,
+  approvedParent: (cid: string) => string | undefined, read: ReadSnapshot, materialize = false,
+): Promise<Json> {
+  const { model, store, context, disclosed, loadParents, prepareSources } = snapshotLinkCatalog(ontology, primary, approvedKey, approvedParent, read);
+  if (operation === 'searchObjects' || operation === 'aggregateObjects') validateSearchFields(store, body.objectSet);
   if (operation === 'loadLinksByType') {
     const { bulkLinks } = body;
     for (const name of bulkLinks.links) findLink(model, typeName, name);
-    const keys = bulkLinks.primaryKeys.map((key: unknown) => store.primaryKey(typeName, key) as string);
-    const selected = evaluateObjectSet(await disclosed(keys), context).hits;
-    await loadParents(selected);
-    // A parent fetched as a link target does not become an independently published source.
-    const sourceKeys = new Set(selected.map(hit => pkKey(hit.row[primaryKey])));
+    const sourceKeys = await prepareSources(bulkLinks.primaryKeys);
     return loadBulkObjectLinks(model, store, typeName, bulkLinks, pagination, undefined, sourceKeys);
   }
 

@@ -23,6 +23,7 @@ export interface PropertyModel {
 
 export interface ObjectTypeModel {
   apiName: string;
+  rid?: string;
   displayName: string;
   pluralDisplayName: string;
   description?: string;
@@ -36,6 +37,7 @@ export interface ObjectTypeModel {
 /** Directed traversal: target rows whose `targetKey` equals the source row's `sourceKey`. */
 export interface LinkModel {
   apiName: string;
+  rid?: string;
   displayName: string;
   linkTypeId: string;
   sourceType: string;

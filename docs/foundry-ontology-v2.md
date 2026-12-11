@@ -214,6 +214,31 @@ page sizing, cursor lifetime, and link ordering still need comparison with a
 live Foundry tenant. The optional `computeUsage` field is currently omitted.
 [Palantir Platform SDK load links](https://github.com/palantir/foundry-platform-python/blob/develop/foundry_sdk/v2/ontologies/ontology_object.py)
 
+## Experimental OSDK bulk links
+
+The official TypeScript OSDK's experimental `getBulkLinks()` uses these
+read-only Conjure routes on the OAuth Worker and loopback.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| POST | `/ontology-metadata/api/ontology/ontology/ontologies/load/all` | Visible ontology identities and their current version reference |
+| POST | `/ontology-metadata/api/ontology/ontology/bulkLoadEntities` | Requested object-type and property metadata, including the primary-key RID |
+| POST | `/ontology-metadata/api/ontology/linkTypesForObjectTypes` | Link metadata with source and target directions |
+| PUT | `/object-set-service/api/bulk-links` | Source locators, links with typed target locators, and a continuation token |
+
+The adapter serves the current readable schema and uses the same type and
+link RIDs as the other ontology routes. Link requests contain up to 5,000
+source locators and page by source, including sources without links. The
+Worker checks the read scope and current publication and CID policy on each
+request and binds continuation to the caller and applicable revision. CORS
+allows PUT for the bulk-link route under the existing origin allowlist.
+
+The metadata adapter covers the object-type and link metadata requests used
+by the pinned client. Stored schema versions, non-link metadata entities,
+workstate and fork reads, and usage-cost reporting remain outside this
+coverage. Foundry's internal route behavior still needs live comparison.
+[Official OSDK bulk-link iterator](https://github.com/palantir/osdk-ts/blob/main/packages/client/src/__unstable/createBulkLinksAsyncIterFactory.ts)
+
 ## Attachments from published CARs
 
 An object type can declare `attachment` or `array<attachment>` attributes.

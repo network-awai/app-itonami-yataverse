@@ -10,7 +10,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { on, once } from 'node:events';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
+import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
+  __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { OntologyObjectSets } from '@osdk/foundry.ontologies';
 import { aggregate as aggregateObjects, list as listObjects, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
@@ -657,6 +658,19 @@ test('official SDK receives committed Worker link changes in both directions', {
   const sources = async () => (await loadLinksByType(platform, ontology, 'Parent', bulk, { preview: true }))
     .data.map(group => group.sourceObject?.__primaryKey);
 
+  const conjureRequests: Request[] = [];
+  const conjureClient = createClient('https://yataverse.com', ontology, async () => read, undefined, async (input, init) => {
+    const req = new Request(input, init);
+    if (req.method === 'PUT') conjureRequests.push(req.clone());
+    return fetcher(input, init);
+  });
+  const conjure = conjureClient(getBulkLinks).getBulkLinks;
+  async function directed(origin, key: number | string, link: string) {
+    const found = [];
+    const object = await conjureClient(origin).fetchOne(key);
+    for await (const entry of conjure([object], [link])) found.push(entry.otherObjectPk);
+    return found;
+  }
   const scenario = await createScenario(main);
   const scopedUrl = `${host.replace(/^http/, 'ws')}/api/v2/ontologySubscriptions/ontologies/${ontology}/linkTypeSubscriptions?scenarioRid=${scenario.getScenarioReference()}`;
   async function deniedUpgrade(credential: string, origin?: string) {
@@ -729,6 +743,22 @@ test('official SDK receives committed Worker link changes in both directions', {
   await bothReady.promise;
   await main(add).applyAction({ id: 'edge', parentId: 1, childId: 'c1', note: 'first' });
   assert.deepEqual(await sources(), [1]);
+  assert.deepEqual(await directed(parent, 1, 'children'), ['c1']);
+  assert.deepEqual(await directed(child, 'c1', 'parents'), [1]);
+  const wire = await conjureRequests[0].json();
+  const replay = (auth: string, payload = wire) => fetcher(conjureRequests[0].url, {
+    method: 'PUT', headers: { authorization: `Bearer ${auth}`, 'content-type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  assert.equal((await replay(unscoped)).status, 403);
+  const cors = await fetcher(conjureRequests[0].url, { method: 'OPTIONS', headers: {
+    origin: 'http://localhost:5555', 'access-control-request-method': 'PUT',
+    'access-control-request-headers': 'authorization,content-type',
+  } });
+  assert.equal(cors.status, 204);
+  assert.equal(cors.headers.get('access-control-allow-methods'), 'PUT');
+  const unsupported = structuredClone(wire);
+  unsupported.objectSetContext.workstateRid = 'ri.workstate.main.workstate.foreign';
+  assert.equal((await replay(read, unsupported)).status, 400);
   const noScope = createPlatformClient('https://yataverse.com', async () => unscoped, undefined, fetcher);
   await assert.rejects(loadLinksByType(noScope, ontology, 'Parent', bulk, { preview: true }),
     { statusCode: 403, errorName: 'PermissionDenied' });
@@ -752,6 +782,8 @@ test('official SDK receives committed Worker link changes in both directions', {
   await awaitEvents(6);
   await scenario(drop).applyAction({ object: 'edge' });
   assert.deepEqual(await sources(), [2]);
+  assert.deepEqual(await directed(parent, 1, 'children'), []);
+  assert.deepEqual(await directed(child, 'c1', 'parents'), [2]);
   const scoped = await fetcher(`https://yataverse.com/api/v2/ontologies/${ontology}/objects/Parent/loadLinks?scenarioRid=${scenario.getScenarioReference()}`, {
     method: 'POST', headers: { authorization: `Bearer ${write}`, 'content-type': 'application/json' }, body: JSON.stringify(bulk),
   });
