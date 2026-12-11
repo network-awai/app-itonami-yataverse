@@ -2,8 +2,9 @@ import { interfacePropertyMappings, interfaceRow } from './interface-sets.mts';
 import { projectSnapshotRows } from './object-set-snapshot.mts';
 import type { OntologyModel } from './model.mts';
 import { wireObject } from './object-wire.mts';
-import { findLink, order, page, traverse, type EvalContext, type Hit, type ObjectSetResult } from './query.mts';
-import { StoreError, type OntologyStore } from './store.mts';
+import { findLink, MAX_PAGE_SIZE, order, page, pageIterable, traverse, type EvalContext, type Hit, type ObjectSetResult, type ReadOntologyStore } from './query.mts';
+import { pkKey, StoreError, type OntologyStore } from './store.mts';
+import { record } from './object-set-validation.mts';
 
 type Json = Record<string, any>;
 export type ObjectSetPage = 'loadObjects' | 'loadObjectsMultipleObjectTypes' | 'loadObjectsOrInterfaces' | 'searchObjects';
@@ -157,4 +158,84 @@ export function loadObjectLinksPage(
     data.push({ sourceObject, linkedObjects });
   }
   return { ...result, data };
+}
+
+export interface BulkObjectLinksRequest {
+  primaryKeys: (string | number | boolean)[];
+  links: string[];
+  pageSize?: number;
+  pageToken?: string;
+}
+
+export function parseBulkObjectLinks(body: unknown, url: URL): BulkObjectLinksRequest {
+  const queryFields = ['preview', 'sdkPackageRid', 'sdkVersion', 'executeInMemoryOnly'];
+  if ([...url.searchParams].some(([key, value]) => !queryFields.includes(key) || !value
+      || url.searchParams.getAll(key).length !== 1
+      || (key === 'preview' && value !== 'true')
+      || (key === 'executeInMemoryOnly' && value !== 'true' && value !== 'false'))) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
+  }
+  const fields = ['primaryKeys', 'links', 'pageSize', 'pageToken', 'includeComputeUsage'];
+  if (!record(body) || Object.keys(body).some(key => !fields.includes(key))
+      || (body.includeComputeUsage !== undefined && typeof body.includeComputeUsage !== 'boolean')) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidLoadObjectLinksRequest');
+  }
+  if (!Array.isArray(body.primaryKeys) || !body.primaryKeys.length || body.primaryKeys.some(key =>
+    typeof key !== 'string' && typeof key !== 'boolean' && (typeof key !== 'number' || !Number.isFinite(key)))) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPrimaryKeys');
+  }
+  if (!Array.isArray(body.links) || body.links.length < 1 || body.links.length > 50
+      || body.links.some(name => typeof name !== 'string' || !name)) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidLinkTypes');
+  }
+  if (body.pageSize !== undefined && (!Number.isInteger(body.pageSize) || body.pageSize < 1 || body.pageSize > MAX_PAGE_SIZE)) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageSize');
+  }
+  if (body.pageToken !== undefined && (typeof body.pageToken !== 'string' || !body.pageToken)) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageToken');
+  }
+  return { primaryKeys: body.primaryKeys, links: body.links, pageSize: body.pageSize, pageToken: body.pageToken };
+}
+
+export function loadBulkObjectLinks(
+  model: OntologyModel, store: ReadOntologyStore, typeName: string, body: BulkObjectLinksRequest,
+  scope: unknown, followLink?: EvalContext['followLink'], sourceKeys?: ReadonlySet<string>,
+) {
+  const type = store.type(typeName);
+  const primaryKeys = new Map(body.primaryKeys.map(raw => {
+    const key = store.primaryKey(typeName, raw);
+    return [pkKey(key), key];
+  }));
+  if (primaryKeys.size > 5_000) throw new StoreError(400, 'INVALID_ARGUMENT', 'TooManyPrimaryKeys', { maxPrimaryKeys: 5_000 });
+  const names = [...new Set(body.links)];
+  const links = names.map(name => findLink(model, typeName, name));
+
+  function* edges() {
+    for (const [id, key] of primaryKeys) {
+      if (sourceKeys && !sourceKeys.has(id)) continue;
+      const row = store.get(typeName, key);
+      if (!row) continue;
+      const sourceObject = { __apiName: typeName, __primaryKey: row[type.primaryKey] };
+      for (const link of links) {
+        const pk = model.objectTypes[link.targetType].primaryKey;
+        for (const target of followLink ? followLink(link, row) : traverse(store, link, row)) {
+          yield { sourceObject, linkType: link.apiName, targetObject: { __apiName: link.targetType, __primaryKey: target[pk] } };
+        }
+      }
+    }
+  }
+
+  const page = pageIterable(edges(), body.pageSize, body.pageToken,
+    [scope, model.rid, typeName, [...primaryKeys.keys()], names, body.pageSize ?? null]);
+  const groups = new Map<string, { sourceObject: { __apiName: string; __primaryKey: unknown }; linkedObjects: Array<{
+    linkType: string;
+    targetObject: { __apiName: string; __primaryKey: unknown };
+  }> }>();
+  for (const { sourceObject, linkType, targetObject } of page.data) {
+    const key = pkKey(sourceObject.__primaryKey);
+    const group = groups.get(key) ?? { sourceObject, linkedObjects: [] };
+    group.linkedObjects.push({ linkType, targetObject });
+    groups.set(key, group);
+  }
+  return { ...page, data: [...groups.values()] };
 }

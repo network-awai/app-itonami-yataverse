@@ -384,10 +384,7 @@ function tokenDigest(context: unknown, offset: number): string {
   return createHash('sha256').update(JSON.stringify([context, offset])).digest('base64url').slice(0, 32);
 }
 
-/** Offset pagination whose tokens are bound to the request (minus the token). */
-export function page<T>(
-  items: T[], rawSize: unknown, token: unknown, context: unknown, previousContext?: unknown,
-): { data: T[]; nextPageToken?: string } {
+function pageWindow(rawSize: unknown, token: unknown, context: unknown, previousContext?: unknown) {
   const size = rawSize === undefined || rawSize === null ? DEFAULT_PAGE_SIZE : Number(rawSize);
   if (!Number.isInteger(size) || size < 1 || size > MAX_PAGE_SIZE) throw bad('InvalidPageSize', { pageSize: rawSize });
   let offset = 0;
@@ -399,9 +396,38 @@ export function page<T>(
       throw bad('InvalidPageToken');
     }
   }
+  return { offset, size };
+}
+
+/** Offset pagination whose tokens are bound to the request (minus the token). */
+export function page<T>(
+  items: T[], rawSize: unknown, token: unknown, context: unknown, previousContext?: unknown,
+): { data: T[]; nextPageToken?: string } {
+  const { offset, size } = pageWindow(rawSize, token, context, previousContext);
   const data = items.slice(offset, offset + size);
   const next = offset + size;
   return next < items.length ? { data, nextPageToken: `y1.${next}.${tokenDigest(context, next)}` } : { data };
+}
+
+/** Materialize only the requested page, including when a group spans pages. */
+export function pageIterable<T>(
+  items: Iterable<T>, rawSize: unknown, token: unknown, context: unknown,
+): { data: T[]; nextPageToken?: string } {
+  const { offset, size } = pageWindow(rawSize, token, context);
+  const data: T[] = [];
+  let skipped = 0;
+  for (const item of items) {
+    if (skipped < offset) {
+      skipped++;
+      continue;
+    }
+    if (data.length === size) {
+      const next = offset + size;
+      return { data, nextPageToken: `y1.${next}.${tokenDigest(context, next)}` };
+    }
+    data.push(item);
+  }
+  return { data };
 }
 
 // ---------------------------------------------------------------- aggregation

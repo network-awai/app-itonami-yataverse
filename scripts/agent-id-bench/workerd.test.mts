@@ -13,7 +13,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { OntologyObjectSets } from '@osdk/foundry.ontologies';
-import { aggregate as aggregateObjects, list as listObjects, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
+import { aggregate as aggregateObjects, list as listObjects, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
 import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
 import WebSocket from 'ws';
@@ -652,6 +652,11 @@ test('official SDK receives committed Worker link changes in both directions', {
   const host = (await mf.ready).origin;
   const fetcher = (input, init) => mf.dispatchFetch(input, init);
   const main = createClient('https://yataverse.com', ontology, async () => write, undefined, fetcher);
+  const platform = createPlatformClient('https://yataverse.com', async () => read, undefined, fetcher);
+  const bulk = { primaryKeys: [1, 2], links: ['children'] };
+  const sources = async () => (await loadLinksByType(platform, ontology, 'Parent', bulk, { preview: true }))
+    .data.map(group => group.sourceObject?.__primaryKey);
+
   const scenario = await createScenario(main);
   const scopedUrl = `${host.replace(/^http/, 'ws')}/api/v2/ontologySubscriptions/ontologies/${ontology}/linkTypeSubscriptions?scenarioRid=${scenario.getScenarioReference()}`;
   async function deniedUpgrade(credential: string, origin?: string) {
@@ -723,6 +728,10 @@ test('official SDK receives committed Worker link changes in both directions', {
   });
   await bothReady.promise;
   await main(add).applyAction({ id: 'edge', parentId: 1, childId: 'c1', note: 'first' });
+  assert.deepEqual(await sources(), [1]);
+  const noScope = createPlatformClient('https://yataverse.com', async () => unscoped, undefined, fetcher);
+  await assert.rejects(loadLinksByType(noScope, ontology, 'Parent', bulk, { preview: true }),
+    { statusCode: 403, errorName: 'PermissionDenied' });
   const REST = await fetcher(`https://yataverse.com/api/v2/ontologies/${ontology}/objects/Parent/1/links/children`, {
     headers: { authorization: `Bearer ${read}` },
   });
@@ -742,6 +751,12 @@ test('official SDK receives committed Worker link changes in both directions', {
   await main(move).applyAction({ object: 'edge', parentId: 2 });
   await awaitEvents(6);
   await scenario(drop).applyAction({ object: 'edge' });
+  assert.deepEqual(await sources(), [2]);
+  const scoped = await fetcher(`https://yataverse.com/api/v2/ontologies/${ontology}/objects/Parent/loadLinks?scenarioRid=${scenario.getScenarioReference()}`, {
+    method: 'POST', headers: { authorization: `Bearer ${write}`, 'content-type': 'application/json' }, body: JSON.stringify(bulk),
+  });
+  assert.equal(scoped.status, 200);
+  assert.deepEqual(await scoped.json(), { data: [] });
   assert.deepEqual(await recv(raws), { type: 'updates', id: linkId, updates: [forward('REMOVED', 1)] });
   send(raw, 'finish', []);
   assert.deepEqual(await recv(raws), { type: 'subscribeResponses', id: 'finish', responses: [] });

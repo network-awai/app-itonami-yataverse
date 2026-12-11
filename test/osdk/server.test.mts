@@ -10,6 +10,7 @@ import WebSocket from 'ws';
 import { createClient, createPlatformClient } from '@osdk/client';
 import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
 import { OntologyObjectSets } from '@osdk/foundry.ontologies';
+import { loadLinks as loadLinksByType } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { loadModels } from '../../src/osdk/models.mts';
 import { deleteProbe } from './load.mts';
@@ -109,6 +110,45 @@ test('official OSDK iterates grouped links across source object pages', async (t
   for await (const link of client(screen).where({ screenId: 's1' }).experimental_asyncIterLinks(['reviews'])) {
     assert.fail(`Unexpected link on an empty source: ${JSON.stringify(link)}`);
   }
+});
+
+test('official Platform SDK loads typed links across pages and loopback branches', async (t) => {
+  const token = randomBytes(32).toString('base64url');
+  const [model] = loadModels(['itonami-ui']);
+  const type = 'ItonamiAppScreen';
+  const link = 'reviews';
+  const branch = 'ri.branch..branch.lab';
+  const server = await startOsdkServer({
+    models: [model], token, seed: false,
+    branches: { lab: { rid: branch, deletes: [{ objectType: 'ItonamiReviewItem', primaryKey: 'r2' }] } },
+  });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({
+    ItonamiAppScreen: [{ screenId: 's1' }, { screenId: 's2' }],
+    ItonamiReviewItem: [{ screenId: 's1', reviewId: 'r1' }, { screenId: 's1', reviewId: 'r2' }],
+  });
+  const platform = createPlatformClient(server.url, async () => token);
+  const body = { primaryKeys: ['s1', 's2', 's1', 'absent'], links: [link], pageSize: 1 };
+  const first = await loadLinksByType(platform, model.rid, type, body, { preview: true });
+  assert.deepEqual(first.data, [{ sourceObject: { __apiName: type, __primaryKey: 's1' },
+    linkedObjects: [{ linkType: link, targetObject: { __apiName: 'ItonamiReviewItem', __primaryKey: 'r1' } }] }]);
+  assert.ok(first.nextPageToken);
+  const next = { ...body, pageToken: first.nextPageToken };
+  const second = await loadLinksByType(platform, model.rid, type, next, { preview: true });
+  assert.equal(second.data[0].linkedObjects[0].targetObject?.__primaryKey, 'r2');
+  assert.equal(second.nextPageToken, undefined);
+  const lab = await loadLinksByType(platform, model.rid, type, body, { preview: true, branch });
+  assert.deepEqual(lab, { data: first.data });
+  await assert.rejects(loadLinksByType(platform, model.rid, type, next, { preview: true, branch }),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
+  await assert.rejects(loadLinksByType(platform, model.rid, type, { ...body, links: [] }),
+    { statusCode: 400, errorName: 'InvalidLinkTypes' });
+  await assert.rejects(loadLinksByType(platform, model.rid, type, { ...body, links: Array(51).fill(link) }),
+    { statusCode: 400, errorName: 'InvalidLinkTypes' });
+  const keys = Array.from({ length: 5_000 }, (_, index) => `missing-${index}`);
+  assert.deepEqual(await loadLinksByType(platform, model.rid, type, { ...body, primaryKeys: [...keys, keys[0]] }), { data: [] });
+  await assert.rejects(loadLinksByType(platform, model.rid, type, { ...body, primaryKeys: [...keys, 'one-more'] }),
+    { statusCode: 400, errorName: 'TooManyPrimaryKeys' });
 });
 
 test('official OSDK creates and hydrates temporary Object Sets within their ontology and one-hour lifetime', async (t) => {

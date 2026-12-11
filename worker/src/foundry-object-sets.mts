@@ -1,4 +1,4 @@
-import { loadObjectLinksPage, loadObjectsPage, type ObjectSetPagination } from '../../src/osdk/object-set-reads.mts';
+import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, parseBulkObjectLinks, type ObjectSetPagination } from '../../src/osdk/object-set-reads.mts';
 import { aggregate, evaluateObjectSet, validAggregationDuration, validateFilterFields, type ReadOntologyStore } from '../../src/osdk/query.mts';
 import { field, record, scalar, supportsObjectSet, supportsWhere } from '../../src/osdk/object-set-validation.mts';
 import { StoreError, type OntologyStore } from '../../src/osdk/store.mts';
@@ -7,7 +7,7 @@ type Json = Record<string, any>;
 type ReadBody = (request: Request, limit: number) => Promise<Uint8Array | null>;
 
 const readOperations = ['loadObjects', 'loadObjectsMultipleObjectTypes', 'loadObjectsOrInterfaces', 'aggregate', 'loadLinks'] as const;
-export type ObjectSetRead = typeof readOperations[number] | 'searchObjects' | 'aggregateObjects' | 'countObjects';
+export type ObjectSetRead = typeof readOperations[number] | 'searchObjects' | 'aggregateObjects' | 'countObjects' | 'loadLinksByType';
 type ObjectSetOperation = typeof readOperations[number] | 'createTemporary';
 
 export function objectSetRead(parts: string[]): typeof readOperations[number] | undefined {
@@ -69,8 +69,8 @@ function supportsGroup(spec: unknown): boolean {
   }
 }
 
-async function readObjectSetJson(request: Request, readBody: ReadBody): Promise<unknown> {
-  const bytes = await readBody(request, 32 * 1024);
+async function readObjectSetJson(request: Request, readBody: ReadBody, limit = 32 * 1024): Promise<unknown> {
+  const bytes = await readBody(request, limit);
   if (!bytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
   try {
     return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
@@ -141,6 +141,11 @@ export async function readCountObjectsRequest(request: Request, url: URL, object
   return { objectSet: { type: 'base', objectType } };
 }
 
+export async function readBulkObjectLinksRequest(request: Request, url: URL, objectType: string, readBody: ReadBody) {
+  const bulkLinks = parseBulkObjectLinks(await readObjectSetJson(request, readBody, 1024 * 1024), url);
+  return { bulkLinks, objectSet: { type: 'base', objectType } };
+}
+
 export async function readSearchObjectsRequest(request: Request, url: URL, objectType: string, readBody: ReadBody): Promise<Json> {
   const inMemory = url.searchParams.get('executeInMemoryOnly');
   if (!supportsReadQuery(url, ['executeInMemoryOnly']) || (inMemory !== null && !['true', 'false'].includes(inMemory))) {
@@ -196,6 +201,7 @@ export function validateSearchFields(store: ReadOntologyStore, objectSet: Json):
 }
 
 export function queryObjectSet(store: OntologyStore, operation: ObjectSetRead, body: Json, pagination: ObjectSetPagination, materialize = false): Json {
+  if (operation === 'loadLinksByType') return loadBulkObjectLinks(store.model, store, body.objectSet.objectType, body.bulkLinks, pagination);
   if (operation === 'searchObjects' || operation === 'aggregateObjects') validateSearchFields(store, body.objectSet);
   const result = evaluateObjectSet(body.objectSet, { store, temporary: new Map() });
   if (operation === 'countObjects') return { count: result.hits.length };

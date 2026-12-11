@@ -1,8 +1,8 @@
 import { ontologySnapshot, parentSnapshotLink } from '../../ontology/yataverse.mts';
 import type { OntologyModel } from '../../src/osdk/model.mts';
-import type { ObjectSetPagination } from '../../src/osdk/object-set-reads.mts';
-import { evaluateObjectSet, objectRid, parseObjectRid, type Hit } from '../../src/osdk/query.mts';
-import { OntologyStore, StoreError } from '../../src/osdk/store.mts';
+import { loadBulkObjectLinks, type ObjectSetPagination } from '../../src/osdk/object-set-reads.mts';
+import { evaluateObjectSet, findLink, objectRid, parseObjectRid, type Hit } from '../../src/osdk/query.mts';
+import { OntologyStore, pkKey, StoreError } from '../../src/osdk/store.mts';
 import { queryObjectSet, type ObjectSetRead, validateSearchFields } from './foundry-object-sets.mts';
 
 type Json = Record<string, any>;
@@ -113,6 +113,17 @@ export async function readSnapshotObjectSet(
       objects.push(objectRid(model, typeName, cid));
     }
     return { type: 'static', objects };
+  }
+
+  if (operation === 'loadLinksByType') {
+    const { bulkLinks } = body;
+    for (const name of bulkLinks.links) findLink(model, typeName, name);
+    const keys = bulkLinks.primaryKeys.map((key: unknown) => store.primaryKey(typeName, key) as string);
+    const selected = evaluateObjectSet(await disclosed(keys), context).hits;
+    await loadParents(selected);
+    // A parent fetched as a link target does not become an independently published source.
+    const sourceKeys = new Set(selected.map(hit => pkKey(hit.row[primaryKey])));
+    return loadBulkObjectLinks(model, store, typeName, bulkLinks, pagination, undefined, sourceKeys);
   }
 
   // Resolve each base independently. A parent fetched for a link traversal
