@@ -82,14 +82,33 @@ export class FoundryDatasetRevision extends DurableObject {
       }
       if (expectedDraft !== null && draft.basisCid !== expectedDraft) throw new Error('Inconsistent Dataset commit CAR');
       const transaction: Closed = { ...record.transaction, status: 'COMMITTED', closedTime: closeTime(record, committedAt) };
-      const publication: PublishedDatasetTransaction = { ...draft, branch: record.branch, transaction };
-      await txn.put({
-        [key]: { branch: record.branch, owner, transaction },
-        [head]: rid,
-        [publishedKey(rid)]: publication,
-      });
+      await this.#publish(txn, record.branch, owner, transaction, draft);
       await txn.delete(lock);
       return transaction;
+    });
+  }
+
+  async publishImplicit(branch: string, owner: string, transaction: Closed, draft: Draft) {
+    return this.ctx.storage.transaction(async txn => {
+      const lock = openKey(branch);
+      const head = headKey(branch);
+      const key = transactionKey(transaction.rid);
+      const state = await txn.get<string>([lock, head, key]);
+      if (state.has(lock)) return 'open' as const;
+      if (state.has(key) || transaction.status !== 'COMMITTED') throw new Error('Invalid implicit Dataset transaction');
+      if ((state.get(head) ?? draft.anchor.transactionRid) !== draft.parentTransactionRid) return 'conflict' as const;
+      await this.#publish(txn, branch, owner, transaction, draft);
+      return 'committed' as const;
+    });
+  }
+
+  async #publish(txn: DurableObjectTransaction, branch: string, owner: string, transaction: Closed, draft: Draft) {
+    const { rid } = transaction;
+    const publication: PublishedDatasetTransaction = { ...draft, branch, transaction };
+    await txn.put({
+      [transactionKey(rid)]: { branch, owner, transaction },
+      [headKey(branch)]: rid,
+      [publishedKey(rid)]: publication,
     });
   }
 

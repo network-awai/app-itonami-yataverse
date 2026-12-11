@@ -665,10 +665,14 @@ test('Foundry Dataset transaction staging and lifecycle transitions survive rest
   }), key);
   const b2 = fakeB2();
   let badReadback: string | undefined;
+  let failCarPut = false;
   const egress = { ...b2, outbound: async (request: Request) => {
     if (badReadback && request.method === 'GET'
         && new URL(request.url).pathname.includes('/foundry-dataset-transactions/' + rid + '/' + badReadback + '/')) {
       return new Response('corrupted encrypted CAR');
+    }
+    if (failCarPut && request.method === 'PUT' && new URL(request.url).pathname.includes('/foundry-dataset-transactions/')) {
+      return new Response(null, { status: 503 });
     }
     return b2.outbound(request);
   } };
@@ -903,6 +907,78 @@ test('Foundry Dataset transaction staging and lifecycle transitions survive rest
     running = await start(deniedBindings, egress, directory);
     await assert.rejects(Files.list(authorizedReader, rid), { errorName: 'DatasetNotFound' });
     await assert.rejects(Transactions.get(authorizedReader, rid, replacement.rid), { errorName: 'DatasetNotFound' });
+  });
+
+  await t.test('commits implicit SDK file changes without persisting an OPEN slot', async () => {
+    await running!.mf.dispose();
+    running = undefined;
+    running = await start(bindings, egress, directory);
+    const reader = client(publicReader);
+    const key = 'implicit/space + 日本語.dat';
+    const content = (value: string) => new Blob([value], { type: 'application/octet-stream' });
+    const options = { branchName: testBranch };
+    const head = async (branch = 'master') => (await Branches.get(reader, rid, branch)).transactionRid!;
+    const implicitPaths = async (branchName = 'master') => (await Files.list(reader, rid, { branchName })).data.map(file => file.path);
+    const masterBefore = await head();
+    const labBefore = await head(testBranch);
+    await assert.rejects(Files.upload(sdk, rid, key, content('blocked'), options), {
+      errorName: 'OpenTransactionAlreadyExists', parameters: { datasetRid: rid, branchName: testBranch },
+    });
+    assert.equal(await head(testBranch), labBefore);
+    assert.equal((await Transactions.get(sdk, rid, lab.rid)).status, 'OPEN');
+    await Transactions.abort(sdk, rid, lab.rid);
+
+    const priorHistory = (await Datasets.transactions(reader, rid, { preview: true })).data;
+    failCarPut = true;
+    const failed = await running!.mf.dispatchFetch(base.replace(/transactions$/, 'files/') + encodeURIComponent(key) + '/upload', {
+      method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/octet-stream' }, body: 'failed',
+    });
+    assert.equal(failed.status, 503);
+    assert.equal((await failed.json()).errorName, 'DatasetTransactionUnavailable');
+    failCarPut = false;
+    assert.equal(await head(), masterBefore);
+    assert.deepEqual((await Datasets.transactions(reader, rid, { preview: true })).data, priorHistory);
+
+    const first = await Files.upload(sdk, rid, key, content('default'));
+    const implicit = await Transactions.get(reader, rid, first.transactionRid!);
+    assert.equal(implicit.status, 'COMMITTED');
+    assert.equal(implicit.transactionType, 'UPDATE');
+    assert.equal(await head(), first.transactionRid);
+    assert.equal(await (await Files.content(reader, rid, key)).text(), 'default');
+
+    const addOnLab = await Files.upload(sdk, rid, key, content('lab'), { ...options, transactionType: 'APPEND' });
+    assert.equal((await Transactions.get(reader, rid, addOnLab.transactionRid!)).transactionType, 'APPEND');
+    assert.equal(await head(testBranch), addOnLab.transactionRid);
+    assert.equal(await head(), first.transactionRid);
+    await assert.rejects(Files.upload(sdk, rid, key, content('duplicate'), { ...options, transactionType: 'APPEND' }),
+      { errorName: 'FileAlreadyExists' });
+    await assert.rejects(Files.upload(client(scopeReader), rid, 'scope.bin', content('forbidden')),
+      { errorName: 'UploadFilePermissionDenied' });
+    await assert.rejects(Files.deleteFile(reader, rid, key), { errorName: 'DeleteFilePermissionDenied' });
+
+    await Files.deleteFile(sdk, rid, key);
+    const deleted = await head();
+    assert.equal((await Transactions.get(reader, rid, deleted)).transactionType, 'DELETE');
+    assert.ok(!(await implicitPaths()).includes(key));
+    assert.ok((await implicitPaths(testBranch)).includes(key));
+    assert.equal(await (await Files.content(reader, rid, key, { endTransactionRid: first.transactionRid })).text(), 'default');
+    await assert.rejects(Files.deleteFile(sdk, rid, key), { errorName: 'FileNotFoundOnBranch' });
+
+    const results = await Promise.all([
+      Files.upload(sdk, rid, 'parallel-a.bin', content('a')),
+      Files.upload(sdk, rid, 'parallel-b.bin', content('b')),
+    ]);
+    assert.notEqual(results[0].transactionRid, results[1].transactionRid);
+    await running!.mf.dispose();
+    running = undefined;
+    running = await start(bindings, egress, directory);
+    const files = await implicitPaths();
+    assert.ok(files.includes('parallel-a.bin'));
+    assert.ok(files.includes('parallel-b.bin'));
+    assert.ok(!files.includes(key));
+    for (const result of results) {
+      assert.equal((await Transactions.get(reader, rid, result.transactionRid!)).status, 'COMMITTED');
+    }
   });
 });
 
