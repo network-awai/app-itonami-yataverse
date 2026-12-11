@@ -93,6 +93,7 @@ import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEA
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
 import { conjureLinksRoute } from '../../src/osdk/conjure-links.mts';
 import { STREAMING_QUERY_ROUTE } from '../../src/osdk/streaming-query.mts';
+import { FOUNDRY_DATASETS } from './foundry-dataset-reads.mts';
 import { FOUNDRY_ONTOLOGIES, FOUNDRY_SQL_QUERIES, FOUNDRY_SUBSCRIPTIONS, handleFoundryOntologies } from './foundry-v2.mts';
 import type { WorkerStagedAction } from './foundry-staged-actions.mts';
 import { isPublicFoundryRequest } from './foundry-ontology.mts';
@@ -1042,6 +1043,7 @@ async function handleCore(request, env, deps = {}) {
       || conjureLinksRoute(url.pathname)
       || url.pathname.startsWith(FOUNDRY_MEDIA_SETS + '/')
       || url.pathname.startsWith(FOUNDRY_SUBSCRIPTIONS + '/')
+      || url.pathname.startsWith(FOUNDRY_DATASETS + '/')
       || url.pathname === FOUNDRY_SQL_QUERIES || url.pathname.startsWith(FOUNDRY_SQL_QUERIES + '/')) {
     return handleFoundryOntologies(request, url, env, readCapped, async (cid, reader, branch, scenario) => {
       const store = b2(env, deps);

@@ -780,6 +780,51 @@ Foundry tenant remain separate.
 [Foundry SQL dialect](https://www.palantir.com/docs/foundry/sql-warehousing/sql-dialect) ·
 [SQL Studio](https://www.palantir.com/docs/foundry/sql-warehousing/sql-studio)
 
+### Dataset REST reads
+
+The Worker exposes these Foundry v2 reads for entries in the same
+`FOUNDRY_SQL_DATASETS` catalog. Every call requires `api:datasets-read`.
+
+| GET path under `/api/v2/datasets/{datasetRid}` | Result |
+| --- | --- |
+| Dataset root | RID, final path segment as the dataset name, and parent folder RID. |
+| `/branches` | Readable branch heads, with `pageSize` and `pageToken`. |
+| `/branches/{branchName}` | Branch name and head transaction. Percent-encode the entire branch name. |
+| `/getSchema` | Ordered Foundry fields and a version ID. Accepts `branchName`, `endTransactionRid` and `versionId`. |
+| `/readTable` | Arrow or CSV with optional branch, column projection, row limit and a pinned transaction. |
+
+Every returned branch or table requires read access to its registered CAR and
+the entire dataset table. The catalog's optional `readers` also restricts the
+OAuth subject and client. Read-only views with object-level or property-level
+restrictions do not expose dataset metadata or rows. Branch page tokens
+are scoped to the caller, dataset and visible heads.
+
+Set `parentFolderRid` on a Dataset entry to preserve a known Foundry folder RID.
+Without it the Worker derives a local folder RID from the parent path. Set
+`transactionRid` on a branch pin to preserve a known head transaction; create
+a new RID when importing a different transaction. Unspecified head identifiers
+are derived from the dataset, branch and pinned table. Current heads can be
+read by transaction RID in both REST and Dataset SQL. Register past heads
+explicitly under `transactions` to retain access after a branch advances.
+
+The schema ID identifies the ordered schema of the selected snapshot. All
+fields are nullable in the snapshot's table representation, apart from map
+keys. A schema version must match the selected snapshot. By default the reads
+use the catalog's default branch. For a historical snapshot, choose its
+branch and supply `endTransactionRid`. `readTable` also accepts the same RID
+in both transaction parameters. A range spanning distinct transactions
+requires file history. The Worker accepts repeated column parameters from
+the SDK or a comma-separated list. CSV supports scalar columns. Read-table
+responses are bounded to 10,000 rows and 4 MiB. The Dataset writes, file and
+transaction APIs, batch schemas, and Foundry tenant readback require further
+work.
+
+[Foundry Get Dataset](https://www.palantir.com/docs/foundry/api/datasets-v2-resources/datasets/get-dataset) ·
+[Get Branch](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/branches/get-branch) ·
+[List Branches](https://www.palantir.com/docs/foundry/api/datasets-v2-resources/branches/list-branches) ·
+[Get Dataset Schema](https://www.palantir.com/docs/foundry/api/datasets-v2-resources/datasets/get-dataset-schema) ·
+[Read Table Dataset](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/datasets/read-table-dataset)
+
 ## Ontology SQL table providers
 
 `POST /api/v2/sqlQueries/executeOntology?preview=true` accepts
