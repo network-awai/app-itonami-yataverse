@@ -704,12 +704,81 @@ cancellation that wins returns `QueryCanceled` from the result endpoint,
 even if a result write was already in flight. Cancellation is checked
 before and after synchronous SQL evaluation. The evaluator can consume CPU
 within its existing budget if cancellation arrives during that interval.
-Dataset SQL and long-running engines are outside this contract.
+Long-running engines are outside this contract.
 
 [Foundry execute](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/execute-sql-query) ·
 [Get results](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/get-results-sql-query) ·
 [Get status](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/get-status-sql-query) ·
 [Cancel](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/cancel-sql-query)
+
+### Dataset SQL
+
+On the Worker, saved SQL also resolves Dataset references in
+`POST /api/v2/sqlQueries/execute`. Build a CAR with a `datasetTables` block
+and register each readable Dataset in the `FOUNDRY_SQL_DATASETS` binding.
+The Dataset tables have ordered declared columns and rows. For example, a
+snapshot build input can contain:
+
+```json
+{
+  "datasetTables": {
+    "orders": {
+      "columns": [
+        { "name": "sku", "type": "string" },
+        { "name": "quantity", "type": "integer" }
+      ],
+      "rows": [{ "sku": "A-1", "quantity": 7 }]
+    }
+  }
+}
+```
+
+The catalog binding is a JSON array. The following object shows one entry.
+Each pin identifies an approved CAR and an exact table in its verified
+`datasetTables` block. Replace the illustrative CIDs with verified basis CIDs.
+
+```json
+{
+  "rid": "ri.foundry.main.dataset.orders",
+  "path": "/Pilot/Orders",
+  "defaultBranch": "master",
+  "branches": {
+    "master": { "basisCid": "<master CID>", "table": "orders" },
+    "lab": { "basisCid": "<lab CID>", "table": "orders" }
+  },
+  "transactions": {
+    "ri.foundry.main.transaction.initial": {
+      "branch": "master", "basisCid": "<historical CID>", "table": "orders"
+    }
+  },
+  "readers": [{ "subject": "analyst", "clientId": "example-app" }]
+}
+```
+
+A query can select a Dataset by its exact path or RID, a branch with
+`branch_<name>` or a quoted branch prefix, and a registered transaction with
+`VERSION AS OF`. Without an explicit branch, each input uses the first
+existing branch named in `fallbackBranchIds`, or its catalog default when
+no fallbacks were supplied. Dataset input tables can be combined with
+SELECT, joins, CTEs and subqueries. Legacy Ontology tables are outside the
+Dataset query's table catalog.
+
+The optional `readers` list limits the Dataset to exact OAuth subjects and
+clients. The request also needs whole-snapshot read access to every pinned
+CAR. Published unencrypted CARs remain publicly readable directly. The
+Worker compares every selected pin and its current permissions again for
+status, results and cancellation. A changed branch pin invalidates results
+that used that pin. Registered immutable transactions remain available
+while their own pins and permissions stay valid.
+
+Synchronous and asynchronous saved SQL can both serve these inputs.
+Yataverse currently executes them using its bounded SQL evaluator. Foundry
+Dataset management, Furnace execution and comparison against a live
+Foundry tenant remain separate.
+
+[Foundry Execute SQL Query](https://www.palantir.com/docs/foundry/api/sql-queries-v2-resources/sql-queries/execute-sql-query) ·
+[Foundry SQL dialect](https://www.palantir.com/docs/foundry/sql-warehousing/sql-dialect) ·
+[SQL Studio](https://www.palantir.com/docs/foundry/sql-warehousing/sql-studio)
 
 ## Ontology SQL table providers
 

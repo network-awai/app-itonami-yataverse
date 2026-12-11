@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { parseCid } from '../cid.mts';
+import { isDatasetBranch, isDatasetRid, isDatasetTransactionRid, maxDatasetInputs } from '../foundry-dataset-reference.mts';
 import { savedSqlRetentionMs, type SavedSqlExecutionOutcome, type SavedSqlScope } from './saved-sql-execution-state.mts';
 import {
   canceledExecution, executionRetentionMs, executionRunMs, maximumExecutionResultBytes, maximumRunningExecutions,
@@ -51,7 +52,12 @@ function checkOutcome(value: FunctionExecutionOutcome | undefined): value is Fun
 
 function checkSqlScope(scope: SavedSqlScope | undefined): scope is SavedSqlScope {
   return Boolean(scope && typeof scope.basisCid === 'string' && scope.basisCid.length <= 128 && parseCid(scope.basisCid)
-    && Object.keys(scope).every(key => ['basisCid', 'accessViewRevision', 'accessViewBranch'].includes(key))
+    && Object.keys(scope).every(key => ['basisCid', 'accessViewRevision', 'accessViewBranch', 'datasetInputs'].includes(key))
+    && (scope.datasetInputs === undefined || (Array.isArray(scope.datasetInputs) && scope.datasetInputs.length > 0
+      && scope.datasetInputs.length <= maxDatasetInputs && scope.datasetInputs.every(input => input
+        && Object.keys(input).every(key => ['rid', 'branch', 'version', 'binding'].includes(key))
+        && isDatasetRid(input.rid) && isDatasetBranch(input.branch) && typeof input.binding === 'string'
+        && /^[a-f0-9]{64}$/.test(input.binding) && (input.version === undefined || isDatasetTransactionRid(input.version)))))
     && (scope.accessViewRevision === undefined || (typeof scope.accessViewRevision === 'string' && scope.accessViewRevision.length <= 128))
     && (scope.accessViewBranch === undefined || (typeof scope.accessViewBranch === 'string' && scope.accessViewBranch.length <= 256)));
 }

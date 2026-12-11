@@ -649,6 +649,132 @@ test('asynchronous saved SQL shares status, polling and cancellation across inde
   assert.equal((await SqlQueries.getStatus(observer, invalid)).type, 'failed');
 });
 
+
+test('Foundry Dataset SQL resolves verified tables by path, RID, branch and transaction with per-input authorization', { timeout: 20000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.4d3ce075-5d95-4cd1-afd6-feb1b59d4a72';
+  const orders = 'ri.foundry.main.dataset.4b655e46-b08c-4dcb-9c26-b882215f2249';
+  const rates = 'ri.foundry.main.dataset.fe3b3f79-8df2-470c-ae9b-6c8f134c6319';
+  const transaction = 'ri.foundry.main.transaction.47532637-2f94-438c-b13c-da44b3a09679';
+  const branch = 'lab/2026';
+  const path = '`/Pilot/Orders`';
+  const key = randomBytes(32).toString('base64url');
+  const qty = (quantity: number) => ({
+    columns: [{ name: 'item', type: 'string' }, { name: 'quantity', type: 'integer' }],
+    rows: [{ item: 'a', quantity }],
+  });
+  const car = (name, table) => privateCarFixture(ontology, buildOntologySnapshot({
+    id: name, datasetTables: { publishedRows: table, unregisteredRows: qty(999) },
+  }), key);
+  const [master, lab, history, price] = await Promise.all([
+    car('master', qty(2)), car('lab', qty(7)), car('history', qty(1)),
+    car('rates', {
+      columns: [{ name: 'item', type: 'string' }, { name: 'unit', type: 'integer' }],
+      rows: [{ item: 'a', unit: 3 }],
+    }),
+  ]);
+  assert.notEqual(master.snapshot.basisCid, lab.snapshot.basisCid);
+  assert.deepEqual(verifyOntologySnapshot(lab.car).datasetTables.publishedRows, qty(7));
+
+  const cases = [master, lab, history, price];
+  const b2 = fakeB2();
+  for (const item of cases) b2.objects.set('/bucket/ipld/' + item.storeKey, item.encrypted);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const otherIdentity = { ...carReader, clientId: 'one-dataset-reader' };
+  const restricted = { ...restrictedReader, view: { rows: [] } };
+  const issue = ({ subject, clientId }) => new SignJWT({ scope: accessScopes, client_id: clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'dataset-sql', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const pin = item => ({ basisCid: item.snapshot.basisCid, table: 'publishedRows' });
+  const catalog = [
+    {
+      rid: orders, path: '/Pilot/Orders', branches: { master: pin(master), [branch]: pin(lab) },
+      transactions: { [transaction]: { ...pin(history), branch: 'master' } },
+    },
+    { rid: rates, path: '/Pilot/Rates', branches: { master: pin(price) }, readers: [carReader, otherIdentity] },
+  ];
+  const bindings = {
+    ...master.configuration,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'dataset-sql' }] }),
+    FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: cases.slice(1).map(item => item.snapshot.basisCid).join(','),
+    FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify(Object.fromEntries(cases.map(item => [
+      item.snapshot.basisCid, item === price ? [carReader] : [carReader, otherIdentity, restricted],
+    ]))),
+    FOUNDRY_SQL_DATASETS: JSON.stringify(catalog),
+    FOUNDRY_SQL_RESULT_KEY: randomBytes(32).toString('base64url'),
+  };
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'dataset-sql-executions-'));
+  const rpcKey = randomBytes(32).toString('base64url');
+  const node = await startFunctionExecutionCoordinator({ directory, key: rpcKey });
+  const egress = { ...b2, outbound: async request => {
+    const url = new URL(request.url);
+    if (url.hostname !== 'dataset-coordinator.yataverse.test') return b2.outbound(request);
+    return fetch(new URL(url.pathname, node.url), { method: request.method, headers: request.headers, body: await request.arrayBuffer() });
+  } };
+  const first = (await start(bindings, egress)).mf;
+  const workers = [first];
+  t.after(async () => {
+    await Promise.all(workers.map(worker => worker.dispose()));
+    await node.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const owner = await issue(carReader);
+  const client = (mf = first, token = owner) => createPlatformClient('https://yataverse.com', async () => token, undefined,
+    (input, init) => mf.dispatchFetch(input, init));
+  const sdk = client();
+  const readRows = async (platform, queryId) =>
+    decodeArrowIpcStream(new Uint8Array(await (await SqlQueries.getResults(platform, queryId)).arrayBuffer())).rows;
+  async function run(query: string, fallbackBranchIds?: string[]) {
+    const result = await SqlQueries.execute(sdk, { query, fallbackBranchIds });
+    assert.equal(result.type, 'succeeded');
+    return readRows(sdk, result.queryId);
+  }
+  assert.deepEqual(await run(`SELECT quantity FROM ${path}`), [{ quantity: 2 }]);
+  assert.deepEqual(await run(`SELECT quantity FROM \`${orders}\`.branch_master`, [branch]), [{ quantity: 2 }]);
+  assert.deepEqual(await run(`SELECT quantity FROM \`${branch}\`.${path}`), [{ quantity: 7 }]);
+  assert.deepEqual(await run(`SELECT quantity FROM ${path}.\`branch_${branch}\``), [{ quantity: 7 }]);
+  assert.deepEqual(await run(`SELECT quantity FROM ${path} VERSION AS OF \`${transaction}\``), [{ quantity: 1 }]);
+  await assert.rejects(SqlQueries.execute(sdk, { query: 'SELECT * FROM `/pilot/orders`' }), { errorName: 'QueryParseError' });
+  await assert.rejects(SqlQueries.execute(sdk, { query: 'SELECT * FROM unregisteredRows' }), { errorName: 'sql-unknown-table' });
+  await assert.rejects(SqlQueries.execute(client(first, await issue(restricted)), { query: `SELECT * FROM ${path}` }),
+    { errorName: 'ReadQueryInputsPermissionDenied' });
+
+  const joinQuery = `WITH items AS (SELECT item, quantity FROM ${path})
+    SELECT o.quantity * r.unit AS total FROM items o JOIN \`${rates}\` r ON o.item = r.item`;
+  const submitted = await SqlQueries.execute(sdk, { query: joinQuery, fallbackBranchIds: ['missing', branch, 'master'] });
+  assert.equal(submitted.type, 'succeeded');
+  assert.deepEqual(await readRows(sdk, submitted.queryId), [{ total: 21 }]);
+  await assert.rejects(SqlQueries.execute(client(first, await issue(otherIdentity)), { query: joinQuery }),
+    { errorName: 'ReadQueryInputsPermissionDenied' });
+
+  const asyncBindings = {
+    ...bindings, FOUNDRY_SQL_ASYNC_ENABLED: 'true',
+    FOUNDRY_EXECUTION_COORDINATOR_URL: 'https://dataset-coordinator.yataverse.test',
+    FOUNDRY_EXECUTION_COORDINATOR_KEY: rpcKey,
+  };
+  const asyncWorker = (await start(asyncBindings, egress)).mf;
+  workers.push(asyncWorker);
+  const asyncQuery = await SqlQueries.execute(client(asyncWorker), { query: joinQuery });
+  assert.equal(asyncQuery.type, 'running');
+  const observer = (await start({ ...asyncBindings, FOUNDRY_SQL_ASYNC_ENABLED: 'false' }, egress)).mf;
+  workers.push(observer);
+  assert.deepEqual(await readRows(client(observer), asyncQuery.queryId), [{ total: 6 }]);
+
+  const denied = (await start({ ...asyncBindings, FOUNDRY_SQL_DATASETS: JSON.stringify([
+    catalog[0], { ...catalog[1], readers: [otherIdentity] },
+  ]) }, egress)).mf;
+  workers.push(denied);
+  for (const queryId of [submitted.queryId, asyncQuery.queryId]) {
+    await assert.rejects(SqlQueries.getStatus(client(denied), queryId), { errorName: 'ReadQueryInputsPermissionDenied' });
+    await assert.rejects(SqlQueries.getResults(client(denied), queryId), { errorName: 'ReadQueryInputsPermissionDenied' });
+  }
+  const advanced = (await start({ ...bindings, FOUNDRY_SQL_DATASETS: JSON.stringify([
+    { ...catalog[0], branches: { master: pin(master), [branch]: pin(history) } }, catalog[1],
+  ]) }, egress)).mf;
+  workers.push(advanced);
+  await assert.rejects(SqlQueries.getResults(client(advanced), submitted.queryId), { errorName: 'ReadQueryInputsPermissionDenied' });
+});
+
 test('official Platform SDK reads and executes preview Functions v2 through workerd', { timeout: 15000 }, async t => {
   const { privateKey, publicKey } = await generateKeyPair('ES256');
   const auth = (scope: string, subject: string, clientId: string) => new SignJWT({ scope, client_id: clientId })

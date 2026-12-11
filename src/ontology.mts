@@ -8,6 +8,7 @@
 // - AwaiFS IPLD domain-view contract: pinned CIDv1 basis, bounded & read-only,
 //   zero implicit network fetch of remote JSON-LD @context.
 
+import { normalizeDatasetTables } from './foundry-dataset-tables.mts';
 import { declaredColumnTypes, parseOntologyType } from './ontology-sql-types.mts';
 import { cidFor, cidToBytes, cidFromBytes, parseCid, CODEC_DAG_CBOR, SHA2_256 } from './cid.mts';
 import { encodeDagCbor, decodeDagCborWithLinks } from './dag-cbor.mts';
@@ -54,6 +55,7 @@ export const DEFAULT_LIMITS = Object.freeze({
   maxJsonLdDepth: 32,
 });
 
+const ONTOLOGY_DATASET_TABLES_SCHEMA = 'yataverse.ontology-dataset-tables';
 const MAX_DAG_CBOR_DEPTH = 64;
 const MAX_IRI_EXPANSION_DEPTH = 16;
 
@@ -2172,6 +2174,10 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   const sqlFunctionsBlock = sqlFunctions && Object.keys(sqlFunctions).length
     ? encodeBlock({ schema: ONTOLOGY_SQL_FUNCTIONS_SCHEMA, version: 1, functions: sqlFunctions }) : null;
 
+  const datasetTables = input.datasetTables === undefined ? undefined : normalizeDatasetTables(input.datasetTables, limits.maxFacts, bad);
+  const datasetTablesBlock = datasetTables && Object.keys(datasetTables).length
+    ? encodeBlock({ schema: ONTOLOGY_DATASET_TABLES_SCHEMA, version: 1, tables: datasetTables }) : null;
+
   const stats = {
     objectTypes: registry.objectTypes.length,
     connectors: registry.connectors.length,
@@ -2203,6 +2209,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (mediaBlock) rootPayload.mediaItems = { cid: cidToBytes(mediaBlock.cid) };
   if (timeSeriesBlock) rootPayload.timeSeries = { cid: cidToBytes(timeSeriesBlock.cid) };
   if (sqlFunctionsBlock) rootPayload.sqlFunctions = { cid: cidToBytes(sqlFunctionsBlock.cid) };
+  if (datasetTablesBlock) rootPayload.datasetTables = { cid: cidToBytes(datasetTablesBlock.cid) };
   const rootBlock = encodeBlock(rootPayload);
   const blockListRaw = [rootBlock, registryBlock, factsBlock, quadsBlock, joinsBlock];
   if (branchesBlock) blockListRaw.push(branchesBlock);
@@ -2210,6 +2217,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (mediaBlock) blockListRaw.push(mediaBlock);
   if (timeSeriesBlock) blockListRaw.push(timeSeriesBlock);
   if (sqlFunctionsBlock) blockListRaw.push(sqlFunctionsBlock);
+  if (datasetTablesBlock) blockListRaw.push(datasetTablesBlock);
   const blocks = new Map();
   let totalBytes = 0;
   for (const b of blockListRaw) {
@@ -2242,6 +2250,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
       ...(mediaBlock ? { mediaItems: mediaBlock.cid } : {}),
       ...(timeSeriesBlock ? { timeSeries: timeSeriesBlock.cid } : {}),
       ...(sqlFunctionsBlock ? { sqlFunctions: sqlFunctionsBlock.cid } : {}),
+      ...(datasetTablesBlock ? { datasetTables: datasetTablesBlock.cid } : {}),
     },
     blocks,
     blockList,
@@ -2255,6 +2264,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     ...(timeSeriesBlock ? { timeSeries } : {}),
     ...(input.datasets && typeof input.datasets === 'object' ? { datasets: { ...input.datasets } } : {}),
     ...(sqlFunctionsBlock ? { sqlFunctions } : {}),
+    ...(datasetTablesBlock ? { datasetTables } : {}),
     stats,
   };
   defineLazyCarBytes(snapshot, rootBlock.cid, blockList);
@@ -2291,6 +2301,7 @@ export function ontologySnapshotRootLinks(root) {
   if (Object.hasOwn(root, 'mediaItems')) children.mediaItems = extractLinkCid(root.mediaItems, 'mediaItems', requireDagCbor);
   if (Object.hasOwn(root, 'timeSeries')) children.timeSeries = extractLinkCid(root.timeSeries, 'timeSeries', requireDagCbor);
   if (Object.hasOwn(root, 'sqlFunctions')) children.sqlFunctions = extractLinkCid(root.sqlFunctions, 'sqlFunctions', requireDagCbor);
+  if (Object.hasOwn(root, 'datasetTables')) children.datasetTables = extractLinkCid(root.datasetTables, 'datasetTables', requireDagCbor);
   const parentBasisCid = root.parentBasis ? extractLinkCid(root.parentBasis, 'parentBasis', requireDagCbor) : null;
   return { children, parentBasisCid };
 }
@@ -2360,7 +2371,8 @@ export function verifyOntologySnapshot(
 
   const links = ontologySnapshotRootLinks(rootDecoded);
   const { registry: registryCid, facts: factsCid, quads: quadsCid, joins: joinsCid, branches: branchesCid,
-    attachments: attachmentsCid, mediaItems: mediaCid, timeSeries: timeSeriesCid, sqlFunctions: sqlFunctionsCid } = links.children;
+    attachments: attachmentsCid, mediaItems: mediaCid, timeSeries: timeSeriesCid, sqlFunctions: sqlFunctionsCid,
+    datasetTables: datasetTablesCid } = links.children;
   const parentBasisCid = links.parentBasisCid;
 
   const expectedChildCids = new Set([resolvedRoot, ...Object.values(links.children)]);
@@ -2474,6 +2486,14 @@ export function verifyOntologySnapshot(
     }
     sqlFunctions = normalizeSnapshotSqlFunctions(block.functions);
   }
+  let datasetTables;
+  if (datasetTablesCid) {
+    const block = fromDagCborSafe(verifiedBlocks.get(datasetTablesCid).value);
+    if (block?.schema !== ONTOLOGY_DATASET_TABLES_SCHEMA || block.version !== 1) {
+      bad('invalid-dataset-tables-block', datasetTablesCid);
+    }
+    datasetTables = normalizeDatasetTables(block.tables, limits.maxFacts, bad);
+  }
   verifySnapshotPropertyReferences(registry, factsDoc.facts, branches, attachments, mediaItems, timeSeries);
 
   const blockList = [...blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));
@@ -2497,6 +2517,7 @@ export function verifyOntologySnapshot(
       ...(mediaCid ? { mediaItems: mediaCid } : {}),
       ...(timeSeriesCid ? { timeSeries: timeSeriesCid } : {}),
       ...(sqlFunctionsCid ? { sqlFunctions: sqlFunctionsCid } : {}),
+      ...(datasetTablesCid ? { datasetTables: datasetTablesCid } : {}),
     },
     blocks,
     blockList,
@@ -2509,6 +2530,7 @@ export function verifyOntologySnapshot(
     ...(mediaItems ? { mediaItems } : {}),
     ...(timeSeries ? { timeSeries } : {}),
     ...(sqlFunctions ? { sqlFunctions } : {}),
+    ...(datasetTables ? { datasetTables } : {}),
     stats: {
       objectTypes: registry.objectTypes.length,
       connectors: registry.connectors.length,
