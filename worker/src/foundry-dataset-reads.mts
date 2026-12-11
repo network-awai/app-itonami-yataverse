@@ -19,9 +19,9 @@ export const datasetReadRoute = /^\/api\/v2\/datasets\/([^/]+)(?:\/(getSchema|re
 const transactionRoute = /^\/api\/v2\/datasets\/([^/]+)\/transactions(?:\/([^/]+))?$/;
 const branchHistoryRoute = /^\/api\/v2\/datasets\/([^/]+)\/branches\/([^/]+)\/transactions$/;
 
-type DatasetResolver = ReturnType<typeof foundryDatasetTables>;
-type DatasetResource = NonNullable<ReturnType<DatasetResolver['dataset']>>;
-type DatasetReader = { subject: string; clientId?: string };
+export type DatasetResolver = ReturnType<typeof foundryDatasetTables>;
+export type DatasetResource = NonNullable<ReturnType<DatasetResolver['dataset']>>;
+export type DatasetReader = { subject: string; clientId?: string };
 type DatasetSnapshot = NonNullable<Awaited<ReturnType<DatasetResolver['read']>>>;
 
 const maxSchemaBatchSize = 1_000;
@@ -44,21 +44,21 @@ function schemaField(type: SqlArrowType, name?: string, nullable = true): Datase
   return { ...field, type: 'MAP', mapKeyType: schemaField(type.key, undefined, false), mapValueType: schemaField(type.value) };
 }
 
-function decodeSegment(segment: string) {
+export function decodeSegment(segment: string) {
   try { return decodeURIComponent(segment); }
   catch { throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPathParameter'); }
 }
 
-function notFound(name: string, parameters: Record<string, string | undefined>) {
+export function notFound(name: string, parameters: Record<string, string | undefined>) {
   return new StoreError(404, 'NOT_FOUND', name, parameters);
 }
 
-function denyHidden(failure: unknown, hideStorageDeny = false): undefined {
+export function denyHidden(failure: unknown, hideStorageDeny = false): undefined {
   if (failure instanceof StoreError && (failure.status === 403 || (hideStorageDeny && failure.status === 451))) return;
   throw failure;
 }
 
-function readableDataset(resolver: DatasetResolver, rid: string) {
+export function readableDataset(resolver: DatasetResolver, rid: string) {
   try { return isDatasetRid(rid) ? resolver.dataset(rid) : undefined; }
   catch (failure) { return denyHidden(failure); }
 }
@@ -77,7 +77,7 @@ export function datasetHistoryPermissionParameters(route: NonNullable<ReturnType
   catch { return undefined; }
 }
 
-async function* visibleBranches(resolver: DatasetResolver, resource: DatasetResource) {
+export async function* visibleBranches(resolver: DatasetResolver, resource: DatasetResource) {
   for (const name of Array.from(resource.branches.keys()).sort()) {
     const head = await resolver.read(resource, name).catch(failure => denyHidden(failure, true));
     if (head) yield { name, transactionRid: head.endTransactionRid };
@@ -145,6 +145,7 @@ export async function readFoundryDatasetTransactions(
 }
 
 function datasetSchema(rid: string, selected: DatasetSnapshot, requestedVersion?: string) {
+  if (!selected.table) return undefined;
   const types = datasetSqlTable(rid, selected.table).columnTypes!;
   const schema = { fieldSchemaList: selected.table.columns.map(({ name }) => schemaField(types.get(name)!, name)) };
   const versionId = datasetReferenceUuid('schema', rid, JSON.stringify(schema));
@@ -301,7 +302,10 @@ export async function readFoundryDataset(
     throw schemaMissing();
   }
   if (operation === 'branches') return Response.json({ name: selected.branchName, transactionRid: selected.endTransactionRid });
-  if (operation === 'readTable') return tableResponse(datasetRid, selected.table, url);
+  if (operation === 'readTable') {
+    if (!selected.table) throw new StoreError(400, 'INVALID_ARGUMENT', 'DatasetReadNotSupported', { datasetRid });
+    return tableResponse(datasetRid, selected.table, url);
+  }
 
   const schema = datasetSchema(datasetRid, selected, url.searchParams.get('versionId') ?? undefined);
   if (!schema) throw schemaMissing();

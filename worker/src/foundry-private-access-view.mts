@@ -94,7 +94,7 @@ export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccess
       lookupCellMarkings(markingsByObject.get(pkKey([objectType, primaryKey])), property, element)
     : undefined;
   const scoped = {
-    ...snapshot, facts, quads, mediaItems, branches: [], datasetTables: undefined,
+    ...snapshot, facts, quads, mediaItems, branches: [], datasetTables: undefined, datasetFileChanges: undefined,
     accessViewRevision: revision, accessViewBranch, accessViewScenario, propertyMarkings,
     stats: { ...snapshot.stats, facts: facts.length, quads: quads.length },
   };

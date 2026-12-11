@@ -8,6 +8,7 @@
 // - AwaiFS IPLD domain-view contract: pinned CIDv1 basis, bounded & read-only,
 //   zero implicit network fetch of remote JSON-LD @context.
 
+import { isDatasetFilePath } from './foundry-dataset-reference.mts';
 import { normalizeDatasetTables } from './foundry-dataset-tables.mts';
 import { declaredColumnTypes, parseOntologyType } from './ontology-sql-types.mts';
 import { cidFor, cidToBytes, cidFromBytes, parseCid, CODEC_DAG_CBOR, SHA2_256 } from './cid.mts';
@@ -56,6 +57,7 @@ export const DEFAULT_LIMITS = Object.freeze({
 });
 
 const ONTOLOGY_DATASET_TABLES_SCHEMA = 'yataverse.ontology-dataset-tables';
+const ONTOLOGY_DATASET_FILES_SCHEMA = 'yataverse.ontology-dataset-file-changes';
 const MAX_DAG_CBOR_DEPTH = 64;
 const MAX_IRI_EXPANSION_DEPTH = 16;
 
@@ -1910,6 +1912,43 @@ function normalizeSnapshotMediaItems(input, maxBytes, { allowBase64 = false } = 
   return new Map([...records].sort(([a], [b]) => compareCodeUnits(a, b)));
 }
 
+export type DatasetFileChange = { path: string; updatedTime: string; bytes: Uint8Array } | { path: string; deleted: true };
+
+function normalizeDatasetFileChanges(input: unknown, limits, allowBase64 = false): Record<string, DatasetFileChange[]> {
+  if (!isRecord(input)) bad('invalid-dataset-file-changes', 'expected a map keyed by Dataset table name');
+  let totalBytes = 0;
+  let totalChanges = 0;
+  return Object.fromEntries(Object.entries(input).map(([table, changes]) => {
+    assertSafeKey(table, 'datasetFileChanges');
+    if (!table || table.length > 128 || !Array.isArray(changes)) bad('invalid-dataset-file-changes', table);
+    totalChanges += changes.length;
+    if (totalChanges > limits.maxFacts) bad('limit-exceeded', 'dataset file changes');
+    const paths = new Set<string>();
+    const files: DatasetFileChange[] = changes.map(change => {
+      if (!isRecord(change) || !isDatasetFilePath(change.path) || paths.has(change.path)) {
+        bad('invalid-dataset-file-path', table);
+      }
+      const { path } = change;
+      paths.add(path);
+      if (change.deleted === true) {
+        if (Object.keys(change).some(key => key !== 'path' && key !== 'deleted')) bad('invalid-dataset-file-deletion', path);
+        return { path, deleted: true };
+      }
+      const { updatedTime } = change;
+      if (typeof updatedTime !== 'string' || timestampNanos(updatedTime) === undefined
+          || Object.keys(change).some(key => !['path', 'updatedTime', 'bytes', 'contentBase64'].includes(key))) {
+        bad('invalid-dataset-file-metadata', path);
+      }
+      const bytes = snapshotBlobBytes(change, limits.maxBytes - totalBytes, allowBase64, 'invalid-dataset-file-bytes', path);
+      if (!(bytes instanceof Uint8Array)) bad('invalid-dataset-file-bytes', path);
+      totalBytes += bytes.byteLength;
+      if (totalBytes > limits.maxBytes) bad('limit-exceeded', 'dataset file bytes');
+      return { path, updatedTime, bytes: Uint8Array.from(bytes) };
+    });
+    return [table, files.sort((left, right) => compareCodeUnits(left.path, right.path))];
+  }));
+}
+
 function normalizeSnapshotSqlFunctions(input) {
   const isList = Array.isArray(input);
   if (!isList && !isRecord(input)) bad('invalid-sql-functions', 'sqlFunctions must be an array or an object');
@@ -2178,6 +2217,11 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   const datasetTablesBlock = datasetTables && Object.keys(datasetTables).length
     ? encodeBlock({ schema: ONTOLOGY_DATASET_TABLES_SCHEMA, version: 1, tables: datasetTables }) : null;
 
+  const datasetFileChanges = input.datasetFileChanges === undefined
+    ? undefined : normalizeDatasetFileChanges(input.datasetFileChanges, limits, true);
+  const datasetFilesBlock = datasetFileChanges && Object.keys(datasetFileChanges).length
+    ? encodeBlock({ schema: ONTOLOGY_DATASET_FILES_SCHEMA, version: 1, changes: datasetFileChanges }) : null;
+
   const stats = {
     objectTypes: registry.objectTypes.length,
     connectors: registry.connectors.length,
@@ -2210,6 +2254,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (timeSeriesBlock) rootPayload.timeSeries = { cid: cidToBytes(timeSeriesBlock.cid) };
   if (sqlFunctionsBlock) rootPayload.sqlFunctions = { cid: cidToBytes(sqlFunctionsBlock.cid) };
   if (datasetTablesBlock) rootPayload.datasetTables = { cid: cidToBytes(datasetTablesBlock.cid) };
+  if (datasetFilesBlock) rootPayload.datasetFileChanges = { cid: cidToBytes(datasetFilesBlock.cid) };
   const rootBlock = encodeBlock(rootPayload);
   const blockListRaw = [rootBlock, registryBlock, factsBlock, quadsBlock, joinsBlock];
   if (branchesBlock) blockListRaw.push(branchesBlock);
@@ -2218,6 +2263,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (timeSeriesBlock) blockListRaw.push(timeSeriesBlock);
   if (sqlFunctionsBlock) blockListRaw.push(sqlFunctionsBlock);
   if (datasetTablesBlock) blockListRaw.push(datasetTablesBlock);
+  if (datasetFilesBlock) blockListRaw.push(datasetFilesBlock);
   const blocks = new Map();
   let totalBytes = 0;
   for (const b of blockListRaw) {
@@ -2251,6 +2297,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
       ...(timeSeriesBlock ? { timeSeries: timeSeriesBlock.cid } : {}),
       ...(sqlFunctionsBlock ? { sqlFunctions: sqlFunctionsBlock.cid } : {}),
       ...(datasetTablesBlock ? { datasetTables: datasetTablesBlock.cid } : {}),
+      ...(datasetFilesBlock ? { datasetFileChanges: datasetFilesBlock.cid } : {}),
     },
     blocks,
     blockList,
@@ -2265,6 +2312,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     ...(input.datasets && typeof input.datasets === 'object' ? { datasets: { ...input.datasets } } : {}),
     ...(sqlFunctionsBlock ? { sqlFunctions } : {}),
     ...(datasetTablesBlock ? { datasetTables } : {}),
+    ...(datasetFilesBlock ? { datasetFileChanges } : {}),
     stats,
   };
   defineLazyCarBytes(snapshot, rootBlock.cid, blockList);
@@ -2302,6 +2350,7 @@ export function ontologySnapshotRootLinks(root) {
   if (Object.hasOwn(root, 'timeSeries')) children.timeSeries = extractLinkCid(root.timeSeries, 'timeSeries', requireDagCbor);
   if (Object.hasOwn(root, 'sqlFunctions')) children.sqlFunctions = extractLinkCid(root.sqlFunctions, 'sqlFunctions', requireDagCbor);
   if (Object.hasOwn(root, 'datasetTables')) children.datasetTables = extractLinkCid(root.datasetTables, 'datasetTables', requireDagCbor);
+  if (Object.hasOwn(root, 'datasetFileChanges')) children.datasetFileChanges = extractLinkCid(root.datasetFileChanges, 'datasetFileChanges', requireDagCbor);
   const parentBasisCid = root.parentBasis ? extractLinkCid(root.parentBasis, 'parentBasis', requireDagCbor) : null;
   return { children, parentBasisCid };
 }
@@ -2372,7 +2421,7 @@ export function verifyOntologySnapshot(
   const links = ontologySnapshotRootLinks(rootDecoded);
   const { registry: registryCid, facts: factsCid, quads: quadsCid, joins: joinsCid, branches: branchesCid,
     attachments: attachmentsCid, mediaItems: mediaCid, timeSeries: timeSeriesCid, sqlFunctions: sqlFunctionsCid,
-    datasetTables: datasetTablesCid } = links.children;
+    datasetTables: datasetTablesCid, datasetFileChanges: datasetFilesCid } = links.children;
   const parentBasisCid = links.parentBasisCid;
 
   const expectedChildCids = new Set([resolvedRoot, ...Object.values(links.children)]);
@@ -2494,6 +2543,14 @@ export function verifyOntologySnapshot(
     }
     datasetTables = normalizeDatasetTables(block.tables, limits.maxFacts, bad);
   }
+  let datasetFileChanges;
+  if (datasetFilesCid) {
+    const block = fromDagCborSafe(verifiedBlocks.get(datasetFilesCid).value);
+    if (block?.schema !== ONTOLOGY_DATASET_FILES_SCHEMA || block.version !== 1) {
+      bad('invalid-dataset-file-changes-block', datasetFilesCid);
+    }
+    datasetFileChanges = normalizeDatasetFileChanges(block.changes, limits);
+  }
   verifySnapshotPropertyReferences(registry, factsDoc.facts, branches, attachments, mediaItems, timeSeries);
 
   const blockList = [...blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));
@@ -2518,6 +2575,7 @@ export function verifyOntologySnapshot(
       ...(timeSeriesCid ? { timeSeries: timeSeriesCid } : {}),
       ...(sqlFunctionsCid ? { sqlFunctions: sqlFunctionsCid } : {}),
       ...(datasetTablesCid ? { datasetTables: datasetTablesCid } : {}),
+      ...(datasetFilesCid ? { datasetFileChanges: datasetFilesCid } : {}),
     },
     blocks,
     blockList,
@@ -2531,6 +2589,7 @@ export function verifyOntologySnapshot(
     ...(timeSeries ? { timeSeries } : {}),
     ...(sqlFunctions ? { sqlFunctions } : {}),
     ...(datasetTables ? { datasetTables } : {}),
+    ...(datasetFileChanges ? { datasetFileChanges } : {}),
     stats: {
       objectTypes: registry.objectTypes.length,
       connectors: registry.connectors.length,

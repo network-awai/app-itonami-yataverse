@@ -795,6 +795,9 @@ The Worker exposes these Foundry v2 reads for entries in the same
 | `/transactions/{transactionRid}` | A committed transaction with registered metadata. |
 | `/transactions?preview=true` | Paginated transaction history ordered by newest creation time. |
 | `/branches/{branchName}/transactions?preview=true` | Paginated history for the named branch. The default page size is 20 and the maximum is 50. |
+| `/files` | Paginated file metadata with optional `pathPrefix`. |
+| `/files/{filePath}` | File metadata, including its last modifying transaction. |
+| `/files/{filePath}/content` | The selected file's bytes as `application/octet-stream`. |
 
 For a batch, send `POST /api/v2/datasets/getSchemaBatch` with an array of up
 to 1,000 entries. Each entry has a `datasetRid` and can specify
@@ -803,10 +806,10 @@ read. The `data` map omits missing or inaccessible selections. The last
 selection wins if a Dataset RID appears more than once. Batch reads apply
 the same 16 MiB aggregate CAR read limit as registered Dataset SQL.
 
-Every returned branch or table requires read access to its registered CAR and
-the entire dataset table. The catalog's optional `readers` also restricts the
+Every Dataset read requires access to its registered CAR and the complete
+registered Dataset input. The catalog's optional `readers` also restricts the
 OAuth subject and client. Read-only views with object-level or property-level
-restrictions do not expose dataset metadata or rows. Branch page tokens
+restrictions do not expose Dataset metadata, rows or files. Branch page tokens
 are scoped to the caller, dataset and visible heads.
 
 Set `parentFolderRid` on a Dataset entry to preserve a known Foundry folder RID.
@@ -836,9 +839,36 @@ branch and supply `endTransactionRid`. `readTable` also accepts the same RID
 in both transaction parameters. A range spanning distinct transactions
 requires file history. The Worker accepts repeated column parameters from
 the SDK or a comma-separated list. CSV supports scalar columns. Read-table
-responses are bounded to 10,000 rows and 4 MiB. Dataset writes, file APIs,
-open and aborted transaction lifecycle, and Foundry tenant readback require
-further work.
+responses are bounded to 10,000 rows and 4 MiB. Dataset writes, file uploads
+and deletions, open and aborted transaction lifecycle, tabular reads over a
+multi-transaction range, and Foundry tenant readback require further work.
+
+#### Dataset files
+
+Store the changes for a committed transaction under
+`datasetFileChanges[table]` in its CAR. Use the same `table` key in the
+approved Dataset pin. A file addition or replacement has `path`,
+`updatedTime` in ISO 8601, and either binary `bytes` or `contentBase64` on
+build input. A deletion has `path` and `deleted: true`. An empty array
+records that the transaction has no file changes. Paths are relative and
+the entire path is percent-encoded as one path parameter.
+
+Supply `parentTransactionRid` on the branch pin or historical pin that owns
+the transaction. An explicit null denotes the lineage root. The registered
+transaction type controls how changes apply. `SNAPSHOT` starts a fresh view,
+`APPEND` adds, `UPDATE` adds or replaces, and `DELETE` removes. A fork can
+reference an ancestor registered on another branch.
+
+File APIs use the latest view of the selected branch by default. Set
+`endTransactionRid` for a historical view, or set both transaction
+parameters for an inclusive range. Equal RIDs select only that
+transaction's file changes. A later snapshot resets the selected view
+inside a range. Every contributing CAR and any explicitly selected
+boundaries must be readable. Missing change history returns
+`DatasetFileHistoryUnavailable`. The Worker uses its 8 MiB per-CAR and
+16 MiB aggregate CAR read limits. An optional `pathPrefix` matches just the
+exact path when a file with that name exists. Page tokens are bound to the
+reader, the selected transaction range and the prefix.
 
 [Foundry Get Dataset](https://www.palantir.com/docs/foundry/api/datasets-v2-resources/datasets/get-dataset) ·
 [Get Branch](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/branches/get-branch) ·
@@ -848,7 +878,10 @@ further work.
 [Read Table Dataset](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/datasets/read-table-dataset) ·
 [Get Transaction](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/transactions/get-transaction) ·
 [List Transactions Of Dataset](https://www.palantir.com/docs/foundry/api/datasets-v2-resources/datasets/list-transactions-of-dataset) ·
-[Get Branch Transaction History](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/branches/get-branch-transaction-history)
+[Get Branch Transaction History](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/branches/get-branch-transaction-history) ·
+[List Files](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/files/list-files) ·
+[Get File](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/files/get-file) ·
+[Get File Content](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/files/get-file-content)
 
 ## Ontology SQL table providers
 
