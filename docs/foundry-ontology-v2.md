@@ -792,6 +792,9 @@ The Worker exposes these Foundry v2 reads for entries in the same
 | `/branches/{branchName}` | Branch name and head transaction. Percent-encode the entire branch name. |
 | `/getSchema` | Ordered Foundry fields and a version ID. Accepts `branchName`, `endTransactionRid` and `versionId`. |
 | `/readTable` | Arrow or CSV with optional branch, column projection, row limit and a pinned transaction. |
+| `/transactions/{transactionRid}` | A committed transaction with registered metadata. |
+| `/transactions?preview=true` | Paginated transaction history ordered by newest creation time. |
+| `/branches/{branchName}/transactions?preview=true` | Paginated history for the named branch. The default page size is 20 and the maximum is 50. |
 
 For a batch, send `POST /api/v2/datasets/getSchemaBatch` with an array of up
 to 1,000 entries. Each entry has a `datasetRid` and can specify
@@ -814,6 +817,17 @@ are derived from the dataset, branch and pinned table. Current heads can be
 read by transaction RID in both REST and Dataset SQL. Register past heads
 explicitly under `transactions` to retain access after a branch advances.
 
+To expose a committed transaction in the history, supply a
+`transactionMetadata` object on its branch or historical pin. The object
+contains `transactionType` (`APPEND`, `UPDATE`, `SNAPSHOT` or `DELETE`),
+`createdTime`, and an optional `closedTime` in ISO 8601 with a time zone.
+Use the recorded transaction times. Duplicate pins for the same head must
+agree on the metadata when both supply it. Legacy pins without metadata
+remain addressable in SQL, schema and table reads. The history lists readable
+committed entries with registered metadata. Branch history also requires
+access to the current branch head. History page tokens are bound to the
+reader, dataset, branch scope and visible transaction list.
+
 The schema ID identifies the ordered schema of the selected snapshot. All
 fields are nullable in the snapshot's table representation, apart from map
 keys. A schema version must match the selected snapshot. By default the reads
@@ -822,16 +836,19 @@ branch and supply `endTransactionRid`. `readTable` also accepts the same RID
 in both transaction parameters. A range spanning distinct transactions
 requires file history. The Worker accepts repeated column parameters from
 the SDK or a comma-separated list. CSV supports scalar columns. Read-table
-responses are bounded to 10,000 rows and 4 MiB. The Dataset writes, file and
-transaction APIs, and Foundry tenant readback require further
-work.
+responses are bounded to 10,000 rows and 4 MiB. Dataset writes, file APIs,
+open and aborted transaction lifecycle, and Foundry tenant readback require
+further work.
 
 [Foundry Get Dataset](https://www.palantir.com/docs/foundry/api/datasets-v2-resources/datasets/get-dataset) ·
 [Get Branch](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/branches/get-branch) ·
 [List Branches](https://www.palantir.com/docs/foundry/api/datasets-v2-resources/branches/list-branches) ·
 [Get Dataset Schema](https://www.palantir.com/docs/foundry/api/datasets-v2-resources/datasets/get-dataset-schema) ·
 [Get Schema Datasets Batch](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/datasets/get-schema-datasets-batch) ·
-[Read Table Dataset](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/datasets/read-table-dataset)
+[Read Table Dataset](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/datasets/read-table-dataset) ·
+[Get Transaction](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/transactions/get-transaction) ·
+[List Transactions Of Dataset](https://www.palantir.com/docs/foundry/api/datasets-v2-resources/datasets/list-transactions-of-dataset) ·
+[Get Branch Transaction History](https://www.palantir.com/docs/foundry/api/v2/datasets-v2-resources/branches/get-branch-transaction-history)
 
 ## Ontology SQL table providers
 

@@ -26,7 +26,7 @@ import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
 import WebSocket from 'ws';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction } from '@osdk/api/unstable';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
-import { Branches, Datasets } from '@osdk/foundry.datasets';
+import { Branches, Datasets, Transactions } from '@osdk/foundry.datasets';
 import { assertSavedSqlFormats } from '../../test/foundry/saved-sql-fixture.mts';
 import { startFunctionExecutionCoordinator } from '../../src/osdk/function-execution-coordinator.mts';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
@@ -784,6 +784,7 @@ test('official Platform SDK reads Dataset metadata, branches, schemas and tables
   const ridUnknown = 'ri.foundry.main.dataset.839e9a24-e969-4627-9a32-d15f04db772f';
   const parentFolderRid = 'ri.compass.main.folder.d8186b62-4410-454b-bd4a-48ee43216286';
   const historical = 'ri.foundry.main.transaction.47532637-2f94-438c-b13c-da44b3a09679';
+  const legacy = 'ri.foundry.main.transaction.cbd1f18d-8eaf-461a-9b2f-b149d7e20623';
   const explicitHead = 'ri.foundry.main.transaction.11532637-2f94-438c-b13c-da44b3a09679';
   const branch = 'lab/2026';
   const branchReader = { ...carReader, clientId: 'dataset-master-only' };
@@ -811,11 +812,21 @@ test('official Platform SDK reads Dataset metadata, branches, schemas and tables
     .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
     .setSubject(identity.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
   const pin = item => ({ basisCid: item.snapshot.basisCid, table: 'rows' });
+  const masterMetadata = { transactionType: 'APPEND', createdTime: '2026-01-02T00:00:00.123456789Z', closedTime: '2026-01-02T00:01:00Z' };
+  const labMetadata = { transactionType: 'UPDATE', createdTime: '2026-01-02T01:00:00.123456788+01:00' };
+  const historicalMetadata = { transactionType: 'SNAPSHOT', createdTime: '2026-01-01T09:00:00Z' };
   const catalog = {
     rid, path: '/Pilot/Orders', parentFolderRid,
     readers: [carReader, branchReader, restricted],
-    branches: { master: pin(master), [branch]: { ...pin(lab), transactionRid: explicitHead } },
-    transactions: { [historical]: { ...pin(old), branch: 'master' } },
+    branches: {
+      master: { ...pin(master), transactionMetadata: masterMetadata },
+      [branch]: { ...pin(lab), transactionRid: explicitHead },
+    },
+    transactions: {
+      [historical]: { ...pin(old), branch: 'master', transactionMetadata: historicalMetadata },
+      [explicitHead]: { ...pin(lab), branch, transactionMetadata: labMetadata },
+      [legacy]: { ...pin(old), branch: 'master' },
+    },
   };
   const bindings = {
     ...master.configuration,
@@ -848,6 +859,60 @@ test('official Platform SDK reads Dataset metadata, branches, schemas and tables
   assert.equal(head.name, 'master');
   assert.equal(second.nextPageToken, undefined);
   await assert.rejects(Branches.list(sdk, rid, { pageSize: 0 }), { errorName: 'InvalidPageSize' });
+
+  await t.test('official SDK discovers committed Dataset transactions and authorized history', async () => {
+    const masterTransaction = { rid: head.transactionRid, status: 'COMMITTED', ...masterMetadata };
+    const labTransaction = { rid: explicitHead, status: 'COMMITTED', ...labMetadata };
+    const historicalTransaction = { rid: historical, status: 'COMMITTED', ...historicalMetadata };
+    assert.deepEqual(await Transactions.get(sdk, rid, head.transactionRid!), masterTransaction);
+    assert.deepEqual(await Transactions.get(sdk, rid, explicitHead), labTransaction);
+    assert.deepEqual(await Transactions.get(sdk, rid, historical), historicalTransaction);
+    assert.equal((await Datasets.getSchema(sdk, rid, { endTransactionRid: legacy })).endTransactionRid, legacy);
+    await assert.rejects(Transactions.get(sdk, rid, legacy), { errorName: 'TransactionNotFound' });
+    await assert.rejects(Transactions.get(sdk, ridUnknown, legacy), { errorName: 'DatasetNotFound' });
+
+    const firstPage = await Datasets.transactions(sdk, rid, { preview: true, pageSize: 1 });
+    assert.deepEqual(firstPage.data, [masterTransaction]);
+    assert.ok(firstPage.nextPageToken);
+    const secondPage = await Datasets.transactions(sdk, rid, { preview: true, pageSize: 1, pageToken: firstPage.nextPageToken });
+    assert.deepEqual(secondPage.data, [labTransaction]);
+    assert.ok(secondPage.nextPageToken);
+    assert.deepEqual(await Datasets.transactions(sdk, rid, { preview: true, pageSize: 1, pageToken: secondPage.nextPageToken }),
+      { data: [historicalTransaction] });
+    assert.deepEqual(await Branches.transactions(sdk, rid, 'master', { preview: true }), { data: [masterTransaction, historicalTransaction] });
+    assert.deepEqual(await Branches.transactions(sdk, rid, branch, { preview: true, pageSize: 50 }), { data: [labTransaction] });
+    assert.deepEqual(await Datasets.transactions(sdk, ridLab, { preview: true }), { data: [] });
+    await assert.rejects(Branches.transactions(sdk, rid, branch, { preview: true, pageSize: 51 }), { errorName: 'InvalidPageSize' });
+    await assert.rejects(Branches.transactions(sdk, rid, branch, { preview: true, pageSize: 0 }), { errorName: 'InvalidPageSize' });
+    await assert.rejects(Datasets.transactions(sdk, rid), { errorName: 'PreviewModeRequired' });
+    await assert.rejects(Branches.transactions(sdk, rid, branch, { preview: false }), { errorName: 'PreviewModeRequired' });
+
+    const limitedClient = client(await issue(branchReader));
+    assert.deepEqual(await Datasets.transactions(limitedClient, rid, { preview: true }), { data: [masterTransaction] });
+    await assert.rejects(Transactions.get(limitedClient, rid, historical), { errorName: 'TransactionNotFound' });
+    await assert.rejects(Branches.transactions(limitedClient, rid, branch, { preview: true }), { errorName: 'BranchNotFound' });
+    await assert.rejects(Datasets.transactions(limitedClient, rid, { preview: true, pageSize: 1, pageToken: firstPage.nextPageToken }),
+      { errorName: 'InvalidPageToken' });
+    await assert.rejects(Branches.transactions(sdk, rid, branch, { preview: true, pageToken: firstPage.nextPageToken }),
+      { errorName: 'InvalidPageToken' });
+    const onlyRowView = client(await issue(restricted));
+    await assert.rejects(Datasets.transactions(onlyRowView, rid, { preview: true }), { errorName: 'DatasetNotFound' });
+    const wrongScope = client(await issue(carReader, 'api:ontologies-read'));
+    await assert.rejects(Branches.transactions(wrongScope, rid, branch, { preview: true }), {
+      errorName: 'GetBranchTransactionHistoryPermissionDenied', parameters: { datasetRid: rid, branchName: branch },
+    });
+
+    const malformedCatalog = { ...catalog, transactions: { [historical]: {
+      ...catalog.transactions[historical], transactionMetadata: { ...historicalMetadata, createdTime: '2026-02-30T01:00:00Z' },
+    } } };
+    const invalid = (await start({ ...bindings, FOUNDRY_SQL_DATASETS: JSON.stringify([malformedCatalog]) }, b2)).mf;
+    t.after(() => invalid.dispose());
+    const response = await invalid.dispatchFetch('https://yataverse.com/api/v2/datasets/' + rid + '/transactions/' + historical, {
+      headers: { authorization: 'Bearer ' + owner },
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).errorName, 'DatasetSqlCatalogUnavailable');
+  });
 
   const schema = await Datasets.getSchema(sdk, rid);
   assert.equal(schema.endTransactionRid, head.transactionRid);
