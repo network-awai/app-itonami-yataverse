@@ -26,6 +26,7 @@ import { handle } from '../worker/src/index.mts';
 import type { WorkerStagedActionContext } from '../worker/src/foundry-staged-actions.mts';
 import { child as stagedChild, hostedStagedActions, setLabel, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from './foundry/worker-staged-fixture.mts';
 import { assertPrivateCarRoutes, carReader, privateCarFixture } from './foundry/private-ontology-car-fixture.mts';
+import { accessScopes, assertPrivateAccessView, privateAccessFixture, restrictedReader } from './foundry/private-access-view-fixture.mts';
 import { sealPrivateOntologyCar } from '../src/osdk/private-ontology-car.mts';
 
 const base = 'https://yataverse.com/api/v2/ontologies';
@@ -282,6 +283,41 @@ test('Worker private Ontology CARs require a matching grant and an authenticated
   store.objects.set(key, fixture.encrypted);
   assert.equal((await getRow()).status, 200);
   assert.equal((await getRow(reader, noReaders)).status, 403);
+});
+
+test('Worker projects private CAR grants before reads and rejects old results when the grant changes', async () => {
+  const fixture = await privateAccessFixture(rid);
+  const store = fakeStore();
+  store.objects.set('ipld/' + fixture.storeKey, fixture.encrypted);
+  const bindings = { ...ENV, ...env, ...fixture.configuration, MAX_BLOCK_BYTES: '16777216' };
+  const full = await token({ ...carReader, scope: accessScopes });
+  const restricted = await token({ ...restrictedReader, scope: accessScopes });
+  const fetcher = (overrides = {}): typeof fetch => (input, init) =>
+    handle(new Request(input, init), { ...bindings, ...overrides }, { fetchImpl: store.fetchImpl, now: NOW });
+  const queryId = await assertPrivateAccessView(fetcher(), rid, restricted, full);
+  const url = new URL(base + '/' + rid + '/objects/Child');
+  url.searchParams.set('snapshot', 'true');
+  url.searchParams.set('pageSize', '1');
+  const headers = { authorization: 'Bearer ' + restricted };
+  const first = await fetcher()(url, { headers });
+  assert.equal(first.status, 200);
+  const firstPage = await first.json();
+  assert.ok(firstPage.nextPageToken);
+  url.searchParams.set('pageToken', firstPage.nextPageToken);
+  const next = await fetcher()(url, { headers });
+  assert.equal(next.status, 200);
+  assert.equal((await next.json()).data.length, 1);
+
+  const revised = fetcher({ FOUNDRY_PRIVATE_SNAPSHOTS: fixture.access(fixture.rows.slice(0, -1)) });
+  const platform = createPlatformClient('https://yataverse.com', async () => restricted, undefined, revised);
+  await assert.rejects(SqlQueries.getResults(platform, queryId), { errorName: 'ReadQueryInputsPermissionDenied' });
+  const expiredPage = await revised(url, { headers });
+  assert.ok(expiredPage.status >= 400 && expiredPage.status < 500);
+  const invalid = fetcher({ FOUNDRY_PRIVATE_SNAPSHOTS: fixture.access([
+    { objectType: 'Child', primaryKey: 'old', properties: ['typo'] },
+  ]) });
+  const invalidResponse = await invalid(base + '/' + rid + '/objects/Child/old', { headers });
+  assert.equal(invalidResponse.status, 503);
 });
 
 test('stored Worker SQL results require the original OAuth client and a currently readable CAR', async () => {

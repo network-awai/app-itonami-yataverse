@@ -92,7 +92,7 @@ Store the encrypted file at the command's `storeKey` under the Worker's
 encryption key as a Worker secret. This path uses the existing primary and
 additional snapshot approval settings. List each private CID separately in
 `FOUNDRY_PRIVATE_SNAPSHOTS`, with the OAuth subjects and client IDs allowed to
-read the whole snapshot.
+read that snapshot.
 
 ```json
 {
@@ -105,9 +105,33 @@ the matching reader pair. It verifies the encrypted envelope's Ontology and
 basis CID, the complete CAR, and the CID read deny list before returning data.
 An unavailable or invalid envelope fails the request on the private path.
 Use an empty reader array to revoke all readers while keeping a CID classified
-as private. Each allowlisted reader can read the entire view of that snapshot,
-including its available branches. Property-level marking and row policies
-require a separate evaluation layer.
+as private. A reader entry without a view can read the whole snapshot and
+its available branches.
+
+A reader entry can include a view with explicit row and property grants.
+For example, this configuration grants one row and one ordinary property:
+
+    {
+      "<basisCid>": [{
+        "subject": "<oauth-subject>",
+        "clientId": "<oauth-client-id>",
+        "view": { "rows": [{ "objectType": "Child", "primaryKey": "old", "properties": ["label"] }] }
+      }]
+    }
+
+Rows absent from the view are invisible. The selected row's primary key
+is always readable. Other properties absent from the grant are null in SQL
+and follow the OSDK response's normal null representation. The Worker builds
+the read view before computing derived values, filtering, joining or
+aggregating. A relation requires both visible endpoints. RDF for this view
+comes from its projected facts. Per-row source provenance is withheld. Direct media reads require a visible and
+declared reference to the item. A configuration change invalidates stored
+SQL results and materialized page continuations for the former configuration.
+
+Restricted views apply to the immutable main basis. Branches, scenario
+overlays, main writeback, publication changes by restricted readers, and live
+subscriptions are unavailable in this mode. Per-value Foundry marking
+summaries still need a policy authority.
 
 Keep plaintext private CARs and their blocks outside public IPFS imports and
 mirrors. A previously published plaintext block may still be available from

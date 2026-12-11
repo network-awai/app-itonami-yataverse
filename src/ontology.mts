@@ -1180,7 +1180,7 @@ function buildColumnMap(rows, seedColumns = []) {
  */
 export function projectTables(
   snapshot,
-  { maxJoinedRows = DEFAULT_LIMITS.maxJoinedRows, derivedEvaluator = registeredDerivedEvaluator } = {},
+  { maxJoinedRows = DEFAULT_LIMITS.maxJoinedRows, derivedEvaluator = registeredDerivedEvaluator, requireVisibleLinkEndpoints = false } = {},
 ) {
   const tables = new Map();
   const addTable = (
@@ -1378,10 +1378,7 @@ export function projectTables(
     const targetTable = tables.get(rel.targetObjectType.toLowerCase());
     const lookupRow = (tbl, pkVal) => {
       if (!tbl || pkVal === null || pkVal === undefined) return null;
-      if (tbl.pkIndex) {
-        const hit = tbl.pkIndex.get(String(pkVal));
-        if (hit) return hit;
-      }
+      if (tbl.pkIndex) return tbl.pkIndex.get(String(pkVal)) ?? null;
       const keyCol = tbl.pkColumn ?? 'id';
       for (let i = 0; i < tbl.rows.length; i++) {
         if (String(tbl.rows[i][keyCol]) === String(pkVal)) return tbl.rows[i];
@@ -1399,6 +1396,7 @@ export function projectTables(
           [colA]: bRow[tgtCol] ?? null,
           [colB]: bRow[srcCol] ?? null,
         };
+        if (requireVisibleLinkEndpoints && (!lookupRow(sourceTable, row[colB]) || !lookupRow(targetTable, row[colA]))) continue;
         const prov = bRow[ROW_PROVENANCE] ?? { sources: [null], jurisdictions: [null] };
         linkRows.push(attachProvenance(row, [...prov.sources], [...prov.jurisdictions]));
       }
@@ -1413,6 +1411,7 @@ export function projectTables(
         };
         const sRow = lookupRow(sourceTable, sourcePk);
         const tRow = lookupRow(targetTable, targetPk);
+        if (requireVisibleLinkEndpoints && (!sRow || !tRow)) continue;
         const sources = [];
         const jurisdictions = [];
         if (sRow?.[ROW_PROVENANCE]) {
