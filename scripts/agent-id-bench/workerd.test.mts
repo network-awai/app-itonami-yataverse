@@ -18,6 +18,8 @@ import { createAttachmentUpload, createClient, createPlatformClient, createScena
 import { OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
 import { aggregate as aggregateObjects, list as listObjects, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
+import { search as searchActionTypes } from '@osdk/foundry.ontologies/ActionTypeV2';
+import { search as searchActionDetails } from '@osdk/foundry.ontologies/ActionTypeFullMetadata';
 import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
 import WebSocket from 'ws';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction } from '@osdk/api/unstable';
@@ -31,7 +33,7 @@ import { assertFunctionValueTypes, ValueType, VersionId } from '../../test/found
 import { previousValueType, valueTypeCatalog, valueTypeRid } from '../../test/foundry/function-value-types-model.mts';
 import { fakeB2, start } from './harness.mts';
 import { DEFAULT_LIMITS } from '../../worker/src/agent-identity.mts';
-import { child as stagedChild, functionBranchRid, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from '../../test/foundry/worker-staged-fixture.mts';
+import { child as stagedChild, functionBranchRid, setLabel as stagedSetLabel, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from '../../test/foundry/worker-staged-fixture.mts';
 
 const now = Date.now();
 const many = (n, f) => Promise.all(Array.from({ length: n }, (_, i) => f(i)));
@@ -514,11 +516,37 @@ test('Worker runs the official WriteableClient inside an authorized staged Actio
     body: JSON.stringify({ ontology, parameters: {} }),
   });
   const readOnly = await jwt(writer, 'api:ontologies-read');
+  const actionClient = (token: string) => createPlatformClient('https://yataverse.com', async () => token, undefined, fetcher);
+  const search = {
+    where: { type: 'or', value: [staged.apiName, stagedSetLabel.apiName].map(value =>
+      ({ type: 'actionTypeApiName', value: { type: 'exact', value } } as const)) },
+    orderBy: { field: 'actionTypeDisplayName', direction: 'desc' }, pageSize: 1,
+  } as const;
+  const reader = actionClient(readOnly);
+  const basic = await searchActionTypes(reader, ontology, search, preview);
+  assert.equal(basic.data[0]?.apiName, staged.apiName);
+  assert.equal(String(basic.totalCount), '2');
+  const firstDetails = await searchActionDetails(reader, ontology, search, preview);
+  assert.deepEqual(firstDetails.data, []);
+  assert.equal(String(firstDetails.totalCount), '2');
+  assert.ok(firstDetails.nextPageToken);
+  const continuation = { ...search, pageToken: firstDetails.nextPageToken };
+  const nextDetails = await searchActionDetails(reader, ontology, continuation, preview);
+  assert.equal(nextDetails.data[0]?.actionType.apiName, stagedSetLabel.apiName);
+  assert.equal(nextDetails.nextPageToken, undefined);
+  assert.equal((await searchActionTypes(reader, ontology, search, { ...preview, branch: functionBranchRid })).data[0]?.apiName,
+    staged.apiName);
+  await assert.rejects(searchActionDetails(reader, ontology, continuation, { ...preview, branch: functionBranchRid }),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
+  await assert.rejects(searchActionDetails(actionClient(delegated), ontology, continuation, preview),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
   const noScope = await stream(readOnly);
   assert.equal(noScope.status, 403);
   assert.equal((await noScope.json()).errorName, 'StreamingExecuteQueryPermissionDenied');
   assert.match(noScope.headers.get('www-authenticate'), /scope="api:functions-execute"/);
   const functionOnly = await jwt(writer, 'api:functions-execute');
+  await assert.rejects(searchActionTypes(actionClient(functionOnly), ontology, search, preview),
+    { statusCode: 403, errorName: 'PermissionDenied' });
   const direct = await stream(functionOnly);
   assert.equal(direct.status, 200);
   assert.equal(direct.headers.get('content-type'), 'text/event-stream');

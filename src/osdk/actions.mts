@@ -318,7 +318,7 @@ function actionParameterDataType(dataType: WireDataType): WireDataType {
   return dataType;
 }
 
-export function actionTypeV2(model: OntologyModel, action: ActionTypeModel): Json {
+export function actionTypeV2(model: OntologyModel, action: ActionTypeModel) {
   return {
     apiName: action.apiName,
     displayName: action.displayName,
