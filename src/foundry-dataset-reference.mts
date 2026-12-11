@@ -21,6 +21,12 @@ export function isDatasetPath(value: unknown): value is string {
     && !/[\x00-\x1f\x7f]/.test(value) && value.slice(1).split('/').every(part => part && part !== '.' && part !== '..');
 }
 
+export function isDatasetFilePath(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 2048
+    && value.isWellFormed() && !/[\\\x00-\x1f\x7f]/.test(value)
+    && value.split('/').every(part => part && part !== '.' && part !== '..');
+}
+
 export function datasetSqlTableKey(reference: DatasetSqlReference): string {
   // The planner lowercases table-map keys. Hex preserves case-sensitive paths and branches.
   return 'dataset:' + Buffer.from(JSON.stringify([reference.identifier, reference.branch, reference.version])).toString('hex');

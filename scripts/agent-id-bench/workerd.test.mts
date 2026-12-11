@@ -26,7 +26,7 @@ import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
 import WebSocket from 'ws';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction } from '@osdk/api/unstable';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
-import { Branches, Datasets, Transactions } from '@osdk/foundry.datasets';
+import { Branches, Datasets, Files, Transactions } from '@osdk/foundry.datasets';
 import { assertSavedSqlFormats } from '../../test/foundry/saved-sql-fixture.mts';
 import { startFunctionExecutionCoordinator } from '../../src/osdk/function-execution-coordinator.mts';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
@@ -1035,6 +1035,153 @@ test('official Platform SDK reads Dataset metadata, branches, schemas and tables
   const saved = await SqlQueries.execute(sdkSqlOnly, { query: sql });
   const savedRows = decodeArrowIpcStream(new Uint8Array(await (await SqlQueries.getResults(sdkSqlOnly, saved.queryId)).arrayBuffer()));
   assert.deepEqual(savedRows.rows, [{ sku: 'a,z' }, { sku: 'b' }]);
+});
+
+test('official Platform SDK reads authorized Dataset files across a committed transaction lineage', { timeout: 25000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.4d3ce075-5d95-4cd1-afd6-feb1b59d4a72';
+  const rid = 'ri.foundry.main.dataset.files';
+  const legacyRid = 'ri.foundry.main.dataset.legacy';
+  const base = 'ri.foundry.main.transaction.files-root';
+  const append = 'ri.foundry.main.transaction.files-append';
+  const update = 'ri.foundry.main.transaction.files-update';
+  const drop = 'ri.foundry.main.transaction.files-drop';
+  const reset = 'ri.foundry.main.transaction.files-reset';
+  const fork = 'ri.foundry.main.transaction.files-fork';
+  const sharedPath = '送付/January + 100%.csv';
+  const relatedPath = sharedPath + '.backup';
+  const untouched = 'kept.txt';
+  const removed = 'removed.txt';
+  const fileTime = '2026-12-01T12:30:00.123456789Z';
+  const key = randomBytes(32).toString('base64url');
+  const content = (path: string, text: string) => ({ path, updatedTime: fileTime, contentBase64: Buffer.from(text).toString('base64') });
+  const typeTable = { columns: [{ name: 'count', type: 'integer' }], rows: [{ count: 23 }] };
+  const snapshot = (id: string, changes?: unknown[]) => buildOntologySnapshot({
+    id, ...(changes === undefined
+      ? { datasetTables: { orders: typeTable } } : { datasetFileChanges: { orders: changes } }),
+  });
+  const original = snapshot('files-root', [content(relatedPath, ''), content(sharedPath, 'first'),
+    content(untouched, 'kept'), content(removed, 'remove me')]);
+  const originalVerified = verifyOntologySnapshot(original.carBytes);
+  assert.deepEqual(originalVerified.datasetFileChanges, original.datasetFileChanges);
+  const tampered = new Map(original.blocks);
+  tampered.delete(original.blockCids.datasetFileChanges);
+  assert.throws(() => verifyOntologySnapshot(tampered, { rootCid: original.basisCid }), { code: 'closure-incomplete' });
+  assert.throws(() => snapshot('invalid-path', [content('a/../b', '')]), { code: 'invalid-dataset-file-path' });
+  assert.throws(() => snapshot('duplicate', [content(sharedPath, 'a'), { path: sharedPath, deleted: true }]),
+    { code: 'invalid-dataset-file-path' });
+
+  const snapshots = await Promise.all([
+    original,
+    snapshot('files-append', [content('added.txt', 'append')]),
+    snapshot('files-update', [content(sharedPath, 'second')]),
+    snapshot('files-drop', [{ path: removed, deleted: true }]),
+    snapshot('files-reset', [content('fresh.txt', 'only fresh'), content('zero', '')]),
+    snapshot('files-fork', [content('fork.txt', 'a fork')]),
+    snapshot('typed-legacy'),
+  ].map(source => privateCarFixture(ontology, source, key)));
+  const [rootCar, appendCar, updateCar, dropCar, resetCar, forkCar, legacyCar] = snapshots;
+  const b2 = fakeB2();
+  for (const car of snapshots) b2.objects.set('/bucket/ipld/' + car.storeKey, car.encrypted);
+  const partial = { ...carReader, clientId: 'missing-files-append' };
+  const secondReader = { ...carReader, clientId: 'second-file-reader' };
+  const restricted = { ...restrictedReader, view: { rows: [] } };
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (identity = carReader, scope = 'api:datasets-read') => new SignJWT({ scope, client_id: identity.clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'dataset-files', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(identity.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const pin = car => ({ basisCid: car.snapshot.basisCid, table: 'orders' });
+  const tx = (car, transactionType: string, parentTransactionRid: string | null) => ({
+    ...pin(car), parentTransactionRid, transactionMetadata: { transactionType, createdTime: fileTime },
+  });
+  const branch = 'research/fork';
+  const catalog = [
+    {
+      rid, path: '/Pilot/Files',
+      branches: {
+        master: { ...tx(dropCar, 'DELETE', update), transactionRid: drop },
+        reset: { ...tx(resetCar, 'SNAPSHOT', drop), transactionRid: reset },
+        [branch]: { ...tx(forkCar, 'APPEND', base), transactionRid: fork },
+      },
+      transactions: {
+        [base]: { ...tx(rootCar, 'SNAPSHOT', null), branch: 'master' },
+        [append]: { ...tx(appendCar, 'APPEND', base), branch: 'master' },
+        [update]: { ...tx(updateCar, 'UPDATE', append), branch: 'master' },
+      },
+    },
+    { rid: legacyRid, path: '/Pilot/Legacy', branches: { master: pin(legacyCar) } },
+  ];
+  const bindings = {
+    ...dropCar.configuration,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'dataset-files' }] }),
+    FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: snapshots.filter(car => car !== dropCar).map(car => car.snapshot.basisCid).join(','),
+    FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify(Object.fromEntries(snapshots.map(car => [
+      car.snapshot.basisCid, [carReader, secondReader, restricted, ...(car === appendCar ? [] : [partial])],
+    ]))),
+    FOUNDRY_SQL_DATASETS: JSON.stringify(catalog),
+  };
+  const { mf } = await start(bindings, b2);
+  t.after(() => mf.dispose());
+  const token = await issue();
+  const client = (auth = token) => createPlatformClient('https://yataverse.com', async () => auth, undefined,
+    (input, init) => mf.dispatchFetch(input, init));
+  const sdk = client();
+  const list = async (options?: Parameters<typeof Files.list>[2]) => (await Files.list(sdk, rid, options)).data;
+  const names = async (options?: Parameters<typeof Files.list>[2]) => (await list(options)).map(file => file.path);
+  const metadata = (path, sizeBytes, transactionRid) => ({ path, sizeBytes, transactionRid, updatedTime: fileTime });
+
+  assert.deepEqual(await names(), ['added.txt', untouched, sharedPath, relatedPath]);
+  assert.deepEqual(await Files.get(sdk, rid, sharedPath), metadata(sharedPath, '6', update));
+  const body = await Files.content(sdk, rid, sharedPath);
+  assert.equal(body.headers.get('content-type'), 'application/octet-stream');
+  assert.equal(body.headers.get('cache-control'), 'no-store');
+  assert.equal(await body.text(), 'second');
+  assert.equal((await (await Files.content(sdk, rid, relatedPath)).arrayBuffer()).byteLength, 0);
+  assert.deepEqual(await list({ pathPrefix: sharedPath }), [metadata(sharedPath, '6', update)]);
+  assert.deepEqual(await names({ pathPrefix: '送付/' }), [sharedPath, relatedPath]);
+  assert.deepEqual(await names({ pathPrefix: '' }), ['added.txt', untouched, sharedPath, relatedPath]);
+  assert.deepEqual(await names({ endTransactionRid: append }), ['added.txt', untouched, removed, sharedPath, relatedPath]);
+  assert.deepEqual(await Files.get(sdk, rid, sharedPath, { endTransactionRid: append }), metadata(sharedPath, '5', base));
+  assert.deepEqual(await names({ startTransactionRid: append, endTransactionRid: append }), ['added.txt']);
+  assert.deepEqual(await names({ startTransactionRid: append, endTransactionRid: update }), ['added.txt', sharedPath]);
+  assert.deepEqual(await names({ branchName: 'reset', startTransactionRid: base, endTransactionRid: reset }), ['fresh.txt', 'zero']);
+  assert.deepEqual(await names({ branchName: branch }), ['fork.txt', untouched, removed, sharedPath, relatedPath]);
+  assert.deepEqual(await names({ branchName: branch, endTransactionRid: base }), [untouched, removed, sharedPath, relatedPath]);
+  await assert.rejects(Files.list(sdk, rid, { branchName: branch, endTransactionRid: update }), { errorName: 'InvalidParameterCombination' });
+  await assert.rejects(Files.list(sdk, rid, { startTransactionRid: append, endTransactionRid: fork }), { errorName: 'InvalidParameterCombination' });
+  await assert.rejects(Files.list(sdk, rid, { startTransactionRid: append }), { errorName: 'InvalidParameterCombination' });
+  assert.deepEqual(await names({ endTransactionRid: update }), ['added.txt', untouched, removed, sharedPath, relatedPath]);
+  assert.deepEqual(await names({ startTransactionRid: drop, endTransactionRid: drop }), []);
+  await assert.rejects(Files.get(sdk, rid, removed), { errorName: 'FileNotFoundOnBranch' });
+  await assert.rejects(Files.content(sdk, rid, removed, { startTransactionRid: drop, endTransactionRid: drop }),
+    { errorName: 'FileNotFoundOnTransactionRange' });
+  await assert.rejects(Files.get(sdk, rid, '/bad'), { errorName: 'InvalidFilePath' });
+
+  const page = await Files.list(sdk, rid, { pageSize: 2 });
+  assert.deepEqual(page.data.map(file => file.path), ['added.txt', untouched]);
+  assert.ok(page.nextPageToken);
+  assert.deepEqual(await names({ pageSize: 2, pageToken: page.nextPageToken }), [sharedPath, relatedPath]);
+  await assert.rejects(Files.list(client(await issue(secondReader)), rid, { pageSize: 2, pageToken: page.nextPageToken }),
+    { errorName: 'InvalidPageToken' });
+  await assert.rejects(Files.list(sdk, rid, { pathPrefix: '送付/', pageToken: page.nextPageToken }),
+    { errorName: 'InvalidPageToken' });
+
+  const narrowed = client(await issue(partial));
+  await assert.rejects(Files.list(narrowed, rid), { errorName: 'TransactionNotFound', parameters: { datasetRid: rid, transactionRid: append } });
+  assert.deepEqual((await Files.list(narrowed, rid, { branchName: 'reset', startTransactionRid: base, endTransactionRid: reset }))
+    .data.map(file => file.path), ['fresh.txt', 'zero']);
+  await assert.rejects(Files.list(client(await issue(restricted)), rid), { errorName: 'DatasetNotFound' });
+  await assert.rejects(Files.content(client(await issue(carReader, 'api:ontologies-read')), rid, sharedPath),
+    { errorName: 'GetFileContentPermissionDenied', parameters: { datasetRid: rid, filePath: sharedPath } });
+  assert.equal((await Datasets.get(sdk, rid)).name, 'Files');
+  assert.equal((await Transactions.get(sdk, rid, drop)).status, 'COMMITTED');
+  assert.equal((await Datasets.getSchema(sdk, legacyRid)).schema.fieldSchemaList[0].name, 'count');
+  await assert.rejects(Datasets.getSchema(sdk, rid), { errorName: 'SchemaNotFound' });
+  const legacyResponse = await mf.dispatchFetch('https://yataverse.com/api/v2/datasets/' + legacyRid + '/files', {
+    headers: { authorization: 'Bearer ' + token },
+  });
+  assert.equal(legacyResponse.status, 503);
+  assert.equal((await legacyResponse.json()).errorName, 'DatasetFileHistoryUnavailable');
 });
 
 test('official Platform SDK reads and executes preview Functions v2 through workerd', { timeout: 15000 }, async t => {

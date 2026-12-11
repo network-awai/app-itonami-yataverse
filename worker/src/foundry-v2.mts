@@ -40,6 +40,7 @@ import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql
 import { isDurableSavedSqlId, workerSavedSql } from './foundry-saved-sql-results.mts';
 import { isAsyncSavedSqlId, savedSqlCoordinator, sqlExecutionUnavailable } from './foundry-saved-sql-execution.mts';
 import { foundryDatasetTables } from './foundry-dataset-sql.mts';
+import { datasetFilesRoute, fileContentPermissionParameters, readFoundryDatasetFiles } from './foundry-dataset-files.mts';
 import {
   DATASETS_READ_SCOPE, DATASET_SCHEMA_BATCH_BODY_LIMIT, DATASET_SCHEMA_BATCH_PATH,
   datasetHistoryPermissionParameters, datasetReadRoute, datasetTransactionRoute,
@@ -229,8 +230,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const conjure = conjureLinksRoute(url.pathname);
   const datasetSchemaBatch = url.pathname === DATASET_SCHEMA_BATCH_PATH;
   const datasetTransactions = datasetTransactionRoute(url.pathname);
-  const datasetMatch = datasetSchemaBatch || datasetTransactions ? undefined : datasetReadRoute.exec(url.pathname);
+  const datasetFiles = datasetFilesRoute.exec(url.pathname);
+  const datasetMatch = datasetSchemaBatch || datasetTransactions || datasetFiles ? undefined : datasetReadRoute.exec(url.pathname);
   const datasetRead = datasetMatch && (!datasetMatch[3] || datasetMatch[2] === 'branches') ? datasetMatch : undefined;
+  const datasetRoute = Boolean(datasetRead || datasetFiles || datasetTransactions || datasetSchemaBatch);
   const sqlExecute = url.pathname === `${FOUNDRY_SQL_QUERIES}/execute`;
   const sqlStatus = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getStatus$/.exec(url.pathname);
   const sqlResults = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getResults$/.exec(url.pathname);
@@ -280,7 +283,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(fullMetadata))?)?$/.exec(url.pathname);
   const fullOntology = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(fullMetadata|metadata)$/.exec(url.pathname);
   const selectiveMetadata = fullOntology?.[2] === 'metadata';
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !conjure && !stream && !publicationRoute && !isSqlRoute && !datasetRead && !datasetSchemaBatch && !datasetTransactions && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !fullOntology && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !action && !actionMetadata) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !conjure && !stream && !publicationRoute && !isSqlRoute && !datasetRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !fullOntology && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !action && !actionMetadata) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = datasetSchemaBatch || selectiveMetadata || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
@@ -330,13 +333,14 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const savedSqlScope = sqlExecute || sqlCancel ? ONTOLOGY_SQL_EXECUTE_SCOPE
     : sqlStatus || sqlResults ? SAVED_SQL_READ_SCOPE : undefined;
   const requiredScopes = sqlExecuteOntology ? [readScope, ONTOLOGY_SQL_EXECUTE_SCOPE]
-    : [datasetRead || datasetSchemaBatch || datasetTransactions ? DATASETS_READ_SCOPE : savedSqlScope ?? functionScope ?? (attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope)];
+    : [datasetRoute ? DATASETS_READ_SCOPE : savedSqlScope ?? functionScope ?? (attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope)];
   if (requiredScopes.some(scope => !scopes.includes(scope))) {
     const name = sqlExecuteOntology ? 'ExecuteOntologySqlQueryPermissionDenied'
       : sqlExecute ? 'ExecuteSqlQueryPermissionDenied'
       : sqlCancel ? 'CancelSqlQueryPermissionDenied'
       : sqlStatus ? 'GetStatusSqlQueryPermissionDenied'
       : sqlResults ? 'GetResultsSqlQueryPermissionDenied'
+      : datasetFiles?.[3] ? 'GetFileContentPermissionDenied'
       : datasetTransactions?.kind === 'branch' ? 'GetBranchTransactionHistoryPermissionDenied'
       : datasetRead?.[2] === 'getSchema' ? 'GetDatasetSchemaPermissionDenied'
       : datasetRead?.[2] === 'readTable' ? 'ReadTableDatasetPermissionDenied'
@@ -350,7 +354,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       'www-authenticate': `Bearer error="insufficient_scope", scope="${requiredScopes.join(' ')}"`,
     }, streamingQuery ? { queryApiName: streamingQuery[1] } : executingFunction ? { queryApiName: functionRoute.apiName }
       : functionExecution ? { executionId: functionExecution.id } : datasetRead ? { datasetRid: datasetRead[1] }
-      : datasetTransactions ? datasetHistoryPermissionParameters(datasetTransactions) : undefined);
+      : datasetTransactions ? datasetHistoryPermissionParameters(datasetTransactions)
+      : datasetFiles?.[3] ? fileContentPermissionParameters(datasetFiles) : undefined);
   }
   const snapshotReader = {
     ontologyRid: ontology.rid, subject: claims.sub, clientId: typeof claims.client_id === 'string' ? claims.client_id : undefined,
@@ -392,7 +397,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     if (!(failure instanceof StoreError)) throw failure;
     return error(failure.status, failure.errorCode, failure.errorName);
   }
-  if (datasetRead || datasetSchemaBatch || datasetTransactions) {
+  if (datasetRoute) {
     const resolver = () => readableDatasetTables(env, snapshotReader, loadSnapshot);
     try {
       if (datasetSchemaBatch) {
@@ -400,6 +405,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         if (!bytes) return error(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
         return await readFoundryDatasetSchemaBatch(url, bytes, resolver);
       }
+      if (datasetFiles) return await readFoundryDatasetFiles(datasetFiles, url, snapshotReader, resolver());
       if (datasetTransactions) return await readFoundryDatasetTransactions(datasetTransactions, url, snapshotReader, resolver());
       return await readFoundryDataset(datasetRead!, url, snapshotReader, resolver());
     } catch (failure) {

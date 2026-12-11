@@ -5,6 +5,7 @@ import {
   type DatasetSqlReference,
 } from '../../src/foundry-dataset-reference.mts';
 import { datasetSqlTable, type DatasetTable } from '../../src/foundry-dataset-tables.mts';
+import type { DatasetFileChange } from '../../src/ontology.mts';
 import { parseSqlTimestamp } from '../../src/ontology-sql-datetime.mts';
 import type { SavedSqlDatasetInput } from '../../src/osdk/saved-sql-execution-state.mts';
 import type { SqlTable } from '../../src/osdk/sql-object-set-tables.mts';
@@ -17,8 +18,9 @@ type TransactionMetadata = {
   createdNanos: bigint;
   fields: { transactionType: typeof transactionTypes[number]; createdTime: string; closedTime?: string };
 };
-type Head = Pin & { transactionRid: string; metadata?: TransactionMetadata };
-type Transaction = Pin & { branch: string; metadata?: TransactionMetadata };
+type TransactionPin = Pin & { metadata?: TransactionMetadata; parentTransactionRid?: string | null };
+type Head = TransactionPin & { transactionRid: string };
+type Transaction = TransactionPin & { branch: string };
 type Resource = {
   rid: string; path: string; parentFolderRid: string; defaultBranch: string; readers?: Reader[];
   branches: Map<string, Head>; transactions: Map<string, Transaction>;
@@ -27,6 +29,7 @@ type Snapshot = {
   basisCid: string;
   blocks: Map<string, Uint8Array>;
   datasetTables?: Record<string, DatasetTable>;
+  datasetFileChanges?: Record<string, DatasetFileChange[]>;
   accessViewRevision?: string;
 };
 type Load = (cid: string) => Promise<Snapshot>;
@@ -80,6 +83,28 @@ function readTransactionMetadata(value: unknown): TransactionMetadata | undefine
   return { createdNanos, fields: { transactionType, createdTime, closedTime } };
 }
 
+function transactionFields(value: Record<string, unknown>) {
+  const { parentTransactionRid } = value;
+  if (parentTransactionRid !== undefined && parentTransactionRid !== null && !isDatasetTransactionRid(parentTransactionRid)) {
+    throw invalidCatalog();
+  }
+  return { metadata: readTransactionMetadata(value.transactionMetadata), parentTransactionRid };
+}
+
+function validateTransactionLineage(transactions: ReadonlyMap<string, Transaction>) {
+  const visited = new Set<string>();
+  for (const rid of transactions.keys()) {
+    const lineage = new Set<string>();
+    let current: string | null | undefined = rid;
+    while (current && !visited.has(current)) {
+      if (lineage.has(current)) throw invalidCatalog();
+      lineage.add(current);
+      current = transactions.get(current)?.parentTransactionRid;
+    }
+    for (const entry of lineage) visited.add(entry);
+  }
+}
+
 function readCatalog(encoded: unknown): Map<string, Resource> {
   if (typeof encoded !== 'string') throw invalidCatalog();
   let raw: unknown;
@@ -102,7 +127,7 @@ function readCatalog(encoded: unknown): Map<string, Resource> {
       const transactionRid = value.transactionRid ?? ('ri.foundry.yataverse.transaction.'
         + datasetReferenceUuid('head', item.rid, name, pin.basisCid, pin.table));
       if (!isDatasetTransactionRid(transactionRid)) throw invalidCatalog();
-      return [name, { ...pin, transactionRid, metadata: readTransactionMetadata(value.transactionMetadata) }];
+      return [name, { ...pin, transactionRid, ...transactionFields(value) }];
     }));
     if (!branches.has(defaultBranch)) throw invalidCatalog();
     const transactions = new Map<string, Transaction>();
@@ -112,7 +137,7 @@ function readCatalog(encoded: unknown): Map<string, Resource> {
         if (!isDatasetTransactionRid(rid) || !record(value) || !isDatasetBranch(value.branch)
             || !branches.has(value.branch)) throw invalidCatalog();
         transactions.set(rid, {
-          ...readPin(value), branch: value.branch, metadata: readTransactionMetadata(value.transactionMetadata),
+          ...readPin(value), branch: value.branch, ...transactionFields(value),
         });
       }
     }
@@ -122,10 +147,14 @@ function readCatalog(encoded: unknown): Map<string, Resource> {
       if (old?.metadata && pin.metadata && JSON.stringify(old.metadata.fields) !== JSON.stringify(pin.metadata.fields)) {
         throw invalidCatalog();
       }
+      if (old?.parentTransactionRid !== undefined && pin.parentTransactionRid !== undefined
+          && old.parentTransactionRid !== pin.parentTransactionRid) throw invalidCatalog();
       transactions.set(pin.transactionRid, {
         basisCid: pin.basisCid, table: pin.table, branch, metadata: pin.metadata ?? old?.metadata,
+        parentTransactionRid: pin.parentTransactionRid === undefined ? old?.parentTransactionRid : pin.parentTransactionRid,
       });
     }
+    validateTransactionLineage(transactions);
     let readers: Reader[] | undefined;
     if (item.readers !== undefined) {
       if (!Array.isArray(item.readers)) throw invalidCatalog();
@@ -165,7 +194,7 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
     return branch !== undefined && pin ? { pin, branch } : undefined;
   }
 
-  async function table(resource: Resource, pin: Pin) {
+  async function readSource(resource: Resource, pin: Pin) {
     if (!sources.has(pin.basisCid)) {
       const pending = Promise.resolve().then(() => load(pin.basisCid)).then(snapshot => {
         for (const block of snapshot.blocks.values()) totalBytes += block.byteLength;
@@ -179,7 +208,16 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
       throw failure;
     });
     if (snapshot.accessViewRevision !== undefined) throw denied(resource.rid);
-    const entry = snapshot.datasetTables && Object.hasOwn(snapshot.datasetTables, pin.table) ? snapshot.datasetTables[pin.table] : undefined;
+    return snapshot;
+  }
+
+  function sourceTable(snapshot: Snapshot, pin: Pin) {
+    return snapshot.datasetTables && Object.hasOwn(snapshot.datasetTables, pin.table) ? snapshot.datasetTables[pin.table] : undefined;
+  }
+
+  async function table(resource: Resource, pin: Pin) {
+    const snapshot = await readSource(resource, pin);
+    const entry = sourceTable(snapshot, pin);
     if (!entry) throw invalidCatalog();
     return { snapshot, entry };
   }
@@ -195,9 +233,13 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
     async read(resource: Resource, branchName?: string, transactionRid?: string) {
       const selected = selection(resource, { identifier: resource.rid, branch: branchName, version: transactionRid }, []);
       if (!selected) return undefined;
-      const loaded = await table(resource, selected.pin);
+      const snapshot = await readSource(resource, selected.pin);
+      const entry = sourceTable(snapshot, selected.pin);
+      const fileChanges = snapshot.datasetFileChanges && Object.hasOwn(snapshot.datasetFileChanges, selected.pin.table)
+        ? snapshot.datasetFileChanges[selected.pin.table] : undefined;
+      if (!entry && !fileChanges) throw invalidCatalog();
       return {
-        table: loaded.entry, branchName: selected.branch,
+        table: entry, fileChanges, branchName: selected.branch,
         endTransactionRid: transactionRid ?? resource.branches.get(selected.branch)!.transactionRid,
       };
     },
