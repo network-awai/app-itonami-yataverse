@@ -42,6 +42,7 @@ export async function start(extra = {}, b2 = fakeB2(), durableObjectsPersist?: s
     durableObjects: {
       AGENT_ID_LEDGER: { className: 'AgentIdLedger', useSQLite: true },
       FOUNDRY_SCENARIO_REVISIONS: { className: 'FoundryScenarioRevision', useSQLite: true },
+      FOUNDRY_DATASET_REVISIONS: { className: 'FoundryDatasetRevision', useSQLite: true },
     },
     durableObjectsPersist,
     ratelimits: { WRITE_REQUEST_LIMITER: { namespace_id: '9000001', simple: { limit: 1e9, period: 60 } },

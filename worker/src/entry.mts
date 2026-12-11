@@ -3,3 +3,4 @@ export { default } from './index.mts';
 // AGENT_IDENTITY_EVAL is off.
 export { AgentIdLedger } from './agent-id-ledger-do.mts';
 export { FoundryScenarioRevision } from './foundry-scenario-revision-do.mts';
+export { FoundryDatasetRevision } from './foundry-dataset-revision-do.mts';

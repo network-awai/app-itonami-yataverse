@@ -159,15 +159,18 @@
   // (empty) SQLite-backed class at the next deploy.
   // The Scenario migration adds one SQLite-backed coordinator per rebased RID. Once
   // rebases have committed there, keep the binding and recover forward to retain them.
+  // Dataset transaction writes require an explicit writers list on the registered Dataset.
   "durable_objects": {
     "bindings": [
       { "name": "AGENT_ID_LEDGER", "class_name": "AgentIdLedger" },
-      { "name": "FOUNDRY_SCENARIO_REVISIONS", "class_name": "FoundryScenarioRevision" }
+      { "name": "FOUNDRY_SCENARIO_REVISIONS", "class_name": "FoundryScenarioRevision" },
+      { "name": "FOUNDRY_DATASET_REVISIONS", "class_name": "FoundryDatasetRevision" }
     ]
   },
   "migrations": [
     { "tag": "v1-agent-id-ledger", "new_sqlite_classes": ["AgentIdLedger"] },
-    { "tag": "v2-foundry-scenario-revisions", "new_sqlite_classes": ["FoundryScenarioRevision"] }
+    { "tag": "v2-foundry-scenario-revisions", "new_sqlite_classes": ["FoundryScenarioRevision"] },
+    { "tag": "v3-foundry-dataset-revisions", "new_sqlite_classes": ["FoundryDatasetRevision"] }
   ],
   // Workers Logs (docs/log-privacy.md, item 864). The invocation log of a fetch records the request
   // URL and the request headers; Cloudflare documents no redaction of header values, so it would

@@ -12,6 +12,8 @@ export function isDatasetTransactionRid(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 128 && transactionRid.test(value);
 }
 
+export const looksLikeDatasetResourceId = /^(?:ri\.|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$)/i;
+
 export function isDatasetBranch(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 128 && !/[\x00-\x1f\x7f]/.test(value);
 }

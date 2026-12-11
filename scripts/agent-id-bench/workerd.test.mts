@@ -651,6 +651,130 @@ test('asynchronous saved SQL shares status, polling and cancellation across inde
 });
 
 
+test('Foundry Dataset transaction creation and abort survive restart through the official SDK', { timeout: 20000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.4d3ce075-5d95-4cd1-afd6-feb1b59d4a72';
+  const rid = 'ri.foundry.main.dataset.4b655e46-b08c-4dcb-9c26-b882215f2249';
+  const oldHead = 'ri.foundry.main.transaction.47532637-2f94-438c-b13c-da44b3a09679';
+  const testBranch = 'pilot/2026';
+  const key = randomBytes(32).toString('base64url');
+  const fixture = await privateCarFixture(ontology, buildOntologySnapshot({
+    id: 'transaction-base',
+    datasetFileChanges: { files: [{
+      path: 'base.txt', bytes: new TextEncoder().encode('published'), updatedTime: '2026-01-01T00:00:00Z',
+    }] },
+  }), key);
+  const b2 = fakeB2();
+  b2.objects.set('/bucket/ipld/' + fixture.storeKey, fixture.encrypted);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const otherWriter = { ...carReader, clientId: 'same-subject-other-app' };
+  const readOnly = { ...carReader, clientId: 'reader-only' };
+  const restricted = { ...restrictedReader, view: { rows: [] } };
+  const readers = [carReader, otherWriter, readOnly, restricted];
+  const issue = (identity = carReader, scope = 'api:datasets-read api:datasets-write') => new SignJWT({ scope, client_id: identity.clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'dataset-lifecycle', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(identity.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const snapshot = {
+    basisCid: fixture.snapshot.basisCid, table: 'files', parentTransactionRid: null,
+    transactionMetadata: { transactionType: 'SNAPSHOT', createdTime: '2026-01-01T00:00:00Z' },
+  };
+  const bindings = {
+    ...fixture.configuration,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'dataset-lifecycle' }] }),
+    FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify({ [fixture.snapshot.basisCid]: readers }),
+    FOUNDRY_SQL_DATASETS: JSON.stringify([{
+      rid, path: '/Pilot/Files', readers, writers: [carReader, otherWriter, restricted],
+      branches: {
+        master: { ...snapshot, transactionRid: oldHead },
+        [testBranch]: snapshot,
+      },
+    }]),
+  };
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'dataset-lifecycle-'));
+  let running: Awaited<ReturnType<typeof start>> | undefined;
+  t.after(async () => {
+    await running?.mf.dispose();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const token = await issue();
+  const client = (jwt = token) => createPlatformClient('https://yataverse.com', async () => jwt, undefined,
+    (input, init) => running!.mf.dispatchFetch(input, init));
+  const sdk = client();
+  running = await start(bindings, b2, directory);
+  const base = 'https://yataverse.com/api/v2/datasets/' + rid + '/transactions';
+
+  const [publicReader, scopeReader, viewReader, differentWriter] = await Promise.all([
+    issue(readOnly), issue(carReader, 'api:datasets-read'), issue(restricted), issue(otherWriter),
+  ]);
+  await assert.rejects(Transactions.create(client(publicReader), rid, { transactionType: 'UPDATE' }), {
+    errorName: 'CreateTransactionPermissionDenied', parameters: { datasetRid: rid },
+  });
+  await assert.rejects(Transactions.create(client(scopeReader), rid, { transactionType: 'UPDATE' }), {
+    errorName: 'CreateTransactionPermissionDenied', parameters: { datasetRid: rid },
+  });
+  await assert.rejects(Transactions.create(client(viewReader), rid, { transactionType: 'UPDATE' }),
+    { errorName: 'DatasetNotFound' });
+  await assert.rejects(Transactions.create(sdk, rid, { transactionType: 'APPEND' }, { branchName: 'missing' }), {
+    errorName: 'BranchNotFound', parameters: { datasetRid: rid, branchName: 'missing' },
+  });
+  await assert.rejects(Transactions.create(sdk, rid, { transactionType: 'APPEND' }, { branchName: '' }),
+    { errorName: 'InvalidBranchName' });
+  const browser = await running.mf.dispatchFetch(base, {
+    method: 'POST', headers: { origin: 'http://localhost:5173', authorization: 'Bearer ' + token },
+  });
+  assert.equal(browser.status, 403);
+  assert.equal((await browser.json()).errorName, 'BrowserDatasetWriteNotAllowed');
+
+  const attempts = await Promise.allSettled([
+    Transactions.create(sdk, rid, { transactionType: 'APPEND' }),
+    Transactions.create(sdk, rid, { transactionType: 'UPDATE' }),
+  ]);
+  const [success] = attempts.filter(result => result.status === 'fulfilled');
+  const [conflict] = attempts.filter(result => result.status === 'rejected');
+  assert.ok(success);
+  assert.equal(conflict?.reason?.errorName, 'OpenTransactionAlreadyExists');
+  assert.deepEqual(conflict.reason.parameters, { datasetRid: rid, branchName: 'master' });
+  const open = success.value;
+  assert.equal(open.status, 'OPEN');
+  assert.ok(Number.isFinite(Date.parse(open.createdTime)));
+  assert.equal(open.closedTime, undefined);
+  assert.deepEqual(await Transactions.get(sdk, rid, open.rid), open);
+  await assert.rejects(Transactions.get(client(differentWriter), rid, open.rid), { errorName: 'TransactionNotFound' });
+  await assert.rejects(Transactions.abort(client(differentWriter), rid, open.rid), { errorName: 'TransactionNotFound' });
+  await assert.rejects(Transactions.abort(client(scopeReader), rid, open.rid), { errorName: 'AbortTransactionPermissionDenied' });
+  await assert.rejects(Transactions.abort(sdk, rid, oldHead), {
+    errorName: 'TransactionNotOpen',
+    parameters: { datasetRid: rid, transactionRid: oldHead, transactionStatus: 'COMMITTED' },
+  });
+  const lab = await Transactions.create(sdk, rid, { transactionType: 'SNAPSHOT' }, { branchName: testBranch });
+  assert.equal(lab.status, 'OPEN');
+  await assert.rejects(Files.list(sdk, rid, { endTransactionRid: open.rid }), { errorName: 'TransactionNotFound' });
+
+  await running.mf.dispose();
+  running = undefined;
+  running = await start(bindings, b2, directory);
+  assert.deepEqual(await Transactions.get(sdk, rid, open.rid), open);
+  await assert.rejects(Transactions.create(sdk, rid, { transactionType: 'UPDATE' }), { errorName: 'OpenTransactionAlreadyExists' });
+  const aborted = await Transactions.abort(sdk, rid, open.rid);
+  assert.equal(aborted.status, 'ABORTED');
+  assert.equal(aborted.createdTime, open.createdTime);
+  assert.ok(Date.parse(aborted.closedTime!) >= Date.parse(open.createdTime));
+  await assert.rejects(Transactions.abort(sdk, rid, open.rid), {
+    errorName: 'TransactionNotOpen',
+    parameters: { datasetRid: rid, transactionRid: open.rid, transactionStatus: 'ABORTED' },
+  });
+  assert.deepEqual(await Transactions.get(sdk, rid, open.rid), aborted);
+  assert.deepEqual(await Transactions.get(sdk, rid, lab.rid), lab);
+  assert.equal((await Branches.get(sdk, rid, 'master')).transactionRid, oldHead);
+  const history = await Datasets.transactions(sdk, rid, { preview: true });
+  assert.equal(history.data.length, 2);
+  assert.ok(history.data.every(txn => txn.status === 'COMMITTED'));
+  assert.deepEqual((await Files.list(sdk, rid)).data.map(file => file.path), ['base.txt']);
+  const next = await Transactions.create(sdk, rid, { transactionType: 'DELETE' });
+  assert.notEqual(next.rid, open.rid);
+  assert.equal(next.status, 'OPEN');
+});
+
 test('Foundry Dataset SQL resolves verified tables by path, RID, branch and transaction with per-input authorization', { timeout: 20000 }, async t => {
   const ontology = 'ri.ontology.main.ontology.4d3ce075-5d95-4cd1-afd6-feb1b59d4a72';
   const orders = 'ri.foundry.main.dataset.4b655e46-b08c-4dcb-9c26-b882215f2249';

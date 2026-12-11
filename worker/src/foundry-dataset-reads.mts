@@ -1,3 +1,4 @@
+import type { Transaction } from '@osdk/foundry.datasets';
 import type { DatasetFieldSchema } from '@osdk/foundry.core/v2';
 import { isDatasetBranch, isDatasetRid, isDatasetTransactionRid } from '../../src/foundry-dataset-reference.mts';
 import { datasetSqlTable, type DatasetTable } from '../../src/foundry-dataset-tables.mts';
@@ -97,6 +98,7 @@ async function visibleTransaction(resolver: DatasetResolver, resource: DatasetRe
 export async function readFoundryDatasetTransactions(
   route: NonNullable<ReturnType<typeof datasetTransactionRoute>>, url: URL,
   reader: DatasetReader, resolver: DatasetResolver,
+  getDraft?: (resource: DatasetResource, rid: string, resolver: DatasetResolver) => Promise<Transaction | undefined>,
 ) {
   const datasetRid = decodeSegment(route.dataset);
   const listing = route.kind !== 'transaction';
@@ -114,6 +116,8 @@ export async function readFoundryDatasetTransactions(
     const transactionRid = decodeSegment(route.transaction);
     const result = await visibleTransaction(resolver, resource, transactionRid);
     if (result) return Response.json(result.transaction);
+    const draft = await getDraft?.(resource, transactionRid, resolver);
+    if (draft) return Response.json(draft);
     if ((await visibleBranches(resolver, resource).next()).done) throw missing();
     throw notFound('TransactionNotFound', { datasetRid, transactionRid });
   }
