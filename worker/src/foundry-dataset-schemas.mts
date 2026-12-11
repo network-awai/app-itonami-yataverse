@@ -24,6 +24,10 @@ const fieldTypes: ReadonlySet<string> = new Set<DatasetFieldSchema['type']>([
   'ARRAY', 'BINARY', 'BOOLEAN', 'BYTE', 'DATE', 'DECIMAL', 'DOUBLE', 'FLOAT',
   'INTEGER', 'LONG', 'MAP', 'SHORT', 'STRING', 'STRUCT', 'TIMESTAMP',
 ]);
+export const datasetScalarFields: Partial<Record<DatasetFieldSchema['type'], string>> = {
+  STRING: 'string', BOOLEAN: 'boolean', BYTE: 'byte', SHORT: 'short', INTEGER: 'integer', LONG: 'long',
+  FLOAT: 'float', DOUBLE: 'double', DATE: 'date', TIMESTAMP: 'timestamp',
+};
 const commonFields = new Set(['type', 'name', 'nullable', 'customMetadata', 'userDefinedTypeClass']);
 const typeFields: Partial<Record<DatasetFieldSchema['type'], string[]>> = {
   ARRAY: ['arraySubtype'], DECIMAL: ['precision', 'scale'], MAP: ['mapKeyType', 'mapValueType'], STRUCT: ['subSchemas'],

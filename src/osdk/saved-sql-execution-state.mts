@@ -4,7 +4,7 @@ export type SavedSqlDatasetInput = {
   rid: string;
   branch: string;
   version?: string;
-  source?: 'csv';
+  source?: 'csv' | 'parquet';
   binding: string;
 };
 export type SavedSqlScope = {

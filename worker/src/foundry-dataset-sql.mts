@@ -10,7 +10,7 @@ import { parseSqlTimestamp } from '../../src/ontology-sql-datetime.mts';
 import type { SavedSqlDatasetInput } from '../../src/osdk/saved-sql-execution-state.mts';
 import type { SqlTable } from '../../src/osdk/sql-object-set-tables.mts';
 import { StoreError } from '../../src/osdk/store.mts';
-import type { FileDatasetTable } from './foundry-dataset-csv.mts';
+import type { FileDatasetTable } from './foundry-dataset-file-table.mts';
 import type { DatasetFileRange } from './foundry-dataset-files.mts';
 import type { DatasetAnchor, FoundryDatasetRevision } from './foundry-dataset-revision-do.mts';
 
@@ -285,7 +285,7 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
     return { table, fileChanges, branchName, basisCid: pin.basisCid, tableName: pin.table, endTransactionRid };
   }
 
-  async function csvTable(resource: Resource, selected: ReadView, range?: DatasetFileRange) {
+  async function tableFromFiles(resource: Resource, selected: ReadView, range?: DatasetFileRange) {
     return fileTable?.(resource, selected, range);
   }
 
@@ -298,8 +298,8 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
     const snapshot = await readSource(resource, pin);
     const selected = view(snapshot, pin, branchName, endTransactionRid);
     if (selected.table) return { snapshot, binding: binding(pin), decode: () => selected.table!, source: undefined };
-    const file = await csvTable(resource, selected).catch(failure => sqlFileFailure(resource, failure));
-    if (file) return { snapshot, ...file, source: 'csv' as const };
+    const file = await tableFromFiles(resource, selected).catch(failure => sqlFileFailure(resource, failure));
+    if (file) return { snapshot, ...file };
     if (pin.managed) throw new StoreError(400, 'INVALID_ARGUMENT', 'DatasetReadNotSupported', { datasetRid: resource.rid });
     throw invalidCatalog();
   }
@@ -310,7 +310,7 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
       return publishedResource(rid);
     },
 
-    csvTable,
+    tableFromFiles,
 
     async read(resource: Resource, branchName?: string, transactionRid?: string) {
       const selected = selection(resource, { identifier: resource.rid, branch: branchName, version: transactionRid }, []);
@@ -335,7 +335,7 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
         const loaded = await table(resource, selected.pin, selected.branch, end);
         snapshot ??= loaded.snapshot;
         const key = datasetSqlTableKey(reference);
-        tables.set(key, datasetSqlTable(key, loaded.decode()));
+        tables.set(key, datasetSqlTable(key, await loaded.decode()));
         const input: SavedSqlDatasetInput = {
           rid: resource.rid, branch: selected.branch, version: reference.version, binding: loaded.binding,
           ...(loaded.source ? { source: loaded.source } : {}),
@@ -361,8 +361,8 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
         const snapshot = await readSource(resource, selected.pin).catch(failure => sqlFileFailure(resource, failure));
         const end = input.version ?? resource.branches.get(selected.branch)!.transactionRid;
         const inputView = view(snapshot, selected.pin, selected.branch, end);
-        const current = await csvTable(resource, inputView).catch(failure => sqlFileFailure(resource, failure));
-        if (!current || current.binding !== input.binding) throw denied(input.rid);
+        const current = await tableFromFiles(resource, inputView).catch(failure => sqlFileFailure(resource, failure));
+        if (!current || current.source !== input.source || current.binding !== input.binding) throw denied(input.rid);
       }
     },
   };

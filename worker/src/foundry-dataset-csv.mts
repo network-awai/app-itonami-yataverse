@@ -1,16 +1,8 @@
-import { createHash } from 'node:crypto';
 import type { DatasetFieldSchema } from '@osdk/foundry.core/v2';
 import { datasetTableMaxRows, normalizeDatasetTables, type DatasetTable } from '../../src/foundry-dataset-tables.mts';
-import { compareCodeUnits } from '../../src/ontology.mts';
 import { StoreError } from '../../src/osdk/store.mts';
-import { datasetFileView, type DatasetFileRange } from './foundry-dataset-files.mts';
-import type { DatasetResolver, DatasetResource, DatasetSnapshot } from './foundry-dataset-reads.mts';
-import type { DatasetSchemaRegistry } from './foundry-dataset-schemas.mts';
+import { datasetScalarFields } from './foundry-dataset-schemas.mts';
 
-const csvTypes: Partial<Record<DatasetFieldSchema['type'], string>> = {
-  STRING: 'string', BOOLEAN: 'boolean', BYTE: 'byte', SHORT: 'short', INTEGER: 'integer', LONG: 'long',
-  FLOAT: 'float', DOUBLE: 'double', DATE: 'date', TIMESTAMP: 'timestamp',
-};
 const numberPattern = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 const integerPattern = /^[+-]?\d+$/;
 const tooManyRows = (datasetRid: string) =>
@@ -65,7 +57,7 @@ function* csvRows(text: string, width: number, datasetRid: string) {
 
 function fieldType(field: DatasetFieldSchema, datasetRid: string): string {
   if (field.type === 'DECIMAL') return `decimal(${field.precision ?? 10},${field.scale ?? 0})`;
-  const type = csvTypes[field.type];
+  const type = datasetScalarFields[field.type];
   if (!type) throw unsupported(datasetRid);
   return type;
 }
@@ -97,43 +89,26 @@ function typedCell(raw: CsvCell, field: DatasetFieldSchema, datasetRid: string):
   return value; // DATE and TIMESTAMP are validated with the native Dataset table types.
 }
 
-export type FileDatasetTable = {
-  binding: string;
-  decode(rowLimit?: number): DatasetTable;
-};
-
-export async function csvDatasetSource(resolver: DatasetResolver, schemas: DatasetSchemaRegistry,
-  resource: DatasetResource, selected: DatasetSnapshot, range?: DatasetFileRange,
-): Promise<FileDatasetTable | undefined> {
-  const registered = await schemas.registration(resource.rid, selected);
-  if (registered?.dataframeReader !== 'CSV') return undefined;
-  const { response } = registered;
-  const { files, bindings } = await datasetFileView(resolver, resource, selected.endTransactionRid, range);
-  const binding = createHash('sha256').update(JSON.stringify(['csv', response.versionId, bindings])).digest('hex');
-  return {
-    binding,
-    decode(rowLimit?: number) {
-      const { fieldSchemaList } = response.schema;
-      const columns = fieldSchemaList.map(field => ({ name: field.name!, type: fieldType(field, resource.rid) }));
-      if (!columns.length) throw unsupported(resource.rid);
-      const rows: Record<string, unknown>[] = [];
-      const limit = rowLimit ?? Number.MAX_SAFE_INTEGER;
-      const order = [...files.values()].sort((left, right) => compareCodeUnits(left.path, right.path));
-      for (const file of order) {
-        if (rows.length === limit) break;
-        let text: string;
-        try { text = new TextDecoder('utf-8', { fatal: true }).decode(file.bytes); }
-        catch { throw csvError(resource.rid, 'CSV data must be UTF-8.'); }
-        for (const row of csvRows(text, columns.length, resource.rid)) {
-          if (rows.length === datasetTableMaxRows) throw tooManyRows(resource.rid);
-          rows.push(Object.fromEntries(columns.map(({ name }, index) =>
-            [name, typedCell(row[index], fieldSchemaList[index], resource.rid)])));
-          if (rows.length === limit) break;
-        }
-      }
-      const candidate = { columns, rows };
-      return normalizeDatasetTables({ input: candidate }, datasetTableMaxRows,
-        () => { throw csvError(resource.rid, 'CSV data does not match the registered schema.'); }).input;
-    },
-  };
+export function decodeCsvDataset(datasetRid: string, fields: DatasetFieldSchema[], files: readonly { bytes: Uint8Array }[],
+  rowLimit?: number,
+): DatasetTable {
+  const columns = fields.map(field => ({ name: field.name!, type: fieldType(field, datasetRid) }));
+  if (!columns.length) throw unsupported(datasetRid);
+  const rows: Record<string, unknown>[] = [];
+  const limit = rowLimit ?? Number.MAX_SAFE_INTEGER;
+  for (const file of files) {
+    if (rows.length === limit) break;
+    let text: string;
+    try { text = new TextDecoder('utf-8', { fatal: true }).decode(file.bytes); }
+    catch { throw csvError(datasetRid, 'CSV data must be UTF-8.'); }
+    for (const row of csvRows(text, columns.length, datasetRid)) {
+      if (rows.length === datasetTableMaxRows) throw tooManyRows(datasetRid);
+      rows.push(Object.fromEntries(columns.map(({ name }, index) =>
+        [name, typedCell(row[index], fields[index], datasetRid)])));
+      if (rows.length === limit) break;
+    }
+  }
+  const candidate = { columns, rows };
+  return normalizeDatasetTables({ input: candidate }, datasetTableMaxRows,
+    () => { throw csvError(datasetRid, 'CSV data does not match the registered schema.'); }).input;
 }

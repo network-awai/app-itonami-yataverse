@@ -57,7 +57,7 @@ function checkSqlScope(scope: SavedSqlScope | undefined): scope is SavedSqlScope
       && scope.datasetInputs.length <= maxDatasetInputs && scope.datasetInputs.every(input => input
         && Object.keys(input).every(key => ['rid', 'branch', 'version', 'binding', 'source'].includes(key))
         && isDatasetRid(input.rid) && isDatasetBranch(input.branch) && typeof input.binding === 'string'
-        && /^[a-f0-9]{64}$/.test(input.binding) && (input.source === undefined || input.source === 'csv') && (input.version === undefined || isDatasetTransactionRid(input.version)))))
+        && /^[a-f0-9]{64}$/.test(input.binding) && (input.source === undefined || input.source === 'csv' || input.source === 'parquet') && (input.version === undefined || isDatasetTransactionRid(input.version)))))
     && (scope.accessViewRevision === undefined || (typeof scope.accessViewRevision === 'string' && scope.accessViewRevision.length <= 128))
     && (scope.accessViewBranch === undefined || (typeof scope.accessViewBranch === 'string' && scope.accessViewBranch.length <= 256)));
 }

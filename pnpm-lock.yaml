@@ -20,6 +20,9 @@ importers:
       jsts:
         specifier: 2.12.1
         version: 2.12.1
+      parquet-wasm:
+        specifier: 0.9.0
+        version: 0.9.0
       semver:
         specifier: 7.8.6
         version: 7.8.6
@@ -1186,6 +1189,9 @@ packages:
 
   param-case@3.0.4:
     resolution: {integrity: sha512-RXlj7zCYokReqWpOPH9oYivUzLYZ5vAPIfEmCTNViosC78F8F0H9y7T7gG2M39ymgutxF5gcFEsyZQSph9Bp3A==}
+
+  parquet-wasm@0.9.0:
+    resolution: {integrity: sha512-3txonYEwEymakuL1WBsljZDvlke103pHzsp/xZzyRuyYeE9pGVLqYMe4L8/a2H+n+d7XEnmcIFBUJ5BYbyEhtg==}
 
   parse-entities@4.0.2:
     resolution: {integrity: sha512-GG2AQYWoLgL877gQIKeRPGO1xF9+eG1ujIb5soS5gPvLQ1y2o8FL90w2QWNdf9I361Mpp7726c+lj3U0qK1uGw==}
@@ -2813,6 +2819,8 @@ snapshots:
     dependencies:
       dot-case: 3.0.4
       tslib: 2.9.1
+
+  parquet-wasm@0.9.0: {}
 
   parse-entities@4.0.2:
     dependencies:

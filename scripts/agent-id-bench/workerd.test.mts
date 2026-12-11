@@ -1269,6 +1269,137 @@ test('official SDK reads committed CSV dataset files as tables and saved SQL inp
   await assert.rejects(SqlQueries.getResults(sqlReader, pinned), { errorName: 'ReadQueryInputsPermissionDenied' });
 });
 
+test('official SDK reads Snappy and GZIP Parquet files with the registered Dataset types', { timeout: 25000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.4d3ce075-5d95-4cd1-afd6-feb1b59d4a72';
+  const rid = 'ri.foundry.main.dataset.4b655e46-b08c-4dcb-9c26-b882215f2249';
+  const secondReader = { ...carReader, clientId: 'parquet-read-access' };
+  const base = await privateCarFixture(ontology, buildOntologySnapshot({
+    id: 'parquet-empty', datasetFileChanges: { data: [] },
+  }), randomBytes(32).toString('base64url'));
+  const fixtureRows = [
+    { id: '9223372036854775807', balance: '-12345678901234567890.1250', at: '1969-12-31T23:59:59.123456Z',
+      day: '2026-01-01', owner: { label: '夏' }, flags: [true, false], tags: new Map([['key', 7]]) },
+    { id: 2, balance: '0.8750', at: '2026-10-11T00:01:02.654321Z', day: null,
+      owner: { label: '冬' }, flags: [], tags: new Map() },
+  ];
+  const arrowTypes = new Map([
+    ['id', 'Int64'], ['balance', { kind: 'Decimal', precision: 24, scale: 4 }],
+    ['at', 'TimestampMicrosecond'], ['day', 'Date32'],
+    ['owner', { kind: 'Struct', fields: [{ name: 'label', type: 'Utf8' }] }],
+    ['flags', { kind: 'List', element: 'Bool' }],
+    ['tags', { kind: 'Map', key: 'Utf8', value: 'Int32' }],
+  ]);
+  const { Compression, Table, writeParquet, WriterPropertiesBuilder } = await import('parquet-wasm/node');
+  const { encodeArrowIpcStream } = await import('../../src/ontology-flight-sql.mts');
+  const physical = (row: typeof fixtureRows[number], compression: number) => writeParquet(
+    Table.fromIPCStream(encodeArrowIpcStream({ columns: Object.keys(row), rows: [row], columnTypes: arrowTypes })),
+    new WriterPropertiesBuilder().setCompression(compression).build(),
+  );
+  const b2 = fakeB2();
+  b2.objects.set('/bucket/ipld/' + base.storeKey, base.encrypted);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = identity => new SignJWT({ scope: accessScopes + ' api:datasets-read api:datasets-write', client_id: identity.clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'parquet-dataset', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(identity.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const [owner, reader] = await Promise.all([issue(carReader), issue(secondReader)]);
+  const allReaders = [carReader, secondReader];
+  const bindings = {
+    ...base.configuration,
+    FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify({ [base.snapshot.basisCid]: allReaders }),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'parquet-dataset' }] }),
+    FOUNDRY_DATASET_TRANSACTION_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SQL_RESULT_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SQL_DATASETS: JSON.stringify([{
+      rid, path: '/Pilot/Parquet', readers: allReaders, writers: [carReader],
+      branches: { master: { basisCid: base.snapshot.basisCid, table: 'data',
+        parentTransactionRid: null, transactionMetadata: { transactionType: 'SNAPSHOT', createdTime: '2026-01-01T00:00:00Z' } } },
+    }]),
+  };
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'parquet-dataset-'));
+  const coordinatorKey = randomBytes(32).toString('base64url');
+  const coordinator = await startFunctionExecutionCoordinator({ directory: join(directory, 'sql'), key: coordinatorKey });
+  const egress = { ...b2, outbound: async (request: Request) => {
+    const url = new URL(request.url);
+    if (url.hostname !== 'parquet-coordinator.yataverse.test') return b2.outbound(request);
+    return fetch(new URL(url.pathname, coordinator.url), {
+      method: request.method, headers: request.headers, body: await request.arrayBuffer(),
+    });
+  } };
+  let running: Awaited<ReturnType<typeof start>> | undefined;
+  t.after(async () => {
+    await running?.mf.dispose();
+    await coordinator.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const client = (jwt = owner) => createPlatformClient('https://yataverse.com', async () => jwt, undefined,
+    (input, init) => running!.mf.dispatchFetch(input, init));
+  const sdk = client();
+  const observer = client(reader);
+  running = await start(bindings, egress, directory);
+  const upload = (path: string, bytes: Uint8Array, transactionType: 'APPEND' | 'SNAPSHOT' = 'APPEND') =>
+    Files.upload(sdk, rid, path, new Blob([bytes], { type: 'application/octet-stream' }), { transactionType });
+  const first = await upload('01.parquet', physical(fixtureRows[0], Compression.SNAPPY));
+  const second = await upload('02.parquet', physical(fixtureRows[1], Compression.GZIP));
+  const schema: Parameters<typeof Datasets.putSchema>[2]['schema'] = { fieldSchemaList: [
+    { name: 'id', type: 'LONG', nullable: false },
+    { name: 'balance', type: 'DECIMAL', precision: 24, scale: 4, nullable: false },
+    { name: 'at', type: 'TIMESTAMP', nullable: false },
+    { name: 'day', type: 'DATE', nullable: true },
+    { name: 'owner', type: 'STRUCT', nullable: false, subSchemas: [{ name: 'label', type: 'STRING', nullable: false }] },
+    { name: 'flags', type: 'ARRAY', nullable: false, arraySubtype: { type: 'BOOLEAN', nullable: false } },
+    { name: 'tags', type: 'MAP', nullable: false,
+      mapKeyType: { type: 'STRING', nullable: false }, mapValueType: { type: 'INTEGER', nullable: false } },
+  ] };
+  const registration = await Datasets.putSchema(sdk, rid, { schema }); // PARQUET is the wire default.
+  assert.equal(registration.endTransactionRid, second.transactionRid);
+  const read = async (options: Partial<Parameters<typeof Datasets.readTable>[2]> = {}) =>
+    decodeArrowIpcStream(new Uint8Array(await (await Datasets.readTable(observer, rid,
+      { format: 'ARROW', columns: [], ...options })).arrayBuffer())).rows;
+  assert.deepEqual(await read(), fixtureRows);
+  assert.deepEqual(await read({ startTransactionRid: first.transactionRid, endTransactionRid: second.transactionRid,
+    columns: ['id', 'balance'], rowLimit: 1 }), [{ id: fixtureRows[0].id, balance: fixtureRows[0].balance }]);
+  assert.deepEqual(await read({ startTransactionRid: second.transactionRid, endTransactionRid: second.transactionRid,
+    columns: ['id'] }), [{ id: 2 }]);
+  const csv = await Datasets.readTable(observer, rid, { format: 'CSV', columns: ['balance'] });
+  assert.match(await csv.text(), /-12345678901234567890\.1250/);
+  const query = 'SELECT id, at, balance FROM `/Pilot/Parquet` ORDER BY id';
+  const stored = await SqlQueries.execute(observer, { query });
+  assert.equal(stored.type, 'succeeded');
+  const readResult = async (queryId: string) =>
+    decodeArrowIpcStream(new Uint8Array(await (await SqlQueries.getResults(observer, queryId)).arrayBuffer())).rows;
+  const expected = [fixtureRows[1], fixtureRows[0]].map(({ id, at, balance }) => ({ id, at, balance }));
+  assert.deepEqual(await readResult(stored.queryId), expected);
+
+  await running.mf.dispose();
+  running = undefined;
+  running = await start({ ...bindings, FOUNDRY_SQL_ASYNC_ENABLED: 'true',
+    FOUNDRY_EXECUTION_COORDINATOR_URL: 'https://parquet-coordinator.yataverse.test',
+    FOUNDRY_EXECUTION_COORDINATOR_KEY: coordinatorKey }, egress, directory);
+  const submitted = await SqlQueries.execute(observer, { query });
+  assert.equal(submitted.type, 'running');
+  assert.deepEqual(await readResult(submitted.queryId), expected);
+  await Datasets.putSchema(sdk, rid, { schema: { fieldSchemaList: schema.fieldSchemaList.map(field =>
+    ({ ...field, customMetadata: { revision: 'schema-changed' } })) } });
+  await assert.rejects(SqlQueries.getStatus(observer, submitted.queryId), { errorName: 'ReadQueryInputsPermissionDenied' });
+
+  const oversized = physical({ ...fixtureRows[0], owner: { label: 'x'.repeat(17 * 1024 * 1024) } }, Compression.GZIP);
+  assert.ok(oversized.byteLength < 1024 * 1024);
+  await upload('oversized.parquet', oversized, 'SNAPSHOT');
+  await Datasets.putSchema(sdk, rid, { schema });
+  const overBudget = await running.mf.dispatchFetch('https://yataverse.com/api/v2/datasets/' + rid + '/readTable?format=ARROW',
+    { headers: { authorization: 'Bearer ' + owner } });
+  assert.equal(overBudget.status, 400);
+  assert.equal((await overBudget.json()).errorName, 'DatasetReadNotSupported');
+
+  await upload('corrupt.parquet', new TextEncoder().encode('PAR1corrupt bytesPAR1'), 'SNAPSHOT');
+  await Datasets.putSchema(sdk, rid, { schema });
+  const malformed = await running.mf.dispatchFetch('https://yataverse.com/api/v2/datasets/' + rid + '/readTable?format=ARROW',
+    { headers: { authorization: 'Bearer ' + owner } });
+  assert.equal(malformed.status, 500);
+  assert.equal((await malformed.json()).errorName, 'ReadTableError');
+});
+
 test('Foundry Dataset SQL resolves verified tables by path, RID, branch and transaction with per-input authorization', { timeout: 20000 }, async t => {
   const ontology = 'ri.ontology.main.ontology.4d3ce075-5d95-4cd1-afd6-feb1b59d4a72';
   const orders = 'ri.foundry.main.dataset.4b655e46-b08c-4dcb-9c26-b882215f2249';
