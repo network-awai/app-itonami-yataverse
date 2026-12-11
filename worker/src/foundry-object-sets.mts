@@ -50,10 +50,11 @@ function supportsOrdering(orderBy: unknown): boolean {
       && (entry.direction === undefined || ['ASC', 'DESC', 'asc', 'desc'].includes(entry.direction))));
 }
 
-function supportsLoadOptions(body: Json): boolean {
+function supportsLoadOptions(body: Json, operation: ObjectSetOperation): boolean {
   return supportsProjection(body) && supportsOrdering(body.orderBy)
     && (body.snapshot === undefined || typeof body.snapshot === 'boolean')
-    && (body.loadPropertySecurities === undefined || body.loadPropertySecurities === false)
+    && (body.loadPropertySecurities === undefined || body.loadPropertySecurities === false
+      || (body.loadPropertySecurities === true && (operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes')))
     && body.defaultLoadLevel === undefined;
 }
 
@@ -191,7 +192,7 @@ export async function readObjectSetRequest(request: Request, url: URL, operation
   validatePageOptions(body);
   if (operation === 'aggregate') {
     validateAggregateOptions(body);
-  } else if (operation !== 'loadLinks' && !supportsLoadOptions(body)) {
+  } else if (operation !== 'loadLinks' && !supportsLoadOptions(body, operation)) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSet');
   }
   return body;
