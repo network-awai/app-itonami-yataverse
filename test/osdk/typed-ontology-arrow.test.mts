@@ -92,6 +92,104 @@ test('Arrow IPC writes signed 64-bit and sub-millisecond values without rounding
   }), { code: 'sql-arrow-value-out-of-range' });
 });
 
+test('Foundry long and Ontology SQL BIGINT retain signed 64-bit values through Arrow', async (t) => {
+  const model = deleteProbe();
+  model.objectTypes.ProbeItem.properties.longValue = { dataType: { type: 'long' } };
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const low = '-9223372036854775808';
+  const high = '9223372036854775807';
+  const near = '9007199254740992';
+  const next = '9007199254740993';
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [
+    { itemId: 'a', longValue: next },
+    { itemId: 'b', longValue: near },
+    { itemId: 'c', longValue: low },
+    { itemId: 'd', longValue: high },
+    { itemId: 'e', longValue: 9 },
+    { itemId: 'f' },
+  ] });
+  const platform = createPlatformClient(server.url, async () => token);
+  const call = (query: string, options = {}) =>
+    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true });
+  const run = async (query: string, options = {}) =>
+    decodeArrowIpcStream(new Uint8Array(await (await call(query, options)).arrayBuffer()));
+  const parameter = (value: string) => ({ type: 'long' as const, value });
+  const positional = (values: string[]) => ({
+    parameters: { type: 'unnamedParameterValues', values: values.map(parameter) },
+  });
+
+  const projected = await run('SELECT ? AS low, ? AS high, ? AS small', positional([low, high, '1']));
+  assert.deepEqual(projected.schema.map(field => field.type), ['Int64', 'Int64', 'Int64']);
+  assert.deepEqual(projected.rows, [{ low, high, small: 1 }]);
+  const named = { parameters: { type: 'namedParameterMapping', mapping: { wanted: parameter(next) } } };
+  const selected = await run('SELECT itemId, longValue FROM ProbeItem WHERE longValue = :wanted', named);
+  assert.deepEqual(selected.rows, [{ itemId: 'a', longValue: next }]);
+  assert.equal((await call('SELECT :wanted', { ...named, dryRun: true })).status, 200);
+  for (const outside of ['9223372036854775808', '-9223372036854775809']) {
+    await assert.rejects(call('SELECT ?', positional([outside])), { errorName: 'InvalidSqlQueryParameter' });
+  }
+
+  const arithmetic = await run(`SELECT ${low} AS lowest, CAST(${high} AS BIGINT) AS highest,
+    CAST('${next}' AS LONG) - 1 AS difference, ${next} * -1 AS negated,
+    MOD(${next}, 2) AS parity, ABS(-${next}) AS magnitude,
+    TRY_CAST('9223372036854775808' AS BIGINT) AS outside, CAST(${high} AS STRING) AS text`);
+  assert.deepEqual(arithmetic.schema.map(field => field.type), [
+    'Int64', 'Int64', 'Int64', 'Int64', 'Int64', 'Int64', 'Int64', 'Utf8',
+  ]);
+  assert.deepEqual(arithmetic.rows, [{
+    lowest: low, highest: high, difference: near, negated: '-' + next,
+    parity: 1, magnitude: next, outside: null, text: high,
+  }]);
+  await assert.rejects(call(`SELECT ${high} + 1`), { errorName: 'OntologyQueryFailed' });
+  await assert.rejects(call(`SELECT ABS(CAST('${low}' AS LONG))`), { errorName: 'OntologyQueryFailed' });
+
+  const order = await run('SELECT itemId FROM ProbeItem ORDER BY longValue ASC NULLS LAST');
+  assert.deepEqual(order.rows.map(row => row.itemId), ['c', 'e', 'b', 'a', 'd', 'f']);
+  const grouped = await run(`SELECT longValue, COUNT(*) AS n FROM ProbeItem
+    WHERE longValue IN (${near}, ${next}) GROUP BY longValue ORDER BY longValue`);
+  assert.deepEqual(grouped.rows, [{ longValue: near, n: 1 }, { longValue: next, n: 1 }]);
+  const joined = await run(`SELECT a.itemId AS leftId, b.itemId AS rightId FROM ProbeItem a
+    JOIN ProbeItem b ON a.longValue = b.longValue WHERE a.longValue IN (${near}, ${next}) ORDER BY leftId`);
+  assert.deepEqual(joined.rows, [{ leftId: 'a', rightId: 'a' }, { leftId: 'b', rightId: 'b' }]);
+
+  const totals = await run(`SELECT SUM(longValue) AS total, SUM(DISTINCT longValue) AS distinctTotal,
+    MIN(longValue) AS smallest, MAX(longValue) AS largest FROM ProbeItem WHERE itemId IN ('a', 'b')`);
+  const total = String(BigInt(next) + BigInt(near));
+  assert.deepEqual(totals.rows, [{ total, distinctTotal: total, smallest: near, largest: next }]);
+  const windows = await run(`SELECT itemId, SUM(longValue) OVER (
+    ORDER BY longValue RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS nearSum,
+    LAG(longValue) OVER (ORDER BY longValue) AS previous
+    FROM ProbeItem WHERE itemId IN ('a', 'b') ORDER BY longValue`);
+  assert.deepEqual(windows.rows, [
+    { itemId: 'b', nearSum: near, previous: null }, { itemId: 'a', nearSum: total, previous: near },
+  ]);
+  await assert.rejects(call("SELECT SUM(longValue) FROM ProbeItem WHERE itemId IN ('a', 'd')"), { errorName: 'OntologyQueryFailed' });
+  const empty = await run("SELECT SUM(longValue) AS total FROM ProbeItem WHERE itemId = 'missing'");
+  assert.deepEqual(empty.rows, [{ total: null }]);
+  assert.equal(empty.schema[0].type, 'Int64');
+
+  const legacyUrl = new URL('api/v2/sqlQueries/execute', server.url);
+  const authorization = 'Bearer ' + token;
+  const legacy = await fetch(legacyUrl, {
+    method: 'POST', headers: { authorization, 'content-type': 'application/json' },
+    body: JSON.stringify({ ontology: model.rid, query: `WITH selected AS (
+      SELECT longValue FROM ProbeItem WHERE itemId IN ('a', 'b')
+    ) SELECT SUM(longValue) AS total, CAST(1 AS BIGINT) AS small FROM selected` }),
+  });
+  assert.equal(legacy.status, 200);
+  const { queryId } = await legacy.json();
+  const resultsUrl = new URL(`api/v2/sqlQueries/${queryId}/getResults`, server.url);
+  const json = await fetch(resultsUrl, { headers: { authorization } });
+  assert.deepEqual((await json.json()).rows, [{ total, small: 1 }]);
+  resultsUrl.searchParams.set('format', 'arrow');
+  const ipc = await fetch(resultsUrl, { headers: { authorization } });
+  const decoded = decodeArrowIpcStream(new Uint8Array(await ipc.arrayBuffer()));
+  assert.deepEqual(decoded.schema.map(field => field.type), ['Int64', 'Int64']);
+  assert.deepEqual(decoded.rows, [{ total, small: 1 }]);
+});
+
 test('Ontology SQL counts, slices and matches Unicode code points with stable Arrow types', async (t) => {
   const model = deleteProbe();
   const token = randomBytes(32).toString('base64url');

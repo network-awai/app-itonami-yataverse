@@ -152,8 +152,16 @@ export function containsSqlDecimal(type: SqlArrowType | undefined): boolean {
   return type.fields.some(field => containsSqlDecimal(field.type));
 }
 
+export function containsSqlInt64(type: SqlArrowType | undefined): boolean {
+  if (type === 'Int64') return true;
+  if (typeof type !== 'object') return false;
+  if (type.kind === 'Map') return type.key === 'Int64' || containsSqlInt64(type.value);
+  if (type.kind === 'List') return containsSqlInt64(type.element);
+  return type.kind === 'Struct' && type.fields.some(field => containsSqlInt64(field.type));
+}
+
 export function needsSqlValueDecoding(type: SqlArrowType | undefined): boolean {
-  return containsSqlMap(type) || containsSqlDecimal(type);
+  return containsSqlMap(type) || containsSqlDecimal(type) || containsSqlInt64(type);
 }
 
 export function nativeSqlType(value: unknown, depth = 0): SqlArrowType | undefined {
@@ -256,6 +264,7 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
       const value = expr.value;
       if (value === null) return 'Null';
       if (value instanceof SqlDecimal) return value.type;
+      if (typeof value === 'bigint') return 'Int64';
       if (typeof value === 'string') return 'Utf8';
       if (typeof value === 'boolean') return 'Bool';
       // Precision-qualified and other unresolved numerical literal types still use value inference.
@@ -281,7 +290,10 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
     case 'call':
       if (expr.fn === 'ABS') {
         const input = typeOf(expr.args[0]);
-        if (isDecimalType(input)) return input;
+        if (isDecimalType(input) || input === 'Int64') return input;
+      }
+      if (expr.fn === 'MOD' && expr.args.some(arg => typeOf(arg) === 'Int64')) {
+        return commonSqlType(typeOf(expr.args[0]), typeOf(expr.args[1]));
       }
       if (expr.fn === 'MAP') {
         if (expr.args.length % 2 !== 0) return undefined;

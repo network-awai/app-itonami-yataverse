@@ -9,7 +9,7 @@
 // answered without the bearer token, but still behind the Host check. A
 // request or WebSocket upgrade that carries any other Origin is refused, so a
 // token that leaked into a page on another origin cannot be used from it.
-import { declaredColumnTypes, ontologyTypeName } from '../ontology-sql-types.mts';
+import { declaredColumnTypes, ontologyTypeName, type SqlArrowType } from '../ontology-sql-types.mts';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
@@ -39,7 +39,7 @@ import {
   isTemporaryObjectSetRid, objectSetNotFound, TEMPORARY_OBJECT_SET_RID_PREFIX,
   TEMPORARY_OBJECT_SET_TTL_MS, validateTemporaryObjectSetQuery,
 } from './temporary-object-set.mts';
-import { DEFAULT_SQL_LIMITS, executeSql, executeOntologySqlFunction, defineOntologySqlFunction, SqlError } from '../ontology-sql.mts';
+import { DEFAULT_SQL_LIMITS, executeSql, executeOntologySqlFunction, defineOntologySqlFunction, sqlJsonRows, SqlError } from '../ontology-sql.mts';
 import { ARROW_IPC_MIME, encodeArrowIpcStream } from '../ontology-flight-sql.mts';
 import {
   executeFoundryOntologySql, ONTOLOGY_SQL_CONTENT_TYPE, parseOntologySqlRequest, requireOntologySqlPreview,
@@ -193,6 +193,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     queryId: string;
     status: 'succeeded' | 'failed' | 'canceled';
     columns: string[];
+    columnTypes?: Map<string, SqlArrowType>;
     rows: Json[];
     rowCount: number;
     basisCid: string;
@@ -682,6 +683,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         try {
           const res = executeSql(sqlSnap, body.query, {
             dialect: body.dialect ?? 'palantir',
+            preserveBigInt: true,
             parameters: body.parameters,
             objectSets: body.objectSets,
             branch: body.branch,
@@ -692,6 +694,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             queryId,
             status: 'succeeded',
             columns: res.columns,
+            columnTypes: res.columnTypes,
             rows: res.rows,
             rowCount: res.rowCount,
             basisCid: res.basisCid,
@@ -764,14 +767,15 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           }
           const accept = String(request.headers.accept ?? '').toLowerCase();
           if (accept.includes(ARROW_IPC_MIME) || url.searchParams.get('format') === 'arrow') {
-            const ipc = encodeArrowIpcStream({ columns: entry.columns, rows: entry.rows });
+            const ipc = encodeArrowIpcStream({ columns: entry.columns, rows: entry.rows, columnTypes: entry.columnTypes });
             return [200, { __rawBody: ipc, __contentType: ARROW_IPC_MIME }];
           }
+          const rows = sqlJsonRows(entry.rows);
           return [200, {
             queryId,
             columns: entry.columns,
-            rows: entry.rows,
-            data: entry.rows,
+            rows,
+            data: rows,
             rowCount: entry.rowCount,
             basisCid: entry.basisCid,
           }];
