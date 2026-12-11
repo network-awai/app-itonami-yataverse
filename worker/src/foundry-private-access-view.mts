@@ -5,10 +5,11 @@ import { parseOntologyType } from '../../src/ontology-sql-types.mts';
 import { mediaItemKey, referencedMediaItem } from '../../src/osdk/media-references.mts';
 import { StoreError, pkKey, type PrimaryKey } from '../../src/osdk/store.mts';
 import type { openPrivateOntologyCar } from '../../src/osdk/private-ontology-car.mts';
+import { lookupCellMarkings, parseRowMarkings, validateRowMarkings, type RowMarkings } from './foundry-private-property-markings.mts';
 import type { WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
 
 type Snapshot = Awaited<ReturnType<typeof openPrivateOntologyCar>>;
-type Grant = { objectType: string; primaryKey: PrimaryKey; properties: string[] };
+type Grant = { objectType: string; primaryKey: PrimaryKey; properties: string[]; markings?: RowMarkings };
 export type PrivateAccessView = { rows: Grant[] };
 
 export function accessViewRevision(config: string | undefined): string | undefined {
@@ -20,8 +21,9 @@ export function parsePrivateAccessView(value: unknown): PrivateAccessView {
   if (!value || typeof value !== 'object' || Object.keys(value).length !== 1
       || !('rows' in value) || !Array.isArray(value.rows)) throw new Error('Invalid access view');
   const seen = new Set<string>();
+  const rows: Grant[] = [];
   for (const row of value.rows) {
-    if (!row || typeof row !== 'object' || Object.keys(row).length !== 3
+    if (!row || typeof row !== 'object' || Object.keys(row).some(key => !['objectType', 'primaryKey', 'properties', 'markings'].includes(key))
         || typeof row.objectType !== 'string' || !row.objectType
         || (typeof row.primaryKey !== 'string' && typeof row.primaryKey !== 'boolean' && !Number.isSafeInteger(row.primaryKey))
         || !Array.isArray(row.properties) || row.properties.some(property => typeof property !== 'string' || !property)
@@ -29,8 +31,12 @@ export function parsePrivateAccessView(value: unknown): PrivateAccessView {
     const id = pkKey([row.objectType, row.primaryKey]);
     if (seen.has(id)) throw new Error('Duplicate access row');
     seen.add(id);
+    rows.push({
+      objectType: row.objectType, primaryKey: row.primaryKey, properties: row.properties,
+      ...(Object.hasOwn(row, 'markings') ? { markings: parseRowMarkings(row.markings) } : {}),
+    });
   }
-  return { rows: value.rows };
+  return { rows };
 }
 
 export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccessView, revision: string,
@@ -38,6 +44,7 @@ export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccess
   const types = new Map(snapshot.registry.objectTypes.map(type => [type.id, type]));
   const grants = new Map(view.rows.map(row => [pkKey([row.objectType, row.primaryKey]), row]));
   const unmatched = new Set(grants.keys());
+  const markingsByObject = new Map<string, RowMarkings>();
   const facts: Snapshot['facts'] = [];
   const quads: Snapshot['quads'] = [];
   const mediaItems = new Map();
@@ -52,6 +59,10 @@ export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccess
     const fields = new Set([primaryKey, ...grant.properties]);
     for (const field of grant.properties) {
       if (!Object.hasOwn(type.attributes ?? {}, field)) throw new Error('Unknown access property');
+    }
+    if (grant.markings?.size) {
+      validateRowMarkings(grant.markings, fields, fact);
+      markingsByObject.set(identity, grant.markings);
     }
     const projected = {
       ...Object.fromEntries(Object.keys(type.attributes ?? {}).map(field => [field, fields.has(field) ? fact[field] ?? null : null])),
@@ -76,8 +87,12 @@ export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccess
     }
   }
   if (unmatched.size) throw new Error('Unknown access row');
+  const propertyMarkings = markingsByObject.size
+    ? (objectType: string, primaryKey: unknown, property: string, element?: number) =>
+      lookupCellMarkings(markingsByObject.get(pkKey([objectType, primaryKey])), property, element)
+    : undefined;
   const scoped = {
-    ...snapshot, facts, quads, mediaItems, branches: [], accessViewRevision: revision,
+    ...snapshot, facts, quads, mediaItems, branches: [], accessViewRevision: revision, propertyMarkings,
     stats: { ...snapshot.stats, facts: facts.length, quads: quads.length },
   };
   return { ...scoped, tables: projectTables(scoped, { maxJoinedRows: limits.maxJoinedRows, requireVisibleLinkEndpoints: true }) };

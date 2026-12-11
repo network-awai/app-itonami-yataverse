@@ -27,6 +27,7 @@ import type { WorkerStagedActionContext } from '../worker/src/foundry-staged-act
 import { child as stagedChild, hostedStagedActions, setLabel, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from './foundry/worker-staged-fixture.mts';
 import { assertPrivateCarRoutes, carReader, privateCarFixture } from './foundry/private-ontology-car-fixture.mts';
 import { accessScopes, assertPrivateAccessView, privateAccessFixture, restrictedReader } from './foundry/private-access-view-fixture.mts';
+import { assertPrivateMarkings, privateMarkingsFixture } from './foundry/private-property-markings-fixture.mts';
 import { sealPrivateOntologyCar } from '../src/osdk/private-ontology-car.mts';
 
 const base = 'https://yataverse.com/api/v2/ontologies';
@@ -318,6 +319,37 @@ test('Worker projects private CAR grants before reads and rejects old results wh
   ]) });
   const invalidResponse = await invalid(base + '/' + rid + '/objects/Child/old', { headers });
   assert.equal(invalidResponse.status, 503);
+});
+
+test('Worker emits only the authorized property markings from each page of a private CAR', async () => {
+  const fixture = await privateMarkingsFixture(rid);
+  const store = fakeStore();
+  store.objects.set('ipld/' + fixture.storeKey, fixture.encrypted);
+  const bindings = { ...ENV, ...env, ...fixture.configuration, MAX_BLOCK_BYTES: '16777216' };
+  const restricted = await token(restrictedReader);
+  const full = await token(carReader);
+  const fetcher = (overrides = {}): typeof fetch => (input, init) =>
+    handle(new Request(input, init), { ...bindings, ...overrides }, { fetchImpl: store.fetchImpl, now: NOW });
+
+  const { body, materializedCursor } = await assertPrivateMarkings(fetcher(), rid, restricted, full);
+  assert.ok(materializedCursor);
+  const revised = fetcher({ FOUNDRY_PRIVATE_SNAPSHOTS: fixture.config(fixture.rows.slice(0, 1)) });
+  const platform = createPlatformClient('https://yataverse.com', async () => restricted, undefined, revised);
+  await assert.rejects(OntologyObjectSets.load(platform, rid, { ...body, snapshot: true, pageToken: materializedCursor }),
+    { errorName: 'InvalidPageToken' });
+
+  const headers = { authorization: 'Bearer ' + restricted };
+  const first = base + '/' + rid + '/objects/Child/first';
+  for (const markings of [
+    { label: { disjunction: [{ conjunctive: ['not-readable'] }] } },
+    { tags: { elements: [] } },
+    { tags: { disjunction: [{ containerDisjunctive: [[]] }] } },
+  ]) {
+    const invalid = fetcher({ FOUNDRY_PRIVATE_SNAPSHOTS: fixture.config([{ ...fixture.rows[0], markings }]) });
+    const response = await invalid(first, { headers });
+    assert.equal(response.status, 503);
+    await response.body?.cancel();
+  }
 });
 
 test('stored Worker SQL results require the original OAuth client and a currently readable CAR', async () => {

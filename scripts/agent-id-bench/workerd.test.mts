@@ -37,6 +37,7 @@ import { previousValueType, valueTypeCatalog, valueTypeRid } from '../../test/fo
 import { fakeB2, start } from './harness.mts';
 import { assertPrivateCarRoutes, carReader, privateCarFixture } from '../../test/foundry/private-ontology-car-fixture.mts';
 import { accessScopes, assertPrivateAccessView, privateAccessFixture, restrictedReader } from '../../test/foundry/private-access-view-fixture.mts';
+import { assertPrivateMarkings, privateMarkingsFixture } from '../../test/foundry/private-property-markings-fixture.mts';
 import { DEFAULT_LIMITS } from '../../worker/src/agent-identity.mts';
 import { child as stagedChild, functionBranchRid, setLabel as stagedSetLabel, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from '../../test/foundry/worker-staged-fixture.mts';
 
@@ -83,6 +84,24 @@ test('official SDKs read only granted rows and cells of a private CAR through wo
   t.after(() => mf.dispose());
   const fetcher: typeof fetch = (input, init) => mf.dispatchFetch(input, init);
   await assertPrivateAccessView(fetcher, fixture.ontologyRid, await issue(restrictedReader.clientId), await issue(carReader.clientId));
+});
+
+test('official SDKs decode private property markings and receive only the current page through workerd', { timeout: 15000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (clientId: string) => new SignJWT({ scope: 'api:ontologies-read', client_id: clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'private-markings', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(carReader.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const fixture = await privateMarkingsFixture('ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222');
+  const b2 = fakeB2();
+  b2.objects.set('/bucket/ipld/' + fixture.storeKey, fixture.encrypted);
+  const { mf } = await start({
+    ...fixture.configuration,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'private-markings' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  const fetcher: typeof fetch = (input, init) => mf.dispatchFetch(input, init);
+  await assertPrivateMarkings(fetcher, fixture.ontologyRid, await issue(restrictedReader.clientId), await issue(carReader.clientId));
 });
 
 test('workerd scopes stored SQL results and cancellation to the OAuth client', { timeout: 15000 }, async t => {

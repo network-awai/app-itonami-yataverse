@@ -25,7 +25,11 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
     if (type.key.length !== 1) return [];
     const [primaryKey] = type.key;
     const entries = Object.entries(type.attributes ?? {});
-    for (const key of Object.keys(type.derivedProperties ?? {})) entries.push([key, 'any']);
+    for (const [key, derived] of Object.entries(type.derivedProperties ?? {})) {
+      const declared = derived && typeof derived === 'object' && 'type' in derived && typeof derived.type === 'string'
+        ? derived.type : 'any';
+      entries.push([key, declared]);
+    }
     if (!Object.hasOwn(type.attributes ?? {}, primaryKey)) entries.push([primaryKey, 'string']);
     const properties = Object.fromEntries(entries.map(([key, type]) => [key, { dataType: parseOntologyType(type) }]));
     return [[type.id, {

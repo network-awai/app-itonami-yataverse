@@ -1634,7 +1634,7 @@ function readCarObject(ontology, scope, url, pathParts, scenarioRid, body, princ
 }
 
 function readCarObjectSet(ontology, scope, operation, body, pagination, materialize = false) {
-  const { context } = carView(ontology, scope);
+  const { context, sourceTable, sqlRow } = carView(ontology, scope);
   const { store } = context;
   if (operation === 'loadLinksByType') {
     return loadBulkObjectLinks(store.model, store, body.objectSet.objectType, body.bulkLinks, pagination, context.followLink);
@@ -1655,7 +1655,12 @@ function readCarObjectSet(ontology, scope, operation, body, pagination, material
       select: Object.entries(store.model.objectTypes[typeName].properties)
         .filter(([name, property]) => !Object.hasOwn(derived, name) && property.dataType.type !== 'vector').map(([name]) => name) };
   }
-  return loadObjectsPage(store.model, result, body, pagination, operation, materialize);
+  const markings = scope.snapshot.propertyMarkings;
+  return loadObjectsPage(store.model, result, body, pagination, operation, materialize, markings && ((hit, property, element) => {
+    const column = sourceTable(hit.type).pkColumn;
+    const original = sqlRow(hit.row);
+    return column && original ? markings(hit.type, original[column], property, element) : undefined;
+  }));
 }
 
 function queryTypeBranchOverlay(branch, snapshot, hasHostedQueries) {
