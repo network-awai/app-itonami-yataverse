@@ -1056,7 +1056,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       if (androidOntology) return error(404, 'NOT_FOUND', 'PropertyNotFound');
       const format = url.searchParams.get('format');
       const allowed = timeSeries[5] === 'streamPoints' ? ['branch', 'format'] : ['branch'];
-      if (!supportsReadQuery(url, allowed) || (format !== null && format !== 'JSON')) return unsupportedQuery();
+      if (!supportsReadQuery(url, allowed) || (format !== null && format !== 'JSON' && format !== 'ARROW')) return unsupportedQuery();
       let body;
       if (streamTimeSeries) {
         try { body = await readBoundedJson(request, readCapped); }
@@ -1065,7 +1065,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       }
       const scope = staged ? await staged.read() : await publishedCarScope(env, url.searchParams.get('branch') ?? undefined, loadSnapshot, ontology);
       const { context: { store } } = carView(ontology, scope);
-      return readTimeSeries(store, scope.snapshot.timeSeries, timeSeries, body, now());
+      return readTimeSeries(store, scope.snapshot.timeSeries, timeSeries, body, now(), format ?? 'JSON');
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
       throw failure;

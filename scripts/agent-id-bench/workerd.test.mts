@@ -26,6 +26,7 @@ import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
 import { get as getActionMetadata, search as searchActionTypes } from '@osdk/foundry.ontologies/ActionTypeV2';
 import { search as searchActionDetails } from '@osdk/foundry.ontologies/ActionTypeFullMetadata';
 import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
+import { tableFromIPC } from 'apache-arrow';
 import WebSocket from 'ws';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction, transformAndWait, type MediaTransformation } from '@osdk/api/unstable';
 import { SqlQueries, type ExecuteOntologySqlQueryRequest } from '@osdk/foundry.sqlqueries';
@@ -4989,6 +4990,23 @@ test('official SDK reads and streams time series across approved Worker CAR publ
   assert.equal((await call(path('id', 'lastPoint'))).status, 404);
   assert.equal((await call(path('track', 'lastPoint'))).status, 404);
   assert.equal((await call(path('temperature', 'streamPoints'))).status, 405);
+  const platform = sdk();
+  const arrow = async (property: string) => {
+    const result = await streamPoints(platform, ontology, type.apiName, id, property, {}, { format: 'ARROW' });
+    assert.equal(result.headers.get('content-type'), 'application/vnd.apache.arrow.stream');
+    return tableFromIPC(new Uint8Array(await result.arrayBuffer()));
+  };
+  const strings = await arrow('status');
+  assert.deepEqual(Array.from(strings.getChild('value')!), categories.map(point => point.value));
+  assert.ok(strings.batches.length > 1);
+  const mixed = await arrow('mixed');
+  assert.deepEqual(Array.from(mixed.getChild('value')!), [42, 'offline']);
+  assert.equal((await arrow('sensor')).numRows, 0);
+  assert.equal((await call(path('track', 'streamPoints') + '?format=ARROW', {})).status, 404);
+  assert.equal((await call(path('track', 'streamValues') + '?format=ARROW', {})).status, 400);
+  assert.equal((await call(path('temperature', 'streamPoints') + '?format=ARROW', {}, noRead)).status, 403);
+  assert.equal((await call(path('temperature', 'streamPoints') + '?format=CSV', {})).status, 400);
+  assert.equal((await call(path('temperature', 'streamPoints') + '?format=ARROW&format=JSON', {})).status, 400);
   const invalidRange = await call(path('temperature', 'streamPoints'), { range: {
     type: 'absolute', startTime: points[3].time, endTime: points[0].time,
   } });
@@ -5002,6 +5020,7 @@ test('official SDK reads and streams time series across approved Worker CAR publ
   assert.equal((await publishSnapshot(unapproved.basisCid)).status, 404);
   assert.equal((await publishSnapshot(replacement.basisCid)).status, 200);
   assert.deepEqual(await station.temperature.getAllPoints(), [updated]);
+  assert.deepEqual(Array.from((await arrow('temperature')).getChild('value')!), [updated.value]);
 });
 
 test('official Platform SDK aggregates approved Worker time series', async (t) => {
@@ -5014,16 +5033,22 @@ test('official Platform SDK aggregates approved Worker time series', async (t) =
     { time: beforeEpoch, value: 1 }, { time: time(0), value: 2 }, { time: time(2), value: 4 },
     { time: time(3), value: 8 }, { time: time(4), value: 16 }, { time: time(11), value: 32 },
   ];
+  const outside = [
+    '1677-09-21T00:12:43.145224191Z', '1677-09-21T00:12:43.145224192Z',
+    '2262-04-11T23:47:16.854775807Z', '2262-04-11T23:47:16.854775808Z',
+  ];
   const snapshot = buildOntologySnapshot({
     id: 'time-series-aggregate-workerd',
     objectTypes: [{ id: 'Station', key: ['id'], attributes: {
       id: 'string', reading: 'numericTimeseries', state: 'stringTimeseries', zero: 'numericTimeseries', empty: 'numericTimeseries',
+      edges: 'numericTimeseries',
     } }],
     connectors: [{ id: 'stations', objectType: 'Station' }],
-    facts: [{ connectorId: 'stations', id, reading: 'reading', state: 'state', zero: 'zero', empty: 'empty' }],
+    facts: [{ connectorId: 'stations', id, reading: 'reading', state: 'state', zero: 'zero', empty: 'empty', edges: 'edges' }],
     branches: { alternate: { modifies: [{ objectType: 'Station', primaryKey: id, properties: { reading: 'zero' } }] } },
     timeSeries: [
       { id: 'reading', kind: 'numeric', points },
+      { id: 'edges', kind: 'numeric', points: outside.map((time, value) => ({ time, value })) },
       { id: 'zero', kind: 'numeric', points: [{ ...points[0], value: 0 }, points[1]] },
       { id: 'state', kind: 'string', points: [{ time: time(0), value: 'inactive' }] },
       { id: 'empty', kind: 'numeric', points: [] },
@@ -5058,6 +5083,30 @@ test('official Platform SDK aggregates approved Worker time series', async (t) =
 
   const sums = await stream({ method: 'SUM', strategy: cumulative });
   assert.deepEqual(sums.data.map(point => point.value), [1, 3, 7, 15, 31, 63]);
+  const arrow = async (body: RequestBody, property = 'reading') => {
+    const response = await streamPoints(api, ontology, 'Station', id, property, body, { format: 'ARROW' });
+    const table = tableFromIPC(new Uint8Array(await response.arrayBuffer()));
+    assert.deepEqual(table.schema.fields.map(field => field.name), ['time', 'value']);
+    assert.equal(table.schema.fields[0].type.unit, 3);
+    assert.equal(table.schema.fields[0].type.timezone, 'UTC');
+    // The convenience accessor returns milliseconds. Inspect raw nanoseconds instead.
+    const times = table.getChild('time')!.data.flatMap(chunk => Array.from(chunk.values as BigInt64Array).slice(0, chunk.length));
+    return { times, values: Array.from(table.getChild('value')!) };
+  };
+  assert.deepEqual(await arrow({}), { times: [-1n, 0n, 2n, 3n, 4n, 11n], values: [1, 2, 4, 8, 16, 32] });
+  assert.deepEqual(await arrow({ aggregate: { method: 'SUM', strategy: cumulative },
+    range: { type: 'absolute', startTime: time(0), endTime: time(3) } }), { times: [0n, 2n], values: [3, 7] });
+  assert.deepEqual(await arrow({ range: { type: 'absolute', startTime: time(2), endTime: time(2) } }),
+    { times: [], values: [] });
+  assert.deepEqual(await arrow({}, 'empty'), { times: [], values: [] });
+  assert.deepEqual(await arrow({ range: { type: 'absolute', startTime: outside[1], endTime: outside[3] } }, 'edges'),
+    { times: [-(1n << 63n), (1n << 63n) - 1n], values: [1, 2] });
+  for (const range of [{ endTime: outside[1] }, { startTime: outside[3] }]) {
+    await assert.rejects(arrow({ range: { type: 'absolute', ...range } }, 'edges'),
+      { statusCode: 400, errorName: 'TimeSeriesTimestampOutOfRange' });
+  }
+  const json = await streamPoints(api, ontology, 'Station', id, 'edges', {}, { format: 'JSON' });
+  assert.deepEqual((await json.json()).data.map(point => point.time), outside);
   const clipped = await stream({ method: 'SUM', strategy: cumulative }, { type: 'absolute', startTime: time(0), endTime: time(3) });
   assert.deepEqual(clipped.data, [{ time: time(0), value: 3 }, { time: time(2), value: 7 }]);
   const rolling = await stream({ method: 'DIFFERENCE', strategy: { type: 'rolling', windowSize: { type: 'duration', ...duration } } });
