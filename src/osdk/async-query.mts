@@ -131,9 +131,9 @@ export async function executeQueryFunction(
   }
 }
 
-/** Pull one Function value per event and cancel the producer if the consumer leaves. */
-export function streamAsyncQuery(
-  query: AsyncQuery, parameters: Record<string, unknown>, requestSignal?: AbortSignal,
+/** Pull one batch at a time. Keep even a single result cancelable before its first byte. */
+export function hostedQueryEvents(
+  query: HostedQuery, parameters: Record<string, unknown>, requestSignal?: AbortSignal,
 ): ReadableStream<Uint8Array> {
   requireQueryParameters(query, parameters);
   const abort = new AbortController();
@@ -164,6 +164,14 @@ export function streamAsyncQuery(
     },
     async pull(controller) {
       try {
+        if (!isAsyncQuery(query)) {
+          const value = await query.execute(parameters, abort.signal);
+          if (abort.signal.aborted) return;
+          controller.enqueue(encoder.encode(functionDataEvent(value ?? null)));
+          detach();
+          controller.close();
+          return;
+        }
         iterator ??= query.execute(parameters, abort.signal)[Symbol.asyncIterator]();
         const entry = await iterator.next();
         if (abort.signal.aborted) return;
@@ -175,7 +183,7 @@ export function streamAsyncQuery(
         }
       } catch {
         if (abort.signal.aborted) return;
-        controller.enqueue(encoder.encode(functionErrorEvent('INTERNAL', 'QueryRuntimeError')));
+        controller.enqueue(encoder.encode(functionErrorEvent('INVALID_ARGUMENT', 'QueryRuntimeError')));
         controller.close();
         stop();
       }
@@ -186,15 +194,4 @@ export function streamAsyncQuery(
   }, { highWaterMark: 0 });
 }
 
-/** Async iterables emit batches. A normal Function emits its whole result once. */
-export async function hostedQueryEvents(
-  query: HostedQuery, parameters: Record<string, unknown>, signal?: AbortSignal,
-): Promise<string | ReadableStream<Uint8Array>> {
-  if (isAsyncQuery(query)) return streamAsyncQuery(query, parameters, signal);
-  try {
-    return functionDataEvent((await executeQueryFunction(query, parameters, signal)).value);
-  } catch (failure) {
-    if (!(failure instanceof StoreError) || failure.errorName !== 'QueryRuntimeError') throw failure;
-    return functionErrorEvent(failure.errorCode, failure.errorName);
-  }
-}
+export { hostedQueryEvents as streamAsyncQuery };

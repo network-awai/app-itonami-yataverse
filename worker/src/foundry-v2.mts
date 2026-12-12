@@ -1607,7 +1607,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       if (hosted) {
         if (!allowsFunction(hosted.rid)) throw queryNotFound(name);
         if (staged) throw transactionNotFound();
-        return new Response(await hostedQueryEvents(hosted, input.parameters, request.signal), {
+        return new Response(hostedQueryEvents(hosted, input.parameters, request.signal), {
           headers: { 'content-type': FUNCTION_EVENT_STREAM, 'cache-control': 'no-store' },
         });
       }

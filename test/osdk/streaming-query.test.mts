@@ -167,6 +167,7 @@ test('official OSDK receives hosted Function values during execution and disconn
   assert.equal(frames.length, 2);
   assert.equal(frames[1].type, 'error');
   assert.equal(frames[1].errorName, 'QueryRuntimeError');
+  assert.equal(frames[1].errorCode, 'INVALID_ARGUMENT');
   assert.equal(frames[1].errorDescription, undefined);
   const invalid = await request({});
   assert.equal(invalid.status, 400);

@@ -2389,17 +2389,25 @@ test('workerd streams hosted Function batches to the official SDK and cancels di
     assert.equal(error.parameters.queryApiName, query.apiName);
     return true;
   });
-  const failedEvents = await Query.streamingExecuteEvents(platform, query.apiName, {
-    ontology, parameters: { mode: 'error' },
-  }, preview);
-  assert.deepEqual(await failedEvents.next(), { done: false, value: { type: 'data', value: ['first'] } });
-  await assert.rejects(failedEvents.next(), error => {
-    assert.equal(error.statusCode, 200);
-    assert.equal(error.errorName, 'QueryRuntimeError');
-    assert.match(error.errorInstanceId, /^[a-f0-9-]{36}$/);
-    assert.doesNotMatch(JSON.stringify(error), /private producer diagnostic/);
-    return true;
-  });
+  for (const run of [Query.streamingExecute, Query.streamingExecuteEvents]) {
+    const failedEvents = await run(platform, query.apiName, { ontology, parameters: { mode: 'error' } }, preview);
+    assert.deepEqual(await failedEvents.next(), { done: false, value: { type: 'data', value: ['first'] } });
+    const failedSingle = await run(platform, deferredName, { parameters: { price: -1 } }, preview);
+    for (const source of [failedEvents, failedSingle]) {
+      await assert.rejects(source.next(), error => {
+        assert.ok(error && typeof error === 'object' && 'errorInstanceId' in error);
+        assert.ok('statusCode' in error && 'errorCode' in error && 'errorName' in error && 'parameters' in error);
+        assert.equal(error.statusCode, 200);
+        assert.equal(error.errorName, 'QueryRuntimeError');
+        assert.equal(error.errorCode, 'INVALID_ARGUMENT');
+        assert.deepEqual(error.parameters, {});
+        assert.match(String(error.errorInstanceId), /^[a-f0-9-]{36}$/);
+        assert.doesNotMatch(JSON.stringify(error), /private producer diagnostic|private function error/);
+        return true;
+      });
+      assert.equal((await source.next()).done, true);
+    }
+  }
 
   const stream = (mode: string, bearer = token, signal?: AbortSignal) =>
     fetcher(base + '/api/v2/functions/queries/sampleBatches/streamingExecute?preview=true', {

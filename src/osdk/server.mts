@@ -771,10 +771,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const hosted = hostedQueries.get(identities, streamingQuery[1], input.branch, input);
       if (hosted) {
         if (transaction) throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
-        const events = await hostedQueryEvents(hosted, input.parameters);
-        return typeof events === 'string'
-          ? [200, { __rawBody: new TextEncoder().encode(events), __contentType: FUNCTION_EVENT_STREAM }]
-          : [200, { __streamBody: events }];
+        return [200, { __streamBody: hostedQueryEvents(hosted, input.parameters) }];
       }
       if (!owner) throw queryNotFound(streamingQuery[1]);
       const query = selectStreamingQuery(sqlFunctionVersions.values(), streamingQuery[1], input);
