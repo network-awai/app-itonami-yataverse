@@ -18,6 +18,8 @@ import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import type { GeotimeSeriesProperty, TimeSeriesProperty } from '@osdk/api';
 import { assertLinkRefresh, childIds, largeParent } from '../../test/foundry/link-refresh.mts';
+import { createObjectClient } from '../../src/osdk/object-client.mts';
+import { watchItem } from '../../test/foundry/object-client.mts';
 import { assertObjectRefresh, objectIds } from '../../test/foundry/object-refresh.mts';
 import { watchLinks } from '../../test/foundry/watch-links.mts';
 import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
@@ -4200,7 +4202,26 @@ async function publicationRefresh(t: import('node:test').TestContext, kind: 'lin
     '/api/v2/ontologySubscriptions/ontologies/' + ontology + '/' + endpoint, ['Bearer-' + read]);
   t.after(() => socket.terminate());
   const client = createClient(origin, ontology, async () => read);
-  await verify(client, socket, () => put(replacement.basisCid), () => put(removal.basisCid));
+  if (kind === 'link') {
+    await verify(client, socket, () => put(replacement.basisCid), () => put(removal.basisCid));
+    return;
+  }
+  const concurrent = createObjectClient(origin, ontology, async () => read);
+  const oldKey = objectIds('old')[0];
+  const newKey = objectIds('new')[0];
+  const oldItem = watchItem(t, concurrent, oldKey);
+  const newItem = watchItem(t, concurrent, newKey);
+  const ready = Promise.all([oldItem.wait(1), newItem.wait(1)]);
+  await verify(client, socket, async () => {
+    assert.deepEqual(await ready, [[['ready']], [['ready']]]);
+    await put(replacement.basisCid);
+  }, async () => {
+    assert.deepEqual(await oldItem.wait(2), [['ready'], ['REMOVED', oldKey]]);
+    assert.deepEqual(await newItem.wait(2), [['ready'], ['ADDED_OR_UPDATED', newKey]]);
+    await put(removal.basisCid);
+  });
+  assert.deepEqual(await newItem.wait(3), [['ready'], ['ADDED_OR_UPDATED', newKey], ['REMOVED', newKey]]);
+  assert.equal(oldItem.log.length, 2);
 }
 
 test('authorized CAR publication updates live SDK object and link subscriptions without an Action', { timeout: 18000 }, async (t) => {
