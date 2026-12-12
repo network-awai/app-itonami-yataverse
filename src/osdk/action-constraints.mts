@@ -3,7 +3,7 @@ import { datetimeFailures, validDatetimeBounds, type DatetimeConstraint } from '
 import { RE2JS } from 're2js';
 import type { ActionParameterModel, WireDataType } from './model.mts';
 
-type Bound = { inclusive: boolean } & ({ value: number } | { parameterId: string });
+type Bound = { inclusive: boolean } & ({ value: number } | { parameterId: string; length?: true });
 type Text = { type: 'text'; minLength?: number; maxLength?: number; regex?: string; configuredFailureMessage?: string };
 export type ActionConstraint = Text | DatetimeConstraint | { type: 'range'; minimum?: Bound; maximum?: Bound };
 
@@ -35,6 +35,14 @@ export function checkActionConstraints(param: ActionParameterModel, earlier: Rea
   const kind = type.type === 'array' ? (type.subType as WireDataType)?.type : type.type;
   if (param.conditionalOverrides !== undefined && !Array.isArray(param.conditionalOverrides)) fail();
   for (const block of [param, ...(param.conditionalOverrides ?? [])]) {
+    if (block.arraySize !== undefined) {
+      const size = block.arraySize;
+      if (type.type !== 'array' || !size || typeof size !== 'object'
+          || Object.keys(size).some(k => k !== 'gte' && k !== 'lte')
+          || (size.gte === undefined && size.lte === undefined)) fail();
+      for (const n of [size.gte, size.lte]) if (n !== undefined && (!Number.isSafeInteger(n) || n < 0)) fail();
+      if ((size.gte ?? 0) > (size.lte ?? Infinity) || block.required !== ((size.gte ?? 0) > 0)) fail();
+    }
     const options = block.allowedValues ?? (block === param ? param.suggestedValues : undefined);
     if (block.optionLabels !== undefined && (!Array.isArray(block.optionLabels)
         || block.optionLabels.length !== options?.length || block.optionLabels.some(label => typeof label !== 'string'))) fail();
@@ -57,7 +65,9 @@ export function checkActionConstraints(param: ActionParameterModel, earlier: Rea
         if (bound === undefined) continue;
         if (!bound || typeof bound !== 'object' || typeof bound.inclusive !== 'boolean') fail();
         if ('value' in bound) {
-          if ('parameterId' in bound || !numeric(kind, bound.value)) fail();
+          if ('parameterId' in bound || 'length' in bound || !numeric(kind, bound.value)) fail();
+        } else if ('length' in bound) {
+          if (bound.length !== true || earlier.get(bound.parameterId)?.type !== 'array') fail();
         } else if (earlier.get(bound.parameterId)?.type !== kind) fail();
       }
       const { minimum: lo, maximum: hi } = c;
@@ -87,14 +97,15 @@ export function parameterValidation(param: ActionParameterModel): { validation?:
       if (!bound) continue;
       const key = bound.inclusive ? (op === 'gt' ? 'gte' : 'lte') : op;
       allowedValues[key] = 'value' in bound ? { type: 'static', value: bound.value }
+        : bound.length ? { type: 'parameterLength', parameterId: bound.parameterId }
         : { type: 'parameterValue', parameterId: bound.parameterId };
     }
   } else {
     const options = param.allowedValues ?? param.suggestedValues;
-    if (!options) return {};
+    if (!options) return param.arraySize ? { validation: { defaultValidation: { arraySize: param.arraySize } } } : {};
     allowedValues = { type: 'oneOf', options: optionList(options, param.optionLabels), otherValuesAllowed: !param.allowedValues };
   }
-  return { validation: { defaultValidation: { allowedValues } } };
+  return { validation: { defaultValidation: { allowedValues, ...(param.arraySize ? { arraySize: param.arraySize } : {}) } } };
 }
 
 export function constraintFailures(c: ActionConstraint, value: unknown, earlier: (id: string) => unknown, now: string) {
@@ -120,7 +131,8 @@ export function constraintFailures(c: ActionConstraint, value: unknown, earlier:
     let failed = false;
     for (const [op, bound] of [['gt', c.minimum], ['lt', c.maximum]] as const) {
       if (!bound) continue;
-      const limit = 'value' in bound ? bound.value : earlier(bound.parameterId);
+      let limit = 'value' in bound ? bound.value : earlier(bound.parameterId);
+      if ('length' in bound) limit = Array.isArray(limit) ? limit.length : undefined;
       if (typeof limit !== 'number' || !Number.isFinite(limit)) return [{ type: 'unevaluable' }];
       range[op + (bound.inclusive ? 'e' : '')] = limit;
       if (values.some(n => n === limit ? !bound.inclusive : op === 'gt' ? n < limit : n > limit)) failed = true;

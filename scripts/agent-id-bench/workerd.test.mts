@@ -2939,7 +2939,8 @@ test('official Platform SDK applies generated value overrides only to authorized
         copy: { dataType: { type: 'string' }, required: false, constraint: { type: 'text', regex: '[A-Z]+' } },
         quantity: { dataType: { type: 'integer' }, required: false,
           constraint: { type: 'range', minimum: { inclusive: true, value: 1 } } },
-      }, parameterOrdering: ['target', 'copy', 'quantity'],
+        tags: { dataType: { type: 'array', subType: { type: 'string' } }, required: false, arraySize: { lte: 2 } },
+      }, parameterOrdering: ['target', 'copy', 'quantity', 'tags'],
       rules: [{ type: 'modifyObject', objectType: 'Entry', objectParameter: 'target',
         propertyValues: { copyId: { type: 'parameterId', parameterId: 'copy' } } }],
     } },
@@ -2998,10 +2999,12 @@ test('official Platform SDK applies generated value overrides only to authorized
   assert.deepEqual(meta.parameters.copy.validation?.defaultValidation.allowedValues, { type: 'text', regex: '[A-Z]+' });
   assert.deepEqual(meta.parameters.quantity.validation?.defaultValidation.allowedValues,
     { type: 'range', gte: { type: 'static', value: 1 } });
+  assert.deepEqual(meta.parameters.tags.validation?.defaultValidation, { arraySize: { lte: 2 } });
   const invalidCopy = await Actions.apply(sdk, identifier, 'update-entry', {
-    parameters: { target: 'second', copy: 'bad', quantity: 0 }, options: { mode: 'VALIDATE_ONLY' },
+    parameters: { target: 'second', copy: 'bad', quantity: 0, tags: ['a', 'b', 'c'] }, options: { mode: 'VALIDATE_ONLY' },
   }, { scenarioRid });
   assert.equal(invalidCopy.validation?.result, 'INVALID');
+  assert.deepEqual(invalidCopy.validation?.parameters.tags.evaluatedConstraints, [{ type: 'arraySize', lte: 2 }]);
   assert.deepEqual(invalidCopy.validation?.parameters.copy.evaluatedConstraints, [{ type: 'stringRegexMatch', regex: '[A-Z]+' }]);
   assert.deepEqual(invalidCopy.validation?.parameters.quantity.evaluatedConstraints, [{ type: 'range', gte: 1 }]);
   assert.equal((await entries.fetchOne('second')).copyId, 'second');

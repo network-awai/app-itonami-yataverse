@@ -39,6 +39,89 @@ const name = 'record-decision';
 const model = (ir = input) => fromMakerIr(ir, { id: 'decisions', displayName: 'Decisions', description: '' });
 const config = (ir: typeof input) => ir.ontology.actionTypes[name].actionType.actionTypeLogic.validation.parameterValidations;
 
+const lists = makerInput('list-action');
+const listName = 'record-list';
+const listSettings = (ir: typeof lists) =>
+  ir.ontology.actionTypes[listName].actionType.actionTypeLogic.validation.parameterValidations;
+
+test('list length controls minimum, maximum, per-entry validation, conditions and numeric bounds', () => {
+  const store = new OntologyStore(model(lists));
+  const run = (p: Record<string, unknown>) =>
+    validateAction(store, store.model.actionTypes[listName], { id: '1', ...p }).validation;
+  for (const p of [{}, { tags: null }, { tags: [] }, { tags: ['a'] }, { tags: ['a', 'b', 'c', 'd'] }]) {
+    assert.deepEqual(run(p).parameters.tags.evaluatedConstraints, [{ type: 'arraySize', gte: 2, lte: 3 }]);
+  }
+  assert.deepEqual(run({ tags: ['a', ''] }).parameters.tags.evaluatedConstraints, [{ type: 'stringLength', gte: 1 }]);
+  assert.equal(run({ tags: ['a', 'b'] }).result, 'VALID');
+  assert.equal(run({ tags: ['a', 'b', 'c'] }).parameters.limit.required, true);
+  assert.equal(run({ tags: ['a', 'b', 'c'], limit: 3 }).result, 'VALID');
+  assert.deepEqual(run({ tags: ['a', 'b'], limit: 3 }).parameters.limit.evaluatedConstraints, [{ type: 'range', lte: 2 }]);
+  assert.deepEqual(run({ tags: ['a'], limit: 2 }).parameters.limit.evaluatedConstraints, [{ type: 'unevaluable' }]);
+});
+
+test('conditional list size replaces the base requirement for that request only', () => {
+  const ir = structuredClone(lists);
+  const tags = listSettings(ir).tags;
+  tags.conditionalOverrides = [{ condition: { type: 'comparison', comparison: {
+    left: { type: 'parameterId', parameterId: 'id' }, operator: 'EQUALS',
+    right: { type: 'staticValue', staticValue: { type: 'string', string: 'empty' } },
+  } }, parameterBlockOverrides: [{ type: 'parameterRequired', parameterRequired: {
+    required: { type: 'listLengthValidation', listLengthValidation: { minLength: 0, maxLength: 0 } },
+  } }] }];
+  const store = new OntologyStore(model(ir));
+  const run = (id: string, tags?: string[]) =>
+    validateAction(store, store.model.actionTypes[listName], { id, tags }).validation;
+  assert.equal(run('empty').result, 'VALID');
+  assert.equal(run('empty').parameters.tags.required, false);
+  assert.equal(run('empty', ['a']).result, 'INVALID');
+  assert.equal(run('regular').result, 'INVALID');
+  assert.equal(run('regular', ['a', 'b']).result, 'VALID');
+});
+
+test('Maker and CAR reject invalid list lengths and dependencies', () => {
+  for (const minLength of [-1, 1.5, 4, '2']) {
+    const ir = structuredClone(lists);
+    listSettings(ir).tags.defaultValidation.validation.required.listLengthValidation.minLength = minLength;
+    assert.throws(() => model(ir), /invalid Action constraint/);
+  }
+  for (const parameterId of ['id', 'limit', 'missing']) {
+    const ir = structuredClone(lists);
+    const limit = listSettings(ir).limit;
+    limit.defaultValidation.validation.allowedValues.range.range.maximum.value.parameterLength.parameterId = parameterId;
+    assert.throws(() => model(ir), /invalid Action constraint/);
+  }
+  const actions = model(lists).actionTypes;
+  const types = new Map([['ListSample', { key: ['id'], attributes: { id: 'string', tags: 'string[]', limit: 'integer' } }]]);
+  const check = () => validateCarActionTypes(actions, types, new Map());
+  assert.doesNotThrow(check);
+  actions[listName].parameters.tags.arraySize = { gte: 3, lte: 1 };
+  assert.throws(check, /invalid Action constraint/);
+});
+
+test('official SDK reads both list constraints, and rejects invalid list batches atomically', async t => {
+  const ontology = model(lists);
+  const token = randomBytes(32).toString('hex');
+  const server = await startOsdkServer({ models: [ontology], token, seed: false });
+  t.after(() => server.close());
+  const sdk = createPlatformClient(server.url, async () => token);
+  const store = server.stores.get(ontology.id)!;
+  const { parameters } = await ActionTypesV2.get(sdk, ontology.rid, listName);
+  assert.equal(parameters.tags.required, true);
+  assert.deepEqual(parameters.tags.validation?.defaultValidation, {
+    arraySize: { gte: 2, lte: 3 }, allowedValues: { type: 'text', gte: 1 },
+  });
+  assert.deepEqual(parameters.limit.validation?.defaultValidation.allowedValues,
+    { type: 'range', lte: { type: 'parameterLength', parameterId: 'tags' } });
+  const good = { parameters: { id: 'ok', tags: ['a', 'b'], limit: 2 } };
+  const bad = { parameters: { id: 'bad', tags: ['a'] } };
+  const check = await Actions.apply(sdk, ontology.rid, listName, { ...bad, options: { mode: 'VALIDATE_ONLY' } });
+  assert.deepEqual(check.validation?.parameters.tags.evaluatedConstraints, [{ type: 'arraySize', gte: 2, lte: 3 }]);
+  await assert.rejects(Actions.applyBatch(sdk, ontology.rid, listName, { requests: [good, bad] }), { statusCode: 400 });
+  assert.equal(store.all('ListSample').length, 0);
+  await Actions.apply(sdk, ontology.rid, listName, good);
+  assert.deepEqual(store.get('ListSample', 'ok')?.tags, ['a', 'b']);
+});
+
 const periods = makerInput('datetime-action');
 const clock = '2026-03-01T00:00:00.123456Z';
 

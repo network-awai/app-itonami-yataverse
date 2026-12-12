@@ -4,6 +4,7 @@
 // model. `fromMakerIr` is deterministic, so a model file can be regenerated
 // from the same IR and compared byte for byte.
 
+import type { ParameterArraySize } from '@osdk/foundry.ontologies';
 import { datetimeConstraint } from './action-datetime.mts';
 import { checkActionConstraints, type ActionConstraint } from './action-constraints.mts';
 import { validStructFieldNames } from '../ontology-sql-types.mts';
@@ -91,6 +92,7 @@ export type ActionDefault =
   | { type: 'objectParameterPropertyValue'; parameterId: string; propertyTypeId: string };
 
 export interface ParameterOverride {
+  arraySize?: ParameterArraySize;
   optionLabels?: string[];
   condition: IrCondition;
   defaultValue?: ActionDefault;
@@ -102,6 +104,7 @@ export interface ParameterOverride {
 }
 
 export interface ActionParameterModel {
+  arraySize?: ParameterArraySize;
   typeClasses?: Array<{ kind: string; name: string }>;
   suggestedValues?: Array<string | number | boolean>;
   optionLabels?: string[];
@@ -284,6 +287,18 @@ export function oneOfValues(allowed: Json | undefined) {
   return oneOfSettings(allowed).allowedValues;
 }
 
+// Maker represents list cardinality as an alternative to a boolean requirement.
+function parameterRequirement(config: Json | undefined, type: WireDataType, path: string) {
+  if (config?.type !== 'listLengthValidation') return { required: config?.type === 'required' };
+  const body = config.listLengthValidation;
+  if (type.type !== 'array' || !body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new Error('invalid list requirement at ' + path);
+  }
+  const { minLength: gte, maxLength: lte } = body;
+  if (gte == null && lte == null) return { required: false };
+  return { required: gte > 0, arraySize: { ...(gte != null ? { gte } : {}), ...(lte != null ? { lte } : {}) } };
+}
+
 // Maker also emits empty text/range bodies for unrestricted parameters.
 // In an override they explicitly clear the base allowed-values block.
 function actionConstraint(allowed: Json | undefined, type: WireDataType, path: string): ActionConstraint | null | undefined {
@@ -311,6 +326,9 @@ function actionConstraint(allowed: Json | undefined, type: WireDataType, path: s
       const inclusive = entry?.inclusive;
       if (source?.type === 'parameterId' && typeof source.parameterId === 'string') {
         return { inclusive, parameterId: source.parameterId };
+      }
+      if (source?.type === 'parameterLength' && source.parameterLength?.type === 'parameterId') {
+        return { inclusive, parameterId: source.parameterLength.parameterId, length: true as const };
       }
       if (source?.type === 'staticValue' && ['integer', 'double'].includes(source.staticValue?.type)) {
         const value = staticValue(source.staticValue);
@@ -341,6 +359,8 @@ function checkOverrideCondition(condition: Json, earlier: ReadonlyMap<string, Wi
       if (!body?.operator) break;
       for (const side of [body.left, body.right]) {
         if (side?.type === 'staticValue' && staticValue(side.staticValue) !== undefined) continue;
+        if (side?.type === 'parameterLength' && side.parameterLength?.type === 'parameterId'
+            && earlier.get(side.parameterLength.parameterId)?.type === 'array') continue;
         const id = side?.type === 'parameterId' ? side.parameterId
           : side?.type === 'objectParameterPropertyValue' ? side.objectParameterPropertyValue?.parameterId : undefined;
         if (!earlier.has(id)) throw new Error(`expected earlier parameter in condition at ${path}`);
@@ -365,9 +385,11 @@ function parameterOverride(entry: Json, type: WireDataType, earlier: ReadonlyMap
         override.defaultValue = actionDefault(block.prefill?.prefill, type, path);
         break;
       case 'parameterRequired': {
-        const required = block.parameterRequired?.required?.type;
-        if (required !== 'required' && required !== 'notRequired') throw new Error(`unsupported required override at ${path}`);
-        override.required = required === 'required';
+        const config = block.parameterRequired?.required;
+        if (!['required', 'notRequired', 'listLengthValidation'].includes(config?.type)) {
+          throw new Error(`unsupported required override at ${path}`);
+        }
+        Object.assign(override, parameterRequirement(config, type, path));
         break;
       }
       case 'allowedValues': {
@@ -490,7 +512,6 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
           throw new Error(`action ${apiName}: invalid default property for ${id}`);
         }
       }
-      const required = validation?.required?.type === 'required';
       const typeClasses = param.displayMetadata?.typeClasses;
       const constraint = actionConstraint(validation?.allowedValues, dataType, path);
       parameters[id] = {
@@ -498,7 +519,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
         ...(constraint ? { constraint } : {}),
         ...(defaultValue ? { defaultValue } : {}),
         ...(conditionalOverrides.length ? { conditionalOverrides } : {}),
-        required,
+        ...parameterRequirement(validation?.required, dataType, path),
         ...oneOfSettings(validation?.allowedValues),
         ...(typeClasses?.length ? { typeClasses } : {}),
         ...(param.displayMetadata?.displayName ? { displayName: param.displayMetadata.displayName } : {}),

@@ -78,6 +78,11 @@ export type ObjectPropertyReader = (parameterId: string, propertyTypeId: string)
 
 function conditionValue(side: Json, values: Record<string, unknown>, readProperty?: ObjectPropertyReader): unknown {
   if (side?.type === 'parameterId') return values[side.parameterId];
+  if (side?.type === 'parameterLength' && side.parameterLength?.type === 'parameterId') {
+    const list = values[side.parameterLength.parameterId];
+    if (!Array.isArray(list)) throw new Error('expected a list parameter');
+    return list.length;
+  }
   if (side?.type === 'objectParameterPropertyValue') {
     const ref = side.objectParameterPropertyValue;
     if (!readProperty || typeof ref?.parameterId !== 'string' || typeof ref?.propertyTypeId !== 'string') {
@@ -245,6 +250,7 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     if (!Object.hasOwn(action.parameters, name)) continue;
     const param = action.parameters[name];
     let required = param.required;
+    let arraySize = param.arraySize;
     let allowedValues = param.allowedValues;
     let labels = param.optionLabels;
     let constraint = param.constraint;
@@ -253,7 +259,10 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     try {
       const selected = param.conditionalOverrides?.find(block =>
         evaluateCondition(block.condition, criterionValues, readProperty));
-      required = selected?.required ?? required;
+      if (selected?.required !== undefined) {
+        required = selected.required;
+        arraySize = selected.arraySize;
+      }
       if (selected?.allowedValues !== undefined || selected?.constraint !== undefined) {
         allowedValues = selected.allowedValues ?? undefined;
         labels = selected.optionLabels;
@@ -285,6 +294,14 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     } catch (error) {
       ok = false;
       constraints.push({ type: 'parameterType', reason: (error as Error).message ?? 'invalid' });
+    }
+    if (ok && arraySize) {
+      const list = values[name];
+      const length = Array.isArray(list) ? list.length : 0;
+      if (length < (arraySize.gte ?? 0) || length > (arraySize.lte ?? Infinity)) {
+        ok = false;
+        constraints.push({ type: 'arraySize', ...arraySize });
+      }
     }
     if (ok && required && (values[name] == null || (Array.isArray(values[name]) && !(values[name] as unknown[]).length))) {
       ok = false;
