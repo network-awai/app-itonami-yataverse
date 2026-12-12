@@ -1,3 +1,5 @@
+import { createOAuthBasicAuthorization } from '../src/osdk/oauth-basic.mts';
+
 const tokenEndpoint = 'https://auth.awai.network/oauth/token';
 const audience = 'https://yataverse.com';
 const readScope = 'api:ontologies-read';
@@ -9,15 +11,11 @@ type Credentials = {
   write?: boolean;
 };
 
-function encodeFormValue(value: string) {
-  return new URLSearchParams({ v: value }).toString().slice(2);
-}
-
 /** Node token provider for the official OSDK createClient. */
 export function createAwaiOsdkTokenProvider(credentials: Credentials, fetcher = fetch) {
   const { clientId, clientSecret, write = false } = credentials;
   if (!clientId || !clientSecret) throw new Error('Awai OSDK client credentials are required');
-  const basic = Buffer.from(encodeFormValue(clientId) + ':' + encodeFormValue(clientSecret)).toString('base64');
+  const authorization = createOAuthBasicAuthorization(clientId, clientSecret);
   const scope = write ? readScope + ' ' + writeScope : readScope;
   let cached: { value: string; renewAt: number } | undefined;
   let pending: Promise<string> | undefined;
@@ -26,7 +24,7 @@ export function createAwaiOsdkTokenProvider(credentials: Credentials, fetcher = 
     const startedAt = Date.now();
     const response = await fetcher(tokenEndpoint, {
       method: 'POST',
-      headers: { authorization: 'Basic ' + basic, accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
+      headers: { authorization, accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'client_credentials', resource: audience, scope }),
       redirect: 'error',
       signal: AbortSignal.timeout(10_000),
