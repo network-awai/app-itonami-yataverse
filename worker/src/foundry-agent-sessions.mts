@@ -16,7 +16,7 @@ const decoder = new TextDecoder('utf-8', { fatal: true });
 
 type Json = null | boolean | number | string | Json[] | JsonRecord;
 type JsonRecord = { [key: string]: Json };
-type AgentEvent = { id: string; eventType: string; payload: Json };
+type AgentEvent = { id: string; eventType: string; payload?: Json };
 type Status = 'live' | 'completed' | 'canceled' | 'failed';
 type AgentState = {
   data: Json;
@@ -29,8 +29,8 @@ export type HostedAgent = Readonly<{
   apiName: string;
   version: string;
   rid: string;
-  /** State transitions may be evaluated again after a concurrent write. */
   initialize(args: Readonly<JsonRecord>): AgentState | Promise<AgentState>;
+  /** Keep transitions free of external side effects. A concurrent save can require re-evaluation. */
   receive(state: Readonly<AgentState>, event: Readonly<AgentEvent>): AgentState | Promise<AgentState>;
 }>;
 type Session = {
@@ -139,8 +139,8 @@ async function requestBody(request: Request, readBody: ReadBody): Promise<JsonRe
 }
 
 function argumentsFor(value: unknown, metadata: AgentVersion): JsonRecord {
-  if (value !== undefined && !record(value)) throw invalid('arguments');
   const args = value === undefined ? {} : value;
+  if (!record(args)) throw invalid('arguments');
   const fields = new Set(metadata.argumentDefinitions.map(field => field.name));
   if (Object.keys(args).some(name => !fields.has(name))
       || metadata.argumentDefinitions.some(({ name, requirement }) =>
@@ -152,12 +152,12 @@ function argumentsFor(value: unknown, metadata: AgentVersion): JsonRecord {
 
 async function evaluateTransition(
   metadata: AgentVersion, name: 'CreateAgentSessionFailed' | 'SendEventFailed',
-  run: () => AgentState | Promise<AgentState>,
+  run: () => AgentState | Promise<AgentState>, parameters: Record<string, unknown> = {},
 ) {
   try {
     return liveState(await run(), metadata);
   } catch {
-    throw new StoreError(500, 'INTERNAL', name);
+    throw new StoreError(500, 'INTERNAL', name, parameters);
   }
 }
 
@@ -188,7 +188,8 @@ export async function serveAgentSession(
       id: crypto.randomUUID(), agentRid: agent.rid, agentVersion,
       agentApiNameIdentifier: { ontology: ontology.rid, agentApiName },
     };
-    const state = await evaluateTransition(metadata, 'CreateAgentSessionFailed', () => agent.initialize(structuredClone(args)));
+    const state = await evaluateTransition(metadata, 'CreateAgentSessionFailed',
+      () => agent.initialize(structuredClone(args)), { ontology: identifier.ontology, agentApiName, agentVersion });
     const saved = await store.save(session.id, { owner, session, arguments: args, state, events: [] });
     if (!saved) throw unavailable();
     return session;
@@ -197,8 +198,12 @@ export async function serveAgentSession(
   const id = route.id;
   if (!sessionIdPattern.test(id)) throw notFound(id);
   const store = sessionStore(bucket, key);
-  const loaded = await store.get(id);
-  if (!loaded || loaded.value.owner !== owner) throw notFound(id);
+  const load = async () => {
+    const saved = await store.get(id);
+    if (!saved || saved.value.owner !== owner || saved.value.session.id !== id) throw notFound(id);
+    return saved;
+  };
+  let loaded = await load();
   const current = loaded.value;
   const { agentApiName } = current.session.agentApiNameIdentifier;
   const { agentVersion } = current.session;
@@ -208,6 +213,9 @@ export async function serveAgentSession(
       route.kind === 'sendEvent' ? 'SendEventPermissionDenied' : undefined);
   } catch (failure) {
     if (failure instanceof StoreError && failure.status === 404) throw notFound(id);
+    if (failure instanceof StoreError && failure.errorName === 'SendEventPermissionDenied') {
+      throw new StoreError(403, 'PERMISSION_DENIED', failure.errorName, { agentSessionId: id });
+    }
     throw failure;
   }
   if (route.kind === 'get') return current.session;
@@ -225,15 +233,33 @@ export async function serveAgentSession(
   await chargeWrite();
   const { event } = await requestBody(request, readBody);
   if (!record(event) || typeof event.id !== 'string' || !event.id || event.id.length > 512
-      || typeof event.eventType !== 'string' || !Object.hasOwn(event, 'payload')) throw invalid('event');
-  const repeated = current.events.indexOf(event.id);
-  if (repeated !== -1) return { result: { type: 'accepted', consistencyKey: consistencyKey(repeated + 1) } };
-  if (current.state.status !== 'live') throw new StoreError(409, 'CONFLICT', 'AgentSessionNotLive', { agentSessionId: id });
-  if (!metadata.eventDefinitions.some(definition => definition.eventType === event.eventType)) throw invalid('event.eventType');
+      || typeof event.eventType !== 'string') throw invalid('event');
+  const accepted = (index: number) => ({ result: { type: 'accepted', consistencyKey: consistencyKey(index + 1) } });
+  const definition = metadata.eventDefinitions.find(def => def.eventType === event.eventType);
   const agent = agents?.get(agentKey(ontology.rid, agentApiName, agentVersion));
-  if (!agent || agent.rid !== current.session.agentRid) throw new StoreError(503, 'UNAVAILABLE', 'AgentExecutionUnavailable');
-  const agentEvent = { id: event.id, eventType: event.eventType, payload: event.payload };
-  const next = await evaluateTransition(metadata, 'SendEventFailed', () => agent.receive(current.state, agentEvent));
-  const saved = await store.save(id, { ...current, state: next, events: [...current.events, event.id] }, loaded.etag);
-  return { result: saved ? { type: 'accepted', consistencyKey: consistencyKey(current.events.length + 1) } : { type: 'sessionNotReady' } };
+
+  // On a conditional write conflict, re-read the live session before responding.
+  // Only a replayable transition may be re-evaluated. Recheck the ID and terminal
+  // state on every fresh revision, including after the last write attempt.
+  for (let attempt = 0; ; attempt++) {
+    const { session, state, events } = loaded.value;
+    if (session.agentRid !== current.session.agentRid || session.agentVersion !== agentVersion
+        || session.agentApiNameIdentifier.agentApiName !== agentApiName
+        || session.agentApiNameIdentifier.ontology !== ontology.rid) throw notFound(id);
+    const repeated = events.indexOf(event.id);
+    if (repeated !== -1) return accepted(repeated);
+    if (state.status !== 'live') throw new StoreError(409, 'CONFLICT', 'AgentSessionNotLive', { agentSessionId: id });
+    if (!definition) throw invalid('event.eventType');
+    if (!agent || agent.rid !== session.agentRid) throw new StoreError(503, 'UNAVAILABLE', 'AgentExecutionUnavailable');
+    if (attempt >= 8) throw unavailable();
+
+    const agentEvent: AgentEvent = { id: event.id, eventType: event.eventType };
+    if (Object.hasOwn(event, 'payload')) agentEvent.payload = structuredClone(event.payload);
+    else if (!record(definition.payloadType) || definition.payloadType.type !== 'nullable') throw invalid('event');
+    const next = await evaluateTransition(metadata, 'SendEventFailed', () => agent.receive(state, agentEvent));
+    if (await store.save(id, { ...loaded.value, state: next, events: [...events, event.id] }, loaded.etag)) {
+      return accepted(events.length);
+    }
+    loaded = await load();
+  }
 }

@@ -5284,6 +5284,12 @@ test('official OSDK creates and resumes persisted Agent sessions and sends event
     assert.equal((await denied.json()).errorName, 'CreateAgentSessionPermissionDenied');
   }
 
+  const badStart = await raw('', token, { ...create, arguments: { name: 1 } });
+  assert.equal(badStart.status, 500);
+  const startError = await badStart.json() as { errorName: string; parameters: unknown };
+  assert.equal(startError.errorName, 'CreateAgentSessionFailed');
+  assert.deepEqual(startError.parameters, { ontology, agentApiName: agent.apiName, agentVersion: agent.version });
+
   const created = await sdk(token).experimental_createSession({ name: 'private test name' });
   assert.match(created.id, /^[a-f0-9-]{36}$/);
   const stateOptions = { $pollIntervalMs: 5, $timeoutMs: 1500 };
@@ -5318,21 +5324,26 @@ test('official OSDK creates and resumes persisted Agent sessions and sends event
   assert.equal(failure.status, 500);
   assert.equal((await failure.json()).errorName, 'SendEventFailed');
   assert.equal((await created.experimental_getState(stateOptions)).agentState.data.count, 2);
-  const once = await (await raw(eventPath, token, event('repeat', 5))).json();
-  const replay = await (await raw(eventPath, token, event('repeat', 99))).json();
-  assert.deepEqual(replay, once);
-  const simultaneous = await Promise.all(['left', 'right'].map(async id =>
-    [id, await (await raw(eventPath, token, event(id, 1))).json()] as const));
-  for (const [id, response] of simultaneous) {
-    if (response.result.type === 'sessionNotReady') {
-      const retried = await (await raw(eventPath, token, event(id, 1))).json();
-      assert.equal(retried.result.type, 'accepted');
-    } else {
-      assert.equal(response.result.type, 'accepted');
-    }
+  const accept = async (id: string, payload: number) => {
+    const response = await raw(eventPath, token, event(id, payload));
+    assert.equal(response.status, 200);
+    const value = await response.json() as { result: { type: string; consistencyKey: string } };
+    assert.equal(value.result.type, 'accepted');
+    assert.match(value.result.consistencyKey, /^cK_v1_/);
+    return value;
+  };
+  const [once, duplicate] = await Promise.all([accept('repeat', 5), accept('repeat', 5)]);
+  assert.deepEqual(duplicate, once);
+  assert.deepEqual(await accept('repeat', 99), once);
+  const simultaneous = await Promise.all([accept('left', 1), accept('right', 1)]);
+  const keys = [once, ...simultaneous].map(value => value.result.consistencyKey);
+  assert.equal(new Set(keys).size, 3);
+  for (const key of keys) {
+    const response = await raw(statePath, token, undefined, '?preview=true&consistencyKey=' + key);
+    const beforeRestart = await response.json() as { type: string; agentState: { data: { count: number } } };
+    assert.equal(beforeRestart.type, 'available');
+    assert.equal(beforeRestart.agentState.data.count, 9);
   }
-  const beforeRestart = await (await raw(statePath, token, undefined, '?preview=true&consistencyKey=' + once.result.consistencyKey)).json();
-  assert.equal(beforeRestart.agentState.data.count, 9);
   const bucket = await mf.getR2Bucket('FOUNDRY_AGENT_SESSIONS');
   const record = await bucket.get('agents/sessions/' + created.id);
   assert.ok(record);
@@ -5350,11 +5361,20 @@ test('official OSDK creates and resumes persisted Agent sessions and sends event
 
   ({ mf } = await start({ ...bindings, FOUNDRY_AGENT_DEFINITIONS: catalog([]) }, b2, undefined, false, store));
   assert.equal((await raw(path, token)).status, 200);
-  assert.equal((await raw(eventPath, token, event('revoked', 1))).status, 403);
+  for (const id of ['revoked', 'repeat']) {
+    const denied = await raw(eventPath, token, event(id, 1));
+    assert.equal(denied.status, 403);
+    const error = await denied.json() as { errorName: string; parameters: unknown };
+    assert.equal(error.errorName, 'SendEventPermissionDenied');
+    assert.deepEqual(error.parameters, { agentSessionId: created.id });
+  }
   await mf.dispose();
 
   ({ mf } = await start(bindings, b2, undefined, false, store));
   const resumed = await sdk(token).experimental_getSession(created.id);
+  const nullable = await sdk(token).experimental_createSession({ name: 'nullable' });
+  await nullable.experimental_sendEvent({ complete: undefined }, stateOptions);
+  assert.equal((await nullable.experimental_getState(stateOptions)).status, 'completed');
   await resumed.experimental_sendEvent({ complete: null }, stateOptions);
   assert.equal((await resumed.experimental_getState(stateOptions)).status, 'completed');
   const rejected = await raw(eventPath, token, event('after-completion', 1));

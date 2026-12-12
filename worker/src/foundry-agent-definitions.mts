@@ -39,20 +39,21 @@ function records(value: unknown): value is RecordValue[] {
 
 function metadata(value: unknown): AgentVersion {
   if (!record(value)) throw new Error('Invalid agent version');
-  const { version, createdTime, createdBy, agentStateType, argumentDefinitions, eventDefinitions, contextItemDefinitions } = value;
+  const { version, createdTime, createdBy, agentStateType,
+    argumentDefinitions = [], eventDefinitions = [], contextItemDefinitions = [] } = value;
   if (typeof version !== 'string' || !versionPattern.test(version)
       || typeof createdTime !== 'string' || !Number.isFinite(Date.parse(createdTime))
       || !nonempty(createdBy) || !record(agentStateType) || !nonempty(agentStateType.type)
-      || (argumentDefinitions !== undefined && !records(argumentDefinitions))
-      || (eventDefinitions !== undefined && !records(eventDefinitions))
-      || (contextItemDefinitions !== undefined && !records(contextItemDefinitions))) {
+      || !records(argumentDefinitions)
+      || !records(eventDefinitions)
+      || !records(contextItemDefinitions)) {
     throw new Error('Invalid agent version');
   }
   return {
     version, createdTime, createdBy, agentStateType,
-    argumentDefinitions: argumentDefinitions ?? [],
-    eventDefinitions: eventDefinitions ?? [],
-    contextItemDefinitions: contextItemDefinitions ?? [],
+    argumentDefinitions,
+    eventDefinitions,
+    contextItemDefinitions,
   };
 }
 
