@@ -1,3 +1,4 @@
+import { actionRequest } from '../../src/osdk/actions.mts';
 import { invalidMediaReadToken, mediaReadTokens } from './foundry-media-read-token.mts';
 import { CIPHER_TEXT_ROUTE, decryptCipherText } from './foundry-cipher-text.mts';
 import { isPublicMediaReference, referencedMediaItem, type PublicMediaReference } from '../../src/osdk/media-references.mts';
@@ -200,7 +201,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     }
     // Browser pages stay read-only on the public Worker (AWAI-4238); Actions
     // from a React UI go to the loopback server, which allows them.
-    if (/\/actions\/[^/]+\/apply(?:Batch)?$/.test(url.pathname)) {
+    if (/\/actions\/[^/]+\/apply(?:Batch)?(?:WithOverrides)?$/.test(url.pathname)) {
       return error(403, 'PERMISSION_DENIED', 'BrowserActionNotAllowed', headers);
     }
     if (url.pathname === MEDIA_UPLOAD_ROUTE) {
@@ -335,7 +336,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const objectLinks = objectRead?.[3] === 'loadLinks';
   const carObject = !objectRead && !androidOntology && !objects && !links
     && /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)(?:\/([^/]+)(?:\/links\/([^/]+)(?:\/([^/]+))?)?)?$/.exec(url.pathname);
-  const action = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actions\/([a-zA-Z0-9_.-]+)\/(apply|applyBatch)$/.exec(url.pathname);
+  const action = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actions\/([a-zA-Z0-9_.-]+)\/(apply(?:Batch)?(?:WithOverrides)?)$/.exec(url.pathname);
   const scenarioAction = action && scenarioRid !== null && action[2] !== importCarAction.apiName;
   const mainAction = action && scenarioRid === null && action[2] !== importCarAction.apiName && env.FOUNDRY_MAIN_WRITER_CLIENT_ID;
   const actionType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(actionTypes|actionTypesFullMetadata)(?:\/([a-zA-Z0-9_.-]+)(?:\/([a-zA-Z0-9_.-]+))?)?$/.exec(url.pathname);
@@ -1373,12 +1374,14 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       if (!body) return error(400, 'INVALID_ARGUMENT', 'InvalidActionRequest');
       const bytesLimited = await admitWriteBytes(request, env, bytes.byteLength);
       if (bytesLimited) return scenarioWriteLimit(bytesLimited);
+      const parsed = actionRequest(action[3], body);
+      body = parsed.body;
       const scenarios = subjectScenarios();
       const plan = scope => {
         const { context } = carView(ontology, scope);
         const sourceAttachments = new Set<string>();
         const sourceMedia = new Set<string>();
-        return planCarScenarioAction(context, actionName, body, action[3] === 'applyBatch',
+        return planCarScenarioAction(context, actionName, body, parsed.batch,
           async rid => {
             if (rid === scenarioRid) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioMerge', { scenarioRid: rid });
             const source = await scopedScenario(rid, undefined, env, scenarios, loadSnapshot);
@@ -1410,7 +1413,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         const bindings = stagedActions.filter(binding => binding.ontology === ontology.rid || binding.ontology === ontology.apiName);
         const binding = bindings.find(candidate => candidate.actionType === actionName);
         if (binding) {
-          if (action?.[3] === 'applyBatch') throw new StoreError(400, 'INVALID_ARGUMENT', 'StagedActionBatchUnsupported');
+          if (parsed.batch) throw new StoreError(400, 'INVALID_ARGUMENT', 'StagedActionBatchUnsupported');
           return await runWorkerStagedAction({
             binding, bindings, body, initialScope: scope, state, request, env: publicationConfig,
             ontology, readCapped, loadSnapshot, canUse: (store, rid) => canUseAttachment(store, scope.snapshot.attachments, uploads, rid),
@@ -1441,7 +1444,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     }
   }
   if (actionName) {
-    if (actionName !== importCarAction.apiName || action?.[3] === 'applyBatch') return error(404, 'NOT_FOUND', 'ActionTypeNotFound');
+    if (actionName !== importCarAction.apiName || action?.[3] !== 'apply') return error(404, 'NOT_FOUND', 'ActionTypeNotFound');
     if (url.search) return unsupportedQuery();
     if (!scopes.includes(writeScope)) {
       return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
@@ -2092,13 +2095,12 @@ async function runWorkerStagedAction({ binding, bindings, body, initialScope, st
         if (ids.length > 1 || (ids.length === 1 && ids[0] !== transaction.id)) throw transactionNotFound();
         url.searchParams.delete('transactionId');
         if (route === 'actions') {
-          if (source.method !== 'POST' || !['apply', 'applyBatch'].includes(operation) || tail.length) throw transactionNotFound();
+          if (source.method !== 'POST' || !['apply', 'applyBatch', 'applyWithOverrides'].includes(operation) || tail.length) throw transactionNotFound();
           if (!supportsReadQuery(url)) return unsupportedQuery();
           if (!registered.invokeActions?.includes(name) || name === importCarAction.apiName) {
             return error(403, 'PERMISSION_DENIED', 'NestedActionNotPermitted', {}, { actionType: name });
           }
-          const input = await readBoundedJson(source, readCapped, readCap);
-          if (!input) return error(400, 'INVALID_ARGUMENT', 'InvalidActionRequest');
+          const { body: input } = actionRequest(operation, await readBoundedJson(source, readCapped, readCap));
           const nested = actionFor(name);
           if (nested) {
             if (operation === 'applyBatch') return error(400, 'INVALID_ARGUMENT', 'StagedActionBatchUnsupported');

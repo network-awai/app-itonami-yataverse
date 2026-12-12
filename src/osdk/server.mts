@@ -33,7 +33,7 @@ import { interfaceMetadata, interfaceScopes, requireInterface, requireInterfaceL
 import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type EditPlanner, type PrimaryKey, type Row } from './store.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
-import { actionEdits, editsResponse, validateAction, type ActionArguments } from './actions.mts';
+import { actionEdits, actionRequest, editsResponse, validateAction, type ActionArguments } from './actions.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from './action-metadata.mts';
 import {
   queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, queryTypeLookup, queryTypeMetadataEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
@@ -1005,7 +1005,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         || !['objectTypes', 'interfaceTypes', 'actionTypes', 'actionTypesFullMetadata', 'queryTypes', 'fullMetadata', 'metadata', 'objects', 'objectSets', 'queries', 'actions'].includes(collection ?? ''))) {
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
-    if (execution && collection === 'actions' && (!a || !execution.binding.invokeActions?.includes(a) || b !== 'apply')) {
+    if (execution && collection === 'actions' && (!a || !execution.binding.invokeActions?.includes(a) || (b !== 'apply' && b !== 'applyWithOverrides'))) {
       throw new HttpError(403, 'PERMISSION_DENIED', 'TransactionActionNotPermitted', { actionType: a });
     }
     const pagedList = (items: unknown[]) => {
@@ -1300,23 +1300,23 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         }
       }
     }
-    if (collection === 'actions' && post && a !== undefined && (b === 'apply' || b === 'applyBatch') && c === undefined) {
+    if (collection === 'actions' && post && a !== undefined && ['apply', 'applyBatch', 'applyWithOverrides', 'applyBatchWithOverrides'].includes(b ?? '') && c === undefined) {
       const action = model.actionTypes[a];
       if (!action) throw new HttpError(404, 'NOT_FOUND', 'ActionTypeNotFound', { actionType: a });
-      const body = await readJson(request);
+      const { body, batch } = actionRequest(b!, await readJson(request));
       refreshScope();
       const mode = view.modes?.[a];
-      if (mode === 'validate-only' && (b === 'applyBatch' || body.options?.mode !== 'VALIDATE_ONLY')) {
+      if (mode === 'validate-only' && (batch || body.options?.mode !== 'VALIDATE_ONLY')) {
         // Refused before validation, so nothing is planned or written.
         throw new HttpError(400, 'INVALID_ARGUMENT', 'ActionNotPermitted', {
           actionType: a,
           profile: 'resident',
           allowed: 'VALIDATE_ONLY',
-          reason: b === 'applyBatch' ? 'applyBatch is not served by the resident profile' : 'this action is validate-only on the resident server',
+          reason: batch ? 'applyBatch is not served by the resident profile' : 'this action is validate-only on the resident server',
         });
       }
       const staged = stagedActions.get(owner)?.get(a);
-      if (staged && (scenario || b === 'applyBatch')) {
+      if (staged && (scenario || batch)) {
         throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedStagedActionScope');
       }
       const executeActions = (requests: ActionArguments[], validateOnly = false) => {
@@ -1351,8 +1351,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         if (transaction && !validateOnly) return transaction.stage(plan);
         return scenario && !validateOnly ? scenarios.commit(scenario, plan) : store.commit(plan, { validateOnly });
       };
-      if (b === 'apply') {
-        const { validation, values, omitted } = validateAction(store, action, body.parameters ?? {}, canReadAttachment);
+      if (!batch) {
+        const checked = validateAction(store, action, body.parameters ?? {}, canReadAttachment, body.overrides);
+        const { validation, values } = checked;
         // A value outside a closed oneOf set is refused with 400 when the
         // caller asked to execute (Spec Gap #3); VALIDATE_ONLY still answers
         // 200 INVALID so ActionForm can show the issue. Nothing is written.
@@ -1361,7 +1362,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         }
         if (validation.result === 'INVALID') return [200, { validation }];
         if (body.options?.mode === 'VALIDATE_ONLY') {
-          if (action.rules.some(rule => rule.type === 'applyScenario')) executeActions([{ values, omitted }], true);
+          if (action.rules.some(rule => rule.type === 'applyScenario')) executeActions([checked], true);
           return [200, { validation }];
         }
         if (staged) {
@@ -1381,16 +1382,17 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             for (const [rid, entry] of temporary) if (entry.store === run) temporary.delete(rid);
           }
         }
-        const changes = executeActions([{ values, omitted }]);
+        const changes = executeActions([checked]);
         const edits = editsResponse(changes, body.options?.returnEdits);
         return [200, { validation, ...(edits ? { edits } : {}) }];
       }
       const requests: Json[] = Array.isArray(body.requests) ? body.requests : [];
       if (!requests.length || requests.length > 20) throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidBatchSize');
       const validated = requests.map((item, index) => {
-        const { validation, values, omitted } = validateAction(store, action, item.parameters ?? {}, canReadAttachment);
+        const checked = validateAction(store, action, item.parameters ?? {}, canReadAttachment, item.overrides);
+        const { validation } = checked;
         if (validation.result === 'INVALID') throw new HttpError(400, 'INVALID_ARGUMENT', 'ActionValidationFailed', { actionType: a, requestIndex: index, validation });
-        return { values, omitted };
+        return checked;
       });
       const changes = executeActions(validated);
       const edits = editsResponse(changes, body.options?.returnEdits);

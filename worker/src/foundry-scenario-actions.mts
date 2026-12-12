@@ -184,7 +184,7 @@ export async function planCarScenarioAction(
   const requests: Json[] = batch ? body.requests : [body];
   const checked = [];
   const attachments = new Map<string, boolean>();
-  for (const [requestIndex, { parameters }] of requests.entries()) {
+  for (const [requestIndex, { parameters, overrides }] of requests.entries()) {
     if (parameters !== undefined && !record(parameters)) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidActionParameters');
     for (const [key, { dataType }] of Object.entries(action.parameters)) {
       if (canUseMedia) {
@@ -202,14 +202,15 @@ export async function planCarScenarioAction(
         }
       }
     }
-    const { validation, values, omitted } = validateAction(base, action, parameters ?? {}, rid => attachments.get(rid) === true);
+    const item = validateAction(base, action, parameters ?? {}, rid => attachments.get(rid) === true, overrides);
+    const { validation } = item;
     if (validation.result === 'INVALID' && (batch || (options.mode !== 'VALIDATE_ONLY'
         && Object.values(validation.parameters).some(param => param.evaluatedConstraints.some(constraint => constraint.type === 'oneOf'))))) {
       throw new StoreError(400, 'INVALID_ARGUMENT', 'ActionValidationFailed', {
         actionType: name, ...(batch ? { requestIndex } : { validation }),
       });
     }
-    checked.push({ validation, values, omitted });
+    checked.push(item);
   }
   const validation = checked[0].validation;
   const validationOnly = options.mode === 'VALIDATE_ONLY';
@@ -218,14 +219,15 @@ export async function planCarScenarioAction(
   if (validation.result === 'INVALID' || (validationOnly && !mergeRules.length && !action.rules.some(isLinkActionRule))) return validationResult;
   const sources = new Map<string, ScenarioChanges>();
   const planned: PlannedEdit[] = [];
-  for (const { values, omitted } of checked) {
+  for (const item of checked) {
+    const { values } = item;
     for (const rule of mergeRules) {
       const rid = values[rule.scenarioParameter] as string;
       if (sources.has(rid)) continue;
       if (sources.size >= MAX_SCENARIO_SOURCES) throw new StoreError(400, 'INVALID_ARGUMENT', 'TooManyOntologyScenarioSources');
       sources.set(rid, await readScenarioChanges(rid));
     }
-    planned.push(...actionEdits<ScenarioMerge | CarLinkEdit>(action, { values, omitted }, (rule, rid) => [{
+    planned.push(...actionEdits<ScenarioMerge | CarLinkEdit>(action, item, (rule, rid) => [{
       type: 'applyScenario', rid,
       changes: sources.get(rid)!.changes.filter(change => rule.objectTypes.includes(change.objectType)),
       links: sources.get(rid)!.links.filter(edit => rule.linkTypes?.includes(edit.relationRid)),

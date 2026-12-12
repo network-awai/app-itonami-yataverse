@@ -1,5 +1,6 @@
 import type { ActionMetadata } from '@osdk/api';
-import { createClient } from '@osdk/client';
+import { Actions } from '@osdk/foundry.ontologies';
+import { createClient, createPlatformClient } from '@osdk/client';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -14,7 +15,7 @@ import { startOsdkServer } from '../../src/osdk/server.mts';
 import { planCarScenarioAction } from '../../worker/src/foundry-scenario-actions.mts';
 
 // Generate real IR with the repository's pinned Maker in an isolated process.
-function makerInput() {
+function makerInput(fixture = 'conditional-action') {
   const root = fileURLToPath(new URL('../../', import.meta.url));
   const parent = join(root, '.agent-output');
   mkdirSync(parent, { recursive: true });
@@ -22,7 +23,7 @@ function makerInput() {
   try {
     const entry = join(dir, 'ontology.mts');
     const output = join(dir, 'ontology.ir.json');
-    copyFileSync(new URL('./fixtures/conditional-action/ontology.mts', import.meta.url), entry);
+    copyFileSync(new URL('./fixtures/' + fixture + '/ontology.mts', import.meta.url), entry);
     execFileSync(process.execPath, [join(root, 'scripts/osdk/compile-ontologies.mts'), '--child', entry, output], { cwd: root });
     return JSON.parse(readFileSync(output, 'utf8'));
   } finally { rmSync(dir, { recursive: true }); }
@@ -145,4 +146,62 @@ test('official TypeScript client validates and executes the same conditional Act
   assert.equal(store.get('Decision', 'b')?.label, 'second');
   assert.equal(store.get('Decision', 'c')?.label, 'base');
   assert.equal(store.get('Decision', 'a')?.label, 'preferred');
+});
+
+test('official Action overrides bind repeated IDs and timestamps per item, with atomic batch failure', async t => {
+  const ontology = fromMakerIr(makerInput('generated-action'), { id: 'generated', displayName: 'Generated', description: '' });
+  const token = randomBytes(32).toString('hex');
+  const server = await startOsdkServer({ models: [ontology], token, seed: false });
+  t.after(() => server.close());
+  const store = server.stores.get(ontology.id)!;
+  const sdk = createPlatformClient(server.url, async () => token);
+  const parameters = { label: 'explicit' };
+  const actionExecutionTime = '2025-10-25T13:00:00Z';
+  const overrides = { uniqueIdentifierLinkIdValues: { 'new-key': 'custom' }, actionExecutionTime };
+  const apply = (mode: 'VALIDATE_ONLY' | 'VALIDATE_AND_EXECUTE') =>
+    Actions.applyWithOverrides(sdk, ontology.rid, 'add-entry', {
+      request: { parameters, options: { mode, returnEdits: 'ALL' } }, overrides,
+    }, { preview: true });
+  assert.equal((await apply('VALIDATE_ONLY')).validation?.result, 'VALID');
+  assert.equal(store.all('Entry').length, 0);
+  assert.equal((await apply('VALIDATE_AND_EXECUTE')).validation?.result, 'VALID');
+  assert.equal(store.get('Entry', 'custom')?.copyId, 'custom');
+  assert.equal(Date.parse(String(store.get('Entry', 'custom')?.created)), Date.parse(actionExecutionTime));
+  const first = { parameters, overrides: { ...overrides, uniqueIdentifierLinkIdValues: { 'new-key': 'second' } } };
+  const batch = (second: { parameters: { label: string }; overrides?: typeof overrides }) =>
+    Actions.applyBatchWithOverrides(sdk, ontology.rid, 'add-entry', { requests: [first, second], options: { returnEdits: 'ALL' } }, { preview: true });
+  await assert.rejects(batch({ parameters, overrides }));
+  assert.equal(store.get('Entry', 'second'), undefined);
+  const before = Date.now();
+  await batch({ parameters: { label: 'generated' } });
+  await Actions.apply(sdk, ontology.rid, 'add-entry', { parameters: { label: 'ordinary' } });
+  assert.equal(store.all('Entry').length, 4);
+  for (const row of store.all('Entry')) {
+    assert.equal(row.id, row.copyId);
+    assert.equal(row.created, row.mirrored);
+    if (row.label === 'explicit') {
+      assert.equal(Date.parse(String(row.created)), Date.parse(actionExecutionTime));
+    } else {
+      assert.match(String(row.id), /^[0-9a-f-]{36}$/);
+      assert.ok(Date.parse(String(row.created)) >= before);
+    }
+  }
+  const invalid = async (operation: string, body: object, error: string) => {
+    const response = await fetch(server.url + 'api/v2/ontologies/generated/actions/add-entry/' + operation, {
+      method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json() as { errorName: string }).errorName, error);
+  };
+  for (const bad of [{ uniqueIdentifierLinkIdValues: { other: 'bad' } }, { ...overrides, actionExecutionTime: '2025-02-30T00:00:00Z' }]) {
+    await invalid('applyWithOverrides', { request: { parameters }, overrides: bad }, 'InvalidActionOverrides');
+    await invalid('applyBatchWithOverrides', { requests: [{ parameters }, { parameters, overrides: bad }] }, 'InvalidActionOverrides');
+  }
+  await invalid('applyWithOverrides', { request: { parameters }, overrides, options: { mode: 'VALIDATE_ONLY' } }, 'InvalidActionRequest');
+  await invalid('applyWithOverrides', { request: { parameters, options: { mode: 'BAD' } }, overrides }, 'InvalidActionOptions');
+  await invalid('applyBatchWithOverrides', { requests: [{ parameters }], options: { mode: 'VALIDATE_ONLY' } }, 'InvalidActionOptions');
+  await invalid('apply', { parameters, overrides }, 'InvalidActionRequest');
+  await invalid('applyBatch', { requests: [first] }, 'InvalidActionRequest');
+  await invalid('applyWithOverrides', { parameters, overrides }, 'InvalidActionRequest');
+  assert.equal(store.all('Entry').length, 4);
 });

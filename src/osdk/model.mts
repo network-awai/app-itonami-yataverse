@@ -51,6 +51,8 @@ export interface LinkModel {
 }
 
 export type ValueSource =
+  | { type: 'uniqueIdentifier'; linkId: string }
+  | { type: 'currentTime' }
   | { type: 'parameterId'; parameterId: string }
   | { type: 'staticValue'; value: unknown };
 
@@ -229,6 +231,12 @@ function actionDefault(prefill: Json, type: WireDataType, path: string): ActionD
 }
 
 function valueSource(value: Json): ValueSource {
+  if (value?.type === 'currentTime' && value.currentTime && typeof value.currentTime === 'object' && !Array.isArray(value.currentTime)) {
+    return { type: 'currentTime' };
+  }
+  if (value?.type === 'uniqueIdentifier' && typeof value.uniqueIdentifier?.linkId === 'string' && value.uniqueIdentifier.linkId) {
+    return { type: 'uniqueIdentifier', linkId: value.uniqueIdentifier.linkId };
+  }
   if (value?.type === 'parameterId') return { type: 'parameterId', parameterId: value.parameterId };
   if (value?.type === 'staticValue') return { type: 'staticValue', value: staticValue(value.staticValue) };
   throw new Error(`unsupported logic rule value ${JSON.stringify(value)}`);

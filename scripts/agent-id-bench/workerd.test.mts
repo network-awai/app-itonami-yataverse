@@ -18,7 +18,7 @@ import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { createMediaFromReference } from '@osdk/client/internal';
-import { OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
+import { Actions, OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
 import { execute as executeOntologyQuery } from '@osdk/foundry.ontologies/Query';
 import { get as getOntologyQueryType, getByRidBatch as getOntologyQueryTypeBatch, list as listOntologyQueryTypes } from '@osdk/foundry.ontologies/QueryType';
 import { aggregate as aggregateObjects, list as listObjects, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
@@ -2823,6 +2823,74 @@ test('Scenario revision has one winner under concurrency and its expiry alarm re
   while ((await coordinator.getRevision()) !== null && Date.now() < deadline) await delay(50);
   assert.equal(await coordinator.getRevision(), null);
   assert.equal(await coordinator.compareAndSet(null, next), 'expired');
+});
+
+test('official Platform SDK applies generated value overrides only to authorized Worker scenario items', async t => {
+  const b2 = fakeB2();
+  const identifier = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = scope => new SignJWT({ scope })
+    .setProtectedHeader({ alg: 'ES256', kid: 'override-test', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject('owner').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const write = await issue('api:ontologies-read api:ontologies-write');
+  const read = await issue('api:ontologies-read');
+  const name = 'add-entry';
+  const uid = { type: 'uniqueIdentifier', linkId: 'new-key' };
+  const snapshot = buildOntologySnapshot({
+    id: 'generated-action', connectors: [{ id: 'events', objectType: 'Entry' }],
+    objectTypes: [{ id: 'Entry', name: 'Entry', key: ['id'],
+      attributes: { id: 'string', copyId: 'string', label: 'string', created: 'timestamp' } }],
+    facts: [{ connectorId: 'events', id: 'base', label: 'seed', copyId: 'base', created: '2025-01-01T00:00:00Z' }],
+    actionTypes: { [name]: { apiName: name, displayName: 'Add', criteria: [],
+      parameters: { label: { dataType: { type: 'string' }, required: true } }, parameterOrdering: ['label'],
+      rules: [{ type: 'addObject', objectType: 'Entry', propertyValues: {
+        id: uid, copyId: uid, created: { type: 'currentTime' }, label: { type: 'parameterId', parameterId: 'label' },
+      } }],
+    } },
+  });
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: identifier, FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'override-test' }] }),
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+  }, b2);
+  t.after(() => mf.dispose());
+  const fetcher = (input, init) => mf.dispatchFetch(input, init);
+  const base = 'https://yataverse.com';
+  const client = createClient(base, identifier, async () => write, undefined, fetcher);
+  const sdk = createPlatformClient(base, async () => write, undefined, fetcher);
+  const scenario = await createScenario(client, { expireAfter: new Date(Date.now() + 120_000) });
+  const scenarioRid = scenario.getScenarioReference();
+  const entries = withScenario(client, scenarioRid)({ type: 'object', apiName: 'Entry' } as const);
+  const query = { scenarioRid, preview: true };
+  const parameters = { label: 'event' };
+  const actionExecutionTime = '2025-10-25T13:00:00Z';
+  const overrides = (id: string) => ({ uniqueIdentifierLinkIdValues: { 'new-key': id }, actionExecutionTime });
+  for (const operation of ['applyWithOverrides', 'applyBatchWithOverrides']) {
+    const url = base + '/api/v2/ontologies/' + identifier + '/actions/' + name + '/' + operation + '?preview=true&scenarioRid=' + scenarioRid;
+    const post = headers => mf.dispatchFetch(url, { method: 'POST', headers, body: '{}' });
+    const browser = await post({ origin: 'http://localhost:3000', authorization: 'Bearer ' + write });
+    assert.equal(browser.status, 403);
+    assert.equal((await browser.json()).errorName, 'BrowserActionNotAllowed');
+    assert.equal((await post({ authorization: 'Bearer ' + read })).status, 403);
+  }
+  await Actions.applyWithOverrides(sdk, identifier, name, {
+    request: { parameters, options: { mode: 'VALIDATE_ONLY' } }, overrides: overrides('custom'),
+  }, query);
+  assert.equal((await entries.fetchPage()).data.length, 1);
+  await Actions.applyWithOverrides(sdk, identifier, name, { request: { parameters }, overrides: overrides('custom') }, query);
+  const saved = await entries.fetchOne('custom');
+  assert.equal(saved.copyId, 'custom');
+  assert.equal(Date.parse(saved.created), Date.parse(actionExecutionTime));
+  const first = { parameters, overrides: overrides('second') };
+  await assert.rejects(Actions.applyBatchWithOverrides(sdk, identifier, name, {
+    requests: [first, { parameters, overrides: overrides('custom') }],
+  }, query));
+  assert.equal((await entries.fetchPage()).data.length, 2);
+  await Actions.applyBatchWithOverrides(sdk, identifier, name, { requests: [first, { parameters }] }, query);
+  assert.equal((await entries.fetchOne('second')).copyId, 'second');
+  assert.equal((await entries.fetchPage()).data.length, 4);
 });
 
 test('official SDK edits, subscribes to and rebases Worker Ontology views', { timeout: 25000 }, async (t) => {
