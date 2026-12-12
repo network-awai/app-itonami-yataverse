@@ -5,6 +5,7 @@ import { compareSqlTimestamps, parseSqlTimestamp, SqlTimestamp } from '../ontolo
 import { isLinkActionRule, type ActionDefault, type ActionTypeModel, type ApplyScenarioRuleModel, type IrCondition,
   type LinkActionRuleModel, type OntologyModel, type ValueSource, type WireDataType } from './model.mts';
 import { type OntologyStore, StoreError, coerceValue, type Change, type Edit, type PrimaryKey, type Row } from './store.mts';
+import { validDatetime } from './action-datetime.mts';
 import { constraintFailures } from './action-constraints.mts';
 import { attachmentCardinality, isAttachmentRid } from './attachment-values.mts';
 import { parseObjectRid } from './query.mts';
@@ -87,6 +88,7 @@ function conditionValue(side: Json, values: Record<string, unknown>, readPropert
   if (side?.type === 'staticValue') {
     const sv = side.staticValue;
     const inner = sv?.[sv?.type];
+    if (sv?.type === 'date' && typeof inner?.dateValue === 'string') return inner.dateValue;
     if (inner && typeof inner === 'object' && sv.type in inner) return inner[sv.type];
     if (sv?.type === 'stringList') return inner?.strings;
     return inner;
@@ -213,7 +215,8 @@ export interface ActionArguments {
 
 export function validateAction(store: ActionReadStore, action: ActionTypeModel, raw: Record<string, unknown>,
   attachmentAllowed?: (rid: string) => boolean, overrides?: unknown): ActionArguments & { validation: ValidationResult } {
-  const generated = generatedValues(action, overrides);
+  const generated: GeneratedValues = generatedValues(action, overrides) ?? { ids: new Map() };
+  const now = generated.time ??= new Date().toISOString();
   const omitted = new Map<string, ActionDefault | undefined>();
   const parameters: Record<string, ParameterResult> = {};
   const values: Record<string, unknown> = {};
@@ -270,6 +273,12 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
           value = row && Object.hasOwn(row, source.propertyTypeId) ? row[source.propertyTypeId] : null;
         }
       }
+      // Check before coercion can normalize impossible calendar dates.
+      if (value != null && constraint?.type === 'datetime') {
+        const { kind } = constraint;
+        const items = Array.isArray(value) ? value : [value];
+        if (items.some(item => !validDatetime(kind, item))) throw new Error('invalid ' + kind);
+      }
       values[name] = value == null ? null : parameterValue(store, param.dataType, value, attachmentAllowed);
     } catch (error) {
       ok = false;
@@ -288,7 +297,7 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     }
     if (ok && constraint && values[name] != null) {
       constraints.push(...constraintFailures(constraint, values[name], id =>
-        parameters[id]?.result === 'VALID' ? values[id] : undefined));
+        parameters[id]?.result === 'VALID' ? values[id] : undefined, now));
       ok = constraints.length === 0;
     }
     if (!ok) valid = false;
@@ -451,6 +460,9 @@ export function actionTypeV2(model: OntologyModel, action: ActionTypeModel) {
       dataType: actionParameterDataType(param.dataType),
       required: param.required,
       displayName: param.displayName || name,
+      ...(param.constraint?.type === 'datetime' ? {
+        validation: { defaultValidation: { allowedValues: { type: 'datetime', ...param.constraint.bounds } } },
+      } : {}),
       ...(param.description ? { description: param.description } : {}),
     }])),
     rid: actionTypeRid(model, action.apiName),

@@ -1,9 +1,10 @@
+import { datetimeFailures, validDatetimeBounds, type DatetimeConstraint } from './action-datetime.mts';
 import { RE2JS } from 're2js';
 import type { ActionParameterModel, WireDataType } from './model.mts';
 
 type Bound = { inclusive: boolean } & ({ value: number } | { parameterId: string });
 type Text = { type: 'text'; minLength?: number; maxLength?: number; regex?: string; configuredFailureMessage?: string };
-export type ActionConstraint = Text | { type: 'range'; minimum?: Bound; maximum?: Bound };
+export type ActionConstraint = Text | DatetimeConstraint | { type: 'range'; minimum?: Bound; maximum?: Bound };
 
 const compiled = new WeakMap<Text, RE2JS>();
 function pattern(text: Text): RE2JS {
@@ -40,6 +41,8 @@ export function checkActionConstraints(param: ActionParameterModel, earlier: Rea
       if (c.regex !== undefined) {
         try { pattern(c); } catch { fail(); }
       }
+    } else if (c.type === 'datetime') {
+      if ((kind !== 'timestamp' && kind !== 'date') || c.kind !== kind || !validDatetimeBounds(c, earlier)) fail();
     } else if (c.type === 'range') {
       if (!['integer', 'double'].includes(kind) || (!c.minimum && !c.maximum)) fail();
       for (const bound of [c.minimum, c.maximum]) {
@@ -56,12 +59,13 @@ export function checkActionConstraints(param: ActionParameterModel, earlier: Rea
   }
 }
 
-export function constraintFailures(c: ActionConstraint, value: unknown, earlier: (id: string) => unknown) {
+export function constraintFailures(c: ActionConstraint, value: unknown, earlier: (id: string) => unknown, now: string) {
   const values = Array.isArray(value) ? value : [value];
   const failures: Record<string, unknown>[] = [];
   if (!values.length) return failures;
   // A null array entry is not an omitted optional parameter.
   if (values.some(entry => entry == null)) return [{ type: 'parameterType', reason: 'expected a non-null entry' }];
+  if (c.type === 'datetime') return datetimeFailures(c, values, earlier, now);
   if (c.type === 'text') {
     const { minLength: gte, maxLength: lte, regex, configuredFailureMessage } = c;
     if ((gte !== undefined || lte !== undefined) && values.some(s => {

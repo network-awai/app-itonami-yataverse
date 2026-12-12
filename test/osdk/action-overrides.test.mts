@@ -1,4 +1,5 @@
 import type { ActionMetadata } from '@osdk/api';
+import { ActionTypesV2 } from '@osdk/foundry.ontologies';
 import { Actions } from '@osdk/foundry.ontologies';
 import { createClient, createPlatformClient } from '@osdk/client';
 import test from 'node:test';
@@ -35,6 +36,133 @@ const input = makerInput();
 const name = 'record-decision';
 const model = (ir = input) => fromMakerIr(ir, { id: 'decisions', displayName: 'Decisions', description: '' });
 const config = (ir: typeof input) => ir.ontology.actionTypes[name].actionType.actionTypeLogic.validation.parameterValidations;
+
+const periods = makerInput('datetime-action');
+const clock = '2026-03-01T00:00:00.123456Z';
+
+test('Maker date defaults, ordered date references, now and overrides use UTC calendar days', () => {
+  const store = new OntologyStore(model(periods));
+  const action = store.model.actionTypes['add-period'];
+  const run = (p: Record<string, unknown>) => validateAction(store, action, { id: 'a', ...p }, undefined,
+    { uniqueIdentifierLinkIdValues: {}, actionExecutionTime: '2026-02-28T19:00:00-05:00' });
+  assert.equal(run({}).values.start, '2026-01-01');
+  assert.equal(run({ end: '2026-01-02' }).validation.result, 'VALID');
+  assert.deepEqual(run({ end: '2026-01-01' }).validation.parameters.end.evaluatedConstraints,
+    [{ type: 'range', gt: '2026-01-01' }]);
+  assert.deepEqual(run({ start: null, end: '2026-01-01' }).validation.parameters.end.evaluatedConstraints,
+    [{ type: 'unevaluable' }]);
+  assert.deepEqual(run({ start: '2025-12-31' }).validation.parameters.start.evaluatedConstraints,
+    [{ type: 'range', gte: '2026-01-01' }]);
+  assert.equal(run({ id: 'special', start: '2025-12-31' }).validation.result, 'VALID');
+  assert.equal(run({ id: 'special', start: '2026-02-28' }).validation.result, 'VALID');
+  assert.deepEqual(run({ id: 'special', start: '2026-03-01' }).validation.parameters.start.evaluatedConstraints,
+    [{ type: 'range', lt: '2026-03-01' }]);
+  assert.equal(run({ start: '2026-02-29' }).validation.result, 'INVALID');
+  assert.equal(run({ cutoff: '2026-02-29T12:00:00Z' }).validation.result, 'INVALID');
+});
+
+test('relative and fixed timestamp limits distinguish offsets and single microseconds', () => {
+  const store = new OntologyStore(model(periods));
+  const action = store.model.actionTypes['add-period'];
+  const run = (p: Record<string, unknown>) => validateAction(store, action, { id: 'a', ...p }, undefined,
+    { uniqueIdentifierLinkIdValues: {}, actionExecutionTime: clock }).validation;
+  const bounds = [{ type: 'range', gte: '2026-02-22T00:00:00.123456Z', lt: '2026-03-01T00:05:00.123456Z' }];
+  assert.deepEqual(run({ event: '2026-02-22T00:00:00.123455Z' }).parameters.event.evaluatedConstraints, bounds);
+  assert.deepEqual(run({ event: '2026-03-01T09:05:00.123456+09:00' }).parameters.event.evaluatedConstraints, bounds);
+  assert.equal(run({ event: '2026-02-21T19:00:00.123456-05:00' }).result, 'VALID');
+  assert.equal(run({ event: '2026-03-01T00:05:00.123455Z' }).result, 'VALID');
+  assert.equal(run({ cutoff: '2026-06-01T01:00:00.000001+01:00' }).result, 'VALID');
+  assert.equal(run({ cutoff: '2026-06-01T00:00:00.000002Z' }).result, 'INVALID');
+});
+
+test('relative offsets cover seconds, hours and days across a leap day without changing the Action clock', () => {
+  const ir = structuredClone(periods);
+  const config = ir.ontology.actionTypes['add-period'].actionType.actionTypeLogic.validation.parameterValidations;
+  const range = config.event.defaultValidation.validation.allowedValues.datetime.datetime;
+  range.minimum.value.relative = { duration: 24, unit: 'HOUR', tense: 'PAST' };
+  range.maximum.value.relative = { duration: 30, unit: 'SECOND', tense: 'FUTURE' };
+  config.start.defaultValidation.validation.allowedValues.datetime.datetime.minimum.value = {
+    type: 'relative', relative: { duration: 1, unit: 'DAY', tense: 'PAST' },
+  };
+  const store = new OntologyStore(model(ir));
+  const actionExecutionTime = '2024-03-01T00:00:00.000001Z';
+  const run = (start: string, event: string) => validateAction(store, store.model.actionTypes['add-period'],
+    { id: 'a', start, event }, undefined, { uniqueIdentifierLinkIdValues: {}, actionExecutionTime });
+  const invalid = run('2024-02-28', '2024-03-01T00:00:30.000001Z');
+  assert.deepEqual(invalid.validation.parameters.start.evaluatedConstraints, [{ type: 'range', gte: '2024-02-29' }]);
+  assert.deepEqual(invalid.validation.parameters.event.evaluatedConstraints, [
+    { type: 'range', gte: '2024-02-29T00:00:00.000001Z', lt: '2024-03-01T00:00:30.000001Z' },
+  ]);
+  assert.equal(invalid.generated?.time, actionExecutionTime);
+  assert.equal(run('2024-02-29', '2024-02-29T00:00:00.000001Z').validation.result, 'VALID');
+});
+
+test('Maker and CAR reject malformed datetime references, offsets and calendar bounds', () => {
+  const limits = (ir: typeof periods, name: string) => ir.ontology.actionTypes['add-period'].actionType
+    .actionTypeLogic.validation.parameterValidations[name].defaultValidation.validation.allowedValues.datetime.datetime;
+  for (const change of [{ duration: -1 }, { duration: 1.5 }, { unit: 'YEAR' }, { tense: 'AFTER' }]) {
+    const ir = structuredClone(periods);
+    Object.assign(limits(ir, 'event').minimum.value.relative, change);
+    assert.throws(() => model(ir), /invalid Action constraint/);
+  }
+  for (const parameterId of ['id', 'end', 'missing', 'cutoff']) {
+    const ir = structuredClone(periods);
+    limits(ir, 'end').minimum.value.fixed.parameterId = parameterId;
+    assert.throws(() => model(ir), /invalid Action constraint/);
+  }
+  const ir = structuredClone(periods);
+  const start = limits(ir, 'start');
+  start.minimum.value.fixed.staticValue.date.dateValue = '2026-02-30';
+  assert.throws(() => model(ir), /invalid Action constraint/);
+  start.minimum.value.fixed.staticValue.date.dateValue = '2026-01-01';
+  start.maximum = { ...start.minimum, inclusive: false };
+  assert.throws(() => model(ir), /invalid Action constraint/);
+  const actions = model(periods).actionTypes;
+  const types = new Map([['Period', { key: ['id'], attributes: {
+    id: 'string', start: 'date', end: 'date', event: 'timestamp', cutoff: 'timestamp',
+  } }]]);
+  const check = () => validateCarActionTypes(actions, types, new Map());
+  assert.doesNotThrow(check);
+  const event = actions['add-period'].parameters.event.constraint;
+  assert.ok(event?.type === 'datetime' && event.bounds.gte?.type === 'relative');
+  event.bounds.gte.duration = 'NaN';
+  assert.throws(check, /invalid Action constraint/);
+});
+
+test('official SDK reads base datetime metadata and applies each batch item against its own clock', async t => {
+  const ontology = model(periods);
+  const token = randomBytes(32).toString('hex');
+  const server = await startOsdkServer({ models: [ontology], token, seed: false });
+  t.after(() => server.close());
+  const store = server.stores.get(ontology.id)!;
+  const sdk = createPlatformClient(server.url, async () => token);
+  const action = 'add-period';
+  const { parameters } = await ActionTypesV2.get(sdk, ontology.rid, action);
+  assert.deepEqual(parameters.event.validation?.defaultValidation.allowedValues, {
+    type: 'datetime', gte: { type: 'relative', duration: '1', unit: 'WEEK', tense: 'PAST' },
+    lt: { type: 'relative', duration: '5', unit: 'MINUTE', tense: 'FUTURE' },
+  });
+  assert.deepEqual(parameters.start.validation?.defaultValidation.allowedValues, {
+    type: 'datetime', gte: { type: 'fixed', value: { type: 'static', value: '2026-01-01' } },
+  });
+  const item = (id: string, actionExecutionTime: string, event: string) => ({
+    parameters: { id, event }, overrides: { uniqueIdentifierLinkIdValues: {}, actionExecutionTime },
+  });
+  const later = '2026-05-01T00:00:00Z';
+  const first = item('a', clock, clock);
+  const invalid = item('b', later, clock);
+  const preview = await Actions.applyWithOverrides(sdk, ontology.rid, action, {
+    request: { parameters: invalid.parameters, options: { mode: 'VALIDATE_ONLY' } }, overrides: invalid.overrides,
+  }, { preview: true });
+  assert.equal(preview.validation?.result, 'INVALID');
+  const apply = (second: typeof first) => Actions.applyBatchWithOverrides(sdk, ontology.rid, action,
+    { requests: [first, second] }, { preview: true });
+  await assert.rejects(apply(invalid), { statusCode: 400 });
+  assert.equal(store.all('Period').length, 0);
+  await apply(item('b', later, later));
+  assert.equal(store.all('Period').length, 2);
+  assert.equal(store.get('Period', 'b')?.start, '2026-01-01');
+});
 
 const constrained = makerInput('constrained-action');
 

@@ -2925,7 +2925,11 @@ test('official Platform SDK applies generated value overrides only to authorized
       attributes: { id: 'string', copyId: 'string', label: 'string', created: 'timestamp' } }],
     facts: [{ connectorId: 'events', id: 'base', label: 'seed', copyId: 'base', created: '2025-01-01T00:00:00Z' }],
     actionTypes: { [name]: { apiName: name, displayName: 'Add', criteria: [],
-      parameters: { label: { dataType: { type: 'string' }, required: true } }, parameterOrdering: ['label'],
+      parameters: {
+        label: { dataType: { type: 'string' }, required: true },
+        earliest: { dataType: { type: 'timestamp' }, required: false,
+          constraint: { type: 'datetime', kind: 'timestamp', bounds: { lte: { type: 'now' } } } },
+      }, parameterOrdering: ['label', 'earliest'],
       rules: [{ type: 'addObject', objectType: 'Entry', propertyValues: {
         id: uid, copyId: uid, created: { type: 'currentTime' }, label: { type: 'parameterId', parameterId: 'label' },
       } }],
@@ -2970,7 +2974,15 @@ test('official Platform SDK applies generated value overrides only to authorized
     request: { parameters, options: { mode: 'VALIDATE_ONLY' } }, overrides: overrides('custom'),
   }, query);
   assert.equal((await entries.fetchPage()).data.length, 1);
-  await Actions.applyWithOverrides(sdk, identifier, name, { request: { parameters }, overrides: overrides('custom') }, query);
+  const future = await Actions.applyWithOverrides(sdk, identifier, name, {
+    request: { parameters: { ...parameters, earliest: '2025-10-25T13:00:00.000001Z' } }, overrides: overrides('custom'),
+  }, query);
+  assert.deepEqual(future.validation?.parameters.earliest.evaluatedConstraints,
+    [{ type: 'range', lte: '2025-10-25T13:00:00.000Z' }]);
+  assert.equal((await entries.fetchPage()).data.length, 1);
+  await Actions.applyWithOverrides(sdk, identifier, name, {
+    request: { parameters: { ...parameters, earliest: actionExecutionTime } }, overrides: overrides('custom'),
+  }, query);
   const saved = await entries.fetchOne('custom');
   assert.equal(saved.copyId, 'custom');
   assert.equal(Date.parse(saved.created), Date.parse(actionExecutionTime));

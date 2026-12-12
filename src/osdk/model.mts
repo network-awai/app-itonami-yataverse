@@ -4,6 +4,7 @@
 // model. `fromMakerIr` is deterministic, so a model file can be regenerated
 // from the same IR and compared byte for byte.
 
+import { datetimeConstraint } from './action-datetime.mts';
 import { checkActionConstraints, type ActionConstraint } from './action-constraints.mts';
 import { validStructFieldNames } from '../ontology-sql-types.mts';
 import { vectorDimension, vectorMetric } from '../ontology-vector-types.mts';
@@ -207,6 +208,7 @@ function wireType(irType: Json, path: string): WireDataType {
 
 function staticValue(value: Json): unknown {
   const inner = value?.[value?.type];
+  if (value?.type === 'date' && typeof inner?.dateValue === 'string') return inner.dateValue;
   if (inner && typeof inner === 'object' && value.type in inner) return inner[value.type];
   return inner;
 }
@@ -267,8 +269,9 @@ export function oneOfValues(allowed: Json | undefined): Array<string | number | 
 
 // Maker also emits empty text/range bodies for unrestricted parameters.
 // In an override they explicitly clear the base allowed-values block.
-function actionConstraint(allowed: Json | undefined, path: string): ActionConstraint | null | undefined {
+function actionConstraint(allowed: Json | undefined, type: WireDataType, path: string): ActionConstraint | null | undefined {
   const fail = (): never => { throw new Error('invalid Action constraint at ' + path); };
+  if (allowed?.type === 'datetime') return datetimeConstraint(allowed.datetime?.datetime, type, path);
   if (allowed?.type === 'text') {
     const text = allowed.text?.text;
     if (!text || (text.regex !== undefined && typeof text.regex?.regex !== 'string')) return fail();
@@ -353,7 +356,7 @@ function parameterOverride(entry: Json, type: WireDataType, earlier: ReadonlyMap
       case 'allowedValues': {
         const allowed = block.allowedValues?.allowedValues;
         const options = oneOfValues(allowed);
-        const constraint = actionConstraint(allowed, path);
+        const constraint = actionConstraint(allowed, type, path);
         if (constraint) override.constraint = constraint;
         else if (constraint === null) override.allowedValues = null;
         else if (options) override.allowedValues = options;
@@ -472,7 +475,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
       }
       const required = validation?.required?.type === 'required';
       const allowedValues = oneOfValues(validation?.allowedValues);
-      const constraint = actionConstraint(validation?.allowedValues, path);
+      const constraint = actionConstraint(validation?.allowedValues, dataType, path);
       parameters[id] = {
         dataType,
         ...(constraint ? { constraint } : {}),
