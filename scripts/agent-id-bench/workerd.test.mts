@@ -16,6 +16,8 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, StandardFonts, d
 import { decode as decodePng, encode as encodePng } from 'fast-png';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
+import type { GeotimeSeriesProperty, TimeSeriesProperty } from '@osdk/api';
+import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { createMediaFromReference } from '@osdk/client/internal';
 import { Actions, OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
@@ -5032,7 +5034,13 @@ test('official SDK reads and streams time series across approved Worker CAR publ
   const fetcher = (url, init) => mf.dispatchFetch(url, init);
   const sdk = (branch?: string, base = host) => createClient(base, ontology, async () => read,
     { UNSTABLE_DO_NOT_USE_BRANCH: branch }, fetcher);
-  const station = await sdk()(type).fetchOne(id);
+  type Station = {
+    temperature: TimeSeriesProperty<number>; status: TimeSeriesProperty<string>;
+    sensor: TimeSeriesProperty<string | number>; mixed: TimeSeriesProperty<string | number>;
+    track: GeotimeSeriesProperty<{ type: 'Point'; coordinates: number[] }>;
+    idleTrack: GeotimeSeriesProperty<{ type: 'Point'; coordinates: number[] }>;
+  };
+  const station = await sdk()(type).fetchOne(id) as unknown as Station;
   assert.deepEqual(await station.temperature.getFirstPoint(), points[0]);
   assert.deepEqual(await station.temperature.getLastPoint(), points.at(-1));
   assert.deepEqual(await station.temperature.getAllPoints(), points);
@@ -5047,8 +5055,21 @@ test('official SDK reads and streams time series across approved Worker CAR publ
   assert.deepEqual(await station.track.getAllValues(), positions);
   assert.deepEqual(await station.track.getLatestValue(), positions[0]);
   assert.equal(await station.idleTrack.getLatestValue(), undefined);
-  const branch = await sdk('lab')(type).fetchOne(id);
+  const branch = await sdk('lab')(type).fetchOne(id) as unknown as Station;
   assert.deepEqual(await branch.track.getAllValues(), []);
+  let seriesToken = read;
+  const lab = createClient(...branchClientArgs(host, ontology, async () => seriesToken,
+    { UNSTABLE_DO_NOT_USE_BRANCH: 'lab' }, fetcher as unknown as typeof fetch));
+  const labStation = await lab(type).fetchOne(id) as unknown as Station;
+  assert.deepEqual(await Promise.all([
+    station.temperature.getLastPoint(), labStation.temperature.getFirstPoint(),
+    labStation.temperature.getLastPoint(), labStation.temperature.getAllPoints(),
+    station.temperature.getAllPoints(), labStation.track.getAllValues(),
+  ]), [points.at(-1), records[1].points[0], records[1].points[0], records[1].points, points, []]);
+  seriesToken = noRead;
+  await assert.rejects(labStation.temperature.getLastPoint(), { statusCode: 403 });
+  seriesToken = read;
+  assert.deepEqual(await labStation.temperature.getLastPoint(), records[1].points[0]);
 
   const root = `${host}/api/v2/ontologies/${ontology}`;
   const path = (property: string, method: string) => `${root}/objects/Instrument/${encodeURIComponent(id)}/timeseries/${property}/${method}`;

@@ -7,7 +7,7 @@ import type { EvalContext } from './query.mts';
 import { StoreError } from './store.mts';
 import { aggregateTimeSeries, type TimeBounds } from './time-series-aggregate.mts';
 
-export const TIME_SERIES_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)\/timeseries\/([^/]+)\/(firstPoint|lastPoint|streamPoints|latestValue|streamValues)$/;
+export { TIME_SERIES_ROUTE } from './time-series.mts';
 
 const relativeUnits = {
   MILLISECONDS: 1n, SECONDS: 1_000n, MINUTES: 60_000n, HOURS: 3_600_000n, DAYS: 86_400_000n, WEEKS: 604_800_000n,

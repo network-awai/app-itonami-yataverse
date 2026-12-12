@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline';
 import { test, type TestContext } from 'node:test';
 import { createClient } from '@osdk/client';
 import { buildOntologySnapshot, DEFAULT_LIMITS } from '../../src/ontology.mts';
+import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
 import { generateToken } from '../../src/osdk/token.mts';
 
 const time = '2026-10-01T00:00:00.123456789Z';
@@ -33,11 +34,16 @@ function fixture(t: TestContext) {
       sourceRelationApiName: 'stations', targetRelationApiName: 'zones', links: [{ source: 1, target: primaryKey }] }],
     facts: [{ connectorId: 'stations', id: primaryKey, temperature: 'reading', status: 'label', sample: 'mixed',
       track: { geotimeSeriesId: 'coords', geotimeSeriesIntegrationRid: integrationRid } }, { connectorId: 'zones', id: 1 }],
-    branches: { lab: { rid: branch, modifies: [{ objectType, primaryKey, properties: { temperature: 'other', track: { geotimeSeriesId: 'empty', geotimeSeriesIntegrationRid: integrationRid } } }] } },
+    branches: { lab: { rid: branch, modifies: [{ objectType, primaryKey, properties: {
+      temperature: 'other', status: 'otherLabel', sample: 'otherMixed',
+      track: { geotimeSeriesId: 'empty', geotimeSeriesIntegrationRid: integrationRid },
+    } }] } },
     timeSeries: [
       { id: 'reading', kind: 'numeric', points: [point] },
       { id: 'other', kind: 'numeric', points: [{ time, value: 77 }] },
       { id: 'label', kind: 'string', points: [{ time, value: 'active' }] },
+      { id: 'otherLabel', kind: 'string', points: [{ time, value: 'offline' }] },
+      { id: 'otherMixed', kind: 'sensor', points: [{ time, value: 'missing' }] },
       { id: 'mixed', kind: 'sensor', points: [point] },
       { id: 'empty', kind: 'geo', integrationRid, points: [] },
       { id: 'coords', kind: 'geo', integrationRid, points: [position] },
@@ -152,4 +158,25 @@ test('CLI refuses unpinned, mismatched, corrupt or mixed CAR inputs before liste
   bytes[bytes.length - 1] ^= 1;
   writeFileSync(path, bytes);
   assert.match(await withCli(args), /CAR verification failed/);
+});
+
+test('one CLI isolates concurrent SDK numeric, category, sensor and position requests by branch', { timeout: 25000 }, async t => {
+  const { args } = fixture(t);
+  await withCli(args, async (url, rid, token) => {
+    async function check(selected: string | null) {
+      const client = createClient(...branchClientArgs(url, rid, async () => token, { UNSTABLE_DO_NOT_USE_BRANCH: selected }));
+      const row: any = await client({ type: 'object', apiName: objectType } as any).fetchOne(primaryKey);
+      const result = await Promise.all([
+        row.temperature.getFirstPoint(), row.temperature.getLastPoint(), row.temperature.getAllPoints(),
+        row.status.getAllPoints(), row.sample.getAllPoints(), row.track.getAllValues(),
+      ]);
+      const expected = selected ? { time, value: 77 } : point;
+      assert.deepEqual(result, [expected, expected, [expected],
+        [{ time, value: selected ? 'offline' : 'active' }], selected ? [{ time, value: 'missing' }] : [point],
+        selected ? [] : [position]]);
+    }
+    await Promise.all([check(null), check('lab'), check(branch), check(null)]);
+    await assert.rejects(check('unknown'), { statusCode: 404 });
+    await check(null);
+  });
 });

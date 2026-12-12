@@ -1,3 +1,5 @@
+export const TIME_SERIES_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)\/timeseries\/([^/]+)\/(firstPoint|lastPoint|streamPoints|latestValue|streamValues)$/;
+
 export type SeriesKind = 'numeric' | 'string' | 'sensor' | 'geo';
 export type SeriesValue = number | string | { type: 'Point'; coordinates: number[] };
 export type SeriesPoint = { time: string; value: SeriesValue };
