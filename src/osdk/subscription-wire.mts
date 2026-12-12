@@ -101,9 +101,15 @@ interface Member {
   references: Map<string, { signature: string; update?: Json }>;
 }
 
+export interface MembershipLimits {
+  maxMembers: number;
+  maxBytes: number;
+  onBytes?: (bytes: number) => void;
+}
+
 export function captureObjectMembership(
   model: OntologyModel, result: ObjectSetResult, fields: ReturnType<typeof subscriptionFields>,
-  catalog?: ReadonlyMap<string, PublishedSeries>, limits?: { maxMembers: number; maxBytes: number },
+  catalog?: ReadonlyMap<string, PublishedSeries>, limits?: MembershipLimits,
 ) {
   const { properties, references, includeRids } = fields;
   if (limits && result.hits.length > limits.maxMembers) throw invalid('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
@@ -155,6 +161,7 @@ export function captureObjectMembership(
     }
     members.set(key, { object, locator, signature, references: refs });
   }
+  limits?.onBytes?.(bytes);
   return members;
 }
 

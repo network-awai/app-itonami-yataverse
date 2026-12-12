@@ -4229,7 +4229,7 @@ async function publicationRefresh(t: import('node:test').TestContext, kind: 'lin
   assert.equal(oldItem.log.length, 2);
 }
 
-test('subscription capacity errors preserve object and link IDs across reordering and slot reuse', { timeout: 15000 }, async t => {
+test('32 distinct object and link subscriptions preserve IDs across reordering and slot reuse', { timeout: 15000 }, async t => {
   const ontology = 'ri.ontology.main.ontology.12f62109-7717-4a30-80b1-13a7bc0ff66f';
   const snapshot = buildOntologySnapshot({
     id: 'subscription-capacity',
@@ -4277,22 +4277,21 @@ test('subscription capacity errors preserve object and link IDs across reorderin
       assert.ok(aliases.every((r: any) => r.type === 'success'));
       assert.equal(new Set(aliases.map((r: any) => r.id)).size, 32);
       wire.send('prepend', [...more, ...full]);
-      const denied = { type: 'error', errors: [{ error: 'SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED', args: [] }] };
-      assert.deepEqual(await wire.next(), {
-        type: 'subscribeResponses', id: 'prepend', responses: [...Array(16).fill(denied), ...responses],
-      });
-      wire.send('replace', [request('b'), ...full.slice(1)]);
+      const { responses: distinct } = await wire.next();
+      assert.deepEqual(distinct.slice(16), responses);
+      assert.ok(distinct.every((r: any) => r.type === 'success'));
+      assert.equal(new Set(distinct.map((r: any) => r.id)).size, 32);
+      wire.send('replace', [more[0], ...full.slice(1), ...more.slice(1)]);
       const { responses: replaced } = await wire.next();
-      assert.equal(replaced[0].type, 'success');
-      assert.ok(responses.every((r: any) => r.id !== replaced[0].id));
-      assert.deepEqual(replaced.slice(1), responses.slice(1));
+      assert.deepEqual(replaced, [distinct[0], ...responses.slice(1), ...distinct.slice(1, 16)]);
       assert.deepEqual(await wire.next(), {
         type: 'subscriptionClosed', id: responses[0].id, cause: { type: 'reason', reason: 'USER_CLOSED' },
       });
-      wire.send('replay', [...full.slice(1), request('b'), request('a0')]);
-      assert.deepEqual(await wire.next(), {
-        type: 'subscribeResponses', id: 'replay', responses: [...replaced.slice(1), replaced[0], denied],
-      });
+      wire.send('replay', [...full.slice(1), ...more, full[0]]);
+      const { responses: replay } = await wire.next();
+      assert.deepEqual(replay.slice(0, 31), [...responses.slice(1), ...distinct.slice(0, 16)]);
+      assert.equal(replay[31].type, 'success');
+      assert.ok(distinct.every((r: any) => r.id !== replay[31].id));
       const closed = once(wire.socket, 'close');
       wire.send('oversized', [...full, ...more, request('b')]);
       assert.equal((await closed)[0], 1008);

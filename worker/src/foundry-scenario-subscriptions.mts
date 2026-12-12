@@ -3,7 +3,7 @@ import { record, supportsObjectSet } from '../../src/osdk/object-set-validation.
 import { evaluateObjectSet, type EvalContext } from '../../src/osdk/query.mts';
 import { isScenarioRid } from '../../src/osdk/scenario-wire.mts';
 import { StoreError } from '../../src/osdk/store.mts';
-import { captureObjectMembership, diffObjectMembership, groupSubscriptions, subscriptionError, subscriptionFields, subscriptionFrames, subscriptionKey } from '../../src/osdk/subscription-wire.mts';
+import { type MembershipLimits, captureObjectMembership, diffObjectMembership, groupSubscriptions, subscriptionError, subscriptionFields, subscriptionFrames, subscriptionKey } from '../../src/osdk/subscription-wire.mts';
 import type { PublishedSeries } from '../../src/osdk/time-series.mts';
 
 type Json = Record<string, any>;
@@ -12,14 +12,19 @@ type ReadView = <T>(rid: string, branch: string | undefined, read: (
 ) => T | Promise<T>) => Promise<T>;
 type RevisionFeed = (rid: string) => Promise<WebSocket>;
 
-type Snapshot =
+type Membership =
   | { kind: 'links'; members: ReturnType<typeof captureLinkMembership> }
   | { kind: 'objects'; members: ReturnType<typeof captureObjectMembership> };
+
+type Snapshot = Membership & { bytes: number };
+type Registration = { baseline?: Snapshot; added: boolean };
+type ReadResult = { snapshot: Snapshot; denyNew?: boolean } | { failure: unknown };
 
 interface Watch {
   key: string;
   rid: string;
-  capture: () => Promise<Snapshot>;
+  branch?: string;
+  capture: (context: EvalContext, catalog: ReadonlyMap<string, PublishedSeries> | undefined, limits: MembershipLimits) => Promise<Membership>;
 }
 
 interface Subscription {
@@ -37,7 +42,8 @@ function changes(before: Snapshot, after: Snapshot): Json | undefined {
   throw new Error('Subscription stream changed');
 }
 
-const MAX_WATCHES = 16;
+const scopeKey = (watch: Watch) => subscriptionKey([watch.rid, watch.branch]);
+const MAX_VIEWS = 16;
 const MAX_REQUESTS = 32;
 const MAX_MEMBERS = 10_000;
 const MAX_FRAME_BYTES = 1024 * 1024;
@@ -117,34 +123,88 @@ export function serveScenarioSubscriptions({
     for (const frame of frames) socket.send(frame);
   }
 
+  // One authorized view per (scenario, branch) per pass. The callback
+  // cannot publish any results until readView has checked the revision.
+  async function readBatch(watches: Watch[], reserved: Subscription[], registration?: Map<Watch, Registration>) {
+    const { rid, branch } = watches[0];
+    const results = new Map<Watch, ReadResult>();
+    // Preserve the previous aggregate ceiling of sixteen full snapshots.
+    // Aliases share a charge only when they share the exact baseline.
+    let bytesLeft = MAX_VIEWS * MAX_FRAME_BYTES;
+    let membersLeft = MAX_VIEWS * MAX_MEMBERS;
+    for (const snapshot of new Set(reserved.map(sub => sub.before))) {
+      bytesLeft -= snapshot.bytes;
+      membersLeft -= snapshot.members.size;
+    }
+    try {
+      await readView(rid, branch, async (context, catalog) => {
+        for (const watch of watches) {
+          try {
+            let bytes = 0;
+            const membership = await watch.capture(context, catalog, {
+              ...SUBSCRIPTION_LIMITS, onBytes: size => { bytes = size; },
+            });
+            const snapshot = { ...membership, bytes };
+            // A refresh replaces all baselines in this scope. During
+            // registration, only new listeners need a fresh baseline.
+            const entry = registration?.get(watch);
+            const baseline = entry?.baseline;
+            if (baseline && (!entry.added || !changes(baseline, snapshot))) {
+              results.set(watch, { snapshot: baseline });
+              continue;
+            }
+            if (bytes > bytesLeft || snapshot.members.size > membersLeft) {
+              if (!baseline) throw bad('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
+              // A late alias may need a different baseline during a commit.
+              // Refusing that extra allocation must not evict its peers.
+              results.set(watch, { snapshot: baseline, denyNew: true });
+              continue;
+            }
+            bytesLeft -= bytes;
+            membersLeft -= snapshot.members.size;
+            results.set(watch, { snapshot });
+          } catch (failure) {
+            results.set(watch, { failure });
+          }
+        }
+      });
+    } catch (failure) {
+      for (const watch of watches) results.set(watch, { failure });
+    }
+    return results;
+  }
+
   function refreshSoon(rid: string) {
     if (closed || refreshing.has(rid)) return;
     refreshing.add(rid);
     enqueue(async () => {
       refreshing.delete(rid);
-      for (const [watch, listeners] of groupSubscriptions(subscriptions, sub => sub.watch)) {
-        if (watch.rid !== rid || closed) continue;
-        try {
-          const after = await watch.capture();
-          // Listeners joining during a commit can have a newer baseline.
-          // Diff once per baseline, then converge on the same snapshot.
-          for (const [before, peers] of groupSubscriptions(listeners, sub => sub.before)) {
-            const change = changes(before, after);
-            for (const sub of peers) {
-              sub.before = after;
-              if (change) await send({ ...change, id: sub.id });
+      const listeners = groupSubscriptions(subscriptions.filter(sub => sub.watch.rid === rid), sub => sub.watch);
+      for (const [scope, watches] of groupSubscriptions(listeners.keys(), scopeKey)) {
+        if (closed) return;
+        const reserved = subscriptions.filter(sub => scopeKey(sub.watch) !== scope);
+        for (const [watch, result] of await readBatch(watches, reserved)) {
+          const peers = listeners.get(watch)!;
+          if ('failure' in result) {
+            const { failure } = result;
+            if (!(failure instanceof StoreError)) throw failure;
+            if (failure.errorName === 'SubscriptionViewChanged') {
+              refreshSoon(rid);
+              continue;
             }
-          }
-        } catch (failure) {
-          if (!(failure instanceof StoreError)) throw failure;
-          if (failure.errorName === 'SubscriptionViewChanged') {
-            refreshSoon(rid);
+            if (![403, 404, 451].includes(failure.status) && failure.errorName !== 'SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED') throw failure;
+            subscriptions = subscriptions.filter(active => active.watch !== watch);
+            for (const sub of peers) {
+              await send({ type: 'subscriptionClosed', id: sub.id, cause: { type: 'error', error: failure.errorName, args: [] } });
+            }
             continue;
           }
-          if (![403, 404, 451].includes(failure.status)) throw failure;
-          subscriptions = subscriptions.filter(active => active.watch !== watch);
-          for (const sub of listeners) {
-            await send({ type: 'subscriptionClosed', id: sub.id, cause: { type: 'error', error: failure.errorName, args: [] } });
+          for (const [before, group] of groupSubscriptions(peers, sub => sub.before)) {
+            const change = changes(before, result.snapshot);
+            for (const sub of group) {
+              sub.before = result.snapshot;
+              if (change) await send({ ...change, id: sub.id });
+            }
           }
         }
       }
@@ -189,18 +249,18 @@ export function serveScenarioSubscriptions({
         throw bad('InvalidLinkSubscription');
       }
       const key = subscriptionKey([rid, branch, request.selectedObjects, [...new Set(request.linkTypes)].sort()]);
-      const capture = () => readView(rid, branch, context => captureLinkMembership(context, request, SUBSCRIPTION_LIMITS));
-      return { rid, key, capture: async () => ({ kind: 'links', members: await capture() }) };
+      return { rid, branch, key, capture: async (context, _catalog, limits) => ({
+        kind: 'links', members: captureLinkMembership(context, request, limits),
+      }) };
     }
     if (!supportsObjectSet(request.objectSet)) throw bad('UnsupportedObjectSet');
     const fields = subscriptionFields(request);
     const key = subscriptionKey([rid, branch, request.objectSet, fields]);
-    const capture = () => readView(rid, branch, async (context, catalog) => {
+    return { rid, branch, key, capture: async (context, catalog, limits) => {
       const resolved = await resolveObjectSet(request.objectSet);
       const result = evaluateObjectSet(resolved, { ...context, forSubscription: true });
-      return captureObjectMembership(context.store.model, result, fields, catalog, SUBSCRIPTION_LIMITS);
-    });
-    return { rid, key, capture: async () => ({ kind: 'objects', members: await capture() }) };
+      return { kind: 'objects', members: captureObjectMembership(context.store.model, result, fields, catalog, limits) };
+    } };
   }
 
   async function reconcile(message: Json) {
@@ -220,32 +280,49 @@ export function serveScenarioSubscriptions({
       }
     }
 
-    // Reserve existing watches first, regardless of request order. A
-    // failed read still consumes one slot in this reconciliation.
     const existing = groupSubscriptions(subscriptions, sub => sub.watch.key);
-    let available = MAX_WATCHES;
-    for (const key of groups.keys()) if (existing.has(key)) available--;
+    const reserved: Subscription[] = [];
+    const registration = new Map<Watch, Registration>();
+    const activeScopes = new Set<string>();
     for (const { watch, indexes } of groups.values()) {
       const retained = existing.get(watch.key) ?? [];
-      try {
-        if (!retained.length) {
-          if (!available) throw bad('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
-          available--;
+      if (retained.length) {
+        activeScopes.add(scopeKey(watch));
+        reserved.push(...retained.slice(0, indexes.length));
+      }
+      registration.set(watch, { baseline: retained[0]?.before, added: indexes.length > retained.length });
+    }
+    // Reserve retained scopes first, even when the SDK prepends new requests.
+    const watches = Array.from(groups.values(), group => group.watch);
+    for (const [scope, batch] of groupSubscriptions(watches, scopeKey)) {
+      if (closed) return;
+      if (!activeScopes.has(scope) && activeScopes.size >= MAX_VIEWS) {
+        for (const watch of batch) {
+          for (const index of groups.get(watch.key)!.indexes) responses[index] = subscriptionError('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
         }
-        // Always reauthorize. Retained listeners still need changes since
-        // their previous delivery, while new listeners start at this read.
-        let initial = await watch.capture();
-        await ensureFeed(watch.rid);
-        const baseline = retained[0]?.before;
-        if (indexes.length > retained.length && baseline && !changes(baseline, initial)) initial = baseline;
-        for (const [position, index] of indexes.entries()) {
-          const id = retained[position]?.id ?? crypto.randomUUID();
-          slots[index] = { id, watch, before: retained[position]?.before ?? initial };
-          responses[index] = { type: 'success', id };
+        continue;
+      }
+      activeScopes.add(scope);
+      for (const [watch, result] of await readBatch(batch, reserved, registration)) {
+        const { indexes } = groups.get(watch.key)!;
+        const retained = existing.get(watch.key) ?? [];
+        try {
+          if ('failure' in result) throw result.failure;
+          await ensureFeed(watch.rid);
+          for (const [position, index] of indexes.entries()) {
+            if (!retained[position] && result.denyNew) {
+              responses[index] = subscriptionError('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
+              continue;
+            }
+            const id = retained[position]?.id ?? crypto.randomUUID();
+            slots[index] = { id, watch, before: retained[position]?.before ?? result.snapshot };
+            if (!retained[position]) reserved.push(slots[index]);
+            responses[index] = { type: 'success', id };
+          }
+        } catch (failure) {
+          const name = failure instanceof StoreError ? failure.errorName : 'SubscriptionUnavailable';
+          for (const index of indexes) responses[index] = subscriptionError(name);
         }
-      } catch (failure) {
-        const name = failure instanceof StoreError ? failure.errorName : 'SubscriptionUnavailable';
-        for (const index of indexes) responses[index] = subscriptionError(name);
       }
     }
     const next = slots.filter(Boolean);

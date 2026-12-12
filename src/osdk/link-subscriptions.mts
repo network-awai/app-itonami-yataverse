@@ -1,3 +1,4 @@
+import type { MembershipLimits } from './subscription-wire.mts';
 import type { LinkModel, OntologyModel } from './model.mts';
 import { findLink, traverse, type EvalContext, type ReadOntologyStore } from './query.mts';
 import { StoreError, type Change, type OntologyStore, type PrimaryKey } from './store.mts';
@@ -66,7 +67,7 @@ function selectLinks(store: ReadOntologyStore, visible: OntologyModel, request: 
 
 function membership(
   { store, followLink }: Pick<EvalContext, 'store' | 'followLink'>, visible: OntologyModel, selections: Selection[],
-  limits?: { maxMembers: number; maxBytes: number },
+  limits?: MembershipLimits,
 ): LinkMembership {
   const edges: LinkMembership = new Map();
   let bytes = 0;
@@ -90,11 +91,12 @@ function membership(
       edges.set(key, edge);
     }
   }
+  limits?.onBytes?.(bytes);
   return edges;
 }
 
 export function captureLinkMembership(
-  context: EvalContext, request: Record<string, unknown>, limits: { maxMembers: number; maxBytes: number },
+  context: EvalContext, request: Record<string, unknown>, limits: MembershipLimits,
 ): LinkMembership {
   const { store } = context;
   const selections = selectLinks(store, store.model, request, limits.maxMembers);

@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import test, { type TestContext } from 'node:test';
+import { setImmediate as drain } from 'node:timers/promises';
+import { OntologyStore, StoreError } from '../../src/osdk/store.mts';
+import { serveScenarioSubscriptions } from '../../worker/src/foundry-scenario-subscriptions.mts';
+import { deleteProbe } from './load.mts';
+
+class Endpoint extends EventTarget {
+  readyState = 1;
+  messages: Record<string, any>[] = [];
+  accept() {}
+  close() { this.readyState = 3; this.dispatchEvent(new Event('close')); }
+  send(frame: string) { this.messages.push(JSON.parse(frame)); }
+  async signal(message = {}) {
+    this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
+    await drain();
+  }
+}
+
+// Exercise the Worker's real queue, captures and diffing with a controlled
+// revision race. Only the socket transport and backing view are synthetic.
+function fixture(t: TestContext, linkStream = false) {
+  const socket = new Endpoint();
+  const feeds = new Map<string, Endpoint>();
+  const reads: string[] = [];
+  const store = new OntologyStore(deleteProbe());
+  const original = globalThis.Response;
+  Object.assign(globalThis, { Response: class {}, WebSocketPair: class { 0 = {}; 1 = socket; } });
+  t.after(() => {
+    socket.close();
+    globalThis.Response = original;
+    Reflect.deleteProperty(globalThis, 'WebSocketPair');
+  });
+  const populate = (label?: string) => store.replaceAll({
+    ProbeParent: [{ parentId: 'p' }],
+    ProbeItem: label ? [{ itemId: 'item', parentId: 'p', weight: 1, label }] : [],
+  });
+  populate();
+  const race = { once: false };
+  serveScenarioSubscriptions({
+    urlScope: null, urlBranch: null, mainScope: 'main', linkStream,
+    expiresAt: Date.now() + 60_000, now: () => new Date(), resolveObjectSet: async set => set,
+    connect: async rid => {
+      const feed = new Endpoint();
+      feeds.set(rid, feed);
+      return feed as unknown as WebSocket;
+    },
+    readView: async (rid, branch, read) => {
+      reads.push([rid, branch].join('/'));
+      const result = await read({ store, temporary: new Map() });
+      if (race.once) {
+        race.once = false;
+        populate('current');
+        throw new StoreError(409, 'CONFLICT', 'SubscriptionViewChanged');
+      }
+      return result;
+    },
+  });
+  async function subscribe(requests: unknown[]) {
+    await socket.signal({ id: 'register', requests });
+    return socket.messages.shift()!.responses as Record<string, any>[];
+  }
+  return { subscribe, socket, feeds, reads, race, populate };
+}
+
+const objects = (i: number) => ({
+  objectSet: { type: 'filter', objectSet: { type: 'base', objectType: 'ProbeItem' },
+    where: { type: 'not', value: { type: 'eq', field: 'itemId', value: String(i) } } }, propertySet: ['label'],
+});
+const capacity = { type: 'error', errors: [{ error: 'SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED', args: [] }] };
+
+test('a stale batch retries without advancing any baseline or sending the discarded view', async t => {
+  const { subscribe, socket, feeds, reads, race, populate } = fixture(t);
+  const results = await subscribe(Array.from({ length: 17 }, (_, i) => objects(i)));
+  assert.deepEqual(reads, ['main/', 'main/']);
+  populate('discarded');
+  race.once = true;
+  await feeds.get('main')!.signal();
+  assert.equal(reads.length, 4);
+  assert.deepEqual(socket.messages.map(m => m.id), results.map(r => r.id));
+  assert.equal(socket.messages.length, 17);
+  for (const change of socket.messages) assert.equal(change.updates[0].object.label, 'current');
+});
+
+test('link view sharing is bounded and isolated by scenario and branch, including invalid peers', async t => {
+  const { subscribe, feeds, reads } = fixture(t, true);
+  const scenarioRid = 'ri.actions..scenario.' + crypto.randomUUID();
+  const link = { selectedObjects: [{ objectType: 'ProbeParent', primaryKey: { parentId: 'p' } }], linkTypes: ['items'] };
+  const branches = Array.from({ length: 15 }, (_, i) => ({ ...link, branch: String(i) }));
+  const requests = [...branches, { ...link, branch: '0', scenarioRid }];
+  const results = await subscribe([...requests, { ...branches[0], linkTypes: ['absent'] }]);
+  assert.ok(results.slice(0, 16).every(r => r.type === 'success'));
+  assert.equal(results[16].errors[0].error, 'LinkTypeNotFound');
+  assert.equal(reads.length, 32);
+  reads.length = 0;
+  await feeds.get(scenarioRid)!.signal();
+  assert.deepEqual(reads, [scenarioRid + '/0']);
+  assert.deepEqual(await subscribe([{ ...link, branch: 'extra' }, ...requests]), [capacity, ...results.slice(0, 16)]);
+  assert.ok(!reads.includes('main/extra'));
+});
+
+test('aggregate byte budget counts shared baselines once and isolates oversized changes', async t => {
+  const { subscribe, socket, feeds, populate } = fixture(t);
+  populate('x'.repeat(340_000));
+  const requests = Array.from({ length: 16 }, (_, i) => objects(i));
+  const small = { objectSet: { type: 'base', objectType: 'ProbeParent' } };
+  const first = await subscribe([...requests, requests[0], objects(16), small]);
+  assert.ok(first.slice(0, 17).every(r => r.type === 'success'));
+  assert.deepEqual(first[17], capacity);
+  assert.equal(first[18].type, 'success');
+  populate('y'.repeat(340_000));
+  assert.deepEqual(await subscribe([...requests, requests[0], requests[0], small]), [...first.slice(0, 17), capacity, first[18]]);
+  populate('z'.repeat(360_000));
+  await feeds.get('main')!.signal();
+  assert.deepEqual(socket.messages.map(m => m.id).sort(), first.slice(0, 17).map(r => r.id).sort());
+  for (const msg of socket.messages.splice(0)) {
+    assert.equal(msg.type, 'subscriptionClosed');
+    assert.equal(msg.cause.error, 'SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
+  }
+  assert.deepEqual(await subscribe([small]), [first[18]]);
+});
