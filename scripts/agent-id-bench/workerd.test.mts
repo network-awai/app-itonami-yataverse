@@ -2490,6 +2490,15 @@ test('official Ontology SQL SDK enforces final pagination without truncating inp
     `SELECT COUNT(*) AS total FROM (${joined}) AS base`, 1,
   )).rows, [{ total: inputRows }]);
 
+  const counts = await read('SELECT COUNT() AS n, COUNT(DISTINCT a.sequence) AS unique_count ' +
+    'FROM SampleRow a CROSS JOIN SampleRow b', 1);
+  assert.deepEqual(counts.schema.map(field => field.type), ['Int64', 'Int64']);
+  assert.deepEqual(counts.rows, [{ n: inputRows, unique_count: sideRows }]);
+  for (const dryRun of [true, false]) {
+    await assert.rejects(call({ query: 'SELECT COUNT(DISTINCT *) FROM SampleRow', dryRun }),
+      { statusCode: 400, errorCode: 'INVALID_ARGUMENT', errorName: 'QueryParseError' });
+  }
+
   const invalidPages: ExecuteOntologySqlQueryRequest[] = [
     { query: query + ' OFFSET 9000 LIMIT 2000' },
     { query: 'SELECT sequence FROM SampleRow UNION ALL SELECT sequence FROM SampleRow OFFSET 9000 LIMIT 2000' },

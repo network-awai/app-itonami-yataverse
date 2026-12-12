@@ -6,7 +6,7 @@
 // and sort strategy planning (index-order / top-n-heap / full-sort) from execution.
 
 import { compareCodeUnits, FORBIDDEN_OBJECT_KEYS } from './ontology.mts';
-import { commonSqlType, containsSqlDecimal, containsSqlInt64, containsSqlTimestamp, encodeSqlBinary, expressionSqlType, listElementType, needsSqlValueDecoding } from './ontology-sql-types.mts';
+import { commonSqlType, containsSqlDecimal, containsSqlInt64, containsSqlMap, containsSqlTimestamp, encodeSqlBinary, expressionSqlType, listElementType, needsSqlValueDecoding } from './ontology-sql-types.mts';
 import { compareSqlTimestamps, isSqlTimestampType, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { fitsInt64, isSqlIntegerType, parseInt64 } from './ontology-sql-int64.mts';
 import { castDecimal, compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, decimalRoundType, decimalType, isDecimalType, numericLiteralText, SqlDecimal } from './ontology-sql-decimal.mts';
@@ -1047,6 +1047,9 @@ export function compileExpr(expr, scope, ErrorCtor, {
       const arg = compileExpr(expr.arg, scope, ErrorCtor, innerOpts);
       const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
       const inputType = expressionSqlType(arg, sources);
+      if (scope.dialect === 'palantir' && expr.fn === 'COUNT' && expr.distinct && containsSqlMap(inputType)) {
+        throw new ErrorCtor('sql-unsupported-construct', 'COUNT DISTINCT does not support Map arguments');
+      }
       return {
         kind: 'agg',
         fn: expr.fn,
@@ -1068,6 +1071,9 @@ export function compileExpr(expr, scope, ErrorCtor, {
         expr: compileExpr(o.expr, scope, ErrorCtor, innerOpts),
       }));
       const inputType = expressionSqlType(args[0], sources);
+      if (scope.dialect === 'palantir' && expr.fn === 'COUNT' && expr.distinct && containsSqlMap(inputType)) {
+        throw new ErrorCtor('sql-unsupported-construct', 'COUNT DISTINCT does not support Map arguments');
+      }
       const rangeOrderType = expressionSqlType(orderBy[0]?.expr, sources);
       const fn = expr.fn;
       let ignoreNulls = expr.ignoreNulls ?? false;

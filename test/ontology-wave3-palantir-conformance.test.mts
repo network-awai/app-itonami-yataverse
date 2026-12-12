@@ -510,6 +510,82 @@ test('Wave 3A.3: CTEs, derived/scalar/IN/EXISTS/correlated subqueries, UNION/INT
   ]);
 });
 
+test('Ontology SQL COUNT() includes NULL rows, preserves BIGINT and rejects ambiguous DISTINCT inputs', () => {
+  const snapshot = makeEnterpriseSnapshot();
+  const options = { dialect: 'palantir', describeResult: true } as const;
+  const run = (sql: string) => {
+    validateSql(snapshot, sql, options);
+    return decodeArrowIpcStream(encodeArrowIpcStream(executeSql(snapshot, sql, options)), { strictTypes: true });
+  };
+  const counts = 'COUNT() AS total, COUNT(*) AS stars, COUNT(a) AS present, COUNT(DISTINCT a) AS unique_count';
+  const source = " FROM VALUES ('x', 1), ('x', NULL), ('x', 1), ('y', NULL) AS v(grp, a)";
+  const result = run('SELECT ' + counts + source);
+  assert.deepEqual(result.schema.map(field => field.type), Array(4).fill('Int64'));
+  assert.deepEqual(result.rows, [{ total: 4, stars: 4, present: 2, unique_count: 1 }]);
+  assert.deepEqual(run('SELECT ' + counts + source + ' WHERE FALSE').rows,
+    [{ total: 0, stars: 0, present: 0, unique_count: 0 }]);
+  assert.deepEqual(run('SELECT grp, ' + counts + source + ' GROUP BY grp HAVING COUNT() > 1').rows,
+    [{ grp: 'x', total: 3, stars: 3, present: 2, unique_count: 1 }]);
+  assert.deepEqual(run('SELECT COUNT() + 5 AS adjusted' + source).rows, [{ adjusted: 9 }]);
+  assert.deepEqual(run('SELECT COUNT() AS n').rows, [{ n: 1 }]);
+  for (const expr of ['COUNT(DISTINCT)', 'COUNT(DISTINCT *)', 'COUNT(a, grp)', 'COUNT(DISTINCT a, grp)',
+    'COUNT(DISTINCT a, grp) OVER ()', 'SUM()', 'AVG()']) {
+    const query = 'SELECT ' + expr + ' AS n' + source;
+    assert.throws(() => validateSql(snapshot, query, options), { code: 'sql-syntax-error' });
+    assert.throws(() => executeSql(snapshot, query, options), { code: 'sql-syntax-error' });
+  }
+});
+
+test('COUNT DISTINCT compares nested fields and array boundaries without string coercion', () => {
+  const snapshot = makeEnterpriseSnapshot();
+  const options = { dialect: 'palantir' } as const;
+  const inputs = [
+    "(ARRAY('x,y')), (ARRAY('x', 'y')), (ARRAY('x,y')), (NULL)",
+    "(ARRAY('')), (ARRAY(NULL)), (ARRAY(NULL))",
+    '(STRUCT(1 AS id)), (STRUCT(2 AS id)), (STRUCT(1 AS id))',
+    '(ARRAY(9223372036854775806L)), (ARRAY(9223372036854775807L))',
+  ];
+  for (const values of inputs) {
+    const from = ' FROM VALUES ' + values + ' AS v(a)';
+    assert.deepEqual(executeSql(snapshot, 'SELECT COUNT(DISTINCT a) AS n' + from, options).rows, [{ n: 2 }]);
+    const rows = executeSql(snapshot, 'SELECT COUNT(DISTINCT a) OVER () AS n' + from, options).rows;
+    assert.ok(rows.length && rows.every(row => row.n === 2));
+  }
+  for (const values of [
+    "(ARRAY('x,y')), (ARRAY('x', 'y')), (ARRAY('x,y'))",
+    '(STRUCT(1 AS id)), (STRUCT(2 AS id)), (STRUCT(1 AS id))',
+  ]) {
+    const from = ' FROM VALUES ' + values + ' AS v(a)';
+    assert.deepEqual(executeSql(snapshot, 'SELECT COUNT() AS n' + from + ' GROUP BY a ORDER BY n', options).rows,
+      [{ n: 1 }, { n: 2 }]);
+    assert.deepEqual(executeSql(snapshot, 'SELECT COUNT() OVER (PARTITION BY a) AS n' + from + ' ORDER BY n', options).rows,
+      [{ n: 1 }, { n: 2 }, { n: 2 }]);
+  }
+  for (const suffix of ['', ' OVER ()']) {
+    const query = "SELECT COUNT(DISTINCT a)" + suffix + " AS n FROM VALUES (ARRAY(MAP('x', 1))) AS v(a)";
+    assert.throws(() => validateSql(snapshot, query, options), { code: 'sql-unsupported-construct' });
+    assert.throws(() => executeSql(snapshot, query, options), { code: 'sql-unsupported-construct' });
+  }
+});
+
+test('window counts track duplicates, NULLs and empty frames as their boundaries move', () => {
+  const snapshot = makeEnterpriseSnapshot();
+  const input = [1, 1, null, 2, 2, 1, null, null, 3, null, 4];
+  const values = input.map((val, i) => '(' + i + ',' + (val ?? 'NULL') + ')').join(',');
+  for (const [start, end] of [[-2, 0], [0, 2], [-3, -1], [1, 1], [-1, 3]]) {
+    const bound = (n: number) => n === 0 ? 'CURRENT ROW' : Math.abs(n) + (n < 0 ? ' PRECEDING' : ' FOLLOWING');
+    const query = 'SELECT COUNT() OVER w AS n, COUNT(a) OVER w AS present, COUNT(DISTINCT a) OVER w AS d ' +
+      'FROM VALUES ' + values + ' AS v(i,a) WINDOW w AS (ORDER BY i ROWS BETWEEN ' +
+      bound(start) + ' AND ' + bound(end) + ') ORDER BY i';
+    const rows = executeSql(snapshot, query, { dialect: 'palantir' }).rows;
+    assert.deepEqual(rows, input.map((_value, i) => {
+      const frame = input.slice(Math.max(0, i + start), Math.max(0, i + end + 1));
+      const nonNull = frame.filter(value => value != null);
+      return { n: frame.length, present: nonNull.length, d: new Set(nonNull).size };
+    }));
+  }
+});
+
 test('Foundry inline VALUES supports aliases, SELECT ALL, ANSI types and conditional CROSS JOIN', () => {
   const snapshot = makeEnterpriseSnapshot();
   const options = { dialect: 'palantir', describeResult: true } as const;
@@ -1311,6 +1387,19 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   const localSql = createPlatformClient(srv.url, async () => osdkToken);
   await assertSavedSqlFormats(localSql, localSql, "FROM Employee WHERE employeeId = 'e1'", (id, accept) =>
     fetch(`${srv.url}api/v2/sqlQueries/${id}/getResults`, { headers: { ...authH, accept } }));
+  const countInput = { ontologyIdentifier: model.rid, query:
+    'SELECT COUNT() AS n, COUNT(DISTINCT deptId) AS departments FROM Employee' };
+  const counted = await SqlQueries.executeOntology(localSql, countInput, { preview: true });
+  const decodedCounts = decodeArrowIpcStream(new Uint8Array(await counted.arrayBuffer()), { strictTypes: true });
+  assert.deepEqual(decodedCounts.schema.map(field => field.type), ['Int64', 'Int64']);
+  assert.deepEqual(decodedCounts.rows, [{ n: 2, departments: 1 }]);
+  const dryCounts = await SqlQueries.executeOntology(localSql, { ...countInput, dryRun: true }, { preview: true });
+  assert.equal(decodeArrowIpcStream(new Uint8Array(await dryCounts.arrayBuffer())).rowCount, 0);
+  for (const dryRun of [true, false]) {
+    await assert.rejects(SqlQueries.executeOntology(localSql, {
+      ...countInput, dryRun, query: 'SELECT COUNT(DISTINCT deptId, employeeId) FROM Employee',
+    }, { preview: true }), { statusCode: 400, errorName: 'QueryParseError' });
+  }
   const direct = await SqlQueries.executeOntology(localSql, {
     ontologyIdentifier: model.rid,
     query: "SELECT employeeId, ':floor ?' AS marker FROM Employee WHERE salary >= :floor ORDER BY employeeId",

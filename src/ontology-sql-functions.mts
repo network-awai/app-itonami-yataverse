@@ -1022,7 +1022,8 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
 
 // --- Extended Aggregate Evaluator ---
 
-function valueDedupeKey(v) {
+// Preserve nested field and element boundaries for grouping, partitions and aggregates.
+export function valueDedupeKey(v: unknown) {
   if (v !== null && typeof v === 'object') return `o:${stringifySqlJson(v)}`;
   return `${typeof v}:${String(v)}`;
 }

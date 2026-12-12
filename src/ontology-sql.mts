@@ -72,6 +72,7 @@ import {
   extractDateField,
   evalScalarFunction,
   evalExtendedAggregate,
+  valueDedupeKey,
 } from './ontology-sql-functions.mts';
 
 export { clearSqlAstCache, getSqlAstCacheStats };
@@ -806,12 +807,18 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
           const distinct = eatWord('DISTINCT');
           let arg;
           const extraArgs = [];
-          if (isPunc('*')) {
+          // Foundry COUNT() counts rows, including rows whose properties are all NULL.
+          const countRows = dialect === 'palantir' && fn === 'COUNT' && isPunc(')');
+          if (isPunc('*') || countRows) {
             if (fn !== 'COUNT') bad('sql-syntax-error', `${fn}(*) is not valid`);
-            next();
+            if (dialect === 'palantir' && distinct) bad('sql-syntax-error', 'COUNT DISTINCT requires one property');
+            if (!countRows) next();
             arg = { kind: 'star', table: null };
           } else {
             arg = parseOr(depth + 1);
+            if (dialect === 'palantir' && fn === 'COUNT' && isPunc(',')) {
+              bad('sql-syntax-error', 'COUNT accepts at most one property');
+            }
             while (isPunc(',')) {
               next();
               extraArgs.push(parseOr(depth + 1));
@@ -2139,7 +2146,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
         checkTimeout();
         const v = evalCompiled(arg, groupRows[i], null, null, checkTimeout, depth + 1, ctx);
         if (v === null || v === undefined) continue;
-        const k = `${typeof v}:${String(v)}`;
+        const k = valueDedupeKey(v);
         if (seen.has(k)) continue;
         seen.add(k);
         cnt += 1;
@@ -3086,6 +3093,37 @@ function rangeFrameBoundary(bound, decorated, spec, upper) {
   };
 }
 
+// Maintain multiplicities while the frame moves. A duplicate leaving the
+// frame must not remove a key that is still present in a later row.
+function windowDistinctCounts(values: unknown[], checkTimeout: () => void) {
+  const counts = new Map<string, number>();
+  let start = 0;
+  let end = 0;
+  return (lo: number, hi: number) => {
+    if (lo < start || hi + 1 < end || lo >= end) {
+      counts.clear();
+      start = end = lo;
+    }
+    while (start < lo) {
+      checkTimeout();
+      const value = values[start++];
+      if (value == null) continue;
+      const key = valueDedupeKey(value);
+      const count = counts.get(key)!;
+      if (count === 1) counts.delete(key);
+      else counts.set(key, count - 1);
+    }
+    while (end <= hi) {
+      checkTimeout();
+      const value = values[end++];
+      if (value == null) continue;
+      const key = valueDedupeKey(value);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts.size;
+  };
+}
+
 function exactWindowAggregate(values, spec, checkTimeout) {
   const { decimalInput, decimalOutput, fn, distinct, integerAggregate } = spec;
   if (!decimalOutput && !integerAggregate) return undefined;
@@ -3168,9 +3206,7 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
             return ['decimal', normalized];
           }));
         } else {
-          const first = pVals[0];
-          key = pVals.length !== 1 ? stringifySqlJson(pVals)
-            : first instanceof Uint8Array ? `binary:${encodeSqlBinary(first)}` : `${typeof first}:${String(first)}`;
+          key = pVals.length !== 1 ? stringifySqlJson(pVals) : valueDedupeKey(pVals[0] ?? null);
         }
         let part = partitions.get(key);
         if (!part) { part = [i]; partitions.set(key, part); }
@@ -3229,7 +3265,8 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
 
       function collectWindowInput(countStar = false) {
         const values = new Array(m);
-        const nonNulls = spec.ignoreNulls ? { preceding: new Uint32Array(m + 1), positions: [] } : null;
+        const indexNonNulls = spec.ignoreNulls || (spec.fn === 'COUNT' && !countStar && !spec.distinct);
+        const nonNulls = indexNonNulls ? { preceding: new Uint32Array(m + 1), positions: [] } : null;
         for (let i = 0; i < m; i++) {
           checkTimeout();
           values[i] = countStar ? 1 : evalArgAt(i, 0);
@@ -3311,6 +3348,7 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
           }
         };
         const exactAggregate = exactWindowAggregate(vals, spec, checkTimeout);
+        const distinctCounts = fn === 'COUNT' && spec.distinct ? windowDistinctCounts(vals, checkTimeout) : null;
 
         for (let i = 0; i < m; i++) {
           checkTimeout();
@@ -3330,16 +3368,10 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
           } else if (fn === 'COUNT') {
             if (isCountStar) {
               outArr[decorated[i].rowIdx] = hi - lo + 1;
-            } else if (spec.distinct) {
-              const s = new Set();
-              for (let j = lo; j <= hi; j++) {
-                if (vals[j] !== null && vals[j] !== undefined) s.add(`${typeof vals[j]}:${String(vals[j])}`);
-              }
-              outArr[decorated[i].rowIdx] = s.size;
+            } else if (distinctCounts) {
+              outArr[decorated[i].rowIdx] = distinctCounts(lo, hi);
             } else {
-              let cnt = 0;
-              for (let j = lo; j <= hi; j++) if (vals[j] !== null && vals[j] !== undefined) cnt += 1;
-              outArr[decorated[i].rowIdx] = cnt;
+              outArr[decorated[i].rowIdx] = nonNulls.preceding[hi + 1] - nonNulls.preceding[lo];
             }
           } else if (exactAggregate) {
             outArr[decorated[i].rowIdx] = exactAggregate(lo, hi);
@@ -3351,7 +3383,7 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
               const v = vals[j];
               if (v === null || v === undefined) continue;
               if (seen) {
-                const k = `${typeof v}:${String(v)}`;
+                const k = valueDedupeKey(v);
                 if (seen.has(k)) continue;
                 seen.add(k);
               }
@@ -4109,8 +4141,7 @@ function executeSelectNode(ast, ctx, preserveColumnPositions: boolean) {
           checkTimeout();
           const rowOrTuple = working[i];
           const v = evalCompiled(gExpr, rowOrTuple, null, null, checkTimeout, 0, evalCtx);
-          const key = v instanceof Uint8Array ? `x:${encodeSqlBinary(v)}`
-            : typeof v === 'string' ? `s:${v}` : v ?? null;
+          const key = v == null ? null : valueDedupeKey(v);
           let bucket = groups.get(key);
           if (!bucket) { bucket = [rowOrTuple]; groups.set(key, bucket); }
           else bucket.push(rowOrTuple);
