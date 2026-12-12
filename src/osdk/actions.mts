@@ -144,6 +144,9 @@ const record = (value: unknown): value is Json => !!value && typeof value === 'o
 export function actionRequest(operation: string, input: unknown): { body: Json; batch: boolean } {
   const invalid = () => new StoreError(400, 'INVALID_ARGUMENT', 'InvalidActionRequest');
   if (!record(input)) throw invalid();
+  if (operation === 'applyAsync' && (!record(input.parameters) || Object.keys(input).some(key => key !== 'parameters'))) {
+    throw invalid();
+  }
   const batch = operation === 'applyBatch' || operation === 'applyBatchWithOverrides';
   if (operation === 'applyWithOverrides' || operation === 'applyBatchWithOverrides') {
     const allowed = batch ? ['requests', 'options'] : ['request', 'overrides'];

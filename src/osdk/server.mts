@@ -33,6 +33,7 @@ import { interfaceMetadata, interfaceScopes, requireInterface, requireInterfaceL
 import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type EditPlanner, type PrimaryKey, type Row } from './store.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
+import { ACTION_RUN_MS } from './action-receipts.mts';
 import { actionEdits, actionRequest, editsResponse, validateAction, type ActionArguments } from './actions.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from './action-metadata.mts';
 import {
@@ -597,6 +598,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
   }
 
+  const pendingActions = new Set<Promise<void>>();
+  let draining = false;
   const localFunctionExecutions = createFunctionExecutions();
   const coordinator = options.executionCoordinator;
   const functionExecutions = coordinator ? remoteFunctionExecutions(coordinator.url, coordinator.key) : localFunctionExecutions;
@@ -646,15 +649,19 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
   };
 
-  async function invokeStagedAction(binding: StagedAction, transaction: StagedOntologyTransaction, values: Record<string, unknown>) {
+  async function invokeStagedAction(binding: StagedAction, transaction: StagedOntologyTransaction, values: Record<string, unknown>, bounded = false) {
     transaction.assertActive();
     const token = randomUUID() + randomUUID();
     const execution = { binding, transaction, active: true };
     stagedCredentials.set(token, execution);
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const output = await binding.execute({
+      const task = binding.execute({
         baseUrl: `http://${LOOPBACK}:${port}/`, ontologyRid: transaction.model.rid, transactionId: transaction.id, token,
       }, values);
+      const output = bounded ? await Promise.race([task, new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new HttpError(504, 'TIMEOUT', 'ActionExecutionTimedOut')), ACTION_RUN_MS);
+      })]) : await task;
       const wire = JSON.stringify(output);
       return wire === undefined ? undefined : JSON.parse(wire);
     } catch (failure) {
@@ -662,6 +669,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (failure instanceof StoreError) throw failure;
       throw new HttpError(500, 'INTERNAL', 'StagedActionExecutionFailed');
     } finally {
+      if (timer !== undefined) clearTimeout(timer);
       execution.active = false;
       stagedCredentials.delete(token);
     }
@@ -789,7 +797,18 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       || actionMetadata?.method === method || queryCatalog?.method === method
       || (method === 'POST' && ((parts.length === 3 && parts[2] === 'metadata')
         || (parts.length === 5 && parts[2] === 'queries' && parts[4] === 'execute'))));
-    if (branchQuery && !scenarioQuery && !bulkLinks && !metadataOrQueryBranch) {
+    const asyncAction = method === 'POST' && parts.length === 5 && parts[0] === 'ontologies'
+      && parts[2] === 'actions' && parts[4] === 'applyAsync';
+    if (asyncAction) {
+      for (const [key, value] of url.searchParams) {
+        if (!['branch', 'preview', 'sdkPackageRid', 'sdkVersion'].includes(key) || !value
+            || url.searchParams.getAll(key).length !== 1 || (key === 'preview' && value !== 'true')
+            || (key === 'branch' && value !== 'main' && value !== 'master')) {
+          throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: key });
+        }
+      }
+    }
+    if (branchQuery && !scenarioQuery && !bulkLinks && !metadataOrQueryBranch && !asyncAction) {
       throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'branch' });
     }
 
@@ -1300,8 +1319,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         }
       }
     }
-    if (collection === 'actions' && post && a !== undefined && ['apply', 'applyBatch', 'applyWithOverrides', 'applyBatchWithOverrides'].includes(b ?? '') && c === undefined) {
-      const action = model.actionTypes[a];
+    if (collection === 'actions' && post && a !== undefined && ['apply', 'applyBatch', 'applyWithOverrides', 'applyBatchWithOverrides', 'applyAsync'].includes(b ?? '') && c === undefined) {
+      const action = Object.hasOwn(model.actionTypes, a) ? model.actionTypes[a] : undefined;
       if (!action) throw new HttpError(404, 'NOT_FOUND', 'ActionTypeNotFound', { actionType: a });
       const { body, batch } = actionRequest(b!, await readJson(request));
       refreshScope();
@@ -1319,7 +1338,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (staged && (scenario || batch)) {
         throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedStagedActionScope');
       }
-      const executeActions = (requests: ActionArguments[], validateOnly = false) => {
+      const executeActions = (requests: ActionArguments[], validateOnly = false, operationId?: string) => {
         const plan: EditPlanner = function* (read) {
           const existingRids = new Set<string>();
           for (const args of requests) {
@@ -1349,9 +1368,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           if (existingRids.size) attachments.markLinked(existingRids);
         };
         if (transaction && !validateOnly) return transaction.stage(plan);
-        return scenario && !validateOnly ? scenarios.commit(scenario, plan) : store.commit(plan, { validateOnly });
+        return scenario && !validateOnly ? scenarios.commit(scenario, plan) : store.commit(plan, { validateOnly, operationId });
       };
-      if (!batch) {
+      const applyOne = async (operationId?: string): Promise<[number, Json]> => {
         const checked = validateAction(store, action, body.parameters ?? {}, canReadAttachment, body.overrides);
         const { validation, values } = checked;
         // A value outside a closed oneOf set is refused with 400 when the
@@ -1373,8 +1392,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           const run = new StagedOntologyTransaction(owner, model);
           activeTransactions.add(run);
           try {
-            const returnValue = await invokeStagedAction(staged, run, values);
-            const edits = editsResponse(run.commit(), body.options?.returnEdits, run.linkEdits);
+            const returnValue = await invokeStagedAction(staged, run, values, operationId !== undefined);
+            const edits = editsResponse(run.commit(operationId), body.options?.returnEdits, run.linkEdits);
             return [200, { validation, returnValue, ...(edits ? { edits } : {}) }];
           } finally {
             run.close();
@@ -1382,10 +1401,27 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             for (const [rid, entry] of temporary) if (entry.store === run) temporary.delete(rid);
           }
         }
-        const changes = executeActions([checked]);
+        const changes = executeActions([checked], false, operationId);
         const edits = editsResponse(changes, body.options?.returnEdits);
         return [200, { validation, ...(edits ? { edits } : {}) }];
+      };
+      if (asyncAction) {
+        if (draining) throw new HttpError(503, 'UNAVAILABLE', 'ActionExecutionUnavailable');
+        const operationId = owner.beginAction();
+        // Cross an event-loop boundary before running user code. Do not retain its return value.
+        const task = new Promise<void>(resolve => setImmediate(resolve)).then(async () => {
+          try {
+            const [, output] = await applyOne(operationId);
+            if (output.validation?.result !== 'VALID') owner.failAction(operationId);
+          } catch {
+            owner.failAction(operationId);
+          }
+        }).catch(() => log({ level: 'error', message: 'Failed to record Action failure' }));
+        pendingActions.add(task);
+        void task.finally(() => pendingActions.delete(task));
+        return [200, { operationId }];
       }
+      if (!batch) return applyOne();
       const requests: Json[] = Array.isArray(body.requests) ? body.requests : [];
       if (!requests.length || requests.length > 20) throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidBatchSize');
       const validated = requests.map((item, index) => {
@@ -1707,6 +1743,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   let closed: Promise<void> | undefined;
   const close = async () => {
     try {
+      draining = true;
+      await Promise.allSettled([...pendingActions]);
       clearInterval(attachmentSweep);
       localFunctionExecutions.close();
       for (const execution of stagedCredentials.values()) execution.active = false;

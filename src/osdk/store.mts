@@ -1,3 +1,4 @@
+import { admitAction, finishAction, interruptActions, type ActionReceipt } from './action-receipts.mts';
 import { cipherChannel } from './cipher-text.mts';
 import { mediaReferenceFromWire } from './media-references.mts';
 // Object store for one ontology: in-memory rows, persisted as a snapshot plus
@@ -171,6 +172,7 @@ export class OntologyStore {
   readonly dir: string | undefined;
   #rows = new Map<string, Map<string, Row>>();
   #listeners = new Set<(changes: Change[]) => void>();
+  #receipts: ActionReceipt[] = [];
   #journalLines = 0;
   #seq = 0;
   version = 0;
@@ -247,13 +249,41 @@ export class OntologyStore {
     return out;
   }
 
+  actionStatus(id: string) {
+    return this.#receipts.find(item => item.id === id)?.status;
+  }
+
+  beginAction(): string {
+    const id = crypto.randomUUID();
+    const started = Date.now();
+    const next = admitAction(this.#receipts, id, started);
+    if (!next) throw new StoreError(429, 'RESOURCE_EXHAUSTED', 'ActionOperationCapacityExceeded');
+    if (this.dir) this.#appendJournal(this.#seq + 1, [], { id, status: 'running', started });
+    this.#seq++;
+    this.#receipts = next;
+    return id;
+  }
+
+  failAction(id: string) {
+    const next = finishAction(this.#receipts, id, 'failed');
+    if (!next) return;
+    if (this.dir) this.#appendJournal(this.#seq + 1, [], next.find(item => item.id === id));
+    this.#seq++;
+    this.#receipts = next;
+  }
+
   /** Apply edits atomically. Returns the changes, in order. */
-  commit(edits: Edit[] | EditPlanner, { persist = true, writeSnapshot, validateOnly = false }: {
+  commit(edits: Edit[] | EditPlanner, { persist = true, writeSnapshot, validateOnly = false, operationId }: {
+    operationId?: string;
     persist?: boolean;
     validateOnly?: boolean;
     /** Replace the journal write with a snapshot of the staged rows. */
     writeSnapshot?: (objects: Rows) => void;
   } = {}): Change[] {
+    const completed = operationId === undefined ? undefined : finishAction(this.#receipts, operationId, 'succeeded');
+    if (operationId !== undefined && (!completed || !persist || validateOnly || writeSnapshot)) {
+      throw new StoreError(409, 'CONFLICT', 'ActionOperationNotRunning');
+    }
     const staged = new Map<string, Map<string, Row | undefined>>();
     const read = (typeName: string, key: string) => {
       const pending = staged.get(typeName);
@@ -313,8 +343,9 @@ export class OntologyStore {
         }));
         writeSnapshot(objects);
       } else if (this.dir) {
-        this.#appendJournal(this.#seq + 1, journal);
+        this.#appendJournal(this.#seq + 1, journal, completed?.find(item => item.id === operationId));
       }
+      if (completed) this.#receipts = completed;
       this.#seq += 1;
     }
     for (const [type, pending] of staged) applyChanges(this.#rows.get(type)!, pending);
@@ -365,7 +396,8 @@ export class OntologyStore {
     mkdirSync(this.dir, { recursive: true });
     const file = path.join(this.dir, 'objects.json');
     const temp = `${file}.${process.pid}.tmp`;
-    writeFileSync(temp, JSON.stringify({ ontology: this.model.id, source: this.model.source?.sha256 ?? null, seq: this.#seq, objects: this.snapshotData() }));
+    writeFileSync(temp, JSON.stringify({ ontology: this.model.id, source: this.model.source?.sha256 ?? null, seq: this.#seq, objects: this.snapshotData(),
+      ...(this.#receipts.length ? { actionReceipts: this.#receipts } : {}) }));
     renameSync(temp, file);
     writeFileSync(path.join(this.dir, 'edits.jsonl'), '');
     this.#journalLines = 0;
@@ -393,6 +425,7 @@ export class OntologyStore {
       const target = this.#rows.get(typeName)!;
       for (const row of rows) target.set(pkKey(row[type.primaryKey]), row);
     }
+    this.#receipts = saved.actionReceipts ?? [];
     const legacy = typeof saved.seq !== 'number';
     this.#seq = legacy ? 0 : saved.seq;
     let rewrite = legacy;
@@ -411,18 +444,29 @@ export class OntologyStore {
           if (entry.seq <= this.#seq) { rewrite = true; continue; } // already in the snapshot
           if (entry.seq !== this.#seq + 1) throw new Error(`${journal}: sequence gap, expected ${this.#seq + 1} but found ${entry.seq}`);
         }
+        if (entry.receipt) {
+          const { id, status, started } = entry.receipt;
+          const next = status === 'running' ? admitAction(this.#receipts, id, started)
+            : (status === 'succeeded' || status === 'failed') && finishAction(this.#receipts, id, status);
+          if (!next) throw new Error('Invalid Action receipt transition');
+          this.#receipts = next;
+        }
         this.commit(entry.edits, { persist: false });
         this.#seq = typeof entry.seq === 'number' ? entry.seq : this.#seq + 1;
         this.#journalLines += 1;
       }
     }
+    if (this.#receipts.some(item => item.status === 'running')) {
+      this.#receipts = interruptActions(this.#receipts, Infinity);
+      rewrite = true;
+    }
     if (rewrite && !readOnly) this.snapshot();
     return true;
   }
 
-  #appendJournal(seq: number, edits: Edit[]): void {
+  #appendJournal(seq: number, edits: Edit[], receipt?: ActionReceipt): void {
     mkdirSync(this.dir!, { recursive: true });
-    appendFileSync(path.join(this.dir!, 'edits.jsonl'), JSON.stringify({ seq, at: new Date().toISOString(), edits }) + '\n');
+    appendFileSync(path.join(this.dir!, 'edits.jsonl'), JSON.stringify({ seq, at: new Date().toISOString(), edits, receipt }) + '\n');
     this.#journalLines += 1;
     if (this.#journalLines >= JOURNAL_COMPACT_LINES) queueMicrotask(() => this.snapshot());
   }

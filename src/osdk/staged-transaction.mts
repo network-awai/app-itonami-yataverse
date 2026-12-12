@@ -145,7 +145,7 @@ export class StagedOntologyTransaction {
     return this.#linkEdits.slice();
   }
 
-  commit(): Change[] {
+  commit(operationId?: string): Change[] {
     if (this.#failed) throw new StoreError(500, 'INTERNAL', 'StagedActionExecutionFailed');
     this.assertActive();
     for (const [type, changes] of this.#writes) {
@@ -157,7 +157,7 @@ export class StagedOntologyTransaction {
       }
     }
     this.close();
-    return this.#journal.length ? this.owner.commit(this.#journal) : [];
+    return this.#journal.length || operationId ? this.owner.commit(this.#journal, { operationId }) : [];
   }
 
   fail() {

@@ -113,7 +113,41 @@ export function workerMainWriteback(
       }
     },
 
-    async commit(saved: MainRevision, edits: Edit[], changes: Change[], linkEdits: CarLinkEdit[]): Promise<void> {
+    async submit(context: { waitUntil(task: Promise<void>): void } | undefined, run: (id: string) => Promise<Response>) {
+      if (!context || !revisions) throw unavailable();
+      key(); // Do not accept a write if the main encryption key is unavailable.
+      const coordinator = revisions.getByName(mainRevisionName(ontology));
+      if (!coordinator.beginAction || !coordinator.finishAction) throw unavailable();
+      let operationId;
+      try { operationId = await coordinator.beginAction(); } catch { throw unavailable(); }
+      if (!operationId) throw new StoreError(429, 'RESOURCE_EXHAUSTED', 'ActionOperationCapacityExceeded');
+      // Schedule before allowing any edits. A failed scheduler cannot start an unacknowledged write.
+      let start!: (accepted: boolean) => void;
+      const admission = new Promise<boolean>(resolve => { start = resolve; });
+      const task = admission.then(async accepted => {
+        let succeeded = false;
+        if (accepted) {
+          try {
+            const response = await run(operationId);
+            succeeded = response.ok && (await response.json() as { validation?: { result: string } }).validation?.result === 'VALID';
+          } catch { /* Record failure without exposing inputs or errors. */ }
+        }
+        // A successful write already marked the operation in the revision transaction.
+        // Only failures and no-op successes can still be running.
+        await coordinator.finishAction!(operationId, succeeded ? 'succeeded' : 'failed');
+      });
+      try {
+        context.waitUntil(task);
+      } catch {
+        start(false);
+        await task.catch(() => {});
+        throw unavailable();
+      }
+      start(true);
+      return { operationId };
+    },
+
+    async commit(saved: MainRevision, edits: Edit[], changes: Change[], linkEdits: CarLinkEdit[], operationId?: string): Promise<void> {
       if (!revisions) throw unavailable();
       const revision = crypto.randomUUID();
       const nextLinks = linkEdits.length
@@ -136,7 +170,7 @@ export function workerMainWriteback(
       try {
         result = await revisions.getByName(mainRevisionName(ontology)).compareAndSet(saved.revision, {
           revision, envelope, expiresAt: null,
-        }, pin?.publication?.revision ?? null);
+        }, pin?.publication?.revision ?? null, operationId);
       } catch {
         throw unavailable();
       }

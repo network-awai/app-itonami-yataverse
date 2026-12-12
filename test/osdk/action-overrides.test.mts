@@ -9,6 +9,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { fromMakerIr } from '../../src/osdk/model.mts';
+import { admitAction, finishAction, interruptActions } from '../../src/osdk/action-receipts.mts';
 import { validateAction } from '../../src/osdk/actions.mts';
 import { OntologyStore } from '../../src/osdk/store.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
@@ -204,4 +205,98 @@ test('official Action overrides bind repeated IDs and timestamps per item, with 
   await invalid('applyBatch', { requests: [first] }, 'InvalidActionRequest');
   await invalid('applyWithOverrides', { parameters, overrides }, 'InvalidActionRequest');
   assert.equal(store.all('Entry').length, 4);
+});
+
+test('official applyAsync returns before a staged action finishes and shutdown drains accepted work', { timeout: 8000 }, async t => {
+  const ontology = model();
+  const token = randomBytes(32).toString('hex');
+  const gate = Promise.withResolvers<void>();
+  const staged = 'deferred-write';
+  ontology.actionTypes[staged] = { ...ontology.actionTypes[name], apiName: staged, rules: [] };
+  let calls = 0;
+  const server = await startOsdkServer({ models: [ontology], token, seed: false, stagedActions: [{
+    ontology: ontology.id, actionType: staged, invokeActions: [name],
+    async execute({ baseUrl, token, transactionId }, values) {
+      calls++;
+      await gate.promise;
+      const scoped = createPlatformClient(baseUrl, async () => token);
+      await Actions.apply(scoped, ontology.rid, name, { parameters: { id: values.id as string, detail: 'ok' } }, { transactionId });
+    },
+    editObjectTypes: ['Decision'],
+  }] });
+  t.after(() => { gate.resolve(); return server.close(); });
+  const sdk = createPlatformClient(server.url, async () => token);
+  const store = server.stores.get(ontology.id)!;
+  const response = await Actions.applyAsync(sdk, ontology.rid, staged, { parameters: { id: 'after', detail: 'ok' } }, { preview: true });
+  assert.deepEqual(Object.keys(response), ['operationId']);
+  assert.equal(store.actionStatus(response.operationId), 'running');
+  assert.equal(store.get('Decision', 'after'), undefined);
+  const closing = server.close();
+  gate.resolve();
+  await closing;
+  assert.equal(calls, 1);
+  assert.equal(store.actionStatus(response.operationId), 'succeeded');
+  assert.equal(store.get('Decision', 'after')?.detail, 'ok');
+});
+
+test('async receipt and edits replay together, invalid or interrupted work is never retried', async t => {
+  const ontology = model();
+  const token = randomBytes(32).toString('hex');
+  const dataDir = mkdtempSync(join(fileURLToPath(new URL('../../.agent-output/', import.meta.url)), 'async-replay-'));
+  const server = await startOsdkServer({ models: [ontology], token, dataDir, seed: false });
+  t.after(async () => { await server.close(); rmSync(dataDir, { recursive: true }); });
+  const sdk = createPlatformClient(server.url, async () => token);
+  const store = server.stores.get(ontology.id)!;
+  const submit = (parameters: Record<string, string>) =>
+    Actions.applyAsync(sdk, ontology.rid, name, { parameters }, { preview: true, branch: 'main' });
+  const first = await submit({ id: 'one', detail: 'ok' });
+  const duplicate = await submit({ id: 'one', detail: 'duplicate' });
+  const invalid = await submit({ id: 'two' });
+  const results = [first, duplicate, invalid].map(r => r.operationId);
+  assert.equal(new Set(results).size, 3);
+  for (let i = 0; i < 100 && results.some(id => store.actionStatus(id) === 'running'); i++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const interrupted = store.beginAction();
+  const replay = new OntologyStore(ontology, dataDir);
+  assert.ok(replay.load({ readOnly: true }));
+  assert.deepEqual(results.map(id => replay.actionStatus(id)), ['succeeded', 'failed', 'failed']);
+  assert.equal(replay.actionStatus(interrupted), 'interrupted');
+  assert.equal(replay.actionStatus('unknown'), undefined);
+  assert.equal(replay.get('Decision', 'one')?.detail, 'ok');
+  assert.equal(replay.get('Decision', 'two'), undefined);
+  assert.throws(() => store.commit([{ type: 'deleteObject', objectType: 'Decision', primaryKey: 'one' }],
+    { operationId: first.operationId }), { errorName: 'ActionOperationNotRunning' });
+  assert.equal(store.get('Decision', 'one')?.detail, 'ok');
+  for (const extra of [{ options: { mode: 'VALIDATE_ONLY' } }, { overrides: {} }, { parameters: [] }]) {
+    const response = await fetch(server.url + 'api/v2/ontologies/decisions/actions/' + name + '/applyAsync', {
+      method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ parameters: { id: 'bad', detail: 'bad' }, ...extra }),
+    });
+    assert.equal(response.status, 400);
+  }
+  await assert.rejects(Actions.applyAsync(sdk, ontology.rid, name, { parameters: {} }, { branch: 'other' }), { statusCode: 400 });
+  await server.close();
+  const snapshot = new OntologyStore(ontology, dataDir);
+  assert.ok(snapshot.load());
+  assert.equal(snapshot.all('Decision').length, 1);
+  assert.deepEqual(results.map(id => snapshot.actionStatus(id)), ['succeeded', 'failed', 'failed']);
+  assert.equal(snapshot.actionStatus(interrupted), 'interrupted');
+});
+
+test('receipts bound active work and never allow a later commit after interruption or failure', () => {
+  const store = new OntologyStore(model());
+  const ids = Array.from({ length: 256 }, () => store.beginAction());
+  assert.throws(() => store.beginAction(), { errorName: 'ActionOperationCapacityExceeded' });
+  store.failAction(ids[1]);
+  assert.throws(() => store.commit([], { operationId: ids[1] }), { errorName: 'ActionOperationNotRunning' });
+  const next = store.beginAction();
+  assert.equal(store.actionStatus(next), 'running');
+  assert.equal(store.actionStatus(ids[1]), undefined);
+  assert.equal(store.actionStatus(ids[0]), 'running');
+  const records = admitAction([], 'first', 100)!;
+  const later = admitAction(records, 'second', 101)!;
+  const fenced = interruptActions(later, 100);
+  assert.equal(finishAction(fenced, 'first', 'succeeded'), undefined);
+  assert.equal(finishAction(fenced, 'second', 'succeeded')?.[1].status, 'succeeded');
 });

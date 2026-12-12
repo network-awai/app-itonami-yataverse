@@ -28,7 +28,9 @@ export interface ScenarioRevision {
 export interface ScenarioRevisions {
   getByName(rid: string): {
     getRevision(): Promise<ScenarioRevision | null>;
-    compareAndSet(expected: string | null, next: ScenarioRevision, expectedPublication?: string | null):
+    beginAction?(): Promise<string | null>;
+    finishAction?(id: string, status: 'succeeded' | 'failed'): Promise<boolean>;
+    compareAndSet(expected: string | null, next: ScenarioRevision, expectedPublication?: string | null, operationId?: string):
       Promise<'committed' | 'conflict' | 'expired'>;
   };
 }

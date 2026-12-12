@@ -2678,6 +2678,88 @@ test('Worker preserves typed SQL scalars from a verified CAR and Foundry paramet
     }));
 });
 
+test('official applyAsync uses authorized main writes and durable single-use Action receipts', { timeout: 30000 }, async t => {
+  const snapshot = stagedSnapshot();
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const ontology = 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222';
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const writer = 'async-writer';
+  const jwt = (subject: string, scope = 'api:ontologies-read api:ontologies-write') => new SignJWT({ scope, client_id: writer })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'async' }).setIssuer('https://auth.awai.network')
+    .setAudience('https://yataverse.com').setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const bearer = await jwt(writer);
+  const env = {
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'async' }] }),
+    FOUNDRY_MAIN_WRITER_CLIENT_ID: writer, FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SQL_FUNCTIONS: stagedSqlFunctions,
+  };
+  const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
+  await mkdir(output, { recursive: true });
+  const root = await mkdtemp(join(output, 'async-worker-'));
+  let running = await start(env, b2, root);
+  t.after(async () => { await running.mf.dispose(); await rm(root, { recursive: true, force: true }); });
+  const fetcher: typeof fetch = (input, init) => running.mf.dispatchFetch(input, init);
+  const base = 'https://yataverse.com';
+  const sdk = (token = bearer) => createPlatformClient(base, async () => token, undefined, fetcher);
+  const main = createClient(base, ontology, async () => bearer, undefined, fetcher);
+  const coordinator = async () => (await running.mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS')).getByName('main:' + ontology);
+  const saved = await coordinator();
+  const submit = (action, parameters, token = bearer) =>
+    Actions.applyAsync(sdk(token), ontology, action, { parameters }, { preview: true, branch: 'main' });
+  const wait = async (id: string) => {
+    for (let i = 0; i < 200; i++) {
+      const status = await saved.actionStatus(id);
+      if (status !== 'running') return status;
+      await delay(25);
+    }
+    assert.fail('Action did not finish');
+  };
+  const update = { id: 'other', label: 'updated' };
+  for (const token of [await jwt(writer, 'api:ontologies-read'), await jwt('delegated'), await jwt(writer, 'api:ontologies-write')]) {
+    await assert.rejects(submit(stagedSetLabel.apiName, update, token), { statusCode: 403 });
+  }
+  const endpoint = base + '/api/v2/ontologies/' + ontology + '/actions/set-child-label/applyAsync';
+  const post = (suffix, body, headers = {}) => fetcher(endpoint + suffix, {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + bearer, ...headers },
+    body: JSON.stringify(body),
+  });
+  const browser = await post('', { parameters: update }, { origin: 'http://localhost:3000' });
+  assert.equal(browser.status, 403);
+  assert.equal((await browser.json()).errorName, 'BrowserActionNotAllowed');
+  assert.equal((await post('?branch=lab', { parameters: update })).status, 400);
+  assert.equal((await post('', { parameters: update, overrides: {} })).status, 400);
+  await assert.rejects(submit('unknown-action', {}), { statusCode: 404 });
+  assert.equal(await readRevision(saved), null);
+  const invalid = await submit(stagedSetLabel.apiName, {});
+  assert.equal(await wait(invalid.operationId), 'failed');
+  const failed = await submit(staged.apiName, { mode: 'fail' });
+  assert.equal(await wait(failed.operationId), 'failed');
+  assert.equal(await readRevision(saved), null);
+  assert.equal((await main(stagedChild).fetchOne('old')).label, 'before');
+  const first = await submit(stagedSetLabel.apiName, update);
+  assert.deepEqual(Object.keys(first), ['operationId']);
+  assert.equal(await wait(first.operationId), 'succeeded');
+  assert.equal((await main(stagedChild).fetchOne('other')).label, 'updated');
+  const revision = await readRevision(saved);
+  assert.equal(await saved.finishAction(first.operationId, 'failed'), false);
+  assert.equal(await saved.compareAndSet(revision.revision,
+    { revision: randomUUID(), envelope: 'duplicate', expiresAt: null }, null, first.operationId), 'expired');
+  assert.equal((await readRevision(saved)).revision, revision.revision);
+  const second = await submit(staged.apiName, { mode: 'commit' });
+  assert.equal(await wait(second.operationId), 'succeeded');
+  assert.equal((await main(stagedChild).fetchOne('new')).label, 'staged');
+  await running.mf.dispose();
+  running = await start(env, b2, root);
+  const restored = await coordinator();
+  assert.equal(await restored.actionStatus(first.operationId), 'succeeded');
+  assert.equal(await restored.actionStatus(second.operationId), 'succeeded');
+  assert.equal(await restored.actionStatus(failed.operationId), 'failed');
+  assert.equal((await main(stagedChild).fetchOne('new')).label, 'staged');
+  assert.equal((await main(stagedChild).fetchOne('other')).label, 'updated');
+});
+
 test('Worker runs the official WriteableClient inside an authorized staged Action', { timeout: 30_000 }, async t => {
   const snapshot = stagedSnapshot();
   const b2 = fakeB2();

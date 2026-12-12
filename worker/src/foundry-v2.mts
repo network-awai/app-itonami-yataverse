@@ -201,7 +201,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     }
     // Browser pages stay read-only on the public Worker (AWAI-4238); Actions
     // from a React UI go to the loopback server, which allows them.
-    if (/\/actions\/[^/]+\/apply(?:Batch)?(?:WithOverrides)?$/.test(url.pathname)) {
+    if (/\/actions\/[^/]+\/apply(?:Async|(?:Batch)?(?:WithOverrides)?)$/.test(url.pathname)) {
       return error(403, 'PERMISSION_DENIED', 'BrowserActionNotAllowed', headers);
     }
     if (url.pathname === MEDIA_UPLOAD_ROUTE) {
@@ -336,7 +336,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const objectLinks = objectRead?.[3] === 'loadLinks';
   const carObject = !objectRead && !androidOntology && !objects && !links
     && /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)(?:\/([^/]+)(?:\/links\/([^/]+)(?:\/([^/]+))?)?)?$/.exec(url.pathname);
-  const action = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actions\/([a-zA-Z0-9_.-]+)\/(apply(?:Batch)?(?:WithOverrides)?)$/.exec(url.pathname);
+  const action = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actions\/([a-zA-Z0-9_.-]+)\/(apply(?:Async|(?:Batch)?(?:WithOverrides)?))$/.exec(url.pathname);
   const scenarioAction = action && scenarioRid !== null && action[2] !== importCarAction.apiName;
   const mainAction = action && scenarioRid === null && action[2] !== importCarAction.apiName && env.FOUNDRY_MAIN_WRITER_CLIENT_ID;
   const actionType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(actionTypes|actionTypesFullMetadata)(?:\/([a-zA-Z0-9_.-]+)(?:\/([a-zA-Z0-9_.-]+))?)?$/.exec(url.pathname);
@@ -1345,6 +1345,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   }
   const actionName = action?.[2];
   if (scenarioAction || mainAction) {
+    if (scenarioAction && action[3] === 'applyAsync') return unsupportedQuery();
     try {
       const query = carReadQuery(url);
       if (!supportsReadQuery(query.url)) return unsupportedQuery();
@@ -1412,19 +1413,27 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         requireUnrestrictedSnapshot(scope.snapshot);
         const bindings = stagedActions.filter(binding => binding.ontology === ontology.rid || binding.ontology === ontology.apiName);
         const binding = bindings.find(candidate => candidate.actionType === actionName);
-        if (binding) {
-          if (parsed.batch) throw new StoreError(400, 'INVALID_ARGUMENT', 'StagedActionBatchUnsupported');
-          return await runWorkerStagedAction({
-            binding, bindings, body, initialScope: scope, state, request, env: publicationConfig,
-            ontology, readCapped, loadSnapshot, canUse: (store, rid) => canUseAttachment(store, scope.snapshot.attachments, uploads, rid),
-            canUseMedia: (store, reference) => canUseMedia(store, scope.snapshot.mediaItems, reference),
-            read: (nested, nestedUrl, transaction) => serveFoundryOntologies(nested, nestedUrl, publicationConfig,
-              readCapped, readSnapshot, importCar, fetchImpl, openStore, now, stagedActions, hostedQueries, transaction),
-          });
+        const execute = async (operationId?: string) => {
+          if (binding) {
+            if (parsed.batch) throw new StoreError(400, 'INVALID_ARGUMENT', 'StagedActionBatchUnsupported');
+            return runWorkerStagedAction({
+              binding, bindings, body, initialScope: scope, state, request, env: publicationConfig, operationId,
+              ontology, readCapped, loadSnapshot, canUse: (store, rid) => canUseAttachment(store, scope.snapshot.attachments, uploads, rid),
+              canUseMedia: (store, reference) => canUseMedia(store, scope.snapshot.mediaItems, reference),
+              read: (nested, nestedUrl, transaction) => serveFoundryOntologies(nested, nestedUrl, publicationConfig,
+                readCapped, readSnapshot, importCar, fetchImpl, openStore, now, stagedActions, hostedQueries, transaction),
+            });
+          }
+          const { output, edits, changes, linkEdits } = await plan(scope);
+          if (edits.length || linkEdits.length) await writeback.commit(state, edits, changes, linkEdits, operationId);
+          return reply(output);
+        };
+        if (action[3] === 'applyAsync') {
+          const definition = findCarAction(carView(ontology, scope).context.store, actionName);
+          if (definition.execution === 'staged' && !binding) throw new StoreError(503, 'UNAVAILABLE', 'StagedActionNotRegistered');
+          return reply(await writeback.submit(executionContext, execute));
         }
-        const { output, edits, changes, linkEdits } = await plan(scope);
-        if (edits.length || linkEdits.length) await writeback.commit(state, edits, changes, linkEdits);
-        return reply(output);
+        return await execute();
       }
       const result = await scenarios.update(scenarioRid, async basis => {
         const scope = await scenarioCarScope(scenarioRid, query.branch, env, basis, loadSnapshot);
@@ -2001,7 +2010,7 @@ function carView(ontology, scope) {
   return scope.observe ? { ...view, context: scope.observe(view.context) } : view;
 }
 
-async function runWorkerStagedAction({ binding, bindings, body, initialScope, state, request, env, ontology, readCapped, loadSnapshot, canUse, canUseMedia, read }) {
+async function runWorkerStagedAction({ binding, bindings, operationId, body, initialScope, state, request, env, ontology, readCapped, loadSnapshot, canUse, canUseMedia, read }) {
   const transaction = new WorkerStagedTransaction();
   const baseUrl = new URL(request.url).origin;
   const basisCid = initialScope.snapshot.basisCid;
@@ -2166,7 +2175,7 @@ async function runWorkerStagedAction({ binding, bindings, body, initialScope, st
       const { context } = carView(ontology, scope);
       const prepared = transaction.prepareCommit(context, saved);
       try {
-        await writeback.commit(saved, prepared.edits, prepared.changes, prepared.linkEdits);
+        await writeback.commit(saved, prepared.edits, prepared.changes, prepared.linkEdits, operationId);
       } catch (failure) {
         if (failure instanceof StoreError && failure.errorName === 'OntologyWritebackRevisionConflict') continue;
         throw failure;

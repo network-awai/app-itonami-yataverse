@@ -154,6 +154,10 @@ test('resident server: validate-only preview is VALID; returnEdits, execute and 
       assert.equal(res.body.errorName, 'ActionNotPermitted');
       assert.equal(res.body.parameters.allowed, 'VALIDATE_ONLY');
     }
+    const deferred = await api.post('actions/preview-order-draft/applyAsync', { parameters: params });
+    assert.equal(deferred.status, 400);
+    assert.equal(deferred.body.errorName, 'ActionNotPermitted');
+    assert.equal(deferred.body.operationId, undefined);
     const batch = await api.post('actions/preview-order-draft/applyBatch', { requests: [{ parameters: params }] });
     assert.equal(batch.status, 400);
     assert.equal(batch.body.errorName, 'ActionNotPermitted');
