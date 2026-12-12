@@ -407,6 +407,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const sorted = order(hits, view, orderBy);
       const context = [url.pathname, select, orderBy ?? null, pageSize ?? null, store.model.id];
       if (url.searchParams.has('scenarioRid')) context.push(url.searchParams.get('scenarioRid')!);
+      const branch = url.searchParams.get('branch');
+      if (branch || excludeRid || body.derivedProperties !== null) {
+        context.push(JSON.stringify([branch, excludeRid, body.derivedProperties]));
+      }
       const transaction = viewOf(store).transaction;
       if (transaction) context.push(transaction.id);
       const result = materialize ? { data: sorted } : page(sorted, pageSize, pageToken, context);
@@ -823,7 +827,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const objectSetRead = method === 'POST' && parts.length === 4 && parts[0] === 'ontologies'
       && parts[2] === 'objectSets' && ['loadObjects', 'loadObjectsMultipleObjectTypes', 'loadObjectsOrInterfaces',
         'aggregate', 'createTemporary', 'loadLinks'].includes(parts[3]);
-    if (branchQuery && !scenarioQuery && !bulkLinks && !objectSetRead && !metadataOrQueryBranch && !asyncAction) {
+    const directObjectRead = parts[0] === 'ontologies' && parts[2] === 'objects' && (
+      (method === 'GET' && (parts.length === 4 || parts.length === 5
+        || (parts[5] === 'links' && (parts.length === 7 || parts.length === 8))))
+      || (method === 'POST' && parts.length === 5 && ['search', 'aggregate', 'count', 'loadLinks'].includes(parts[4])));
+    if (branchQuery && !scenarioQuery && !directObjectRead && !objectSetRead && !metadataOrQueryBranch && !asyncAction) {
       throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'branch' });
     }
 
@@ -1113,7 +1121,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const model = view.model;
     const scope = scenario ? `scenarioRid=${scenario.rid}` : transaction ? `transactionId=${transaction.id}` : '';
     const pagePath = scope ? `${url.pathname}?${scope}`
-      : objectSetRead && branchQuery ? JSON.stringify([url.pathname, branchQuery]) : url.pathname;
+      : (objectSetRead || directObjectRead) && branchQuery ? JSON.stringify([url.pathname, branchQuery]) : url.pathname;
     // A fresh view after an awaited request body sees any intervening committed edits.
     const refreshScope = () => {
       if (scenario) scenarios.get(scenario.rid, owner);
@@ -1122,7 +1130,16 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         store = stagedView(transaction);
       }
     };
-    function loadObjectPage(body: Json, operation: Parameters<typeof loadObjectsPage>[4], context = ctxFor(store)) {
+    function readContext() {
+      // Scenarios already contain their pinned branch. Temporary sets hold a
+      // definition, so resolve them against the current request's overlay.
+      const overlay = scenario ? undefined : branchOverlay(branchQuery ?? undefined);
+      const base = ctxFor(store);
+      return overlay
+        ? sqlObjectSetView(model, applyOverlayToTables(buildSqlSnapshot(store), overlay), base.temporary, view.interfaces).context
+        : base;
+    }
+    function loadObjectPage(body: Json, operation: Parameters<typeof loadObjectsPage>[4], context = readContext()) {
       const load = (materialize: boolean) => loadObjectsPage(model, evaluate(store, body.objectSet, true, context), body, pagePath, operation, materialize);
       if (!wantsSnapshotPage(body)) return load(false);
       return readSnapshotPage({
@@ -1248,33 +1265,32 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         validateAggregateOptions(body, true);
         refreshScope();
         const objectSet = body.where ? { type: 'filter', objectSet: { type: 'base', objectType: a }, where: body.where } : { type: 'base', objectType: a };
-        return [200, aggregate(evaluate(store, objectSet), model, body)];
+        return [200, aggregate(evaluate(store, objectSet, true, readContext()), model, body)];
       }
-      if (post && c === undefined && b === 'count') return [200, { count: store.all(a).length }];
+      if (post && c === undefined && b === 'count') return [200, { count: readContext().store.all(a).length }];
       if (bulkLinks) {
         const params = new URL(url);
         params.searchParams.delete('scenarioRid');
         params.searchParams.delete('branch');
         const body = parseBulkObjectLinks(await readJson(request), params);
         refreshScope();
-        const overlay = scenario ? undefined : branchOverlay(branchQuery ?? undefined);
-        const branchStore = overlay ? sqlObjectSetView(model, applyOverlayToTables(buildSqlSnapshot(owner), overlay)).context.store : store;
-        return [200, loadBulkObjectLinks(model, branchStore, a, body, [pagePath, branchQuery, options.profile, store.version])];
+        return [200, loadBulkObjectLinks(model, readContext().store, a, body, [pagePath, branchQuery, options.profile, store.version])];
       }
       if (get && b === undefined) return [200, await listFromHits(store, url, () => ({
-        hits: store.all(a).map(row => ({ type: a, row })), typeNames: [a],
+        hits: readContext().store.all(a).map(row => ({ type: a, row })), typeNames: [a],
       }))];
       if (get && b !== undefined) {
+        const source = readContext().store;
         const findSource = () => {
-          const key = store.primaryKey(a, b);
-          const row = store.get(a, key);
+          const key = source.primaryKey(a, b);
+          const row = source.get(a, key);
           if (!row) throw new HttpError(404, 'NOT_FOUND', 'ObjectNotFound', objectNotFoundParameters(type, key));
           return row;
         };
         if (c === 'links' && d !== undefined && parts[7] === undefined) return [200, await listFromHits(store, url, () => {
           const row = findSource();
           const link = findLink(model, type.apiName, d);
-          return { hits: traverse(store, link, row).map(target => ({ type: link.targetType, row: target })), typeNames: [link.targetType] };
+          return { hits: traverse(source, link, row).map(target => ({ type: link.targetType, row: target })), typeNames: [link.targetType] };
         })];
         const row = findSource();
         if (c === undefined) {
@@ -1300,13 +1316,14 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         }
         if (c === 'links' && d !== undefined) {
           const link = findLink(model, type.apiName, d);
-          const targets = traverse(store, link, row).map((target) => ({ type: link.targetType, row: target }));
+          const select = selection(model, [link.targetType], { select: queryList(url, 'select') });
+          const targets = traverse(source, link, row).map((target) => ({ type: link.targetType, row: target }));
           const e = parts[7];
-          const wanted = pkKey(store.primaryKey(link.targetType, e));
+          const wanted = pkKey(source.primaryKey(link.targetType, e));
           const pkName = model.objectTypes[link.targetType].primaryKey;
           const hit = targets.find((item) => pkKey(item.row[pkName]) === wanted);
           if (!hit) throw new HttpError(404, 'NOT_FOUND', 'LinkedObjectNotFound', { linkType: d, primaryKey: e });
-          return [200, wireObject(model, hit.type, hit.row, queryList(url, 'select'), false)];
+          return [200, wireObject(model, hit.type, hit.row, select, url.searchParams.get('excludeRid') === 'true')];
         }
       }
     }
@@ -1322,13 +1339,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (collection === 'objectSets' && post && b === undefined) {
       const body = await readJson(request);
       refreshScope();
-      // Scenarios already contain their pinned branch. Temporary sets hold a
-      // definition, so resolve them against the current request's overlay.
-      const overlay = scenario ? undefined : branchOverlay(branchQuery ?? undefined);
-      const base = ctxFor(store);
-      const context = overlay
-        ? sqlObjectSetView(model, applyOverlayToTables(buildSqlSnapshot(store), overlay), base.temporary, view.interfaces).context
-        : base;
+      const context = readContext();
       switch (a) {
         case 'loadObjects': case 'loadObjectsMultipleObjectTypes': case 'loadObjectsOrInterfaces':
           return [200, await loadObjectPage(body, a, context)];
