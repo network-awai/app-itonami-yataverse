@@ -89,6 +89,36 @@ test('pair writes validate atomically, survive journal replay and change the sna
   assert.deepEqual(stateDigest(replay), before);
 });
 
+test('a loopback branch preserves independent links and hides removed endpoints in OSDK and SQL', async t => {
+  const token = randomBytes(32).toString('base64url');
+  const branch = 'lab';
+  const server = await startOsdkServer({ models: [model], token, seed: false, branches: {
+    lab: { deletes: [{ objectType: 'Employee', primaryKey: 'x' }] },
+  } });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll(rows, [pair, { ...pair, targetKey: 'y' }]);
+  const client = createClient(server.url, model.rid, async () => token, { UNSTABLE_DO_NOT_USE_BRANCH: branch });
+  const platform = createPlatformClient(server.url, async () => token);
+  const from = { type: 'object', apiName: 'Project' } as any;
+  const to = { type: 'object', apiName: 'Employee' } as any;
+  const objectSet = { type: 'searchAround' as const, objectSet: { type: 'base' as const, objectType: 'Project' }, link: 'members' };
+  const ids = (await client(from).pivotTo('members').fetchPage()).data.map(row => row.$primaryKey);
+  assert.deepEqual(ids, ['y']);
+  assert.deepEqual((await client(to).pivotTo('projects').fetchPage()).data.map(row => row.$primaryKey), [1]);
+  const edges = [];
+  for await (const edge of client(from).experimental_asyncIterLinks(['members'])) edges.push(edge.target.$primaryKey);
+  assert.deepEqual(edges, ids);
+  const sql = async (query: string) => {
+    const reply = await SqlQueries.executeOntology(platform, {
+      query, ontologyIdentifier: model.rid, branch, tableProviders: { chosen: objectSet },
+    }, { preview: true });
+    return decodeArrowIpcStream(new Uint8Array(await reply.arrayBuffer())).rows;
+  };
+  assert.deepEqual(await sql('SELECT id FROM chosen'), [{ id: 'y' }]);
+  assert.deepEqual(await sql('SELECT Project_members AS id FROM "ri.ontology.yataverse.link-type.projects.project-members"'), [{ id: 'y' }]);
+  assert.deepEqual(server.stores.get(model.id)!.linkPairs().map(row => row.targetKey).sort(), ['x', 'y']);
+});
+
 test('scenario pair edits share a view across SDK, SQL, restart, rebase and scoped merge', async t => {
   const dataDir = mkdtempSync(path.join(os.tmpdir(), 'yataverse-pair-scenario-'));
   const token = randomBytes(32).toString('base64url');

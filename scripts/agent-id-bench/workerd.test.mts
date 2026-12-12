@@ -7396,6 +7396,7 @@ test('official Object Set projections and modifiers preserve typed identities an
   const child = { type: 'base', objectType: 'Child' } as const;
   const union = { type: 'union' as const, objectSets: [parent, child, parent] };
   const car = buildOntologySnapshot({
+    branches: { lab: { deletes: [{ objectType: 'Parent', primaryKey: '999' }] } },
     id: 'worker-set-projections',
     objectTypes: [
       { id: 'Parent', key: ['id'], attributes: { id: 'string', name: 'string', note: 'string',
@@ -7476,9 +7477,22 @@ test('official Object Set projections and modifiers preserve typed identities an
     assert.equal(seen.size, 1002);
     assert.ok(seen.has('Parent:0') && seen.has('Child:0'));
   }
+  const lab = { ...preview, branch: 'lab' };
+  const branchRef = await sets.createTemporary(platform(write), ontology, { objectSet: parent }, lab);
+  const selection = { type: 'reference' as const, reference: branchRef.objectSetRid };
+  const branchLinks = await sets.loadLinks(platform(read), ontology, { objectSet: selection, links: ['children'] }, lab);
+  assert.equal(branchLinks.data.length, 1000);
+  assert.equal(branchLinks.nextPageToken, undefined);
+  assert.deepEqual(branchLinks.data.filter(row => row.linkedObjects.length).map(row => row.sourceObject.__primaryKey), ['0']);
   const links = (pageToken?: string) => sets.loadLinks(platform(read), ontology, { objectSet: parent, links: ['children'], pageToken }, preview);
   const first = await links();
   assert.ok(first.nextPageToken);
+  const next = { objectSet: parent, links: ['children'], pageToken: first.nextPageToken };
+  const invalid = { statusCode: 400, errorName: 'InvalidPageToken' };
+  await assert.rejects(sets.loadLinks(platform(other), ontology, next, preview), invalid);
+  await assert.rejects(sets.loadLinks(platform(stranger), ontology, next, preview), invalid);
+  await assert.rejects(sets.loadLinks(platform(read), ontology, next, lab), invalid);
+  await assert.rejects(sets.loadLinks(platform(read), ontology, { ...next, objectSet: selection }, preview), invalid);
   const last = await links(first.nextPageToken);
   assert.deepEqual([first.data.length, last.data.length, last.nextPageToken], [1000, 1, undefined]);
   const sources = [...first.data, ...last.data];

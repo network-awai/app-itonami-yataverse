@@ -1428,7 +1428,7 @@ export function projectTables(
         };
         const sRow = lookupRow(sourceTable, sourcePk);
         const tRow = lookupRow(targetTable, targetPk);
-        if (requireVisibleLinkEndpoints && (!sRow || !tRow)) continue;
+        if ((requireVisibleLinkEndpoints || rel.requireVisibleLinkEndpoints) && (!sRow || !tRow)) continue;
         const sources = [];
         const jurisdictions = [];
         if (sRow?.[ROW_PROVENANCE]) {

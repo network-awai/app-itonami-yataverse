@@ -45,6 +45,18 @@ test('official OSDK reads and casts Interface sets and the Platform SDK queries 
   const listed = await OntologyInterface.list(platform, model.rid, { preview: true });
   assert.deepEqual(listed.data.map(entry => entry.apiName), ['Component']);
 
+  const beta = createClient(server.url, model.rid, async () => token, { UNSTABLE_DO_NOT_USE_BRANCH: 'beta' });
+  const branchRows = await beta(component).fetchPage();
+  assert.deepEqual(branchRows.data.map(row => [Reflect.get(row, 'identifier'), Reflect.get(row, 'name')]).sort(),
+    [['i', 'Item branch'], ['p', 'Parent']]);
+  const branchCast = await OntologyObjectSets.loadMultipleObjectTypes(platform, model.rid, {
+    objectSet: { type: 'asType', entityType: 'ProbeItem', objectSet: interfaceBase },
+    select: ['label'], selectV2: [], excludeRid: true,
+  }, { branch: 'beta', preview: true });
+  assert.deepEqual(branchCast.data.map(row => row.label), ['Item branch']);
+  await assert.rejects(OntologyInterface.get(platform, model.rid, component.apiName, { branch: 'absent', preview: true }),
+    { statusCode: 404, errorName: 'OntologyBranchNotFound' });
+
   const result = await client(component).where({ name: { $startsWith: 'I' } }).fetchPage({ $select: ['identifier', 'name'] });
   assert.deepEqual(result.data.map(value => [value.identifier, value.name, value.$primaryKey]), [['i', 'Item', 'i']]);
   const probe = client({ type: 'object', apiName: 'ProbeItem' } as const);
@@ -140,7 +152,9 @@ test('official OSDK reads and casts Interface sets and the Platform SDK queries 
 test('Interface scope respects the resident object type allowlist', async (t) => {
   const token = randomBytes(32).toString('base64url');
   const model = { ...deleteProbe(), resident: { objectTypes: ['ProbeItem'], actions: {} } };
-  const server = await startOsdkServer({ models: [model], token, seed: false, profile: 'resident', interfaces: [{
+  const server = await startOsdkServer({ models: [model], token, seed: false, branches: {
+    lab: { modifies: [{ objectType: 'ProbeItem', primaryKey: 'i', properties: { label: 'Visible' } }] },
+  }, profile: 'resident', interfaces: [{
     ...declarations[0],
     links: { owner: { linkedEntityApiName: { type: 'objectTypeApiName', apiName: 'ProbeParent' }, cardinality: 'ONE' } },
     linkMapping: { ProbeItem: { owner: ['parent'] } },
@@ -150,6 +164,11 @@ test('Interface scope respects the resident object type allowlist', async (t) =>
   const client = createClient(server.url, model.rid, async () => token);
   const platform = createPlatformClient(server.url, async () => token);
   const metadata = await OntologyInterface.get(platform, model.rid, component.apiName, { preview: true });
+  const lab = createClient(server.url, model.rid, async () => token, { UNSTABLE_DO_NOT_USE_BRANCH: 'lab' });
+  assert.deepEqual((await lab(component).fetchPage()).data.map(row => Reflect.get(row, 'name')), ['Visible']);
+  await assert.rejects(OntologyObjectSets.load(platform, model.rid, {
+    objectSet: { type: 'base', objectType: 'ProbeParent' }, select: [], selectV2: [],
+  }, { branch: 'lab' }), { statusCode: 404, errorName: 'ObjectTypeNotFound' });
   assert.deepEqual(metadata.implementedByObjectTypes, ['ProbeItem']);
   assert.deepEqual(metadata.allLinks, {});
   await assert.rejects(OntologyInterface.getOutgoingInterfaceLinkType(platform, model.rid, component.apiName, 'owner', { preview: true }),

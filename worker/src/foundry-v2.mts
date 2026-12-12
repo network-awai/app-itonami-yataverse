@@ -1183,7 +1183,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     const sets = workerTemporaryObjectSets(openStore, env.FOUNDRY_TEMPORARY_OBJECT_SET_KEY, readCapped,
       claims.sub, androidOntology?.catalog.model.rid ?? ontology.rid, now, requestClient);
     try {
-      const query = loadOperation && !androidOntology ? carReadQuery(url) : { url, branch: undefined };
+      const query = (loadOperation || createTemporary) && !androidOntology ? carReadQuery(url) : { url, branch: undefined };
       const scope = staged ? await staged.read()
         : scenarioRid === null ? undefined : await scopedScenario(scenarioRid, query.branch, env, subjectScenarios(), loadSnapshot);
       if (getTemporary) {
@@ -1227,7 +1227,12 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       const snapshot = !staged && paginated && wantsSnapshotPage(body);
       // Bind live traversal to the original request, before replacing references with CID-specific selectors.
       const requestKey = paginated && !snapshot && !objectSearch ? pageRequestKey(pageScope(query.branch, scope), body) : undefined;
-      const pagination = (previousPath: string) => requestKey ? { requestKey, previousPath } : previousPath;
+      const pagination = (previousPath: string) => {
+        // Bind grouped link pages to both the original definition and the
+        // authorized view, including the CAR revision and any staged edits.
+        if (readOperation === 'loadLinks') return pageRequestKey([...pageScope(query.branch, scope), previousPath], body);
+        return requestKey ? { requestKey, previousPath } : previousPath;
+      };
       const searchPath = objectSearch
         ? JSON.stringify([url.pathname, claims.sub, claims.client_id, scenarioRid, query.branch, ...(staged ? [staged.id] : [])])
         : undefined;

@@ -2680,6 +2680,16 @@ test('official SDKs read CAR links through Object Sets, link pages and a pinned 
   const otherPlatform = createPlatformClient(origin, async () => other, undefined, fetcher);
   await assert.rejects(loadLinksByType(otherPlatform, rid, 'Device', bulkNext, { branch, preview: true }),
     { statusCode: 400, errorName: 'InvalidPageToken' });
+  const setLinks = { objectSet: { type: 'base' as const, objectType: 'Device' }, links: ['rooms'], pageSize: 1 };
+  const setFirst = await OntologyObjectSets.loadLinks(platform, rid, setLinks, { branch, preview: true });
+  assert.ok(setFirst.nextPageToken);
+  const setNext = { ...setLinks, pageToken: setFirst.nextPageToken };
+  const setLast = await OntologyObjectSets.loadLinks(platform, rid, setNext, { branch, preview: true });
+  assert.notEqual(setLast.data[0].sourceObject.__primaryKey, setFirst.data[0].sourceObject.__primaryKey);
+  for (const [reader, query] of [[otherPlatform, { branch, preview: true }], [platform, { preview: true }]] as const) {
+    await assert.rejects(OntologyObjectSets.loadLinks(reader, rid, setNext, query),
+      { statusCode: 400, errorName: 'InvalidPageToken' });
+  }
   assert.equal((await getObject(platform, rid, 'Device', 'loadLinks', {})).__primaryKey, 'loadLinks');
 
   const scopedBulk = (credential = readerToken) => fetcher(`${base}/yataverse/objects/Device/loadLinks?preview=true&scenarioRid=${scenarioRid}`, {

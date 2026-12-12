@@ -5,7 +5,7 @@ import { objectPropertySecurityTable, type PropertyMarkingLookup } from './prope
 import type { OntologyModel, PropertyModel } from './model.mts';
 import { wireObject } from './object-wire.mts';
 import { findLink, MAX_PAGE_SIZE, order, page, pageIterable, traverse, type EvalContext, type Hit, type ObjectSetResult, type ReadOntologyStore } from './query.mts';
-import { pkKey, StoreError, type OntologyStore } from './store.mts';
+import { pkKey, StoreError } from './store.mts';
 import { record } from './object-set-validation.mts';
 
 type Json = Record<string, any>;
@@ -150,7 +150,7 @@ export function loadObjectsPage(
 }
 
 export function loadObjectLinksPage(
-  model: OntologyModel, store: OntologyStore, hits: Hit[], body: Json, pathKey: string,
+  model: OntologyModel, store: ReadOntologyStore, hits: Hit[], body: Json, pathKey: string,
   followLink?: EvalContext['followLink'],
 ): Json {
   const names = body.links ?? [];

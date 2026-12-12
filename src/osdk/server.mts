@@ -361,10 +361,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     };
     visit(objectSet, 0);
   };
-  const evaluate = (store: OntologyStore, objectSet: Json, allowDerivedProperties = true) => {
+  const evaluate = (store: OntologyStore, objectSet: Json, allowDerivedProperties = true, context = ctxFor(store)) => {
     const view = viewOf(store);
     guardObjectSet(view, objectSet);
-    const result = evaluateObjectSet(objectSet, { ...ctxFor(store), allowDerivedProperties });
+    const result = evaluateObjectSet(objectSet, { ...context, allowDerivedProperties });
     if (view.modes) {
       for (const type of result.types) typeIn(view, store, type);
     }
@@ -428,6 +428,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const objectTypes: Json[] = [];
     const facts: Json[] = [];
     const interfaces: Json[] = [];
+    const pairRelations: Json[] = [];
 
     for (const st of targetStores) {
       const { model: vModel, interfaces: scopes } = viewOf(st);
@@ -524,6 +525,16 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           palantirDeclaredCols: Object.freeze(new Set([colA, colB])),
         };
         tables.set(relRid.toLowerCase(), relEntry);
+        // Branch reads rebuild tables from the registry. Reuse the projected
+        // rows so independently stored many-to-many links survive that rebuild.
+        if (pair) {
+          const { reverse } = pairSides(vModel, link.linkTypeId);
+          pairRelations.push({
+            rid: relRid, sourceObjectType: link.sourceType, sourceRelationApiName: link.apiName,
+            targetObjectType: link.targetType, targetRelationApiName: reverse.apiName,
+            links: relRows, requireVisibleLinkEndpoints: true,
+          });
+        }
       }
     }
 
@@ -562,7 +573,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         connectors: targetStores.flatMap((st) =>
           Object.keys(viewOf(st).model.objectTypes).map((ot) => ({ id: `osdk.${st.model.id}`, objectType: ot })),
         ),
-        relations: options.relations ?? [],
+        relations: [...pairRelations, ...(options.relations ?? [])],
         interfaces,
       },
       facts,
@@ -794,7 +805,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
     const metadataOrQueryBranch = parts[0] === 'ontologies' && (
-      (method === 'GET' && (parts[2] === 'queryTypes' || (parts.length === 3 && parts[2] === 'fullMetadata')))
+      (method === 'GET' && (['queryTypes', 'objectTypes', 'interfaceTypes'].includes(parts[2]) || (parts.length === 3 && parts[2] === 'fullMetadata')))
       || actionMetadata?.method === method || queryCatalog?.method === method
       || (method === 'POST' && ((parts.length === 3 && parts[2] === 'metadata')
         || (parts.length === 5 && parts[2] === 'queries' && parts[4] === 'execute'))));
@@ -809,7 +820,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         }
       }
     }
-    if (branchQuery && !scenarioQuery && !bulkLinks && !metadataOrQueryBranch && !asyncAction) {
+    const objectSetRead = method === 'POST' && parts.length === 4 && parts[0] === 'ontologies'
+      && parts[2] === 'objectSets' && ['loadObjects', 'loadObjectsMultipleObjectTypes', 'loadObjectsOrInterfaces',
+        'aggregate', 'createTemporary', 'loadLinks'].includes(parts[3]);
+    if (branchQuery && !scenarioQuery && !bulkLinks && !objectSetRead && !metadataOrQueryBranch && !asyncAction) {
       throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'branch' });
     }
 
@@ -1098,7 +1112,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const view = viewOf(store);
     const model = view.model;
     const scope = scenario ? `scenarioRid=${scenario.rid}` : transaction ? `transactionId=${transaction.id}` : '';
-    const pagePath = scope ? `${url.pathname}?${scope}` : url.pathname;
+    const pagePath = scope ? `${url.pathname}?${scope}`
+      : objectSetRead && branchQuery ? JSON.stringify([url.pathname, branchQuery]) : url.pathname;
     // A fresh view after an awaited request body sees any intervening committed edits.
     const refreshScope = () => {
       if (scenario) scenarios.get(scenario.rid, owner);
@@ -1107,8 +1122,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         store = stagedView(transaction);
       }
     };
-    function loadObjectPage(body: Json, operation: Parameters<typeof loadObjectsPage>[4]) {
-      const load = (materialize: boolean) => loadObjectsPage(model, evaluate(store, body.objectSet), body, pagePath, operation, materialize);
+    function loadObjectPage(body: Json, operation: Parameters<typeof loadObjectsPage>[4], context = ctxFor(store)) {
+      const load = (materialize: boolean) => loadObjectsPage(model, evaluate(store, body.objectSet, true, context), body, pagePath, operation, materialize);
       if (!wantsSnapshotPage(body)) return load(false);
       return readSnapshotPage({
         body, scope: [pagePath, branchQuery, model.rid, options.profile], now: Date.now, store: snapshotPages,
@@ -1147,6 +1162,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         { actions: requested.includeActionTypeFullMetadata, datasources: true }, { queries }, requested)];
     }
     if (collection === 'objectTypes' && get) {
+      branchOverlay(branchQuery ?? undefined);
       if (a === undefined) return pagedList(Object.values(model.objectTypes).map((type) => objectTypeV2(model, type)));
       const type = typeIn(view, store, a);
       if (b === undefined) return [200, objectTypeV2(model, type)];
@@ -1168,6 +1184,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       return [200, readActionMetadata(actionMetadata, url, model, [], context, false, types, body)];
     }
     if (collection === 'interfaceTypes' && get) {
+      branchOverlay(branchQuery ?? undefined);
       if (a === undefined) return pagedList(view.interfaces.map(interfaceMetadata));
       const scope = requireInterface(view.interfaces, a);
       if (b === undefined) return [200, interfaceMetadata(scope)];
@@ -1305,19 +1322,26 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (collection === 'objectSets' && post && b === undefined) {
       const body = await readJson(request);
       refreshScope();
+      // Scenarios already contain their pinned branch. Temporary sets hold a
+      // definition, so resolve them against the current request's overlay.
+      const overlay = scenario ? undefined : branchOverlay(branchQuery ?? undefined);
+      const base = ctxFor(store);
+      const context = overlay
+        ? sqlObjectSetView(model, applyOverlayToTables(buildSqlSnapshot(store), overlay), base.temporary, view.interfaces).context
+        : base;
       switch (a) {
         case 'loadObjects': case 'loadObjectsMultipleObjectTypes': case 'loadObjectsOrInterfaces':
-          return [200, await loadObjectPage(body, a)];
+          return [200, await loadObjectPage(body, a, context)];
         case 'aggregate': {
           validateAggregateOptions(body);
-          return [200, aggregate(evaluate(store, body.objectSet), model, body)];
+          return [200, aggregate(evaluate(store, body.objectSet, true, context), model, body)];
         }
         case 'createTemporary': {
           const params = new URL(url);
           params.searchParams.delete('scenarioRid');
           params.searchParams.delete('branch');
           validateTemporaryObjectSetQuery(params, true);
-          evaluate(store, body.objectSet);
+          evaluate(store, body.objectSet, true, context);
           const now = Date.now();
           for (const [rid, saved] of temporary) {
             if (saved.expiresAt > now) break;
@@ -1329,9 +1353,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           return [200, { objectSetRid: rid }];
         }
         case 'loadLinks': {
-          const result = evaluate(store, body.objectSet);
+          const result = evaluate(store, body.objectSet, true, context);
           if (result.scope) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
-          return [200, loadObjectLinksPage(model, store, result.hits, body, pagePath)];
+          return [200, loadObjectLinksPage(model, context.store, result.hits, body, pagePath, context.followLink)];
         }
       }
     }
