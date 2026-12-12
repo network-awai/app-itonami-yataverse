@@ -2499,6 +2499,15 @@ test('official Ontology SQL SDK enforces final pagination without truncating inp
       { statusCode: 400, errorCode: 'INVALID_ARGUMENT', errorName: 'QueryParseError' });
   }
 
+  const stats = await read('SELECT STDDEV(sequence) AS s, STDDEV_SAMP(sequence) AS sample, ' +
+    'STDDEV_POP(sequence) AS pop FROM SampleRow WHERE sequence = 0');
+  assert.deepEqual(stats.schema.map(field => field.type), ['Float64', 'Float64', 'Float64']);
+  assert.deepEqual(stats.rows, [{ s: null, sample: null, pop: 0 }]);
+  for (const dryRun of [true, false]) {
+    await assert.rejects(call({ query: 'SELECT SUM(sequence, 1) FROM SampleRow', dryRun }),
+      { statusCode: 400, errorCode: 'INVALID_ARGUMENT', errorName: 'QueryParseError' });
+  }
+
   const invalidPages: ExecuteOntologySqlQueryRequest[] = [
     { query: query + ' OFFSET 9000 LIMIT 2000' },
     { query: 'SELECT sequence FROM SampleRow UNION ALL SELECT sequence FROM SampleRow OFFSET 9000 LIMIT 2000' },

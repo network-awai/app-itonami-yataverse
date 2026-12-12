@@ -586,6 +586,41 @@ test('window counts track duplicates, NULLs and empty frames as their boundaries
   }
 });
 
+test('Foundry aggregates reject ignored arguments and standard deviations always return Arrow doubles', () => {
+  const snapshot = makeEnterpriseSnapshot();
+  const options = { dialect: 'palantir', describeResult: true } as const;
+  const from = ' FROM VALUES (3, 8), (5, 9) AS v(a,b)';
+  for (const fn of ['COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'STDDEV', 'STDDEV_SAMP', 'STDDEV_POP']) {
+    for (const args of ['a, b', 'DISTINCT a, b']) {
+      const sql = 'SELECT ' + fn + '(' + args + ') AS n' + from;
+      assert.throws(() => validateSql(snapshot, sql, options), { code: 'sql-syntax-error' });
+      assert.throws(() => executeSql(snapshot, sql, options), { code: 'sql-syntax-error' });
+    }
+  }
+  for (const fn of ['SUM', 'AVG', 'MIN', 'MAX']) {
+    const sql = 'SELECT ' + fn + '(a,b) OVER () AS n' + from;
+    assert.throws(() => validateSql(snapshot, sql, options), { code: 'sql-syntax-error' });
+  }
+  const select = 'SELECT STDDEV(a) AS s, STDDEV_SAMP(a) AS sample, STDDEV_POP(a) AS pop';
+  const cases = [
+    [from, Math.SQRT2, 1],
+    [from + ' WHERE FALSE', null, null],
+    [from + ' WHERE a = 3', null, 0],
+    [' FROM VALUES (7), (7), (NULL) AS v(a)', 0, 0],
+    [' FROM VALUES (CAST(1 AS DECIMAL(16,2))), (CAST(3 AS DECIMAL(16,2))) AS v(a)', Math.SQRT2, 1],
+  ] as const;
+  for (const [source, sample, pop] of cases) {
+    const result = executeSql(snapshot, select + source, options);
+    const arrow = decodeArrowIpcStream(encodeArrowIpcStream(result), { strictTypes: true });
+    assert.deepEqual(arrow.schema.map(field => field.type), ['Float64', 'Float64', 'Float64']);
+    assert.deepEqual(arrow.rows, [{ s: sample, sample, pop }]);
+  }
+  const empty = executeSql(snapshot, select + from + ' WHERE FALSE GROUP BY b', options);
+  const arrow = decodeArrowIpcStream(encodeArrowIpcStream(empty), { strictTypes: true });
+  assert.deepEqual(arrow.schema.map(field => field.type), ['Float64', 'Float64', 'Float64']);
+  assert.deepEqual(arrow.rows, []);
+});
+
 test('Foundry inline VALUES supports aliases, SELECT ALL, ANSI types and conditional CROSS JOIN', () => {
   const snapshot = makeEnterpriseSnapshot();
   const options = { dialect: 'palantir', describeResult: true } as const;

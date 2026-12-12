@@ -121,6 +121,9 @@ const WRITE_OR_DDL_KEYWORDS = new Set([
   'COPY', 'CALL', 'VACUUM', 'REINDEX', 'BEGIN', 'COMMIT', 'ROLLBACK', 'SAVEPOINT',
 ]);
 
+const ONTOLOGY_SINGLE_INPUT_AGGREGATES = new Set([
+  'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'STDDEV', 'STDDEV_SAMP', 'STDDEV_POP',
+]);
 const WINDOW_NULL_MODE_FUNCTIONS = new Set(['LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE', 'NTH_VALUE']);
 
 const UNSUPPORTED_CLAUSE_KEYWORDS = new Set([
@@ -816,8 +819,8 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
             arg = { kind: 'star', table: null };
           } else {
             arg = parseOr(depth + 1);
-            if (dialect === 'palantir' && fn === 'COUNT' && isPunc(',')) {
-              bad('sql-syntax-error', 'COUNT accepts at most one property');
+            if (dialect === 'palantir' && ONTOLOGY_SINGLE_INPUT_AGGREGATES.has(fn) && isPunc(',')) {
+              bad('sql-syntax-error', fn + ' accepts at most one input');
             }
             while (isPunc(',')) {
               next();

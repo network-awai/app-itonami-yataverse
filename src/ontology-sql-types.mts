@@ -253,6 +253,8 @@ export function commonSqlType(left?: SqlArrowType, right?: SqlArrowType): SqlArr
 
 function aggregateSqlType(fn: string, arg: SqlArrowType | undefined): SqlArrowType | undefined {
   if (fn === 'COUNT') return 'Int64';
+  // Standard deviation is double even for decimal inputs, integer results and empty groups.
+  if (fn === 'STDDEV' || fn === 'STDDEV_SAMP' || fn === 'STDDEV_POP') return 'Float64';
   if (fn === 'COLLECT_LIST' || fn === 'COLLECT_SET') return listOf(arg);
   if (fn === 'MIN' || fn === 'MAX') return arg;
   if (isDecimalType(arg)) return decimalAggregateType(fn, arg);
