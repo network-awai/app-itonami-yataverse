@@ -58,7 +58,7 @@ import { createLinkSubscription, type LinkSubscription } from './link-subscripti
 import { TIME_SERIES_ROUTE, readTimeSeries } from './time-series-reads.mts';
 import type { PublishedSeries } from './time-series.mts';
 import { subscriptionUrl } from './branch-route.mts';
-import { captureObjectMembership, diffObjectMembership, subscriptionError, subscriptionFields, subscriptionFrame, subscriptionKey } from './subscription-wire.mts';
+import { captureObjectMembership, diffObjectMembership, subscriptionError, subscriptionFields, subscriptionFrames, subscriptionKey } from './subscription-wire.mts';
 import { OntologyScenarios, scenarioChanges, scenarioLinkChanges, scenarioMergeEdits } from './scenarios.mts';
 import { scenarioQueryParameters } from './scenario-wire.mts';
 import { attachmentCardinality, attachmentReferences, rowAttachmentRids } from './attachment-values.mts';
@@ -1695,11 +1695,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             continue;
           }
           if (updates.length) {
-            const message = subscriptionFrame({ type: 'updates', id: sub.id, updates }, MAX_BODY_BYTES, socket.bufferedAmount);
-            if (message === undefined) {
+            const frames = subscriptionFrames({ type: 'updates', id: sub.id, updates }, MAX_BODY_BYTES, socket.bufferedAmount);
+            if (frames === undefined) {
               socket.close(1013, 'Link subscription requires resynchronization');
             } else {
-              socket.send(message);
+              for (const frame of frames) socket.send(frame);
             }
           }
           continue;
@@ -1717,11 +1717,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           sub.branch || sub.fields.references.length ? undefined : changedKeys);
         sub.members = next;
         if (!change) continue;
-        const message = JSON.stringify({ ...change, id: sub.id });
-        if (Buffer.byteLength(message) + socket.bufferedAmount > MAX_BODY_BYTES) {
+        const frames = subscriptionFrames({ ...change, id: sub.id }, MAX_BODY_BYTES, socket.bufferedAmount);
+        if (frames === undefined) {
           socket.close(1013, 'Object subscription requires resynchronization');
         } else {
-          socket.send(message);
+          for (const frame of frames) socket.send(frame);
         }
       }
     }

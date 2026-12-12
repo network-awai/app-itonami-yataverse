@@ -7,8 +7,9 @@ import { join } from 'node:path';
 import type { PublishedSeries } from '../../src/osdk/time-series.mts';
 import test from 'node:test';
 import { createClient, createScenario } from '@osdk/client';
-import { subscriptionFrame } from '../../src/osdk/subscription-wire.mts';
+import { subscriptionFrames } from '../../src/osdk/subscription-wire.mts';
 import { assertLinkRefresh, childIds, largeParent } from '../foundry/link-refresh.mts';
+import { assertObjectRefresh, objectIds } from '../foundry/object-refresh.mts';
 import { watchLinks } from '../foundry/watch-links.mts';
 import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
 import WebSocket from 'ws';
@@ -189,13 +190,57 @@ test('link delta uses UTF-8 byte length, names only changed links and respects b
   const refresh = JSON.stringify({ type: 'refresh', id: message.id, linkTypes: ['items', 'other'] });
   const bytes = Buffer.byteLength(full);
   assert.ok(bytes > full.length);
-  assert.equal(subscriptionFrame(message, bytes, 0), full);
-  assert.equal(subscriptionFrame(message, bytes - 1, 0), refresh);
-  assert.equal(subscriptionFrame(message, bytes, 1), undefined);
-  assert.equal(subscriptionFrame(message, refresh.length, 0), refresh);
-  assert.equal(subscriptionFrame(message, refresh.length, 1), undefined);
-  assert.equal(subscriptionFrame(message, refresh.length - 1, 0), undefined);
-  assert.equal(subscriptionFrame({ ...message, type: 'objectSetChanged' }, bytes - 1, 0), undefined);
+  assert.deepEqual(subscriptionFrames(message, bytes, 0), [full]);
+  assert.deepEqual(subscriptionFrames(message, bytes - 1, 0), [refresh]);
+  assert.equal(subscriptionFrames(message, bytes, 1), undefined);
+  assert.deepEqual(subscriptionFrames(message, refresh.length, 0), [refresh]);
+  assert.equal(subscriptionFrames(message, refresh.length, 1), undefined);
+  assert.equal(subscriptionFrames(message, refresh.length - 1, 0), undefined);
+  assert.equal(subscriptionFrames({ ...message, type: 'objectSetChanged' }, bytes - 1, 0), undefined);
+});
+
+test('large object delta invalidates every affected type together within the byte budget', () => {
+  const object = { __apiName: 'ProbeItem', __primaryKey: '荷'.repeat(100) };
+  const id = 'abc';
+  const message = { type: 'objectSetChanged', id, updates: [
+    { type: 'object', state: 'REMOVED', object },
+    { type: 'reference', objectType: 'Other', property: 'position' },
+    { type: 'reference', objectType: object.__apiName, property: 'position' },
+  ] };
+  const full = JSON.stringify(message);
+  const bytes = Buffer.byteLength(full);
+  const refresh = [object.__apiName, 'Other'].map(objectType => JSON.stringify({ type: 'refreshObjectSet', id, objectType }));
+  const total = Buffer.byteLength(refresh.join(''));
+  assert.ok(bytes > full.length);
+  assert.deepEqual(subscriptionFrames(message, bytes, 0), [full]);
+  assert.equal(subscriptionFrames(message, bytes, 1), undefined);
+  assert.deepEqual(subscriptionFrames(message, bytes - 1, 0), refresh);
+  assert.deepEqual(subscriptionFrames(message, total, 0), refresh);
+  assert.equal(subscriptionFrames(message, total, 1), undefined);
+  assert.equal(subscriptionFrames(message, total - 1, 0), undefined);
+  assert.equal(subscriptionFrames({ ...message, updates: [...message.updates, { type: 'object' }] }, total, 0), undefined);
+});
+
+test('large object delta refreshes only its own subscription and advances the baseline', { timeout: 10000 }, async t => {
+  const { server, model, token, store } = await branchFixture();
+  t.after(() => server.close());
+  const rows = (prefix: string) => objectIds(prefix).map(itemId => ({ itemId, parentId: 'p', label: itemId, weight: 1 }));
+  const before = rows('old');
+  const after = rows('new');
+  store.replaceAll({ ProbeParent: [{ parentId: 'p' }], ProbeItem: before });
+  const socket = new WebSocket('ws://127.0.0.1:' + server.port +
+    '/api/v2/ontologySubscriptions/ontologies/' + model.rid + '/streamSubscriptions', ['Bearer-' + token]);
+  t.after(() => socket.terminate());
+  const objectType = item.apiName;
+  const remove = (primaryKey: string) => ({ type: 'deleteObject' as const, objectType, primaryKey });
+  const client = createClient(server.url, model.rid, async () => token);
+  await assertObjectRefresh(client, socket, async () => {
+    store.commit([
+      ...before.map(row => remove(row.itemId)),
+      ...after.map(row => ({ type: 'addObject' as const, objectType, row })),
+      { type: 'addObject', objectType: 'ProbeParent', row: { parentId: 'q', label: 'q' } },
+    ]);
+  }, async () => { store.commit([remove(after[0].itemId)]); });
 });
 
 test('large link delta refreshes only its own subscription and advances the baseline', { timeout: 8000 }, async t => {

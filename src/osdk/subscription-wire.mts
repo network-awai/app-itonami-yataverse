@@ -1,4 +1,4 @@
-import type { LinksMessage, ObjectSetSubscribeResponse } from '@osdk/foundry.ontologies';
+import type { LinksMessage, ObjectSetSubscribeResponse, StreamMessage } from '@osdk/foundry.ontologies';
 import type { InterfaceScope } from './interface-sets.mts';
 import type { OntologyModel } from './model.mts';
 import { wireObject } from './object-wire.mts';
@@ -13,17 +13,38 @@ export function subscriptionError(error: string) {
   return { type: 'error', errors: [{ error, args: [] }] } satisfies ObjectSetSubscribeResponse;
 }
 
-// Only a delta that cannot fit on its own can become a refresh. Queue
-// pressure still requires closing the socket, even for a refresh frame.
-export function subscriptionFrame(message: Json, maxBytes: number, bufferedBytes: number): string | undefined {
-  let output = JSON.stringify(message);
-  let bytes = encoder.encode(output).byteLength;
-  if (bytes > maxBytes && message.type === 'updates') {
+// Only a delta that cannot fit on its own can become a refresh. Check the
+// entire replacement before sending anything, including already queued bytes.
+export function subscriptionFrames(message: Json, maxBytes: number, bufferedBytes: number): string[] | undefined {
+  const full = JSON.stringify(message);
+  const size = encoder.encode(full).byteLength;
+  if (size <= maxBytes) return size + bufferedBytes <= maxBytes ? [full] : undefined;
+
+  if (message.type === 'updates') {
     const linkTypes = [...new Set<string>(message.updates.map((update: Json) => update.linkType))];
-    output = JSON.stringify({ type: 'refresh', id: message.id, linkTypes } satisfies LinksMessage);
-    bytes = encoder.encode(output).byteLength;
+    const refresh = JSON.stringify({ type: 'refresh', id: message.id, linkTypes } satisfies LinksMessage);
+    return encoder.encode(refresh).byteLength + bufferedBytes <= maxBytes ? [refresh] : undefined;
   }
-  return bytes + bufferedBytes <= maxBytes ? output : undefined;
+  if (message.type !== 'objectSetChanged' || !Array.isArray(message.updates) || !message.updates.length) return;
+
+  // An interface subscription can span several concrete object types.
+  // RefreshObjectSet carries one type, so invalidate each affected type once.
+  const types = new Set<string>();
+  for (const update of message.updates) {
+    const name = update?.type === 'object' ? update.object?.__apiName
+      : update?.type === 'reference' ? update.objectType : undefined;
+    if (typeof name !== 'string' || !name) return;
+    types.add(name);
+  }
+  const frames: string[] = [];
+  let total = bufferedBytes;
+  for (const objectType of types) {
+    const refresh = JSON.stringify({ type: 'refreshObjectSet', id: message.id, objectType } satisfies StreamMessage);
+    total += encoder.encode(refresh).byteLength;
+    if (total > maxBytes) return;
+    frames.push(refresh);
+  }
+  return frames;
 }
 
 export function subscriptionKey(value: unknown): string {

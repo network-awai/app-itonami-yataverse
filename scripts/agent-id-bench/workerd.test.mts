@@ -18,6 +18,7 @@ import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import type { GeotimeSeriesProperty, TimeSeriesProperty } from '@osdk/api';
 import { assertLinkRefresh, childIds, largeParent } from '../../test/foundry/link-refresh.mts';
+import { assertObjectRefresh, objectIds } from '../../test/foundry/object-refresh.mts';
 import { watchLinks } from '../../test/foundry/watch-links.mts';
 import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
@@ -4129,23 +4130,32 @@ test('official SDK persists Worker link Actions and merges an explicit Scenario 
   assert.deepEqual(await linked('Child/created/links/parents'), [2]);
 });
 
-test('large link delta across published CARs keeps the other subscription live', { timeout: 30000 }, async t => {
+test('large link delta across published CARs keeps the other subscription live', { timeout: 30000 },
+  t => publicationRefresh(t, 'link'));
+
+test('large object delta across published CARs keeps the other subscription live', { timeout: 30000 },
+  t => publicationRefresh(t, 'object'));
+
+async function publicationRefresh(t: import('node:test').TestContext, kind: 'link' | 'object') {
   const ontology = 'ri.ontology.main.ontology.2409efb4-57fd-458e-84ed-b570a4173236';
   const snapshot = (phase: 'initial' | 'replace' | 'remove', basisCid?: string) => {
-    const ids = phase === 'initial' ? childIds('old') : childIds('new').slice(phase === 'remove' ? 1 : 0);
+    const makeIds = kind === 'object' ? objectIds : childIds;
+    const ids = phase === 'initial' ? makeIds('old') : makeIds('new').slice(phase === 'remove' ? 1 : 0);
+    const parents = kind === 'link' ? [largeParent, 'q'] : phase === 'initial' ? ['p'] : ['p', 'q'];
+    const items = kind === 'link' ? [...ids, 'peer'] : ids;
     const peer = phase === 'initial' ? [] : [{ source: 'q', target: 'peer' }];
     return buildOntologySnapshot({
-      id: 'link-refresh', basisCid,
+      id: kind + '-refresh', basisCid,
       objectTypes: [
         { id: 'ProbeParent', name: 'ProbeParent', key: ['parentId'], attributes: { parentId: 'string' } },
         { id: 'ProbeItem', name: 'ProbeItem', key: ['itemId'], attributes: { itemId: 'string' } },
       ],
       connectors: [{ id: 'parents', objectType: 'ProbeParent' }, { id: 'items', objectType: 'ProbeItem' }],
       facts: [
-        ...[largeParent, 'q'].map(parentId => ({ connectorId: 'parents', parentId })),
-        ...[...ids, 'peer'].map(itemId => ({ connectorId: 'items', itemId })),
+        ...parents.map(parentId => ({ connectorId: 'parents', parentId })),
+        ...items.map(itemId => ({ connectorId: 'items', itemId })),
       ],
-      relations: [{
+      relations: kind === 'object' ? [] : [{
         sourceObjectType: 'ProbeParent', targetObjectType: 'ProbeItem',
         sourceRelationApiName: 'items', targetRelationApiName: 'parent',
         links: [...ids.map(target => ({ source: largeParent, target })), ...peer],
@@ -4184,12 +4194,14 @@ test('large link delta across published CARs keeps the other subscription live',
     expectedRevision = (await response.json() as { revision: string }).revision;
   };
   const origin = (await mf.ready).origin;
+  const endpoint = kind === 'object' ? 'streamSubscriptions' : 'linkTypeSubscriptions';
+  const verify = kind === 'object' ? assertObjectRefresh : assertLinkRefresh;
   const socket = new WebSocket(origin.replace(/^http/, 'ws') +
-    '/api/v2/ontologySubscriptions/ontologies/' + ontology + '/linkTypeSubscriptions', ['Bearer-' + read]);
+    '/api/v2/ontologySubscriptions/ontologies/' + ontology + '/' + endpoint, ['Bearer-' + read]);
   t.after(() => socket.terminate());
   const client = createClient(origin, ontology, async () => read);
-  await assertLinkRefresh(client, socket, () => put(replacement.basisCid), () => put(removal.basisCid));
-});
+  await verify(client, socket, () => put(replacement.basisCid), () => put(removal.basisCid));
+}
 
 test('authorized CAR publication updates live SDK object and link subscriptions without an Action', { timeout: 18000 }, async (t) => {
   const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
