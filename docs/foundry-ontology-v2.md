@@ -66,6 +66,21 @@ node test/foundry/run-sdk.mts .agent-output/foundry-http .agent-output/maker
 
 For separate storage, add `--store-dir <package-store> --package-import-method=copy` to the pnpm installs and pass the external output directory as the first argument to `run-sdk.mjs`.
 
+## Server-side OAuth with the official SDK
+
+Use `https://yataverse.com` as the base URL for both
+`@osdk/oauth`'s `createConfidentialOauthClient` and the OSDK or Platform SDK
+client. Pass the scopes assigned to the registered Awai service client
+explicitly. For example, an Ontology reader requests `api:ontologies-read`.
+An Ontology SQL client requests `api:ontologies-read` and
+`api:sql-queries-execute`, subject to its issuer registration.
+
+The Yataverse Worker implements `POST /multipass/api/oauth2/token` for
+server-side `client_credentials` with Basic authentication. It forwards the
+grant to `https://auth.awai.network/oauth/token`, which authenticates the
+client and issues the token with the Yataverse audience. Browser sign-in and
+refresh are outside this endpoint's grant support.
+
 ## Additional OAuth snapshot
 
 An operator can publish reviewed public CARs by listing their exact CIDs in

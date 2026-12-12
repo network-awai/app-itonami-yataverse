@@ -95,6 +95,7 @@ import { conjureLinksRoute } from '../../src/osdk/conjure-links.mts';
 import { STREAMING_QUERY_ROUTE } from '../../src/osdk/streaming-query.mts';
 import { FOUNDRY_DATASETS } from './foundry-dataset-reads.mts';
 import { FOUNDRY_ONTOLOGIES, FOUNDRY_SQL_QUERIES, FOUNDRY_SUBSCRIPTIONS, handleFoundryOntologies } from './foundry-v2.mts';
+import { FOUNDRY_OAUTH_TOKEN_PATH, forwardFoundryOAuthToken } from './foundry-oauth-token.mts';
 import type { WorkerStagedAction } from './foundry-staged-actions.mts';
 import { isPublicFoundryRequest } from './foundry-ontology.mts';
 import { readPrivateOntologySnapshot } from './foundry-private-snapshots.mts';
@@ -1037,6 +1038,9 @@ async function handleCore(request, env, deps = {}) {
   // with another object as `this` (as `deps.fetchImpl(...)` would).
   deps = { fetchImpl: DEFAULT_FETCH_IMPL, now: () => new Date(), ...deps };
   const url = new URL(request.url);
+  if (url.origin === 'https://yataverse.com' && url.pathname === FOUNDRY_OAUTH_TOKEN_PATH) {
+    return forwardFoundryOAuthToken(request, readCapped, deps.fetchImpl);
+  }
   // Two handlers share /api/v2/ontologies. Anonymous non-browser reads of the catalog or of a
   // public device-app ontology fall through to handleOntology (foundry-ontology.mts); the rest
   // is the OAuth-protected API (foundry-v2.mts). See docs/foundry-ontology-v2.md#routing.

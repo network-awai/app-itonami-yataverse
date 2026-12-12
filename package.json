@@ -77,6 +77,7 @@
     "@osdk/functions": "1.32.0",
     "@osdk/generator": "2.96.0",
     "@osdk/maker": "0.94.0",
+    "@osdk/oauth": "1.16.0",
     "@osdk/react": "2.96.0",
     "@osdk/react-components": "0.74.0",
     "@types/semver": "7.8.0",
