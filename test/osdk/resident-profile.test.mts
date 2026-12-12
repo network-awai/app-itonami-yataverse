@@ -355,6 +355,10 @@ test('itonami-torihiki (d0775a7) under its resident profile: only the validate-o
     const api = http(server, token, model.rid);
     const before = snapshot(server, model.id);
     const params = { draftId: 'fixture-757-test', side: 'sell', quantity: 2 };
+    const preview = client({ type: 'action', apiName: 'preview-order-draft' } as any);
+    for (const invalid of [{ draftId: 'other' }, { quantity: 0 }, { quantity: 1001 }]) {
+      assert.equal(((await preview.applyAction({ ...params, ...invalid }, { $validateOnly: true })) as Json).result, 'INVALID');
+    }
     assert.equal(((await client({ type: 'action', apiName: 'preview-order-draft' } as any).applyAction(params, { $validateOnly: true })) as Json).result, 'VALID');
     assert.equal(((await client({ type: 'action', apiName: 'preview-order-draft' } as any).applyAction({ ...params, side: 'hold' }, { $validateOnly: true })) as Json).result, 'INVALID');
     await assert.rejects(client({ type: 'action', apiName: 'preview-order-draft' } as any).applyAction(params, { $returnEdits: true }), (error: Json) => error.errorName === 'ActionNotPermitted');

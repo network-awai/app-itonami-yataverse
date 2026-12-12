@@ -2932,8 +2932,10 @@ test('official Platform SDK applies generated value overrides only to authorized
     }, 'update-entry': { apiName: 'update-entry', displayName: 'Update', criteria: [],
       parameters: {
         target: { dataType: { type: 'object', objectTypeApiName: 'Entry' }, required: true },
-        copy: { dataType: { type: 'string' }, required: false },
-      }, parameterOrdering: ['target', 'copy'],
+        copy: { dataType: { type: 'string' }, required: false, constraint: { type: 'text', regex: '[A-Z]+' } },
+        quantity: { dataType: { type: 'integer' }, required: false,
+          constraint: { type: 'range', minimum: { inclusive: true, value: 1 } } },
+      }, parameterOrdering: ['target', 'copy', 'quantity'],
       rules: [{ type: 'modifyObject', objectType: 'Entry', objectParameter: 'target',
         propertyValues: { copyId: { type: 'parameterId', parameterId: 'copy' } } }],
     } },
@@ -2978,6 +2980,13 @@ test('official Platform SDK applies generated value overrides only to authorized
   }, query));
   assert.equal((await entries.fetchPage()).data.length, 2);
   await Actions.applyBatchWithOverrides(sdk, identifier, name, { requests: [first, { parameters }] }, query);
+  assert.equal((await entries.fetchOne('second')).copyId, 'second');
+  const invalidCopy = await Actions.apply(sdk, identifier, 'update-entry', {
+    parameters: { target: 'second', copy: 'bad', quantity: 0 }, options: { mode: 'VALIDATE_ONLY' },
+  }, { scenarioRid });
+  assert.equal(invalidCopy.validation?.result, 'INVALID');
+  assert.deepEqual(invalidCopy.validation?.parameters.copy.evaluatedConstraints, [{ type: 'stringRegexMatch', regex: '[A-Z]+' }]);
+  assert.deepEqual(invalidCopy.validation?.parameters.quantity.evaluatedConstraints, [{ type: 'range', gte: 1 }]);
   assert.equal((await entries.fetchOne('second')).copyId, 'second');
   await Actions.apply(sdk, identifier, 'update-entry', { parameters: { target: 'second' } }, { scenarioRid });
   const updated = await entries.fetchOne('second');

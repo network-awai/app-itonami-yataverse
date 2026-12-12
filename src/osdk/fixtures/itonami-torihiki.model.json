@@ -88,12 +88,28 @@
           "dataType": {
             "type": "string"
           },
+          "constraint": {
+            "type": "text",
+            "regex": "^fixture-[a-z0-9-]{1,32}$",
+            "configuredFailureMessage": "Invalid input"
+          },
           "required": true,
           "displayName": "DraftId"
         },
         "quantity": {
           "dataType": {
             "type": "integer"
+          },
+          "constraint": {
+            "type": "range",
+            "minimum": {
+              "inclusive": true,
+              "value": 1
+            },
+            "maximum": {
+              "inclusive": true,
+              "value": 1000
+            }
           },
           "required": true,
           "displayName": "Quantity"

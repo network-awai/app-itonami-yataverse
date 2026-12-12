@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { validateCarActionTypes } from '../../src/osdk/car-action-types.mts';
 import { fromMakerIr } from '../../src/osdk/model.mts';
 import { admitAction, finishAction, interruptActions } from '../../src/osdk/action-receipts.mts';
 import { validateAction } from '../../src/osdk/actions.mts';
@@ -34,6 +35,122 @@ const input = makerInput();
 const name = 'record-decision';
 const model = (ir = input) => fromMakerIr(ir, { id: 'decisions', displayName: 'Decisions', description: '' });
 const config = (ir: typeof input) => ir.ontology.actionTypes[name].actionType.actionTypeLogic.validation.parameterValidations;
+
+const constrained = makerInput('constrained-action');
+
+test('Maker text and numeric constraints replace base settings and use earlier coerced values', () => {
+  const store = new OntologyStore(model(constrained));
+  const action = store.model.actionTypes[name];
+  const run = (params: Record<string, unknown>) => validateAction(store, action, { id: '1', ...params }).validation;
+  const base = run({ code: 'xx', amount: 30 });
+  assert.deepEqual(base.parameters.code.evaluatedConstraints, [{ type: 'stringLength', lte: 1 }]);
+  assert.deepEqual(base.parameters.amount.evaluatedConstraints, [{ type: 'range', gte: 1, lte: 5 }]);
+  assert.equal(run({ code: '🟢', amount: 1 }).result, 'VALID');
+  assert.equal(run({ code: null, amount: 5 }).result, 'VALID');
+  assert.equal(run({ zone: 'east', code: 'AB', amount: 10 }).result, 'VALID');
+  assert.equal(run({ zone: 'east', code: 'ABCDE', amount: 20 }).result, 'VALID');
+  const east = run({ zone: 'east', code: 'a', amount: 11, floor: '12' });
+  assert.deepEqual(east.parameters.code.evaluatedConstraints, [
+    { type: 'stringLength', gte: 2, lte: 5 },
+    { type: 'stringRegexMatch', regex: '[A-Z]+', configuredFailureMessage: 'Invalid input' },
+  ]);
+  assert.deepEqual(east.parameters.amount.evaluatedConstraints, [{ type: 'range', gte: 12, lte: 20 }]);
+  for (const floor of [null, 'bad']) {
+    assert.deepEqual(run({ zone: 'east', floor, amount: 15 }).parameters.amount.evaluatedConstraints, [{ type: 'unevaluable' }]);
+  }
+  assert.equal(run({ zone: 'east', code: 'AAa' }).result, 'INVALID');
+  assert.equal(run({ zone: 'east', code: 'ABCDEF' }).result, 'INVALID');
+  assert.equal(run({ code: 'AB', amount: 10 }).result, 'INVALID');
+});
+
+test('open overrides clear base constraints and exclusive numeric bounds apply to every entry', () => {
+  const ir = structuredClone(constrained);
+  const { code, amount } = config(ir);
+  code.conditionalOverrides[0].parameterBlockOverrides[0].allowedValues.allowedValues.text.text = {};
+  amount.defaultValidation.validation.allowedValues.range.range.maximum.inclusive = false;
+  const store = new OntologyStore(model(ir));
+  const action = store.model.actionTypes[name];
+  action.parameters.amount.dataType = { type: 'array', subType: { type: 'integer' } };
+  const run = (zone: string, amount: (number | null)[]) => validateAction(store, action, { id: '1', zone, code: 'abc', amount }).validation;
+  assert.equal(run('east', [10, 20]).result, 'VALID');
+  assert.equal(run('east', [10, null]).result, 'INVALID');
+  const result = run('west', [2, 5]);
+  assert.equal(result.parameters.code.result, 'INVALID');
+  assert.deepEqual(result.parameters.amount.evaluatedConstraints, [{ type: 'range', gte: 1, lt: 5 }]);
+});
+
+test('text and oneOf replace one another in both directions', () => {
+  const ir = structuredClone(constrained);
+  const code = config(ir).code;
+  const base = code.defaultValidation.validation;
+  const east = code.conditionalOverrides[0].parameterBlockOverrides[0].allowedValues;
+  const closed = config(input).code.conditionalOverrides[0].parameterBlockOverrides[0].allowedValues.allowedValues;
+  const inspect = (value: string) => {
+    const store = new OntologyStore(model(ir));
+    return validateAction(store, store.model.actionTypes[name], { id: '1', zone: 'east', code: value }).validation;
+  };
+  base.allowedValues = closed;
+  assert.equal(inspect('AB').result, 'VALID');
+  assert.equal(inspect('ok').result, 'INVALID');
+  base.allowedValues = east.allowedValues;
+  east.allowedValues = closed;
+  assert.equal(inspect('ok').result, 'VALID');
+  assert.equal(inspect('AB').result, 'INVALID');
+});
+
+test('CAR validation rechecks compiled constraints in form order before loading a snapshot', () => {
+  const actions = model(constrained).actionTypes;
+  const types = new Map([['Decision', { key: ['id'], attributes: { id: 'string', code: 'string',
+    zone: 'string', floor: 'integer', amount: 'integer' } }]]);
+  const check = () => validateCarActionTypes(actions, types, new Map());
+  assert.doesNotThrow(check);
+  actions[name].parameters.amount.conditionalOverrides![0].constraint = {
+    type: 'range', minimum: { inclusive: true, parameterId: 'amount' },
+  };
+  assert.throws(check, /invalid Action constraint/);
+});
+
+test('invalid regex, inverted limits, non-numeric and forward references fail during import', () => {
+  for (const id of ['code', 'amount', 'zone', 'missing']) {
+    const ir = structuredClone(constrained);
+    const block = config(ir).amount.conditionalOverrides[0].parameterBlockOverrides[0];
+    block.allowedValues.allowedValues.range.range.minimum.value.parameterId = id;
+    assert.throws(() => model(ir), /invalid Action constraint/);
+  }
+  const ir = structuredClone(constrained);
+  const { code, amount } = config(ir);
+  const text = code.conditionalOverrides[0].parameterBlockOverrides[0].allowedValues.allowedValues.text.text;
+  text.regex.regex = '[';
+  assert.throws(() => model(ir), /invalid Action constraint/);
+  text.regex.regex = 'a';
+  text.maxLength = 1;
+  assert.throws(() => model(ir), /invalid Action constraint/);
+  text.maxLength = 2;
+  amount.defaultValidation.validation.allowedValues.range.range.minimum.value.staticValue.integer = 6;
+  assert.throws(() => model(ir), /invalid Action constraint/);
+});
+
+test('official SDK rejects invalid bounds without applying an item or a partial batch', async t => {
+  const ontology = model(constrained);
+  const token = randomBytes(32).toString('hex');
+  const server = await startOsdkServer({ models: [ontology], token, seed: false });
+  t.after(() => server.close());
+  const store = server.stores.get(ontology.id)!;
+  const sdk = createPlatformClient(server.url, async () => token);
+  const parameters = { id: 'bad', zone: 'east', amount: 9, code: 'abc' };
+  for (const mode of ['VALIDATE_ONLY', 'VALIDATE_AND_EXECUTE'] as const) {
+    const result = await Actions.apply(sdk, ontology.rid, name, { parameters, options: { mode } });
+    assert.equal(result.validation?.result, 'INVALID');
+    assert.deepEqual(result.validation?.parameters.amount.evaluatedConstraints, [{ type: 'range', gte: 10, lte: 20 }]);
+    assert.equal(store.get('Decision', 'bad'), undefined);
+  }
+  const good = { parameters: { id: 'good', amount: 5, code: 'x' } };
+  await assert.rejects(Actions.applyBatch(sdk, ontology.rid, name, { requests: [good, { parameters }] }),
+    { statusCode: 400 });
+  assert.equal(store.get('Decision', 'good'), undefined);
+  await Actions.apply(sdk, ontology.rid, name, good);
+  assert.equal(store.get('Decision', 'good')?.amount, 5);
+});
 
 test('Maker parameter order, first match, base fallback and explicit inputs are request-local', () => {
   const store = new OntologyStore(model());

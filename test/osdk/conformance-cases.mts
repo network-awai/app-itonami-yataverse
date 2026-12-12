@@ -301,7 +301,8 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
   // The first modify action with a parameter-backed string (or, failing
   // that, numeric) property; a model's only modify action may set numbers.
   const modify = modifies.find((action) => modifiable(action, 'string')) ?? modifies.find((action) => modifiable(action, 'number'));
-  const createdPk = `conf-${model.id}-${unique}`;
+  // Use the fixture prefix required by the Torihiki draft ID constraint.
+  const createdPk = `fixture-${model.id}-${unique}`;
   const createdType = create?.rules[0].objectType;
 
   // Subscribe before the first write so the create shows up as a change.
@@ -311,7 +312,7 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
   if (create && createdType) {
     subscribed = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('subscription not acknowledged')), options.subscribeTimeoutMs ?? 5000);
-      subscription = client(objectDef(createdType)).where({ [model.objectTypes[createdType].primaryKey]: { $startsWith: `conf-${model.id}-${unique}` } }).subscribe({
+      subscription = client(objectDef(createdType)).where({ [model.objectTypes[createdType].primaryKey]: { $startsWith: createdPk } }).subscribe({
         onSuccessfulSubscription: () => { clearTimeout(timer); resolve(); },
         onChange: (update: Json) => events.push({ state: update.state, pk: update.object.$primaryKey, object: update.object }),
         onError: (error: Json) => { clearTimeout(timer); reject(new Error(`subscription error ${JSON.stringify(error.error ?? error).slice(0, 200)}`)); },
@@ -351,7 +352,7 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
     const target = modify.rules[0].objectType;
     const maker = creates.find((action) => action.rules[0].objectType === target);
     if (!maker) throw new Skip(`no create action for ${target}`);
-    const pk = `conf-${model.id}-${unique}-m`;
+    const pk = `${createdPk}-m`;
     await client(actionDef(maker.apiName)).applyAction(paramsFor(maker, pk));
     const [prop, source, value] = (modifiable(modify, 'string') ?? modifiable(modify, 'number'))!;
     const response: Json = await client(actionDef(modify.apiName)).applyAction({ [modify.rules[0].objectParameter!]: pk, [source]: value }, { $returnEdits: true });
@@ -370,7 +371,7 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
     const target = remove.rules[0].objectType;
     const maker = creates.find((action) => action.rules[0].objectType === target);
     if (!maker) throw new Skip(`no create action for ${target}`);
-    const pk = `conf-${model.id}-${unique}-d`;
+    const pk = `${createdPk}-d`;
     await client(actionDef(maker.apiName)).applyAction(paramsFor(maker, pk));
     const response: Json = await client(actionDef(remove.apiName)).applyAction({ [remove.rules[0].objectParameter!]: pk }, { $returnEdits: true });
     assert.deepEqual(response.deletedObjects, [{ objectType: target, primaryKey: pk }]);

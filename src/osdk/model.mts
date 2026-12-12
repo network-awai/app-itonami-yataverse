@@ -4,6 +4,7 @@
 // model. `fromMakerIr` is deterministic, so a model file can be regenerated
 // from the same IR and compared byte for byte.
 
+import { checkActionConstraints, type ActionConstraint } from './action-constraints.mts';
 import { validStructFieldNames } from '../ontology-sql-types.mts';
 import { vectorDimension, vectorMetric } from '../ontology-vector-types.mts';
 
@@ -92,12 +93,14 @@ export interface ParameterOverride {
   condition: IrCondition;
   defaultValue?: ActionDefault;
   required?: boolean;
-  /** null removes a closed oneOf restriction. */
+  constraint?: ActionConstraint;
+  /** null opens allowed values, replacing any base restriction. */
   allowedValues?: Array<string | number | boolean> | null;
   visibility?: 'editable' | 'disabled' | 'hidden';
 }
 
 export interface ActionParameterModel {
+  constraint?: ActionConstraint;
   conditionalOverrides?: ParameterOverride[];
   defaultValue?: ActionDefault;
   dataType: WireDataType;
@@ -262,8 +265,48 @@ export function oneOfValues(allowed: Json | undefined): Array<string | number | 
   return values.length ? values : undefined;
 }
 
+// Maker also emits empty text/range bodies for unrestricted parameters.
+// In an override they explicitly clear the base allowed-values block.
+function actionConstraint(allowed: Json | undefined, path: string): ActionConstraint | null | undefined {
+  const fail = (): never => { throw new Error('invalid Action constraint at ' + path); };
+  if (allowed?.type === 'text') {
+    const text = allowed.text?.text;
+    if (!text || (text.regex !== undefined && typeof text.regex?.regex !== 'string')) return fail();
+    if (typeof text !== 'object' || Array.isArray(text)) return fail();
+    if (!Object.keys(text).length) return null;
+    return {
+      type: 'text',
+      ...(text.minLength !== undefined ? { minLength: text.minLength } : {}),
+      ...(text.maxLength !== undefined ? { maxLength: text.maxLength } : {}),
+      ...(text.regex ? { regex: text.regex.regex } : {}),
+      ...(text.regex?.failureMessage !== undefined ? { configuredFailureMessage: text.regex.failureMessage } : {}),
+    };
+  }
+  if (allowed?.type === 'range') {
+    const range = allowed.range?.range;
+    if (!range || typeof range !== 'object' || Array.isArray(range)) return fail();
+    if (!Object.keys(range).length) return null;
+    const bound = (entry: Json) => {
+      const source = entry?.value;
+      const inclusive = entry?.inclusive;
+      if (source?.type === 'parameterId' && typeof source.parameterId === 'string') {
+        return { inclusive, parameterId: source.parameterId };
+      }
+      if (source?.type === 'staticValue' && ['integer', 'double'].includes(source.staticValue?.type)) {
+        const value = staticValue(source.staticValue);
+        if (typeof value === 'number') return { inclusive, value };
+      }
+      return fail();
+    };
+    return { type: 'range',
+      ...(range.minimum !== undefined ? { minimum: bound(range.minimum) } : {}),
+      ...(range.maximum !== undefined ? { maximum: bound(range.maximum) } : {}),
+    };
+  }
+}
+
 /** Validate dependencies at import, including branches short-circuited at runtime. */
-function checkOverrideCondition(condition: Json, earlier: ReadonlySet<string>, path: string): void {
+function checkOverrideCondition(condition: Json, earlier: ReadonlyMap<string, WireDataType>, path: string): void {
   const body = condition?.[condition?.type];
   switch (condition?.type) {
     case 'true': case 'false': return;
@@ -287,7 +330,7 @@ function checkOverrideCondition(condition: Json, earlier: ReadonlySet<string>, p
   throw new Error(`unsupported override condition at ${path}`);
 }
 
-function parameterOverride(entry: Json, type: WireDataType, earlier: ReadonlySet<string>, path: string): ParameterOverride {
+function parameterOverride(entry: Json, type: WireDataType, earlier: ReadonlyMap<string, WireDataType>, path: string): ParameterOverride {
   checkOverrideCondition(entry?.condition, earlier, path);
   const override: ParameterOverride = { condition: entry.condition };
   const seen = new Set<string>();
@@ -310,7 +353,10 @@ function parameterOverride(entry: Json, type: WireDataType, earlier: ReadonlySet
       case 'allowedValues': {
         const allowed = block.allowedValues?.allowedValues;
         const options = oneOfValues(allowed);
-        if (options) override.allowedValues = options;
+        const constraint = actionConstraint(allowed, path);
+        if (constraint) override.constraint = constraint;
+        else if (constraint === null) override.allowedValues = null;
+        else if (options) override.allowedValues = options;
         else if (allowed?.type === 'oneOf' && allowed.oneOf?.oneOf?.otherValueAllowed?.allowed === true) override.allowedValues = null;
         else throw new Error(`unsupported constraint override at ${path}`);
         break;
@@ -398,7 +444,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     const declared = at.metadata.parameters ?? {};
     const ids = Object.keys(declared);
     const order: string[] = at.metadata.parameterOrdering ?? ids;
-    const earlier = new Set<string>();
+    const earlier = new Map<string, WireDataType>();
     if (!Array.isArray(order) || new Set(order).size !== order.length || order.length !== ids.length
         || order.some(id => typeof id !== 'string' || !Object.hasOwn(declared, id))) {
       throw new Error(`action ${apiName}: invalid parameter ordering`);
@@ -424,11 +470,12 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
           throw new Error(`action ${apiName}: invalid default property for ${id}`);
         }
       }
-      earlier.add(id);
       const required = validation?.required?.type === 'required';
       const allowedValues = oneOfValues(validation?.allowedValues);
+      const constraint = actionConstraint(validation?.allowedValues, path);
       parameters[id] = {
         dataType,
+        ...(constraint ? { constraint } : {}),
         ...(defaultValue ? { defaultValue } : {}),
         ...(conditionalOverrides.length ? { conditionalOverrides } : {}),
         required,
@@ -436,6 +483,8 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
         ...(param.displayMetadata?.displayName ? { displayName: param.displayMetadata.displayName } : {}),
         ...(param.displayMetadata?.description ? { description: param.displayMetadata.description } : {}),
       };
+      checkActionConstraints(parameters[id], earlier, path);
+      earlier.set(id, dataType);
     }
     const objectTypeOfParameter = (id: string) => {
       const dataType = parameters[id]?.dataType;

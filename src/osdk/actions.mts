@@ -5,6 +5,7 @@ import { compareSqlTimestamps, parseSqlTimestamp, SqlTimestamp } from '../ontolo
 import { isLinkActionRule, type ActionDefault, type ActionTypeModel, type ApplyScenarioRuleModel, type IrCondition,
   type LinkActionRuleModel, type OntologyModel, type ValueSource, type WireDataType } from './model.mts';
 import { type OntologyStore, StoreError, coerceValue, type Change, type Edit, type PrimaryKey, type Row } from './store.mts';
+import { constraintFailures } from './action-constraints.mts';
 import { attachmentCardinality, isAttachmentRid } from './attachment-values.mts';
 import { parseObjectRid } from './query.mts';
 import { isScenarioRid } from './scenario-wire.mts';
@@ -242,13 +243,17 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     const param = action.parameters[name];
     let required = param.required;
     let allowedValues = param.allowedValues;
+    let constraint = param.constraint;
     const constraints: Json[] = [];
     let ok = true;
     try {
       const selected = param.conditionalOverrides?.find(block =>
         evaluateCondition(block.condition, criterionValues, readProperty));
       required = selected?.required ?? required;
-      if (selected?.allowedValues !== undefined) allowedValues = selected.allowedValues ?? undefined;
+      if (selected?.allowedValues !== undefined || selected?.constraint !== undefined) {
+        allowedValues = selected.allowedValues ?? undefined;
+        constraint = selected.constraint;
+      }
       let value = Object.hasOwn(raw, name) ? raw[name] : undefined;
       if (value === undefined) {
         const source = selected?.defaultValue ?? param.defaultValue;
@@ -280,6 +285,11 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
         ok = false;
         constraints.push({ type: 'oneOf', options: allowedValues.map((value) => ({ displayName: String(value), value })), otherValuesAllowed: false });
       }
+    }
+    if (ok && constraint && values[name] != null) {
+      constraints.push(...constraintFailures(constraint, values[name], id =>
+        parameters[id]?.result === 'VALID' ? values[id] : undefined));
+      ok = constraints.length === 0;
     }
     if (!ok) valid = false;
     parameters[name] = { result: ok ? 'VALID' : 'INVALID', evaluatedConstraints: constraints, required };
