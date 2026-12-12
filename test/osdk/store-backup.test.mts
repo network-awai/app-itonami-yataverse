@@ -69,6 +69,73 @@ test('a torn final journal line does not swallow later commits', () => {
   }
 });
 
+test('a damaged complete journal record cannot erase later Action results during recovery', () => {
+  const dataDir = scratch();
+  try {
+    const model = deleteProbe();
+    const store = new OntologyStore(model, dataDir);
+    store.replaceAll({});
+    const operationId = store.beginAction();
+    store.commit([item('middle')]);
+    store.commit([item('last')], { operationId });
+    const dir = path.join(dataDir, model.id);
+    const journal = path.join(dir, 'edits.jsonl');
+    const snapshot = path.join(dir, 'objects.json');
+    const original = readFileSync(journal, 'utf8');
+    const saved = readFileSync(snapshot);
+    const lines = original.split('\n');
+    for (const [index, damaged] of [
+      [1, '{"seq":3,'], [1, 'null'], [2, '{"seq":4,'], [2, lines[1]],
+      [2, '{"seq":"4","edits":[]}'], [2, '{"seq":-1,"edits":[]}'], [2, '{"edits":[]}'],
+    ] as const) {
+      const input = lines.with(index, damaged).join('\n');
+      writeFileSync(journal, input);
+      for (const readOnly of [true, false]) {
+        const replay = new OntologyStore(model, dataDir);
+        assert.throws(() => replay.load({ readOnly }), /invalid journal record|sequence gap/);
+        assert.equal(readFileSync(journal, 'utf8'), input);
+        assert.deepEqual(readFileSync(snapshot), saved);
+      }
+    }
+    // Reinstating the intact journal recovers the edits and original completion together.
+    writeFileSync(journal, original);
+    const replay = new OntologyStore(model, dataDir);
+    assert.ok(replay.load());
+    assert.equal(replay.actionStatus(operationId), 'succeeded');
+    assert.equal(replay.count(), 2);
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('a torn Action completion interrupts only that operation and permits a clean restart', () => {
+  const dataDir = scratch();
+  try {
+    const model = deleteProbe();
+    const store = new OntologyStore(model, dataDir);
+    store.replaceAll({});
+    const completed = store.beginAction();
+    store.commit([item('first')], { operationId: completed });
+    const running = store.beginAction();
+    store.commit([item('unfinished')], { operationId: running });
+    const journal = path.join(dataDir, model.id, 'edits.jsonl');
+    // Even valid JSON is uncommitted without the terminating newline.
+    writeFileSync(journal, readFileSync(journal, 'utf8').slice(0, -1));
+    const replay = new OntologyStore(model, dataDir);
+    assert.ok(replay.load());
+    assert.equal(replay.actionStatus(running), 'interrupted');
+    assert.equal(replay.get('ProbeItem', 'unfinished'), undefined);
+    const next = replay.beginAction();
+    replay.commit([item('next')], { operationId: next });
+    const again = new OntologyStore(model, dataDir);
+    assert.ok(again.load());
+    assert.deepEqual([completed, running, next].map(id => again.actionStatus(id)), ['succeeded', 'interrupted', 'succeeded']);
+    assert.equal(again.count(), 2);
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
 test('a snapshot without a sequence number is upgraded on load', () => {
   const dataDir = scratch();
   try {

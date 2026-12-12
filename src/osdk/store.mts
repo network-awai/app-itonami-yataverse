@@ -436,12 +436,17 @@ export class OntologyStore {
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         if (!line.trim()) continue;
+        // Only the unterminated tail can be an interrupted append. Never compact
+        // through a damaged complete record and discard later edits or receipts.
+        if (i === lines.length - 1) { rewrite = true; break; }
         let entry;
         try { entry = JSON.parse(line); } catch { entry = undefined; }
-        const complete = i < lines.length - 1; // followed by a newline
-        if (!entry || !complete) { rewrite = true; break; } // torn final line after a crash
-        if (typeof entry.seq === 'number') {
-          if (entry.seq <= this.#seq) { rewrite = true; continue; } // already in the snapshot
+        if (!entry || !Array.isArray(entry.edits) ||
+            (entry.seq === undefined ? !legacy : !Number.isSafeInteger(entry.seq) || entry.seq < 1)) {
+          throw new Error(`${journal}: invalid journal record at line ${i + 1}`);
+        }
+        if (entry.seq !== undefined) {
+          if (!legacy && entry.seq <= saved.seq) { rewrite = true; continue; } // already in the snapshot
           if (entry.seq !== this.#seq + 1) throw new Error(`${journal}: sequence gap, expected ${this.#seq + 1} but found ${entry.seq}`);
         }
         if (entry.receipt) {
