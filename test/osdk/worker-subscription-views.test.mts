@@ -20,12 +20,12 @@ class Endpoint extends EventTarget {
 
 // Exercise the Worker's real queue, captures and diffing with a controlled
 // revision race. Only the socket transport and backing view are synthetic.
-function fixture(t: TestContext, linkStream = false, verifyActivity?: () => Promise<boolean>) {
+function fixture(t: TestContext, linkStream = false, verifyActivity?: () => Promise<boolean>, model = deleteProbe()) {
   const socket = new Endpoint();
   const feeds = new Map<string, Endpoint>();
   const reads: string[] = [];
   const resolved: unknown[] = [];
-  const store = new OntologyStore(deleteProbe());
+  const store = new OntologyStore(model);
   const original = globalThis.Response;
   Object.assign(globalThis, { Response: class {}, WebSocketPair: class { 0 = {}; 1 = socket; } });
   t.after(() => {
@@ -38,7 +38,7 @@ function fixture(t: TestContext, linkStream = false, verifyActivity?: () => Prom
     ProbeItem: label ? [{ itemId: 'item', parentId: 'p', weight: 1, label }] : [],
   });
   populate();
-  const race = { once: false };
+  const race = { once: false, always: false, denied: false };
   serveScenarioSubscriptions({
     urlScope: null, urlBranch: null, mainScope: 'main', linkStream, verifyActivity,
     expiresAt: Date.now() + 60_000, now: () => new Date(), resolveObjectSet: async set => { resolved.push(set); return set; },
@@ -50,7 +50,8 @@ function fixture(t: TestContext, linkStream = false, verifyActivity?: () => Prom
     readView: async (rid, branch, read) => {
       reads.push([rid, branch].join('/'));
       const result = await read({ store, temporary: new Map() });
-      if (race.once) {
+      if (race.denied) throw new StoreError(403, 'PERMISSION_DENIED', 'SnapshotPermissionDenied');
+      if (race.once || race.always) {
         race.once = false;
         populate('current');
         throw new StoreError(409, 'CONFLICT', 'SubscriptionViewChanged');
@@ -125,15 +126,15 @@ test('aggregate byte budget counts shared baselines once and isolates oversized 
 test('overflow reserves retained occurrences before additions, without resolving rejected queries', async t => {
   const { subscribe, socket, feeds, reads, resolved, populate } = fixture(t);
   const same = objects(1);
-  const copies = Array(31).fill(same);
+  const copies = Array(63).fill(same);
   const first = await subscribe([...copies, objects(2), same, objects(3)]);
-  assert.equal(new Set(first.slice(0, 32).map(r => r.id)).size, 32);
-  assert.deepEqual(first.slice(32), [capacity, capacity]);
+  assert.equal(new Set(first.slice(0, 64).map(r => r.id)).size, 64);
+  assert.deepEqual(first.slice(64), [capacity, capacity]);
   assert.equal(resolved.length, 4); // Two watches, initial capture plus catch-up.
   reads.length = resolved.length = 0;
   const other = { ...objects(4), scenarioRid: 'ri.actions..scenario.' + crypto.randomUUID() };
   const excess = { objectSet: { type: 'reference', reference: 'unused' } };
-  const kept = [first[31], ...first.slice(0, 31)];
+  const kept = [first[63], ...first.slice(0, 63)];
   const next = await subscribe([other, objects(2), ...copies, excess, same]);
   assert.deepEqual(next, [capacity, ...kept, capacity, capacity]);
   assert.deepEqual(reads, ['main/']);
@@ -148,10 +149,10 @@ test('overflow reserves retained occurrences before additions, without resolving
 test('invalid entries do not consume slots and tiny malformed lists remain bounded', async t => {
   const { subscribe, socket, reads } = fixture(t);
   const invalid = { type: 'error', errors: [{ error: 'UnsupportedObjectSet', args: [] }] };
-  const results = await subscribe([null, ...Array(32).fill(objects(0)), null, objects(1)]);
+  const results = await subscribe([null, ...Array(64).fill(objects(0)), null, objects(1)]);
   assert.deepEqual(results[0], invalid);
-  assert.ok(results.slice(1, 33).every(r => r.type === 'success'));
-  assert.deepEqual(results.slice(33), [invalid, capacity]);
+  assert.ok(results.slice(1, 65).every(r => r.type === 'success'));
+  assert.deepEqual(results.slice(65), [invalid, capacity]);
   reads.length = 0;
   await socket.signal({ id: 'malformed', requests: Array(1025).fill(0) });
   assert.equal(socket.closeCode, 1008);
@@ -220,20 +221,20 @@ test('unrelated lists, large request IDs and excessive repeated replies still ha
   }
 });
 
-test('repeated oversized lists keep the first 32 IDs and bound response fan-out per read', async t => {
+test('repeated oversized lists keep the first 64 IDs and bound response fan-out per read', async t => {
   const { subscribe, socket, reads } = fixture(t, true);
-  const requests = Array.from({ length: 33 }, (_, i) => ({
+  const requests = Array.from({ length: 65 }, (_, i) => ({
     selectedObjects: [{ objectType: 'ProbeParent', primaryKey: { parentId: String(i) } }], linkTypes: ['items'],
   }));
   const [first] = await subscribe(requests.slice(0, 1));
   reads.length = 0;
   await Promise.all(Array.from({ length: 32 }, (_, i) => socket.signal({ id: String(i), requests })));
   assert.equal(socket.messages.length, 32);
-  assert.equal(reads.length, 2); // 31 × 33 = 1023 entries, then another batch.
+  assert.equal(reads.length, 3); // At most 15 × 65 positions per batch.
   const responses = socket.messages[0].responses;
   assert.deepEqual(responses[0], first);
-  assert.equal(new Set(responses.slice(0, 32).map((r: any) => r.id)).size, 32);
-  assert.deepEqual(responses[32], capacity);
+  assert.equal(new Set(responses.slice(0, 64).map((r: any) => r.id)).size, 64);
+  assert.deepEqual(responses[64], capacity);
   for (const [i, message] of socket.messages.entries()) {
     assert.deepEqual(message, { type: 'subscribeResponses', id: String(i), responses });
   }
@@ -303,4 +304,130 @@ test('removal batches respect the original frame size and never cross a reorder'
   ]);
   assert.deepEqual(reads, ['main/', 'main/', 'main/']);
   assert.deepEqual(socket.messages.at(-1), { type: 'subscribeResponses', id: 'reorder', responses: [two, one] });
+});
+
+test('expanding queries share captures across aliases and leave room for direct reads', async t => {
+  const { subscribe, resolved, socket, populate, feeds } = fixture(t);
+  const sets = Array.from({ length: 33 }, (_, i) => ({
+    objectSet: { type: 'union', objectSets: [objects(i).objectSet] },
+  }));
+  const full = sets.slice(0, 32);
+  const first = await subscribe(full);
+  assert.ok(first.every(r => r.type === 'success'));
+  resolved.length = 0;
+  const extra = { objectSet: { type: 'reference', reference: 'never-resolve' } };
+  const next = await subscribe([extra, sets[32], ...full, sets[0], objects(44)]);
+  assert.deepEqual(next.slice(0, 34), [capacity, capacity, ...first]);
+  assert.equal(new Set(next.slice(2).map(r => r.id)).size, 34);
+  assert.ok(next.slice(2).every(r => r.type === 'success'));
+  assert.equal(resolved.length, 33);
+  assert.ok(!resolved.some(set => JSON.stringify(set) === JSON.stringify(extra.objectSet)));
+  populate('updated');
+  await feeds.get('main')!.signal();
+  assert.deepEqual(socket.messages.map(m => m.id).sort(), next.slice(2).map(r => r.id).sort());
+});
+
+test('shrinking an oversubscribed query list retries the watch that now fits', async t => {
+  const { subscribe, socket } = fixture(t);
+  const sets = Array.from({ length: 33 }, (_, i) => ({
+    objectSet: { type: 'union', objectSets: [objects(i).objectSet] },
+  }));
+  const first = await subscribe([...sets, objects(123)]);
+  assert.deepEqual(first[32], capacity);
+  await Promise.all([
+    socket.signal({ id: 'drop-direct', requests: sets }),
+    socket.signal({ id: 'drop-set', requests: sets.slice(1) }),
+  ]);
+  const replies = socket.messages.filter(m => m.type === 'subscribeResponses');
+  assert.deepEqual(replies[0].responses, first.slice(0, 33));
+  assert.deepEqual(replies[1].responses.slice(0, 31), first.slice(1, 32));
+  assert.equal(replies[1].responses[31].type, 'success');
+});
+
+test('a full queue of releases keeps a single original listener across read boundaries', async t => {
+  const { subscribe, reads, socket, feeds, populate } = fixture(t);
+  const sets = Array.from({ length: 64 }, (_, i) => objects(i));
+  const first = await subscribe(sets);
+  assert.ok(first.every(r => r.type === 'success'));
+  reads.length = 0;
+  await Promise.all(sets.slice(1).map((_, i) => socket.signal({ id: String(i), requests: sets.slice(i + 1) })));
+  assert.equal(reads.length, 3);
+  for (let i = 0; i < 63; i++) {
+    assert.deepEqual(socket.messages.shift(), { type: 'subscribeResponses', id: String(i), responses: first.slice(i + 1) });
+    assert.deepEqual(socket.messages.shift(), { type: 'subscriptionClosed', id: first[i].id, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+  }
+  populate('survivor');
+  await feeds.get('main')!.signal();
+  assert.deepEqual(socket.messages.map(m => m.id), [first[63].id]);
+});
+
+test('multiple link types share a watch across reordered names and do not displace retained IDs', async t => {
+  const model = deleteProbe();
+  const items = model.links.find(link => link.apiName === 'items')!;
+  model.links = [...model.links, { ...items, apiName: 'otherItems', linkTypeId: 'other-items' }];
+  const { subscribe } = fixture(t, true, undefined, model);
+  const requests = Array.from({ length: 33 }, (_, i) => ({
+    selectedObjects: [{ objectType: 'ProbeParent', primaryKey: { parentId: String(i) } }],
+    linkTypes: ['items', 'otherItems'],
+  }));
+  const full = requests.slice(0, 32);
+  const first = await subscribe(full);
+  assert.ok(first.every(r => r.type === 'success'));
+  const next = await subscribe([requests[32], ...full,
+    { ...requests[0], linkTypes: ['otherItems', 'items'] },
+    { ...requests[32], linkTypes: ['items', 'items'] },
+  ]);
+  assert.deepEqual(next.slice(0, 33), [capacity, ...first]);
+  assert.ok(next.slice(33).every(r => r.type === 'success'));
+  assert.equal(new Set(next.slice(1).map(r => r.id)).size, 34);
+});
+
+test('a registration revision race preserves the existing baseline and retries new aliases on the current view', async t => {
+  const { subscribe, socket, feeds, populate, race, reads } = fixture(t);
+  const request = objects(0);
+  populate('original');
+  const [first] = await subscribe([request]);
+  populate('discarded');
+  reads.length = 0;
+  race.once = true;
+  const next = await subscribe([request, request]);
+  assert.deepEqual(next[0], first);
+  assert.equal(next[1].type, 'success');
+  assert.notEqual(next[1].id, first.id);
+  assert.deepEqual(reads, ['main/', 'main/']);
+  assert.equal(socket.messages.length, 0);
+  await feeds.get('main')!.signal();
+  assert.deepEqual(socket.messages.map(m => [m.id, m.updates[0].object.label]), [[first.id, 'current']]);
+});
+
+test('a registration retry rechecks authority and never sends a stale acknowledgement', async t => {
+  let checks = 0;
+  const { socket, race, reads, feeds } = fixture(t, false, async () => ++checks === 1);
+  race.once = true;
+  await socket.signal({ id: 'subscribe', requests: [objects(1)] });
+  assert.deepEqual(reads, ['main/']);
+  assert.equal(socket.closeCode, 1008);
+  assert.equal(feeds.size, 0);
+  assert.deepEqual(socket.messages, []);
+});
+
+test('registration retries are bounded on revision churn and never retry permission denial', async t => {
+  await t.test('churn', async t => {
+    const { socket, race, reads, feeds } = fixture(t);
+    race.always = true;
+    await socket.signal({ id: 'subscribe', requests: [objects(1)] });
+    assert.equal(reads.length, 3);
+    assert.equal(socket.closeCode, 1013);
+    assert.deepEqual(socket.messages, []);
+    assert.equal(feeds.size, 0);
+  });
+  await t.test('permission denied', async t => {
+    const { subscribe, race, reads, feeds } = fixture(t);
+    race.denied = true;
+    assert.deepEqual(await subscribe([objects(1)]), [
+      { type: 'error', errors: [{ error: 'SnapshotPermissionDenied', args: [] }] },
+    ]);
+    assert.equal(reads.length, 1);
+    assert.equal(feeds.size, 0);
+  });
 });

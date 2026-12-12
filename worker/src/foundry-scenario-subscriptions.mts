@@ -24,6 +24,7 @@ interface Watch {
   key: string;
   rid: string;
   branch?: string;
+  expands: boolean;
   capture: (context: EvalContext, catalog: ReadonlyMap<string, PublishedSeries> | undefined, limits: MembershipLimits) => Promise<Membership>;
 }
 
@@ -44,10 +45,15 @@ function changes(before: Snapshot, after: Snapshot): Json | undefined {
 
 const scopeKey = (watch: Watch) => subscriptionKey([watch.rid, watch.branch]);
 const MAX_VIEWS = 16;
-const MAX_SUBSCRIPTIONS = 32;
+const MAX_REPLIES_PER_BATCH = 32;
 const MAX_REQUEST_BYTES = 32 * 1024;
 const MAX_PENDING_BATCHES = 8;
-const MAX_PENDING_REPLIES = 2 * MAX_SUBSCRIPTIONS;
+const MAX_PENDING_REPLIES = 2 * MAX_REPLIES_PER_BATCH;
+// Bound the number of independently addressed listeners by the number
+// of single-listener releases we can queue. Keep the former evaluation
+// ceiling for queries that can expand into more sets or link types.
+const MAX_LISTENERS = MAX_PENDING_REPLIES;
+const MAX_EXPANDING_WATCHES = 32;
 
 // A valid object or link request takes more than 32 bytes. Bound the
 // positional error array even for frames full of malformed tiny entries.
@@ -57,6 +63,15 @@ const MAX_FRAME_BYTES = 1024 * 1024;
 const SUBSCRIPTION_LIMITS = { maxMembers: MAX_MEMBERS, maxBytes: MAX_FRAME_BYTES };
 const encoder = new TextEncoder();
 const bad = (name: string) => new StoreError(400, 'INVALID_ARGUMENT', name);
+
+// Single-source queries need no temporary-set reads or set expansion.
+// The frame, per-capture and aggregate snapshot budgets apply to both.
+function expands(request: Json, linkStream: boolean): boolean {
+  if (linkStream) return !Array.isArray(request.linkTypes) || new Set(request.linkTypes).size > 1;
+  const set = request.objectSet;
+  return !(set?.type === 'base' || set?.type === 'static'
+    || (set?.type === 'filter' && set.objectSet?.type === 'base'));
+}
 
 interface RegistrationBatch {
   requests: unknown[];
@@ -84,7 +99,7 @@ function requestSequence(requests: unknown[]): string[] | undefined {
 // A shrinking frame must be an ordered subsequence of its predecessor.
 // Keep the positions in that predecessor, not a copy of each request.
 function retainedPositions(previous: string[], current: string[]): number[] | undefined {
-  if (previous.length > MAX_SUBSCRIPTIONS || current.length >= previous.length) return;
+  if (previous.length > MAX_LISTENERS || current.length >= previous.length) return;
   const keep: number[] = [];
   let cursor = 0;
   for (const key of current) {
@@ -124,6 +139,7 @@ export function serveScenarioSubscriptions({
   let pendingBatches = 0;
   let pendingReplies = 0;
   let previousSequence: string[] | undefined = [];
+  let mayShrink = true;
   let tail: RegistrationBatch | undefined;
   let closed = false;
 
@@ -186,7 +202,9 @@ export function serveScenarioSubscriptions({
 
   // One authorized view per (scenario, branch) per pass. The callback
   // cannot publish any results until readView has checked the revision.
-  async function readBatch(watches: Watch[], reserved: Subscription[], registration?: Map<Watch, Registration>) {
+  async function readBatch(
+    watches: Watch[], reserved: Subscription[], registration?: Map<Watch, Registration>, retries = 2,
+  ): Promise<Map<Watch, ReadResult>> {
     const { rid, branch } = watches[0];
     const results = new Map<Watch, ReadResult>();
     // Preserve the previous aggregate ceiling of sixteen full snapshots.
@@ -230,6 +248,19 @@ export function serveScenarioSubscriptions({
         }
       });
     } catch (failure) {
+      // Refreshes are rescheduled by the feed. A registration has to
+      // answer this request in order, using only a committed view.
+      if (registration && failure instanceof StoreError && failure.errorName === 'SubscriptionViewChanged') {
+        results.clear();
+        if (closed) return results;
+        if (!retries) throw failure; // enqueue closes with 1013 so the SDK can resynchronize.
+        if (now().getTime() >= expiresAt) {
+          close(1008, 'Access token expired');
+          return results;
+        }
+        if (verifyActivity && !await stillAuthorized()) return results;
+        return readBatch(watches, reserved, registration, retries - 1);
+      }
       for (const watch of watches) results.set(watch, { failure });
     }
     return results;
@@ -312,14 +343,14 @@ export function serveScenarioSubscriptions({
         throw bad('InvalidLinkSubscription');
       }
       const key = subscriptionKey([rid, branch, request.selectedObjects, [...new Set(request.linkTypes)].sort()]);
-      return { rid, branch, key, capture: async (context, _catalog, limits) => ({
+      return { rid, branch, key, expands: expands(request, linkStream), capture: async (context, _catalog, limits) => ({
         kind: 'links', members: captureLinkMembership(context, request, limits),
       }) };
     }
     if (!supportsObjectSet(request.objectSet)) throw bad('UnsupportedObjectSet');
     const fields = subscriptionFields(request);
     const key = subscriptionKey([rid, branch, request.objectSet, fields]);
-    return { rid, branch, key, capture: async (context, catalog, limits) => {
+    return { rid, branch, key, expands: expands(request, linkStream), capture: async (context, catalog, limits) => {
       const resolved = await resolveObjectSet(request.objectSet);
       const result = evaluateObjectSet(resolved, { ...context, forSubscription: true });
       return { kind: 'objects', members: captureObjectMembership(context.store.model, result, fields, catalog, limits) };
@@ -331,8 +362,9 @@ export function serveScenarioSubscriptions({
     // positional responses and distinct IDs, even for equivalent requests.
     const existing = groupSubscriptions(subscriptions, sub => sub.watch.key);
     const groups = new Map<string, { watch: Watch; indexes: number[] }>();
-    const additions: number[] = [];
-    let remaining = MAX_SUBSCRIPTIONS;
+    const additions: { index: number; watch: Watch }[] = [];
+    const expanding = new Set<string>();
+    let remaining = MAX_LISTENERS;
     const responses: Json[] = [];
     const slots: Subscription[] = [];
     for (const [index, request] of batch.requests.entries()) {
@@ -341,8 +373,10 @@ export function serveScenarioSubscriptions({
         const group = groups.get(watch.key);
         // Match each previous listener at most once. Extra occurrences of
         // an existing key compete with other additions in wire order.
-        if ((group?.indexes.length ?? 0) < (existing.get(watch.key)?.length ?? 0)) remaining--;
-        else additions.push(index);
+        if ((group?.indexes.length ?? 0) < (existing.get(watch.key)?.length ?? 0)) {
+          remaining--;
+          if (watch.expands) expanding.add(watch.key);
+        } else additions.push({ index, watch });
         if (group) group.indexes.push(index);
         else groups.set(watch.key, { watch, indexes: [index] });
       } catch (failure) {
@@ -352,8 +386,17 @@ export function serveScenarioSubscriptions({
 
     // Reject only excess positions, before resolving references, reading
     // views or opening feeds. Previously admitted IDs survive a prepend.
-    if (additions.length > remaining) {
-      for (const index of additions.slice(remaining)) responses[index] = subscriptionError('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
+    let rejected = false;
+    for (const { index, watch } of additions) {
+      if (!remaining || (watch.expands && expanding.size >= MAX_EXPANDING_WATCHES && !expanding.has(watch.key))) {
+        responses[index] = subscriptionError('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
+        rejected = true;
+        continue;
+      }
+      if (watch.expands) expanding.add(watch.key);
+      remaining--;
+    }
+    if (rejected) {
       for (const [key, group] of groups) {
         group.indexes = group.indexes.filter(index => !responses[index]);
         if (!group.indexes.length) groups.delete(key);
@@ -438,7 +481,11 @@ export function serveScenarioSubscriptions({
     const { id, requests } = value;
     const sequence = requestSequence(requests);
     const extendsPrevious = sequence && previousSequence?.every((key, index) => sequence[index] === key);
-    const keep = sequence && previousSequence ? retainedPositions(previousSequence, sequence) : undefined;
+    const keep = mayShrink && sequence && previousSequence ? retainedPositions(previousSequence, sequence) : undefined;
+    // Dropping a watch may make a previously rejected query eligible.
+    // Re-evaluate the smaller list instead of replaying a capacity error.
+    mayShrink = requests.length <= MAX_EXPANDING_WATCHES || (!!sequence &&
+      new Set(sequence.filter((_, i) => expands(requests[i], linkStream))).size <= MAX_EXPANDING_WATCHES);
     previousSequence = sequence;
     const reply = { id, count: requests.length };
     const idBytes = encoder.encode(JSON.stringify(id)).byteLength;
@@ -447,7 +494,7 @@ export function serveScenarioSubscriptions({
     // switches direction and starts a separate batch, as does re-addition.
     // A running read, a reorder or a revision notification ends sharing.
     if (tail && (tail.removing ? keep : extendsPrevious)
-        && tail.positions + reply.count <= MAX_REQUEST_ENTRIES && tail.replies.length < MAX_SUBSCRIPTIONS) {
+        && tail.positions + reply.count <= MAX_REQUEST_ENTRIES && tail.replies.length < MAX_REPLIES_PER_BATCH) {
       const combined = tail.removing ? tail.bytes + idBytes : tail.idBytes + bytes;
       if (combined <= MAX_REQUEST_BYTES) {
         if (!tail.removing) tail.requests = requests;

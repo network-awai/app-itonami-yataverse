@@ -4229,7 +4229,7 @@ async function publicationRefresh(t: import('node:test').TestContext, kind: 'lin
   assert.equal(oldItem.log.length, 2);
 }
 
-test('32 distinct object and link subscriptions preserve IDs across reordering and slot reuse', { timeout: 15000 }, async t => {
+test('64 distinct object and link subscriptions preserve IDs across reordering and slot reuse', { timeout: 15000 }, async t => {
   const ontology = 'ri.ontology.main.ontology.12f62109-7717-4a30-80b1-13a7bc0ff66f';
   const snapshot = buildOntologySnapshot({
     id: 'subscription-capacity',
@@ -4332,24 +4332,29 @@ test('32 distinct object and link subscriptions preserve IDs across reordering a
       assert.equal(replay[31].type, 'success');
       assert.ok(distinct.every((r: any) => r.id !== replay[31].id));
       const excess = { type: 'error', errors: [{ error: 'SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED', args: [] }] };
-      const current = [...full.slice(1), ...more, full[0]];
+      const current = [...full.slice(1), ...more, full[0], ...Array.from({ length: 32 }, (_, i) => request('c' + i))];
+      wire.send('extend', current);
+      const { responses: extended } = await wire.next();
+      assert.deepEqual(extended.slice(0, 32), replay);
+      assert.ok(extended.every((r: any) => r.type === 'success'));
+      assert.equal(new Set(extended.map((r: any) => r.id)).size, 64);
       wire.send('overflow', [request('b'), ...current, full[0]]);
       assert.deepEqual(await wire.next(), {
-        type: 'subscribeResponses', id: 'overflow', responses: [excess, ...replay, excess],
+        type: 'subscribeResponses', id: 'overflow', responses: [excess, ...extended, excess],
       });
       // Release exactly one ID. The first new entry gets its slot, even
       // though the second one aliases an existing watch.
       wire.send('reuse', [request('b'), ...current.slice(1), full[0]]);
       const { responses: reuse } = await wire.next();
       assert.equal(reuse[0].type, 'success');
-      assert.ok(replay.every((r: any) => r.id !== reuse[0].id));
-      assert.deepEqual(reuse.slice(1), [...replay.slice(1), excess]);
+      assert.ok(extended.every((r: any) => r.id !== reuse[0].id));
+      assert.deepEqual(reuse.slice(1), [...extended.slice(1), excess]);
       assert.deepEqual(await wire.next(), {
-        type: 'subscriptionClosed', id: replay[0].id, cause: { type: 'reason', reason: 'USER_CLOSED' },
+        type: 'subscriptionClosed', id: extended[0].id, cause: { type: 'reason', reason: 'USER_CLOSED' },
       });
       wire.send('retry', [request('b'), ...current.slice(1)]);
       assert.deepEqual(await wire.next(), {
-        type: 'subscribeResponses', id: 'retry', responses: reuse.slice(0, 32),
+        type: 'subscribeResponses', id: 'retry', responses: reuse.slice(0, 64),
       });
       const closed = once(wire.socket, 'close');
       wire.send('oversized', [request('x'.repeat(32 * 1024))]);
