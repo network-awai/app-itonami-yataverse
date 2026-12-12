@@ -17,6 +17,7 @@ import { decode as decodePng, encode as encodePng } from 'fast-png';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import type { GeotimeSeriesProperty, TimeSeriesProperty } from '@osdk/api';
+import { assertSubscriptionReplay } from '../../test/foundry/subscription-replay.mts';
 import { assertLinkRefresh, childIds, largeParent } from '../../test/foundry/link-refresh.mts';
 import { createObjectClient } from '../../src/osdk/object-client.mts';
 import { watchItem } from '../../test/foundry/object-client.mts';
@@ -4227,7 +4228,7 @@ async function publicationRefresh(t: import('node:test').TestContext, kind: 'lin
   assert.equal(oldItem.log.length, 2);
 }
 
-test('authorized CAR publication updates live SDK object and link subscriptions without an Action', { timeout: 18000 }, async (t) => {
+test('authorized CAR publication updates live SDK subscriptions and preserves delivery after recovery', { timeout: 18000 }, async (t) => {
   const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
   await mkdir(output, { recursive: true });
   const dir = await mkdtemp(join(output, 'main-publication-workerd-'));
@@ -4630,6 +4631,13 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   assert.equal((await recovery.json()).basisCid, initial.basisCid);
   assert.equal((await sdk(read)(child).fetchOne('old')).label, 'old');
   assert.equal((await sdk(read)(child).fetchOne('common')).label, 'retained');
+  const originAfterRecovery = (await mf.ready).origin;
+  const writer = createPlatformClient(originAfterRecovery, async () => write);
+  await assertSubscriptionReplay(sdk(read, originAfterRecovery), child, 'id', async (object, ...labels) => {
+    await Actions.applyBatch(writer, ontology, edit.apiName, {
+      requests: labels.map(label => ({ parameters: { object, label } })),
+    });
+  });
 });
 
 test('official SDK uploads private attachments through Worker Actions and reopens them after restart', async (t) => {

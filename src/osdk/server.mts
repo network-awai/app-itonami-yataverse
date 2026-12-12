@@ -1671,12 +1671,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   type Subscription = (ObjectSubscription | LinkSubscription) & { requestKey: string; branch?: string };
   const sockets = new Map<WebSocket, Map<string, Subscription>>();
 
-  const memberKey = (type: string, pk: PrimaryKey) => `${type}\0${pkKey(pk)}`;
   const membership = (store: OntologyStore, result: ReturnType<typeof evaluate>, fields: ReturnType<typeof subscriptionFields>) =>
     captureObjectMembership(viewOf(store).model, result, fields, options.timeSeriesByModel?.get(store.model.id));
 
   function broadcastChanges(store: OntologyStore, changes: Change[]): void {
-    const changedKeys = new Set(changes.map(change => memberKey(change.objectType, change.primaryKey)));
     // A branch follows the latest commit. Share its projection only within this broadcast.
     const views = new Map<string | undefined, EvalContext>();
     function current(branch?: string) {
@@ -1712,9 +1710,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           socket.close(1013, 'Object subscription requires resynchronization');
           continue;
         }
-        // Branch edits may mask the changed row. A reference can also update independently.
-        const change = diffObjectMembership(sub.members, next,
-          sub.branch || sub.fields.references.length ? undefined : changedKeys);
+        // Compare committed snapshots just like the Worker. An edit may
+        // repeat the old value or be undone by a later edit in the same batch.
+        const change = diffObjectMembership(sub.members, next);
         sub.members = next;
         if (!change) continue;
         const frames = subscriptionFrames({ ...change, id: sub.id }, MAX_BODY_BYTES, socket.bufferedAmount);

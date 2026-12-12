@@ -8,6 +8,7 @@ import type { PublishedSeries } from '../../src/osdk/time-series.mts';
 import test from 'node:test';
 import { createClient, createScenario } from '@osdk/client';
 import { subscriptionFrames } from '../../src/osdk/subscription-wire.mts';
+import { assertSubscriptionReplay } from '../foundry/subscription-replay.mts';
 import { assertLinkRefresh, childIds, largeParent } from '../foundry/link-refresh.mts';
 import { assertObjectRefresh, objectIds } from '../foundry/object-refresh.mts';
 import { watchLinks } from '../foundry/watch-links.mts';
@@ -128,6 +129,21 @@ test('official OSDK keeps independent identical subscriptions through an unsubsc
   await afterRemoval.promise;
   assert.deepEqual(events.sort(), ['first:before:true', 'second:after:true', 'second:before:true']);
   assert.deepEqual(unexpected, []);
+});
+
+test('official OSDK subscription replay emits only committed changes after resubscribing', { timeout: 8000 }, async t => {
+  const token = randomBytes(32).toString('base64url');
+  const model = deleteProbe();
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const store = server.stores.get(model.id)!;
+  store.replaceAll({ ProbeItem: [{ itemId: 'common', label: 'retained' }, { itemId: 'old', label: 'old' }] });
+  const client = createClient(server.url, model.rid, async () => token);
+  await assertSubscriptionReplay(client, item, 'itemId', async (primaryKey, ...labels) => {
+    store.commit(labels.map(label => ({
+      type: 'modifyObject' as const, objectType: item.apiName, primaryKey, values: { label },
+    })));
+  });
 });
 
 const branch = 'ri.branch..branch.lab';

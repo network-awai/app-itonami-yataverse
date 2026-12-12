@@ -145,7 +145,7 @@ export function captureObjectMembership(
   return members;
 }
 
-export function diffObjectMembership(before: Map<string, Member>, after: Map<string, Member>, changedKeys?: Set<string>) {
+export function diffObjectMembership(before: Map<string, Member>, after: Map<string, Member>) {
   const changes: Json[] = [];
   for (const [key, member] of before) {
     if (!after.has(key)) changes.push({ type: 'object', state: 'REMOVED', object: member.locator });
@@ -163,7 +163,7 @@ export function diffObjectMembership(before: Map<string, Member>, after: Map<str
     if (prior) {
       for (const name of prior.references.keys()) if (!member.references.has(name)) return refresh;
     }
-    if (!prior || (changedKeys ? changedKeys.has(key) : prior.signature !== member.signature)) {
+    if (!prior || prior.signature !== member.signature) {
       changes.push({ type: 'object', state: 'ADDED_OR_UPDATED', object: member.object });
     }
   }
