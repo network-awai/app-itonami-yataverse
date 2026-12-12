@@ -149,7 +149,7 @@ if (import.meta.main) {
     sha256: hash(snap.carBytes),
     json: rawCid(file),
     jsonSha256: hash(file),
-    blocks: snap.blockCids.length,
+    blocks: snap.blockList.length,
     types: tables.length,
     facts: spec.facts.length,
     joins: joins.length,

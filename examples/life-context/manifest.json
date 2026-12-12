@@ -4,6 +4,7 @@
   "sha256": "37adda939f34aca2e9a9e841f703aa53719ff429fbbe2b7a5f7e237a5b744666",
   "json": "bafkreigpvipjtyk2a4ajhh5uaucwg6pwcfovi6zrjkggiawj7ajkwirjju",
   "jsonSha256": "cfaa1e99e15a0700939fb405056379f6115d547b314a8c6402c9f812ab22294d",
+  "blocks": 5,
   "types": 9,
   "facts": 174,
   "joins": 7

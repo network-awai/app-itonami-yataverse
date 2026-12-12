@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { rawCid } from "../../src/cid.mts";
 import { build, spec } from "./snapshot.mts";
 import {
   rules,
@@ -30,7 +32,20 @@ test("every source, prerequisite and rule link resolves and snapshot reproduces"
   const manifest = JSON.parse(
     readFileSync(new URL("./manifest.json", import.meta.url), "utf8"),
   );
-  assert.equal(build().rootCid, manifest.root);
+  const snapshot = build();
+  const bytes = readFileSync(new URL("./spec.json", import.meta.url));
+  const sha = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
+  assert.deepEqual(manifest, {
+    version,
+    root: snapshot.rootCid,
+    sha256: sha(snapshot.carBytes),
+    json: rawCid(bytes),
+    jsonSha256: sha(bytes),
+    blocks: snapshot.blocks.size,
+    types: spec.objectTypes.length,
+    facts: spec.facts.length,
+    joins: spec.joinMappings.length,
+  });
   assert.deepEqual(
     JSON.parse(readFileSync(new URL("./spec.json", import.meta.url), "utf8")),
     spec,
