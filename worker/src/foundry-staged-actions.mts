@@ -30,6 +30,27 @@ const MAX_EDITS = 1000;
 export const transactionNotFound = () => new StoreError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
 const invalid = () => new StoreError(400, 'INVALID_ARGUMENT', 'InvalidTransactionEdits');
 
+function requireEdit(binding: WorkerStagedAction, objectType: string, linkType?: string) {
+  if (linkType === undefined) {
+    if (binding.editObjectTypes?.includes(objectType)) return;
+    throw new StoreError(403, 'PERMISSION_DENIED', 'TransactionEditNotPermitted', { objectType });
+  }
+  if (!binding.editLinks?.some(entry => entry.objectType === objectType && entry.linkType === linkType)) {
+    throw new StoreError(403, 'PERMISSION_DENIED', 'TransactionEditNotPermitted', { objectType, linkType });
+  }
+}
+
+// Ordinary nested Actions share the caller's grants. Their link rules use the
+// forward direction, whereas direct transaction edits name the requested side.
+export function requireNestedEdit(context: EvalContext, binding: WorkerStagedAction, edit: Planned) {
+  if ('relationRid' in edit) {
+    const { forward } = relationDirections(context.store.model, edit.relationRid);
+    requireEdit(binding, forward.sourceType, forward.apiName);
+  } else {
+    requireEdit(binding, edit.objectType);
+  }
+}
+
 export function transactionEdits(context: EvalContext, binding: WorkerStagedAction, body: unknown): Planned[] {
   if (!record(body) || Object.keys(body).length !== 1 || !Array.isArray(body.edits)) throw invalid();
   const { store } = context;
@@ -39,9 +60,7 @@ export function transactionEdits(context: EvalContext, binding: WorkerStagedActi
     if (raw.type === 'addLink' || raw.type === 'removeLink') {
       if (typeof raw.linkType !== 'string') throw invalid();
       const link = findLink(store.model, objectType, raw.linkType);
-      if (!binding.editLinks?.some(entry => entry.objectType === objectType && entry.linkType === link.apiName)) {
-        throw new StoreError(403, 'PERMISSION_DENIED', 'TransactionEditNotPermitted', { objectType, linkType: link.apiName });
-      }
+      requireEdit(binding, objectType, link.apiName);
       const from = store.primaryKey(objectType, raw.primaryKey);
       const to = store.primaryKey(link.targetType, raw.linkedObjectPrimaryKey);
       const { forward } = relationDirections(store.model, link.linkTypeId);
@@ -51,9 +70,7 @@ export function transactionEdits(context: EvalContext, binding: WorkerStagedActi
         sourceKey: link === forward ? from : to, targetKey: link === forward ? to : from,
       };
     }
-    if (!binding.editObjectTypes?.includes(objectType)) {
-      throw new StoreError(403, 'PERMISSION_DENIED', 'TransactionEditNotPermitted', { objectType });
-    }
+    requireEdit(binding, objectType);
     if (raw.type === 'deleteObject') return { type: 'deleteObject', objectType, primaryKey: store.primaryKey(objectType, raw.primaryKey) };
     if ((raw.type !== 'addObject' && raw.type !== 'modifyObject') || !record(raw.properties)) throw invalid();
     const { properties } = store.type(objectType);

@@ -2916,6 +2916,15 @@ test('Worker runs the official WriteableClient inside an authorized staged Actio
   assert.equal((await browser.json()).errorName, 'BrowserActionNotAllowed');
   const revisions = await mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
   const saved = revisions.get(revisions.idFromName('main:' + ontology));
+  const denied = await fetcher('https://yataverse.com/api/v2/ontologies/yataverse/actions/stage-children/apply', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + bearer },
+    body: JSON.stringify({ parameters: { mode: 'nested-denied' } }),
+  });
+  assert.equal(denied.status, 200);
+  assert.deepEqual((await denied.json()).returnValue, {
+    statusCode: 403, errorName: 'TransactionActionNotPermitted', parameters: { actionType: stagedSetLabel.apiName },
+  });
+  assert.equal(await readRevision(saved), null, 'nested denial must leave no revision');
   const missing = await fetcher('https://yataverse.com/api/v2/ontologies/yataverse/actions/stage-children/apply', {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + bearer },
     body: JSON.stringify({ parameters: { mode: 'missing-endpoint' } }),

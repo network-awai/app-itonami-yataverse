@@ -254,8 +254,8 @@ test('Foundry Chat Completions scopes models and forwards JSON and event streams
   assert.equal(cancelled, true);
 });
 
-async function stagedWorker(stages: ReturnType<typeof hostedStagedActions>, legacy = false) {
-  const snapshot = stagedSnapshot();
+async function stagedWorker(stages: ReturnType<typeof hostedStagedActions>, { legacy = false, withLinkAction = false } = {}) {
+  const snapshot = stagedSnapshot({ withLinkAction });
   const store = fakeStore();
   for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
   const writer = 'staged-writer';
@@ -341,6 +341,59 @@ test('Worker staged Action keeps edits private and detects changes since the obj
   }
 });
 
+test('Worker staged nested Actions respect invocation and edit grants', async t => {
+  for (const mode of ['invoke-denied', 'batch', 'object-denied', 'override-denied', 'object', 'validate',
+    'link-denied', 'link-reverse', 'link-validate-denied', 'link-validate', 'link']) {
+    await t.test(mode, async () => {
+      const stages = hostedStagedActions();
+      const link = mode.startsWith('link');
+      const name = link ? 'attach-child' : setLabel.apiName;
+      const validate = mode.includes('validate');
+      const callDenied = mode === 'invoke-denied' || mode === 'batch';
+      const denied = callDenied || mode.endsWith('denied') || mode === 'link-reverse';
+      const direction = { objectType: 'Parent', linkType: 'children' };
+      stages[0].invokeActions = mode === 'invoke-denied' ? [] : [name];
+      stages[0].editObjectTypes = mode === 'object' || callDenied ? ['Child'] : [];
+      stages[0].editLinks = mode === 'link-reverse' ? [{ objectType: 'Child', linkType: 'parents' }]
+        : link && !denied ? [direction] : [];
+      let failure: { statusCode: number; errorName: string; parameters: unknown } | undefined;
+      let result: string | undefined;
+      stages[0].execute = async context => {
+        const sdk = createClient(context.baseUrl, context.ontologyRid, async () => context.token, undefined, context.fetch);
+        const parameters: Record<string, string> = link ? { parent: 'p', child: 'other' } : { id: 'other', label: 'nested' };
+        const request = { parameters, options: { mode: validate ? 'VALIDATE_ONLY' as const : 'VALIDATE_AND_EXECUTE' as const } };
+        try {
+          if (mode === 'batch') return await Actions.applyBatch(sdk, rid, name, { requests: [{ parameters }] });
+          const response = mode === 'override-denied'
+            ? await Actions.applyWithOverrides(sdk, rid, name, {
+              request, overrides: { uniqueIdentifierLinkIdValues: {}, actionExecutionTime: '2026-01-01T00:00:00.000Z' },
+            }, { preview: true })
+            : await Actions.apply(sdk, rid, name, request);
+          result = response.validation?.result;
+        } catch (error) {
+          failure = error as typeof failure;
+        }
+      };
+      const { client, revision } = await stagedWorker(stages, { withLinkAction: true });
+      await Actions.apply(client, rid, staged.apiName, { parameters: { mode } });
+      const wrote = !denied && !validate;
+      const row = await getObject(client, rid, 'Child', 'other', { select: ['label'] });
+      const parents = await LinkedObjectV2.listLinkedObjects(client, rid, 'Child', 'other', 'parents', { select: [] });
+      assert.equal(row.label, wrote && !link ? 'nested' : 'unrelated');
+      assert.deepEqual(parents.data.map(row => row.__primaryKey), wrote && link ? ['p'] : []);
+      assert.equal(Boolean(revision()), wrote);
+      if (denied) {
+        assert.equal(failure?.statusCode, 403);
+        assert.equal(failure?.errorName, callDenied ? 'TransactionActionNotPermitted' : 'TransactionEditNotPermitted');
+        assert.deepEqual(failure?.parameters, callDenied ? { actionType: name } : link ? direction : { objectType: 'Child' });
+      } else {
+        assert.equal(failure, undefined);
+        assert.equal(result, 'VALID');
+      }
+    });
+  }
+});
+
 test('Worker staged links distinguish read-only labels from endpoint replacement', { timeout: 30_000 }, async t => {
   for (const mode of ['label', 'created-label', 'legacy-label', 'replace', 'created-replace', 'legacy-replace',
     'remove', 'same-edge', 'other-edge',
@@ -388,7 +441,7 @@ test('Worker staged links distinguish read-only labels from endpoint replacement
         await resume.promise;
         if (mode === 'read-absent') await post([{ ...edge, type: 'removeLink' }]);
       };
-      const { client, revision } = await stagedWorker(stages, legacy);
+      const { client, revision } = await stagedWorker(stages, { legacy });
       const run = (mode: string) => Actions.apply(client, rid, staged.apiName, { parameters: { mode } });
       const parents = async () => (await LinkedObjectV2.listLinkedObjects(client, rid, 'Child', id, 'parents', { select: [] }))
         .data.map(row => row.__primaryKey);

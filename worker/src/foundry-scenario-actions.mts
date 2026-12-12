@@ -170,6 +170,7 @@ export async function planCarScenarioAction(
   canUseAttachment?: (rid: string) => Promise<boolean>,
   registered = false,
   canUseMedia?: (reference: PublicMediaReference) => Promise<boolean>,
+  requireEdit?: (edit: Edit | PlannedLink) => void,
 ) {
   const base = context.store;
   const action = findCarAction(base, name);
@@ -239,6 +240,13 @@ export async function planCarScenarioAction(
       type: rule.type, relationRid: rule.relationRid, sourceKey: params[rule.sourceParameter] as PrimaryKey,
       targetKey: params[rule.targetParameter] as PrimaryKey,
     })));
+  }
+  // Inspect every requested rule before staging can collapse edits or discard no-ops.
+  if (requireEdit) {
+    for (const edit of planned) {
+      if (edit.type === 'applyScenario') throw new StoreError(400, 'INVALID_ARGUMENT', 'StagedActionScopeUnsupported');
+      requireEdit(edit);
+    }
   }
   const { changes, edits, linkEdits, linkChanges } = stageCarScenarioEdits(base, planned, context, true);
   await validateStagedAttachments(base, changes, async rid => attachments.get(rid) ?? await canUseAttachment?.(rid) ?? false);

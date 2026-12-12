@@ -1,5 +1,5 @@
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction } from '@osdk/api/unstable';
-import { OntologyTransactions } from '@osdk/foundry.ontologies';
+import { Actions, OntologyTransactions } from '@osdk/foundry.ontologies';
 import { createWriteableClient, flushEdits } from '@osdk/functions/unstable-do-not-use';
 import { buildOntologySnapshot } from '../../src/ontology.mts';
 import type { ActionTypeModel } from '../../src/osdk/model.mts';
@@ -17,7 +17,7 @@ export const sqlFunctions = JSON.stringify([{ apiName: sqlFn.apiName, sql: 'SELE
 const action = (apiName: string, parameters: ActionTypeModel['parameters'] = {}, rules: ActionTypeModel['rules'] = []): ActionTypeModel =>
   ({ apiName, displayName: apiName, parameters, parameterOrdering: Object.keys(parameters), criteria: [], rules });
 const text = { dataType: { type: 'string' } as const, required: true };
-export function stagedSnapshot() {
+export function stagedSnapshot({ withLinkAction = false } = {}) {
   return buildOntologySnapshot({
     id: 'worker-staged-actions',
     connectors: [{ id: 'parents', objectType: parent.apiName }, { id: 'children', objectType: child.apiName }],
@@ -40,6 +40,15 @@ export function stagedSnapshot() {
     actionTypes: {
       [staged.apiName]: { ...action(staged.apiName, { mode: text }), execution: 'staged' },
       [describe.apiName]: { ...action(describe.apiName), execution: 'staged' },
+      ...(withLinkAction ? {
+        'attach-child': action('attach-child', {
+          parent: { dataType: { type: 'object', objectTypeApiName: parent.apiName }, required: true },
+          child: { dataType: { type: 'object', objectTypeApiName: child.apiName }, required: true },
+        }, [{
+          type: 'addLink', relationRid: 'ri.ontology.main.relation.Parent_children',
+          sourceParameter: 'parent', targetParameter: 'child',
+        }]),
+      } : {}),
       [setLabel.apiName]: action(setLabel.apiName, {
         id: { dataType: { type: 'object', objectTypeApiName: child.apiName }, required: true }, label: text,
       }, [{
@@ -61,6 +70,15 @@ export function hostedStagedActions(wait?: (context: WorkerStagedActionContext) 
     editLinks: [{ objectType: parent.apiName, linkType: 'children' }], invokeActions: [describe.apiName],
     async execute(context, { mode }) {
       const client = clientFor(context);
+      if (mode === 'nested-denied') {
+        try {
+          await Actions.apply(client, context.ontologyRid, setLabel.apiName, { parameters: { id: 'other', label: 'nested' } });
+        } catch (error) {
+          const { statusCode, errorName, parameters } = error as { statusCode: number; errorName: string; parameters: unknown };
+          return { statusCode, errorName, parameters };
+        }
+        throw new Error('Expected nested Action denial');
+      }
       if (mode === 'missing-endpoint') {
         try {
           await OntologyTransactions.postEdits(client, context.ontologyRid, context.transactionId, { edits: [

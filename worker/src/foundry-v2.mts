@@ -52,7 +52,7 @@ import {
   publicationScope, publicationUnavailable,
 } from './foundry-publication.mts';
 import { carScenarioChanges, findCarAction, planCarScenarioAction, stageCarScenarioEdits, validateStagedAttachments } from './foundry-scenario-actions.mts';
-import { transactionEdits, transactionNotFound, WorkerStagedTransaction, type WorkerStagedAction } from './foundry-staged-actions.mts';
+import { requireNestedEdit, transactionEdits, transactionNotFound, WorkerStagedTransaction, type WorkerStagedAction } from './foundry-staged-actions.mts';
 import { isScenarioRid, parseScenarioCreate, scenarioNotFound, scenarioQueryParameters } from '../../src/osdk/scenario-wire.mts';
 import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql-table-providers.mts';
 import { isDurableSavedSqlId, workerSavedSql } from './foundry-saved-sql-results.mts';
@@ -2044,9 +2044,10 @@ async function runWorkerStagedAction({ binding, bindings, operationId, body, ini
     await validateStagedAttachments(store, changes, rid => canUse(store, rid));
     await validateStagedMedia(store, changes, reference => canUseMedia(store, reference));
   }, active);
-  const validate = (context, name, input, batch = false, registered = false) => planCarScenarioAction(
-    context, name, input, batch, rejectScenarioMerge, rid => canUse(context.store, rid), registered,
+  const validate = (context, name, input, caller: WorkerStagedAction | 'registered') => planCarScenarioAction(
+    context, name, input, false, rejectScenarioMerge, rid => canUse(context.store, rid), caller === 'registered',
     reference => canUseMedia(context.store, reference),
+    caller === 'registered' ? undefined : edit => requireNestedEdit(context, caller, edit),
   );
   const runs = new Set<string>();
 
@@ -2095,15 +2096,15 @@ async function runWorkerStagedAction({ binding, bindings, operationId, body, ini
         if (ids.length > 1 || (ids.length === 1 && ids[0] !== transaction.id)) throw transactionNotFound();
         url.searchParams.delete('transactionId');
         if (route === 'actions') {
-          if (source.method !== 'POST' || !['apply', 'applyBatch', 'applyWithOverrides'].includes(operation) || tail.length) throw transactionNotFound();
+          if (source.method !== 'POST' || tail.length) throw transactionNotFound();
           if (!supportsReadQuery(url)) return unsupportedQuery();
-          if (!registered.invokeActions?.includes(name) || name === importCarAction.apiName) {
-            return error(403, 'PERMISSION_DENIED', 'NestedActionNotPermitted', {}, { actionType: name });
+          if (!['apply', 'applyWithOverrides'].includes(operation) || !registered.invokeActions?.includes(name)
+              || name === importCarAction.apiName) {
+            return error(403, 'PERMISSION_DENIED', 'TransactionActionNotPermitted', {}, { actionType: name });
           }
           const { body: input } = actionRequest(operation, await readBoundedJson(source, readCapped, readCap));
           const nested = actionFor(name);
           if (nested) {
-            if (operation === 'applyBatch') return error(400, 'INVALID_ARGUMENT', 'StagedActionBatchUnsupported');
             const { context } = await currentView();
             const { output, values } = await validateRegistered(context, nested, input);
             if (output.validation?.result !== 'VALID' || input.options?.mode === 'VALIDATE_ONLY') return reply(output);
@@ -2111,7 +2112,7 @@ async function runWorkerStagedAction({ binding, bindings, operationId, body, ini
           }
           let output;
           await stageRequest(async context => {
-            const plan = await validate(context, name, input, operation === 'applyBatch');
+            const plan = await validate(context, name, input, registered);
             output = plan.output;
             return [...plan.edits, ...plan.linkEdits];
           }, () => active);
@@ -2151,7 +2152,7 @@ async function runWorkerStagedAction({ binding, bindings, operationId, body, ini
     if (findCarAction(context.store, registered.actionType).execution !== 'staged') {
       throw new StoreError(503, 'UNAVAILABLE', 'StagedActionRegistrationInvalid');
     }
-    return validate(context, registered.actionType, input, false, true);
+    return validate(context, registered.actionType, input, 'registered');
   }
 
   try {
