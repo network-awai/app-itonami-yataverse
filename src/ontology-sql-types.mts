@@ -359,7 +359,9 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
         return structOf(fields);
       }
       if (expr.fn === 'DATE_FORMAT') return 'Utf8';
-      if (expr.fn === 'QUARTER') return 'Int32';
+      if (expr.fn === 'CURRENT_TIMESTAMP') return 'TimestampMicrosecond';
+      if (['CURRENT_DATE', 'DATE_ADD', 'DATE_SUB'].includes(expr.fn)) return 'Date32';
+      if (['DATE_DIFF', 'DATEDIFF', 'YEAR', 'MONTH', 'DAY', 'QUARTER'].includes(expr.fn)) return 'Int32';
       if (expr.fn === 'SPLIT') return listOf('Utf8');
       if (['LENGTH', 'CHAR_LENGTH', 'CHARACTER_LENGTH'].includes(expr.fn)) return 'Int32';
       if (['SUBSTR', 'SUBSTRING', 'TRIM', 'LTRIM', 'RTRIM', 'URL_ENCODE', 'URL_DECODE', 'ARRAY_JOIN'].includes(expr.fn)) return 'Utf8';

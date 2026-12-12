@@ -228,7 +228,7 @@ export function likeMatch(value, pattern, { escapeChar = null, caseInsensitive =
 
 // --- UTC Date / Time Helpers ---
 
-const ISO_DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ISO_DATE_ONLY_RE = /^(?:\d{4}|[+-]\d{4,6})-\d{2}-\d{2}$/;
 const ISO_TS_SPACE_RE = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}(?:\.\d+)?)(Z|[+-]\d{2}:?\d{2})?$/;
 
 export function parseSqlDate(val) {
@@ -245,15 +245,7 @@ export function parseSqlDate(val) {
   if (typeof val !== 'string') return null;
   const s = val.trim();
   if (!s) return null;
-  const dm = ISO_DATE_ONLY_RE.exec(s);
-  if (dm) {
-    const y = Number(dm[1]);
-    const m = Number(dm[2]);
-    const day = Number(dm[3]);
-    const d = new Date(Date.UTC(y, m - 1, day));
-    if (d.getUTCFullYear() !== y || d.getUTCMonth() !== m - 1 || d.getUTCDate() !== day) return null;
-    return d;
-  }
+  if (ISO_DATE_ONLY_RE.test(s)) return parseSqlCalendar(s, true)?.date ?? null;
   const tm = ISO_TS_SPACE_RE.exec(s);
   if (tm) {
     const iso = `${tm[1]}T${tm[2]}${tm[3] ?? 'Z'}`;
@@ -267,10 +259,7 @@ export function parseSqlDate(val) {
 }
 
 export function formatIsoDate(d) {
-  const y = String(d.getUTCFullYear()).padStart(4, '0');
-  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(d.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return d.toISOString().split('T', 1)[0];
 }
 
 export function formatIsoTimestamp(d) {
@@ -698,7 +687,10 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
       const days = Math.trunc(Number(args[1]));
       if (!d || !Number.isFinite(days)) return null;
       const delta = fn === 'DATE_ADD' ? days : -days;
-      const out = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + delta));
+      // Date.UTC interprets years 0..99 as 1900..1999. Work in whole UTC
+      // days, including negative epochs and sub-day timestamp inputs.
+      const out = new Date((Math.floor(d.getTime() / 86_400_000) + delta) * 86_400_000);
+      if (!Number.isFinite(out.getTime())) throw new ErrorCtor('sql-invalid-argument', fn + ' result out of range');
       return formatIsoDate(out);
     }
     case 'DATE_DIFF':
@@ -707,9 +699,7 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
       const end = parseSqlDate(args[0]);
       const start = parseSqlDate(args[1]);
       if (!end || !start) return null;
-      const endUtc = Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate());
-      const startUtc = Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate());
-      return Math.round((endUtc - startUtc) / 86_400_000);
+      return Math.floor(end.getTime() / 86_400_000) - Math.floor(start.getTime() / 86_400_000);
     }
     case 'TO_DATE': {
       if (args[0] == null) return null;

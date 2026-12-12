@@ -12,6 +12,7 @@ import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontolog
 import { datasetSqlTable } from '../../src/foundry-dataset-tables.mts';
 import { fromMakerIr } from '../../src/osdk/model.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
+import { assertOntologySqlCalendar } from '../foundry/ontology-sql-calendar.mts';
 import { assertOntologySqlMediaNegotiation, assertOntologySqlParameterTransport } from '../foundry/ontology-sql-parameter-fixture.mts';
 import { deleteProbe } from './load.mts';
 
@@ -1074,6 +1075,8 @@ test('Ontology SQL preserves the official SDK parameter types over loopback HTTP
   const platform = createPlatformClient(server.url, async () => token);
   await assertOntologySqlParameterTransport((query, options) =>
     SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true }));
+  await assertOntologySqlCalendar((query, options) =>
+    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true }));
   await assertOntologySqlMediaNegotiation((accept, query) => fetch(`${server.url}api/v2/sqlQueries/executeOntology?preview=true`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json',
@@ -1101,4 +1104,15 @@ test('Ontology SQL allows execution before 20 seconds and classifies deadline ex
   assert.throws(() => executeFoundryOntologySql(snapshot, parseOntologySqlRequest({ query: 'SELECT (' })), {
     status: 400, errorCode: 'INVALID_ARGUMENT', errorName: 'QueryParseError',
   });
+});
+
+test('Ontology SQL refreshes the clock on each execution of the same statement', t => {
+  const snapshot = buildOntologySnapshot({ id: 'statement-time', objectTypes: [], connectors: [], facts: [] });
+  const query = 'SELECT CURRENT_TIMESTAMP AS ts, CURRENT_DATE AS today';
+  const before = '2024-02-29T23:59:59.999Z';
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(before) });
+  const run = () => executeSql(snapshot, query, { dialect: 'palantir' }).rows;
+  assert.deepEqual(run(), [{ ts: before, today: '2024-02-29' }]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(run(), [{ ts: '2024-03-01T00:00:00.000Z', today: '2024-03-01' }]);
 });

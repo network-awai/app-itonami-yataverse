@@ -987,6 +987,13 @@ export function compileExpr(expr, scope, ErrorCtor, {
         return compileExpr({ kind: 'binary', op: '%', left: expr.args[0], right: expr.args[1] }, scope, ErrorCtor, subOpts);
       }
       const args = expr.args.map(a => compileExpr(a, scope, ErrorCtor, subOpts));
+      if (scope.dialect === 'palantir' && (fn === 'DATE_ADD' || fn === 'DATE_SUB')) {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        const days = expressionSqlType(args[1], sources);
+        if (days !== undefined && days !== 'Null' && !isSqlIntegerType(days)) {
+          throw new ErrorCtor('sql-syntax-error', fn + ' requires an integer number of days');
+        }
+      }
       if (fn === 'QUARTER') {
         const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
         return { ...expr, args, sourceType: expressionSqlType(args[0], sources) };

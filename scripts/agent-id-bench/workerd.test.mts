@@ -38,6 +38,7 @@ import WebSocket from 'ws';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction, transformAndWait, type MediaTransformation } from '@osdk/api/unstable';
 import { SqlQueries, type ExecuteOntologySqlQueryRequest } from '@osdk/foundry.sqlqueries';
 import { Branches, Datasets, Files, Transactions } from '@osdk/foundry.datasets';
+import { assertOntologySqlCalendar } from '../../test/foundry/ontology-sql-calendar.mts';
 import { assertOntologySqlMediaNegotiation, assertOntologySqlParameterTransport } from '../../test/foundry/ontology-sql-parameter-fixture.mts';
 import { assertSavedSqlFormats } from '../../test/foundry/saved-sql-fixture.mts';
 import { adminDirectoryFixture, adminReader, alternateAdminReader, assertAdminUsers } from '../../test/foundry/admin-users-fixture.mts';
@@ -2731,6 +2732,8 @@ test('Worker preserves typed SQL scalars from a verified CAR and Foundry paramet
     { id: 'same-ms', observed: threshold }, { id: 'high', observed: '2024-07-01T01:15:03.007005Z' },
   ]);
   await assertOntologySqlParameterTransport((query, options) =>
+    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: ontology, ...options }, { preview: true }));
+  await assertOntologySqlCalendar((query, options) =>
     SqlQueries.executeOntology(platform, { query, ontologyIdentifier: ontology, ...options }, { preview: true }));
   await assertOntologySqlMediaNegotiation((accept, query) =>
     mf.dispatchFetch('https://yataverse.com/api/v2/sqlQueries/executeOntology?preview=true', {

@@ -124,6 +124,11 @@ const WRITE_OR_DDL_KEYWORDS = new Set([
 const ONTOLOGY_SINGLE_INPUT_AGGREGATES = new Set([
   'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'STDDEV', 'STDDEV_SAMP', 'STDDEV_POP',
 ]);
+const CALENDAR_ARITY = new Map([
+  ['CURRENT_TIMESTAMP', 0], ['CURRENT_DATE', 0],
+  ['YEAR', 1], ['MONTH', 1], ['DAY', 1], ['QUARTER', 1],
+  ['DATE_ADD', 2], ['DATE_SUB', 2], ['DATE_DIFF', 2], ['DATEDIFF', 2], ['DATE_FORMAT', 2],
+]);
 const WINDOW_NULL_MODE_FUNCTIONS = new Set(['LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE', 'NTH_VALUE']);
 
 const UNSUPPORTED_CLAUSE_KEYWORDS = new Set([
@@ -870,8 +875,10 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
               bad('sql-syntax-error', 'ROUND() requires 1 or 2 arguments');
             }
           }
-          if (fn === 'DATE_FORMAT' && args.length !== 2) bad('sql-syntax-error', 'DATE_FORMAT() requires exactly 2 arguments');
-          if (fn === 'QUARTER' && args.length !== 1) bad('sql-syntax-error', 'QUARTER() requires exactly 1 argument');
+          const arity = CALENDAR_ARITY.get(fn);
+          if (arity !== undefined && arity !== args.length) {
+            bad('sql-syntax-error', fn + '() requires exactly ' + arity + (arity === 1 ? ' argument' : ' arguments'));
+          }
           if (fn === 'GET' && args.length !== 2) bad('sql-syntax-error', 'GET() requires exactly 2 arguments');
           if (fn === 'ARRAY_JOIN' && args.length !== 2 && args.length !== 3) {
             bad('sql-syntax-error', 'ARRAY_JOIN() requires 2 or 3 arguments');
@@ -1592,6 +1599,12 @@ function evaluatePagination(expr, label) {
   bad('sql-syntax-error', `${label} expression must return a non-negative 32-bit integer`);
 }
 
+// The parsed AST can outlive a statement. Resolve both clock expressions
+// alongside parameters so declarations, subqueries and rows share one instant.
+function statementClockCall(node: { kind?: string, fn?: string }) {
+  return node.kind === 'call' && (node.fn === 'CURRENT_TIMESTAMP' || node.fn === 'CURRENT_DATE');
+}
+
 function astNeedsBinding(node) {
   if (!node || typeof node !== 'object') return false;
   if (Array.isArray(node)) {
@@ -1599,7 +1612,7 @@ function astNeedsBinding(node) {
     return false;
   }
   if (node.kind === 'literal') return false;
-  if (node.kind === 'var' || node.kind === 'pagination') return true;
+  if (node.kind === 'var' || node.kind === 'pagination' || statementClockCall(node)) return true;
   for (const v of Object.values(node)) {
     if (v && typeof v === 'object' && astNeedsBinding(v)) return true;
   }
@@ -1610,7 +1623,7 @@ function substituteVarsInAst(node, readBinding) {
   if (!node || typeof node !== 'object') return node;
   if (Array.isArray(node)) return node.map(item => substituteVarsInAst(item, readBinding));
   if (node.kind === 'literal') return node;
-  if (node.kind === 'var') return { kind: 'literal', ...readBinding(node) };
+  if (node.kind === 'var' || statementClockCall(node)) return { kind: 'literal', ...readBinding(node) };
   if (node.kind === 'pagination') {
     requireConstantExpression(node.expr, node.label);
     return evaluatePagination(substituteVarsInAst(node.expr, readBinding), node.label);
@@ -1671,7 +1684,7 @@ function resolveObjectSetOverride(baseTable, override) {
   bad('sql-invalid-object-set', 'object set parameter must be an array of primary keys, rows, or { primaryKeys / rows }');
 }
 
-function resolveDeclaresAndBindings(ast, tablesMap, opts) {
+function resolveDeclaresAndBindings(ast, tablesMap, opts, statementTime = new Date()) {
   const paramMap = normalizeParamMap(opts.parameters);
   const objSetMap = normalizeParamMap(opts.objectSets);
   const scalarBindings = new Map();
@@ -1679,6 +1692,12 @@ function resolveDeclaresAndBindings(ast, tablesMap, opts) {
   const markerBindings = new Map(Object.entries(opts.parameters ?? {}));
   const markerTypes = new Map(Object.entries(opts.parameterTypes ?? {}));
   function readBinding(node) {
+    if (statementClockCall(node)) {
+      const iso = statementTime.toISOString();
+      return node.fn === 'CURRENT_TIMESTAMP'
+        ? { value: iso, arrowType: 'TimestampMicrosecond' }
+        : { value: iso.split('T', 1)[0], arrowType: 'Date32' };
+    }
     if (node.marker) {
       if (!markerBindings.has(node.name)) {
         const label = node.marker === 'named' ? ':' + node.name : 'at position ' + (Number(node.name.slice(1)) + 1);
@@ -4646,6 +4665,7 @@ export function sqlJsonRows(rows: Record<string, unknown>[]): Record<string, unk
  * subqueries, set operations, window functions, and `'palantir'` dialect mode.
  */
 export function executeSql(snapshot, sql, opts = {}) {
+  const statementTime = new Date();
   const { limits, dialect } = resolveLimitsAndValidate(snapshot, opts);
   const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes, dialect });
   const deadline = performance.now() + limits.timeoutMs;
@@ -4656,7 +4676,7 @@ export function executeSql(snapshot, sql, opts = {}) {
   };
   const tablesMap = resolveTablesForQuery(snapshot, opts);
   checkTimeoutNow();
-  const { ast, virtualTables } = resolveDeclaresAndBindings(rawAst, tablesMap, opts);
+  const { ast, virtualTables } = resolveDeclaresAndBindings(rawAst, tablesMap, opts, statementTime);
   // Validate the user's query before the REST cap can reduce an explicit LIMIT.
   if (opts.resultRowLimit !== undefined) enforcePalantirPaginationBounds(ast.limit, ast.offset, dialect);
 
