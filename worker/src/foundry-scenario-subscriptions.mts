@@ -3,7 +3,7 @@ import { record, supportsObjectSet } from '../../src/osdk/object-set-validation.
 import { evaluateObjectSet, type EvalContext } from '../../src/osdk/query.mts';
 import { isScenarioRid } from '../../src/osdk/scenario-wire.mts';
 import { StoreError } from '../../src/osdk/store.mts';
-import { captureObjectMembership, diffObjectMembership, subscriptionError, subscriptionFields, subscriptionKey } from '../../src/osdk/subscription-wire.mts';
+import { captureObjectMembership, diffObjectMembership, subscriptionError, subscriptionFields, subscriptionFrame, subscriptionKey } from '../../src/osdk/subscription-wire.mts';
 import type { PublishedSeries } from '../../src/osdk/time-series.mts';
 
 type Json = Record<string, any>;
@@ -90,8 +90,8 @@ export function serveScenarioSubscriptions({
       close(1008, 'Access token expired');
       return;
     }
-    const output = JSON.stringify(message);
-    if (encoder.encode(output).byteLength + (socket.bufferedAmount ?? 0) > MAX_FRAME_BYTES) {
+    const output = subscriptionFrame(message, MAX_FRAME_BYTES, socket.bufferedAmount ?? 0);
+    if (output === undefined) {
       close(1013, 'Subscription resynchronization required');
       return;
     }

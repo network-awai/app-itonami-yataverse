@@ -17,6 +17,7 @@ import { decode as decodePng, encode as encodePng } from 'fast-png';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import type { GeotimeSeriesProperty, TimeSeriesProperty } from '@osdk/api';
+import { assertLinkRefresh, childIds, largeParent } from '../../test/foundry/link-refresh.mts';
 import { watchLinks } from '../../test/foundry/watch-links.mts';
 import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
@@ -4126,6 +4127,68 @@ test('official SDK persists Worker link Actions and merges an explicit Scenario 
   assert.deepEqual(await linked('Parent/1/links/children'), []);
   assert.deepEqual(await linked('Parent/1/links/children', target.getScenarioReference()), ['c1']);
   assert.deepEqual(await linked('Child/created/links/parents'), [2]);
+});
+
+test('large link delta across published CARs keeps the other subscription live', { timeout: 30000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.2409efb4-57fd-458e-84ed-b570a4173236';
+  const snapshot = (phase: 'initial' | 'replace' | 'remove', basisCid?: string) => {
+    const ids = phase === 'initial' ? childIds('old') : childIds('new').slice(phase === 'remove' ? 1 : 0);
+    const peer = phase === 'initial' ? [] : [{ source: 'q', target: 'peer' }];
+    return buildOntologySnapshot({
+      id: 'link-refresh', basisCid,
+      objectTypes: [
+        { id: 'ProbeParent', name: 'ProbeParent', key: ['parentId'], attributes: { parentId: 'string' } },
+        { id: 'ProbeItem', name: 'ProbeItem', key: ['itemId'], attributes: { itemId: 'string' } },
+      ],
+      connectors: [{ id: 'parents', objectType: 'ProbeParent' }, { id: 'items', objectType: 'ProbeItem' }],
+      facts: [
+        ...[largeParent, 'q'].map(parentId => ({ connectorId: 'parents', parentId })),
+        ...[...ids, 'peer'].map(itemId => ({ connectorId: 'items', itemId })),
+      ],
+      relations: [{
+        sourceObjectType: 'ProbeParent', targetObjectType: 'ProbeItem',
+        sourceRelationApiName: 'items', targetRelationApiName: 'parent',
+        links: [...ids.map(target => ({ source: largeParent, target })), ...peer],
+      }],
+    });
+  };
+  const initial = snapshot('initial');
+  const replacement = snapshot('replace', initial.basisCid);
+  const removal = snapshot('remove', replacement.basisCid);
+  const b2 = fakeB2();
+  for (const car of [initial, replacement, removal]) {
+    for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  }
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (client: string, scope: string) => new SignJWT({ scope, client_id: client })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'refresh' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(client).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const read = await issue('reader', 'api:ontologies-read');
+  const publish = await issue('publisher', 'api:ontologies-read api:ontologies-write');
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: ontology, FOUNDRY_SNAPSHOT_CID: initial.basisCid,
+    FOUNDRY_ADDITIONAL_SNAPSHOT_CIDS: [replacement.basisCid, removal.basisCid].join(','),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'refresh' }] }),
+    FOUNDRY_PUBLICATIONS_ENABLED: 'true', FOUNDRY_PUBLICATION_CLIENT_ID: 'publisher',
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+  }, b2);
+  t.after(() => mf.dispose());
+  let expectedRevision: string | null = null;
+  const put = async (basisCid: string) => {
+    const response = await mf.dispatchFetch('https://yataverse.com/api/v2/ontologies/' + ontology + '/publications/main', {
+      method: 'PUT', headers: { authorization: 'Bearer ' + publish, 'content-type': 'application/json' },
+      body: JSON.stringify({ basisCid, expectedRevision }),
+    });
+    assert.equal(response.status, 200);
+    expectedRevision = (await response.json() as { revision: string }).revision;
+  };
+  const origin = (await mf.ready).origin;
+  const socket = new WebSocket(origin.replace(/^http/, 'ws') +
+    '/api/v2/ontologySubscriptions/ontologies/' + ontology + '/linkTypeSubscriptions', ['Bearer-' + read]);
+  t.after(() => socket.terminate());
+  const client = createClient(origin, ontology, async () => read);
+  await assertLinkRefresh(client, socket, () => put(replacement.basisCid), () => put(removal.basisCid));
 });
 
 test('authorized CAR publication updates live SDK object and link subscriptions without an Action', { timeout: 18000 }, async (t) => {

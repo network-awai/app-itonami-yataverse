@@ -1,4 +1,4 @@
-import type { ObjectSetSubscribeResponse } from '@osdk/foundry.ontologies';
+import type { LinksMessage, ObjectSetSubscribeResponse } from '@osdk/foundry.ontologies';
 import type { InterfaceScope } from './interface-sets.mts';
 import type { OntologyModel } from './model.mts';
 import { wireObject } from './object-wire.mts';
@@ -11,6 +11,19 @@ type Json = Record<string, any>;
 // The SDK passes this array directly to the listener, unlike an HTTP error.
 export function subscriptionError(error: string) {
   return { type: 'error', errors: [{ error, args: [] }] } satisfies ObjectSetSubscribeResponse;
+}
+
+// Only a delta that cannot fit on its own can become a refresh. Queue
+// pressure still requires closing the socket, even for a refresh frame.
+export function subscriptionFrame(message: Json, maxBytes: number, bufferedBytes: number): string | undefined {
+  let output = JSON.stringify(message);
+  let bytes = encoder.encode(output).byteLength;
+  if (bytes > maxBytes && message.type === 'updates') {
+    const linkTypes = [...new Set<string>(message.updates.map((update: Json) => update.linkType))];
+    output = JSON.stringify({ type: 'refresh', id: message.id, linkTypes } satisfies LinksMessage);
+    bytes = encoder.encode(output).byteLength;
+  }
+  return bytes + bufferedBytes <= maxBytes ? output : undefined;
 }
 
 export function subscriptionKey(value: unknown): string {

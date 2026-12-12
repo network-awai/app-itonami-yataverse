@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import type { PublishedSeries } from '../../src/osdk/time-series.mts';
 import test from 'node:test';
 import { createClient, createScenario } from '@osdk/client';
+import { subscriptionFrame } from '../../src/osdk/subscription-wire.mts';
+import { assertLinkRefresh, childIds, largeParent } from '../foundry/link-refresh.mts';
 import { watchLinks } from '../foundry/watch-links.mts';
 import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
 import WebSocket from 'ws';
@@ -177,6 +179,44 @@ test('official OSDK branch events reflect visible values and ignore masked edits
     ['ADDED_OR_UPDATED', 'b', 'branch', 'q'], ['REMOVED', 'b', undefined, undefined],
     ['ADDED_OR_UPDATED', 'c', 'new', 'p'], ['REMOVED', 'c', undefined, undefined],
   ]);
+});
+
+test('link delta uses UTF-8 byte length, names only changed links and respects backpressure', () => {
+  const message = { type: 'updates', id: 'abc', updates: ['items', 'other', 'items'].map(linkType =>
+    ({ state: 'REMOVED', linkType, selectedSide: { objectType: 'ProbeParent', primaryKey: { parentId: largeParent } },
+      linkedSide: { objectType: 'ProbeItem', primaryKey: { itemId: 'a' } } })) };
+  const full = JSON.stringify(message);
+  const refresh = JSON.stringify({ type: 'refresh', id: message.id, linkTypes: ['items', 'other'] });
+  const bytes = Buffer.byteLength(full);
+  assert.ok(bytes > full.length);
+  assert.equal(subscriptionFrame(message, bytes, 0), full);
+  assert.equal(subscriptionFrame(message, bytes - 1, 0), refresh);
+  assert.equal(subscriptionFrame(message, bytes, 1), undefined);
+  assert.equal(subscriptionFrame(message, refresh.length, 0), refresh);
+  assert.equal(subscriptionFrame(message, refresh.length, 1), undefined);
+  assert.equal(subscriptionFrame(message, refresh.length - 1, 0), undefined);
+  assert.equal(subscriptionFrame({ ...message, type: 'objectSetChanged' }, bytes - 1, 0), undefined);
+});
+
+test('large link delta refreshes only its own subscription and advances the baseline', { timeout: 8000 }, async t => {
+  const { server, model, token, store } = await branchFixture();
+  t.after(() => server.close());
+  const rows = (prefix: string) => childIds(prefix).map(itemId => ({ itemId, parentId: largeParent, label: itemId, weight: 1 }));
+  const before = rows('old');
+  store.replaceAll({ ProbeParent: [{ parentId: largeParent }, { parentId: 'q' }], ProbeItem: before });
+  const socket = new WebSocket('ws://127.0.0.1:' + server.port +
+    '/api/v2/ontologySubscriptions/ontologies/' + model.rid + '/linkTypeSubscriptions', ['Bearer-' + token]);
+  t.after(() => socket.terminate());
+  const objectType = item.apiName;
+  const remove = (primaryKey: string) => ({ type: 'deleteObject' as const, objectType, primaryKey });
+  const client = createClient(server.url, model.rid, async () => token);
+  await assertLinkRefresh(client, socket, async () => {
+    store.commit([
+      ...before.map(row => remove(row.itemId)),
+      ...rows('new').map(row => ({ type: 'addObject' as const, objectType, row })),
+      { type: 'addObject', objectType, row: { itemId: 'peer', parentId: 'q', label: 'peer', weight: 1 } },
+    ]);
+  }, async () => { store.commit([remove('new0')]); });
 });
 
 test('branchClientArgs isolates simultaneous official SDK link notifications', { timeout: 8000 }, async t => {
