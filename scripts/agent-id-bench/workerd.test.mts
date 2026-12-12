@@ -16,16 +16,17 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, StandardFonts, d
 import { decode as decodePng, encode as encodePng } from 'fast-png';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
-import type { GeotimeSeriesProperty, TimeSeriesProperty } from '@osdk/api';
+import type { GeotimeSeriesProperty, ObjectTypeDefinition, TimeSeriesProperty } from '@osdk/api';
 import { assertSubscriptionReplay } from '../../test/foundry/subscription-replay.mts';
 import { assertLinkRefresh, childIds, largeParent } from '../../test/foundry/link-refresh.mts';
 import { createObjectClient } from '../../src/osdk/object-client.mts';
 import { watchItem } from '../../test/foundry/object-client.mts';
 import { assertObjectRefresh, objectIds } from '../../test/foundry/object-refresh.mts';
+import { assertUnsupportedSubscription } from '../../test/foundry/subscription-traversal.mts';
 import { watchLinks } from '../../test/foundry/watch-links.mts';
 import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
-import { createMediaFromReference } from '@osdk/client/internal';
+import { createAndFetchTempObjectSetRid, createMediaFromReference, hydrateObjectSetFromRid } from '@osdk/client/internal';
 import { Actions, OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
 import { execute as executeOntologyQuery } from '@osdk/foundry.ontologies/Query';
 import { get as getOntologyQueryType, getByRidBatch as getOntologyQueryTypeBatch, list as listOntologyQueryTypes } from '@osdk/foundry.ontologies/QueryType';
@@ -4602,6 +4603,20 @@ test('authorized CAR publication updates live SDK subscriptions and preserves de
     await Promise.all([firstChild.ready, linkReady.promise, branchReady.promise, labWatch.ready]);
     alias = watchChild();
     await alias.ready;
+    // Unsupported registrations must leave both ordinary listeners and
+    // the separate link stream live during the following publication.
+    const source: ObjectTypeDefinition = parent;
+    const pivot = listeners(source).pivotTo('children');
+    await assertUnsupportedSubscription(pivot);
+    await assertUnsupportedSubscription(listeners(child).intersect(pivot.where({ label: 'old' })));
+    const children = (await listeners(source).fetchOne('p')).$link.children;
+    assert.ok('subscribe' in children);
+    await assertUnsupportedSubscription(children);
+    const creator = sdk(write, (await mf.ready).origin);
+    const rid = await createAndFetchTempObjectSetRid(creator, creator(source).pivotTo('children'));
+    const restored = hydrateObjectSetFromRid(creator, child, rid);
+    assert.deepEqual((await restored.fetchPage()).data.map(row => row.$primaryKey).sort(), ['common', 'old']);
+    await assertUnsupportedSubscription(restored);
     const attempts = await Promise.all([put(replacement.basisCid, null), put(replacement.basisCid, null)]);
     assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
     publication = await attempts.find(r => r.ok)!.json();

@@ -197,7 +197,7 @@ export function serveScenarioSubscriptions({
     const key = subscriptionKey([rid, branch, request.objectSet, fields]);
     const capture = () => readView(rid, branch, async (context, catalog) => {
       const resolved = await resolveObjectSet(request.objectSet);
-      const result = evaluateObjectSet(resolved, { ...context, allowDerivedProperties: false });
+      const result = evaluateObjectSet(resolved, { ...context, forSubscription: true });
       return captureObjectMembership(context.store.model, result, fields, catalog, SUBSCRIPTION_LIMITS);
     });
     return { rid, key, capture: async () => ({ kind: 'objects', members: await capture() }) };

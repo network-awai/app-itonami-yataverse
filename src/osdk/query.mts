@@ -253,7 +253,7 @@ export interface EvalContext {
   interfaces?: readonly InterfaceScope[];
   followLink?: (link: LinkModel, source: Row) => Row[];
   validateFilterSchema?: boolean;
-  allowDerivedProperties?: boolean;
+  forSubscription?: boolean;
   temporary: Pick<Map<string, Json>, 'get'>;
   preparedObjectSets?: WeakMap<object, ObjectSetResult>;
 }
@@ -372,7 +372,13 @@ function followInterfaceLink(source: ObjectSetResult, ctx: EvalContext, apiName:
 
 export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0): ObjectSetResult {
   if (depth > 32) throw bad('ObjectSetTooDeep');
-  const prepared = objectSet && ctx.preparedObjectSets?.get(objectSet);
+  // Apply the streaming contract at every node, including the definition
+  // behind a temporary reference. A prepared read can hide a nested pivot.
+  if (ctx.forSubscription && (objectSet?.type === 'searchAround'
+      || objectSet?.type === 'interfaceLinkSearchAround' || objectSet?.type === 'withProperties')) {
+    throw bad('UnsupportedObjectSet');
+  }
+  const prepared = !ctx.forSubscription && objectSet && ctx.preparedObjectSets?.get(objectSet);
   if (prepared) return prepared;
   const { store } = ctx;
   switch (objectSet?.type) {
@@ -426,7 +432,6 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
       }) };
     }
     case 'withProperties': {
-      if (ctx.allowDerivedProperties === false) throw bad('UnsupportedObjectSet');
       return withDerivedProperties(objectSet.derivedProperties, evaluateObjectSet(objectSet.objectSet, ctx, depth + 1), ctx);
     }
     case 'nearestNeighbors':

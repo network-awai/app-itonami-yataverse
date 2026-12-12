@@ -378,10 +378,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     };
     visit(objectSet, 0);
   };
-  const evaluate = (store: OntologyStore, objectSet: Json, allowDerivedProperties = true, context = ctxFor(store)) => {
+  const evaluate = (store: OntologyStore, objectSet: Json, context: EvalContext, mode: 'read' | 'subscription' = 'read') => {
     const view = viewOf(store);
     guardObjectSet(view, objectSet);
-    const result = evaluateObjectSet(objectSet, { ...context, allowDerivedProperties });
+    const result = evaluateObjectSet(objectSet, mode === 'subscription' ? { ...context, forSubscription: true } : context);
     if (view.modes) {
       for (const type of result.types) typeIn(view, store, type);
     }
@@ -1158,7 +1158,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       return ctxFor(store, scenario ? undefined : branchQuery ?? undefined);
     }
     function loadObjectPage(body: Json, operation: Parameters<typeof loadObjectsPage>[4], context = readContext()) {
-      const load = (materialize: boolean) => loadObjectsPage(model, evaluate(store, body.objectSet, true, context), body, pagePath, operation, materialize);
+      const load = (materialize: boolean) => loadObjectsPage(model, evaluate(store, body.objectSet, context), body, pagePath, operation, materialize);
       if (!wantsSnapshotPage(body)) return load(false);
       return readSnapshotPage({
         body, scope: [pagePath, branchQuery, model.rid, options.profile], now: Date.now, store: snapshotPages,
@@ -1299,7 +1299,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         validateAggregateOptions(body, true);
         refreshScope();
         const objectSet = body.where ? { type: 'filter', objectSet: { type: 'base', objectType: a }, where: body.where } : { type: 'base', objectType: a };
-        return [200, aggregate(evaluate(store, objectSet, true, readContext()), model, body)];
+        return [200, aggregate(evaluate(store, objectSet, readContext()), model, body)];
       }
       if (post && c === undefined && b === 'count') return [200, { count: readContext().store.all(a).length }];
       if (bulkLinks) {
@@ -1379,14 +1379,14 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           return [200, await loadObjectPage(body, a, context)];
         case 'aggregate': {
           validateAggregateOptions(body);
-          return [200, aggregate(evaluate(store, body.objectSet, true, context), model, body)];
+          return [200, aggregate(evaluate(store, body.objectSet, context), model, body)];
         }
         case 'createTemporary': {
           const params = new URL(url);
           params.searchParams.delete('scenarioRid');
           params.searchParams.delete('branch');
           validateTemporaryObjectSetQuery(params, true);
-          evaluate(store, body.objectSet, true, context);
+          evaluate(store, body.objectSet, context);
           const now = Date.now();
           for (const [rid, saved] of temporary) {
             if (saved.expiresAt > now) break;
@@ -1398,7 +1398,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           return [200, { objectSetRid: rid }];
         }
         case 'loadLinks': {
-          const result = evaluate(store, body.objectSet, true, context);
+          const result = evaluate(store, body.objectSet, context);
           if (result.scope) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
           return [200, loadObjectLinksPage(model, context.store, result.hits, body, pagePath, context.followLink)];
         }
@@ -1692,7 +1692,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             const updates = sub.changes(changes, current(sub.branch));
             if (updates.length) change = { type: 'updates', updates };
           } else {
-            const result = evaluate(store, sub.objectSet, false, current(sub.branch));
+            const result = evaluate(store, sub.objectSet, current(sub.branch), 'subscription');
             const next = membership(store, result, sub.fields);
             change = diffObjectMembership(sub.members, next);
             for (const peer of peers) if (peer.kind === 'objects') peer.members = next;
@@ -1797,7 +1797,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             ]);
             return register(requestKey, prior => {
               // Recheck access for retained sets on every SDK request.
-              const result = evaluate(scopedStore, item.objectSet, false, ctxFor(scopedStore, branch));
+              const result = evaluate(scopedStore, item.objectSet, ctxFor(scopedStore, branch), 'subscription');
               return prior ?? {
                 kind: 'objects', id: randomUUID(), requestKey, branch, store: scopedStore, objectSet: item.objectSet,
                 fields, members: membership(scopedStore, result, fields),

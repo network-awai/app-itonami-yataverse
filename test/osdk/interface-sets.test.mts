@@ -1,3 +1,4 @@
+import type { InterfaceDefinition, ObjectSet, ObjectTypeDefinition } from '@osdk/api';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
@@ -9,6 +10,9 @@ import { OntologyObjectSets } from '@osdk/foundry.ontologies';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
+import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
+import { assertUnsupportedSubscription } from '../foundry/subscription-traversal.mts';
+import { watchLinks } from '../foundry/watch-links.mts';
 import { deleteProbe } from './load.mts';
 
 const component = { type: 'interface', apiName: 'Component' } as const;
@@ -215,11 +219,20 @@ test('official OSDK pivots through mapped Interface links on loopback', async (t
   const owner = await OntologyInterface.getOutgoingInterfaceLinkType(platform, model.rid, component.apiName, 'owner', { preview: true });
   assert.equal(owner.required, false);
 
-  const parts = client(component);
+  const componentType: InterfaceDefinition = component;
+  const parts = client(componentType);
   const itemParts = parts.where({ name: { $startsWith: 'Item' } });
+  // Runtime interface fixtures do not have a generated SDK link map.
+  function assertPivotable(set: object): asserts set is Pick<ObjectSet<InterfaceDefinition>, 'pivotTo'> {
+    assert.equal(typeof Reflect.get(set, 'pivotTo'), 'function');
+  }
+  assertPivotable(parts);
+  assertPivotable(itemParts);
   assert.deepEqual((await itemParts.pivotTo('neighbors').fetchPage({ $select: ['title'] })).data.map(row => row.title), ['Parent']);
   assert.deepEqual((await itemParts.pivotTo('owner').fetchPage()).data.map(row => row.parentId), ['p']);
   assert.deepEqual((await parts.pivotTo('neighbors').fetchPage()).data.map(row => row.title), ['Item 1', 'Item 2', 'Parent']);
+  await assertUnsupportedSubscription(itemParts.pivotTo('neighbors'));
+  await assertUnsupportedSubscription(itemParts.pivotTo('owner'));
   assert.equal((await parts.pivotTo('neighbors').aggregate({ $select: { $count: 'unordered' } })).$count, 3);
 
   await assert.rejects(OntologyObjectSets.loadObjectsOrInterfaces(platform, model.rid, {
@@ -253,6 +266,7 @@ test('official OSDK computes request-scoped derived properties over linked rows'
     itemNames: base => base.pivotTo('items').aggregate('label:collectSet', { limit: 5 }),
     total: base => base.pivotTo('items').aggregate('weight:sum').add(base.pivotTo('items').aggregate('$count')),
   });
+  await assertUnsupportedSubscription(parents);
   const ordered = parents.where({ itemCount: { $gt: 0 } });
   const options = { $select: ['label', 'itemCount', 'heavyCount', 'itemNames', 'total'], $orderBy: { itemCount: 'desc' }, $pageSize: 1 } as const;
   const first = await ordered.fetchPage(options);
@@ -301,7 +315,7 @@ test('official OSDK computes request-scoped derived properties over linked rows'
   assert.equal(decodeArrowIpcStream(new Uint8Array(await dry.arrayBuffer())).rowCount, 0);
 });
 
-test('official OSDK subscriptions track changes to pivot targets outside the edited rows', { timeout: 5000 }, async (t) => {
+test('OSDK reads pivot targets, rejects traversal subscriptions and tracks reparenting via links', { timeout: 8000 }, async t => {
   const token = randomBytes(32).toString('base64url');
   const model = deleteProbe();
   const server = await startOsdkServer({ models: [model], token, seed: false });
@@ -312,29 +326,31 @@ test('official OSDK subscriptions track changes to pivot targets outside the edi
     ProbeParent: [...rows.ProbeParent, { parentId: 'q', label: 'Second' }],
   });
   const client = createClient(server.url, model.rid, async () => token);
-  const parents = client({ type: 'object', apiName: 'ProbeItem' }).pivotTo('parent');
+  const item: ObjectTypeDefinition = { type: 'object', apiName: 'ProbeItem' };
+  const parent: ObjectTypeDefinition = { type: 'object', apiName: 'ProbeParent' };
+  const parents = client(item).pivotTo('parent');
+  const linked = (await client(parent).fetchOne('p')).$link.items;
+  assert.ok('subscribe' in linked);
+  assert.deepEqual((await linked.fetchPage()).data.map(row => row.$primaryKey), ['i']);
   assert.deepEqual((await parents.fetchPage()).data.map(row => row.$primaryKey), ['p']);
+  const watch = watchLinks(client, item, ['i'], 'parent', 'ADDED', 'q');
+  t.after(() => watch.subscription.unsubscribe());
+  await watch.ready;
 
-  const subscribed = Promise.withResolvers<void>();
-  const changed = Promise.withResolvers<void>();
-  const updates: Array<[string, unknown, unknown]> = [];
-  let ready = false;
-  const subscription = parents.subscribe({
-    onSuccessfulSubscription: () => {
-      ready = true;
-      subscribed.resolve();
-    },
-    onChange: ({ state, object }) => {
-      updates.push([state, object.$primaryKey, object.label]);
-      if (updates.length >= 2) changed.resolve();
-    },
-    onError: ({ error }) => (ready ? changed : subscribed).reject(error),
-  });
-  t.after(() => subscription.unsubscribe());
-  await Promise.all([changed.promise, subscribed.promise.then(() => {
-    store.commit([{ type: 'modifyObject', objectType: 'ProbeItem', primaryKey: 'i', values: { parentId: 'q' } }]);
-  })]);
-  assert.deepEqual(updates.sort(), [['ADDED_OR_UPDATED', 'q', 'Second'], ['REMOVED', 'p', undefined]]);
+  await assertUnsupportedSubscription(parents);
+  await assertUnsupportedSubscription(linked);
+  await assertUnsupportedSubscription(parents.where({ label: 'Parent' }));
+  await assertUnsupportedSubscription(client(parent).union(parents));
+  await assertUnsupportedSubscription(client(parent).subtract(parents));
+  const rid = await createAndFetchTempObjectSetRid(client, parents);
+  const restored = hydrateObjectSetFromRid(client, parent, rid);
+  assert.deepEqual((await restored.fetchPage()).data.map(row => row.$primaryKey), ['p']);
+  await assertUnsupportedSubscription(restored);
+
+  store.commit([{ type: 'modifyObject', objectType: 'ProbeItem', primaryKey: 'i', values: { parentId: 'q' } }]);
+  await watch.done;
+  assert.deepEqual(watch.events, [['REMOVED', 'i', 'p'], ['ADDED', 'i', 'q']]);
+  assert.deepEqual((await parents.fetchPage()).data.map(row => [row.$primaryKey, row.label]), [['q', 'Second']]);
 });
 
 test('Interface subscriptions use concrete payloads and the official OSDK maps properties', { timeout: 5000 }, async (t) => {
