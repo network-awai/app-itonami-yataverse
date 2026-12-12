@@ -3519,12 +3519,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "avgDurationMs"
+          },
           "required": false,
           "displayName": "Confidence"
         },
         "avgTokens": {
           "dataType": {
             "type": "double"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "avgTokens"
           },
           "required": false,
           "displayName": "Confidence"
@@ -3533,12 +3543,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "baseCost"
+          },
           "required": false,
           "displayName": "Confidence"
         },
         "blockReason": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "blockReason"
           },
           "required": false,
           "displayName": "RepoId"
@@ -3547,12 +3567,22 @@
           "dataType": {
             "type": "boolean"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "blocked"
+          },
           "required": false,
           "displayName": "HasOsdk"
         },
         "edgeKind": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "edgeKind"
           },
           "required": false,
           "displayName": "RepoId"
@@ -3561,12 +3591,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "effectiveWeight"
+          },
           "required": false,
           "displayName": "Confidence"
         },
         "failurePenalty": {
           "dataType": {
             "type": "double"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "failurePenalty"
           },
           "required": false,
           "displayName": "Confidence"
@@ -3575,6 +3615,11 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "failures"
+          },
           "required": false,
           "displayName": "ModuleCount"
         },
@@ -3582,12 +3627,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "fromNodeId"
+          },
           "required": false,
           "displayName": "RepoId"
         },
         "latencyCost": {
           "dataType": {
             "type": "double"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "latencyCost"
           },
           "required": false,
           "displayName": "Confidence"
@@ -3605,12 +3660,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "rationale"
+          },
           "required": false,
           "displayName": "RepoId"
         },
         "riskCost": {
           "dataType": {
             "type": "double"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "riskCost"
           },
           "required": false,
           "displayName": "Confidence"
@@ -3619,12 +3684,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "successes"
+          },
           "required": false,
           "displayName": "ModuleCount"
         },
         "toNodeId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "toNodeId"
           },
           "required": false,
           "displayName": "RepoId"
@@ -3633,6 +3708,11 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "tokenCost"
+          },
           "required": false,
           "displayName": "Confidence"
         },
@@ -3640,12 +3720,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "traversals"
+          },
           "required": false,
           "displayName": "ModuleCount"
         },
         "updatedAt": {
           "dataType": {
             "type": "timestamp"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "updatedAt"
           },
           "required": false,
           "displayName": "IndexedAt"

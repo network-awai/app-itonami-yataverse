@@ -1251,6 +1251,11 @@
           "dataType": {
             "type": "timestamp"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "createdAt"
+          },
           "required": false,
           "displayName": "CreatedAt"
         },
@@ -1258,12 +1263,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "evidenceRef"
+          },
           "required": false,
           "displayName": "EvidenceRef"
         },
         "expectedImpact": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "expectedImpact"
           },
           "required": false,
           "displayName": "ExpectedImpact"
@@ -1281,12 +1296,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "sessionId"
+          },
           "required": false,
           "displayName": "SessionId"
         },
         "sourceObservationId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "sourceObservationId"
           },
           "required": false,
           "displayName": "SourceObservationId"
@@ -1295,6 +1320,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "status"
+          },
           "required": false,
           "displayName": "Status"
         },
@@ -1302,12 +1332,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "targetComponent"
+          },
           "required": false,
           "displayName": "TargetComponent"
         },
         "title": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "title"
           },
           "required": false,
           "displayName": "Title"
@@ -1382,12 +1422,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "batchId"
+          },
           "required": false,
           "displayName": "BatchId"
         },
         "diskReclaimedMb": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "diskReclaimedMb"
           },
           "required": false,
           "displayName": "DiskReclaimedMb"
@@ -1396,12 +1446,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "durationMs"
+          },
           "required": false,
           "displayName": "DurationMs"
         },
         "mergeCommitSha": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "mergeCommitSha"
           },
           "required": false,
           "displayName": "MergeCommitSha"
@@ -1419,12 +1479,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ontologyId"
+          },
           "required": false,
           "displayName": "OntologyId"
         },
         "prUrl": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "prUrl"
           },
           "required": false,
           "displayName": "PrUrl"
@@ -1433,12 +1503,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "repo"
+          },
           "required": false,
           "displayName": "Repo"
         },
         "sdkFileCount": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "sdkFileCount"
           },
           "required": false,
           "displayName": "SdkFileCount"
@@ -1447,12 +1527,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "sessionId"
+          },
           "required": false,
           "displayName": "SessionId"
         },
         "stage": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "stage"
           },
           "required": false,
           "displayName": "Stage"
@@ -1461,12 +1551,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "testsFailed"
+          },
           "required": false,
           "displayName": "TestsFailed"
         },
         "testsPassed": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "testsPassed"
           },
           "required": false,
           "displayName": "TestsPassed"
@@ -1475,12 +1575,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "title"
+          },
           "required": false,
           "displayName": "Title"
         },
         "updatedAt": {
           "dataType": {
             "type": "timestamp"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "updatedAt"
           },
           "required": false,
           "displayName": "UpdatedAt"

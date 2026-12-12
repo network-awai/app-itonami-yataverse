@@ -33,7 +33,7 @@ import { interfaceMetadata, interfaceScopes, requireInterface, requireInterfaceL
 import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type EditPlanner, type PrimaryKey, type Row } from './store.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
-import { actionEdits, editsResponse, validateAction } from './actions.mts';
+import { actionEdits, editsResponse, validateAction, type ActionArguments } from './actions.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from './action-metadata.mts';
 import {
   queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, queryTypeLookup, queryTypeMetadataEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
@@ -1319,11 +1319,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (staged && (scenario || b === 'applyBatch')) {
         throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedStagedActionScope');
       }
-      const executeActions = (requests: Record<string, unknown>[], validateOnly = false) => {
+      const executeActions = (requests: ActionArguments[], validateOnly = false) => {
         const plan: EditPlanner = function* (read) {
           const existingRids = new Set<string>();
-          for (const values of requests) {
-            const edits = actionEdits(action, values, (rule, rid) => {
+          for (const args of requests) {
+            const edits = actionEdits(action, args, (rule, rid) => {
               const source = scenarios.get(rid, owner);
               if (!rule.objectTypes.length || rule.objectTypes.some(type => !Object.hasOwn(model.objectTypes, type))) {
                 throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioMergeScope', { actionType: a });
@@ -1352,7 +1352,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return scenario && !validateOnly ? scenarios.commit(scenario, plan) : store.commit(plan, { validateOnly });
       };
       if (b === 'apply') {
-        const { validation, values } = validateAction(store, action, body.parameters ?? {}, canReadAttachment);
+        const { validation, values, omitted } = validateAction(store, action, body.parameters ?? {}, canReadAttachment);
         // A value outside a closed oneOf set is refused with 400 when the
         // caller asked to execute (Spec Gap #3); VALIDATE_ONLY still answers
         // 200 INVALID so ActionForm can show the issue. Nothing is written.
@@ -1361,7 +1361,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         }
         if (validation.result === 'INVALID') return [200, { validation }];
         if (body.options?.mode === 'VALIDATE_ONLY') {
-          if (action.rules.some(rule => rule.type === 'applyScenario')) executeActions([values], true);
+          if (action.rules.some(rule => rule.type === 'applyScenario')) executeActions([{ values, omitted }], true);
           return [200, { validation }];
         }
         if (staged) {
@@ -1381,16 +1381,16 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             for (const [rid, entry] of temporary) if (entry.store === run) temporary.delete(rid);
           }
         }
-        const changes = executeActions([values]);
+        const changes = executeActions([{ values, omitted }]);
         const edits = editsResponse(changes, body.options?.returnEdits);
         return [200, { validation, ...(edits ? { edits } : {}) }];
       }
       const requests: Json[] = Array.isArray(body.requests) ? body.requests : [];
       if (!requests.length || requests.length > 20) throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidBatchSize');
       const validated = requests.map((item, index) => {
-        const { validation, values } = validateAction(store, action, item.parameters ?? {}, canReadAttachment);
+        const { validation, values, omitted } = validateAction(store, action, item.parameters ?? {}, canReadAttachment);
         if (validation.result === 'INVALID') throw new HttpError(400, 'INVALID_ARGUMENT', 'ActionValidationFailed', { actionType: a, requestIndex: index, validation });
-        return values;
+        return { values, omitted };
       });
       const changes = executeActions(validated);
       const edits = editsResponse(changes, body.options?.returnEdits);

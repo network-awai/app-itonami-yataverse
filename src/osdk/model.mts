@@ -82,7 +82,12 @@ export function isLinkActionRule(rule: ActionRuleModel): rule is LinkActionRuleM
   return rule.type === 'addLink' || rule.type === 'deleteLink';
 }
 
+export type ActionDefault =
+  | { type: 'staticValue'; value: unknown }
+  | { type: 'objectParameterPropertyValue'; parameterId: string; propertyTypeId: string };
+
 export interface ActionParameterModel {
+  defaultValue?: ActionDefault;
   dataType: WireDataType;
   required: boolean;
   /** Values from a maker `oneOf` allowedValues list that does not allow other values; enforced by validateAction. */
@@ -191,6 +196,28 @@ function staticValue(value: Json): unknown {
   return inner;
 }
 
+// Maker encodes list constants in named containers (e.g. stringList.strings).
+// Restrict defaults to ordinary values. Resource references require separate authorization.
+function actionDefault(prefill: Json, type: WireDataType, path: string): ActionDefault {
+  const list = type.type === 'array';
+  const kind = list ? (type.subType as WireDataType).type : type.type;
+  if (!['string', 'boolean', 'integer', 'double', 'date', 'timestamp'].includes(kind)) {
+    throw new Error(`unsupported default type at ${path}`);
+  }
+  if (prefill?.type === 'objectParameterPropertyValue') {
+    const ref = prefill.objectParameterPropertyValue;
+    if (typeof ref?.parameterId === 'string' && typeof ref.propertyTypeId === 'string' && ref.structFieldApiName === undefined) {
+      return { type: prefill.type, parameterId: ref.parameterId, propertyTypeId: ref.propertyTypeId };
+    }
+  }
+  if (prefill?.type === 'staticValue' && prefill.staticValue?.type === (list ? kind + 'List' : kind)) {
+    const inner = staticValue(prefill.staticValue);
+    const value = list ? inner?.[kind + 's'] : inner;
+    if (value != null && Array.isArray(value) === list) return { type: 'staticValue', value };
+  }
+  throw new Error(`invalid or unsupported default at ${path}`);
+}
+
 function valueSource(value: Json): ValueSource {
   if (value?.type === 'parameterId') return { type: 'parameterId', parameterId: value.parameterId };
   if (value?.type === 'staticValue') return { type: 'staticValue', value: staticValue(value.staticValue) };
@@ -285,11 +312,19 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     const validations = at.actionTypeLogic?.validation ?? {};
     const parameters: Record<string, ActionParameterModel> = {};
     for (const [id, param] of Object.entries<Json>(at.metadata.parameters ?? {})) {
-      const validation = validations.parameterValidations?.[id]?.defaultValidation?.validation;
+      const definition = validations.parameterValidations?.[id];
+      const validation = definition?.defaultValidation?.validation;
+      const prefill = definition?.defaultValidation?.display?.prefill;
+      const path = `${meta.id}.actions.${apiName}.${id}`;
+      const dataType = wireType(param.type, path);
+      if (definition?.conditionalOverrides?.some((entry: Json) => entry.parameterBlockOverrides?.some((block: Json) => block.type === 'prefill'))) {
+        throw new Error(`unsupported conditional default at ${path}`);
+      }
       const required = validation?.required?.type === 'required';
       const allowedValues = oneOfValues(validation?.allowedValues);
       parameters[id] = {
-        dataType: wireType(param.type, `${meta.id}.actions.${apiName}.${id}`),
+        dataType,
+        ...(prefill === undefined ? {} : { defaultValue: actionDefault(prefill, dataType, path) }),
         required,
         ...(allowedValues ? { allowedValues } : {}),
         ...(param.displayMetadata?.displayName ? { displayName: param.displayMetadata.displayName } : {}),
@@ -302,6 +337,16 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
       if (typeof name !== 'string') throw new Error(`action ${apiName}: parameter ${id} is not an object reference`);
       return name;
     };
+    for (const [id, param] of Object.entries(parameters)) {
+      const ref = param.defaultValue;
+      if (ref?.type !== 'objectParameterPropertyValue') continue;
+      const type = objectTypes[objectTypeOfParameter(ref.parameterId)];
+      const property = type?.properties[ref.propertyTypeId];
+      const kind = (t: WireDataType) => t.type === 'array' ? (t.subType as WireDataType).type + 'List' : t.type;
+      if (!property || !Object.hasOwn(type.properties, ref.propertyTypeId) || kind(property.dataType) !== kind(param.dataType)) {
+        throw new Error(`action ${apiName}: invalid default property for ${id}`);
+      }
+    }
     const rules: ActionRuleModel[] = (at.actionTypeLogic?.logic?.rules ?? []).map((rule: Json) => {
       const body = rule[rule.type];
       if (rule.type === 'scenarioRule') {

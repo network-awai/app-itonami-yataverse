@@ -639,6 +639,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "note"
+          },
           "required": false,
           "displayName": "StoreId"
         },
@@ -654,6 +659,11 @@
         "status": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "status"
           },
           "required": true,
           "allowedValues": [

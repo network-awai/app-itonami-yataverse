@@ -8363,12 +8363,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "actualReleaseBytes"
+          },
           "required": false,
           "displayName": "WarnFreeGib"
         },
         "expectedReleaseBytes": {
           "dataType": {
             "type": "double"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "expectedReleaseBytes"
           },
           "required": false,
           "displayName": "WarnFreeGib"
@@ -8385,6 +8395,11 @@
         "updatedAt": {
           "dataType": {
             "type": "timestamp"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "updatedAt"
           },
           "required": false,
           "displayName": "UpdatedAt"
@@ -8437,12 +8452,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "blockers"
+          },
           "required": false,
           "displayName": "PolicyId"
         },
         "containsGitCount": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "containsGitCount"
           },
           "required": false,
           "displayName": "WorktreeCap"
@@ -8451,12 +8476,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "disposition"
+          },
           "required": false,
           "displayName": "PolicyId"
         },
         "folderCategory": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "folderCategory"
           },
           "required": false,
           "displayName": "PolicyId"
@@ -8465,6 +8500,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "githubRef"
+          },
           "required": false,
           "displayName": "PolicyId"
         },
@@ -8472,12 +8512,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "itemCount"
+          },
           "required": false,
           "displayName": "WorktreeCap"
         },
         "linearIssueKey": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "linearIssueKey"
           },
           "required": false,
           "displayName": "PolicyId"
@@ -8495,12 +8545,22 @@
           "dataType": {
             "type": "timestamp"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "observedAt"
+          },
           "required": false,
           "displayName": "UpdatedAt"
         },
         "ownerBot": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ownerBot"
           },
           "required": false,
           "displayName": "PolicyId"
@@ -8509,6 +8569,11 @@
           "dataType": {
             "type": "boolean"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "protectedBoundary"
+          },
           "required": false,
           "displayName": "SparsebundleProhibited"
         },
@@ -8516,12 +8581,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "protectedReason"
+          },
           "required": false,
           "displayName": "PolicyId"
         },
         "sizeBytes": {
           "dataType": {
             "type": "double"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "sizeBytes"
           },
           "required": false,
           "displayName": "WarnFreeGib"

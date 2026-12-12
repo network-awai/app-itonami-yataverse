@@ -1888,6 +1888,11 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "elapsedMs"
+          },
           "required": false,
           "displayName": "ElapsedMs"
         },
@@ -1895,12 +1900,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "exitReason"
+          },
           "required": false,
           "displayName": "ExitReason"
         },
         "finalAnswer": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "finalAnswer"
           },
           "required": false,
           "displayName": "FinalAnswer"
@@ -1918,12 +1933,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "status"
+          },
           "required": false,
           "displayName": "Status"
         },
         "stepCount": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "stepCount"
           },
           "required": false,
           "displayName": "StepCount"

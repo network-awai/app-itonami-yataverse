@@ -284,6 +284,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "actorKind"
+          },
           "required": false,
           "displayName": "ActorKind"
         },
@@ -291,12 +296,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "appId"
+          },
           "required": false,
           "displayName": "AppId"
         },
         "criterion": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "criterion"
           },
           "required": false,
           "displayName": "Criterion"
@@ -314,12 +329,22 @@
           "dataType": {
             "type": "timestamp"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "recordedAt"
+          },
           "required": false,
           "displayName": "RecordedAt"
         },
         "screenId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "screenId"
           },
           "required": false,
           "displayName": "ScreenId"
@@ -328,12 +353,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "summary"
+          },
           "required": false,
           "displayName": "Summary"
         },
         "verdict": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "verdict"
           },
           "required": false,
           "displayName": "Verdict"

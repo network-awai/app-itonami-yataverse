@@ -139,8 +139,14 @@ export function evaluateCondition(condition: IrCondition, values: Record<string,
   }
 }
 
+export interface ActionArguments {
+  values: Record<string, unknown>;
+  omitted: ReadonlySet<string>;
+}
+
 export function validateAction(store: ActionReadStore, action: ActionTypeModel, raw: Record<string, unknown>,
-  attachmentAllowed?: (rid: string) => boolean): { validation: ValidationResult; values: Record<string, unknown> } {
+  attachmentAllowed?: (rid: string) => boolean): ActionArguments & { validation: ValidationResult } {
+  const omitted = new Set<string>();
   const parameters: Record<string, ParameterResult> = {};
   const values: Record<string, unknown> = {};
   let valid = true;
@@ -149,20 +155,40 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
       throw new StoreError(400, 'INVALID_ARGUMENT', 'ActionParameterNotFound', { actionType: action.apiName, parameter: name });
     }
   }
-  for (const [name, param] of Object.entries(action.parameters)) {
+  // Resolve object parameters first, independently of the sorted model keys.
+  const entries = Object.entries(action.parameters);
+  const ordered = [...entries.filter(([, p]) => p.dataType.type === 'object'),
+    ...entries.filter(([, p]) => p.dataType.type !== 'object')];
+  for (const [name, param] of ordered) {
     const constraints: Json[] = [];
     let ok = true;
     try {
-      values[name] = parameterValue(store, param.dataType, raw[name], attachmentAllowed);
+      let value = Object.hasOwn(raw, name) ? raw[name] : undefined;
+      if (value === undefined) {
+        omitted.add(name);
+        const source = param.defaultValue;
+        if (!source) {
+          value = param.dataType.type === 'array' ? [] : null;
+        } else if (source.type === 'staticValue') {
+          value = source.value;
+        } else {
+          const type = action.parameters[source.parameterId]?.dataType;
+          if (type?.type !== 'object' || parameters[source.parameterId]?.result !== 'VALID') throw new Error('invalid default reference');
+          const pk = values[source.parameterId] as PrimaryKey | null;
+          const row = pk == null ? undefined : store.get(String(type.objectTypeApiName), pk);
+          value = row && Object.hasOwn(row, source.propertyTypeId) ? row[source.propertyTypeId] : null;
+        }
+      }
+      values[name] = value == null ? null : parameterValue(store, param.dataType, value, attachmentAllowed);
     } catch (error) {
       ok = false;
       constraints.push({ type: 'parameterType', reason: (error as Error).message ?? 'invalid' });
     }
-    if (ok && param.required && (values[name] === undefined || (Array.isArray(values[name]) && !(values[name] as unknown[]).length))) {
+    if (ok && param.required && (values[name] == null || (Array.isArray(values[name]) && !(values[name] as unknown[]).length))) {
       ok = false;
       constraints.push({ type: 'required' });
     }
-    if (ok && param.allowedValues && values[name] !== undefined) {
+    if (ok && param.allowedValues && values[name] != null) {
       const given = Array.isArray(values[name]) ? values[name] as unknown[] : [values[name]];
       if (!given.every((value) => param.allowedValues!.includes(value as string | number | boolean))) {
         ok = false;
@@ -176,7 +202,7 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
   for (const rule of action.rules) {
     if (rule.type === 'applyScenario') {
       const name = rule.scenarioParameter;
-      if (parameters[name]?.result === 'VALID' && values[name] === undefined) {
+      if (parameters[name]?.result === 'VALID' && values[name] == null) {
         valid = false;
         parameters[name] = { result: 'INVALID', evaluatedConstraints: [{ type: 'required' }], required: true };
       }
@@ -186,7 +212,7 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     const pk = store.model.objectTypes[rule.objectType].primaryKey;
     const source = rule.propertyValues[pk];
     const pkValue = source?.type === 'parameterId' ? values[source.parameterId] : source?.value;
-    if (pkValue === undefined && source?.type === 'parameterId' && parameters[source.parameterId]?.result === 'VALID') {
+    if (pkValue == null && source?.type === 'parameterId' && parameters[source.parameterId]?.result === 'VALID') {
       valid = false;
       parameters[source.parameterId] = { result: 'INVALID', evaluatedConstraints: [{ type: 'required', reason: 'primary key of the created object' }], required: true };
     }
@@ -199,7 +225,7 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     const property = type.properties[propertyTypeId];
     if (!property) throw new Error(`${typeName} has no property ${propertyTypeId}`);
     const pk = values[parameterId] as PrimaryKey | undefined;
-    const value = pk === undefined ? undefined : store.get(typeName, pk)?.[propertyTypeId];
+    const value = pk == null ? undefined : store.get(typeName, pk)?.[propertyTypeId];
     return property.dataType.type === 'timestamp' ? parseSqlTimestamp(value) ?? value : value;
   };
   const criterionValues = action.criteria.length ? Object.fromEntries(Object.entries(values).map(([name, value]) =>
@@ -214,11 +240,11 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     if (!ok) valid = false;
     return { ...(criterion.failureMessage ? { configuredFailureMessage: criterion.failureMessage } : {}), result: ok ? 'VALID' as const : 'INVALID' as const };
   });
-  return { validation: { result: valid ? 'VALID' : 'INVALID', submissionCriteria, parameters }, values };
+  return { validation: { result: valid ? 'VALID' : 'INVALID', submissionCriteria, parameters }, values, omitted };
 }
 
 export function* actionEdits<ScenarioEdits = Edit>(
-  action: ActionTypeModel, values: Record<string, unknown>,
+  action: ActionTypeModel, { values, omitted }: ActionArguments,
   planScenario?: (rule: ApplyScenarioRuleModel, scenarioRid: string) => Iterable<ScenarioEdits>,
   planLink?: (rule: LinkActionRuleModel, values: Record<string, unknown>) => ScenarioEdits,
 ): Iterable<Edit | ScenarioEdits> {
@@ -240,9 +266,15 @@ export function* actionEdits<ScenarioEdits = Edit>(
     }
     const assigned: Row = {};
     for (const [prop, source] of Object.entries(rule.propertyValues)) {
+      if (rule.type === 'modifyObject' && source.type === 'parameterId' && omitted.has(source.parameterId)) {
+        // Retain partial updates. Reapplying an implicit self-copy would restore
+        // a stale value over an earlier edit to this object in the same batch.
+        const fallback = action.parameters[source.parameterId].defaultValue;
+        if (!fallback || (fallback.type === 'objectParameterPropertyValue'
+            && fallback.parameterId === rule.objectParameter && fallback.propertyTypeId === prop)) continue;
+      }
       const value = resolve(source);
-      if (rule.type === 'addObject') { if (value !== undefined) assigned[prop] = value; }
-      else assigned[prop] = value === undefined ? null : value;
+      if (value !== undefined && (value !== null || rule.type === 'modifyObject')) assigned[prop] = value;
     }
     if (rule.type === 'addObject') {
       yield { type: 'addObject', objectType: rule.objectType, row: assigned };
@@ -253,16 +285,12 @@ export function* actionEdits<ScenarioEdits = Edit>(
       yield { type: 'deleteObject', objectType: rule.objectType, primaryKey: pk };
       continue;
     }
-    // An omitted optional parameter leaves the property unchanged.
-    for (const [prop, source] of Object.entries(rule.propertyValues)) {
-      if (source.type === 'parameterId' && values[source.parameterId] === undefined) delete assigned[prop];
-    }
     yield { type: 'modifyObject', objectType: rule.objectType, primaryKey: pk, values: assigned };
   }
 }
 
-export function planEdits(_store: OntologyStore, action: ActionTypeModel, values: Record<string, unknown>): Edit[] {
-  return [...actionEdits(action, values)];
+export function planEdits(_store: OntologyStore, action: ActionTypeModel, args: ActionArguments): Edit[] {
+  return [...actionEdits(action, args)];
 }
 
 export function relationDirections(model: OntologyModel, rid: string) {

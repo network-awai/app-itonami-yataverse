@@ -5211,12 +5211,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "actionKind"
+          },
           "required": false,
           "displayName": "Control Action Kind"
         },
         "category": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "category"
           },
           "required": false,
           "displayName": "Storage Category"
@@ -5225,12 +5235,22 @@
           "dataType": {
             "type": "boolean"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "executeAllowed"
+          },
           "required": false,
           "displayName": "Autonomous Execution Allowed"
         },
         "notes": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "notes"
           },
           "required": false,
           "displayName": "Notes"
@@ -5248,6 +5268,11 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "reclaimedGib"
+          },
           "required": false,
           "displayName": "Reclaimed (GiB)"
         },
@@ -5255,12 +5280,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "sizeGib"
+          },
           "required": false,
           "displayName": "Measured Size (GiB)"
         },
         "status": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "status"
           },
           "required": false,
           "displayName": "Status"
@@ -5322,12 +5357,22 @@
           "dataType": {
             "type": "boolean"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "autoRemediable"
+          },
           "required": false,
           "displayName": "Auto-Remediable (L2/L3)"
         },
         "metricValue": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "metricValue"
           },
           "required": false,
           "displayName": "Metric Value"
@@ -5345,12 +5390,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "recommendedAction"
+          },
           "required": false,
           "displayName": "Recommended Action"
         },
         "resolved": {
           "dataType": {
             "type": "boolean"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "resolved"
           },
           "required": false,
           "displayName": "Resolved"
@@ -5359,12 +5414,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "severity"
+          },
           "required": false,
           "displayName": "Severity"
         },
         "threshold": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "threshold"
           },
           "required": false,
           "displayName": "Threshold"
@@ -5446,12 +5511,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "anomalyCount"
+          },
           "required": false,
           "displayName": "Process Anomaly Count"
         },
         "apfsSnapshotCount": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "apfsSnapshotCount"
           },
           "required": false,
           "displayName": "APFS Local Snapshot Count"
@@ -5460,12 +5535,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "compressedGib"
+          },
           "required": false,
           "displayName": "Compressed RAM (GiB)"
         },
         "controllableProcessCount": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "controllableProcessCount"
           },
           "required": false,
           "displayName": "Controllable Process Count"
@@ -5474,12 +5559,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "coveragePct"
+          },
           "required": false,
           "displayName": "Process Coverage %"
         },
         "cpuCores": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "cpuCores"
           },
           "required": false,
           "displayName": "CPU Cores"
@@ -5488,12 +5583,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "diskVolumeCount"
+          },
           "required": false,
           "displayName": "Mounted Volume Count"
         },
         "extremeSsdFreeGib": {
           "dataType": {
             "type": "double"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "extremeSsdFreeGib"
           },
           "required": false,
           "displayName": "Extreme SSD Free (GiB)"
@@ -5502,12 +5607,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "l2ReclaimableGib"
+          },
           "required": false,
           "displayName": "L2 Safe-Cache Reclaimable (GiB)"
         },
         "l4ProtectedStorageGib": {
           "dataType": {
             "type": "double"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "l4ProtectedStorageGib"
           },
           "required": false,
           "displayName": "L4 Protected Storage (GiB)"
@@ -5516,12 +5631,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "load15m"
+          },
           "required": false,
           "displayName": "Load 15m"
         },
         "load1m": {
           "dataType": {
             "type": "double"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "load1m"
           },
           "required": false,
           "displayName": "Load 1m"
@@ -5530,12 +5655,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "load5m"
+          },
           "required": false,
           "displayName": "Load 5m"
         },
         "loadPerCore": {
           "dataType": {
             "type": "double"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "loadPerCore"
           },
           "required": false,
           "displayName": "Load Per Core"
@@ -5544,6 +5679,11 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "mcpCap"
+          },
           "required": false,
           "displayName": "MCP Server Cap"
         },
@@ -5551,12 +5691,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "mcpCount"
+          },
           "required": false,
           "displayName": "MCP Server Process Count"
         },
         "memFreePct": {
           "dataType": {
             "type": "double"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "memFreePct"
           },
           "required": false,
           "displayName": "Memory Free %"
@@ -5574,12 +5724,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "observedProcessCount"
+          },
           "required": false,
           "displayName": "Observed Process Count"
         },
         "overallHealth": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "overallHealth"
           },
           "required": false,
           "displayName": "Overall Health"
@@ -5588,12 +5748,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "pageouts"
+          },
           "required": false,
           "displayName": "VM Pageouts"
         },
         "primaryDrumKind": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "primaryDrumKind"
           },
           "required": false,
           "displayName": "Primary TOC Drum Kind"
@@ -5602,12 +5772,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "primaryDrumReason"
+          },
           "required": false,
           "displayName": "Primary TOC Drum Reason"
         },
         "protectedProcessCount": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "protectedProcessCount"
           },
           "required": false,
           "displayName": "Protected Process Count"
@@ -5616,12 +5796,22 @@
           "dataType": {
             "type": "boolean"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "readbackVerified"
+          },
           "required": false,
           "displayName": "Readback Verified"
         },
         "rootFreeGib": {
           "dataType": {
             "type": "double"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "rootFreeGib"
           },
           "required": false,
           "displayName": "Root Volume Free (GiB)"
@@ -5630,12 +5820,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "rootUsedPct"
+          },
           "required": false,
           "displayName": "Root Volume Used %"
         },
         "summaryNote": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "summaryNote"
           },
           "required": false,
           "displayName": "Summary Note"
@@ -5644,6 +5844,11 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "swapUsedGib"
+          },
           "required": false,
           "displayName": "Swap Used (GiB)"
         },
@@ -5651,12 +5856,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "totalProcessCount"
+          },
           "required": false,
           "displayName": "Total Process Count"
         },
         "zombieCount": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "zombieCount"
           },
           "required": false,
           "displayName": "Zombie Process Count"
@@ -5812,6 +6027,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "authorityTier"
+          },
           "required": false,
           "displayName": "Authority Tier"
         },
@@ -5828,12 +6048,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "rank"
+          },
           "required": false,
           "displayName": "Priority Rank"
         },
         "status": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "status"
           },
           "required": false,
           "displayName": "Status"
@@ -5842,12 +6072,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "step1Identify"
+          },
           "required": false,
           "displayName": "Step 1: Identify"
         },
         "step2Exploit": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "step2Exploit"
           },
           "required": false,
           "displayName": "Step 2: Exploit"
@@ -5856,6 +6096,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "step3SubordinateRope"
+          },
           "required": false,
           "displayName": "Step 3: Subordinate (Rope)"
         },
@@ -5863,12 +6108,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "step4Elevate"
+          },
           "required": false,
           "displayName": "Step 4: Elevate"
         },
         "step5InertiaGuard": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "step5InertiaGuard"
           },
           "required": false,
           "displayName": "Step 5: Prevent Inertia"

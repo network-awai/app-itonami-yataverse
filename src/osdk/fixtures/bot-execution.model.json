@@ -6743,12 +6743,22 @@
           "dataType": {
             "type": "timestamp"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "acquiredAt"
+          },
           "required": false,
           "displayName": "MeasuredAt"
         },
         "actorName": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "actorName"
           },
           "required": false,
           "displayName": "HostId"
@@ -6757,12 +6767,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "admissionId"
+          },
           "required": false,
           "displayName": "HostId"
         },
         "expiresAt": {
           "dataType": {
             "type": "timestamp"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "expiresAt"
           },
           "required": false,
           "displayName": "MeasuredAt"
@@ -6771,12 +6791,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "hostId"
+          },
           "required": false,
           "displayName": "HostId"
         },
         "leaseKind": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "leaseKind"
           },
           "required": false,
           "displayName": "HostId"
@@ -6794,12 +6824,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "pid"
+          },
           "required": false,
           "displayName": "CpuCores"
         },
         "releasedAt": {
           "dataType": {
             "type": "timestamp"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "releasedAt"
           },
           "required": false,
           "displayName": "MeasuredAt"
@@ -6808,12 +6848,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "releasedBy"
+          },
           "required": false,
           "displayName": "HostId"
         },
         "requestId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "requestId"
           },
           "required": false,
           "displayName": "HostId"
@@ -6822,12 +6872,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "reservedRamGib"
+          },
           "required": false,
           "displayName": "RamBytes"
         },
         "scope": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "scope"
           },
           "required": false,
           "displayName": "HostId"
@@ -6836,12 +6896,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "state"
+          },
           "required": false,
           "displayName": "HostId"
         },
         "targetPath": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "targetPath"
           },
           "required": false,
           "displayName": "HostId"

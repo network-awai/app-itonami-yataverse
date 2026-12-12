@@ -2504,12 +2504,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "branchName"
+          },
           "required": false,
           "displayName": "WaveId"
         },
         "dualRunVerified": {
           "dataType": {
             "type": "boolean"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "dualRunVerified"
           },
           "required": false,
           "displayName": "HasMirrors"
@@ -2518,12 +2528,22 @@
           "dataType": {
             "type": "boolean"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ednRetained"
+          },
           "required": false,
           "displayName": "HasMirrors"
         },
         "notes": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "notes"
           },
           "required": false,
           "displayName": "WaveId"
@@ -2541,12 +2561,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ownerBot"
+          },
           "required": false,
           "displayName": "WaveId"
         },
         "prUrl": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "prUrl"
           },
           "required": false,
           "displayName": "WaveId"
@@ -2555,6 +2585,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "repoId"
+          },
           "required": false,
           "displayName": "WaveId"
         },
@@ -2562,12 +2597,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "state"
+          },
           "required": false,
           "displayName": "WaveId"
         },
         "waveId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "waveId"
           },
           "required": false,
           "displayName": "WaveId"
@@ -2641,6 +2686,11 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "artifactCount"
+          },
           "required": false,
           "displayName": "OrderIndex"
         },
@@ -2648,12 +2698,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "exitCriteria"
+          },
           "required": false,
           "displayName": "WaveId"
         },
         "name": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "name"
           },
           "required": false,
           "displayName": "WaveId"
@@ -2671,12 +2731,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "orderIndex"
+          },
           "required": false,
           "displayName": "OrderIndex"
         },
         "ownerBotsCsv": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ownerBotsCsv"
           },
           "required": false,
           "displayName": "WaveId"
@@ -2685,12 +2755,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "pilotRepoIdsJson"
+          },
           "required": false,
           "displayName": "WaveId"
         },
         "repoCount": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "repoCount"
           },
           "required": false,
           "displayName": "OrderIndex"
@@ -2699,12 +2779,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "scopeGroup"
+          },
           "required": false,
           "displayName": "WaveId"
         },
         "status": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "status"
           },
           "required": false,
           "displayName": "WaveId"
@@ -2785,12 +2875,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "canonicalPath"
+          },
           "required": false,
           "displayName": "WaveId"
         },
         "ednDataCount": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ednDataCount"
           },
           "required": false,
           "displayName": "OrderIndex"
@@ -2799,12 +2899,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ednExcludedSensitiveCount"
+          },
           "required": false,
           "displayName": "OrderIndex"
         },
         "ednExcludedToolchainCount": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ednExcludedToolchainCount"
           },
           "required": false,
           "displayName": "OrderIndex"
@@ -2813,12 +2923,22 @@
           "dataType": {
             "type": "boolean"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "hasMirrors"
+          },
           "required": false,
           "displayName": "HasMirrors"
         },
         "migrationStatus": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "migrationStatus"
           },
           "required": false,
           "displayName": "WaveId"
@@ -2827,6 +2947,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "mirrorPathsJson"
+          },
           "required": false,
           "displayName": "WaveId"
         },
@@ -2834,12 +2959,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "name"
+          },
           "required": false,
           "displayName": "WaveId"
         },
         "notes": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "notes"
           },
           "required": false,
           "displayName": "WaveId"
@@ -2857,12 +2992,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "orgId"
+          },
           "required": false,
           "displayName": "WaveId"
         },
         "ownerBot": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ownerBot"
           },
           "required": false,
           "displayName": "WaveId"
@@ -2871,12 +3016,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "pairedNonEdnCount"
+          },
           "required": false,
           "displayName": "OrderIndex"
         },
         "pilotSelected": {
           "dataType": {
             "type": "boolean"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "pilotSelected"
           },
           "required": false,
           "displayName": "HasMirrors"
@@ -2885,6 +3040,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "rolloutWaveId"
+          },
           "required": false,
           "displayName": "WaveId"
         },
@@ -2892,12 +3052,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "scopeGroup"
+          },
           "required": false,
           "displayName": "WaveId"
         },
         "totalEdnBytes": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "totalEdnBytes"
           },
           "required": false,
           "displayName": "OrderIndex"
