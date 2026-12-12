@@ -1,7 +1,7 @@
 import { StoreError } from '../../src/osdk/store.mts';
 import type { ContextIdentity } from './foundry-aip-studio-objects.mts';
 import { isStudioRecord } from './foundry-aip-studio-context.mts';
-import { studioExecutionFailed, type ModelToolCall } from './foundry-aip-studio-variables.mts';
+import { studioExecutionFailed, type ModelTool, type ModelToolCall } from './foundry-aip-studio-variables.mts';
 
 type ReadBody = (response: Response, limit: number) => Promise<Uint8Array | null>;
 export type ModelMessage = { role: string; content: string | null; tool_calls?: ModelToolCall[]; tool_call_id?: string };
@@ -11,6 +11,15 @@ const maxFrame = 128 * 1024;
 const maxText = 16 * 1024;
 const maxCalls = 16;
 const maxModelIterations = 4;
+
+export const clarificationTool: ModelTool = { type: 'function', function: {
+  name: 'request_clarification',
+  description: 'Ask the user one question to resolve missing information. Call alone. Wait for their next message.',
+  parameters: {
+    type: 'object', properties: { question: { type: 'string', minLength: 1, maxLength: maxText } },
+    required: ['question'], additionalProperties: false,
+  },
+} };
 
 async function* sseData(body: ReadableStream<Uint8Array>) {
   const reader = body.getReader();
@@ -85,7 +94,7 @@ function accumulateCalls(parts: Map<number, ModelToolCall>, toolCalls: unknown, 
 
 export async function* studioGenerate(first: Response, next: ModelResponse, streaming: boolean, read: ReadBody,
   tools: (calls: ModelToolCall[]) => Promise<ModelMessage[] | undefined>, signal: AbortSignal,
-  identity: ContextIdentity) {
+  identity: ContextIdentity, pause?: (question: string) => Promise<boolean>) {
   let response: Response | undefined = first;
   const transcript: ModelMessage[] = [];
   const seenCallIds = new Set<string>();
@@ -119,6 +128,24 @@ export async function* studioGenerate(first: Response, next: ModelResponse, stre
     }
     if (finish !== 'tool_calls' || new Set(calls.map(call => call.id)).size !== calls.length
         || calls.some(call => !call.id || !call.function.name || seenCallIds.has(call.id))) throw studioExecutionFailed();
+    // Clarification ends this exchange. Never dispatch other calls alongside it
+    // or synthesize a tool result on the user's behalf.
+    if (calls.some(call => call.function.name === clarificationTool.function.name)) {
+      if (!pause || calls.length !== 1) throw studioExecutionFailed();
+      let input: unknown;
+      try { input = JSON.parse(calls[0].function.arguments); } catch { throw studioExecutionFailed(); }
+      if (!isStudioRecord(input) || Object.keys(input).length !== 1 ||
+          typeof input.question !== 'string' || !input.question.trim()) throw studioExecutionFailed();
+      const suffix = (answer ? '\n\n' : '') + input.question;
+      if (answer.length + suffix.length > maxText) throw studioExecutionFailed();
+      signal.throwIfAborted();
+      if (await pause(input.question)) {
+        signal.throwIfAborted();
+        answer += suffix;
+        if (streaming) yield suffix;
+      }
+      return { text: answer, usage: usageComplete ? usage : undefined };
+    }
     // Reject malformed calls above, and never run a tool without a remaining model turn.
     if (round === maxModelIterations) {
       throw new StoreError(400, 'INVALID_ARGUMENT', 'AgentIterationsExceededLimit', {

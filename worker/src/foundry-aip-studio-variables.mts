@@ -12,7 +12,7 @@ export type PlannedVariable = { parameter: string; type: 'string'; value: string
 type TraceValue = StringValue | { type: 'rid'; rid: string };
 type TraceOutput = { type: 'success'; output: TraceValue } | { type: 'failure'; correctionMessage: string };
 export type ToolTrace = {
-  toolMetadata: { type: 'UPDATE_APPLICATION_VARIABLE' | 'FUNCTION' | 'OBJECT_QUERY'; name: string };
+  toolMetadata: { type: 'UPDATE_APPLICATION_VARIABLE' | 'FUNCTION' | 'OBJECT_QUERY' | 'REQUEST_CLARIFICATION'; name: string };
   functionSource?: FunctionLocator;
   objectOperation?: ObjectQueryOperation;
   input: { inputs: Record<string, TraceValue> };

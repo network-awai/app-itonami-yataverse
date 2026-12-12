@@ -8,7 +8,7 @@ import { CHAT_COMPLETIONS_PATH, serveChatCompletion } from './foundry-chat-compl
 import { sealedEnvelope } from './foundry-sealed-envelope.mts';
 import { studioObjectQueryTools, type ObjectQueryConfig, type StudioObjectQueryAccess } from './foundry-aip-studio-object-query.mts';
 import { studioFunctionTools, type OpenFunctionTool } from './foundry-aip-studio-functions.mts';
-import { studioGenerate, type ModelMessage } from './foundry-aip-studio-model.mts';
+import { clarificationTool, studioGenerate, type ModelMessage } from './foundry-aip-studio-model.mts';
 import { studioDocumentPassages, type DocumentAccess, type DocumentContext, type DocumentPassage } from './foundry-aip-studio-documents.mts';
 import { studioVariables, studioExecutionFailed as modelFailed,
   type ModelTool, type PlannedVariable, type ToolGroup, type VariableUpdates } from './foundry-aip-studio-variables.mts';
@@ -33,7 +33,7 @@ const agentFields = new Set(['preview', 'version']);
 type Principal = { issuer: string; subject: string; clientId?: string };
 type AgentMetadata = { displayName: string; description?: string; inputPlaceholder?: string; suggestedPrompts: string[] };
 type ModelVersion = StudioContextConfig & { version: string; model: string; instructions?: string; metadata?: AgentMetadata; updateVariables?: string[]; documentContext?: DocumentContext;
-  functionTools?: Parameters<typeof studioFunctionTools>[0]; objectQuery?: ObjectQueryConfig };
+  requestClarification?: boolean; functionTools?: Parameters<typeof studioFunctionTools>[0]; objectQuery?: ObjectQueryConfig };
 type CatalogEntry = { rid: string; latestVersion: string; versions: ModelVersion[]; metadata?: AgentMetadata;
   readers: Principal[]; writers: Principal[] };
 type Result = { agentMarkdownResponse: string; sessionTraceId: string; interruptedOutput: boolean; parameterUpdates?: VariableUpdates; totalTokensUsed?: number };
@@ -102,6 +102,7 @@ function catalog(entries: CatalogEntry[], agentRid: string, principal: Principal
   if (matched.length !== 1 || !Array.isArray(entry.readers) || !Array.isArray(entry.writers) || !Array.isArray(entry.versions)
       || !requiredText(entry.latestVersion, 100) || !entry.versions.some(version => version?.version === entry.latestVersion)
       || entry.versions.some(version => !requiredText(version?.version, 100) || !requiredText(version.model, 256)
+        || (version.requestClarification !== undefined && typeof version.requestClarification !== 'boolean')
         || (version.instructions !== undefined && !requiredText(version.instructions, maxText)))
       || new Set(entry.versions.map(version => version.version)).size !== entry.versions.length) throw unavailable();
   if (!entry.readers.some(matches)) throw agentMissing(agentRid);
@@ -486,7 +487,24 @@ export async function serveAipStudio(route: Route, request: Request, url: URL, r
     const functions = studioFunctionTools(version.functionTools, parameterInputs, openFunction);
     const objectQuery = studioObjectQueryTools(version.objectQuery, version.parameters, objectQueryAccess);
     const tools = [...variables.tools, ...functions.tools, ...objectQuery.tools];
+    if (version.requestClarification) tools.push(clarificationTool);
     const toolCallGroups: ToolGroup[] = [];
+    let paused = false;
+    async function pause(question: string) {
+      if (!await isActive()) return false;
+      paused = true;
+      // No variable edits are published while waiting for the user's answer.
+      for (const group of toolCallGroups) {
+        for (const call of group.toolCalls) {
+          if (call.toolMetadata.type === 'UPDATE_APPLICATION_VARIABLE' && call.output?.type === 'success') delete call.output;
+        }
+      }
+      toolCallGroups.push({ toolCalls: [{
+        toolMetadata: { type: 'REQUEST_CLARIFICATION', name: 'Request clarification' },
+        input: { inputs: { question: { type: 'string', value: question } } },
+      }] });
+      return true;
+    }
     const stop = new AbortController();
     const signal = AbortSignal.any([request.signal, stop.signal, AbortSignal.timeout(110_000)]);
     const call = studioModel(env, principal, request, version, session, pending, parameterInputs, modelObjects, tools, documents, signal);
@@ -507,11 +525,11 @@ export async function serveAipStudio(route: Route, request: Request, url: URL, r
       for (const result of results) variables.record(result);
       toolCallGroups.push({ toolCalls: results.map(result => result.trace) });
       return results.map((result, index) => ({ role: 'tool', tool_call_id: calls[index].id, content: result.content }));
-    }, signal, identity);
+    }, signal, identity, version.requestClarification ? pause : undefined);
     const publish = async (generated?: { text: string; usage?: number }) => {
       if (!generated) return complete();
       if (!await isActive()) return;
-      const parameterUpdates = await variables.finalize(saveObjects, signal);
+      const parameterUpdates = paused ? {} : await variables.finalize(saveObjects, signal);
       return complete(answer(generated.text, pending, false, generated.usage, parameterUpdates), toolCallGroups);
     };
     if (streaming) return new Response(markdownStream(events, publish, stop), {
