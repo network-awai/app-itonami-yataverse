@@ -4,9 +4,9 @@ import { Actions } from '@osdk/foundry.ontologies';
 import { createClient, createPlatformClient } from '@osdk/client';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { makerInput } from './maker-input.mts';
 import { randomBytes } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { validateCarActionTypes } from '../../src/osdk/car-action-types.mts';
@@ -18,21 +18,6 @@ import { validateAction } from '../../src/osdk/actions.mts';
 import { OntologyStore } from '../../src/osdk/store.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { planCarScenarioAction } from '../../worker/src/foundry-scenario-actions.mts';
-
-// Generate real IR with the repository's pinned Maker in an isolated process.
-function makerInput(fixture = 'conditional-action') {
-  const root = fileURLToPath(new URL('../../', import.meta.url));
-  const parent = join(root, '.agent-output');
-  mkdirSync(parent, { recursive: true });
-  const dir = mkdtempSync(join(parent, 'conditional-action-'));
-  try {
-    const entry = join(dir, 'ontology.mts');
-    const output = join(dir, 'ontology.ir.json');
-    copyFileSync(new URL('./fixtures/' + fixture + '/ontology.mts', import.meta.url), entry);
-    execFileSync(process.execPath, [join(root, 'scripts/osdk/compile-ontologies.mts'), '--child', entry, output], { cwd: root });
-    return JSON.parse(readFileSync(output, 'utf8'));
-  } finally { rmSync(dir, { recursive: true }); }
-}
 
 const input = makerInput();
 const name = 'record-decision';
