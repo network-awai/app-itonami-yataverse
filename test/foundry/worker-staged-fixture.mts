@@ -1,4 +1,5 @@
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction } from '@osdk/api/unstable';
+import { OntologyTransactions } from '@osdk/foundry.ontologies';
 import { createWriteableClient, flushEdits } from '@osdk/functions/unstable-do-not-use';
 import { buildOntologySnapshot } from '../../src/ontology.mts';
 import type { ActionTypeModel } from '../../src/osdk/model.mts';
@@ -60,6 +61,18 @@ export function hostedStagedActions(wait?: (context: WorkerStagedActionContext) 
     editLinks: [{ objectType: parent.apiName, linkType: 'children' }], invokeActions: [describe.apiName],
     async execute(context, { mode }) {
       const client = clientFor(context);
+      if (mode === 'missing-endpoint') {
+        try {
+          await OntologyTransactions.postEdits(client, context.ontologyRid, context.transactionId, { edits: [
+            { type: 'addLink', objectType: 'Parent', primaryKey: 'p', linkType: 'children', linkedObjectPrimaryKey: 'other' },
+            { type: 'addLink', objectType: 'Parent', primaryKey: 'p', linkType: 'children', linkedObjectPrimaryKey: 'missing' },
+          ] }, { preview: true });
+        } catch (error) {
+          const { statusCode, errorName, parameters } = error as { statusCode: number; errorName: string; parameters: unknown };
+          return { statusCode, errorName, parameters };
+        }
+        throw new Error('Expected missing link endpoint');
+      }
       const p = await client(parent).fetchOne('p');
       const previous = await client(child).fetchOne('old');
       if (mode === 'wait-before-edit') await wait?.(context);

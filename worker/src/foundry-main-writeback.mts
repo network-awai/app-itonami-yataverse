@@ -9,7 +9,7 @@ import { WORKER_MAIN_ENVELOPE_CAP, type ScenarioRevisions } from './foundry-scen
 type Store = EvalContext['store'];
 type ObjectLocator = { objectType: string; primaryKey: PrimaryKey };
 type UserEdit = ObjectLocator & { lastRevision?: string } & (
-  | { type: 'addObject'; row: Row }
+  | { type: 'addObject'; row: Row; createdRevision?: string }
   | { type: 'modifyObject'; values: Row; fallback: Row }
   | { type: 'deleteObject' }
 );
@@ -68,8 +68,12 @@ function mergeEdits(saved: MainRevision, edits: Edit[], changes: Change[], lastR
     const prior = merged.get(key);
     if (edit.type === 'deleteObject') {
       merged.set(key, { ...locator, type: 'deleteObject' });
-    } else if (edit.type === 'addObject' || prior?.type === 'addObject') {
-      merged.set(key, { ...locator, type: 'addObject', row: after! });
+    } else if (edit.type === 'addObject') {
+      merged.set(key, { ...locator, type: 'addObject', row: after!, createdRevision: lastRevision });
+    } else if (prior?.type === 'addObject') {
+      // A property edit preserves the lifetime of an inserted row, even for
+      // legacy records whose original creation revision was never recorded.
+      merged.set(key, { ...locator, type: 'addObject', row: after!, createdRevision: prior.createdRevision });
     } else {
       const values = { ...(prior?.type === 'modifyObject' ? prior.values : {}), ...edit.values };
       merged.set(key, { ...locator, type: 'modifyObject', values, fallback: after! });

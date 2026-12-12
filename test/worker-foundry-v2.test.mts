@@ -15,7 +15,7 @@ import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mts';
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks } from '@osdk/api/unstable';
 import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
-import { OntologiesV2, OntologyObjectSets, OntologyScenarios, ObjectTypesV2 } from '@osdk/foundry.ontologies';
+import { Actions, OntologyTransactions, type PostTransactionEditsRequest, OntologiesV2, OntologyObjectSets, OntologyScenarios, ObjectTypesV2 } from '@osdk/foundry.ontologies';
 import * as LinkedObjectV2 from '@osdk/foundry.ontologies/v2/LinkedObjectV2';
 import { aggregate as aggregateObjects, count as countObjects, get as getObject, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import * as OntologyInterface from '@osdk/foundry.ontologies/OntologyInterface';
@@ -254,14 +254,46 @@ test('Foundry Chat Completions scopes models and forwards JSON and event streams
   assert.equal(cancelled, true);
 });
 
+async function stagedWorker(stages: ReturnType<typeof hostedStagedActions>, legacy = false) {
+  const snapshot = stagedSnapshot();
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const writer = 'staged-writer';
+  const bearer = await token({ clientId: writer, subject: writer, scope: 'api:ontologies-read api:ontologies-write' });
+  const key = randomBytes(32);
+  let persisted: ScenarioRevision | undefined;
+  if (legacy) {
+    const revision = crypto.randomUUID();
+    const main = { version: 1, ontology: rid, revision, edits: [{
+      type: 'addObject', objectType: 'Child', primaryKey: 'fresh', lastRevision: revision,
+      row: { id: 'fresh', label: 'original' },
+    }] };
+    const envelope = await new CompactEncrypt(new TextEncoder().encode(JSON.stringify(main)))
+      .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'yataverse+foundry-main-writeback' }).encrypt(key);
+    persisted = { revision, envelope, expiresAt: null };
+  }
+  const bindings = {
+    ...ENV, ...env, MAX_BLOCK_BYTES: '16777216',
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_MAIN_WRITER_CLIENT_ID: writer,
+    FOUNDRY_MAIN_WRITE_KEY: key.toString('base64url'), FOUNDRY_SQL_FUNCTIONS: stagedSqlFunctions,
+    FOUNDRY_SCENARIO_REVISIONS: { getByName: () => ({
+      getRevision: async () => persisted ?? null,
+      async compareAndSet(expected, next) {
+        if (expected !== (persisted?.revision ?? null)) return 'conflict';
+        persisted = next;
+        return 'committed';
+      },
+    }) },
+  };
+  const deps = { fetchImpl: store.fetchImpl, now: NOW, stagedActions: stages };
+  const fetcher: typeof fetch = (input, init) => handle(new Request(input, init), bindings, deps);
+  const client = createClient('https://yataverse.com', rid, async () => bearer, undefined, fetcher);
+  return { client, bearer, fetcher, revision: () => persisted };
+}
+
 test('Worker staged Action keeps edits private and detects changes since the object was read', { timeout: 15_000 }, async t => {
   for (const conflict of [false, true]) {
     await t.test(conflict ? 'a concurrent change and revert still conflicts' : 'an unrelated latest commit survives', async t => {
-      const snapshot = stagedSnapshot();
-      const store = fakeStore();
-      for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
-      const writer = 'staged-writer';
-      const bearer = await token({ clientId: writer, subject: writer, scope: 'api:ontologies-read api:ontologies-write' });
       const stagedAt = Promise.withResolvers<WorkerStagedActionContext>();
       const resume = Promise.withResolvers<void>();
       t.after(() => resume.resolve());
@@ -269,23 +301,7 @@ test('Worker staged Action keeps edits private and detects changes since the obj
         stagedAt.resolve(context);
         await resume.promise;
       });
-      let persisted;
-      const bindings = {
-        ...ENV, ...env, MAX_BLOCK_BYTES: '16777216',
-        FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_MAIN_WRITER_CLIENT_ID: writer,
-        FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'), FOUNDRY_SQL_FUNCTIONS: stagedSqlFunctions,
-        FOUNDRY_SCENARIO_REVISIONS: { getByName: () => ({
-          getRevision: async () => persisted ?? null,
-          async compareAndSet(expected, next) {
-            if (expected !== (persisted?.revision ?? null)) return 'conflict';
-            persisted = next;
-            return 'committed';
-          },
-        }) },
-      };
-      const deps = { fetchImpl: store.fetchImpl, now: NOW, stagedActions: stages };
-      const fetcher: typeof fetch = (input, init) => handle(new Request(input, init), bindings, deps);
-      const client = createClient('https://yataverse.com', rid, async () => bearer, undefined, fetcher);
+      const { client, bearer, fetcher, revision } = await stagedWorker(stages);
       const body = { mode: conflict ? 'wait-before-edit' : 'wait-after-edit' };
       const run = client(staged).applyAction(body);
       const outcome = run.then(() => undefined, failure => failure);
@@ -306,21 +322,106 @@ test('Worker staged Action keeps edits private and detects changes since the obj
       } else {
         await client(setLabel).applyAction({ id: 'other', label: 'concurrent' });
       }
-      const afterOutside = persisted;
+      const afterOutside = revision();
       resume.resolve();
       if (conflict) {
         assert.equal((await outcome).errorName, 'OntologyTransactionConflict');
-        assert.equal(persisted, afterOutside);
+        assert.equal(revision(), afterOutside);
         assert.equal((await client(stagedChild).where({ id: 'new' }).fetchPage()).data.length, 0);
         assert.equal((await client(stagedChild).fetchOne('old')).label, 'before');
       } else {
         assert.equal(await outcome, undefined);
-        assert.notEqual(persisted, afterOutside);
+        assert.notEqual(revision(), afterOutside);
         assert.equal((await client(stagedChild).fetchOne('new')).label, 'staged');
         assert.equal((await client(stagedChild).fetchOne('other')).label, 'concurrent');
       }
       const closed = await context.fetch(privateUrl, { headers: { authorization: 'Bearer ' + context.token } });
       assert.equal((await closed.json()).errorName, 'OntologyTransactionNotFound');
+    });
+  }
+});
+
+test('Worker staged links distinguish read-only labels from endpoint replacement', { timeout: 30_000 }, async t => {
+  for (const mode of ['label', 'created-label', 'legacy-label', 'replace', 'created-replace', 'legacy-replace',
+    'remove', 'same-edge', 'other-edge',
+    'read-absent', 'new-incident', 'missing', 'missing-reverse', 'denied']) {
+    await t.test(mode, async t => {
+      const stagedAt = Promise.withResolvers<void>();
+      const resume = Promise.withResolvers<void>();
+      t.after(() => resume.resolve());
+      const stages = hostedStagedActions();
+      const link = { objectType: 'Parent', linkType: 'children' };
+      const reverse = { objectType: 'Child', linkType: 'parents' };
+      const legacy = mode.startsWith('legacy-');
+      const id = mode.startsWith('created-') || legacy ? 'fresh' : 'other';
+      const edge = { type: 'addLink' as const, ...link, primaryKey: 'p', linkedObjectPrimaryKey: id };
+      const remove = { type: 'deleteObject' as const, objectType: 'Child', primaryKey: id };
+      const create = { type: 'addObject' as const, objectType: 'Child', properties: { id, label: 'original' } };
+      let failure: { statusCode: number; errorName: string; parameters: unknown } | undefined;
+      stages[0].editLinks = mode === 'denied' ? [link] : [link, reverse];
+      stages[0].execute = async (context, { mode: operation }) => {
+        const sdk = createClient(context.baseUrl, context.ontologyRid, async () => context.token, undefined, context.fetch);
+        const post = (edits: PostTransactionEditsRequest['edits']) =>
+          OntologyTransactions.postEdits(sdk, context.ontologyRid, context.transactionId, { edits }, { preview: true });
+        if (operation === 'create') return post([create]);
+        if (operation === 'replace') return post([remove, create]);
+        if (operation === 'remove') return post([remove]);
+        if (operation === 'link') return post([edge]);
+        if (operation === 'unlink') return post([{ ...edge, type: 'removeLink' }]);
+        if (operation === 'other-edge') return post([{ ...edge, type: 'removeLink', linkedObjectPrimaryKey: 'old' }]);
+        if (mode.startsWith('missing') || mode === 'denied') {
+          try {
+            await post([edge, mode === 'missing' ? { ...edge, linkedObjectPrimaryKey: 'missing' }
+              : { type: 'addLink', ...reverse, primaryKey: 'missing', linkedObjectPrimaryKey: 'p' }]);
+          } catch (error) {
+            failure = error as typeof failure;
+          }
+          return;
+        }
+        if (mode === 'read-absent') {
+          const empty = await LinkedObjectV2.listLinkedObjects(sdk, rid, 'Child', id, 'parents', { select: [] });
+          assert.deepEqual(empty.data, []);
+        } else {
+          await post([mode === 'new-incident' ? remove : edge]);
+        }
+        stagedAt.resolve();
+        await resume.promise;
+        if (mode === 'read-absent') await post([{ ...edge, type: 'removeLink' }]);
+      };
+      const { client, revision } = await stagedWorker(stages, legacy);
+      const run = (mode: string) => Actions.apply(client, rid, staged.apiName, { parameters: { mode } });
+      const parents = async () => (await LinkedObjectV2.listLinkedObjects(client, rid, 'Child', id, 'parents', { select: [] }))
+        .data.map(row => row.__primaryKey);
+      if (mode.startsWith('created-')) await run('create');
+      if (mode.startsWith('missing') || mode === 'denied') {
+        await run('pending');
+        assert.equal(failure?.statusCode, mode === 'denied' ? 403 : 404);
+        assert.equal(failure?.errorName, mode === 'denied' ? 'TransactionEditNotPermitted' : 'LinkedObjectNotFound');
+        assert.deepEqual(failure?.parameters, mode === 'missing' ? link : reverse);
+        assert.deepEqual(await parents(), []);
+        assert.equal(revision(), undefined);
+        return;
+      }
+      const pending = run('pending');
+      await Promise.race([stagedAt.promise, pending.then(() => assert.fail('early commit'))]);
+      assert.deepEqual(await parents(), []);
+      if (mode.endsWith('label')) await Actions.apply(client, rid, setLabel.apiName, { parameters: { id, label: 'concurrent' } });
+      else if (mode.endsWith('replace')) await run('replace');
+      else if (mode === 'remove' || mode === 'other-edge') await run(mode);
+      else {
+        await run('link');
+        if (mode === 'same-edge') await run('unlink');
+      }
+      const outside = revision();
+      resume.resolve();
+      if (mode.endsWith('label') || mode === 'other-edge') {
+        await pending;
+        assert.deepEqual(await parents(), ['p']);
+        if (mode.endsWith('label')) assert.equal((await getObject(client, rid, 'Child', id, { select: ['label'] })).label, 'concurrent');
+      } else {
+        await assert.rejects(pending, { statusCode: 409, errorName: 'OntologyTransactionConflict' });
+        assert.equal(revision(), outside);
+      }
     });
   }
 });

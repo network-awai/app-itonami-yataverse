@@ -5,7 +5,7 @@ import { record } from '../../src/osdk/object-set-validation.mts';
 import { StoreError, type Change, type Edit, type PrimaryKey } from '../../src/osdk/store.mts';
 import { linkEditKey, mergeCarLinkEdits, objectEditKey, type CarLinkEdit } from './foundry-car-link-edits.mts';
 import type { MainRevision } from './foundry-main-writeback.mts';
-import { stageCarScenarioEdits } from './foundry-scenario-actions.mts';
+import { stageCarScenarioEdits, type PlannedLink } from './foundry-scenario-actions.mts';
 
 export interface WorkerStagedActionContext {
   baseUrl: string;
@@ -25,7 +25,7 @@ export interface WorkerStagedAction {
   execute(context: WorkerStagedActionContext, parameters: Record<string, unknown>): unknown | Promise<unknown>;
 }
 
-type Planned = Edit | CarLinkEdit;
+type Planned = Edit | PlannedLink;
 const MAX_EDITS = 1000;
 export const transactionNotFound = () => new StoreError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
 const invalid = () => new StoreError(400, 'INVALID_ARGUMENT', 'InvalidTransactionEdits');
@@ -47,6 +47,7 @@ export function transactionEdits(context: EvalContext, binding: WorkerStagedActi
       const { forward } = relationDirections(store.model, link.linkTypeId);
       return {
         type: raw.type === 'addLink' ? 'addLink' : 'deleteLink', relationRid: link.linkTypeId,
+        requestedLink: { objectType, linkType: link.apiName },
         sourceKey: link === forward ? from : to, targetKey: link === forward ? to : from,
       };
     }
@@ -66,9 +67,36 @@ export function transactionEdits(context: EvalContext, binding: WorkerStagedActi
   });
 }
 
+function sideKey(relation: string, forward: boolean, pk: PrimaryKey) {
+  return JSON.stringify([relation, forward, pk]);
+}
+
+type Versions = Map<string, string | undefined>;
+
+function sideVersions(saved: MainRevision) {
+  const sides = new Map<string, Versions>();
+  for (const edit of saved.linkEdits ?? []) {
+    const key = linkEditKey(edit);
+    for (const side of [sideKey(edit.relationRid, true, edit.sourceKey), sideKey(edit.relationRid, false, edit.targetKey)]) {
+      let entries = sides.get(side);
+      if (!entries) sides.set(side, entries = new Map());
+      entries.set(key, edit.lastRevision);
+    }
+  }
+  return sides;
+}
+
+function objectVersions(saved: MainRevision) {
+  return new Map(saved.edits.map(edit => {
+    const lifetime = edit.type === 'addObject' ? edit.createdRevision ?? 'legacy-insert'
+      : edit.type === 'deleteObject' ? 'deleted' : undefined;
+    return [objectEditKey(edit.objectType, edit.primaryKey), { revision: edit.lastRevision, lifetime }] as const;
+  }));
+}
+
 function revisions(saved: MainRevision) {
   return {
-    objects: new Map(saved.edits.map(edit => [objectEditKey(edit.objectType, edit.primaryKey), edit.lastRevision])),
+    objects: objectVersions(saved),
     links: new Map(saved.linkEdits?.map(edit => [linkEditKey(edit), edit.lastRevision])),
   };
 }
@@ -76,7 +104,8 @@ function revisions(saved: MainRevision) {
 /** Private to one Worker invocation. The shared main revision is updated by one CAS. */
 export class WorkerStagedTransaction {
   readonly id = `ri.ontology.yataverse.transaction.${crypto.randomUUID()}`;
-  readonly #observed = new Map<string, string | undefined>();
+  readonly #observed = new Map<string, { revision?: string; lifetime?: string } | undefined>();
+  readonly #observedSides = new Map<string, Versions>();
   readonly #observedLinks = new Map<string, string | undefined>();
   readonly #rows = new Map<string, Change>();
   readonly #edits: Edit[] = [];
@@ -99,7 +128,7 @@ export class WorkerStagedTransaction {
   }
 
   observeObjects(saved: MainRevision) {
-    const current = revisions(saved).objects;
+    const current = objectVersions(saved);
     return (type: string, pk: PrimaryKey) => {
       const key = objectEditKey(type, pk);
       if (!this.#observed.has(key)) this.#observed.set(key, current.get(key));
@@ -108,7 +137,7 @@ export class WorkerStagedTransaction {
 
   observe(context: EvalContext, saved: MainRevision): EvalContext {
     const capture = this.observeObjects(saved);
-    const links = revisions(saved).links;
+    let sides: ReturnType<typeof sideVersions> | undefined;
     const { store, followLink } = context;
     return {
       ...context,
@@ -127,16 +156,17 @@ export class WorkerStagedTransaction {
       },
       followLink: followLink && ((link, source) => {
         const targets = followLink(link, source);
-        capture(link.sourceType, source[link.sourceKey] as PrimaryKey);
-        for (const target of targets) {
-          capture(link.targetType, target[link.targetKey] as PrimaryKey);
-          const { forward } = relationDirections(store.model, link.linkTypeId);
-          const from = source[link.sourceKey] as PrimaryKey;
-          const to = target[link.targetKey] as PrimaryKey;
-          const key = linkEditKey({ type: 'addLink', relationRid: link.linkTypeId,
-            sourceKey: link === forward ? from : to, targetKey: link === forward ? to : from });
-          if (!this.#observedLinks.has(key)) this.#observedLinks.set(key, links.get(key));
+        const from = source[link.sourceKey] as PrimaryKey;
+        capture(link.sourceType, from);
+        const { forward } = relationDirections(store.model, link.linkTypeId);
+        const side = sideKey(link.linkTypeId, link === forward, from);
+        // A read of an empty side also observes the absence of any pair
+        // subsequently written through that side or its inverse.
+        if (!this.#observedSides.has(side)) {
+          sides ??= sideVersions(saved);
+          this.#observedSides.set(side, sides.get(side) ?? new Map());
         }
+        for (const target of targets) capture(link.targetType, target[link.targetKey] as PrimaryKey);
         return targets;
       }),
     };
@@ -204,8 +234,27 @@ export class WorkerStagedTransaction {
     this.assertActive();
     const current = revisions(saved);
     for (const [key, { objectType, primaryKey }] of this.#rows) {
-      if (current.objects.get(key) !== this.#observed.get(key)) {
+      if (current.objects.get(key)?.revision !== this.#observed.get(key)?.revision) {
         throw new StoreError(409, 'CONFLICT', 'OntologyTransactionConflict', { objectType, primaryKey });
+      }
+    }
+    // A deletion also writes every incident edge. Do not silently delete an
+    // edge committed after the staged deletion observed the original set.
+    let latest: ReturnType<typeof sideVersions> | undefined;
+    for (const edit of this.#edits) {
+      if (edit.type !== 'deleteObject') continue;
+      for (const link of context.store.model.links) {
+        if (link.sourceType !== edit.objectType) continue;
+        const { forward } = relationDirections(context.store.model, link.linkTypeId);
+        const key = sideKey(link.linkTypeId, link === forward, edit.primaryKey);
+        const seen = this.#observedSides.get(key);
+        if (!seen) continue;
+        latest ??= sideVersions(saved);
+        for (const [pair, version] of latest.get(key) ?? []) {
+          if (!seen.has(pair) || seen.get(pair) !== version) {
+            throw new StoreError(409, 'CONFLICT', 'OntologyTransactionConflict', { linkType: link.apiName });
+          }
+        }
       }
     }
     for (const edit of this.#linkEdits) {
@@ -213,11 +262,14 @@ export class WorkerStagedTransaction {
       const { forward } = relationDirections(context.store.model, edit.relationRid);
       for (const [type, pk] of [[forward.sourceType, edit.sourceKey], [forward.targetType, edit.targetKey]] as const) {
         const object = objectEditKey(type, pk);
-        if (this.#observed.has(object) && current.objects.get(object) !== this.#observed.get(object)) {
+        if (this.#observed.has(object) && current.objects.get(object)?.lifetime !== this.#observed.get(object)?.lifetime) {
           throw new StoreError(409, 'CONFLICT', 'OntologyTransactionConflict', { objectType: type, primaryKey: pk });
         }
       }
-      if (current.links.get(key) !== this.#observedLinks.get(key)) {
+      const revision = current.links.get(key);
+      const a = this.#observedSides.get(sideKey(edit.relationRid, true, edit.sourceKey));
+      const b = this.#observedSides.get(sideKey(edit.relationRid, false, edit.targetKey));
+      if (revision !== this.#observedLinks.get(key) || (a && a.get(key) !== revision) || (b && b.get(key) !== revision)) {
         throw new StoreError(409, 'CONFLICT', 'OntologyTransactionConflict', { linkType: forward.apiName });
       }
     }

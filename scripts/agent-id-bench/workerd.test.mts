@@ -2916,6 +2916,15 @@ test('Worker runs the official WriteableClient inside an authorized staged Actio
   assert.equal((await browser.json()).errorName, 'BrowserActionNotAllowed');
   const revisions = await mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
   const saved = revisions.get(revisions.idFromName('main:' + ontology));
+  const missing = await fetcher('https://yataverse.com/api/v2/ontologies/yataverse/actions/stage-children/apply', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + bearer },
+    body: JSON.stringify({ parameters: { mode: 'missing-endpoint' } }),
+  });
+  assert.equal(missing.status, 200);
+  assert.deepEqual((await missing.json()).returnValue, {
+    statusCode: 404, errorName: 'LinkedObjectNotFound', parameters: { objectType: 'Parent', linkType: 'children' },
+  });
+  assert.equal(await readRevision(saved), null, 'the failed link batch must have no committed effects');
   assert.equal((await main(staged).applyAction({ mode: 'commit' }, { $validateOnly: true })).result, 'VALID');
   assert.equal(await readRevision(saved), null);
   await assert.rejects(main(staged).applyAction({ mode: 'fail' }), { statusCode: 500, errorName: 'StagedActionExecutionFailed' });

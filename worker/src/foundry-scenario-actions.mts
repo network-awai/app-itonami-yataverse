@@ -13,7 +13,8 @@ type ActionContext = EvalContext['store'];
 type Json = Record<string, any>;
 type ScenarioChanges = { changes: Change[]; links: CarLinkEdit[] };
 type ScenarioMerge = ScenarioChanges & { type: 'applyScenario'; rid: string };
-type PlannedEdit = Edit | CarLinkEdit | ScenarioMerge;
+export type PlannedLink = CarLinkEdit & { requestedLink?: { objectType: string; linkType: string } };
+type PlannedEdit = Edit | PlannedLink | ScenarioMerge;
 const record = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
 const MAX_SCENARIO_SOURCES = 20;
 
@@ -58,7 +59,7 @@ export function stageCarScenarioEdits(
     return { ...edit, primaryKey, values: store.normalizeRow(objectType, edit.values, { partial: true }) };
   }
 
-  function prepareLink(edit: CarLinkEdit): CarLinkEdit {
+  function prepareLink(edit: PlannedLink): PlannedLink {
     const { forward } = relationDirections(base.model, edit.relationRid);
     const sourceKey = store.primaryKey(forward.sourceType, edit.sourceKey);
     const targetKey = store.primaryKey(forward.targetType, edit.targetKey);
@@ -83,12 +84,15 @@ export function stageCarScenarioEdits(
   const changes = store.commit(function* (read) {
     const readTarget = (type: string, pk: PrimaryKey) => read(type, store.primaryKey(type, pk));
 
-    function stageLink(edit: CarLinkEdit, requireEndpoints: boolean, merge = false) {
+    function stageLink(input: PlannedLink, requireEndpoints: boolean, merge = false) {
+      // Keep request direction for error responses only, never in the stored edit.
+      const { requestedLink, ...edit } = input;
       if (!linkContext) throw new Error('Missing CAR link view');
       if (requireEndpoints || edit.type === 'addLink') {
         const { forward } = relationDirections(base.model, edit.relationRid);
         for (const [objectType, primaryKey] of [[forward.sourceType, edit.sourceKey], [forward.targetType, edit.targetKey]] as const) {
           if (!readTarget(objectType, primaryKey)) {
+            if (requestedLink) throw new StoreError(404, 'NOT_FOUND', 'LinkedObjectNotFound', requestedLink);
             throw new StoreError(404, 'NOT_FOUND', 'ObjectNotFound', { objectType, primaryKey });
           }
         }
