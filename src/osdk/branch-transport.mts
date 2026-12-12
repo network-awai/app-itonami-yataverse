@@ -1,3 +1,4 @@
+import { branchPrefix } from './branch-route.mts';
 import type { createClient } from '@osdk/client';
 import { TIME_SERIES_ROUTE } from './time-series.mts';
 
@@ -5,8 +6,9 @@ type ClientArgs = Parameters<typeof createClient>;
 type ExplicitOptions = NonNullable<ClientArgs[3]> & { UNSTABLE_DO_NOT_USE_BRANCH: string | null };
 
 /**
- * Keep numeric, string and sensor reads on the branch selected by this OSDK client.
+ * Keep link subscriptions and time series reads on the branch selected by this OSDK client.
  * The official 2.96.0 and 2.105.0 clients omit branch for these requests.
+ * Requires the Yataverse subscription route for branch sockets.
  * Pass null for the default branch. No state is shared between clients.
  *
  * const client = createClient(...branchClientArgs(baseUrl, ontologyRid, auth,
@@ -23,25 +25,31 @@ export function branchClientArgs(
   const branch = selected === null ? null : selected.trim();
   const base = new URL(baseUrl);
   const prefix = base.pathname.endsWith('/') ? base.pathname : base.pathname + '/';
-  const fetchSeries: typeof fetch = async (input, init) => {
+  const socketBase = new URL(base);
+  if (branch !== null) socketBase.pathname = prefix + branchPrefix(branch);
+  const transport: typeof fetch = async (input, init) => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request?.url ?? String(input));
     if (url.origin !== base.origin || !url.pathname.startsWith(prefix)) return dispatch(input, init);
-    const route = TIME_SERIES_ROUTE.exec(url.pathname.slice(prefix.length - 1));
-    if (!route || route[1] !== await ontologyRid) return dispatch(input, init);
-    const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
-    const operation = route[5];
-    if (method !== (operation.startsWith('stream') ? 'POST' : 'GET')) return dispatch(input, init);
-
-    const supplied = url.searchParams.getAll('branch');
-    if (supplied.length > 1 || (supplied.length === 1 && supplied[0] !== branch)) {
-      throw new TypeError('Conflicting time series branch');
+    // Restore the original HTTP base before dispatching metadata, reads and writes.
+    if (branch !== null && url.pathname.startsWith(socketBase.pathname)) {
+      url.pathname = prefix + url.pathname.slice(socketBase.pathname.length);
     }
-    if (branch === null || supplied.length) return dispatch(input, init);
-    // Preserve the encoding of all existing parameters, including SDK metadata.
-    url.search += (url.search ? '&' : '?') + 'branch=' + encodeURIComponent(branch);
+    const route = TIME_SERIES_ROUTE.exec(url.pathname.slice(prefix.length - 1));
+    const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
+    if (route && route[1] === await ontologyRid && method === (route[5].startsWith('stream') ? 'POST' : 'GET')) {
+      const supplied = url.searchParams.getAll('branch');
+      if (supplied.length > 1 || (supplied.length === 1 && supplied[0] !== branch)) {
+        throw new TypeError('Conflicting time series branch');
+      }
+      if (branch !== null && !supplied.length) {
+        url.search += (url.search ? '&' : '?') + 'branch=' + encodeURIComponent(branch);
+      }
+    }
+    if (url.href === (request?.url ?? String(input))) return dispatch(input, init);
     if (request) return dispatch(new Request(url, request), init);
     return dispatch(typeof input === 'string' ? url.href : url, init);
   };
-  return [baseUrl, ontologyRid, auth, { ...options, UNSTABLE_DO_NOT_USE_BRANCH: branch }, fetchSeries];
+  return [branch === null ? baseUrl : socketBase.href, ontologyRid, auth,
+    { ...options, UNSTABLE_DO_NOT_USE_BRANCH: branch }, transport];
 }

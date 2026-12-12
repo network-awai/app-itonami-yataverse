@@ -156,7 +156,7 @@ test('G6: link subscriptions enforce authorization and both ends of the resident
     })));
   });
   assert.equal(denied.type, 'subscribeResponses');
-  assert.deepEqual(denied.responses.map((row: Json) => row.errors[0].errorName), ['LinkTypeNotFound', 'ObjectTypeNotFound']);
+  assert.deepEqual(denied.responses.map((row: Json) => row.errors[0].error), ['LinkTypeNotFound', 'ObjectTypeNotFound']);
 });
 
 // G8: Actions from browser pages stay closed on the public Worker (AWAI-4238,

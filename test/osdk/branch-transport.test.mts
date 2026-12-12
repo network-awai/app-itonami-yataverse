@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { subscriptionUrl } from '../../src/osdk/branch-route.mts';
 import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
 
 const base = 'https://stack.invalid/nested';
@@ -19,7 +20,7 @@ function client(branch: string | null = lab) {
   assert.equal(args[3]?.UNSTABLE_DO_NOT_USE_BRANCH, branch);
   assert.equal(args[3]?.headers?.['x-test'], 'A');
   assert.equal(args[2], auth);
-  return { calls, send: args[4] };
+  return { calls, send: args[4], socketBase: args[0] };
 }
 
 test('branch selection keeps query bytes, path, Request body, headers and cancellation intact', async () => {
@@ -71,4 +72,39 @@ test('the selected branch stays on the configured stack, base path, ontology and
   for (const input of inputs) await send(input);
   await send(first, { method: 'POST' });
   assert.deepEqual(calls.map(r => r.url), [...inputs, first]);
+});
+
+test('branch socket paths bind the selector and leave other HTTP routes untouched', () => {
+  const root = '/api/v2/ontologySubscriptions/ontologies/' + rid + '/';
+  for (const stream of ['linkTypeSubscriptions', 'streamSubscriptions']) {
+    const normal = root + stream;
+    const bound = new URL('/branches/test%2Fbranch' + normal + '?scenarioRid=scenario', base);
+    const result = subscriptionUrl(bound);
+    assert.equal(result.pathname, normal);
+    assert.equal(result.searchParams.get('branch'), lab);
+    assert.equal(result.searchParams.get('scenarioRid'), 'scenario');
+    assert.equal(bound.search, '?scenarioRid=scenario');
+    for (const bad of ['%', '%00', '%252F', 'a!b', 'a'.repeat(129)]) {
+      const input = new URL('/branches/' + bad + normal, base);
+      assert.equal(subscriptionUrl(input), input);
+    }
+  }
+  const other = new URL('/branches/lab/api/v2/ontologies/' + rid + '/objects/Station', base);
+  assert.equal(subscriptionUrl(other), other);
+  for (const bad of ['..', '%2F', 'x#', '/absolute']) assert.throws(() => client(bad), /Invalid branch/);
+});
+
+test('branch URL is private to sockets, HTTP metadata and streamed bodies keep their original base', async () => {
+  const { calls, send, socketBase } = client();
+  assert.equal(socketBase, base + '/branches/test%2Fbranch/');
+  assert.equal(client(null).socketBase, base);
+  const metadata = 'api/v2/ontologies/' + rid + '/objectTypes/Station?branch=test%2Fbranch&sdk=a%20b';
+  await send(socketBase + metadata);
+  const stream = path.replace(base + '/', socketBase) + 'streamPoints?format=JSON';
+  await send(new Request(stream, { method: 'POST', body: '{}' }));
+  const other = socketBase.replace('stack.invalid', 'other.invalid') + metadata;
+  await send(other);
+  assert.deepEqual(calls.map(r => r.url), [base + '/' + metadata,
+    path + 'streamPoints?format=JSON&branch=test%2Fbranch', other]);
+  assert.equal(await calls[1].text(), '{}');
 });

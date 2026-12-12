@@ -242,7 +242,7 @@ test('an expired Scenario never falls back to the main ontology in reads, writes
   t.mock.timers.setTime(now + 1000);
   const expired = nextMessage();
   ws.send(JSON.stringify(request));
-  assert.equal((await expired).responses[0].errors[0].errorName, 'OntologyScenarioNotFound');
+  assert.equal((await expired).responses[0].errors[0].error, 'OntologyScenarioNotFound');
   ws.close();
   const rejected = (error: any) => error.statusCode === 404 && error.errorName === 'OntologyScenarioNotFound';
   await assert.rejects(scenario(item).fetchPage(), rejected);

@@ -93,6 +93,7 @@ import {
 import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, isDenied, verifyAgentSiwe, ledgerFor, networkKeys, requesterHexes, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, erasureAcceptance, erasureStatusText } from './agent-identity.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
+import { subscriptionUrl } from '../../src/osdk/branch-route.mts';
 import { conjureLinksRoute } from '../../src/osdk/conjure-links.mts';
 import { STREAMING_QUERY_ROUTE } from '../../src/osdk/streaming-query.mts';
 import { FOUNDRY_DATASETS } from './foundry-dataset-reads.mts';
@@ -1051,7 +1052,7 @@ async function handleCore(request, env, deps = {}) {
   // Call the global fetch unbound: Workers throws "Illegal invocation" when fetch runs
   // with another object as `this` (as `deps.fetchImpl(...)` would).
   deps = { fetchImpl: DEFAULT_FETCH_IMPL, now: () => new Date(), ...deps };
-  const url = new URL(request.url);
+  const url = subscriptionUrl(new URL(request.url));
   if (url.origin === FOUNDRY_OAUTH_ORIGIN
       && (url.pathname === FOUNDRY_OAUTH_TOKEN_PATH || url.pathname === FOUNDRY_OAUTH_REVOCATION_PATH)) {
     return forwardFoundryOAuthToken(request, url.pathname, readCapped, deps.fetchImpl);

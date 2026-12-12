@@ -17,6 +17,7 @@ import { decode as decodePng, encode as encodePng } from 'fast-png';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import type { GeotimeSeriesProperty, TimeSeriesProperty } from '@osdk/api';
+import { watchLinks } from '../../test/foundry/watch-links.mts';
 import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { createMediaFromReference } from '@osdk/client/internal';
@@ -4405,18 +4406,24 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
     },
     onError(error) { (branchOpen ? branchChanged : branchReady).reject(error); },
   });
+  const adapted = createClient(...branchClientArgs((await mf.ready).origin, ontology, async () => read,
+    { UNSTABLE_DO_NOT_USE_BRANCH: branch }, fetcher as unknown as typeof fetch));
+  const labWatch = watchLinks(adapted, parent, ['p'], 'children', 'ADDED', 'new');
   const branchLinks = await watchWire((await mf.ready).origin, ontology, read, 'linkTypeSubscriptions', { branch });
   let publication;
   try {
+    branchLinks.send('conflict', [{ branch: 'main', linkTypes: ['children'], selectedObjects: [{ objectType: 'Parent', primaryKey: { id: 'p' } }] }]);
+    assert.deepEqual((await branchLinks.next()).responses[0].errors, [{ error: 'InvalidScenarioSubscription', args: [] }]);
     branchLinks.send('lab', [{ linkTypes: ['children'], selectedObjects: [{ objectType: 'Parent', primaryKey: { id: 'p' } }] }]);
     const [ack] = (await branchLinks.next()).responses;
     assert.equal(ack.type, 'success');
-    await Promise.all([objectReady.promise, linkReady.promise, branchReady.promise]);
+    await Promise.all([objectReady.promise, linkReady.promise, branchReady.promise, labWatch.ready]);
     const attempts = await Promise.all([put(replacement.basisCid, null), put(replacement.basisCid, null)]);
     assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
     publication = await attempts.find(r => r.ok)!.json();
     await Promise.all([objectChanged.promise, linkChanged.promise]);
-    await branchChanged.promise;
+    await Promise.all([branchChanged.promise, labWatch.done]);
+    assert.deepEqual(labWatch.events, [['ADDED', 'p', 'new']]);
     const update = await branchLinks.next();
     assert.equal(update.id, ack.id);
     assert.deepEqual(update.updates.map(edge => [edge.state, edge.linkedSide.primaryKey.id]), [['ADDED', 'new']]);
@@ -4429,6 +4436,7 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
     assert.equal(links.length, 2);
   } finally {
     branchLinks.socket.terminate();
+    await labWatch.subscription.unsubscribe();
     await branchWatch.unsubscribe();
     await objectWatch.unsubscribe();
     await linkWatch.unsubscribe();

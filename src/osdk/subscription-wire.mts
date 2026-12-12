@@ -1,3 +1,4 @@
+import type { ObjectSetSubscribeResponse } from '@osdk/foundry.ontologies';
 import type { InterfaceScope } from './interface-sets.mts';
 import type { OntologyModel } from './model.mts';
 import { wireObject } from './object-wire.mts';
@@ -6,6 +7,11 @@ import { pkKey, StoreError } from './store.mts';
 import { geotimeReference, seriesForProperty, type PublishedSeries } from './time-series.mts';
 
 type Json = Record<string, any>;
+
+// The SDK passes this array directly to the listener, unlike an HTTP error.
+export function subscriptionError(error: string) {
+  return { type: 'error', errors: [{ error, args: [] }] } satisfies ObjectSetSubscribeResponse;
+}
 
 export function subscriptionKey(value: unknown): string {
   return JSON.stringify(value, (_key, entry) => {

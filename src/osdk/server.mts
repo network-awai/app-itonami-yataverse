@@ -57,7 +57,8 @@ import { localSnapshotPages, projectSnapshotRows, readSnapshotPage, wantsSnapsho
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
 import { TIME_SERIES_ROUTE, readTimeSeries } from './time-series-reads.mts';
 import type { PublishedSeries } from './time-series.mts';
-import { captureObjectMembership, diffObjectMembership, subscriptionFields, subscriptionKey } from './subscription-wire.mts';
+import { subscriptionUrl } from './branch-route.mts';
+import { captureObjectMembership, diffObjectMembership, subscriptionError, subscriptionFields, subscriptionKey } from './subscription-wire.mts';
 import { OntologyScenarios, scenarioChanges, scenarioLinkChanges, scenarioMergeEdits } from './scenarios.mts';
 import { scenarioQueryParameters } from './scenario-wire.mts';
 import { attachmentCardinality, attachmentReferences, rowAttachmentRids } from './attachment-values.mts';
@@ -1730,7 +1731,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   const unsubscribeStore = [...stores.values()].map(store => store.onChange(changes => notifyChanges(store, changes)));
 
   server.on('upgrade', (request, socket, head) => {
-    const url = new URL(request.url ?? '/', `http://${LOOPBACK}:${port}`);
+    const url = subscriptionUrl(new URL(request.url ?? '/', `http://${LOOPBACK}:${port}`));
     const match = /^\/api\/v2\/ontologySubscriptions\/ontologies\/([^/]+)\/(streamSubscriptions|linkTypeSubscriptions)$/.exec(url.pathname);
     const protocols = String(request.headers['sec-websocket-protocol'] ?? '').split(',').map((item) => item.trim());
     const presented = bearer(request) ?? protocols.find((item) => item.startsWith('Bearer-'))?.slice('Bearer-'.length);
@@ -1776,7 +1777,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             }
             const scenario = selector ? scenarios.get(selector, store) : undefined;
             const selected = Object.hasOwn(item, 'branch') ? item.branch : urlBranch ?? undefined;
-            if (selected !== undefined && (typeof selected !== 'string' || !selected)) {
+            if ((selected !== undefined && (typeof selected !== 'string' || !selected))
+                || (urlBranch !== null && selected !== urlBranch)) {
               throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidScenarioSubscription');
             }
             if (scenario) checkScenarioBranch(scenario, selected);
@@ -1813,7 +1815,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             return { type: 'success', id };
           } catch (error) {
             const e = error as StoreError;
-            return { type: 'error', errors: [{ errorCode: e.errorCode ?? 'INVALID_ARGUMENT', errorName: e.errorName ?? 'InvalidSubscription', parameters: e.parameters ?? {} }] };
+            return subscriptionError(e.errorName ?? 'InvalidSubscription');
           }
         });
         const previous = subs;

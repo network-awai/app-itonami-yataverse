@@ -3,7 +3,7 @@ import { record, supportsObjectSet } from '../../src/osdk/object-set-validation.
 import { evaluateObjectSet, type EvalContext } from '../../src/osdk/query.mts';
 import { isScenarioRid } from '../../src/osdk/scenario-wire.mts';
 import { StoreError } from '../../src/osdk/store.mts';
-import { captureObjectMembership, diffObjectMembership, subscriptionFields, subscriptionKey } from '../../src/osdk/subscription-wire.mts';
+import { captureObjectMembership, diffObjectMembership, subscriptionError, subscriptionFields, subscriptionKey } from '../../src/osdk/subscription-wire.mts';
 import type { PublishedSeries } from '../../src/osdk/time-series.mts';
 
 type Json = Record<string, any>;
@@ -157,8 +157,9 @@ export function serveScenarioSubscriptions({
           throw bad('InvalidScenarioSubscription');
         }
         const rid = scenarioRid ?? mainScope;
-        const branch = request.branch ?? urlBranch ?? undefined;
-        if (branch !== undefined && (typeof branch !== 'string' || !branch)) throw bad('InvalidScenarioSubscription');
+        const branch = Object.hasOwn(request, 'branch') ? request.branch : urlBranch ?? undefined;
+        if ((branch !== undefined && (typeof branch !== 'string' || !branch))
+            || (urlBranch !== null && branch !== urlBranch)) throw bad('InvalidScenarioSubscription');
         let key: string;
         let refresh: Subscription['refresh'];
         if (linkStream) {
@@ -192,7 +193,7 @@ export function serveScenarioSubscriptions({
         responses.push({ type: 'success', id });
       } catch (failure) {
         const name = failure instanceof StoreError ? failure.errorName : 'SubscriptionUnavailable';
-        responses.push({ type: 'error', errors: [{ error: name, args: [] }] });
+        responses.push(subscriptionError(name));
       }
     }
     if (closed) return;

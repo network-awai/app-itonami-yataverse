@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import type { PublishedSeries } from '../../src/osdk/time-series.mts';
 import test from 'node:test';
 import { createClient, createScenario } from '@osdk/client';
+import { watchLinks } from '../foundry/watch-links.mts';
+import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
 import WebSocket from 'ws';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { deleteProbe } from './load.mts';
@@ -177,6 +179,74 @@ test('official OSDK branch events reflect visible values and ignore masked edits
   ]);
 });
 
+test('branchClientArgs isolates simultaneous official SDK link notifications', { timeout: 8000 }, async t => {
+  const { server, model, token, store } = await branchFixture();
+  t.after(() => server.close());
+  const parent = { type: 'object', apiName: 'ProbeParent' } as const;
+  function watch(selected: string | null) {
+    const client = createClient(...branchClientArgs(server.url, model.rid, async () => token,
+      { UNSTABLE_DO_NOT_USE_BRANCH: selected }));
+    return watchLinks(client, parent, ['p', 'q'], 'items', 'REMOVED', 'c');
+  }
+  const main = watch(null);
+  const lab = watch(branch);
+  try {
+    await Promise.all([main.ready, lab.ready]);
+    const objectType = item.apiName;
+    const remove = (primaryKey: string) => store.commit([{ type: 'deleteObject', objectType, primaryKey }]);
+    remove('a');
+    remove('b');
+    store.commit([{ type: 'addObject', objectType, row: { itemId: 'c', parentId: 'p', label: 'c' } }]);
+    remove('c');
+    await Promise.all([main.done, lab.done]);
+    const common = [['ADDED', 'p', 'c'], ['REMOVED', 'p', 'c']];
+    assert.deepEqual(main.events, [['REMOVED', 'p', 'a'], ['REMOVED', 'p', 'b'], ...common]);
+    assert.deepEqual(lab.events, [['REMOVED', 'q', 'b'], ...common]);
+  } finally {
+    await Promise.all([main.subscription.unsubscribe(), lab.subscription.unsubscribe()]);
+  }
+});
+
+test('official link listener receives subscription errors with args', { timeout: 5000 }, async t => {
+  const { server, model, token } = await branchFixture();
+  t.after(() => server.close());
+  const client = createClient(...branchClientArgs(server.url, model.rid, async () => token,
+    { UNSTABLE_DO_NOT_USE_BRANCH: branch }));
+  const invalid = watchLinks(client, { type: 'object', apiName: 'ProbeParent' }, ['p'], 'missing', 'ADDED', 'c');
+  try {
+    await assert.rejects(invalid.ready, (error: unknown) => {
+      assert.deepEqual(error, [{ error: 'LinkTypeNotFound', args: [] }]);
+      return true;
+    });
+  } finally {
+    await invalid.subscription.unsubscribe();
+  }
+});
+
+test('branch-bound sockets reject conflicting paths, frames and unknown branches', { timeout: 5000 }, async t => {
+  const { server, model, token } = await branchFixture();
+  t.after(() => server.close());
+  const url = (name: string) => 'ws://127.0.0.1:' + server.port + '/branches/' + name
+    + '/api/v2/ontologySubscriptions/ontologies/' + model.rid + '/linkTypeSubscriptions';
+  for (const [suffix, credential, code] of [['?branch=main', token, 400], ['', 'invalid', 401]] as const) {
+    const socket = new WebSocket(url(branch) + suffix, ['Bearer-' + credential]);
+    t.after(() => socket.terminate());
+    await assert.rejects(once(socket, 'open'), new RegExp('Unexpected server response: ' + code));
+  }
+  for (const selected of [branch, 'absent']) {
+    const socket = new WebSocket(url(selected), ['Bearer-' + token]);
+    t.after(() => socket.terminate());
+    await once(socket, 'open');
+    const frame = { linkTypes: ['items'], selectedObjects: [{ objectType: 'ProbeParent', primaryKey: { parentId: 'p' } }] };
+    const reply = once(socket, 'message');
+    socket.send(JSON.stringify({ id: 'probe', requests: [{ ...frame, branch: 'main' }, frame] }));
+    const [bad, result] = JSON.parse(String((await reply)[0])).responses;
+    assert.equal(bad.errors[0].error, 'InvalidScenarioSubscription');
+    if (selected === branch) assert.equal(result.type, 'success');
+    else assert.equal(result.errors[0].error, 'OntologyBranchNotFound');
+  }
+});
+
 for (const stream of ['streamSubscriptions', 'linkTypeSubscriptions']) {
   test(stream + ' keeps branch and main IDs separate across reorder, updates and unsubscribe', { timeout: 8000 }, async t => {
     const { server, model, token, store } = await branchFixture();
@@ -204,7 +274,7 @@ for (const stream of ['streamSubscriptions', 'linkTypeSubscriptions']) {
     const [absent, invalid, mismatch] = await send([
       { ...main, branch: 'absent' }, { ...main, branch: '' }, { ...lab, scenarioRid: scenario.getScenarioReference() },
     ]);
-    assert.deepEqual([absent, invalid, mismatch].map(r => r.errors[0].errorName),
+    assert.deepEqual([absent, invalid, mismatch].map(r => r.errors[0].error),
       ['OntologyBranchNotFound', 'InvalidScenarioSubscription', 'ScenarioBranchMismatch']);
     const [first, second] = await send([main, lab]);
     assert.equal(first.type, 'success');
