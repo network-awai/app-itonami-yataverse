@@ -238,3 +238,69 @@ test('repeated oversized lists keep the first 32 IDs and bound response fan-out 
     assert.deepEqual(message, { type: 'subscribeResponses', id: String(i), responses });
   }
 });
+
+test('shrinking lists preserve first alias IDs and release the final feed in order', async t => {
+  const { subscribe, socket, reads, feeds } = fixture(t);
+  const [a, b, c] = [objects(1), objects(2), objects(3)];
+  const [first, second, alias, third] = await subscribe([a, b, a, c]);
+  assert.notEqual(first.id, alias.id);
+  reads.length = 0;
+  const feed = feeds.get('main')!;
+  await Promise.all([[a, b, a], [b, a], [b], []].map((requests, i) => socket.signal({ id: String(i), requests })));
+  const ack = (id: string, responses: unknown[]) => ({ type: 'subscribeResponses', id, responses });
+  const ended = (id: string) => ({ type: 'subscriptionClosed', id, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+  assert.deepEqual(socket.messages, [
+    ack('0', [first, second, alias]), ended(third.id),
+    ack('1', [second, first]),
+    ack('2', [second]), ended(first.id),
+    ack('3', []), ended(second.id),
+  ]);
+  assert.deepEqual(reads, ['main/']);
+  assert.equal(feed.readyState, 3);
+});
+
+test('a revision between removals reaches only the listeners active at that step', async t => {
+  const { subscribe, socket, feeds, populate } = fixture(t);
+  const requests = [objects(1), objects(2), objects(3), objects(4)];
+  const [a, b, c, d] = await subscribe(requests);
+  populate('newer');
+  await Promise.all([
+    socket.signal({ id: 'drop-a', requests: requests.slice(1) }),
+    socket.signal({ id: 'drop-b', requests: requests.slice(2) }),
+    feeds.get('main')!.signal(),
+    socket.signal({ id: 'drop-c', requests: requests.slice(3) }),
+    socket.signal({ id: 'restore', requests: requests.slice(2) }),
+  ]);
+  assert.deepEqual(socket.messages.map(m => m.id), ['drop-a', a.id, 'drop-b', b.id, c.id, d.id, 'drop-c', c.id, 'restore']);
+  assert.deepEqual(socket.messages.slice(4, 6).map(m => m.updates[0].object.label), ['newer', 'newer']);
+  assert.notEqual(socket.messages.at(-1)!.responses[0].id, c.id);
+  assert.deepEqual(socket.messages.at(-1)!.responses[1], d);
+});
+
+test('revocation blocks later acknowledgements and closures in a removal batch', async t => {
+  const f = fixture(t, false, async () => f.socket.messages.length < 2);
+  const requests = [objects(1), objects(2), objects(3)];
+  const [a, b, c] = await f.subscribe(requests);
+  await Promise.all([2, 1, 0].map(n => f.socket.signal({ id: String(n), requests: requests.slice(0, n) })));
+  assert.deepEqual(f.socket.messages, [
+    { type: 'subscribeResponses', id: '2', responses: [a, b] },
+    { type: 'subscriptionClosed', id: c.id, cause: { type: 'reason', reason: 'USER_CLOSED' } },
+  ]);
+  assert.equal(f.socket.closeCode, 1008);
+  assert.equal(f.feeds.get('main')!.readyState, 3);
+});
+
+test('removal batches respect the original frame size and never cross a reorder', async t => {
+  const { subscribe, socket, reads } = fixture(t);
+  const [a, b, c, d] = [objects(1), objects(2), objects(3), objects(4)];
+  const [one, two] = await subscribe([a, b, c, d]);
+  reads.length = 0;
+  const large = 'z'.repeat(17_000);
+  await Promise.all([
+    socket.signal({ id: large + '1', requests: [a, b, c] }),
+    socket.signal({ id: large + '2', requests: [a, b] }),
+    socket.signal({ id: 'reorder', requests: [b, a] }),
+  ]);
+  assert.deepEqual(reads, ['main/', 'main/', 'main/']);
+  assert.deepEqual(socket.messages.at(-1), { type: 'subscribeResponses', id: 'reorder', responses: [two, one] });
+});

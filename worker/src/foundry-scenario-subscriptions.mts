@@ -60,14 +60,15 @@ const bad = (name: string) => new StoreError(400, 'INVALID_ARGUMENT', name);
 
 interface RegistrationBatch {
   requests: unknown[];
-  replies: { id: string; count: number }[];
+  replies: { id: string; count: number; keep?: number[] }[];
+  removing: boolean;
+  bytes: number;
   idBytes: number;
   positions: number;
 }
 
-// The SDK sends complete lists. Only identical lists and exact extensions
-// within one scope can share a capture. In particular, a removal followed
-// by re-adding the same request must allocate a fresh subscription ID.
+// The SDK sends complete lists. Share a capture only within one scope
+// and one direction. Re-adding a removed request must allocate a new ID.
 function requestSequence(requests: unknown[]): string[] | undefined {
   const first = requests[0];
   if (!requests.length) return [];
@@ -78,6 +79,32 @@ function requestSequence(requests: unknown[]): string[] | undefined {
     try { keys.push(JSON.stringify(request)); } catch { return; }
   }
   return keys;
+}
+
+// A shrinking frame must be an ordered subsequence of its predecessor.
+// Keep the positions in that predecessor, not a copy of each request.
+function retainedPositions(previous: string[], current: string[]): number[] | undefined {
+  if (previous.length > MAX_SUBSCRIPTIONS || current.length >= previous.length) return;
+  const keep: number[] = [];
+  let cursor = 0;
+  for (const key of current) {
+    while (cursor < previous.length && previous[cursor] !== key) cursor++;
+    if (cursor === previous.length) return;
+    keep.push(cursor++);
+  }
+  return keep;
+}
+
+// Equivalent requests have no client identity. Match each surviving
+// occurrence to the earliest remaining ID of that watch, as for individual
+// frames. [A, B, A] -> [B, A] keeps the first A, not the last one.
+function selectRetained(positions: number[], keep: number[], slots: Subscription[]) {
+  const byKey = groupSubscriptions(positions, i => slots[i]?.watch.key);
+  return keep.map(index => {
+    const position = positions[index];
+    const key = slots[position]?.watch.key;
+    return key === undefined ? position : byKey.get(key)!.shift()!;
+  });
 }
 
 export function serveScenarioSubscriptions({
@@ -377,20 +404,21 @@ export function serveScenarioSubscriptions({
         }
       }
     }
-    const next = slots.filter(Boolean);
-    if (closed) return;
-    const activeKeys = new Set(next.map(sub => sub.watch.key));
-    const activeRids = new Set(next.map(sub => sub.watch.rid));
-    const previous = subscriptions;
-    subscriptions = next;
-    for (const [rid, feed] of feeds) if (!activeRids.has(rid)) disconnectFeed(rid, feed);
-    for (const { id, count } of batch.replies) {
+    let positions: number[] = [];
+    for (const { id, count, keep } of batch.replies) {
       if (closed) return;
-      await send({ type: 'subscribeResponses', id, responses: responses.slice(0, count) });
+      positions = keep ? selectRetained(positions, keep, slots) : Array.from({ length: count }, (_, i) => i);
+      const previous = subscriptions;
+      subscriptions = positions.map(i => slots[i]).filter(Boolean);
+      const activeKeys = new Set(subscriptions.map(sub => sub.watch.key));
+      await send({ type: 'subscribeResponses', id, responses: positions.map(i => responses[i]) });
+      for (const sub of previous) {
+        if (closed) return;
+        if (!activeKeys.has(sub.watch.key)) await send({ type: 'subscriptionClosed', id: sub.id, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+      }
     }
-    for (const sub of previous) {
-      if (!activeKeys.has(sub.watch.key)) await send({ type: 'subscriptionClosed', id: sub.id, cause: { type: 'reason', reason: 'USER_CLOSED' } });
-    }
+    const activeRids = new Set(subscriptions.map(sub => sub.watch.rid));
+    for (const [rid, feed] of feeds) if (!activeRids.has(rid)) disconnectFeed(rid, feed);
   }
 
   socket.addEventListener('message', ({ data }) => {
@@ -410,25 +438,29 @@ export function serveScenarioSubscriptions({
     const { id, requests } = value;
     const sequence = requestSequence(requests);
     const extendsPrevious = sequence && previousSequence?.every((key, index) => sequence[index] === key);
+    const keep = sequence && previousSequence ? retainedPositions(previousSequence, sequence) : undefined;
     previousSequence = sequence;
     const reply = { id, count: requests.length };
     const idBytes = encoder.encode(JSON.stringify(id)).byteLength;
     pendingReplies++;
-    // Keep just the largest list plus the earlier acknowledgement IDs.
-    // A running read is immutable. Its successor gets a fresh view.
-    // Excess positions still need individual errors. Limit total reply
-    // entries to the same bound as one maximal unbatched frame.
-    if (tail && extendsPrevious && tail.idBytes + bytes <= MAX_REQUEST_BYTES
+    // Keep the largest list and the other acknowledgement IDs. A removal
+    // switches direction and starts a separate batch, as does re-addition.
+    // A running read, a reorder or a revision notification ends sharing.
+    if (tail && (tail.removing ? keep : extendsPrevious)
         && tail.positions + reply.count <= MAX_REQUEST_ENTRIES && tail.replies.length < MAX_SUBSCRIPTIONS) {
-      tail.requests = requests;
-      tail.replies.push(reply);
-      tail.idBytes += idBytes;
-      tail.positions += reply.count;
-      return;
+      const combined = tail.removing ? tail.bytes + idBytes : tail.idBytes + bytes;
+      if (combined <= MAX_REQUEST_BYTES) {
+        if (!tail.removing) tail.requests = requests;
+        tail.replies.push({ ...reply, keep });
+        tail.bytes = combined;
+        tail.idBytes += idBytes;
+        tail.positions += reply.count;
+        return;
+      }
     }
     if (++pendingBatches > MAX_PENDING_BATCHES) { close(1013, 'Too many queued subscription requests'); return; }
-    const batch: RegistrationBatch = { requests, replies: [reply], idBytes, positions: reply.count };
-    tail = extendsPrevious && requests.length ? batch : undefined;
+    const batch: RegistrationBatch = { requests, replies: [reply], removing: !!keep, bytes, idBytes, positions: reply.count };
+    tail = (extendsPrevious || keep) && requests.length ? batch : undefined;
     enqueue(async () => {
       if (tail === batch) tail = undefined;
       try {

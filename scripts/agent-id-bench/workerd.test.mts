@@ -4283,14 +4283,28 @@ test('32 distinct object and link subscriptions preserve IDs across reordering a
         prior = ack.responses;
       }
       assert.equal(new Set(prior.map((r: any) => r.id)).size, 32);
-      wire.send('full', full);
-      const { responses } = await wire.next();
-      assert.deepEqual(responses, prior.slice(0, 16));
-      for (const { id } of prior.slice(16)) {
+      // Remove one listener per frame, from the end or the middle.
+      // Each acknowledgement precedes its own closure notification.
+      const pending = [...full, ...more];
+      const responses = prior.slice();
+      const removed: string[] = [];
+      for (let i = 0; i < 16; i++) {
+        const position = stream === 'streamSubscriptions' ? pending.length - 1 : 16;
+        pending.splice(position, 1);
+        wire.send('release-' + i, pending);
+        removed.push(responses.splice(position, 1)[0].id);
+      }
+      let active = prior.slice();
+      for (const [i, id] of removed.entries()) {
+        active = active.filter((r: any) => r.id !== id);
+        assert.deepEqual(await wire.next(), {
+          type: 'subscribeResponses', id: 'release-' + i, responses: active,
+        });
         assert.deepEqual(await wire.next(), {
           type: 'subscriptionClosed', id, cause: { type: 'reason', reason: 'USER_CLOSED' },
         });
       }
+      assert.deepEqual(responses, prior.slice(0, 16));
       assert.equal(responses.length, 16);
       assert.ok(responses.every((r: any) => r.type === 'success'));
       assert.equal(new Set(responses.map((r: any) => r.id)).size, 16);
