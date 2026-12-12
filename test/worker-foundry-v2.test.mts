@@ -2198,3 +2198,13 @@ test('official SDK creates encrypted Worker Scenarios and reads a pinned CAR bra
   await assert.rejects(scoped.getEditedEntityTypes(), { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
   await assert.rejects(scoped.getEditedObjects(device), { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
 });
+
+test('the Multipass browser issuer accepts only the ontology read scope', async () => {
+  const issuer = 'https://yataverse.com/multipass';
+  const read = await get('', await token({ issuer }));
+  assert.equal(read.status, 200);
+  const broad = await get('', await token({ issuer, scope: 'api:ontologies-read api:ontologies-write' }));
+  assert.equal(broad.status, 401);
+  const foreign = await get('', await token({ issuer: issuer + '/unknown' }));
+  assert.equal(foreign.status, 401);
+});

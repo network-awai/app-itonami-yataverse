@@ -50,7 +50,7 @@ test('the token path only dispatches canonical server-side client credentials re
     [tokenRequest(base + tokenPath + '?resource=https://other.example'), 400, 'invalid_request'],
     [tokenRequest(undefined, { headers: { 'content-type': 'application/json' } }), 400, 'invalid_request'],
     [tokenRequest(undefined, { headers: { authorization: 'Bearer inappropriate' } }), 401, 'invalid_client'],
-    [tokenRequest(undefined, { body: 'grant_type=authorization_code' }), 400, 'unsupported_grant_type'],
+    [tokenRequest(undefined, { body: 'grant_type=authorization_code' }), 400, 'invalid_request'],
     [tokenRequest(undefined, { body: 'grant_type=client_credentials&scope=a&scope=b' }), 400, 'invalid_request'],
     [tokenRequest(undefined, { body: 'grant_type=client_credentials&client_secret=unrecognized' }), 400, 'invalid_request'],
     [tokenRequest(undefined, { body: 'grant_type=client_credentials&scope=' + 'x'.repeat(2048) }), 400, 'invalid_request'],
@@ -144,4 +144,57 @@ test('malformed or ambiguous form credentials never reach the issuer', async () 
     assert.deepEqual(await response.json(), { error });
     assert.equal(response.headers.get('cache-control'), 'no-store');
   }
+});
+
+test('Multipass authorization redirects to the fixed issuer and preserves the PKCE query', async () => {
+  const requested = base + '/multipass/api/oauth2/authorize?state=browser-state&redirect_uri=https%3A%2F%2Fexample.org%2Fcallback';
+  const response = await handle(new Request(requested), {}, {
+    fetchImpl: async () => assert.fail('authorization must navigate through the issuer'),
+  });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'),
+    'https://auth.awai.network/multipass/api/oauth2/authorize' + new URL(requested).search);
+  assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+  const posted = await handle(new Request(requested, { method: 'POST' }), {});
+  assert.equal(posted.status, 405);
+});
+
+test('browser token exchange uses the Multipass issuer and only exposes issuer-approved CORS', async () => {
+  const origin = 'https://example.org';
+  const body = new URLSearchParams({
+    grant_type: 'authorization_code', client_id: 'browser-fixture', redirect_uri: origin + '/callback',
+    code: 'fixture-code', code_verifier: 'fixture-verifier',
+  });
+  const request = new Request(base + tokenPath, {
+    method: 'POST', headers: { origin, cookie: 'fake-cookie', 'content-type': contentType }, body,
+  });
+  const response = await handle(request, {}, {
+    fetchImpl: async (input, init) => {
+      assert.equal(input, 'https://auth.awai.network/multipass/api/oauth2/token');
+      const headers = new Headers(init?.headers);
+      assert.equal(headers.get('origin'), origin);
+      assert.equal(headers.has('cookie'), false);
+      assert.equal(headers.has('authorization'), false);
+      assert.deepEqual(Object.fromEntries(init?.body as URLSearchParams), Object.fromEntries(body));
+      return Response.json({ access_token: 'fixture-read-token' }, { headers: {
+        'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true',
+      } });
+    },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('access-control-allow-origin'), origin);
+  assert.equal(response.headers.get('access-control-allow-credentials'), null);
+  const preflight = await handle(new Request(base + tokenPath, {
+    method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'POST' },
+  }), {}, { fetchImpl: async () => new Response(null, { status: 204, headers: { 'access-control-allow-origin': origin } }) });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), origin);
+  assert.equal(preflight.headers.get('access-control-allow-methods'), 'POST');
+  const unapproved = await handle(new Request(base + tokenPath, {
+    method: 'POST', headers: { origin, 'content-type': contentType }, body,
+  }), {}, { fetchImpl: async () => Response.json({ error: 'invalid_request' }, {
+    status: 400, headers: { 'access-control-allow-origin': '*' },
+  }) });
+  assert.equal(unapproved.status, 400);
+  assert.equal(unapproved.headers.get('access-control-allow-origin'), null);
 });

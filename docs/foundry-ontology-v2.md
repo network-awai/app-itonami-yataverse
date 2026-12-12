@@ -80,8 +80,18 @@ server-side `client_credentials`. Use Basic authentication or send
 `client_id` and `client_secret` together in the URL-encoded form body. The
 Worker forwards the grant using Basic authentication to
 `https://auth.awai.network/oauth/token`. The issuer authenticates the client
-and issues the token with the Yataverse audience. Browser sign-in and refresh
-are outside this endpoint's grant support.
+and issues the token with the Yataverse audience.
+
+## Browser OAuth with the official SDK
+
+Register the public client and its exact HTTPS callback with Awai Authn. Set
+`FOUNDRY_BROWSER_ORIGIN` on Yataverse to that callback origin. Use
+`https://yataverse.com` as the SDK base, with `scopes: ['api:ontologies-read']`
+and `tokenStorage: 'none'` for the interactive read grant. The Worker sends
+authorization requests to Awai's passkey sign-in and consent flow. It relays
+the one-time PKCE code exchange for the configured application origin. The
+callback and the access token use the issuer `https://yataverse.com/multipass`.
+Refresh tokens and token revocation require additional support.
 
 ## Additional OAuth snapshot
 
