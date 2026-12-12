@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { on, once, EventEmitter } from 'node:events';
 import type { Client, ObjectTypeDefinition } from '@osdk/client';
-import { __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions as linkSubscriptions } from '@osdk/api/unstable';
+import { linkSubscriptions } from '../../src/osdk/link-client.mts';
 
 // Each view fits in memory. The UTF-8 wire delta (removed + added) exceeds 1 MiB.
 export const largeParent = '親'.repeat(216);
@@ -30,7 +30,7 @@ export async function assertLinkRefresh(
   const events = new EventEmitter();
   const delivered = on(events, 'callback');
   const notify = (...values: unknown[]) => { events.emit('callback', ...values); };
-  const subscription = client(linkSubscriptions).subscribeToLinks(parent, {
+  const subscription = linkSubscriptions(client).subscribeToLinks(parent, {
     objects: [largeParent], links: ['items'], listener: {
       onSuccessfulSubscription() { notify('ready'); },
       onOutOfDate({ links }) { notify('refresh', links); },
@@ -38,8 +38,19 @@ export async function assertLinkRefresh(
       onError({ error }) { notify('failed', error); },
     },
   });
+  const peerEvents = new EventEmitter();
+  const peerUpdates = on(peerEvents, 'callback');
+  const peerWatch = linkSubscriptions(client).subscribeToLinks(parent, {
+    objects: ['q'], links: ['items'], listener: {
+      onSuccessfulSubscription() { peerEvents.emit('callback', 'ready'); },
+      onChange({ state, target }) { peerEvents.emit('callback', state, target.$primaryKey); },
+      onOutOfDate() { peerEvents.emit('callback', 'unexpected refresh'); },
+      onError({ error }) { peerEvents.emit('callback', 'failed', error); },
+    },
+  });
   try {
     assert.deepEqual((await delivered.next()).value, ['ready']);
+    assert.deepEqual((await peerUpdates.next()).value, ['ready']);
     await replace();
     const frames = [await next(), await next()];
     assert.deepEqual(frames.find(f => f.id === large.id), { type: 'refresh', id: large.id, linkTypes: ['items'] });
@@ -52,12 +63,13 @@ export async function assertLinkRefresh(
     };
     expectEdge(frames.find(f => f.id === peer.id), peer.id, 'ADDED', 'q', 'peer');
     assert.deepEqual((await delivered.next()).value, ['refresh', ['items']]);
+    assert.deepEqual((await peerUpdates.next()).value, ['ADDED', 'peer']);
     await removeOne();
     expectEdge(await next(), large.id, 'REMOVED', largeParent, 'new0');
     assert.deepEqual((await delivered.next()).value, ['REMOVED', 'new0']);
     socket.send(JSON.stringify({ id: 'again', requests }));
     assert.deepEqual(await next(), { id: 'again', type: 'subscribeResponses', responses });
   } finally {
-    await subscription.unsubscribe();
+    await Promise.all([subscription.unsubscribe(), peerWatch.unsubscribe()]);
   }
 }
