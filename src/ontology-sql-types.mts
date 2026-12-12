@@ -28,6 +28,10 @@ const names = new Map<string, ScalarArrowType>([
 type WireStructField = { apiName: string; dataType: unknown; rid?: string; typeClasses?: unknown[] };
 type WireType = { type: string; subType?: unknown; structFieldTypes?: WireStructField[]; keyType?: WireType; valueType?: WireType; precision?: number; scale?: number; dimension?: number; supportsSearchWith?: { value?: VectorMetric }[] };
 
+// The parser creates full field metadata even though incoming wire values can omit it.
+type ParsedField = { apiName: string; dataType: ParsedType; rid: string; typeClasses: unknown[] };
+type ParsedType = Omit<WireType, 'structFieldTypes'> & { structFieldTypes?: ParsedField[] };
+
 export function validStructFieldNames(names: unknown[]): names is string[] {
   const keys = new Set<string>();
   for (const name of names) {
@@ -40,7 +44,7 @@ export function validStructFieldNames(names: unknown[]): names is string[] {
 }
 
 /** Parse the registry's representation of arrays, maps and ordered struct fields. */
-export function parseOntologyType(name: string): WireType {
+export function parseOntologyType(name: string): ParsedType {
   const source = name.trim();
   let position = 0;
   const whitespace = /\s*/y;
@@ -57,7 +61,7 @@ export function parseOntologyType(name: string): WireType {
     return match[0];
   }
 
-  function parse(depth: number): WireType | undefined {
+  function parse(depth: number): ParsedType | undefined {
     if (depth > MAX_ARROW_NESTING) return undefined;
     const type = consume(identifier);
     if (!type) return undefined;
@@ -84,7 +88,7 @@ export function parseOntologyType(name: string): WireType {
       return valueType && consume(/>/y) ? { type: 'map', keyType, valueType } : undefined;
     }
     if (type.toLowerCase() === 'struct' && consume(/</y)) {
-      const fields: WireStructField[] = [];
+      const fields: ParsedField[] = [];
       if (!consume(/>/y)) {
         do {
           const raw = consume(quoted) ?? consume(identifier);

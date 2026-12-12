@@ -140,12 +140,13 @@ export function coerceValue(dataType: WireDataType, value: unknown): unknown {
     }
     case 'struct': {
       if (typeof value !== 'object' || Array.isArray(value)) throw new Error('expected a struct object');
+      const row = value as Row;
       const fields = dataType.structFieldTypes;
       if (!fields) throw new Error('struct fields must be declared');
       const keys = new Set(fields.map(field => field.apiName));
       if (Object.keys(value).some(key => !keys.has(key))) throw new Error('unknown struct field');
       return Object.fromEntries(fields.map(field => {
-        const item = Object.hasOwn(value, field.apiName) ? (value as Row)[field.apiName] : null;
+        const item = Object.hasOwn(row, field.apiName) ? row[field.apiName] : null;
         return [field.apiName, coerceValue(field.dataType, item) ?? null];
       }));
     }
