@@ -1,5 +1,5 @@
-import { isRecord, NANOS_PER_MILLISECOND, timestampNanos, type PublishedSeries, type SeriesPoint } from '../../src/osdk/time-series.mts';
-import { StoreError } from '../../src/osdk/store.mts';
+import { isRecord, NANOS_PER_MILLISECOND, timestampNanos, type PublishedSeries, type SeriesPoint } from './time-series.mts';
+import { StoreError } from './store.mts';
 
 const DURATION_NANOS = {
   NANOSECONDS: 1n, SECONDS: 1_000_000_000n, MINUTES: 60_000_000_000n,

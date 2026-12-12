@@ -1,65 +1,30 @@
 import { captureLinkMembership, diffLinkMembership } from '../../src/osdk/link-subscriptions.mts';
-import { wireObject } from '../../src/osdk/object-wire.mts';
 import { record, supportsObjectSet } from '../../src/osdk/object-set-validation.mts';
-import { evaluateObjectSet, type EvalContext, type ObjectSetResult } from '../../src/osdk/query.mts';
+import { evaluateObjectSet, type EvalContext } from '../../src/osdk/query.mts';
 import { isScenarioRid } from '../../src/osdk/scenario-wire.mts';
-import { pkKey, StoreError } from '../../src/osdk/store.mts';
-import { subscriptionKey, subscriptionSelection } from '../../src/osdk/subscription-wire.mts';
-import type { OntologyModel } from '../../src/osdk/model.mts';
+import { StoreError } from '../../src/osdk/store.mts';
+import { captureObjectMembership, diffObjectMembership, subscriptionFields, subscriptionKey } from '../../src/osdk/subscription-wire.mts';
+import type { PublishedSeries } from '../../src/osdk/time-series.mts';
 
 type Json = Record<string, any>;
-type ReadView = <T>(rid: string, branch: string | undefined, read: (context: EvalContext) => T | Promise<T>) => Promise<T>;
+type ReadView = <T>(rid: string, branch: string | undefined, read: (
+  context: EvalContext, catalog?: ReadonlyMap<string, PublishedSeries>,
+) => T | Promise<T>) => Promise<T>;
 type RevisionFeed = (rid: string) => Promise<WebSocket>;
 
-interface Member {
-  object: Json;
-  locator: Json;
-  signature: string;
-}
 interface Subscription {
   id: string;
   key: string;
   rid: string;
-  refresh: () => Promise<Json[]>;
+  refresh: () => Promise<Json | undefined>;
 }
 
 const MAX_REQUESTS = 16;
 const MAX_MEMBERS = 10_000;
 const MAX_FRAME_BYTES = 1024 * 1024;
-const LINK_LIMITS = { maxMembers: MAX_MEMBERS, maxBytes: MAX_FRAME_BYTES };
+const SUBSCRIPTION_LIMITS = { maxMembers: MAX_MEMBERS, maxBytes: MAX_FRAME_BYTES };
 const encoder = new TextEncoder();
 const bad = (name: string) => new StoreError(400, 'INVALID_ARGUMENT', name);
-
-function snapshot(model: OntologyModel, result: ObjectSetResult, properties: string[], includeRids: boolean) {
-  if (result.hits.length > MAX_MEMBERS) throw bad('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
-  const members = new Map<string, Member>();
-  let bytes = 0;
-  for (const { type, row } of result.hits) {
-    const pk = model.objectTypes[type].primaryKey;
-    const key = `${type}\0${pkKey(row[pk])}`;
-    const object = wireObject(model, type, row, subscriptionSelection(model, type, properties, result.scope), !includeRids);
-    const signature = subscriptionKey([row, object]);
-    bytes += encoder.encode(signature).byteLength;
-    if (bytes > MAX_FRAME_BYTES) throw bad('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
-    const locator = { __apiName: type, __primaryKey: row[pk], [pk]: row[pk],
-      ...(includeRids ? { __rid: object.__rid } : {}) };
-    members.set(key, { object, locator, signature });
-  }
-  return members;
-}
-
-function diff(before: Map<string, Member>, after: Map<string, Member>) {
-  const changes: Json[] = [];
-  for (const [key, member] of before) {
-    if (!after.has(key)) changes.push({ type: 'object', state: 'REMOVED', object: member.locator });
-  }
-  for (const [key, member] of after) {
-    if (before.get(key)?.signature !== member.signature) {
-      changes.push({ type: 'object', state: 'ADDED_OR_UPDATED', object: member.object });
-    }
-  }
-  return changes;
-}
 
 export function serveScenarioSubscriptions({
   protocol, urlScope, urlBranch, mainScope, expiresAt, now, linkStream, readView, resolveObjectSet, connect, verifyActivity,
@@ -141,8 +106,8 @@ export function serveScenarioSubscriptions({
       for (const sub of subscriptions) {
         if (sub.rid !== rid || closed) continue;
         try {
-          const updates = await sub.refresh();
-          if (updates.length) await send({ type: linkStream ? 'updates' : 'objectSetChanged', id: sub.id, updates });
+          const change = await sub.refresh();
+          if (change) await send({ ...change, id: sub.id });
         } catch (failure) {
           if (!(failure instanceof StoreError)) throw failure;
           if (failure.errorName === 'SubscriptionViewChanged') {
@@ -197,25 +162,23 @@ export function serveScenarioSubscriptions({
         let key: string;
         let refresh: Subscription['refresh'];
         if (linkStream) {
-          const capture = () => readView(rid, branch, context => captureLinkMembership(context, request, LINK_LIMITS));
+          const capture = () => readView(rid, branch, context => captureLinkMembership(context, request, SUBSCRIPTION_LIMITS));
           const initial = await capture();
           key = subscriptionKey([rid, branch, request.selectedObjects, [...new Set(request.linkTypes)].sort()]);
-          refresh = watch(initial, capture, diffLinkMembership);
+          refresh = watch(initial, capture, (before, after) => {
+            const updates = diffLinkMembership(before, after);
+            return updates.length ? { type: 'updates', updates } : undefined;
+          });
         } else {
           if (!supportsObjectSet(request.objectSet)) throw bad('UnsupportedObjectSet');
-          const properties = request.propertySet ?? [];
-          if (!Array.isArray(properties) || !properties.every(name => typeof name === 'string')) throw bad('InvalidPropertySet');
-          if (request.referenceSet !== undefined && (!Array.isArray(request.referenceSet) || request.referenceSet.length)) {
-            throw bad('UnsupportedReferenceSet');
-          }
-          const includeRids = request.objectLoadingResponseOptions?.shouldLoadObjectRids === true;
-          key = subscriptionKey([rid, branch, request.objectSet, [...new Set(properties)].sort(), includeRids]);
-          const capture = () => readView(rid, branch, async context => {
+          const fields = subscriptionFields(request);
+          key = subscriptionKey([rid, branch, request.objectSet, fields]);
+          const capture = () => readView(rid, branch, async (context, catalog) => {
             const resolved = await resolveObjectSet(request.objectSet);
             const result = evaluateObjectSet(resolved, { ...context, allowDerivedProperties: false });
-            return snapshot(context.store.model, result, properties, includeRids);
+            return captureObjectMembership(context.store.model, result, fields, catalog, SUBSCRIPTION_LIMITS);
           });
-          refresh = watch(await capture(), capture, diff);
+          refresh = watch(await capture(), capture, diffObjectMembership);
         }
         const retained = existing.get(key)?.pop();
         if (retained) {
@@ -270,7 +233,7 @@ export function serveScenarioSubscriptions({
   });
 }
 
-function watch<T>(initial: T, capture: () => Promise<T>, compare: (before: T, after: T) => Json[]) {
+function watch<T>(initial: T, capture: () => Promise<T>, compare: (before: T, after: T) => Json | undefined) {
   let before = initial;
   return async () => {
     const after = await capture();

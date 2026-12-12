@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { on, once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { PublishedSeries } from '../../src/osdk/time-series.mts';
 import test from 'node:test';
 import { createClient, createScenario } from '@osdk/client';
 import WebSocket from 'ws';
@@ -231,3 +235,115 @@ for (const stream of ['streamSubscriptions', 'linkTypeSubscriptions']) {
     assert.deepEqual(await receive(), closed(second.id));
   });
 }
+
+test('geotime references persist and emit the latest point separately from ordinary edits', { timeout: 8000 }, async t => {
+  const token = randomBytes(32).toString('base64url');
+  const model = deleteProbe();
+  const objectType = item.apiName;
+  model.objectTypes[objectType].properties.track = { dataType: { type: 'geotimeSeriesReference' }, displayName: 'Track' };
+  const dataDir = mkdtempSync(join(tmpdir(), 'osdk-geo-'));
+  const integrationRid = 'ri.geotime.main.integration.station';
+  const reference = (id: string) => ({ geotimeSeriesId: id, geotimeSeriesIntegrationRid: integrationRid });
+  model.objectTypes[objectType].properties.temp = { dataType: { type: 'numericTimeseries' }, displayName: 'Temp' };
+  const point = { time: '2026-10-01T00:00:00.123456789Z', value: { type: 'Point' as const, coordinates: [139.7, 35.6, 9] } };
+  const catalog = new Map<string, PublishedSeries>([
+    ['temperature', { id: 'temperature', kind: 'numeric', points: [{ time: point.time, value: 4 }] }],
+    ['empty', { id: 'empty', integrationRid, kind: 'geo', points: [] }],
+    ['full', { id: 'full', integrationRid, kind: 'geo', points: [point] }],
+  ]);
+  const options = {
+    models: [model], token, seed: false, dataDir, timeSeriesByModel: new Map([[model.id, catalog]]),
+    branches: { empty: { modifies: [{ objectType, primaryKey: 'a', properties: { track: reference('empty') } }] } },
+  };
+  let server = await startOsdkServer(options);
+  t.after(async () => {
+    await server.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+  const store = server.stores.get(model.id)!;
+  const initial = reference('empty');
+  store.replaceAll({ ProbeItem: [{ itemId: 'a', label: 'ordinary', track: initial, temp: 'temperature' }] });
+  initial.geotimeSeriesId = 'mutated';
+  const primaryKey = 'a';
+  for (const bad of [{}, { ...reference('empty'), extra: 1 }, reference(' '), reference('x\n'),
+      { ...reference('empty'), geotimeSeriesIntegrationRid: 42 }]) {
+    assert.throws(() => store.commit([{ type: 'modifyObject', objectType, primaryKey, values: { track: bad } }]),
+      { errorName: 'InvalidPropertyValue' });
+  }
+  assert.deepEqual(store.get(objectType, primaryKey)?.track, reference('empty'));
+  const ready = Promise.withResolvers<void>();
+  const changed = Promise.withResolvers<void>();
+  const edited = Promise.withResolvers<void>();
+  const events: unknown[] = [];
+  const client = createClient(server.url, model.rid, async () => token);
+  const watch = client(item).subscribe({
+    onSuccessfulSubscription: ready.resolve,
+    onChange({ state, object }) {
+      const track = Reflect.get(object, 'track');
+      events.push([state, object.$primaryKey, track?.lastFetchedValue, Reflect.get(object, 'label')]);
+      if (track) changed.resolve();
+      else edited.resolve();
+    },
+    onError: ready.reject,
+  });
+  try {
+    await ready.promise;
+    store.commit([{ type: 'modifyObject', objectType, primaryKey, values: { track: reference('full') } }]);
+    await changed.promise;
+    store.commit([{ type: 'modifyObject', objectType, primaryKey, values: { label: 'updated' } }]);
+    await edited.promise;
+    assert.deepEqual(events, [
+      ['ADDED_OR_UPDATED', 'a', point, undefined],
+      ['ADDED_OR_UPDATED', 'a', undefined, 'updated'],
+    ]);
+  } finally {
+    await watch.unsubscribe();
+  }
+  await server.close();
+  server = await startOsdkServer(options);
+  const restored = server.stores.get(model.id)!;
+  assert.deepEqual(restored.get(objectType, primaryKey)?.track, reference('full'));
+  const again = createClient(server.url, model.rid, async () => token);
+  const station = await again(item).fetchOne('a');
+  const track = Reflect.get(station, 'track');
+  assert.deepEqual(await track.getLatestValue(), point);
+  assert.deepEqual(await track.getAllValues(), [point]);
+  const temp = Reflect.get(station, 'temp');
+  assert.deepEqual(await temp.getFirstPoint(), { time: point.time, value: 4 });
+  assert.deepEqual(await temp.getLastPoint(), { time: point.time, value: 4 });
+  assert.deepEqual(await temp.getAllPoints(), [{ time: point.time, value: 4 }]);
+  const scoped = createClient(server.url, model.rid, async () => token, { UNSTABLE_DO_NOT_USE_BRANCH: 'empty' });
+  assert.equal(await Reflect.get(await scoped(item).fetchOne('a'), 'track').getLatestValue(), undefined);
+  const root = server.url + 'api/v2/ontologies/' + model.rid + '/objects/ProbeItem/a/timeseries/';
+  const headers = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
+  const post = (suffix: string, body = '{}') => fetch(root + suffix, { method: 'POST', headers, body });
+  assert.equal((await fetch(root + 'track/latestValue')).status, 401);
+  assert.equal((await post('track/streamValues?format=ARROW')).status, 400);
+  assert.equal((await post('temp/streamPoints?format=CSV')).status, 400);
+  assert.equal((await post('temp/streamPoints', ' '.repeat(4097))).status, 400);
+  const arrow = await post('temp/streamPoints?format=ARROW');
+  assert.equal(arrow.status, 200);
+  assert.match(arrow.headers.get('content-type')!, /arrow/);
+  assert.ok((await arrow.arrayBuffer()).byteLength > 0);
+  const active = Promise.withResolvers<void>();
+  const reload = Promise.withResolvers<void>();
+  const removed = Promise.withResolvers<void>();
+  const after: unknown[] = [];
+  const observer = again(item).subscribe({
+    onSuccessfulSubscription: active.resolve,
+    onOutOfDate() { after.push('refresh'); reload.resolve(); },
+    onChange({ state, object }) { after.push([state, object.$primaryKey]); removed.resolve(); },
+    onError: active.reject,
+  });
+  try {
+    await active.promise;
+    restored.commit([{ type: 'modifyObject', objectType, primaryKey, values: { track: null } }]);
+    await reload.promise;
+    assert.equal(Object.hasOwn(restored.get(objectType, primaryKey)!, 'track'), false);
+    restored.commit([{ type: 'deleteObject', objectType, primaryKey }]);
+    await removed.promise;
+    assert.deepEqual(after, ['refresh', ['REMOVED', 'a']]);
+  } finally {
+    await observer.unsubscribe();
+  }
+});

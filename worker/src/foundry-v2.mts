@@ -79,7 +79,7 @@ import { isPrivateAttachmentRid, workerPrivateAttachments } from './foundry-priv
 import { rowAttachmentRids } from '../../src/osdk/attachment-values.mts';
 import { FOUNDRY_MEDIA_SETS, MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_ROUTE, MEDIA_SET_READ_SCOPE, mediaItemResponse, mediaPathSegments, readMediaProperty, requireMediaItem } from './foundry-media.mts';
 import { MEDIA_TRANSFORM_SCOPE, mediaTransformRoute, serveMediaTransform } from './foundry-media-transforms.mts';
-import { TIME_SERIES_ROUTE, readTimeSeries } from './foundry-time-series.mts';
+import { TIME_SERIES_ROUTE, readTimeSeries } from '../../src/osdk/time-series-reads.mts';
 import { OntologyStore, pkKey, StoreError, type PrimaryKey } from '../../src/osdk/store.mts';
 import { applyOverlayToTables, buildOntologySnapshot, findOntologyBranch } from '../../src/ontology.mts';
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
@@ -886,7 +886,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         const scope = rid === mainName
           ? await publishedCarScope(publication, branch, loadSnapshot, ontology)
           : await scopedScenario(rid, branch, publication, scenarios, loadSnapshot);
-        const result = await read(carView(ontology, scope).context);
+        const result = await read(carView(ontology, scope).context, scope.snapshot.timeSeries);
         if (scope.snapshot.accessViewRevision !== undefined) {
           // An encrypted CAR or saved Object Set read can span a committed revision change.
           const pin = publication[mainPublicationPin];

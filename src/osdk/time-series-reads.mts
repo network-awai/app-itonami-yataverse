@@ -1,11 +1,11 @@
-import { ARROW_IPC_MIME, arrowIpcFrames } from '../../src/ontology-flight-sql.mts';
+import { ARROW_IPC_MIME, arrowIpcFrames } from '../ontology-flight-sql.mts';
 import {
   isRecord, isTimeSeriesProperty, NANOS_PER_MILLISECOND, seriesForProperty, timestampNanos,
   type PublishedSeries, type SeriesPoint,
-} from '../../src/osdk/time-series.mts';
-import type { EvalContext } from '../../src/osdk/query.mts';
-import { StoreError } from '../../src/osdk/store.mts';
-import { aggregateTimeSeries, type TimeBounds } from './foundry-time-series-aggregate.mts';
+} from './time-series.mts';
+import type { EvalContext } from './query.mts';
+import { StoreError } from './store.mts';
+import { aggregateTimeSeries, type TimeBounds } from './time-series-aggregate.mts';
 
 export const TIME_SERIES_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)\/timeseries\/([^/]+)\/(firstPoint|lastPoint|streamPoints|latestValue|streamValues)$/;
 

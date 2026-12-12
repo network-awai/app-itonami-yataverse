@@ -1,5 +1,6 @@
 import { admitAction, finishAction, interruptActions, type ActionReceipt } from './action-receipts.mts';
 import { cipherChannel } from './cipher-text.mts';
+import { geotimeReference, isSeriesId } from './time-series.mts';
 import { mediaReferenceFromWire } from './media-references.mts';
 // Object store for one ontology: in-memory rows, persisted as a snapshot plus
 // an append-only edit journal under <dataDir>/<ontologyId>/.
@@ -74,6 +75,14 @@ export function coerceValue(dataType: WireDataType, value: unknown): unknown {
     case 'cipherText':
       if (!cipherChannel(value)) throw new Error('expected an encrypted CipherText value');
       return value;
+    case 'numericTimeseries': case 'stringTimeseries': case 'sensorTimeseries':
+      if (!isSeriesId(value)) throw new Error('expected a time series ID');
+      return value;
+    case 'geotimeSeriesReference': {
+      const reference = geotimeReference(value);
+      if (!reference) throw new Error('expected a geotime series reference');
+      return reference;
+    }
     case 'mediaReference': {
       const reference = mediaReferenceFromWire(value);
       if (!reference) throw new Error('expected a media reference');

@@ -4942,7 +4942,7 @@ test('official SDK reads media references from verified Worker CARs', async (t) 
   assert.equal(inactiveRead.status, 404);
 });
 
-test('official SDK reads and streams time series across approved Worker CAR publications', async (t) => {
+test('official SDK reads and streams time series across approved Worker CAR publications', { timeout: 20000 }, async (t) => {
   const ontology = 'ri.ontology.main.ontology.4355861a-8d09-4878-9292-8c32fdb4f552';
   const type = { type: 'object', apiName: 'Instrument' } as const;
   const id = 'station/42';
@@ -4999,9 +4999,11 @@ test('official SDK reads and streams time series across approved Worker CAR publ
   assert.throws(() => buildOntologySnapshot({ ...input, timeSeries: [{ ...records[0], points: [{ time: '2026-02-30T12:00:00Z', value: 1 }] }] }),
     { code: 'invalid-time-series-point' });
 
+  const latest = { time: stamp(day).replace('Z', '123456Z'), value: { type: 'Point', coordinates: [139.8, 35.7, 23] } };
   const updated = { time: points[0].time, value: 777 };
   const revision = (value: number) => buildOntologySnapshot({ ...input, basisCid: snapshot.basisCid, timeSeries: [
-    { ...records[0], points: [{ ...updated, value }] }, ...records.slice(1),
+    { ...records[0], points: [{ ...updated, value }] },
+    ...records.slice(1).map(series => series.id === 'track' ? { ...series, points: [...positions, latest] } : series),
   ] });
   const replacement = revision(updated.value);
   const unapproved = revision(999);
@@ -5028,7 +5030,7 @@ test('official SDK reads and streams time series across approved Worker CAR publ
   t.after(() => mf.dispose());
   const host = 'https://yataverse.com';
   const fetcher = (url, init) => mf.dispatchFetch(url, init);
-  const sdk = (branch?: string) => createClient(host, ontology, async () => read,
+  const sdk = (branch?: string, base = host) => createClient(base, ontology, async () => read,
     { UNSTABLE_DO_NOT_USE_BRANCH: branch }, fetcher);
   const station = await sdk()(type).fetchOne(id);
   assert.deepEqual(await station.temperature.getFirstPoint(), points[0]);
@@ -5088,8 +5090,48 @@ test('official SDK reads and streams time series across approved Worker CAR publ
   t.after(() => denied.mf.dispose());
   assert.equal((await denied.mf.dispatchFetch(at, { headers: { authorization: `Bearer ${read}` } })).status, 451);
   const publishSnapshot = (basisCid: string) => call(root + '/publications/main', { basisCid, expectedRevision: null }, publish, 'PUT');
-  assert.equal((await publishSnapshot(unapproved.basisCid)).status, 404);
-  assert.equal((await publishSnapshot(replacement.basisCid)).status, 200);
+  const wire = await watchWire((await mf.ready).origin, ontology, read, 'streamSubscriptions');
+  const blocked = await watchWire((await denied.mf.ready).origin, ontology, read, 'streamSubscriptions');
+  const request = { objectSet: { type: 'base', objectType: type.apiName }, propertySet: [], referenceSet: ['track'] };
+  const ready = Promise.withResolvers<void>();
+  const changed = Promise.withResolvers<void>();
+  const events: unknown[] = [];
+  let active = false;
+  const watch = sdk(undefined, (await mf.ready).origin)(type).subscribe({
+    onSuccessfulSubscription() { active = true; ready.resolve(); },
+    onChange({ state, object }) {
+      events.push([state, object.$primaryKey, Reflect.get(object, 'track')?.lastFetchedValue, Reflect.get(object, 'temperature')]);
+      changed.resolve();
+    },
+    onError(error) { (active ? changed : ready).reject(error); },
+  });
+  try {
+    blocked.send('blocked', [request]);
+    assert.equal((await blocked.next()).responses[0].type, 'error');
+    wire.send('start', [request, { ...request, referenceSet: ['temperature'] }, { ...request, branch: 'lab' }]);
+    const [main, invalid, lab] = (await wire.next()).responses;
+    assert.equal(main.type, 'success');
+    assert.equal(lab.type, 'success');
+    assert.notEqual(main.id, lab.id);
+    assert.equal(invalid.errors[0].error, 'UnsupportedReferenceSet');
+    await ready.promise;
+    assert.equal((await publishSnapshot(unapproved.basisCid)).status, 404);
+    assert.equal((await publishSnapshot(replacement.basisCid)).status, 200);
+    await changed.promise;
+    assert.deepEqual(events, [['ADDED_OR_UPDATED', id, latest, undefined]]);
+    assert.deepEqual(await wire.next(), { type: 'objectSetChanged', id: main.id, updates: [{
+      type: 'reference', objectType: type.apiName, primaryKey: { id }, property: 'track',
+      value: { type: 'geotimeSeriesValue', position: latest.value.coordinates, timestamp: latest.time },
+    }] });
+    wire.send('again', [{ ...request, branch: 'lab' }, request]);
+    assert.deepEqual((await wire.next()).responses, [lab, main]);
+    assert.deepEqual(await Reflect.get(station, 'track').getLatestValue(), latest);
+    assert.equal(await Reflect.get(branch, 'track').getLatestValue(), undefined);
+  } finally {
+    wire.socket.terminate();
+    blocked.socket.terminate();
+    await watch.unsubscribe();
+  }
   assert.deepEqual(await station.temperature.getAllPoints(), [updated]);
   assert.deepEqual(Array.from((await arrow('temperature')).getChild('value')!), [updated.value]);
 });

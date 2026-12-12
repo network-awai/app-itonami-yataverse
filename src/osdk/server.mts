@@ -55,7 +55,9 @@ import { fullMetadata, linkTypeSide, objectNotFoundParameters, objectTypeV2, ont
 import { selection, loadObjectsPage, loadBulkObjectLinks, loadObjectLinksPage, objectListingQuery, parseBulkObjectLinks } from './object-set-reads.mts';
 import { localSnapshotPages, projectSnapshotRows, readSnapshotPage, wantsSnapshotPage } from './object-set-snapshot.mts';
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
-import { subscriptionKey, subscriptionSelection } from './subscription-wire.mts';
+import { TIME_SERIES_ROUTE, readTimeSeries } from './time-series-reads.mts';
+import type { PublishedSeries } from './time-series.mts';
+import { captureObjectMembership, diffObjectMembership, subscriptionFields, subscriptionKey } from './subscription-wire.mts';
 import { OntologyScenarios, scenarioChanges, scenarioLinkChanges, scenarioMergeEdits } from './scenarios.mts';
 import { scenarioQueryParameters } from './scenario-wire.mts';
 import { attachmentCardinality, attachmentReferences, rowAttachmentRids } from './attachment-values.mts';
@@ -109,6 +111,8 @@ export interface OsdkServerOptions {
   interfaces?: InterfaceDeclaration[];
   /** Optional named overlays for SQL, object reads and subscriptions. */
   branches?: Record<string, Json>;
+  /** Verified series catalogs keyed by model ID, scoped to the rows served by this instance. */
+  timeSeriesByModel?: ReadonlyMap<string, ReadonlyMap<string, PublishedSeries>>;
   log?: (entry: Json) => void;
 }
 
@@ -166,17 +170,22 @@ function hostAllowed(request: IncomingMessage, port: number): boolean {
   return host === `${LOOPBACK}:${port}` || host === `localhost:${port}`;
 }
 
-async function readJson(request: IncomingMessage, allowArray = false): Promise<Json> {
+async function readJson(request: IncomingMessage, allowArray = false, requiredJsonLimit?: number): Promise<Json> {
+  if (requiredJsonLimit && request.headers['content-type']?.split(';')[0] !== 'application/json') {
+    throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
+  }
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
     size += (chunk as Buffer).length;
+    if (requiredJsonLimit && size > requiredJsonLimit) throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
     if (size > MAX_BODY_BYTES) throw new HttpError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
     chunks.push(chunk as Buffer);
   }
-  if (!size) return {};
+  if (!size && !requiredJsonLimit) return {};
   try {
-    const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const bytes = Buffer.concat(chunks);
+    const value = JSON.parse(requiredJsonLimit ? new TextDecoder('utf-8', { fatal: true }).decode(bytes) : bytes.toString('utf8'));
     if (!value || typeof value !== 'object' || (!allowArray && Array.isArray(value))) throw new Error('not an object');
     return value;
   } catch {
@@ -832,11 +841,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const objectSetRead = method === 'POST' && parts.length === 4 && parts[0] === 'ontologies'
       && parts[2] === 'objectSets' && ['loadObjects', 'loadObjectsMultipleObjectTypes', 'loadObjectsOrInterfaces',
         'aggregate', 'createTemporary', 'loadLinks'].includes(parts[3]);
+    const timeSeries = TIME_SERIES_ROUTE.exec(url.pathname);
     const directObjectRead = parts[0] === 'ontologies' && parts[2] === 'objects' && (
       (method === 'GET' && (parts.length === 4 || parts.length === 5
         || (parts[5] === 'links' && (parts.length === 7 || parts.length === 8))))
       || (method === 'POST' && parts.length === 5 && ['search', 'aggregate', 'count', 'loadLinks'].includes(parts[4])));
-    if (branchQuery && !scenarioQuery && !directObjectRead && !objectSetRead && !metadataOrQueryBranch && !asyncAction) {
+    if (branchQuery && !scenarioQuery && !timeSeries && !directObjectRead && !objectSetRead && !metadataOrQueryBranch && !asyncAction) {
       throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'branch' });
     }
 
@@ -1254,6 +1264,22 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
     if (collection === 'objects' && a !== undefined) {
       const type = typeIn(view, store, a);
+      if (timeSeries) {
+        const stream = ['streamPoints', 'streamValues'].includes(timeSeries[5]);
+        if (stream ? !post : !get) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+        const allowed = ['branch', 'preview', 'sdkPackageRid', 'sdkVersion', ...(timeSeries[5] === 'streamPoints' ? ['format'] : [])];
+        for (const [key, value] of url.searchParams) {
+          if (!allowed.includes(key) || !value || url.searchParams.getAll(key).length !== 1
+              || (key === 'preview' && value !== 'true') || (key === 'format' && !['JSON', 'ARROW'].includes(value))) {
+            throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
+          }
+        }
+        const body = stream ? await readJson(request, false, 4096) : undefined;
+        refreshScope();
+        const result = readTimeSeries(readContext().store, options.timeSeriesByModel?.get(store.model.id),
+          timeSeries, body, new Date(), url.searchParams.get('format') === 'ARROW' ? 'ARROW' : 'JSON');
+        return [result.status, { __streamBody: result.body, __contentType: result.headers.get('content-type') }];
+      }
       if (post && c === undefined && b === 'search') {
         const body = await readJson(request);
         refreshScope();
@@ -1579,7 +1605,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       } else if (body?.__streamBody instanceof ReadableStream) {
         status = code;
         response.writeHead(code, {
-          'content-type': FUNCTION_EVENT_STREAM,
+          'content-type': body.__contentType ?? FUNCTION_EVENT_STREAM,
           'cache-control': 'no-store',
           'x-content-type-options': 'nosniff',
           ...cors,
@@ -1631,19 +1657,17 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     id: string;
     store: OntologyStore;
     objectSet: Json;
-    propertySet: string[];
-    includeRids: boolean;
-    members: Map<string, Hit>;
+    fields: ReturnType<typeof subscriptionFields>;
+    members: ReturnType<typeof captureObjectMembership>;
   }
   type Subscription = (ObjectSubscription | LinkSubscription) & { requestKey: string; branch?: string };
   const sockets = new Map<WebSocket, Map<string, Subscription>>();
 
   const memberKey = (type: string, pk: PrimaryKey) => `${type}\0${pkKey(pk)}`;
-  const membership = (model: OntologyModel, hits: Hit[]) =>
-    new Map(hits.map(hit => [memberKey(hit.type, hit.row[model.objectTypes[hit.type].primaryKey] as PrimaryKey), hit]));
+  const membership = (store: OntologyStore, result: ReturnType<typeof evaluate>, fields: ReturnType<typeof subscriptionFields>) =>
+    captureObjectMembership(viewOf(store).model, result, fields, options.timeSeriesByModel?.get(store.model.id));
 
   function broadcastChanges(store: OntologyStore, changes: Change[]): void {
-    const model = viewOf(store).model;
     const changedKeys = new Set(changes.map(change => memberKey(change.objectType, change.primaryKey)));
     // A branch follows the latest commit. Share its projection only within this broadcast.
     const views = new Map<string | undefined, EvalContext>();
@@ -1673,36 +1697,20 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           }
           continue;
         }
-        let result: ReturnType<typeof evaluate>;
+        let next: ObjectSubscription['members'];
         try {
-          result = evaluate(store, sub.objectSet, false, current(sub.branch));
+          const result = evaluate(store, sub.objectSet, false, current(sub.branch));
+          next = membership(store, result, sub.fields);
         } catch {
           socket.close(1013, 'Object subscription requires resynchronization');
           continue;
         }
-        const next = membership(model, result.hits);
-        const updates: Json[] = [];
-        // Edits to a filter or link source can change membership without
-        // editing any of the subscribed objects themselves.
-        for (const [key, before] of sub.members) {
-          if (!next.has(key)) {
-            const object = wireObject(model, before.type, before.row, [model.objectTypes[before.type].primaryKey], !sub.includeRids);
-            updates.push({ type: 'object', state: 'REMOVED', object });
-          }
-        }
-        for (const [key, hit] of next) {
-          const previous = sub.members.get(key);
-          // A branch can mask an edit to a main row, or change a derived value on another row.
-          if (previous && (sub.branch
-            ? subscriptionKey(previous.row) === subscriptionKey(hit.row)
-            : !changedKeys.has(key))) continue;
-          const select = subscriptionSelection(model, hit.type, sub.propertySet, result.scope);
-          const object = wireObject(model, hit.type, hit.row, select, !sub.includeRids);
-          updates.push({ type: 'object', state: 'ADDED_OR_UPDATED', object });
-        }
+        // Branch edits may mask the changed row. A reference can also update independently.
+        const change = diffObjectMembership(sub.members, next,
+          sub.branch || sub.fields.references.length ? undefined : changedKeys);
         sub.members = next;
-        if (!updates.length) continue;
-        const message = JSON.stringify({ type: 'objectSetChanged', id: sub.id, updates });
+        if (!change) continue;
+        const message = JSON.stringify({ ...change, id: sub.id });
         if (Buffer.byteLength(message) + socket.bufferedAmount > MAX_BODY_BYTES) {
           socket.close(1013, 'Object subscription requires resynchronization');
         } else {
@@ -1780,11 +1788,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
               next.set(sub.id, sub);
               return { type: 'success', id: sub.id };
             }
-            const propertySet = Array.isArray(item.propertySet) ? item.propertySet : [];
-            const includeRids = item.objectLoadingResponseOptions?.shouldLoadObjectRids === true;
+            const fields = subscriptionFields(item);
             const requestKey = subscriptionKey([
-              selector ?? null, selected, item.objectSet, [...new Set(propertySet)].sort(), item.referenceSet ?? [],
-              includeRids, item.objectLoadingResponseOptions?.includePropertySecurities === true,
+              selector ?? null, selected, item.objectSet, fields, item.objectLoadingResponseOptions?.includePropertySecurities === true,
             ]);
             const result = evaluate(scopedStore, item.objectSet, false, ctxFor(scopedStore, branch));
             const retained = existing.get(requestKey)?.pop();
@@ -1795,7 +1801,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             const id = randomUUID();
             next.set(id, {
               kind: 'objects', id, requestKey, branch, store: scopedStore, objectSet: item.objectSet,
-              propertySet, includeRids, members: membership(viewOf(scopedStore).model, result.hits),
+              fields, members: membership(scopedStore, result, fields),
             });
             return { type: 'success', id };
           } catch (error) {
