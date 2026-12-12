@@ -92,3 +92,56 @@ test('the relay keeps OAuth errors and discards upstream redirects, cookies and 
     assert.deepEqual(await response.json(), { error: 'temporarily_unavailable' });
   }
 });
+
+function formTokenRequest(body: string | URLSearchParams, headers = {}) {
+  return new Request(base + tokenPath, {
+    method: 'POST', headers: { 'content-type': contentType, ...headers }, body,
+  });
+}
+
+test('Foundry form credentials reach the registered issuer as RFC-encoded Basic', async () => {
+  const secret = 'space + colon: percent% 雪';
+  const body = new URLSearchParams({
+    grant_type: 'client_credentials', client_id: clientId, client_secret: secret, scope, resource: base,
+  });
+  let forwarded = 0;
+  const response = await handle(formTokenRequest(body), {}, {
+    fetchImpl: async (input, init) => {
+      ++forwarded;
+      assert.equal(input, issuerToken);
+      const encoded = 'fixture-client:space+%2B+colon%3A+percent%25+%E9%9B%AA';
+      assert.equal(new Headers(init?.headers).get('authorization'), 'Basic ' + btoa(encoded));
+      assert.deepEqual(Object.fromEntries(init?.body as URLSearchParams), {
+        grant_type: 'client_credentials', scope, resource: base,
+      });
+      return Response.json({ access_token: 'fixture-token', token_type: 'Bearer', expires_in: 300, scope });
+    },
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).access_token, 'fixture-token');
+  assert.equal(forwarded, 1);
+});
+
+test('malformed or ambiguous form credentials never reach the issuer', async () => {
+  const form = 'grant_type=client_credentials&client_id=fixture-client';
+  const complete = form + '&client_secret=valid-fixture';
+  const unexpected: typeof fetch = async () => assert.fail('unexpected issuer request');
+  for (const [request, status, error] of [
+    [formTokenRequest('grant_type=client_credentials'), 401, 'invalid_client'],
+    [formTokenRequest(form), 400, 'invalid_request'],
+    [formTokenRequest('grant_type=client_credentials&client_secret=partial'), 400, 'invalid_request'],
+    [formTokenRequest(form + '&client_secret='), 400, 'invalid_request'],
+    [formTokenRequest(complete + '&client_secret=duplicate'), 400, 'invalid_request'],
+    [formTokenRequest(complete + '&client%5Fid=duplicate'), 400, 'invalid_request'],
+    [formTokenRequest(form + '&client_secret=%FF'), 400, 'invalid_request'],
+    [formTokenRequest(form + '&client_secret=%'), 400, 'invalid_request'],
+    [formTokenRequest(complete, { authorization }), 400, 'invalid_request'],
+    [formTokenRequest(complete, { origin: 'https://example.net' }), 400, 'invalid_request'],
+    [formTokenRequest(form + '&client_secret=' + 'x'.repeat(1500)), 401, 'invalid_client'],
+  ] as const) {
+    const response = await handle(request, {}, { fetchImpl: unexpected });
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), { error });
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  }
+});

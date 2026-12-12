@@ -76,10 +76,12 @@ An Ontology SQL client requests `api:ontologies-read` and
 `api:sql-queries-execute`, subject to its issuer registration.
 
 The Yataverse Worker implements `POST /multipass/api/oauth2/token` for
-server-side `client_credentials` with Basic authentication. It forwards the
-grant to `https://auth.awai.network/oauth/token`, which authenticates the
-client and issues the token with the Yataverse audience. Browser sign-in and
-refresh are outside this endpoint's grant support.
+server-side `client_credentials`. Use Basic authentication or send
+`client_id` and `client_secret` together in the URL-encoded form body. The
+Worker forwards the grant using Basic authentication to
+`https://auth.awai.network/oauth/token`. The issuer authenticates the client
+and issues the token with the Yataverse audience. Browser sign-in and refresh
+are outside this endpoint's grant support.
 
 ## Additional OAuth snapshot
 
