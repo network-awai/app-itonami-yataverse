@@ -1,6 +1,9 @@
+import { supportsProjection } from '../../src/osdk/property-load.mts';
 import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, parseBulkObjectLinks, type ObjectSetPagination } from '../../src/osdk/object-set-reads.mts';
-import { aggregate, evaluateObjectSet, validAggregationDuration, validateFilterFields, type ReadOntologyStore } from '../../src/osdk/query.mts';
-import { field, record, scalar, supportsObjectSet, supportsWhere } from '../../src/osdk/object-set-validation.mts';
+import { aggregate, evaluateObjectSet, validateFilterFields, type ReadOntologyStore } from '../../src/osdk/query.mts';
+import { validateAggregateOptions } from '../../src/osdk/aggregation-validation.mts';
+export { supportsGroup, supportsMetric } from '../../src/osdk/aggregation-validation.mts';
+import { record, supportsObjectSet, supportsWhere } from '../../src/osdk/object-set-validation.mts';
 import { StoreError, type OntologyStore } from '../../src/osdk/store.mts';
 
 type Json = Record<string, any>;
@@ -32,15 +35,6 @@ export function supportsReadQuery(url: URL, extra: readonly string[] = []): bool
     && url.searchParams.getAll(key).length === 1 && (key !== 'preview' || value === 'true'));
 }
 
-function supportsProjection(body: Json, search = false): boolean {
-  return (body.select === undefined || (Array.isArray(body.select) && body.select.every((name) => typeof name === 'string')))
-    && (body.selectV2 === undefined || (Array.isArray(body.selectV2)
-      && body.selectV2.every((entry) => record(entry) && (
-        (entry.type === 'property' && typeof entry.apiName === 'string')
-        || (search && ['primaryKeyProperty', 'titleProperty'].includes(entry.type))
-      ))));
-}
-
 function supportsOrdering(orderBy: unknown): boolean {
   if (record(orderBy) && orderBy.orderType === 'relevance') {
     return orderBy.fields === undefined || (Array.isArray(orderBy.fields) && orderBy.fields.length === 0);
@@ -50,27 +44,18 @@ function supportsOrdering(orderBy: unknown): boolean {
       && (entry.direction === undefined || ['ASC', 'DESC', 'asc', 'desc'].includes(entry.direction))));
 }
 
+function supportsReferenceSigning(options: unknown): boolean {
+  return options === undefined || (record(options)
+    && Object.keys(options).every(key => key === 'signMediaReferences')
+    && (options.signMediaReferences === undefined || typeof options.signMediaReferences === 'boolean'));
+}
+
 function supportsLoadOptions(body: Json, operation: ObjectSetOperation): boolean {
   return supportsProjection(body) && supportsOrdering(body.orderBy)
     && (body.snapshot === undefined || typeof body.snapshot === 'boolean')
     && (body.loadPropertySecurities === undefined || body.loadPropertySecurities === false
       || (body.loadPropertySecurities === true && (operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes')))
-    && body.defaultLoadLevel === undefined;
-}
-
-function supportsGroup(spec: unknown): boolean {
-  if (!record(spec) || !field(spec)) return false;
-  switch (spec.type) {
-    case 'exact': return (spec.defaultValue === undefined || scalar(spec.defaultValue))
-      && (spec.includeNullValues === undefined || typeof spec.includeNullValues === 'boolean')
-      && (spec.maxGroupCount === undefined || (Number.isInteger(spec.maxGroupCount) && spec.maxGroupCount >= 0));
-    case 'fixedWidth': return typeof spec.fixedWidth === 'number' && Number.isFinite(spec.fixedWidth) && spec.fixedWidth > 0;
-    case 'duration': return validAggregationDuration(spec);
-    case 'ranges': return Array.isArray(spec.ranges) && spec.ranges.every((range: unknown) => record(range)
-      && (range.startValue === undefined || scalar(range.startValue))
-      && (range.endValue === undefined || scalar(range.endValue)));
-    default: return false;
-  }
+    && supportsReferenceSigning(body.referenceSigningOptions);
 }
 
 async function readObjectSetJson(request: Request, readBody: ReadBody, limit = 32 * 1024): Promise<unknown> {
@@ -97,30 +82,6 @@ const searchFields = new Set([
   'loadOntologyDefinedDerivedProperties', 'excludeRid', 'snapshot', 'referenceSigningOptions',
 ]);
 const aggregateFields = new Set(['where', 'aggregation', 'groupBy', 'accuracy']);
-const aggregationTypes = ['count', 'exactDistinct', 'approximateDistinct', 'min', 'max', 'avg', 'sum', 'approximatePercentile'];
-
-function searchWhere(where: Json): Json {
-  if (where.type === 'and' || where.type === 'or') return { ...where, value: where.value.map(searchWhere) };
-  if (where.type === 'not') return { ...where, value: searchWhere(where.value) };
-  return where.type === 'startsWith' ? { ...where, type: 'containsAllTermsInOrderPrefixLastTerm' } : where;
-}
-
-function supportsMetric(metric: unknown, direct: boolean): boolean {
-  if (!record(metric) || !aggregationTypes.includes(metric.type) || (metric.type !== 'count' && !field(metric))
-      || (metric.name !== undefined && typeof metric.name !== 'string')
-      || (metric.direction !== undefined && !['ASC', 'DESC', 'asc', 'desc'].includes(metric.direction))) return false;
-  const percentile = metric.approximatePercentile;
-  if (percentile === undefined) return !direct || metric.type !== 'approximatePercentile';
-  return typeof percentile === 'number' && percentile >= 0 && percentile <= 1;
-}
-
-function validateAggregateOptions(body: Json, direct = false) {
-  if ((body.aggregation !== undefined && (!Array.isArray(body.aggregation) || !body.aggregation.every(metric => supportsMetric(metric, direct))))
-    || (body.groupBy !== undefined && (!Array.isArray(body.groupBy) || !body.groupBy.every(supportsGroup)))
-    || (body.accuracy !== undefined && !['REQUIRE_ACCURATE', 'ALLOW_APPROXIMATE'].includes(body.accuracy))) {
-    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedAggregation');
-  }
-}
 
 export async function readAggregateObjectsRequest(request: Request, url: URL, objectType: string, readBody: ReadBody): Promise<Json> {
   if (!supportsReadQuery(url)) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
@@ -134,7 +95,7 @@ export async function readAggregateObjectsRequest(request: Request, url: URL, ob
   validateAggregateOptions(body, true);
   const base = { type: 'base', objectType };
   const { where, ...options } = body;
-  return { ...options, objectSet: where ? { type: 'filter', objectSet: base, where: searchWhere(where) } : base };
+  return { ...options, objectSet: where ? { type: 'filter', objectSet: base, where } : base };
 }
 
 export async function readCountObjectsRequest(request: Request, url: URL, objectType: string, readBody: ReadBody): Promise<Json> {
@@ -166,18 +127,17 @@ export async function readSearchObjectsRequest(request: Request, url: URL, objec
   if (!supportsOrdering(body.orderBy) || (body.orderBy?.orderType !== undefined && body.orderBy.orderType !== 'fields')) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedSearchOrdering');
   }
-  if (!supportsProjection(body, true) || (body.select?.length && body.selectV2?.length)) {
+  if (!supportsProjection(body) || (body.select?.length && body.selectV2?.length)) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidSearchProjection');
   }
   const flags = ['loadOntologyDefinedDerivedProperties', 'excludeRid', 'snapshot'];
   if (flags.some(flag => body[flag] !== undefined && typeof body[flag] !== 'boolean')
-      || (body.defaultLoadLevel !== undefined && (!record(body.defaultLoadLevel) || body.defaultLoadLevel.type !== 'noLoadLevel'))
-      || body.referenceSigningOptions !== undefined) {
+      || !supportsReferenceSigning(body.referenceSigningOptions)) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedSearchOption');
   }
   const base = { type: 'base', objectType };
   const { where, ...options } = body;
-  return { ...options, objectSet: where ? { type: 'filter', objectSet: base, where: searchWhere(where) } : base };
+  return { ...options, objectSet: where ? { type: 'filter', objectSet: base, where } : base };
 }
 
 export async function readObjectSetRequest(request: Request, url: URL, operation: ObjectSetOperation, readBody: ReadBody): Promise<Json> {

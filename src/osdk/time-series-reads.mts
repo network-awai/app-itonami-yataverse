@@ -1,12 +1,13 @@
+import { ARROW_IPC_MIME, arrowIpcFrames } from '../ontology-flight-sql.mts';
 import {
   isRecord, isTimeSeriesProperty, NANOS_PER_MILLISECOND, seriesForProperty, timestampNanos,
   type PublishedSeries, type SeriesPoint,
-} from '../../src/osdk/time-series.mts';
-import type { EvalContext } from '../../src/osdk/query.mts';
-import { StoreError } from '../../src/osdk/store.mts';
-import { aggregateTimeSeries, type TimeBounds } from './foundry-time-series-aggregate.mts';
+} from './time-series.mts';
+import type { EvalContext } from './query.mts';
+import { StoreError } from './store.mts';
+import { aggregateTimeSeries, type TimeBounds } from './time-series-aggregate.mts';
 
-export const TIME_SERIES_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)\/timeseries\/([^/]+)\/(firstPoint|lastPoint|streamPoints|latestValue|streamValues)$/;
+export { TIME_SERIES_ROUTE } from './time-series.mts';
 
 const relativeUnits = {
   MILLISECONDS: 1n, SECONDS: 1_000n, MINUTES: 60_000n, HOURS: 3_600_000n, DAYS: 86_400_000n, WEEKS: 604_800_000n,
@@ -88,9 +89,44 @@ function streamPoints(points: readonly SeriesPoint[], [start, end]: [number, num
   }), { headers: { 'content-type': 'application/json' } });
 }
 
+/** The verified series and aggregates are sorted. Check both ends before sending headers. */
+function arrowPoints(points: readonly SeriesPoint[], [start, end]: [number, number], kind: PublishedSeries['kind']) {
+  if (start < end && (timestampNanos(points[start].time)! < -(1n << 63n)
+      || timestampNanos(points[end - 1].time)! >= (1n << 63n))) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'TimeSeriesTimestampOutOfRange');
+  }
+  const value = kind === 'sensor'
+    ? { type: 'DenseUnion', children: [
+      { name: 'numeric', type: 'Float64', nullable: false }, { name: 'string', type: 'Utf8', nullable: false },
+    ] }
+    : { type: kind === 'numeric' ? 'Float64' : 'Utf8' };
+  const schema = [
+    { name: 'time', type: 'TimestampNanosecond', nullable: false },
+    { name: 'value', ...value, nullable: false },
+  ];
+  function* batches() {
+    if (start === end) yield [];
+    for (let i = start; i < end; i += 64) {
+      yield points.slice(i, Math.min(i + 64, end)).map(point => ({
+        time: timestampNanos(point.time)!,
+        value: kind === 'sensor' ? { typeId: typeof point.value === 'number' ? 0 : 1, value: point.value } : point.value,
+      }));
+    }
+  }
+  const frames = arrowIpcFrames(schema, batches());
+  return new Response(new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const frame = frames.next();
+      if (frame.done === true) controller.close();
+      else controller.enqueue(frame.value);
+    },
+    cancel() { frames.return(); },
+  }), { headers: { 'content-type': ARROW_IPC_MIME, 'cache-control': 'no-store' } });
+}
+
 export function readTimeSeries(
   store: EvalContext['store'], catalog: ReadonlyMap<string, PublishedSeries> | undefined,
-  route: RegExpExecArray, body: Record<string, unknown> | undefined, now: Date,
+  route: RegExpExecArray, body: Record<string, unknown> | undefined, now: Date, format: 'JSON' | 'ARROW' = 'JSON',
 ): Response {
   let typeName, rawKey, property;
   try { [typeName, rawKey, property] = route.slice(2, 5).map(decodeURIComponent); }
@@ -116,12 +152,14 @@ export function readTimeSeries(
     const { start, end } = timeBounds(body, now);
     if (Object.hasOwn(body, 'aggregate')) {
       const aggregated = aggregateTimeSeries(series, body.aggregate, { start, end });
-      return streamPoints(aggregated, [0, aggregated.length]);
+      return format === 'ARROW' ? arrowPoints(aggregated, [0, aggregated.length], 'numeric')
+        : streamPoints(aggregated, [0, aggregated.length]);
     }
-    return streamPoints(points, [
+    const bounds: [number, number] = [
       start === undefined ? 0 : pointIndex(points, start),
       end === undefined ? points.length : pointIndex(points, end),
-    ]);
+    ];
+    return format === 'ARROW' ? arrowPoints(points, bounds, series.kind) : streamPoints(points, bounds);
   }
   const point = operation === 'firstPoint' ? points[0] : points.at(-1);
   return point ? Response.json(point) : new Response(null, { status: 204 });

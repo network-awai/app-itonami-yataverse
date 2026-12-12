@@ -11,7 +11,8 @@ import { createClient, createPlatformClient } from '@osdk/client';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks } from '@osdk/api/unstable';
 import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
 import { OntologyObjectSets } from '@osdk/foundry.ontologies';
-import { loadLinks as loadLinksByType } from '@osdk/foundry.ontologies/OntologyObjectV2';
+import { listLinkedObjects, getLinkedObject } from '@osdk/foundry.ontologies/LinkedObjectV2';
+import { list, get, search, count, aggregate, loadLinks as loadLinksByType } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { loadModels } from '../../src/osdk/models.mts';
 import { deleteProbe } from './load.mts';
@@ -163,6 +164,132 @@ test('official experimental getBulkLinks reads both directions across Conjure pa
   wrongDirection.linksRequests[0].directedLinkTypes[0].linkSide = 'SOURCE';
   const denied = await raw(server.port, path, headers, 'PUT', JSON.stringify(wrongDirection));
   assert.equal(JSON.parse(denied.text).errorName, 'LinkTypeNotFound');
+});
+
+test('direct object and link reads use one branch view and bind both kinds of cursor to the projection', async t => {
+  const token = randomBytes(32).toString('base64url');
+  const model = deleteProbe();
+  const branch = 'ri.branch..branch.lab';
+  const objectType = 'ProbeItem';
+  const server = await startOsdkServer({ models: [model], token, seed: false, branches: {
+    lab: { rid: branch, deletes: [{ objectType, primaryKey: 'a' }],
+      modifies: [{ objectType, primaryKey: 'b', properties: { label: 'edited' } }] },
+  } });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({
+    ProbeParent: [{ parentId: 'p' }],
+    ProbeItem: ['a', 'b', 'c'].map(itemId => ({ itemId, parentId: 'p', label: itemId })),
+  });
+  const platform = createPlatformClient(server.url, async () => token);
+  const items = [platform, model.rid, objectType] as const;
+  const linked = [platform, model.rid, 'ProbeParent', 'p', 'items'] as const;
+  const projection = { select: ['label'], excludeRid: true };
+  const options = { ...projection, branch };
+  const edited = await get(...items, 'b', options);
+  assert.equal(edited.label, 'edited');
+  assert.equal(Object.hasOwn(edited, '__rid'), false);
+  assert.equal(Object.hasOwn(edited, 'parentId'), false);
+  assert.deepEqual(await getLinkedObject(...linked, 'b', options), edited);
+  assert.deepEqual(await getLinkedObject(...linked, 'b', projection), await get(...items, 'b', projection));
+  await assert.rejects(getLinkedObject(...linked, 'b', { select: ['missing'] }),
+    { statusCode: 400, errorName: 'PropertiesNotFound' });
+  await assert.rejects(get(...items, 'a', options), { statusCode: 404, errorName: 'ObjectNotFound' });
+  await assert.rejects(getLinkedObject(...linked, 'a', options), { statusCode: 404, errorName: 'LinkedObjectNotFound' });
+  await assert.rejects(get(...items, 'a', { ...projection, branch: 'unknown' }),
+    { statusCode: 404, errorName: 'OntologyBranchNotFound' });
+  assert.deepEqual(await count(...items, { branch, preview: true }), { count: 2 });
+  assert.deepEqual(await count(...items, { preview: true }), { count: 3 });
+  const where = { type: 'eq' as const, field: 'label', value: 'edited' };
+  assert.deepEqual((await search(...items, { ...projection, selectV2: [], where }, { branch })).data, [edited]);
+  assert.deepEqual((await aggregate(...items, {
+    aggregation: [{ type: 'count', name: 'n' }], groupBy: [], where,
+  }, { branch })).data, [{ group: {}, metrics: [{ name: 'n', value: 1 }] }]);
+  const invalid = { statusCode: 400, errorName: 'InvalidPageToken' };
+  for (const snapshot of [false, true]) {
+    const page = { ...options, snapshot, pageSize: 1, orderBy: 'itemId:asc' };
+    type Page = typeof page & { pageToken?: string };
+    for (const read of [(p: Page) => list(...items, p), (p: Page) => listLinkedObjects(...linked, p)]) {
+      const first = await read(page);
+      assert.deepEqual(first.data, [edited]);
+      assert.ok(first.nextPageToken);
+      const next = { ...page, pageToken: first.nextPageToken };
+      await assert.rejects(read({ ...next, branch: 'main' }), invalid);
+      await assert.rejects(read({ ...next, excludeRid: false }), invalid);
+      const last = await read(next);
+      assert.deepEqual(last.data.map(row => row.label), ['c']);
+      assert.equal(last.nextPageToken, undefined);
+    }
+    const body = { ...projection, selectV2: [], snapshot, pageSize: 1 };
+    const first = await search(...items, body, { branch });
+    assert.ok(first.nextPageToken);
+    await assert.rejects(search(...items, { ...body, pageToken: first.nextPageToken }), invalid);
+  }
+  assert.equal((await get(...items, 'b', projection)).label, 'b');
+});
+
+test('official Object Set reads share the selected loopback branch across pages, links and aggregates', async t => {
+  const token = randomBytes(32).toString('base64url');
+  const [model] = loadModels(['itonami-ui']);
+  const branch = 'ri.branch..branch.lab';
+  const type = 'ItonamiAppScreen';
+  const screen = { type: 'object', apiName: type } as any;
+  const server = await startOsdkServer({
+    models: [model], token, seed: false,
+    branches: { lab: { rid: branch, deletes: [{ objectType: 'ItonamiReviewItem', primaryKey: 'r1' }] } },
+  });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({
+    ItonamiAppScreen: Array.from({ length: 1001 }, (_, i) => ({ screenId: 's' + i })),
+    ItonamiReviewItem: [{ screenId: 's0', reviewId: 'r1' }, { screenId: 's1000', reviewId: 'r2' }],
+  });
+  const client = createClient(server.url, model.rid, async () => token, { UNSTABLE_DO_NOT_USE_BRANCH: branch });
+  const platform = createPlatformClient(server.url, async () => token);
+  const body = { objectSet: { type: 'base' as const, objectType: type }, links: ['reviews'] };
+  const options = { branch, preview: true };
+  const load = (pageToken?: string, selected = options) =>
+    OntologyObjectSets.loadLinks(platform, model.rid, { ...body, pageToken }, selected);
+  const invalid = { statusCode: 400, errorName: 'InvalidPageToken' };
+  await t.test('branch name, RID and main return their own links', async () => {
+    const first = await load();
+    assert.equal(first.data.length, 1000);
+    assert.ok(first.nextPageToken);
+    assert.equal(first.data.flatMap(row => row.linkedObjects).length, 0);
+    assert.deepEqual((await load(undefined, { ...options, branch: 'lab' })).data, first.data);
+    const last = await load(first.nextPageToken);
+    assert.equal(last.nextPageToken, undefined);
+    assert.deepEqual(last.data.flatMap(row => row.linkedObjects.map(edge => edge.targetObject?.__primaryKey)), ['r2']);
+    const main = await load(undefined, { ...options, branch: 'main' });
+    assert.deepEqual(main.data.flatMap(row => row.linkedObjects.map(edge => edge.targetObject?.__primaryKey)), ['r1']);
+    await assert.rejects(load(first.nextPageToken, { ...options, branch: 'main' }), invalid);
+    await assert.rejects(load(main.nextPageToken), invalid);
+    await assert.rejects(load(undefined, { ...options, branch: 'absent' }), { statusCode: 404, errorName: 'OntologyBranchNotFound' });
+    await assert.rejects(OntologyObjectSets.loadLinks(platform, model.rid, {
+      ...body, links: ['unknown'], pageToken: first.nextPageToken,
+    }, options), invalid);
+  });
+  await t.test('OSDK iterator advances past an empty first page', async () => {
+    const found = [];
+    for await (const link of client(screen).experimental_asyncIterLinks(['reviews'])) found.push(link.target.$primaryKey);
+    assert.deepEqual(found, ['r2']);
+  });
+  await t.test('OSDK pivot, filtered reads and aggregation see the same overlay', async () => {
+    const reviews = client(screen).pivotTo('reviews');
+    assert.equal((await reviews.aggregate({ $select: { $count: 'unordered' } })).$count, 1);
+    assert.deepEqual((await reviews.fetchPage()).data.map(row => row.$primaryKey), ['r2']);
+    const empty = await client(screen).where({ screenId: 's0' }).pivotTo('reviews').fetchPage();
+    assert.deepEqual(empty.data, []);
+  });
+  await t.test('temporary definitions evaluate on the requested branch and keep page scope', async () => {
+    const objectSet = { type: 'searchAround' as const, objectSet: body.objectSet, link: 'reviews' };
+    const { objectSetRid } = await OntologyObjectSets.createTemporary(platform, model.rid, { objectSet }, options);
+    const read = { objectSet: { type: 'reference' as const, reference: objectSetRid }, select: [], selectV2: [], pageSize: 1 };
+    const main = await OntologyObjectSets.load(platform, model.rid, read);
+    assert.ok(main.nextPageToken);
+    await assert.rejects(OntologyObjectSets.load(platform, model.rid, { ...read, pageToken: main.nextPageToken }, options), invalid);
+    const lab = await OntologyObjectSets.load(platform, model.rid, read, options);
+    assert.deepEqual(lab.data.map(row => row.__primaryKey), ['r2']);
+    assert.equal(lab.nextPageToken, undefined);
+  });
 });
 
 test('official Platform SDK loads typed links across pages and loopback branches', async (t) => {

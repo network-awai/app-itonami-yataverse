@@ -178,6 +178,7 @@ export function decodeOntologySqlParameters(input: unknown) {
   let entries: [string, unknown][];
   if (input.type === 'namedParameterMapping' && object(input.mapping)) {
     entries = Object.entries(input.mapping);
+    if (entries.some(([name]) => !name || /[\u0000-\u001F\u007F]/.test(name))) return invalid();
   } else if (input.type === 'unnamedParameterValues' && Array.isArray(input.values)) {
     entries = input.values.map((value, index) => [`\0${index}`, value]);
   } else {

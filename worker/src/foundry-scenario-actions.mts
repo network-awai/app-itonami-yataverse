@@ -1,3 +1,5 @@
+import type { PublicMediaReference } from '../../src/osdk/media-references.mts';
+import { mediaNotFound, typedMediaReferences, validateStagedMedia } from './foundry-media-uploads.mts';
 import { actionEdits, editsResponse, relationDirections, validateAction } from '../../src/osdk/actions.mts';
 import { attachmentCardinality, isAttachmentRid, rowAttachmentRids } from '../../src/osdk/attachment-values.mts';
 import { isPrivateAttachmentRid } from './foundry-private-attachments.mts';
@@ -11,7 +13,8 @@ type ActionContext = EvalContext['store'];
 type Json = Record<string, any>;
 type ScenarioChanges = { changes: Change[]; links: CarLinkEdit[] };
 type ScenarioMerge = ScenarioChanges & { type: 'applyScenario'; rid: string };
-type PlannedEdit = Edit | CarLinkEdit | ScenarioMerge;
+export type PlannedLink = CarLinkEdit & { requestedLink?: { objectType: string; linkType: string } };
+type PlannedEdit = Edit | PlannedLink | ScenarioMerge;
 const record = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
 const MAX_SCENARIO_SOURCES = 20;
 
@@ -56,7 +59,7 @@ export function stageCarScenarioEdits(
     return { ...edit, primaryKey, values: store.normalizeRow(objectType, edit.values, { partial: true }) };
   }
 
-  function prepareLink(edit: CarLinkEdit): CarLinkEdit {
+  function prepareLink(edit: PlannedLink): PlannedLink {
     const { forward } = relationDirections(base.model, edit.relationRid);
     const sourceKey = store.primaryKey(forward.sourceType, edit.sourceKey);
     const targetKey = store.primaryKey(forward.targetType, edit.targetKey);
@@ -81,12 +84,15 @@ export function stageCarScenarioEdits(
   const changes = store.commit(function* (read) {
     const readTarget = (type: string, pk: PrimaryKey) => read(type, store.primaryKey(type, pk));
 
-    function stageLink(edit: CarLinkEdit, requireEndpoints: boolean, merge = false) {
+    function stageLink(input: PlannedLink, requireEndpoints: boolean, merge = false) {
+      // Keep request direction for error responses only, never in the stored edit.
+      const { requestedLink, ...edit } = input;
       if (!linkContext) throw new Error('Missing CAR link view');
       if (requireEndpoints || edit.type === 'addLink') {
         const { forward } = relationDirections(base.model, edit.relationRid);
         for (const [objectType, primaryKey] of [[forward.sourceType, edit.sourceKey], [forward.targetType, edit.targetKey]] as const) {
           if (!readTarget(objectType, primaryKey)) {
+            if (requestedLink) throw new StoreError(404, 'NOT_FOUND', 'LinkedObjectNotFound', requestedLink);
             throw new StoreError(404, 'NOT_FOUND', 'ObjectNotFound', { objectType, primaryKey });
           }
         }
@@ -163,6 +169,8 @@ export async function planCarScenarioAction(
   readScenarioChanges: (rid: string) => Promise<ScenarioChanges>,
   canUseAttachment?: (rid: string) => Promise<boolean>,
   registered = false,
+  canUseMedia?: (reference: PublicMediaReference) => Promise<boolean>,
+  requireEdit?: (edit: Edit | PlannedLink) => void,
 ) {
   const base = context.store;
   const action = findCarAction(base, name);
@@ -181,9 +189,14 @@ export async function planCarScenarioAction(
   const requests: Json[] = batch ? body.requests : [body];
   const checked = [];
   const attachments = new Map<string, boolean>();
-  for (const [requestIndex, { parameters }] of requests.entries()) {
+  for (const [requestIndex, { parameters, overrides }] of requests.entries()) {
     if (parameters !== undefined && !record(parameters)) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidActionParameters');
     for (const [key, { dataType }] of Object.entries(action.parameters)) {
+      if (canUseMedia) {
+        for (const reference of typedMediaReferences(dataType, parameters?.[key])) {
+          if (!await canUseMedia(reference)) throw mediaNotFound();
+        }
+      }
       const cardinality = attachmentCardinality(dataType);
       if (!cardinality) continue;
       const value = parameters?.[key];
@@ -194,14 +207,15 @@ export async function planCarScenarioAction(
         }
       }
     }
-    const { validation, values } = validateAction(base, action, parameters ?? {}, rid => attachments.get(rid) === true);
+    const item = validateAction(base, action, parameters ?? {}, rid => attachments.get(rid) === true, overrides);
+    const { validation } = item;
     if (validation.result === 'INVALID' && (batch || (options.mode !== 'VALIDATE_ONLY'
         && Object.values(validation.parameters).some(param => param.evaluatedConstraints.some(constraint => constraint.type === 'oneOf'))))) {
       throw new StoreError(400, 'INVALID_ARGUMENT', 'ActionValidationFailed', {
         actionType: name, ...(batch ? { requestIndex } : { validation }),
       });
     }
-    checked.push({ validation, values });
+    checked.push(item);
   }
   const validation = checked[0].validation;
   const validationOnly = options.mode === 'VALIDATE_ONLY';
@@ -210,14 +224,15 @@ export async function planCarScenarioAction(
   if (validation.result === 'INVALID' || (validationOnly && !mergeRules.length && !action.rules.some(isLinkActionRule))) return validationResult;
   const sources = new Map<string, ScenarioChanges>();
   const planned: PlannedEdit[] = [];
-  for (const { values } of checked) {
+  for (const item of checked) {
+    const { values } = item;
     for (const rule of mergeRules) {
       const rid = values[rule.scenarioParameter] as string;
       if (sources.has(rid)) continue;
       if (sources.size >= MAX_SCENARIO_SOURCES) throw new StoreError(400, 'INVALID_ARGUMENT', 'TooManyOntologyScenarioSources');
       sources.set(rid, await readScenarioChanges(rid));
     }
-    planned.push(...actionEdits<ScenarioMerge | CarLinkEdit>(action, values, (rule, rid) => [{
+    planned.push(...actionEdits<ScenarioMerge | CarLinkEdit>(action, item, (rule, rid) => [{
       type: 'applyScenario', rid,
       changes: sources.get(rid)!.changes.filter(change => rule.objectTypes.includes(change.objectType)),
       links: sources.get(rid)!.links.filter(edit => rule.linkTypes?.includes(edit.relationRid)),
@@ -226,8 +241,16 @@ export async function planCarScenarioAction(
       targetKey: params[rule.targetParameter] as PrimaryKey,
     })));
   }
+  // Inspect every requested rule before staging can collapse edits or discard no-ops.
+  if (requireEdit) {
+    for (const edit of planned) {
+      if (edit.type === 'applyScenario') throw new StoreError(400, 'INVALID_ARGUMENT', 'StagedActionScopeUnsupported');
+      requireEdit(edit);
+    }
+  }
   const { changes, edits, linkEdits, linkChanges } = stageCarScenarioEdits(base, planned, context, true);
   await validateStagedAttachments(base, changes, async rid => attachments.get(rid) ?? await canUseAttachment?.(rid) ?? false);
+  if (canUseMedia) await validateStagedMedia(base, changes, canUseMedia);
   if (validationOnly) return validationResult;
   const output = batch ? {} : { validation };
   const details = editsResponse(changes, options.returnEdits, linkChanges.map(edit => wireCarLink(base.model, edit)));

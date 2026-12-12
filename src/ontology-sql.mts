@@ -5,9 +5,9 @@
 //   - Optional single leading DECLARE (scalar & Palantir Object Set variables)
 //   - Backtick-quoted identifiers, bare or quoted Ontology table RIDs, and `@var` table references
 //   - Non-recursive CTEs (WITH ... AS (...))
-//   - Derived tables, scalar / IN / EXISTS subqueries (including correlated subqueries)
+//   - Derived tables, inline VALUES, and scalar / IN / EXISTS subqueries
 //   - Set operations (UNION, UNION ALL, INTERSECT, EXCEPT)
-//   - INNER, LEFT [OUTER], RIGHT [OUTER], FULL [OUTER], and CROSS JOINs (with Wave 2 O(N+M) Equi-Hash Join)
+//   - INNER, outer, LEFT SEMI, LEFT ANTI, and CROSS JOINs with equi-hash join planning
 //   - Window functions (ROW_NUMBER, RANK, DENSE_RANK, NTILE, LAG, LEAD, FIRST_VALUE, LAST_VALUE, windowed aggregates)
 //   - CASE, CAST / TRY_CAST, %, boolean projections, 3-valued NULL semantics, LIKE ESCAPE / ILIKE / RLIKE
 //   - Struct dot-field traversal (meta.level, e.meta.level) and array indexing (tags[0])
@@ -22,10 +22,11 @@
 // identifiers, caller limit escalation, timeouts, and scans/results exceeding bounds.
 
 import { commonSqlType, containsSqlInt64, containsSqlMap, containsSqlTimestamp, encodeSqlBinary, expressionSqlType, listElementType, MAX_ARROW_NESTING, nativeSqlType, type SqlArrowType } from './ontology-sql-types.mts';
-import { parseSqlCalendar, sqlCalendarText, SqlTimestamp } from './ontology-sql-datetime.mts';
+import { parseSqlCalendar, parseSqlTimestamp, sqlCalendarText, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { datasetSqlTableKey, isDatasetBranch, isDatasetPath, isDatasetRid, isDatasetTransactionRid,
   type DatasetSqlReference } from './foundry-dataset-reference.mts';
 import { lookupSqlMapKey, readTypedSqlValue, SqlMap } from './ontology-sql-map.mts';
+import { castInlineValue, commonInlineType } from './ontology-sql-values.mts';
 import {
   calculateDecimal, calculateDecimalAggregate, castDecimal, decimalFromLiteral, decimalFromText,
   decimalType, isDecimalType, numericLiteralText, sparkFloatingLiteral, SqlDecimal,
@@ -71,6 +72,7 @@ import {
   extractDateField,
   evalScalarFunction,
   evalExtendedAggregate,
+  valueDedupeKey,
 } from './ontology-sql-functions.mts';
 
 export { clearSqlAstCache, getSqlAstCacheStats };
@@ -119,13 +121,18 @@ const WRITE_OR_DDL_KEYWORDS = new Set([
   'COPY', 'CALL', 'VACUUM', 'REINDEX', 'BEGIN', 'COMMIT', 'ROLLBACK', 'SAVEPOINT',
 ]);
 
+const ONTOLOGY_SINGLE_INPUT_AGGREGATES = new Set([
+  'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'STDDEV', 'STDDEV_SAMP', 'STDDEV_POP',
+]);
+const WINDOW_NULL_MODE_FUNCTIONS = new Set(['LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE', 'NTH_VALUE']);
+
 const UNSUPPORTED_CLAUSE_KEYWORDS = new Set([
   'INTO', 'FOR', 'FETCH', 'SET', 'PIVOT', 'UNPIVOT', 'LATERAL',
 ]);
 
 const DECLARE_SCALAR_TYPES = new Set([
   ...CAST_TYPE_NAMES,
-  'SHORT', 'BYTE', 'BINARY', 'TIMESTAMP_NTZ',
+  'SHORT', 'BYTE', 'BINARY',
 ]);
 
 export class SqlError extends Error {
@@ -155,6 +162,7 @@ function tokenize(sql, dialect) {
   const tokens = [];
   const sparkSuffix = /(?:BD|[LSYDF])(?![a-z0-9_])/iy;
   let positionalParameter = 0;
+  let namedParameter = false;
   let i = 0;
   const n = sql.length;
 
@@ -201,7 +209,9 @@ function tokenize(sql, dialect) {
       tokens.push({ type: 'ident', value: val, quoted: true, quoteStyle: '"' });
       continue;
     }
-    if (ch === '`') {
+    const quotedMarker = dialect === 'palantir' && ch === ':' && sql[i + 1] === '`';
+    if (ch === '`' || quotedMarker) {
+      if (quotedMarker) i += 1;
       let val = '';
       i += 1;
       let closed = false;
@@ -213,11 +223,16 @@ function tokenize(sql, dialect) {
         val += sql[i++];
       }
       if (!closed || !val) bad('sql-syntax-error', 'invalid backtick-quoted identifier');
-      tokens.push({ type: 'ident', value: val, quoted: true, quoteStyle: '`' });
+      if (quotedMarker) {
+        namedParameter = true;
+        tokens.push({ type: 'var', value: assertSafeSqlIdent(val), marker: 'named' });
+      } else {
+        tokens.push({ type: 'ident', value: val, quoted: true, quoteStyle: '`' });
+      }
       continue;
     }
     if (ch === '?') {
-      tokens.push({ type: 'var', value: `\0${positionalParameter++}` });
+      tokens.push({ type: 'var', value: `\0${positionalParameter++}`, marker: dialect === 'palantir' ? 'positional' : undefined });
       i += 1;
       continue;
     }
@@ -231,7 +246,9 @@ function tokenize(sql, dialect) {
       const name = sql.slice(start, i);
       if (!VAR_NAME_RE.test(name)) bad('sql-syntax-error', `invalid variable name "@${name}"`);
       assertSafeSqlIdent(name);
-      tokens.push({ type: 'var', value: name });
+      const marker = dialect === 'palantir' && ch === ':' ? 'named' : undefined;
+      if (marker) namedParameter = true;
+      tokens.push({ type: 'var', value: name, marker });
       continue;
     }
     if (/[0-9]/.test(ch) || (ch === '.' && /[0-9]/.test(sql[i + 1] ?? ''))) {
@@ -293,6 +310,9 @@ function tokenize(sql, dialect) {
     bad('sql-syntax-error', `unexpected character "${ch}" at position ${i}`);
   }
   tokens.push({ type: 'eof', value: null });
+  if (namedParameter && positionalParameter > 0) {
+    bad('sql-syntax-error', 'Cannot mix named and positional SQL parameter markers');
+  }
   return tokens;
 }
 
@@ -376,6 +396,7 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
   function parseTableRefIdent() {
     const t = peek();
     if (t.type === 'var') {
+      if (t.marker) bad('sql-syntax-error', 'SQL parameter markers cannot be used as table names');
       next();
       return assertSafeSqlIdent(`@${t.value}`);
     }
@@ -386,6 +407,7 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
     if (eatWord('AS')) return parseIdent();
     const t = peek();
     if (t.type === 'ident') { next(); return assertSafeSqlIdent(t.value); }
+    if (dialect === 'palantir' && isWord('WINDOW') && isIdentifier(1) && isWord('AS', 2)) return null;
     if (t.type === 'word' && !RESERVED_ALIAS.has(t.upper)) { next(); return assertSafeSqlIdent(t.value); }
     return null;
   }
@@ -445,6 +467,70 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
       expectPunc(')');
     }
     return typeName;
+  }
+
+  function isIdentifier(offset = 0) {
+    const { type } = peek(offset);
+    return type === 'word' || type === 'ident';
+  }
+
+  type WindowSpec = ReturnType<typeof parseWindowSpec>;
+  type WindowReference = { name: string; expression: object };
+  let windowReferences: WindowReference[] | null = null;
+
+  function parseWindowSpecOrName(depth): WindowSpec | string {
+    if (isIdentifier()) return parseIdent();
+    if (isPunc('(') && isIdentifier(1) && isPunc(')', 2)) {
+      next();
+      const name = parseIdent();
+      expectPunc(')');
+      return name;
+    }
+    return parseWindowSpec(depth);
+  }
+
+  function parseWindowNullMode(fn) {
+    if (dialect !== 'palantir' && fn !== 'NTH_VALUE') return undefined;
+    if ((!isWord('IGNORE') && !isWord('RESPECT')) || !isWord('NULLS', 1)) return undefined;
+    const ignoreNulls = next().upper === 'IGNORE';
+    expectWord('NULLS');
+    if (ignoreNulls && !WINDOW_NULL_MODE_FUNCTIONS.has(fn)) {
+      bad('sql-unsupported-construct', `${fn}() does not support IGNORE NULLS`);
+    }
+    return ignoreNulls;
+  }
+
+  function parseWindowExpression(expression: object, depth) {
+    const spec = dialect === 'palantir' ? parseWindowSpecOrName(depth) : parseWindowSpec(depth);
+    if (typeof spec !== 'string') return Object.assign(expression, spec);
+    if (!windowReferences) bad('sql-syntax-error', 'a window reference is not allowed here');
+    windowReferences.push({ name: spec, expression });
+    return expression;
+  }
+
+  function parseNamedWindowClause(depth) {
+    if (dialect !== 'palantir' || !eatWord('WINDOW')) return null;
+    const definitions = new Map<string, WindowSpec | string>();
+    const references = windowReferences;
+    // A window definition cannot contain an expression that references itself.
+    windowReferences = null;
+    do {
+      const name = parseIdent();
+      if (definitions.has(name)) bad('sql-syntax-error', `duplicate window definition "${name}"`);
+      expectWord('AS');
+      definitions.set(name, parseWindowSpecOrName(depth + 1));
+    } while (isPunc(',') && next());
+    windowReferences = references;
+
+    const resolved = new Map<string, WindowSpec>();
+    for (const [name, definition] of definitions) {
+      const spec = typeof definition === 'string' ? definitions.get(definition) : definition;
+      if (!spec || typeof spec === 'string') {
+        bad('sql-syntax-error', `"${definition}" does not name a window specification`);
+      }
+      resolved.set(name, spec);
+    }
+    return resolved;
   }
 
   function parseWindowSpec(depth) {
@@ -584,10 +670,17 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
       return literal;
     }
     if (t.type === 'string') { next(); return { kind: 'literal', value: t.value }; }
-    if (t.type === 'var') { next(); return { kind: 'var', name: t.value }; }
+    if (t.type === 'var') { next(); return { kind: 'var', name: t.value, marker: t.marker }; }
     if (t.type === 'word' && t.upper === 'TRUE') { next(); return { kind: 'literal', value: true }; }
     if (t.type === 'word' && t.upper === 'FALSE') { next(); return { kind: 'literal', value: false }; }
     if (t.type === 'word' && t.upper === 'NULL') { next(); return { kind: 'literal', value: null }; }
+
+    if (dialect === 'palantir' && t.type === 'word' && t.upper === 'TIMESTAMP_NTZ' && peek(1).type === 'string') {
+      next();
+      const value = parseSqlTimestamp(next().value, 'TimestampMicrosecondNTZ', true);
+      if (!value) bad('sql-syntax-error', 'invalid TIMESTAMP_NTZ literal');
+      return { kind: 'literal', value, arrowType: value.type };
+    }
 
     if (dialect === 'palantir' && t.type === 'word' && (t.upper === 'DATE' || t.upper === 'TIMESTAMP') && peek(1).type === 'string') {
       next();
@@ -708,34 +801,41 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
             do { args.push(parseOr(depth + 1)); } while (isPunc(',') && next());
           }
           expectPunc(')');
-          if (!eatWord('OVER')) bad('sql-syntax-error', `window function ${fn}() requires an OVER (...) clause`);
-          const win = parseWindowSpec(depth + 1);
-          return { kind: 'window', fn, distinct: false, args, ...win };
+          const ignoreNulls = parseWindowNullMode(fn);
+          if (!eatWord('OVER')) bad('sql-syntax-error', `window function ${fn}() requires an OVER clause`);
+          return parseWindowExpression({ kind: 'window', fn, distinct: false, args, ignoreNulls }, depth + 1);
         }
 
         if (isAgg) {
           const distinct = eatWord('DISTINCT');
           let arg;
           const extraArgs = [];
-          if (isPunc('*')) {
+          // Foundry COUNT() counts rows, including rows whose properties are all NULL.
+          const countRows = dialect === 'palantir' && fn === 'COUNT' && isPunc(')');
+          if (isPunc('*') || countRows) {
             if (fn !== 'COUNT') bad('sql-syntax-error', `${fn}(*) is not valid`);
-            next();
+            if (dialect === 'palantir' && distinct) bad('sql-syntax-error', 'COUNT DISTINCT requires one property');
+            if (!countRows) next();
             arg = { kind: 'star', table: null };
           } else {
             arg = parseOr(depth + 1);
+            if (dialect === 'palantir' && ONTOLOGY_SINGLE_INPUT_AGGREGATES.has(fn) && isPunc(',')) {
+              bad('sql-syntax-error', fn + ' accepts at most one input');
+            }
             while (isPunc(',')) {
               next();
               extraArgs.push(parseOr(depth + 1));
             }
           }
           expectPunc(')');
+          const ignoreNulls = parseWindowNullMode(fn);
           if (eatWord('OVER')) {
             if (!WINDOW_AGGREGATE_FUNC_NAMES.has(fn)) {
               bad('sql-unsupported-construct', `${fn}() is not supported as a window function`);
             }
-            const win = parseWindowSpec(depth + 1);
-            return { kind: 'window', fn, distinct, args: [arg, ...extraArgs], ...win };
+            return parseWindowExpression({ kind: 'window', fn, distinct, args: [arg, ...extraArgs] }, depth + 1);
           }
+          if (ignoreNulls !== undefined) bad('sql-syntax-error', `${fn}() null mode requires an OVER clause`);
           return { kind: 'agg', fn, distinct, arg, ...(extraArgs.length ? { extraArgs } : {}) };
         }
 
@@ -954,32 +1054,74 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
     return orderBy;
   }
 
-  function parseLimitOffsetClause() {
+  function parseLimitOffsetClause(depth) {
     let limit = null;
     let offset = 0;
-    const parseIntOrVar = (label) => {
+    const readCount = (label) => {
+      if (dialect === 'palantir') return { kind: 'pagination', label, expr: parseOr(depth + 1) };
       const tok = next();
-      if (tok.type === 'var') return { kind: 'var', name: tok.value };
+      if (tok.type === 'var') return { kind: 'var', name: tok.value, marker: tok.marker };
       if (tok.type !== 'number' || !Number.isSafeInteger(tok.value) || tok.value < 0) {
         bad('sql-syntax-error', `${label} requires a non-negative integer`);
       }
       return tok.value;
     };
+    const readLimit = () => dialect === 'palantir' && eatWord('ALL') ? null : readCount('LIMIT');
     if (eatWord('LIMIT')) {
-      limit = parseIntOrVar('LIMIT');
-      if (eatWord('OFFSET')) offset = parseIntOrVar('OFFSET');
+      limit = readLimit();
+      if (eatWord('OFFSET')) offset = readCount('OFFSET');
     } else if (eatWord('OFFSET')) {
-      offset = parseIntOrVar('OFFSET');
-      if (eatWord('LIMIT')) limit = parseIntOrVar('LIMIT');
+      offset = readCount('OFFSET');
+      if (eatWord('LIMIT')) limit = readLimit();
     }
     return { limit, offset };
   }
 
   let subqCounter = 0;
 
+  function parseRelationColumnAliases(relation: string): string[] {
+    expectPunc('(');
+    const columns: string[] = [];
+    const seen = new Set<string>();
+    do {
+      const column = parseIdent();
+      const normalized = column.toLowerCase();
+      if (seen.has(normalized)) bad('sql-syntax-error', `duplicate ${relation} column alias "${column}"`);
+      seen.add(normalized);
+      columns.push(column);
+    } while (isPunc(',') && next());
+    expectPunc(')');
+    return columns;
+  }
+
+  function parseInlineValues(depth, wrapped: boolean) {
+    expectWord('VALUES');
+    const rows = [];
+    do {
+      expectPunc('(');
+      const row = [];
+      do { row.push(parseOr(depth + 1)); } while (isPunc(',') && next());
+      expectPunc(')');
+      if (rows.length && rows[0].length !== row.length) {
+        bad('sql-syntax-error', 'VALUES rows must have the same number of columns');
+      }
+      rows.push(row);
+    } while (isPunc(',') && isPunc('(', 1) && next());
+    if (wrapped) expectPunc(')');
+
+    const alias = parseOptionalAlias();
+    const columns = alias && isPunc('(')
+      ? parseRelationColumnAliases('VALUES')
+      : rows[0].map((_, index) => `col${index + 1}`);
+    if (columns.length !== rows[0].length) bad('sql-syntax-error', 'VALUES column alias count does not match its rows');
+    return { table: null, subquery: { kind: 'values', columns, rows }, alias: alias ?? '__values_' + (++subqCounter) };
+  }
+
   function parseTableSource(depth) {
+    if (dialect === 'palantir' && isWord('VALUES')) return parseInlineValues(depth, false);
     if (isPunc('(')) {
       next();
+      if (dialect === 'palantir' && isWord('VALUES')) return parseInlineValues(depth, true);
       const subquery = parseQueryWithOptionalCtes(depth + 1);
       expectPunc(')');
       const alias = parseOptionalAlias() ?? `__subq_${++subqCounter}`;
@@ -1017,10 +1159,16 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
     return { table, subquery: null, alias };
   }
 
-  function parseSelectCore(depth, allowTrailingClauses = true) {
+  function parseSelectCore(depth) {
     checkDepth(depth);
     expectWord('SELECT');
     const distinct = eatWord('DISTINCT');
+    if (dialect === 'palantir') {
+      const all = !distinct && eatWord('ALL');
+      if ((distinct && isWord('ALL')) || (all && isWord('DISTINCT'))) {
+        bad('sql-syntax-error', 'SELECT accepts at most one ALL or DISTINCT modifier');
+      }
+    }
 
     const select = [];
     do {
@@ -1043,7 +1191,12 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
         let joinKind = null;
         if (eatWord('JOIN')) joinKind = 'inner';
         else if (eatWord('INNER')) { expectWord('JOIN'); joinKind = 'inner'; }
-        else if (eatWord('LEFT')) { eatWord('OUTER'); expectWord('JOIN'); joinKind = 'left'; }
+        else if (eatWord('LEFT')) {
+          if (eatWord('SEMI')) joinKind = 'semi';
+          else if (eatWord('ANTI')) joinKind = 'anti';
+          else { eatWord('OUTER'); joinKind = 'left'; }
+          expectWord('JOIN');
+        }
         else if (eatWord('RIGHT')) { eatWord('OUTER'); expectWord('JOIN'); joinKind = 'right'; }
         else if (eatWord('FULL')) { eatWord('OUTER'); expectWord('JOIN'); joinKind = 'full'; }
         else if (eatWord('CROSS')) { expectWord('JOIN'); joinKind = 'cross'; }
@@ -1051,9 +1204,11 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
 
         const src = parseTableSource(depth);
         let on = null;
-        if (joinKind !== 'cross') {
+        if (joinKind !== 'cross' || (dialect === 'palantir' && isWord('ON'))) {
           expectWord('ON');
           on = parseOr(depth);
+          // A conditional CROSS JOIN is equivalent to an INNER JOIN on its predicate.
+          if (joinKind === 'cross') joinKind = 'inner';
         }
         joins.push({ ...src, kind: joinKind, on });
       }
@@ -1078,14 +1233,6 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
       bad('sql-unsupported-construct', `${peek().upper} is not supported`);
     }
 
-    let orderBy = null;
-    let limit = null;
-    let offset = 0;
-    if (allowTrailingClauses) {
-      orderBy = parseOrderByClause(depth);
-      ({ limit, offset } = parseLimitOffsetClause());
-    }
-
     return {
       kind: 'select',
       distinct,
@@ -1095,9 +1242,9 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
       where,
       groupBy,
       having,
-      orderBy,
-      limit,
-      offset,
+      orderBy: null,
+      limit: null,
+      offset: 0,
     };
   }
 
@@ -1108,15 +1255,25 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
       expectPunc(')');
       return inner;
     }
-    // Check ahead if a set operator follows a branch without parens
-    const stmt = parseSelectCore(depth, false);
-    if (isWord('UNION') || isWord('INTERSECT') || isWord('EXCEPT')) {
-      return stmt;
+    const outerReferences = windowReferences;
+    const references: WindowReference[] = [];
+    windowReferences = references;
+    const stmt = parseSelectCore(depth);
+    let windows = parseNamedWindowClause(depth);
+
+    // Leave trailing clauses for the outer query when a set operator follows.
+    if (!isWord('UNION') && !isWord('INTERSECT') && !isWord('EXCEPT')) {
+      stmt.orderBy = parseOrderByClause(depth);
+      if (!windows) windows = parseNamedWindowClause(depth);
+      ({ limit: stmt.limit, offset: stmt.offset } = parseLimitOffsetClause(depth));
     }
-    stmt.orderBy = parseOrderByClause(depth);
-    const lo = parseLimitOffsetClause();
-    stmt.limit = lo.limit;
-    stmt.offset = lo.offset;
+
+    windowReferences = outerReferences;
+    for (const { name, expression } of references) {
+      const spec = windows?.get(name);
+      if (!spec) bad('sql-syntax-error', `unknown window "${name}"`);
+      Object.assign(expression, spec);
+    }
     return stmt;
   }
 
@@ -1152,7 +1309,7 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
       }
       const trailingOrder = parseOrderByClause(depth);
       if (trailingOrder) left.orderBy = trailingOrder;
-      const lo = parseLimitOffsetClause();
+      const lo = parseLimitOffsetClause(depth);
       if (lo.limit !== null) left.limit = lo.limit;
       if (lo.offset) left.offset = lo.offset;
     }
@@ -1171,11 +1328,12 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
       const low = name.toLowerCase();
       if (seen.has(low)) bad('sql-syntax-error', `duplicate CTE name "${name}"`);
       seen.add(low);
+      const columns = dialect === 'palantir' && isPunc('(') ? parseRelationColumnAliases('CTE') : undefined;
       expectWord('AS');
       expectPunc('(');
-      const query = parseQueryBody(depth + 1);
+      const query = dialect === 'palantir' ? parseQueryWithOptionalCtes(depth + 1) : parseQueryBody(depth + 1);
       expectPunc(')');
-      ctes.push({ name, query });
+      ctes.push({ name, query, columns });
     } while (isPunc(',') && next());
     return ctes;
   }
@@ -1193,7 +1351,7 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
     const seen = new Set();
     do {
       const vTok = next();
-      if (vTok.type !== 'var') {
+      if (vTok.type !== 'var' || vTok.marker) {
         bad('sql-syntax-error', `DECLARE requires @variable name, got "${vTok.value ?? 'EOF'}"`);
       }
       const name = vTok.value;
@@ -1387,60 +1545,87 @@ function evaluateCompiledConstant(expr) {
   return evalCompiled(expr, EMPTY_ROW, null, null, () => {}, 0, null);
 }
 
-function evalConstAstExpr(expr, dialect) {
-  if (!expr) return null;
-  const c = extractConstant(expr);
-  if (c.ok) return c.value;
+function compileConstAstExpr(expr, dialect, paginationExpression = false) {
   const scope = {
     tables: [{ columnMap: new Map(), table: {} }],
     aliasToSlot: new Map(),
     isSingleTable: true,
     dialect,
+    paginationExpression,
+    strictColumns: paginationExpression,
     evaluateConstant: evaluateCompiledConstant,
   };
-  return evaluateCompiledConstant(compileExpr(expr, scope, SqlError, { singleTableSlot: 0 }));
+  return compileExpr(expr, scope, SqlError, { singleTableSlot: 0 });
 }
 
-function astContainsVar(node) {
+function evalConstAstExpr(expr, dialect) {
+  if (!expr) return null;
+  const c = extractConstant(expr);
+  if (c.ok) return c.value;
+  return evaluateCompiledConstant(compileConstAstExpr(expr, dialect));
+}
+
+const nonConstantExpressionKinds = new Set([
+  'column', 'star', 'subquery_scalar', 'in_subquery', 'exists', 'agg', 'window', 'explode',
+]);
+
+function requireConstantExpression(node, label, depth = 0) {
+  if (!node || typeof node !== 'object' || node.kind === 'literal') return;
+  if (depth > MAX_AST_DEPTH) bad('sql-syntax-error', `${label} expression exceeds max nesting depth ${MAX_AST_DEPTH}`);
+  if (nonConstantExpressionKinds.has(node.kind)) {
+    bad('sql-syntax-error', `${label} requires a constant expression`);
+  }
+  for (const child of Object.values(node)) requireConstantExpression(child, label, depth + 1);
+}
+
+function evaluatePagination(expr, label) {
+  try {
+    const compiled = compileConstAstExpr(expr, 'palantir', true);
+    if (expressionSqlType(compiled, []) === 'Int32') {
+      const value = evaluateCompiledConstant(compiled);
+      if (Number.isInteger(value) && value >= 0 && value <= 2147483647) return value === 0 ? 0 : value;
+    }
+  } catch (err) {
+    if (!(err instanceof SqlError)) throw err;
+    bad('sql-syntax-error', `${label}: ${err.detail ?? err.message}`);
+  }
+  bad('sql-syntax-error', `${label} expression must return a non-negative 32-bit integer`);
+}
+
+function astNeedsBinding(node) {
   if (!node || typeof node !== 'object') return false;
   if (Array.isArray(node)) {
-    for (let i = 0; i < node.length; i++) if (astContainsVar(node[i])) return true;
+    for (let i = 0; i < node.length; i++) if (astNeedsBinding(node[i])) return true;
     return false;
   }
-  if (node.kind === 'var') return true;
+  if (node.kind === 'literal') return false;
+  if (node.kind === 'var' || node.kind === 'pagination') return true;
   for (const v of Object.values(node)) {
-    if (v && typeof v === 'object' && astContainsVar(v)) return true;
+    if (v && typeof v === 'object' && astNeedsBinding(v)) return true;
   }
   return false;
 }
 
-function substituteVarsInAst(node, scalarBindings, scalarTypes) {
+function substituteVarsInAst(node, readBinding) {
   if (!node || typeof node !== 'object') return node;
-  if (Array.isArray(node)) return node.map(item => substituteVarsInAst(item, scalarBindings, scalarTypes));
+  if (Array.isArray(node)) return node.map(item => substituteVarsInAst(item, readBinding));
   if (node.kind === 'literal') return node;
-  if (node.kind === 'var') {
-    const key = node.name.toLowerCase();
-    if (!scalarBindings.has(key)) {
-      bad('sql-unbound-variable', `variable "@${node.name}" is not declared or bound`);
-    }
-    return { kind: 'literal', value: scalarBindings.get(key), arrowType: scalarTypes.get(key) };
+  if (node.kind === 'var') return { kind: 'literal', ...readBinding(node) };
+  if (node.kind === 'pagination') {
+    requireConstantExpression(node.expr, node.label);
+    return evaluatePagination(substituteVarsInAst(node.expr, readBinding), node.label);
   }
+
   const out = {};
-  for (const [k, v] of Object.entries(node)) {
-    if (k === 'limit' || k === 'offset') {
-      if (v && typeof v === 'object' && v.kind === 'var') {
-        const key = v.name.toLowerCase();
-        if (!scalarBindings.has(key)) bad('sql-unbound-variable', `variable "@${v.name}" is not declared or bound`);
-        const num = Number(scalarBindings.get(key));
-        if (!Number.isInteger(num) || num < 0) bad('sql-syntax-error', `${k.toUpperCase()} variable must be a non-negative integer`);
-        out[k] = num;
-      } else {
-        out[k] = v;
-      }
-    } else if (v && typeof v === 'object') {
-      out[k] = substituteVarsInAst(v, scalarBindings, scalarTypes);
+  for (const [key, value] of Object.entries(node)) {
+    if ((key === 'limit' || key === 'offset') && value?.kind === 'var') {
+      const label = key.toUpperCase();
+      const { value: bound } = readBinding(value);
+      const number = Number(bound);
+      if (!Number.isInteger(number) || number < 0) bad('sql-syntax-error', `${label} variable must be a non-negative integer`);
+      out[key] = number;
     } else {
-      out[k] = v;
+      out[key] = substituteVarsInAst(value, readBinding);
     }
   }
   return out;
@@ -1491,6 +1676,21 @@ function resolveDeclaresAndBindings(ast, tablesMap, opts) {
   const objSetMap = normalizeParamMap(opts.objectSets);
   const scalarBindings = new Map();
   const scalarTypes = normalizeParamMap(opts.parameterTypes);
+  const markerBindings = new Map(Object.entries(opts.parameters ?? {}));
+  const markerTypes = new Map(Object.entries(opts.parameterTypes ?? {}));
+  function readBinding(node) {
+    if (node.marker) {
+      if (!markerBindings.has(node.name)) {
+        const label = node.marker === 'named' ? ':' + node.name : 'at position ' + (Number(node.name.slice(1)) + 1);
+        bad('sql-unbound-parameter', `SQL parameter ${label} is not bound`);
+      }
+      return { value: markerBindings.get(node.name), arrowType: markerTypes.get(node.name) };
+    }
+    const key = node.name.toLowerCase();
+    if (!scalarBindings.has(key)) bad('sql-unbound-variable', `variable "@${node.name}" is not declared or bound`);
+    return { value: scalarBindings.get(key), arrowType: scalarTypes.get(key) };
+  }
+  const bind = node => substituteVarsInAst(node, readBinding);
   const virtualTables = new Map();
   virtualTables.set('__dual', DUAL_TABLE);
 
@@ -1512,15 +1712,17 @@ function resolveDeclaresAndBindings(ast, tablesMap, opts) {
         virtualTables.set(`@${low}`, resolvedTable);
       } else {
         let val;
+        const defaultExpr = opts.dialect === 'palantir' && astNeedsBinding(decl.defaultExpr)
+          ? bind(decl.defaultExpr) : decl.defaultExpr;
         const sourceType = opts.dialect === 'palantir'
-          ? paramMap.has(low) ? scalarTypes.get(low) : expressionSqlType(decl.defaultExpr, [])
+          ? paramMap.has(low) ? scalarTypes.get(low) : expressionSqlType(defaultExpr, [])
           : undefined;
         if (paramMap.has(low)) {
           val = paramMap.get(low);
-        } else if (decl.defaultExpr) {
+        } else if (defaultExpr) {
           val = decl.dataType?.startsWith('DECIMAL(')
-            ? numericLiteralText(decl.defaultExpr) ?? evalConstAstExpr(decl.defaultExpr, opts.dialect)
-            : evalConstAstExpr(decl.defaultExpr, opts.dialect);
+            ? numericLiteralText(defaultExpr) ?? evalConstAstExpr(defaultExpr, opts.dialect)
+            : evalConstAstExpr(defaultExpr, opts.dialect);
         } else {
           val = null;
         }
@@ -1555,11 +1757,19 @@ function resolveDeclaresAndBindings(ast, tablesMap, opts) {
     }
   }
 
-  const effectiveAst = astContainsVar(ast) ? substituteVarsInAst(ast, scalarBindings, scalarTypes) : ast;
+  const effectiveAst = astNeedsBinding(ast) ? bind(ast) : ast;
   return { ast: effectiveAst, scalarBindings, virtualTables };
 }
 
 // --- Expression Evaluator (3-Valued SQL NULL Semantics + Subqueries + Windows) ---
+
+function checkSqlInteger(value, type, operation) {
+  const bound = type === 'Int32' ? 2147483648 : type === 'Int16' ? 32768 : type === 'Int8' ? 128 : undefined;
+  if (bound !== undefined && value != null && (!Number.isInteger(value) || value < -bound || value >= bound)) {
+    bad('sql-integer-overflow', `${operation} exceeds ${type}`);
+  }
+  return value;
+}
 
 function requireInt64(value: bigint, operation: string): bigint {
   if (!fitsInt64(value)) bad('sql-int64-overflow', `${operation} exceeds BIGINT`);
@@ -1698,7 +1908,8 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
       if (v === null || v === undefined) return null;
       if (typeof v === 'bigint') return requireInt64(-v, 'negation');
-      return v instanceof SqlDecimal ? new SqlDecimal(-v.coefficient, v.type) : -Number(v);
+      return v instanceof SqlDecimal ? new SqlDecimal(-v.coefficient, v.type)
+        : checkSqlInteger(-Number(v), expr.checkedIntegerType, 'negation');
     }
     case 'not': {
       const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
@@ -1819,8 +2030,9 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
         if (expr.nullIntolerant && value == null) return null;
         evalArgs[i] = value;
       }
-      return evalScalarFunction(expr.fn, evalArgs, compareValues, SqlError,
+      const value = evalScalarFunction(expr.fn, evalArgs, compareValues, SqlError,
         ctx?.limits?.maxOutputBytes ?? DEFAULT_SQL_LIMITS.maxOutputBytes, expr.sourceType ?? expr.sourceElementType);
+      return checkSqlInteger(value, expr.paginationType, expr.fn);
     }
     case 'agg': {
       if (!groupRows) bad('sql-aggregate-not-allowed-here', expr.fn);
@@ -1937,7 +2149,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
         checkTimeout();
         const v = evalCompiled(arg, groupRows[i], null, null, checkTimeout, depth + 1, ctx);
         if (v === null || v === undefined) continue;
-        const k = `${typeof v}:${String(v)}`;
+        const k = valueDedupeKey(v);
         if (seen.has(k)) continue;
         seen.add(k);
         cnt += 1;
@@ -2011,7 +2223,8 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
         const right = expr.arithmeticType === 'Float32' ? Math.fround(rn) : rn;
         const value = op === '+' ? left + right : op === '-' ? left - right : op === '*' ? left * right
           : op === '/' ? left / right : left % right;
-        const rounded = expr.arithmeticType === 'Float32' ? Math.fround(value) : value;
+        const rounded = expr.arithmeticType === 'Float32' ? Math.fround(value)
+          : checkSqlInteger(value, expr.arithmeticType, op);
         return op === '%' && Object.is(rounded, -0) ? 0 : rounded;
       }
       if (l === null || r === null || l === undefined || r === undefined) return null;
@@ -2317,6 +2530,14 @@ function makeNullLeftTuple(slotCount, rightSlot, rightRow) {
 function executeJoinStep(working, joinStep, slotCount, visible, tickScan, checkTimeout, ctx = null) {
   const { kind, rightSlot, rightScan, equiKeys, residualOnCompiled, strategy } = joinStep;
   const hasResidualOn = residualOnCompiled.length > 0;
+  const existenceJoin = kind === 'semi' || kind === 'anti';
+  const finishLeft = (out, leftTuple, matched) => {
+    if (existenceJoin) {
+      if (matched === (kind === 'semi')) out.push(leftTuple);
+    } else if (!matched && kind === 'left') {
+      out.push(cloneTupleWithRight(leftTuple, rightSlot, EMPTY_ROW));
+    }
+  };
 
   // --- CROSS JOIN ---
   if (kind === 'cross') {
@@ -2335,9 +2556,9 @@ function executeJoinStep(working, joinStep, slotCount, visible, tickScan, checkT
   }
 
   // Empty left side handling:
-  // INNER / LEFT -> empty; RIGHT / FULL -> emit unmatched right rows padded with EMPTY_ROW!
+  // Only RIGHT and FULL joins can produce rows with no left input.
   if (working.length === 0) {
-    if (kind === 'inner' || kind === 'left') return [];
+    if (kind !== 'right' && kind !== 'full') return [];
     const rightRows = executeTableScan(rightScan, visible, tickScan, checkTimeout, Infinity, ctx);
     const out = new Array(rightRows.length);
     for (let ri = 0; ri < rightRows.length; ri++) {
@@ -2484,7 +2705,7 @@ function executeJoinStep(working, joinStep, slotCount, visible, tickScan, checkT
     return out;
   }
 
-  // --- Nested-Loop Fallback for INNER / LEFT (when ON has no equi-join key pair) ---
+  // --- Nested-loop fallback for left-driven joins ---
   if (strategy !== 'hash-join' || equiKeys.length === 0) {
     const rightRows = executeTableScan(rightScan, visible, tickScan, checkTimeout, Infinity, ctx);
     const out = [];
@@ -2496,20 +2717,20 @@ function executeJoinStep(working, joinStep, slotCount, visible, tickScan, checkT
         checkTimeout();
         const candidate = cloneTupleWithRight(leftTuple, rightSlot, rightRows[ri]);
         if (!hasResidualOn || evalPredicates(residualOnCompiled, candidate, checkTimeout, ctx)) {
-          out.push(candidate);
           matched = true;
+          if (existenceJoin) break;
+          out.push(candidate);
         }
       }
-      if (!matched && kind === 'left') {
-        out.push(cloneTupleWithRight(leftTuple, rightSlot, EMPTY_ROW));
-      }
+      finishLeft(out, leftTuple, matched);
     }
     return out;
   }
 
   // Fast short-circuit when right scan is statically empty
   if (rightScan.emptyResult) {
-    if (kind === 'inner') return [];
+    if (kind === 'inner' || kind === 'semi') return [];
+    if (kind === 'anti') return working;
     const out = new Array(working.length);
     for (let li = 0; li < working.length; li++) {
       out[li] = cloneTupleWithRight(working[li], rightSlot, EMPTY_ROW);
@@ -2559,15 +2780,13 @@ function executeJoinStep(working, joinStep, slotCount, visible, tickScan, checkT
             ) {
               const candidate = cloneTupleWithRight(leftTuple, rightSlot, rr);
               if (!hasResidualOn || evalPredicates(residualOnCompiled, candidate, checkTimeout, ctx)) {
-                out.push(candidate);
                 matched = true;
+                if (!existenceJoin) out.push(candidate);
               }
             }
           }
         }
-        if (!matched && kind === 'left') {
-          out.push(cloneTupleWithRight(leftTuple, rightSlot, EMPTY_ROW));
-        }
+        finishLeft(out, leftTuple, matched);
       }
       return out;
     }
@@ -2592,22 +2811,24 @@ function executeJoinStep(working, joinStep, slotCount, visible, tickScan, checkT
             if (hasRightFilters && !evalPredicates(rightFilters, rr, checkTimeout, ctx)) continue;
             const candidate = cloneTupleWithRight(leftTuple, rightSlot, rr);
             if (!hasResidualOn || evalPredicates(residualOnCompiled, candidate, checkTimeout, ctx)) {
-              out.push(candidate);
               matched = true;
+              if (existenceJoin) break;
+              out.push(candidate);
             }
           }
         }
-        if (!matched && kind === 'left') {
-          out.push(cloneTupleWithRight(leftTuple, rightSlot, EMPTY_ROW));
-        }
+        finishLeft(out, leftTuple, matched);
       }
       if (!fallbackToFull) return out;
     }
   }
 
-  // --- Standard O(N + M) Equi-Hash Join for INNER / LEFT ---
+  // --- Standard equi-hash join for left-driven joins ---
   const rightRows = executeTableScan(rightScan, visible, tickScan, checkTimeout, Infinity, ctx);
-  if (kind === 'inner' && rightRows.length === 0) return [];
+  if (rightRows.length === 0) {
+    if (kind === 'inner' || kind === 'semi') return [];
+    if (kind === 'anti') return working;
+  }
 
   const isSingleKey = equiKeys.length === 1;
   const out = [];
@@ -2615,7 +2836,7 @@ function executeJoinStep(working, joinStep, slotCount, visible, tickScan, checkT
   if (isSingleKey) {
     const leftKeyExpr = equiKeys[0].leftCompiled;
     const rightKeyExpr = equiKeys[0].rightCompiled;
-    const buildRight = kind === 'left' || rightRows.length <= working.length;
+    const buildRight = kind !== 'inner' || rightRows.length <= working.length;
 
     if (buildRight) {
       const jm = makeSingleJoinMap();
@@ -2640,15 +2861,14 @@ function executeJoinStep(working, joinStep, slotCount, visible, tickScan, checkT
                 checkTimeout();
                 const candidate = cloneTupleWithRight(leftTuple, rightSlot, bucket[bi]);
                 if (!hasResidualOn || evalPredicates(residualOnCompiled, candidate, checkTimeout, ctx)) {
-                  out.push(candidate);
                   matched = true;
+                  if (existenceJoin) break;
+                  out.push(candidate);
                 }
               }
             }
           }
-          if (!matched && kind === 'left') {
-            out.push(cloneTupleWithRight(leftTuple, rightSlot, EMPTY_ROW));
-          }
+          finishLeft(out, leftTuple, matched);
         }
         return out;
       }
@@ -2684,7 +2904,7 @@ function executeJoinStep(working, joinStep, slotCount, visible, tickScan, checkT
 
   // Composite multi-key Equi-Hash Join
   const keyCount = equiKeys.length;
-  const buildRight = kind === 'left' || rightRows.length <= working.length;
+  const buildRight = kind !== 'inner' || rightRows.length <= working.length;
   const tmpVals = new Array(keyCount);
 
   if (buildRight) {
@@ -2732,15 +2952,14 @@ function executeJoinStep(working, joinStep, slotCount, visible, tickScan, checkT
             if (!keysEqual) continue;
             const candidate = cloneTupleWithRight(leftTuple, rightSlot, bEntry.row);
             if (!hasResidualOn || evalPredicates(residualOnCompiled, candidate, checkTimeout, ctx)) {
-              out.push(candidate);
               matched = true;
+              if (existenceJoin) break;
+              out.push(candidate);
             }
           }
         }
       }
-      if (!matched && kind === 'left') {
-        out.push(cloneTupleWithRight(leftTuple, rightSlot, EMPTY_ROW));
-      }
+      finishLeft(out, leftTuple, matched);
     }
     return out;
   }
@@ -2877,6 +3096,37 @@ function rangeFrameBoundary(bound, decorated, spec, upper) {
   };
 }
 
+// Maintain multiplicities while the frame moves. A duplicate leaving the
+// frame must not remove a key that is still present in a later row.
+function windowDistinctCounts(values: unknown[], checkTimeout: () => void) {
+  const counts = new Map<string, number>();
+  let start = 0;
+  let end = 0;
+  return (lo: number, hi: number) => {
+    if (lo < start || hi + 1 < end || lo >= end) {
+      counts.clear();
+      start = end = lo;
+    }
+    while (start < lo) {
+      checkTimeout();
+      const value = values[start++];
+      if (value == null) continue;
+      const key = valueDedupeKey(value);
+      const count = counts.get(key)!;
+      if (count === 1) counts.delete(key);
+      else counts.set(key, count - 1);
+    }
+    while (end <= hi) {
+      checkTimeout();
+      const value = values[end++];
+      if (value == null) continue;
+      const key = valueDedupeKey(value);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts.size;
+  };
+}
+
 function exactWindowAggregate(values, spec, checkTimeout) {
   const { decimalInput, decimalOutput, fn, distinct, integerAggregate } = spec;
   if (!decimalOutput && !integerAggregate) return undefined;
@@ -2959,9 +3209,7 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
             return ['decimal', normalized];
           }));
         } else {
-          const first = pVals[0];
-          key = pVals.length !== 1 ? stringifySqlJson(pVals)
-            : first instanceof Uint8Array ? `binary:${encodeSqlBinary(first)}` : `${typeof first}:${String(first)}`;
+          key = pVals.length !== 1 ? stringifySqlJson(pVals) : valueDedupeKey(pVals[0] ?? null);
         }
         let part = partitions.get(key);
         if (!part) { part = [i]; partitions.set(key, part); }
@@ -3018,6 +3266,21 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
         return evalCompiled(arg, getRow(item), null, getGroupRows ? getGroupRows(item) : null, checkTimeout, 0, ctx);
       };
 
+      function collectWindowInput(countStar = false) {
+        const values = new Array(m);
+        const indexNonNulls = spec.ignoreNulls || (spec.fn === 'COUNT' && !countStar && !spec.distinct);
+        const nonNulls = indexNonNulls ? { preceding: new Uint32Array(m + 1), positions: [] } : null;
+        for (let i = 0; i < m; i++) {
+          checkTimeout();
+          values[i] = countStar ? 1 : evalArgAt(i, 0);
+          if (nonNulls) {
+            if (values[i] != null) nonNulls.positions.push(i);
+            nonNulls.preceding[i + 1] = nonNulls.positions.length;
+          }
+        }
+        return { values, nonNulls };
+      }
+
       const fn = spec.fn;
       if (fn === 'ROW_NUMBER') {
         for (let i = 0; i < m; i++) outArr[decorated[i].rowIdx] = i + 1;
@@ -3047,12 +3310,18 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
         }
       } else if (fn === 'LAG' || fn === 'LEAD') {
         const dirSign = fn === 'LAG' ? -1 : 1;
+        const input = spec.ignoreNulls && spec.relativeOffset !== 0 ? collectWindowInput() : null;
         for (let i = 0; i < m; i++) {
           checkTimeout();
-          const offset = spec.args.length >= 2 ? Math.trunc(Number(evalArgAt(i, 1))) : 1;
-          const target = i + dirSign * offset;
+          const offset = spec.relativeOffset ?? (spec.args.length >= 2 ? Math.trunc(Number(evalArgAt(i, 1))) : 1);
+          const delta = dirSign * offset;
+          const nonNulls = input?.nonNulls;
+          // A nonzero offset counts the rows strictly before or after the current row.
+          const target = nonNulls && delta !== 0
+            ? nonNulls.positions[delta < 0 ? nonNulls.preceding[i] + delta : nonNulls.preceding[i + 1] + delta - 1]
+            : i + delta;
           if (target >= 0 && target < m) {
-            outArr[decorated[i].rowIdx] = evalArgAt(target, 0);
+            outArr[decorated[i].rowIdx] = input ? input.values[target] : evalArgAt(target, 0);
           } else {
             let fallback = spec.args.length >= 3 ? evalArgAt(i, 2) : null;
             if (fallback != null && spec.decimalInput) {
@@ -3062,15 +3331,9 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
             outArr[decorated[i].rowIdx] = fallback;
           }
         }
-      } else if (fn === 'FIRST_VALUE' || fn === 'LAST_VALUE' || WINDOW_AGGREGATE_FUNC_NAMES.has(fn)) {
-        // Pre-evaluate arg0 across partition
-        const vals = new Array(m);
+      } else if (fn === 'FIRST_VALUE' || fn === 'LAST_VALUE' || fn === 'NTH_VALUE' || WINDOW_AGGREGATE_FUNC_NAMES.has(fn)) {
         const isCountStar = fn === 'COUNT' && spec.args[0]?.kind === 'star';
-        for (let i = 0; i < m; i++) {
-          checkTimeout();
-          vals[i] = isCountStar ? 1 : evalArgAt(i, 0);
-        }
-
+        const { values: vals, nonNulls } = collectWindowInput(isCountStar);
         const frame = spec.frame ?? {
           mode: 'RANGE',
           start: { kind: 'unbounded_preceding' },
@@ -3088,6 +3351,7 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
           }
         };
         const exactAggregate = exactWindowAggregate(vals, spec, checkTimeout);
+        const distinctCounts = fn === 'COUNT' && spec.distinct ? windowDistinctCounts(vals, checkTimeout) : null;
 
         for (let i = 0; i < m; i++) {
           checkTimeout();
@@ -3097,23 +3361,20 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
             outArr[decorated[i].rowIdx] = fn === 'COUNT' ? 0 : null;
             continue;
           }
-          if (fn === 'FIRST_VALUE') {
-            outArr[decorated[i].rowIdx] = vals[lo];
-          } else if (fn === 'LAST_VALUE') {
-            outArr[decorated[i].rowIdx] = vals[hi];
+          if (fn === 'FIRST_VALUE' || fn === 'LAST_VALUE' || fn === 'NTH_VALUE') {
+            // Prefix counts locate values inside the frame without scanning it for every row.
+            const offset = fn === 'NTH_VALUE' ? spec.nthOffset - 1 : 0;
+            const target = fn === 'LAST_VALUE'
+              ? nonNulls ? nonNulls.positions[nonNulls.preceding[hi + 1] - 1] : hi
+              : nonNulls ? nonNulls.positions[nonNulls.preceding[lo] + offset] : lo + offset;
+            outArr[decorated[i].rowIdx] = target >= lo && target <= hi ? vals[target] ?? null : null;
           } else if (fn === 'COUNT') {
             if (isCountStar) {
               outArr[decorated[i].rowIdx] = hi - lo + 1;
-            } else if (spec.distinct) {
-              const s = new Set();
-              for (let j = lo; j <= hi; j++) {
-                if (vals[j] !== null && vals[j] !== undefined) s.add(`${typeof vals[j]}:${String(vals[j])}`);
-              }
-              outArr[decorated[i].rowIdx] = s.size;
+            } else if (distinctCounts) {
+              outArr[decorated[i].rowIdx] = distinctCounts(lo, hi);
             } else {
-              let cnt = 0;
-              for (let j = lo; j <= hi; j++) if (vals[j] !== null && vals[j] !== undefined) cnt += 1;
-              outArr[decorated[i].rowIdx] = cnt;
+              outArr[decorated[i].rowIdx] = nonNulls.preceding[hi + 1] - nonNulls.preceding[lo];
             }
           } else if (exactAggregate) {
             outArr[decorated[i].rowIdx] = exactAggregate(lo, hi);
@@ -3125,7 +3386,7 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
               const v = vals[j];
               if (v === null || v === undefined) continue;
               if (seen) {
-                const k = `${typeof v}:${String(v)}`;
+                const k = valueDedupeKey(v);
                 if (seen.has(k)) continue;
                 seen.add(k);
               }
@@ -3396,7 +3657,7 @@ function describeProjection(plan, useKnownColumns = false) {
       continue;
     }
     const unqualifiedJoin = item.starSlot === null && !plan.isSingleTable;
-    const sources = item.starSlot === null ? plan.scope.tables : [plan.scope.tables[item.starSlot]];
+    const sources = item.starSlot === null ? plan.projectTables : [plan.scope.tables[item.starSlot]];
     for (const source of sources) {
       const declared = source.table.palantirDeclaredCols;
       if (!declared && !useKnownColumns) {
@@ -3412,6 +3673,49 @@ function describeProjection(plan, useKnownColumns = false) {
     }
   }
   return { columns, complete };
+}
+
+// A relation alias list binds by position. Give repeated labels distinct row keys until that list is applied.
+function keyProjectionByPosition<T extends { name: string }>(columns: T[]): T[] {
+  const reserved = new Set(columns.map(column => column.name.toLowerCase()));
+  if (reserved.size === columns.length) return columns;
+
+  const seen = new Set<string>();
+  return columns.map((column, position) => {
+    const label = column.name.toLowerCase();
+    if (!seen.has(label)) {
+      seen.add(label);
+      return column;
+    }
+    let name = `__cte_column_${position + 1}`;
+    while (reserved.has(name)) name += '_';
+    reserved.add(name);
+    return { ...column, name };
+  });
+}
+
+function validateProjectionOrder(orderBy, labels: string[]) {
+  if (!orderBy) return;
+  const seen = new Set<string>();
+  const ambiguous = new Set<string>();
+  for (const label of labels) {
+    const name = label.toLowerCase();
+    if (seen.has(name)) ambiguous.add(name);
+    seen.add(name);
+  }
+
+  const pending = orderBy.map(({ expr }) => expr);
+  while (pending.length) {
+    const expr = pending.pop();
+    if (!expr || typeof expr !== 'object' || expr.kind === 'literal') continue;
+    if (expr.kind === 'column' && !expr.table && ambiguous.has(expr.column.toLowerCase())) {
+      bad('sql-ambiguous-column', expr.column);
+    }
+    // A subquery has its own column namespace.
+    for (const [key, value] of Object.entries(expr)) {
+      if (key !== 'query') pending.push(value);
+    }
+  }
 }
 
 function readStarValue(value: unknown, type?: SqlArrowType) {
@@ -3458,10 +3762,9 @@ function projectRow(plan, rowOrTuple, groupRows, colSet, checkTimeout, ctx = nul
           if (colSet) colSet.add(key);
         }
       } else {
-        for (let s = 0; s < tables.length; s++) {
-          const tEntry = tables[s];
+        for (const tEntry of plan.projectTables) {
           const alias = tEntry.aliasLower;
-          const tObj = rowOrTuple[s];
+          const tObj = rowOrTuple[tEntry.slot];
           if (!tObj) continue;
           const keys = Object.keys(tObj);
           for (let k = 0; k < keys.length; k++) {
@@ -3488,7 +3791,8 @@ function enforcePalantirPaginationBounds(limit, offset, dialect) {
   const off = offset ?? 0;
   const lim = limit ?? 0;
   if (off > PALANTIR_MAX_RESULT_ROWS || lim > PALANTIR_MAX_RESULT_ROWS || (off + lim) > PALANTIR_MAX_RESULT_ROWS) {
-    bad('result-limit-exceeded', `OFFSET (${off}) + LIMIT (${lim}) exceeds Palantir maximum of ${PALANTIR_MAX_RESULT_ROWS}`);
+    bad('result-limit-exceeded', `OFFSET (${off}) + LIMIT (${lim}) exceeds Palantir maximum of ${PALANTIR_MAX_RESULT_ROWS}`,
+      { paginationLimit: PALANTIR_MAX_RESULT_ROWS });
   }
 }
 
@@ -3519,9 +3823,10 @@ function materializeVirtualTable(name, subRes, tableKind = 'ontology') {
   };
 }
 
-function compileSetOrder(node, columns, ctx) {
+function compileSetOrder(node, columns, labels, ctx) {
   if (!node.orderBy) return null;
-  const columnMap = new Map(columns.map((column) => [column.toLowerCase(), column]));
+  if (labels) validateProjectionOrder(node.orderBy, labels);
+  const columnMap = new Map(columns.map((column, index) => [(labels?.[index] ?? column).toLowerCase(), column]));
   const scope = {
     tables: [{ slot: 0, tableName: '__setop', alias: '__setop', columnMap, table: {} }],
     aliasToSlot: new Map([['__setop', 0]]),
@@ -3538,17 +3843,17 @@ function compileSetOrder(node, columns, ctx) {
   }));
 }
 
-function executeSetOpNode(node, ctx) {
+function executeSetOpNode(node, ctx, preserveColumnPositions: boolean) {
   const { limits, dialect, checkTimeout } = ctx;
   enforcePalantirPaginationBounds(node.limit, node.offset, dialect);
 
-  const leftRes = executeQueryNode(node.left, ctx);
-  const rightRes = executeQueryNode(node.right, ctx);
+  const leftRes = executeQueryNode(node.left, ctx, preserveColumnPositions);
+  const rightRes = executeQueryNode(node.right, ctx, preserveColumnPositions);
   if ((node.op !== 'UNION' || !node.all) && [leftRes, rightRes].some(result =>
     result.columnTypes && [...result.columnTypes.values()].some(containsSqlMap))) {
     bad('sql-unsupported-construct', `${node.op} does not support Map columns`);
   }
-  const cols = leftRes.columns.length > 0 ? leftRes.columns : rightRes.columns;
+  const { columns: cols, columnLabels } = leftRes.columns.length > 0 ? leftRes : rightRes;
   if (leftRes.columns.length > 0 && rightRes.columns.length > 0 && leftRes.columns.length !== rightRes.columns.length) {
     bad('sql-syntax-error', `${node.op} branches must have the same number of columns (${leftRes.columns.length} vs ${rightRes.columns.length})`);
   }
@@ -3556,9 +3861,9 @@ function executeSetOpNode(node, ctx) {
     leftRes.columnTypes?.get(leftRes.columns[i]), rightRes.columnTypes?.get(rightRes.columns[i]),
   )]));
   const tableKind = leftRes.tableKind ?? rightRes.tableKind ?? 'ontology';
-  const orderBy = compileSetOrder(node, cols, ctx);
+  const orderBy = compileSetOrder(node, cols, columnLabels, ctx);
   if (ctx.validateOnly) {
-    return { columns: cols, rows: [], columnTypes, tableKind };
+    return { columns: cols, rows: [], columnTypes, columnLabels, tableKind };
   }
 
   const alignRow = (row, srcCols) => {
@@ -3655,7 +3960,7 @@ function executeSetOpNode(node, ctx) {
     bad('result-limit-exceeded', `result has ${rows.length} rows (maxResultRows=${limits.maxResultRows}; add LIMIT)`);
   }
 
-  return { columns: cols, rows, columnTypes, tableKind };
+  return { columns: cols, rows, columnTypes, columnLabels, tableKind };
 }
 
 function validateExpressionSubqueries(expressions, ctx, scope) {
@@ -3676,7 +3981,7 @@ function validateExpressionSubqueries(expressions, ctx, scope) {
   }
 }
 
-function executeSelectNode(ast, ctx) {
+function executeSelectNode(ast, ctx, preserveColumnPositions: boolean) {
   const { snapshot, tablesMap, limits, dialect, visible, tickScan, checkTimeout, checkTimeoutNow, outerScope } = ctx;
   enforcePalantirPaginationBounds(ast.limit, ast.offset, dialect);
 
@@ -3710,9 +4015,13 @@ function executeSelectNode(ast, ctx) {
     strictColumns: ctx.validateOnly,
     evaluateConstant: evaluateCompiledConstant,
   });
-  const description = describeProjection(compiled, ctx.validateOnly);
-  const plan = { ...compiled, resultProjection: ctx.describeResult && description.complete ? description.columns : undefined };
-  const resultTypes = new Map(description.columns.map(({ name, type }) => [name, type]));
+  const description = describeProjection(compiled, ctx.validateOnly || preserveColumnPositions);
+  const projectedColumns = preserveColumnPositions ? keyProjectionByPosition(description.columns) : description.columns;
+  const columnLabels = projectedColumns === description.columns ? undefined : description.columns.map(column => column.name);
+  if (columnLabels) validateProjectionOrder(effectiveAst.orderBy, columnLabels);
+  const resultProjection = (ctx.describeResult || preserveColumnPositions) && description.complete ? projectedColumns : undefined;
+  const plan = { ...compiled, resultProjection };
+  const resultTypes = new Map(projectedColumns.map(({ name, type }) => [name, type]));
   if (plan.groupBy?.some(expr => containsSqlMap(expressionSqlType(expr, plan.scope.tables)))) {
     bad('sql-unsupported-construct', 'GROUP BY does not support Map expressions');
   }
@@ -3727,13 +4036,18 @@ function executeSelectNode(ast, ctx) {
   const tableKind = plan.scope.hasOntologyTable ? 'ontology' : (plan.scope.hasDatasetTable ? 'dataset' : 'virtual');
   const finish = (columns, rows) => ({
     columns: description?.complete ? [...resultTypes!.keys()] : columns, rows,
-    columnTypes: description?.complete ? resultTypes : undefined, tableKind,
+    columnTypes: description.complete ? resultTypes : undefined,
+    columnLabels,
+    tableKind,
   });
 
   const evalCtx = { ...ctx, virtualTables: localVirtual };
   if (ctx.validateOnly) {
     const { select, where, groupBy, having, orderBy, joins } = effectiveAst;
-    validateExpressionSubqueries([select, where, groupBy, having, orderBy, ...joins.map(join => join.on)], evalCtx, plan.scope);
+    validateExpressionSubqueries([select, where, groupBy, having, orderBy], evalCtx, plan.scope);
+    for (const [index, join] of joins.entries()) {
+      validateExpressionSubqueries(join.on, evalCtx, plan.joinScopes.get(index + 1) ?? plan.scope);
+    }
     return finish([], []);
   }
 
@@ -3830,8 +4144,7 @@ function executeSelectNode(ast, ctx) {
           checkTimeout();
           const rowOrTuple = working[i];
           const v = evalCompiled(gExpr, rowOrTuple, null, null, checkTimeout, 0, evalCtx);
-          const key = v instanceof Uint8Array ? `x:${encodeSqlBinary(v)}`
-            : typeof v === 'string' ? `s:${v}` : v ?? null;
+          const key = v == null ? null : valueDedupeKey(v);
           let bucket = groups.get(key);
           if (!bucket) { bucket = [rowOrTuple]; groups.set(key, bucket); }
           else bucket.push(rowOrTuple);
@@ -4066,23 +4379,98 @@ function executeSelectNode(ast, ctx) {
   return finish(columns, rows);
 }
 
-function executeQueryNode(ast, ctx) {
+function executeInlineValues(node, ctx) {
+  const { columns } = node;
+  const checkTimeout = ctx.checkTimeout ?? (() => {});
+  const columnTypes = new Map<string, SqlArrowType>();
+  const rows: { value: unknown; type: SqlArrowType | undefined }[][] = [];
+  for (const row of node.rows) {
+    if (!ctx.validateOnly) ctx.tickScan(1);
+    const cells = row.map((expr, index) => {
+      checkTimeout();
+      requireConstantExpression(expr, 'VALUES');
+      const compiled = compileConstAstExpr(expr, ctx.dialect);
+      const type = expressionSqlType(compiled, []);
+      const value = ctx.validateOnly ? undefined : evalCompiled(compiled, EMPTY_ROW, null, null, checkTimeout, 0, ctx);
+      const inferred = type ?? inferInlineValueType(value);
+      if (inferred !== undefined) {
+        const name = columns[index];
+        const previous = columnTypes.get(name);
+        const common = previous === undefined ? inferred : commonInlineType(previous, inferred);
+        if (common === undefined) bad('sql-syntax-error', 'VALUES column "' + name + '" has incompatible types');
+        columnTypes.set(name, common);
+      }
+      return { type: inferred, value };
+    });
+    if (!ctx.validateOnly) rows.push(cells);
+  }
+  const aligned = rows.map(cells => {
+    const record = {};
+    for (const [index, { type, value }] of cells.entries()) {
+      checkTimeout();
+      const name = columns[index];
+      const target = columnTypes.get(name);
+      setSafeProp(record, name, target ? castInlineValue(value, type, target, SqlError) : value ?? null);
+    }
+    return record;
+  });
+  return { columns, rows: aligned, columnTypes, tableKind: 'virtual' };
+}
+
+function inferInlineValueType(value: unknown): SqlArrowType | undefined {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value >= -2147483648 && value <= 2147483647 ? 'Int32' : 'Float64';
+  }
+  if (Array.isArray(value)) {
+    let element: SqlArrowType = 'Null';
+    for (const item of value) {
+      const inferred = inferInlineValueType(item);
+      const common = inferred === undefined ? undefined : commonInlineType(element, inferred);
+      if (common === undefined) return undefined;
+      element = common;
+    }
+    return { kind: 'List', element };
+  }
+  return expressionSqlType({ kind: 'literal', value }, []);
+}
+
+function aliasCteResult(result, name: string, columns: string[], checkTimeout: () => void) {
+  if (columns.length !== result.columns.length) {
+    bad('sql-syntax-error', `CTE "${name}" column alias count ${columns.length} does not match its ${result.columns.length} projected columns`);
+  }
+  const columnTypes = result.columnTypes && new Map(columns.map((alias, index) =>
+    [alias, result.columnTypes.get(result.columns[index])]));
+  const rows = result.rows.map(row => {
+    checkTimeout();
+    const renamed = {};
+    for (const [index, alias] of columns.entries()) {
+      setSafeProp(renamed, alias, row[result.columns[index]] ?? null);
+    }
+    return renamed;
+  });
+  return { columns, columnTypes, rows, tableKind: result.tableKind };
+}
+
+function executeQueryNode(ast, ctx, preserveColumnPositions = false) {
   let localVirtual = ctx.virtualTables;
   if (Array.isArray(ast.ctes) && ast.ctes.length > 0) {
     localVirtual = new Map(ctx.virtualTables);
     for (let i = 0; i < ast.ctes.length; i++) {
       const cte = ast.ctes[i];
-      const cteRes = executeQueryNode(cte.query, { ...ctx, virtualTables: localVirtual, outerScope: null, outerBindings: null });
+      const cteCtx = { ...ctx, virtualTables: localVirtual, outerScope: null, outerBindings: null };
+      const cteRes = executeQueryNode(cte.query, cteCtx, Boolean(cte.columns));
       if (cteRes.rows.length > ctx.limits.maxScanRows) {
         bad('scan-limit-exceeded', `CTE "${cte.name}" materialized ${cteRes.rows.length} rows (maxScanRows=${ctx.limits.maxScanRows})`,
           { scannedRows: cteRes.rows.length, maxScanRows: ctx.limits.maxScanRows });
       }
-      localVirtual.set(cte.name.toLowerCase(), materializeVirtualTable(cte.name, cteRes, cteRes.tableKind));
+      const result = cte.columns ? aliasCteResult(cteRes, cte.name, cte.columns, ctx.checkTimeout) : cteRes;
+      localVirtual.set(cte.name.toLowerCase(), materializeVirtualTable(cte.name, result, result.tableKind));
     }
   }
   const nextCtx = localVirtual === ctx.virtualTables ? ctx : { ...ctx, virtualTables: localVirtual };
-  if (ast.kind === 'set_op') return executeSetOpNode(ast, nextCtx);
-  return executeSelectNode(ast, nextCtx);
+  if (ast.kind === 'set_op') return executeSetOpNode(ast, nextCtx, preserveColumnPositions);
+  if (ast.kind === 'values') return executeInlineValues(ast, nextCtx);
+  return executeSelectNode(ast, nextCtx, preserveColumnPositions);
 }
 
 // --- Limits, Branch/Scenario Resolution, Derived Properties ---
@@ -4269,6 +4657,8 @@ export function executeSql(snapshot, sql, opts = {}) {
   const tablesMap = resolveTablesForQuery(snapshot, opts);
   checkTimeoutNow();
   const { ast, virtualTables } = resolveDeclaresAndBindings(rawAst, tablesMap, opts);
+  // Validate the user's query before the REST cap can reduce an explicit LIMIT.
+  if (opts.resultRowLimit !== undefined) enforcePalantirPaginationBounds(ast.limit, ast.offset, dialect);
 
   if (ast.explain) {
     const exp = explainSql(snapshot, sql, opts);
@@ -4300,11 +4690,16 @@ export function executeSql(snapshot, sql, opts = {}) {
     }
   };
 
+  // With an explicit outer output cap, intermediate results use the scan
+  // budget. This allows SQL to aggregate large inputs without truncating them.
+  const executionLimits = opts.resultRowLimit === undefined ? limits : {
+    ...limits, maxResultRows: Math.max(limits.maxResultRows, limits.maxScanRows),
+  };
   const ctx = {
     snapshot,
     tablesMap,
     virtualTables,
-    limits,
+    limits: executionLimits,
     dialect,
     visible,
     tickScan,

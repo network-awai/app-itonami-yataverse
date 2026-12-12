@@ -1,3 +1,4 @@
+import { cipherChannel } from './osdk/cipher-text.mts';
 // Pure IPLD / DAG-CBOR ontology snapshot store, vocabulary/provenance registry,
 // fail-closed JSON-LD/RDF quad ingestion, and relational projection.
 //
@@ -10,7 +11,9 @@
 
 import { isDatasetFilePath } from './foundry-dataset-reference.mts';
 import { normalizeDatasetTables } from './foundry-dataset-tables.mts';
+import { withModifiers } from './osdk/property-modifiers.mts';
 import { declaredColumnTypes, parseOntologyType } from './ontology-sql-types.mts';
+import { parseInt64 } from './ontology-sql-int64.mts';
 import { cidFor, cidToBytes, cidFromBytes, parseCid, CODEC_DAG_CBOR, SHA2_256 } from './cid.mts';
 import { encodeDagCbor, decodeDagCborWithLinks } from './dag-cbor.mts';
 import { verifyWritableBlock } from './block.mts';
@@ -220,6 +223,16 @@ function normalizeObjectType(raw) {
     })
     : [];
   const out = { id, name, attributes: attrs, key };
+  if (raw.propertyModifiers !== undefined) {
+    const configs = raw.propertyModifiers;
+    if (!configs || typeof configs !== 'object' || Array.isArray(configs)) bad('invalid-property-modifiers', id);
+    for (const [name, config] of Object.entries(configs)) {
+      if (!Object.hasOwn(attrs, name) || key.includes(name)) bad('invalid-property-modifiers', id + '.' + name);
+      try { withModifiers(parseOntologyType(attrs[name]), config); }
+      catch { bad('invalid-property-modifiers', id + '.' + name); }
+    }
+    Object.assign(out, { propertyModifiers: configs });
+  }
   if (raw.rid !== undefined && raw.rid !== null) {
     if (typeof raw.rid !== 'string' || !IDENTIFIER_128_RE.test(raw.rid.trim())) {
       bad('invalid-object-type-rid', String(raw.rid));
@@ -1415,7 +1428,7 @@ export function projectTables(
         };
         const sRow = lookupRow(sourceTable, sourcePk);
         const tRow = lookupRow(targetTable, targetPk);
-        if (requireVisibleLinkEndpoints && (!sRow || !tRow)) continue;
+        if ((requireVisibleLinkEndpoints || rel.requireVisibleLinkEndpoints) && (!sRow || !tRow)) continue;
         const sources = [];
         const jurisdictions = [];
         if (sRow?.[ROW_PROVENANCE]) {
@@ -1889,7 +1902,10 @@ function normalizeSnapshotMediaItems(input, maxBytes, { allowBase64 = false } = 
   const records = new Map();
   let totalBytes = 0;
   for (const record of input) {
-    const { mediaSetRid, mediaItemRid, mediaSetViewRids, mediaType, path, metadata } = record ?? {};
+    const {
+      mediaSetRid, mediaItemRid, mediaSetViewRids, mediaType, path, metadata,
+      viewRid, logicalTimestamp, originallyUploadedFileMimeType, attribution,
+    } = record ?? {};
     if (!isMediaRid(mediaSetRid, 'set') || !isMediaRid(mediaItemRid, 'item')) bad('invalid-media-item', 'invalid media RID');
     const key = mediaItemKey(mediaSetRid, mediaItemRid);
     const bytes = snapshotBlobBytes(record, maxBytes - totalBytes, allowBase64, 'invalid-media-content', mediaItemRid);
@@ -1902,10 +1918,29 @@ function normalizeSnapshotMediaItems(input, maxBytes, { allowBase64 = false } = 
     if (metadata !== undefined && (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
         || typeof metadata.type !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(metadata.type)
         || ['sizeBytes', 'sizeBytesLong'].some(key => Object.hasOwn(metadata, key)))) bad('invalid-media-metadata', mediaItemRid);
+    const logicalTime = logicalTimestamp === undefined ? undefined : parseInt64(logicalTimestamp);
+    if (viewRid !== undefined && !mediaSetViewRids.includes(viewRid)) bad('invalid-media-view', mediaItemRid);
+    if (logicalTimestamp !== undefined && (logicalTime === undefined || logicalTime <= 0n)) {
+      bad('invalid-media-logical-timestamp', mediaItemRid);
+    }
+    if (originallyUploadedFileMimeType !== undefined && !isMediaType(originallyUploadedFileMimeType)) {
+      bad('invalid-media-original-type', mediaItemRid);
+    }
+    if (attribution !== undefined && (!isRecord(attribution) || Object.keys(attribution).length !== 2
+        || typeof attribution.creatorId !== 'string' || !attribution.creatorId.trim() || attribution.creatorId.length > 256
+        || typeof attribution.creationTimestamp !== 'string' || !attribution.creationTimestamp.trim() || attribution.creationTimestamp.length > 128)) {
+      bad('invalid-media-attribution', mediaItemRid);
+    }
     totalBytes += bytes.byteLength;
     if (totalBytes > maxBytes) bad('limit-exceeded', `maxBytes (${maxBytes})`);
     records.set(key, {
       mediaSetRid, mediaItemRid, mediaSetViewRids: [...mediaSetViewRids].sort(compareCodeUnits), mediaType,
+      ...(viewRid === undefined ? {} : { viewRid }),
+      ...(logicalTime === undefined ? {} : { logicalTimestamp: String(logicalTime) }),
+      ...(originallyUploadedFileMimeType === undefined ? {} : { originallyUploadedFileMimeType }),
+      ...(attribution === undefined ? {} : {
+        attribution: { creatorId: attribution.creatorId, creationTimestamp: attribution.creationTimestamp },
+      }),
       ...(path === undefined ? {} : { path }), ...(metadata === undefined ? {} : { metadata }), bytes: Uint8Array.from(bytes),
     });
   }
@@ -2009,6 +2044,7 @@ function verifySnapshotPropertyReferences(registry, facts, branches, attachments
     const fields = Object.entries(type.attributes).flatMap(([name, rawType]) => {
       const parsed = parseOntologyType(rawType);
       if (parsed.type === 'mediaReference') return [[name, 'mediaReference']];
+      if (parsed.type === 'cipherText') return [[name, 'cipherText']];
       if (isTimeSeriesProperty(parsed.type)) return [[name, parsed.type]];
       const cardinality = attachmentCardinality(parsed);
       return cardinality ? [[name, cardinality]] : [];
@@ -2016,7 +2052,7 @@ function verifySnapshotPropertyReferences(registry, facts, branches, attachments
     if (!fields.length) continue;
     for (const [name, kind] of fields) {
       if (type.key.includes(name)) {
-        const label = kind === 'mediaReference' ? 'media' : isTimeSeriesProperty(kind) ? 'time-series' : 'attachment';
+        const label = kind === 'mediaReference' ? 'media' : kind === 'cipherText' ? 'ciphertext' : isTimeSeriesProperty(kind) ? 'time-series' : 'attachment';
         bad(`invalid-${label}-key`, type.id);
       }
     }
@@ -2032,6 +2068,10 @@ function verifySnapshotPropertyReferences(registry, facts, branches, attachments
           if (row[name] != null && !referencedMediaItem(row[name], mediaItems)) {
             bad('invalid-media-reference', `${type.id}.${name}`);
           }
+          continue;
+        }
+        if (cardinality === 'cipherText') {
+          if (row[name] != null && !cipherChannel(row[name])) bad('invalid-ciphertext', `${type.id}.${name}`);
           continue;
         }
         if (isTimeSeriesProperty(cardinality)) {

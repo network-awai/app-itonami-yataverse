@@ -7,6 +7,9 @@ import { int64ToJson, parseInt64 } from '../ontology-sql-int64.mts';
 import { withDerivedProperties } from './derived-properties.mts';
 import { nearestNeighbors } from './nearest-neighbors.mts';
 import { compileGeoFilter, geoPropertyValue, isGeoFilter, isGeoProperty } from './geo-filters.mts';
+import { compileRegexFilter } from './regex-filter.mts';
+import { compileIntervalFilter } from './interval-filter.mts';
+import { isTermSearch, matchesTextTerms, searchTerms as terms, supportsTermSearch } from './search-terms.mts';
 import { interfaceRow, requireInterface, requireInterfaceLink, type InterfaceScope } from './interface-sets.mts';
 import type { LinkModel, ObjectTypeModel, OntologyModel, PropertyModel, WireDataType } from './model.mts';
 import { type OntologyStore, StoreError, pkKey, type PrimaryKey, type Row } from './store.mts';
@@ -67,6 +70,13 @@ export function traverse(store: ReadOntologyStore, link: LinkModel, source: Row)
   const key = source[link.sourceKey];
   if (key === undefined) return [];
   const target = store.model.objectTypes[link.targetType];
+  if (link.pairSide) {
+    const targets = store.linkTargets?.(link, key as PrimaryKey) ?? [];
+    return targets.flatMap(id => {
+      const row = store.get(link.targetType, id);
+      return row ? [row] : [];
+    });
+  }
   if (link.targetKey === target.primaryKey) {
     const row = store.get(link.targetType, key as PrimaryKey);
     return row ? [row] : [];
@@ -77,6 +87,10 @@ export function traverse(store: ReadOntologyStore, link: LinkModel, source: Row)
 
 // ---------------------------------------------------------------- where
 
+function localFieldName(name: string, type: ObjectTypeModel): string {
+  return name.includes('.') && !Object.hasOwn(type.properties, name) ? name.split('.').pop()! : name;
+}
+
 function fieldOf(clause: Json, type: ObjectTypeModel): string {
   const id = clause.propertyIdentifier;
   if (id) {
@@ -85,11 +99,11 @@ function fieldOf(clause: Json, type: ObjectTypeModel): string {
     if (id.type === 'property') return id.apiName;
     throw bad('UnsupportedPropertyIdentifier', { propertyIdentifier: id.type });
   }
-  if (typeof clause.field === 'string') return clause.field.includes('.') && !type.properties[clause.field] ? clause.field.split('.').pop()! : clause.field;
+  if (typeof clause.field === 'string') return localFieldName(clause.field, type);
   throw bad('MissingFilterField', { type: clause.type });
 }
 
-function comparable(a: unknown, b: unknown, dataType?: string): [number | string | bigint, number | string | bigint] {
+export function comparable(a: unknown, b: unknown, dataType?: string): [number | string | bigint, number | string | bigint] {
   if (dataType === 'timestamp') {
     const lhs = parseSqlTimestamp(a);
     const rhs = parseSqlTimestamp(b);
@@ -102,9 +116,11 @@ function comparable(a: unknown, b: unknown, dataType?: string): [number | string
   }
   if (typeof a === 'number' && typeof b === 'number') return [a, b];
   if (typeof a === 'string' && typeof b === 'string') {
-    const ta = Date.parse(a);
-    const tb = Date.parse(b);
-    if (/^\d{4}-\d{2}-\d{2}/.test(a) && /^\d{4}-\d{2}-\d{2}/.test(b) && !Number.isNaN(ta) && !Number.isNaN(tb)) return [ta, tb];
+    if (dataType === 'date' && /^\d{4}-\d{2}-\d{2}/.test(a) && /^\d{4}-\d{2}-\d{2}/.test(b)) {
+      const ta = Date.parse(a);
+      const tb = Date.parse(b);
+      if (!Number.isNaN(ta) && !Number.isNaN(tb)) return [ta, tb];
+    }
     return [a, b];
   }
   if (typeof a === 'boolean' && typeof b === 'boolean') return [Number(a), Number(b)];
@@ -117,8 +133,6 @@ function same(a: unknown, b: unknown, dataType?: string): boolean {
   return x === y;
 }
 
-const terms = (value: unknown) => String(value ?? '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-
 export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel): boolean {
   if (!where) return true;
   switch (where.type) {
@@ -126,17 +140,70 @@ export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel
     case 'or': return (where.value as Json[]).some((item) => matches(item, row, type));
     case 'not': return !matches(where.value, row, type);
   }
+  const selector = where.propertyIdentifier;
+  if (selector?.type === 'structField') return matchesStructField(where, row, type, selector);
   const field = fieldOf(where, type);
   if (!Object.hasOwn(type.properties, field)) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
-  const actual = row[field];
-  const dataType = type.properties[field].dataType;
+  return matchesPropertyValue(where, row[field], type.properties[field].dataType, type.apiName, field);
+}
+
+function isEmptyInFilter(where: Json): boolean {
+  return where.type === 'in' && Array.isArray(where.value) && where.value.length === 0;
+}
+
+function matchesStructField(where: Json, row: Row, type: ObjectTypeModel, selector: Json): boolean {
+  const { propertyApiName, structFieldApiName } = selector;
+  if (typeof propertyApiName !== 'string' || typeof structFieldApiName !== 'string') throw bad('InvalidStructFieldSelector');
+  const field = localFieldName(propertyApiName, type);
+  const params = { objectType: type.apiName, property: field, structField: structFieldApiName };
+  if (!Object.hasOwn(type.properties, field)) throw bad('PropertyNotFound', params);
+  const property = type.properties[field].dataType;
+  const array = property.type === 'array';
+  const struct = array ? property.subType as WireDataType | undefined : property;
+  if (struct?.type !== 'struct') throw bad('InvalidStructProperty', params);
+  const subfield = struct.structFieldTypes?.find(item => item.apiName === structFieldApiName);
+  if (!subfield) throw bad('StructFieldNotFound', params);
+  const actual = Object.hasOwn(row, field) ? row[field] : undefined;
+  const elements = array ? actual : [actual];
+  const values = (Array.isArray(elements) ? elements : []).flatMap(item => {
+    if (item === null || typeof item !== 'object' || !Object.hasOwn(item, structFieldApiName)) return [];
+    const value = item[structFieldApiName];
+    return value == null ? [] : [value];
+  });
+  const test = (value: unknown) => matchesPropertyValue(where, value, subfield.dataType, type.apiName, field);
+  if (where.type === 'isNull' || isEmptyInFilter(where)) return test(values[0]);
+  if (!values.length) {
+    test(undefined); // Validate the operator even when this field has no indexed value.
+    return false;
+  }
+  return values.some(test);
+}
+
+function matchesPropertyValue(where: Json, actual: unknown, dataType: WireDataType, objectType: string, field: string): boolean {
   const propertyType = dataType.type;
+  if (propertyType === 'array' && where.type !== 'isNull' && where.type !== 'contains') {
+    // The SDK serializes a scalar $contains predicate as a filter on the array field.
+    const element = dataType.subType as WireDataType | undefined;
+    if (!element) throw bad('InvalidArrayProperty', { objectType, property: field });
+    const test = (item: unknown) => matchesPropertyValue(where, item, element, objectType, field);
+    if (Array.isArray(actual) && actual.some(item => item != null && test(item))) return true;
+    test(undefined); // Validate typed filters even when there are no concrete members.
+    return false;
+  }
   const value = where.value;
+  if (isTermSearch(where.type)) {
+    const analyzer = where.analyzerSelection;
+    if (analyzer !== undefined && analyzer !== 'BASE_ANALYZER') {
+      throw bad('UnsupportedSearchAnalyzer', { analyzerSelection: analyzer });
+    }
+    if (where.fuzzy !== undefined && !supportsTermSearch(where)) throw bad('InvalidFuzzySearch');
+    if (where.fuzzy === true && propertyType !== 'string') throw bad('InvalidFuzzySearchProperty', { objectType, property: field });
+  }
   if (isGeoFilter(where.type)) {
     const filter = compileGeoFilter(where);
     if (!filter) throw bad('InvalidGeoFilter', { type: where.type });
     if (!isGeoProperty(propertyType) || (filter.pointOnly && propertyType === 'geoshape')) {
-      throw bad('InvalidGeospatialProperty', { objectType: type.apiName, property: field });
+      throw bad('InvalidGeospatialProperty', { objectType, property: field });
     }
     const parsed = geoPropertyValue(propertyType, actual);
     return parsed !== undefined && filter.matches(parsed);
@@ -148,23 +215,29 @@ export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel
       const [x, y] = comparable(actual, value, propertyType);
       return where.type === 'gt' ? x > y : where.type === 'lt' ? x < y : where.type === 'gte' ? x >= y : x <= y;
     }
-    case 'in': return Array.isArray(value) && value.some((item) => same(actual, item, propertyType));
+    case 'in': return isEmptyInFilter(where) || (Array.isArray(value) && value.some(item => same(actual, item, propertyType)));
     case 'isNull': return value === false ? actual !== undefined : actual === undefined;
     case 'contains':
       return Array.isArray(actual) ? actual.some((item) => same(item, value, (dataType.subType as WireDataType | undefined)?.type))
         : typeof actual === 'string' && typeof value === 'string' && actual.includes(value);
     case 'startsWith': case 'containsAllTermsInOrderPrefixLastTerm':
-      if (where.type === 'startsWith') return typeof actual === 'string' && actual.toLowerCase().startsWith(String(value).toLowerCase());
-      { const have = terms(actual).join(' '); return have.startsWith(terms(value).join(' ')) || have.includes(' ' + terms(value).join(' ')); }
+      return typeof actual === 'string' && compileIntervalFilter(where)?.(actual) === true;
     case 'containsAllTermsInOrder': {
       const have = ` ${terms(actual).join(' ')} `;
       return have.includes(` ${terms(value).join(' ')} `);
     }
-    case 'containsAllTerms': { const have = new Set(terms(actual)); return terms(value).every((t) => have.has(t)); }
-    case 'containsAnyTerm': { const have = new Set(terms(actual)); return terms(value).some((t) => have.has(t)); }
+    case 'containsAllTerms': case 'containsAnyTerm': return matchesTextTerms(where, actual);
+    case 'interval': {
+      if (propertyType !== 'string') throw bad('InvalidIntervalProperty', { objectType, property: field });
+      const filter = compileIntervalFilter(where);
+      if (!filter) throw bad('InvalidIntervalRule');
+      return typeof actual === 'string' && filter(actual);
+    }
     case 'regex': {
-      if (typeof actual !== 'string' || typeof value !== 'string' || value.length > 200) return false;
-      try { return new RegExp(`^(?:${value})$`, 'u').test(actual); } catch { throw bad('InvalidRegex'); }
+      if (propertyType !== 'string') throw bad('InvalidRegexProperty', { objectType, property: field });
+      const expression = compileRegexFilter(where);
+      if (!expression) throw bad('InvalidRegex');
+      return typeof actual === 'string' && expression.matches(actual);
     }
     default:
       throw bad('UnsupportedFilterType', { type: where.type });
@@ -173,7 +246,7 @@ export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel
 
 // ---------------------------------------------------------------- object sets
 
-export type ReadOntologyStore = Pick<OntologyStore, 'model' | 'type' | 'all' | 'get' | 'primaryKey'>;
+export type ReadOntologyStore = Pick<OntologyStore, 'model' | 'type' | 'all' | 'get' | 'primaryKey'> & Partial<Pick<OntologyStore, 'linkTargets'>>;
 
 export interface EvalContext {
   store: ReadOntologyStore;
@@ -182,6 +255,7 @@ export interface EvalContext {
   validateFilterSchema?: boolean;
   allowDerivedProperties?: boolean;
   temporary: Pick<Map<string, Json>, 'get'>;
+  preparedObjectSets?: WeakMap<object, ObjectSetResult>;
 }
 
 function single(hits: Hit[], label: string): string | undefined {
@@ -221,14 +295,7 @@ function tryPkFastPath(
   const pkKind = pkProp?.dataType?.type;
   let row: Row | undefined;
   if (pkKind === 'string') {
-    const strVal = String(rawVal);
-    // Date-like strings undergo Date.parse comparison in `comparable()`, so fall back on miss.
-    if (/^\d{4}-\d{2}-\d{2}/.test(strVal)) {
-      row = store.get(typeName, strVal);
-      if (!row) return null;
-    } else {
-      row = store.get(typeName, strVal);
-    }
+    row = store.get(typeName, String(rawVal));
   } else if (pkKind === 'long') {
     const integer = parseInt64(rawVal);
     if (integer === undefined) return { types: new Set([typeName]), hits: [] };
@@ -267,13 +334,14 @@ export function validateFilterFields(where: Json, type: ObjectTypeModel): void {
   } else matches(where, {}, type);
 }
 
-function usesGeoFilter(where: Json | undefined, depth = 0): boolean {
+function requiresFilterTypeValidation(where: Json | undefined, depth = 0): boolean {
   if (!where || depth > 32) return false;
   if (where.type === 'and' || where.type === 'or') {
-    return Array.isArray(where.value) && where.value.some(item => usesGeoFilter(item, depth + 1));
+    return Array.isArray(where.value) && where.value.some(item => requiresFilterTypeValidation(item, depth + 1));
   }
-  if (where.type === 'not') return usesGeoFilter(where.value, depth + 1);
-  return isGeoFilter(where.type);
+  if (where.type === 'not') return requiresFilterTypeValidation(where.value, depth + 1);
+  return where.propertyIdentifier?.type === 'structField' || where.type === 'regex' || where.type === 'interval'
+    || isGeoFilter(where.type) || where.fuzzy === true || where.analyzerSelection === 'PHONETIC_ANALYZER';
 }
 
 function followInterfaceLink(source: ObjectSetResult, ctx: EvalContext, apiName: string): ObjectSetResult {
@@ -304,6 +372,8 @@ function followInterfaceLink(source: ObjectSetResult, ctx: EvalContext, apiName:
 
 export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0): ObjectSetResult {
   if (depth > 32) throw bad('ObjectSetTooDeep');
+  const prepared = objectSet && ctx.preparedObjectSets?.get(objectSet);
+  if (prepared) return prepared;
   const { store } = ctx;
   switch (objectSet?.type) {
     case 'base': {
@@ -334,15 +404,15 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
       return evaluateObjectSet(saved, ctx, depth + 1);
     }
     case 'filter': {
-      const spatial = usesGeoFilter(objectSet.where);
-      if (!spatial && !ctx.validateFilterSchema && objectSet.objectSet?.type === 'base' && typeof objectSet.objectSet.objectType === 'string') {
+      const validateTypes = requiresFilterTypeValidation(objectSet.where);
+      if (!validateTypes && !ctx.validateFilterSchema && objectSet.objectSet?.type === 'base' && typeof objectSet.objectSet.objectType === 'string') {
         const fast = tryPkFastPath(store, objectSet.objectSet.objectType, objectSet.where);
         if (fast) return fast;
       }
       const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
       const scope = inner.scope;
       if (scope) validateFilterFields(objectSet.where, objectSetType(scope.type, inner));
-      else if (spatial || ctx.validateFilterSchema || inner.derivedProperties) {
+      else if (validateTypes || ctx.validateFilterSchema || inner.derivedProperties) {
         for (const type of inner.types) validateFilterFields(objectSet.where, objectSetType(store.type(type), inner));
       }
       const filterTypes = new Map<string, ObjectTypeModel>();
@@ -529,7 +599,7 @@ function aggregationField(spec: Json, type: ObjectTypeModel): string {
 export function propertyMetric(spec: Json, rows: Row[], type: ObjectTypeModel): unknown {
   if (spec.type === 'count') return rows.length;
   const field = aggregationField(spec, type);
-  const values = rows.map((row) => row[field]).filter((value) => value !== undefined);
+  const values = rows.map((row) => row[field]).filter((value) => value != null);
   const kind = type.properties[field].dataType.type;
   switch (spec.type) {
     case 'exactDistinct': case 'approximateDistinct':
@@ -594,26 +664,45 @@ function durationBucket(spec: Json, value: unknown, isDate: boolean): string | u
   return isDate ? iso.split('T')[0] : iso;
 }
 
+// Compute the lower bound in decimal units so a boundary such as 0.3 / 0.1
+// does not fall into the preceding bucket due to binary rounding.
+function fixedWidthStart(value: number, width: number): number {
+  if (!Number.isFinite(value) || !Number.isFinite(width) || width <= 0) throw bad('UnsupportedAggregation');
+  if (Number.isSafeInteger(value) && Number.isSafeInteger(width)) return Math.floor(value / width) * width;
+  const decimal = (n: number) => {
+    const [digits, exp] = n.toString().split('e');
+    const fraction = digits.split('.')[1]?.length ?? 0;
+    return { units: BigInt(digits.replace('.', '')), power: Number(exp ?? 0) - fraction };
+  };
+  const x = decimal(value);
+  const w = decimal(width);
+  const power = Math.min(x.power, w.power);
+  const numerator = x.units * 10n ** BigInt(x.power - power);
+  const step = w.units * 10n ** BigInt(w.power - power);
+  const index = numerator / step - (numerator % step < 0n ? 1n : 0n);
+  const start = Number(String(index * step) + 'e' + power);
+  if (!Number.isFinite(start)) throw bad('UnsupportedAggregation');
+  return start;
+}
+
 function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean; value: unknown } {
   const field = aggregationField(spec, type);
   const value = row[field];
   const kind = type.properties[field].dataType.type;
   switch (spec.type) {
     case 'exact':
-      if (value === undefined) return spec.includeNullValues ? { skip: false, value: null } : spec.defaultValue !== undefined ? { skip: false, value: spec.defaultValue } : { skip: true, value };
+      if (value == null) return spec.includeNullValues ? { skip: false, value: null } : spec.defaultValue !== undefined ? { skip: false, value: spec.defaultValue } : { skip: true, value };
       return { skip: false, value: kind === 'timestamp' ? parseSqlTimestamp(value)?.toString() ?? value : value };
     case 'fixedWidth': {
       if (typeof value !== 'number') return { skip: true, value };
-      const width = Number(spec.fixedWidth);
-      const start = Math.floor(value / width) * width;
-      return { skip: false, value: { startValue: start, endValue: start + width } };
+      return { skip: false, value: fixedWidthStart(value, spec.fixedWidth) };
     }
     case 'duration': {
       const bucket = durationBucket(spec, value, type.properties[field].dataType.type === 'date');
       return { skip: bucket === undefined, value: bucket };
     }
     case 'ranges': {
-      if (value === undefined) return { skip: true, value };
+      if (value == null) return { skip: true, value };
       for (const range of spec.ranges ?? []) {
         const lo = range.startValue;
         const hi = range.endValue;
@@ -648,14 +737,14 @@ export function aggregate(result: ObjectSetResult, model: OntologyModel, body: J
       }
     }
   }
-  if (!hits.length && (aggregations.some((spec) => spec.type !== 'count') || groupBy.length)) {
-    // Keep one count row for an ungrouped request, and omit undefined metrics.
+  const names = aggregations.map((spec, i) => spec.name ?? (spec.type === 'count' ? 'count' : `${spec.field ?? i}.${spec.type}`));
+  if (!hits.length) {
     if (groupBy.length) return { accuracy: 'ACCURATE', data: [] };
-    return { accuracy: 'ACCURATE', data: [{ group: {}, metrics: aggregations.filter(spec => spec.type === 'count')
-      .map(spec => ({ name: spec.name ?? 'count', value: 0 })) }] };
+    const metrics = aggregations.flatMap((spec, i) =>
+      ['count', 'exactDistinct', 'approximateDistinct'].includes(spec.type) ? [{ name: names[i], value: 0 }] : []);
+    return { accuracy: 'ACCURATE', data: [{ group: {}, metrics }] };
   }
   const rowsOf = hits.map(hit => objectSetRow(hit, scope));
-  const names = aggregations.map((spec, i) => spec.name ?? (spec.type === 'count' ? 'count' : `${spec.field ?? i}.${spec.type}`));
   const buckets = new Map<string, { group: Json; rows: Row[] }>();
   if (!groupBy.length) buckets.set('', { group: {}, rows: rowsOf });
   else {
@@ -673,13 +762,8 @@ export function aggregate(result: ObjectSetResult, model: OntologyModel, body: J
       buckets.get(id)!.rows.push(row);
     }
   }
-  const limit = Math.min(...groupBy.map((spec) => Number(spec.maxGroupCount ?? Infinity)));
-  const accuracy = Number.isFinite(limit) && buckets.size > limit ? 'APPROXIMATE' : 'ACCURATE';
-  if (accuracy === 'APPROXIMATE' && body.accuracy === 'REQUIRE_ACCURATE') {
-    throw bad('AggregationAccuracyNotSupported');
-  }
   let data = [...buckets.values()].map(({ group, rows }) => ({
-    group,
+    group, size: rows.length,
     metrics: aggregations.map((spec, i) => ({ name: names[i], value: type ? propertyMetric(spec, rows, type) : rows.length })),
   }));
   const ordered = aggregations.findIndex((spec) => spec.direction);
@@ -693,9 +777,35 @@ export function aggregate(result: ObjectSetResult, model: OntologyModel, body: J
   } else {
     data.sort((a, b) => (JSON.stringify(a.group) < JSON.stringify(b.group) ? -1 : 1));
   }
-  if (Number.isFinite(limit)) data = data.slice(0, limit);
+  // A limit belongs to an exact grouping, within each preceding group.
+  // Apply it to distinct values after ordering. Keep every child of a
+  // retained value and count excluded objects only once across all levels.
+  let excludedItems = 0;
+  const fields = groupBy.map(spec => fieldOf(spec, type!));
+  for (const [level, spec] of groupBy.entries()) {
+    if (spec.type !== 'exact') continue;
+    const limit = spec.maxGroupCount ?? 10_000;
+    if (data.length <= limit) continue;
+    const parents = new Map<string, Set<string>>();
+    const prefix = fields.slice(0, level);
+    data = data.filter(({ group, size }) => {
+      const parent = JSON.stringify(prefix.map(field => group[field]));
+      const key = JSON.stringify(group[fields[level]]);
+      let selected = parents.get(parent);
+      if (!selected) parents.set(parent, selected = new Set());
+      if (selected.has(key)) return true;
+      if (selected.size < limit) {
+        selected.add(key);
+        return true;
+      }
+      if (body.accuracy === 'REQUIRE_ACCURATE') throw bad('AggregationAccuracyNotSupported');
+      excludedItems += size;
+      return false;
+    });
+  }
   return {
-    accuracy,
+    accuracy: excludedItems ? 'APPROXIMATE' : 'ACCURATE',
+    ...(excludedItems ? { excludedItems } : {}),
     data: data.map((entry) => ({ group: entry.group, metrics: entry.metrics.filter((m) => m.value !== undefined) })),
   };
 }

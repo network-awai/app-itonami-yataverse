@@ -34,7 +34,8 @@ export function objectPropertySecurityTable(lookup?: PropertyMarkingLookup) {
     return position;
   }
 
-  function secure(projected: Json, hit: Hit, primaryKey: string, titleProperty: string): Json {
+  function secure(projected: Json, hit: Hit, primaryKey: string, titleProperty: string,
+    sourceIndices?: ReadonlyMap<string, number>): Json {
     for (const [name, value] of Object.entries(projected)) {
       if (unwrappedObjectMetadata.has(name)) continue;
       if (value == null) {
@@ -46,7 +47,7 @@ export function objectPropertySecurityTable(lookup?: PropertyMarkingLookup) {
       const fromSource = !hit.derived || !Object.hasOwn(hit.derived, name);
       const secured = (field: unknown, element?: number) => ({
         value: field,
-        propertySecurityIndex: index(fromSource && field != null ? lookup?.(hit, property, element) : undefined),
+        propertySecurityIndex: index(fromSource && field != null ? lookup?.(hit, property, sourceIndices?.get(property) ?? element) : undefined),
       });
       projected[name] = Array.isArray(value) ? value.map(secured) : secured(value);
     }

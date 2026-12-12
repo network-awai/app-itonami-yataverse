@@ -1,6 +1,8 @@
 import { registerHostedQueries, type AsyncQuery, type QueryFunction } from '../../src/osdk/async-query.mts';
 import { createFunctionExecutions, functionExecutionRoute } from '../../src/osdk/function-executions.mts';
 import { functionValueTypeRoute } from '../../src/osdk/function-value-types.mts';
+import { agentDefinitionVersionRoute } from './foundry-agent-definitions.mts';
+import { agentSessionRoute, registerHostedAgents, type HostedAgent } from './foundry-agent-sessions.mts';
 import { functionsQueryRoute } from '../../src/osdk/functions-query.mts';
 // yataverse.com bytes-plane Worker: verified block reads and authenticated block writes,
 // with Backblaze B2 (S3-compatible API) as the block store.
@@ -95,8 +97,12 @@ import { conjureLinksRoute } from '../../src/osdk/conjure-links.mts';
 import { STREAMING_QUERY_ROUTE } from '../../src/osdk/streaming-query.mts';
 import { FOUNDRY_DATASETS } from './foundry-dataset-reads.mts';
 import { FOUNDRY_ONTOLOGIES, FOUNDRY_SQL_QUERIES, FOUNDRY_SUBSCRIPTIONS, handleFoundryOntologies } from './foundry-v2.mts';
+import { aipStudioRoute } from './foundry-aip-studio.mts';
+import { adminUserRoute } from './foundry-admin-users.mts';
+import { adminMarkingRoute } from './foundry-admin-markings.mts';
+import { isLmsPath } from './foundry-chat-completions.mts';
 import {
-  FOUNDRY_OAUTH_AUTHORIZE_PATH, FOUNDRY_OAUTH_ORIGIN, FOUNDRY_OAUTH_TOKEN_PATH,
+  FOUNDRY_OAUTH_AUTHORIZE_PATH, FOUNDRY_OAUTH_ORIGIN, FOUNDRY_OAUTH_REVOCATION_PATH, FOUNDRY_OAUTH_TOKEN_PATH,
   forwardFoundryOAuthToken, redirectFoundryOAuthAuthorization,
 } from './foundry-oauth-token.mts';
 import type { WorkerStagedAction } from './foundry-staged-actions.mts';
@@ -243,6 +249,11 @@ function b2(env, deps) {
     getTemporaryObjectSet: (id) => call('GET', `foundry-temporary-object-sets/${id}`),
     putTemporaryObjectSet: (id, bytes) => call('PUT', `foundry-temporary-object-sets/${id}`, {
       body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/jose' },
+    }),
+    getMediaTransformJob: (id) => call('GET', 'foundry-media-transformations/' + id),
+    putMediaTransformJob: (id, bytes, digestHex) => call('PUT', 'foundry-media-transformations/' + id, {
+      body: bytes, payloadHash: digestHex,
+      headers: { 'content-type': 'application/jose', 'cache-control': 'no-store' },
     }),
     getSavedSql: (key) => call('GET', `foundry-sql-results/${key}`),
     putSavedSql: (key, bytes) => call('PUT', `foundry-sql-results/${key}`, {
@@ -1041,8 +1052,9 @@ async function handleCore(request, env, deps = {}) {
   // with another object as `this` (as `deps.fetchImpl(...)` would).
   deps = { fetchImpl: DEFAULT_FETCH_IMPL, now: () => new Date(), ...deps };
   const url = new URL(request.url);
-  if (url.origin === FOUNDRY_OAUTH_ORIGIN && url.pathname === FOUNDRY_OAUTH_TOKEN_PATH) {
-    return forwardFoundryOAuthToken(request, readCapped, deps.fetchImpl);
+  if (url.origin === FOUNDRY_OAUTH_ORIGIN
+      && (url.pathname === FOUNDRY_OAUTH_TOKEN_PATH || url.pathname === FOUNDRY_OAUTH_REVOCATION_PATH)) {
+    return forwardFoundryOAuthToken(request, url.pathname, readCapped, deps.fetchImpl);
   }
   if (url.origin === FOUNDRY_OAUTH_ORIGIN && url.pathname === FOUNDRY_OAUTH_AUTHORIZE_PATH) {
     return redirectFoundryOAuthAuthorization(request, url);
@@ -1053,8 +1065,9 @@ async function handleCore(request, env, deps = {}) {
   if (((url.pathname === FOUNDRY_ONTOLOGIES || url.pathname.startsWith(FOUNDRY_ONTOLOGIES + '/'))
       && !isPublicFoundryRequest(request, url))
       || STREAMING_QUERY_ROUTE.test(url.pathname) || functionsQueryRoute(url.pathname) || functionExecutionRoute(url.pathname)
-      || functionValueTypeRoute(url.pathname)
-      || conjureLinksRoute(url.pathname)
+      || functionValueTypeRoute(url.pathname) || agentDefinitionVersionRoute(url.pathname) || agentSessionRoute(url.pathname)
+      || aipStudioRoute(url.pathname, request.method) || isLmsPath(url.pathname)
+      || adminUserRoute(url.pathname) || adminMarkingRoute(url.pathname) || conjureLinksRoute(url.pathname)
       || url.pathname.startsWith(FOUNDRY_MEDIA_SETS + '/')
       || url.pathname.startsWith(FOUNDRY_SUBSCRIPTIONS + '/')
       || url.pathname.startsWith(FOUNDRY_DATASETS + '/')
@@ -1079,7 +1092,7 @@ async function handleCore(request, env, deps = {}) {
       } catch (failure) {
         return storeFailure(failure);
       }
-    }, deps.fetchImpl, () => b2(env, deps), deps.now, deps.stagedActions, deps.hostedQueries, deps.functionExecutions, deps.executionContext);
+    }, deps.fetchImpl, () => b2(env, deps), deps.now, deps.stagedActions, deps.hostedQueries, deps.functionExecutions, deps.executionContext, deps.hostedAgents);
   }
   if (url.pathname.startsWith('/agent-id/')) {
     const agent = agentIdentityConfig(env);
@@ -1223,16 +1236,18 @@ export async function handleLogged(request, env, deps = {}) {
   }
 }
 
-export function createWorker({ stagedActions, streamingFunctions = [], functions = [] }: {
+export function createWorker({ stagedActions, streamingFunctions = [], functions = [], agents = [] }: {
   stagedActions?: readonly WorkerStagedAction[];
   streamingFunctions?: readonly AsyncQuery[];
   functions?: readonly QueryFunction[];
+  agents?: readonly HostedAgent[];
 } = {}) {
   const hostedQueries = registerHostedQueries([...functions, ...streamingFunctions]);
   const functionExecutions = createFunctionExecutions();
+  const hostedAgents = registerHostedAgents(agents);
   return {
     fetch: (request, env, executionContext?: { waitUntil(task: Promise<void>): void }) =>
-      handleLogged(request, env, { stagedActions, hostedQueries, functionExecutions, executionContext }),
+      handleLogged(request, env, { stagedActions, hostedQueries, functionExecutions, executionContext, hostedAgents }),
   };
 }
 

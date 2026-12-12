@@ -22,15 +22,15 @@ export async function privateAccessFixture(rid: string) {
     id: 'private-access-view',
     objectTypes: [
       { id: 'Parent', key: ['id'], attributes: { id: 'string', label: 'string' } },
-      { id: 'Child', key: ['id'], attributes: { id: 'string', label: 'string', media: 'mediaReference' },
+      { id: 'Child', key: ['id'], attributes: { id: 'string', label: 'string', media: 'mediaReference', scores: 'array<integer>' },
         derivedProperties: { visibleLabel: "COALESCE(label, 'redacted')" } },
     ],
     connectors: [{ id: 'parents', objectType: 'Parent' }, { id: 'children', objectType: 'Child' }],
     facts: [
       { connectorId: 'parents', id: 'p', label: 'parent' },
-      { connectorId: 'children', id: 'old', label: 'hidden-property', media: media('hidden') },
-      { connectorId: 'children', id: 'other', label: 'hidden-row', media: null },
-      { connectorId: 'children', id: 'second', label: 'visible-property', media: media('visible') },
+      { connectorId: 'children', id: 'old', label: 'hidden-property', media: media('hidden'), scores: [2, 10] },
+      { connectorId: 'children', id: 'other', label: 'hidden-row', media: null, scores: [99] },
+      { connectorId: 'children', id: 'second', label: 'visible-property', media: media('visible'), scores: [1] },
     ],
     mediaItems: ['hidden', 'visible'].map((name, index) => ({
       mediaSetRid, mediaSetViewRids: [mediaSetViewRid], mediaItemRid: mediaItemRid(name), mediaType, bytes: Uint8Array.of(index),
@@ -69,8 +69,14 @@ export async function assertPrivateAccessView(fetcher: typeof fetch, rid: string
   });
   assert.equal(hidden.status, 404);
   await hidden.body?.cancel();
-  const item = (name: string, bearer: string) => fetcher(origin + '/api/v2/mediasets/' + mediaSetRid
-    + '/items/' + mediaItemRid(name) + '/content', { headers: { authorization: 'Bearer ' + bearer } });
+  const item = (name: string, bearer: string, representation = '/content') => fetcher(origin + '/api/v2/mediasets/' + mediaSetRid
+    + '/items/' + mediaItemRid(name) + representation, { headers: { authorization: 'Bearer ' + bearer } });
+  const hiddenInfo = await item('hidden', restricted, '');
+  assert.equal(hiddenInfo.status, 404);
+  await hiddenInfo.body?.cancel();
+  const visibleInfo = await item('visible', restricted, '');
+  assert.equal(visibleInfo.status, 200);
+  assert.equal((await visibleInfo.json()).mimeType, mediaType);
   const hiddenMedia = await item('hidden', restricted);
   assert.equal(hiddenMedia.status, 404);
   await hiddenMedia.body?.cancel();
@@ -80,6 +86,16 @@ export async function assertPrivateAccessView(fetcher: typeof fetch, rid: string
     assert.deepEqual(new Uint8Array(await visibleMedia.arrayBuffer()), Uint8Array.of(byte));
   }
   assert.deepEqual((await objectClient(child).where({ label: 'hidden-property' }).fetchPage()).data, []);
+  const privateTerm = { label: { $containsAllTerms: { term: 'hiddden properti', fuzzySearch: true } } };
+  assert.deepEqual((await fullClient(child).where(privateTerm).fetchPage()).data.map(row => row.$primaryKey), ['old']);
+  assert.deepEqual((await objectClient(child).where(privateTerm).fetchPage()).data, []);
+  const largeScore = { scores: { $contains: { $gte: 10 } } };
+  const withoutMask = await fullClient(child).where(largeScore).fetchPage({ $orderBy: { id: 'asc' } });
+  assert.deepEqual(withoutMask.data.map(row => row.$primaryKey), ['old', 'other']);
+  assert.deepEqual((await objectClient(child).where(largeScore).fetchPage()).data, []);
+  const allowed = await objectClient(child).where({ label: { $in: [] } }).fetchPage({ $orderBy: { id: 'asc' } });
+  assert.deepEqual(allowed.data.map(row => [row.$primaryKey, row.label ?? null]),
+    [['old', null], ['second', 'visible-property']]);
   assert.equal((await objectClient(child).aggregate({ $select: { $count: 'unordered' } })).$count, 2);
   assert.deepEqual((await objectClient(parent).where({ id: 'p' }).pivotTo('children').fetchPage()).data
     .map(row => row.$primaryKey), ['old']);

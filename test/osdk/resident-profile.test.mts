@@ -154,6 +154,10 @@ test('resident server: validate-only preview is VALID; returnEdits, execute and 
       assert.equal(res.body.errorName, 'ActionNotPermitted');
       assert.equal(res.body.parameters.allowed, 'VALIDATE_ONLY');
     }
+    const deferred = await api.post('actions/preview-order-draft/applyAsync', { parameters: params });
+    assert.equal(deferred.status, 400);
+    assert.equal(deferred.body.errorName, 'ActionNotPermitted');
+    assert.equal(deferred.body.operationId, undefined);
     const batch = await api.post('actions/preview-order-draft/applyBatch', { requests: [{ parameters: params }] });
     assert.equal(batch.status, 400);
     assert.equal(batch.body.errorName, 'ActionNotPermitted');
@@ -351,6 +355,10 @@ test('itonami-torihiki (d0775a7) under its resident profile: only the validate-o
     const api = http(server, token, model.rid);
     const before = snapshot(server, model.id);
     const params = { draftId: 'fixture-757-test', side: 'sell', quantity: 2 };
+    const preview = client({ type: 'action', apiName: 'preview-order-draft' } as any);
+    for (const invalid of [{ draftId: 'other' }, { quantity: 0 }, { quantity: 1001 }]) {
+      assert.equal(((await preview.applyAction({ ...params, ...invalid }, { $validateOnly: true })) as Json).result, 'INVALID');
+    }
     assert.equal(((await client({ type: 'action', apiName: 'preview-order-draft' } as any).applyAction(params, { $validateOnly: true })) as Json).result, 'VALID');
     assert.equal(((await client({ type: 'action', apiName: 'preview-order-draft' } as any).applyAction({ ...params, side: 'hold' }, { $validateOnly: true })) as Json).result, 'INVALID');
     await assert.rejects(client({ type: 'action', apiName: 'preview-order-draft' } as any).applyAction(params, { $returnEdits: true }), (error: Json) => error.errorName === 'ActionNotPermitted');

@@ -14,6 +14,10 @@ export interface PublicMediaItem {
   mediaItemRid: string;
   mediaSetViewRids: string[];
   mediaType: string;
+  viewRid?: string;
+  logicalTimestamp?: string;
+  originallyUploadedFileMimeType?: string;
+  attribution?: { creatorId: string; creationTimestamp: string };
   path?: string;
   metadata?: Record<string, unknown>;
   bytes: Uint8Array<ArrayBuffer>;
@@ -49,6 +53,18 @@ export function isPublicMediaReference(value: unknown): value is PublicMediaRefe
   const item = value.reference.mediaSetViewItem;
   return objectWithKeys(item, ['mediaSetRid', 'mediaSetViewRid', 'mediaItemRid'])
     && isMediaRid(item.mediaSetRid, 'set') && isMediaRid(item.mediaItemRid, 'item') && isMediaRid(item.mediaSetViewRid, 'view');
+}
+
+/** Wire read tokens authorize retrieval and are never part of a stored media value. */
+export function mediaReferenceFromWire(value: unknown): PublicMediaReference | undefined {
+  if (isPublicMediaReference(value)) return value;
+  if (!objectWithKeys(value, ['mimeType', 'reference'])
+      || !objectWithKeys(value.reference, ['type', 'mediaSetViewItem'])
+      || !objectWithKeys(value.reference.mediaSetViewItem, ['mediaSetRid', 'mediaSetViewRid', 'mediaItemRid', 'token'])
+      || typeof value.reference.mediaSetViewItem.token !== 'string') return undefined;
+  const { token: _token, ...parts } = value.reference.mediaSetViewItem;
+  const reference = { ...value, reference: { ...value.reference, mediaSetViewItem: parts } };
+  return isPublicMediaReference(reference) ? reference : undefined;
 }
 
 export function referencedMediaItem(value: unknown, items: ReadonlyMap<string, PublicMediaItem> | undefined): PublicMediaItem | undefined {

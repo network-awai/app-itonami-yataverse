@@ -1,10 +1,11 @@
+import { LinkPairs, visiblePairs, type GraphEdit, type GraphPlan, type LinkPair, type PairEdit } from './link-pairs.mts';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { OntologyModel } from './model.mts';
 import { ScenarioFiles } from './scenario-files.mts';
 import { parseScenarioCreate, SCENARIO_RID_PREFIX, scenarioNotFound } from './scenario-wire.mts';
 import { editForScenarioChange, mergeScenarioChanges } from './scenario-merge.mts';
-import { OntologyStore, StoreError, pkKey, type Change, type Edit, type EditPlanner, type PrimaryKey, type ReadStagedRow, type Row, type Rows } from './store.mts';
+import { OntologyStore, StoreError, pkKey, type Change, type Edit, type PrimaryKey, type ReadStagedRow, type Row, type Rows } from './store.mts';
 
 type ReadBase = (owner: OntologyStore, branch: string | undefined) => Rows;
 type Scenario = {
@@ -14,6 +15,9 @@ type Scenario = {
   branch?: string;
   expiresAt: number;
   schema: string;
+  baseSeq?: number;
+  revision: string;
+  baseLinks: LinkPair[];
   base: Rows;
 };
 
@@ -62,13 +66,18 @@ export function* scenarioMergeEdits(scenario: Scenario, objectTypes: string[], r
   }
 }
 
+export function scenarioLinkChanges(scenario: Scenario): PairEdit[] {
+  return new LinkPairs(scenario.baseLinks).changesTo(new LinkPairs(scenario.store.linkPairs()));
+}
+
 function schemaDigest(model: OntologyModel): string {
   const schema = Object.keys(model.objectTypes).sort().map(name => {
     const type = model.objectTypes[name];
     const properties = Object.keys(type.properties).sort().map(key => [key, type.properties[key].dataType]);
     return [name, type.primaryKey, properties];
   });
-  return createHash('sha256').update(JSON.stringify(schema)).digest('hex');
+  const pairs = model.links.filter(link => link.pairSide);
+  return createHash('sha256').update(JSON.stringify(pairs.length ? [schema, pairs] : schema)).digest('hex');
 }
 
 export class OntologyScenarios {
@@ -87,11 +96,12 @@ export class OntologyScenarios {
       const model = modelFor(owner);
       if (schemaDigest(model) !== saved.schema) continue;
       const store = new OntologyStore(model);
-      store.replaceAll(saved.base);
+      store.replaceAll(saved.base, saved.baseLinks);
+      const baseLinks = store.linkPairs();
       const base = store.snapshotData();
-      store.replaceAll(saved.objects);
+      store.replaceAll(saved.objects, saved.links);
       const { rid, branch, expiresAt, schema } = saved;
-      this.#entries.set(rid, { rid, owner, store, branch, expiresAt, schema, base });
+      this.#entries.set(rid, { rid, owner, store, branch, expiresAt, schema, base, baseLinks, baseSeq: saved.baseSeq, revision: saved.revision ?? randomUUID() });
     }
     return [...this.#entries.values()];
   }
@@ -101,16 +111,22 @@ export class OntologyScenarios {
     this.#files = undefined;
   }
 
-  #write(scenario: Scenario, base: Rows, objects: Rows): void {
+  #write(scenario: Scenario, base: Rows, objects: Rows, revision: string, baseSeq: number | undefined,
+    baseLinks: LinkPair[], links: LinkPair[]): void {
     this.#files?.write({
       version: 1, rid: scenario.rid, ontologyId: scenario.owner.model.id, ontologyRid: scenario.owner.model.rid,
-      schema: scenario.schema, branch: scenario.branch, expiresAt: scenario.expiresAt, base, objects,
+      schema: scenario.schema, branch: scenario.branch, expiresAt: scenario.expiresAt, base, objects, baseSeq, revision,
+      ...(baseLinks.length || links.length ? { baseLinks, links } : {}),
     });
   }
 
-  commit(scenario: Scenario, edits: Edit[] | EditPlanner): Change[] {
-    const writeSnapshot = this.#files && ((objects: Rows) => this.#write(scenario, scenario.base, objects));
-    return scenario.store.commit(edits, { writeSnapshot });
+  commit(scenario: Scenario, edits: GraphEdit[] | GraphPlan, linkChanges?: PairEdit[]): Change[] {
+    const revision = randomUUID();
+    const writeSnapshot = this.#files && ((objects: Rows, links: LinkPair[]) =>
+      this.#write(scenario, scenario.base, objects, revision, scenario.baseSeq, scenario.baseLinks, links));
+    const changes = scenario.store.commit(edits, { writeSnapshot, linkChanges });
+    scenario.revision = revision;
+    return changes;
   }
 
   create(owner: OntologyStore, model: OntologyModel, body: Record<string, unknown>, readBase: ReadBase): Scenario {
@@ -125,10 +141,13 @@ export class OntologyScenarios {
     }
     const { branch, expiresAt } = parseScenarioCreate(body, now);
     const store = new OntologyStore(model);
-    store.replaceAll(readBase(owner, branch));
+    const rows = readBase(owner, branch);
+    const baseLinks = visiblePairs(model, rows, owner.linkPairs());
+    store.replaceAll(rows, baseLinks);
     const rid = SCENARIO_RID_PREFIX + randomUUID();
-    const scenario = { rid, owner, store, branch, expiresAt, schema: schemaDigest(model), base: store.snapshotData() };
-    this.#write(scenario, scenario.base, scenario.base);
+    const scenario = { rid, owner, store, branch, expiresAt, schema: schemaDigest(model), base: store.snapshotData(),
+      baseLinks, baseSeq: owner.seq, revision: randomUUID() };
+    this.#write(scenario, scenario.base, scenario.base, scenario.revision, scenario.baseSeq, baseLinks, baseLinks);
     this.#entries.set(rid, scenario);
     return scenario;
   }
@@ -161,23 +180,30 @@ export class OntologyScenarios {
     }
     // Validate the complete overlay before changing the live scenario view.
     const next = new OntologyStore(scenario.store.model);
-    next.replaceAll(Object.fromEntries(Object.entries(indexes).map(([name, index]) => [name, [...index.values()]])));
-    const edits = changesFrom(scenario.store.snapshotData(), next).map(editForScenarioChange);
-    if (this.#files) {
-      scenario.store.commit(edits, { writeSnapshot: (objects) => {
-        this.#write(scenario, rebased, objects);
-        scenario.base = rebased;
-      } });
-    } else {
-      scenario.store.commit(edits);
-      scenario.base = rebased;
-    }
+    const baseLinks = visiblePairs(next.model, rebased, scenario.owner.linkPairs());
+    const rows = Object.fromEntries(Object.entries(indexes).map(([name, index]) => [name, [...index.values()]]));
+    next.replaceAll(rows, visiblePairs(next.model, rows, baseLinks));
+    next.commit(scenarioLinkChanges(scenario), { persist: false });
+    const edits: GraphEdit[] = changesFrom(scenario.store.snapshotData(), next).map(editForScenarioChange);
+    edits.push(...new LinkPairs(scenario.store.linkPairs()).changesTo(new LinkPairs(next.linkPairs())));
+    const revision = randomUUID();
+    const baseSeq = scenario.owner.seq;
+    const writeSnapshot = this.#files && ((objects: Rows, links: LinkPair[]) =>
+      this.#write(scenario, rebased, objects, revision, baseSeq, baseLinks, links));
+    scenario.store.commit(edits, { writeSnapshot });
+    scenario.base = rebased;
+    scenario.baseLinks = baseLinks;
+    scenario.baseSeq = baseSeq;
+    scenario.revision = revision;
   }
 
-  conflicts(scenario: Scenario, objectType: string, readBase: ReadBase): Change[] {
+  conflicts(scenario: Scenario, objectType: string, candidates: Change[], readBase: ReadBase): Change[] {
     const { primaryKey } = scenario.store.type(objectType);
-    const latest = primaryKeyIndex(readBase(scenario.owner, scenario.branch)[objectType], primaryKey);
-    return scenarioChanges(scenario, objectType)
-      .filter(change => !isDeepStrictEqual(change.before, latest.get(pkKey(change.primaryKey))));
+    const branch = scenario.branch && primaryKeyIndex(readBase(scenario.owner, scenario.branch)[objectType], primaryKey);
+    return candidates.filter(change => {
+      if (scenario.baseSeq !== undefined && scenario.owner.editedSince(objectType, change.primaryKey, scenario.baseSeq)) return true;
+      const current = branch ? branch.get(pkKey(change.primaryKey)) : scenario.owner.get(objectType, change.primaryKey);
+      return !isDeepStrictEqual(change.before, current);
+    });
   }
 }

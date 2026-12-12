@@ -6063,6 +6063,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "escalationBot"
+          },
           "required": false,
           "displayName": "RunId"
         },
@@ -6070,12 +6075,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "level"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "lineStopped": {
           "dataType": {
             "type": "boolean"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "lineStopped"
           },
           "required": false,
           "displayName": "IsBottleneck"
@@ -6093,12 +6108,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "observedValue"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "remediationCommand": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "remediationCommand"
           },
           "required": false,
           "displayName": "RunId"
@@ -6107,6 +6132,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "status"
+          },
           "required": false,
           "displayName": "RunId"
         },
@@ -6114,12 +6144,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "thresholdValue"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "title": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "title"
           },
           "required": false,
           "displayName": "RunId"
@@ -6193,12 +6233,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "constraintReason"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "conversionMetric": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "conversionMetric"
           },
           "required": false,
           "displayName": "RunId"
@@ -6207,12 +6257,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "conversionRatePct"
+          },
           "required": false,
           "displayName": "FlowEfficiencyPct"
         },
         "currentWip": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "currentWip"
           },
           "required": false,
           "displayName": "AndonRedCount"
@@ -6221,12 +6281,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "cycleDays"
+          },
           "required": false,
           "displayName": "FlowEfficiencyPct"
         },
         "isBottleneck": {
           "dataType": {
             "type": "boolean"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "isBottleneck"
           },
           "required": false,
           "displayName": "IsBottleneck"
@@ -6235,6 +6305,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "kaizenAction"
+          },
           "required": false,
           "displayName": "RunId"
         },
@@ -6242,12 +6317,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "linkedSloId"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "name": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "name"
           },
           "required": false,
           "displayName": "RunId"
@@ -6265,12 +6350,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "observedValue"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "ownerBot": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ownerBot"
           },
           "required": false,
           "displayName": "RunId"
@@ -6279,6 +6374,11 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "stageWipLimit"
+          },
           "required": false,
           "displayName": "AndonRedCount"
         },
@@ -6286,12 +6386,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "targetValue"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "telemetryStatus": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "telemetryStatus"
           },
           "required": false,
           "displayName": "RunId"
@@ -6388,12 +6498,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "andonRedCount"
+          },
           "required": false,
           "displayName": "AndonRedCount"
         },
         "andonYellowCount": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "andonYellowCount"
           },
           "required": false,
           "displayName": "AndonRedCount"
@@ -6402,12 +6522,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "flowEfficiencyPct"
+          },
           "required": false,
           "displayName": "FlowEfficiencyPct"
         },
         "label": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "label"
           },
           "required": false,
           "displayName": "RunId"
@@ -6425,12 +6555,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "overallHealthScore"
+          },
           "required": false,
           "displayName": "FlowEfficiencyPct"
         },
         "primaryConstraintId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "primaryConstraintId"
           },
           "required": false,
           "displayName": "RunId"
@@ -6439,12 +6579,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "primaryConstraintTitle"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "status": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "status"
           },
           "required": false,
           "displayName": "RunId"
@@ -6453,12 +6603,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "summaryNotes"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "totalDoneIssues7d": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "totalDoneIssues7d"
           },
           "required": false,
           "displayName": "AndonRedCount"
@@ -6467,6 +6627,11 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "totalMergedPrs7d"
+          },
           "required": false,
           "displayName": "AndonRedCount"
         },
@@ -6474,12 +6639,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "totalOpenIssues"
+          },
           "required": false,
           "displayName": "AndonRedCount"
         },
         "totalOpenPrs": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "totalOpenPrs"
           },
           "required": false,
           "displayName": "AndonRedCount"
@@ -6569,12 +6744,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "burnRate"
+          },
           "required": false,
           "displayName": "FlowEfficiencyPct"
         },
         "canaryGuardEnabled": {
           "dataType": {
             "type": "boolean"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "canaryGuardEnabled"
           },
           "required": false,
           "displayName": "IsBottleneck"
@@ -6583,12 +6768,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "errorBudgetRemainingPct"
+          },
           "required": false,
           "displayName": "FlowEfficiencyPct"
         },
         "evidence": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "evidence"
           },
           "required": false,
           "displayName": "RunId"
@@ -6606,12 +6801,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "observedPct"
+          },
           "required": false,
           "displayName": "FlowEfficiencyPct"
         },
         "ownerBot": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ownerBot"
           },
           "required": false,
           "displayName": "RunId"
@@ -6620,12 +6825,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "policyAction"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "sliMetric": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "sliMetric"
           },
           "required": false,
           "displayName": "RunId"
@@ -6634,12 +6849,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "targetPct"
+          },
           "required": false,
           "displayName": "FlowEfficiencyPct"
         },
         "windowDays": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "windowDays"
           },
           "required": false,
           "displayName": "AndonRedCount"
@@ -6723,12 +6948,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "authorityTier"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "constraintKind": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "constraintKind"
           },
           "required": false,
           "displayName": "RunId"
@@ -6737,12 +6972,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "evidenceSummary"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "impactScore": {
           "dataType": {
             "type": "double"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "impactScore"
           },
           "required": false,
           "displayName": "FlowEfficiencyPct"
@@ -6751,12 +6996,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "impactedStreamsCsv"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "impactedUnitCount": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "impactedUnitCount"
           },
           "required": false,
           "displayName": "AndonRedCount"
@@ -6774,12 +7029,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ownerBot"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "rank": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "rank"
           },
           "required": false,
           "displayName": "AndonRedCount"
@@ -6788,12 +7053,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "severity"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "status": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "status"
           },
           "required": false,
           "displayName": "RunId"
@@ -6802,12 +7077,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "step1Identify"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "step2Exploit": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "step2Exploit"
           },
           "required": false,
           "displayName": "RunId"
@@ -6816,12 +7101,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "step3Subordinate"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "step4Elevate": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "step4Elevate"
           },
           "required": false,
           "displayName": "RunId"
@@ -6830,12 +7125,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "step5PreventInertia"
+          },
           "required": false,
           "displayName": "RunId"
         },
         "title": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "title"
           },
           "required": false,
           "displayName": "RunId"

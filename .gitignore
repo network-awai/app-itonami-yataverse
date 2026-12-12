@@ -2,3 +2,9 @@ node_modules/
 *.log
 .DS_Store
 app/src-tauri/target/
+
+# Materialized from pinned dependencies by pnpm prepare
+/worker/src/foundry-aac-decoder.wasm
+/worker/src/foundry-video-decoder.wasm
+/worker/src/foundry-mpg123.wasm
+/worker/src/foundry-mp3-encoder.wasm

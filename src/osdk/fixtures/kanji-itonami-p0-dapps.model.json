@@ -2735,6 +2735,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "appId"
+          },
           "required": false,
           "displayName": "AppId"
         },
@@ -2742,12 +2747,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "name"
+          },
           "required": false,
           "displayName": "Name"
         },
         "nextImplementationSlice": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "nextImplementationSlice"
           },
           "required": false,
           "displayName": "NextImplementationSlice"
@@ -2765,12 +2780,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "osdkAdoptionScore"
+          },
           "required": false,
           "displayName": "OsdkAdoptionScore"
         },
         "osdkMaturityLevel": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "osdkMaturityLevel"
           },
           "required": false,
           "displayName": "OsdkMaturityLevel"
@@ -2779,12 +2804,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ownerBot"
+          },
           "required": false,
           "displayName": "OwnerBot"
         },
         "packageId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "packageId"
           },
           "required": false,
           "displayName": "PackageId"
@@ -2793,12 +2828,22 @@
           "dataType": {
             "type": "boolean"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "pnpmTsCompliant"
+          },
           "required": false,
           "displayName": "PnpmTsCompliant"
         },
         "priorityLayer": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "priorityLayer"
           },
           "required": false,
           "displayName": "PriorityLayer"
@@ -2807,12 +2852,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "priorityRank"
+          },
           "required": false,
           "displayName": "PriorityRank"
         },
         "programId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "programId"
           },
           "required": false,
           "displayName": "ProgramId"
@@ -2821,12 +2876,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "repo"
+          },
           "required": false,
           "displayName": "Repo"
         },
         "semanticUiStage": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "semanticUiStage"
           },
           "required": false,
           "displayName": "SemanticUiStage"
@@ -2835,6 +2900,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "semanticWave"
+          },
           "required": false,
           "displayName": "SemanticWave"
         },
@@ -2842,12 +2912,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "targetMaturityLevel"
+          },
           "required": false,
           "displayName": "TargetMaturityLevel"
         },
         "yataverseOsdkConnected": {
           "dataType": {
             "type": "boolean"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "yataverseOsdkConnected"
           },
           "required": false,
           "displayName": "YataverseOsdkConnected"

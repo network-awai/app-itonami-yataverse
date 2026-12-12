@@ -1,5 +1,11 @@
 import type { InterfaceScope } from './interface-sets.mts';
 import type { OntologyModel } from './model.mts';
+import { wireObject } from './object-wire.mts';
+import type { ObjectSetResult } from './query.mts';
+import { pkKey, StoreError } from './store.mts';
+import { geotimeReference, seriesForProperty, type PublishedSeries } from './time-series.mts';
+
+type Json = Record<string, any>;
 
 export function subscriptionKey(value: unknown): string {
   return JSON.stringify(value, (_key, entry) => {
@@ -15,4 +21,111 @@ export function subscriptionSelection(model: OntologyModel, type: string, proper
   const selected = requested.flatMap(name => Object.hasOwn(mapping, name) ? [mapping[name]] : []);
   // wireObject uses an empty list to select every property.
   return selected.length ? selected : [model.objectTypes[type].primaryKey];
+}
+
+const invalid = (name: string) => new StoreError(400, 'INVALID_ARGUMENT', name);
+const encoder = new TextEncoder();
+
+export function subscriptionFields(request: Json) {
+  const properties = request.propertySet ?? [];
+  const references = request.referenceSet === undefined ? [] : request.referenceSet;
+  const names = (values: unknown): values is string[] =>
+    Array.isArray(values) && values.every(name => typeof name === 'string' && !!name);
+  if (!names(properties)) throw invalid('InvalidPropertySet');
+  const unique = new Set(properties);
+  if (!names(references) || references.some(name => unique.has(name))) throw invalid('UnsupportedReferenceSet');
+  return {
+    properties: [...unique].sort(), references: [...new Set(references)].sort(),
+    referencesOnly: references.length > 0 && request.propertySet?.length === 0,
+    includeRids: request.objectLoadingResponseOptions?.shouldLoadObjectRids === true,
+  };
+}
+
+interface Member {
+  object: Json;
+  locator: Json;
+  signature: string;
+  references: Map<string, { signature: string; update?: Json }>;
+}
+
+export function captureObjectMembership(
+  model: OntologyModel, result: ObjectSetResult, fields: ReturnType<typeof subscriptionFields>,
+  catalog?: ReadonlyMap<string, PublishedSeries>, limits?: { maxMembers: number; maxBytes: number },
+) {
+  const { properties, references, includeRids } = fields;
+  if (limits && result.hits.length > limits.maxMembers) throw invalid('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
+  const mappings = new Map<string, string[]>();
+  for (const type of result.types) {
+    const def = model.objectTypes[type];
+    const mapping = result.scope?.mappings.get(type);
+    const selected = references.map(name => {
+      const key = result.scope ? mapping?.[name] : name;
+      if (!key || !Object.hasOwn(def.properties, key) || def.properties[key].dataType.type !== 'geotimeSeriesReference') {
+        throw invalid('UnsupportedReferenceSet');
+      }
+      return key;
+    });
+    mappings.set(type, selected);
+  }
+
+  const members = new Map<string, Member>();
+  let bytes = 0;
+  for (const { type, row } of result.hits) {
+    const pk = model.objectTypes[type].primaryKey;
+    const key = `${type}\0${pkKey(row[pk])}`;
+    // An empty propertySet with an explicit referenceSet requests only the references.
+    const select = fields.referencesOnly ? [pk]
+      : subscriptionSelection(model, type, properties, result.scope);
+    const object = wireObject(model, type, row, select, !includeRids);
+    if (fields.referencesOnly) delete object.__title;
+    const locator = { __apiName: type, __primaryKey: row[pk], [pk]: row[pk],
+      ...(includeRids ? { __rid: object.__rid } : {}) };
+    const refs: Member['references'] = new Map();
+    for (const property of mappings.get(type) ?? []) {
+      delete object[property];
+      const ref = geotimeReference(row[property]);
+      if (!ref) continue;
+      const point = seriesForProperty('geotimeSeriesReference', ref, catalog)?.points.at(-1);
+      const update = point && typeof point.value === 'object' ? {
+        type: 'reference', objectType: type, primaryKey: { [pk]: row[pk] }, property,
+        value: { type: 'geotimeSeriesValue', timestamp: point.time, position: point.value.coordinates },
+      } : undefined;
+      const signature = subscriptionKey([ref, update]);
+      if (limits) bytes += encoder.encode(signature).byteLength;
+      refs.set(property, { signature, update });
+    }
+    // A reference-only change must not resend ordinary properties.
+    const signature = subscriptionKey(references.length ? object : [row, object]);
+    if (limits) {
+      bytes += encoder.encode(signature).byteLength;
+      if (bytes > limits.maxBytes) throw invalid('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
+    }
+    members.set(key, { object, locator, signature, references: refs });
+  }
+  return members;
+}
+
+export function diffObjectMembership(before: Map<string, Member>, after: Map<string, Member>, changedKeys?: Set<string>) {
+  const changes: Json[] = [];
+  for (const [key, member] of before) {
+    if (!after.has(key)) changes.push({ type: 'object', state: 'REMOVED', object: member.locator });
+  }
+  for (const [key, member] of after) {
+    const prior = before.get(key);
+    // ReferenceValue has no null variant. Invalidate the set if a point cannot
+    // be represented incrementally, including a cleared or now-empty series.
+    const refresh = { type: 'refreshObjectSet', objectType: member.locator.__apiName };
+    for (const [name, ref] of member.references) {
+      if (prior?.references.get(name)?.signature === ref.signature) continue;
+      if (ref.update) changes.push(ref.update);
+      else if (prior) return refresh;
+    }
+    if (prior) {
+      for (const name of prior.references.keys()) if (!member.references.has(name)) return refresh;
+    }
+    if (!prior || (changedKeys ? changedKeys.has(key) : prior.signature !== member.signature)) {
+      changes.push({ type: 'object', state: 'ADDED_OR_UPDATED', object: member.object });
+    }
+  }
+  return changes.length ? { type: 'objectSetChanged', updates: changes } : undefined;
 }

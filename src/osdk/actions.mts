@@ -2,9 +2,11 @@
 // submission criteria (ontology IR conditions plus optional loopback
 // overlays), and create / modify / delete object edits.
 import { compareSqlTimestamps, parseSqlTimestamp, SqlTimestamp } from '../ontology-sql-datetime.mts';
-import { isLinkActionRule, type ActionTypeModel, type ApplyScenarioRuleModel, type IrCondition,
-  type LinkActionRuleModel, type OntologyModel, type WireDataType } from './model.mts';
+import { isLinkActionRule, type ActionDefault, type ActionTypeModel, type ApplyScenarioRuleModel, type IrCondition,
+  type LinkActionRuleModel, type OntologyModel, type ValueSource, type WireDataType } from './model.mts';
 import { type OntologyStore, StoreError, coerceValue, type Change, type Edit, type PrimaryKey, type Row } from './store.mts';
+import { validDatetime } from './action-datetime.mts';
+import { constraintFailures, optionList, parameterValidation } from './action-constraints.mts';
 import { attachmentCardinality, isAttachmentRid } from './attachment-values.mts';
 import { parseObjectRid } from './query.mts';
 import { isScenarioRid } from './scenario-wire.mts';
@@ -76,6 +78,11 @@ export type ObjectPropertyReader = (parameterId: string, propertyTypeId: string)
 
 function conditionValue(side: Json, values: Record<string, unknown>, readProperty?: ObjectPropertyReader): unknown {
   if (side?.type === 'parameterId') return values[side.parameterId];
+  if (side?.type === 'parameterLength' && side.parameterLength?.type === 'parameterId') {
+    const list = values[side.parameterLength.parameterId];
+    if (!Array.isArray(list)) throw new Error('expected a list parameter');
+    return list.length;
+  }
   if (side?.type === 'objectParameterPropertyValue') {
     const ref = side.objectParameterPropertyValue;
     if (!readProperty || typeof ref?.parameterId !== 'string' || typeof ref?.propertyTypeId !== 'string') {
@@ -86,6 +93,7 @@ function conditionValue(side: Json, values: Record<string, unknown>, readPropert
   if (side?.type === 'staticValue') {
     const sv = side.staticValue;
     const inner = sv?.[sv?.type];
+    if (sv?.type === 'date' && typeof inner?.dateValue === 'string') return inner.dateValue;
     if (inner && typeof inner === 'object' && sv.type in inner) return inner[sv.type];
     if (sv?.type === 'stringList') return inner?.strings;
     return inner;
@@ -139,8 +147,82 @@ export function evaluateCondition(condition: IrCondition, values: Record<string,
   }
 }
 
+const record = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
+
+export function actionRequest(operation: string, input: unknown): { body: Json; batch: boolean } {
+  const invalid = () => new StoreError(400, 'INVALID_ARGUMENT', 'InvalidActionRequest');
+  if (!record(input)) throw invalid();
+  if (operation === 'applyAsync' && (!record(input.parameters) || Object.keys(input).some(key => key !== 'parameters'))) {
+    throw invalid();
+  }
+  const batch = operation === 'applyBatch' || operation === 'applyBatchWithOverrides';
+  if (operation === 'applyWithOverrides' || operation === 'applyBatchWithOverrides') {
+    const allowed = batch ? ['requests', 'options'] : ['request', 'overrides'];
+    if (Object.keys(input).some(key => !allowed.includes(key))) throw invalid();
+    const options = batch ? input.options : input.request?.options;
+    const returns = batch ? ['NONE', 'ALL'] : ['NONE', 'ALL', 'ALL_V2_WITH_DELETIONS'];
+    if (options !== undefined && (!record(options)
+        || (options.returnEdits !== undefined && !returns.includes(options.returnEdits))
+        || (options.mode !== undefined && (batch || !['VALIDATE_ONLY', 'VALIDATE_AND_EXECUTE'].includes(options.mode))))) {
+      throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidActionOptions');
+    }
+  }
+  if (operation === 'applyWithOverrides') {
+    if (!record(input.request) || !record(input.overrides) || !record(input.request.parameters)
+        || Object.hasOwn(input.request, 'overrides')) throw invalid();
+    return { body: { ...input.request, overrides: input.overrides }, batch };
+  }
+  if (Object.hasOwn(input, 'overrides')) throw invalid();
+  if (batch && Array.isArray(input.requests)) {
+    for (const item of input.requests) {
+      if (!record(item) || (operation === 'applyBatchWithOverrides'
+        ? !record(item.parameters) || Object.hasOwn(item, 'options') : Object.hasOwn(item, 'overrides'))) throw invalid();
+    }
+  }
+  return { body: input, batch };
+}
+
+interface GeneratedValues {
+  ids: ReadonlyMap<string, string>;
+  time?: string;
+}
+
+function generatedValues(action: ActionTypeModel, overrides: unknown): GeneratedValues | undefined {
+  if (overrides === undefined) return undefined;
+  const invalid = () => new StoreError(400, 'INVALID_ARGUMENT', 'InvalidActionOverrides', { actionType: action.apiName });
+  if (!record(overrides) || !record(overrides.uniqueIdentifierLinkIdValues)
+      || Object.keys(overrides).some(key => key !== 'uniqueIdentifierLinkIdValues' && key !== 'actionExecutionTime')) throw invalid();
+  const links = new Set<string>();
+  for (const rule of action.rules) {
+    if (rule.type === 'applyScenario' || isLinkActionRule(rule)) continue;
+    for (const source of Object.values(rule.propertyValues)) {
+      if (source.type === 'uniqueIdentifier') links.add(source.linkId);
+    }
+  }
+  const ids = new Map<string, string>();
+  for (const [linkId, value] of Object.entries(overrides.uniqueIdentifierLinkIdValues)) {
+    if (!links.has(linkId) || typeof value !== 'string' || !value.length) throw invalid();
+    ids.set(linkId, value);
+  }
+  const time = overrides.actionExecutionTime;
+  if (time !== undefined && (typeof time !== 'string' || !/T.*(?:Z|[+-]\d\d:\d\d)$/.test(time) || !parseSqlTimestamp(time))) {
+    throw invalid();
+  }
+  return { ids, time };
+}
+
+export interface ActionArguments {
+  generated?: GeneratedValues;
+  values: Record<string, unknown>;
+  /** The actual default selected for each omitted argument, including self-copies. */
+  omitted: ReadonlyMap<string, ActionDefault | undefined>;
+}
+
 export function validateAction(store: ActionReadStore, action: ActionTypeModel, raw: Record<string, unknown>,
-  attachmentAllowed?: (rid: string) => boolean): { validation: ValidationResult; values: Record<string, unknown> } {
+  attachmentAllowed?: (rid: string) => boolean, overrides?: unknown): ActionArguments & { validation: ValidationResult } {
+  const generated: GeneratedValues = generatedValues(action, overrides) ?? { ids: new Map() };
+  const now = generated.time ??= new Date().toISOString();
+  const omitted = new Map<string, ActionDefault | undefined>();
   const parameters: Record<string, ParameterResult> = {};
   const values: Record<string, unknown> = {};
   let valid = true;
@@ -149,34 +231,103 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
       throw new StoreError(400, 'INVALID_ARGUMENT', 'ActionParameterNotFound', { actionType: action.apiName, parameter: name });
     }
   }
-  for (const [name, param] of Object.entries(action.parameters)) {
+  const readProperty: ObjectPropertyReader = (parameterId, propertyTypeId) => {
+    const dataType = action.parameters[parameterId]?.dataType;
+    if (dataType?.type !== 'object') throw new Error(`${parameterId} is not an object parameter`);
+    const typeName = String(dataType.objectTypeApiName);
+    const type = store.type(typeName);
+    const property = type.properties[propertyTypeId];
+    if (!Object.hasOwn(type.properties, propertyTypeId)) throw new Error(`${typeName} has no property ${propertyTypeId}`);
+    const pk = values[parameterId] as PrimaryKey | undefined;
+    const row = pk == null ? undefined : store.get(typeName, pk);
+    const value = row && Object.hasOwn(row, propertyTypeId) ? row[propertyTypeId] : undefined;
+    return property.dataType.type === 'timestamp' ? parseSqlTimestamp(value) ?? value : value;
+  };
+  // Maker conditions refer to earlier form parameters, not sorted model keys.
+  const criterionValues: Record<string, unknown> = {};
+  const names = new Set([...(action.parameterOrdering ?? []), ...Object.keys(action.parameters)]);
+  for (const name of names) {
+    if (!Object.hasOwn(action.parameters, name)) continue;
+    const param = action.parameters[name];
+    let required = param.required;
+    let arraySize = param.arraySize;
+    let allowedValues = param.allowedValues;
+    let labels = param.optionLabels;
+    let constraint = param.constraint;
     const constraints: Json[] = [];
     let ok = true;
     try {
-      values[name] = parameterValue(store, param.dataType, raw[name], attachmentAllowed);
+      const selected = param.conditionalOverrides?.find(block =>
+        evaluateCondition(block.condition, criterionValues, readProperty));
+      if (selected?.required !== undefined) {
+        required = selected.required;
+        arraySize = selected.arraySize;
+      }
+      if (selected?.allowedValues !== undefined || selected?.constraint !== undefined) {
+        allowedValues = selected.allowedValues ?? undefined;
+        labels = selected.optionLabels;
+        constraint = selected.constraint;
+      }
+      let value = Object.hasOwn(raw, name) ? raw[name] : undefined;
+      if (value === undefined) {
+        const source = selected?.defaultValue ?? param.defaultValue;
+        omitted.set(name, source);
+        if (!source) {
+          value = param.dataType.type === 'array' ? [] : null;
+        } else if (source.type === 'staticValue') {
+          value = source.value;
+        } else {
+          const type = action.parameters[source.parameterId]?.dataType;
+          if (type?.type !== 'object' || parameters[source.parameterId]?.result !== 'VALID') throw new Error('invalid default reference');
+          const pk = values[source.parameterId] as PrimaryKey | null;
+          const row = pk == null ? undefined : store.get(String(type.objectTypeApiName), pk);
+          value = row && Object.hasOwn(row, source.propertyTypeId) ? row[source.propertyTypeId] : null;
+        }
+      }
+      // Check before coercion can normalize impossible calendar dates.
+      if (value != null && constraint?.type === 'datetime') {
+        const { kind } = constraint;
+        const items = Array.isArray(value) ? value : [value];
+        if (items.some(item => !validDatetime(kind, item))) throw new Error('invalid ' + kind);
+      }
+      values[name] = value == null ? null : parameterValue(store, param.dataType, value, attachmentAllowed);
     } catch (error) {
       ok = false;
       constraints.push({ type: 'parameterType', reason: (error as Error).message ?? 'invalid' });
     }
-    if (ok && param.required && (values[name] === undefined || (Array.isArray(values[name]) && !(values[name] as unknown[]).length))) {
+    if (ok && arraySize) {
+      const list = values[name];
+      const length = Array.isArray(list) ? list.length : 0;
+      if (length < (arraySize.gte ?? 0) || length > (arraySize.lte ?? Infinity)) {
+        ok = false;
+        constraints.push({ type: 'arraySize', ...arraySize });
+      }
+    }
+    if (ok && required && (values[name] == null || (Array.isArray(values[name]) && !(values[name] as unknown[]).length))) {
       ok = false;
       constraints.push({ type: 'required' });
     }
-    if (ok && param.allowedValues && values[name] !== undefined) {
+    if (ok && allowedValues && values[name] != null) {
       const given = Array.isArray(values[name]) ? values[name] as unknown[] : [values[name]];
-      if (!given.every((value) => param.allowedValues!.includes(value as string | number | boolean))) {
+      if (!given.every((value) => allowedValues.includes(value as string | number | boolean))) {
         ok = false;
-        constraints.push({ type: 'oneOf', options: param.allowedValues.map((value) => ({ displayName: String(value), value })), otherValuesAllowed: false });
+        constraints.push({ type: 'oneOf', options: optionList(allowedValues, labels), otherValuesAllowed: false });
       }
     }
+    if (ok && constraint && values[name] != null) {
+      constraints.push(...constraintFailures(constraint, values[name], id =>
+        parameters[id]?.result === 'VALID' ? values[id] : undefined, now));
+      ok = constraints.length === 0;
+    }
     if (!ok) valid = false;
-    parameters[name] = { result: ok ? 'VALID' : 'INVALID', evaluatedConstraints: constraints, required: param.required };
+    parameters[name] = { result: ok ? 'VALID' : 'INVALID', evaluatedConstraints: constraints, required };
+    criterionValues[name] = param.dataType.type === 'timestamp' ? parseSqlTimestamp(values[name]) ?? values[name] : values[name];
   }
   // Creation needs a primary key even when the maker definition left it optional.
   for (const rule of action.rules) {
     if (rule.type === 'applyScenario') {
       const name = rule.scenarioParameter;
-      if (parameters[name]?.result === 'VALID' && values[name] === undefined) {
+      if (parameters[name]?.result === 'VALID' && values[name] == null) {
         valid = false;
         parameters[name] = { result: 'INVALID', evaluatedConstraints: [{ type: 'required' }], required: true };
       }
@@ -185,25 +336,11 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     if (rule.type !== 'addObject') continue;
     const pk = store.model.objectTypes[rule.objectType].primaryKey;
     const source = rule.propertyValues[pk];
-    const pkValue = source?.type === 'parameterId' ? values[source.parameterId] : source?.value;
-    if (pkValue === undefined && source?.type === 'parameterId' && parameters[source.parameterId]?.result === 'VALID') {
+    if (source?.type === 'parameterId' && values[source.parameterId] == null && parameters[source.parameterId]?.result === 'VALID') {
       valid = false;
       parameters[source.parameterId] = { result: 'INVALID', evaluatedConstraints: [{ type: 'required', reason: 'primary key of the created object' }], required: true };
     }
   }
-  const readProperty: ObjectPropertyReader = (parameterId, propertyTypeId) => {
-    const dataType = action.parameters[parameterId]?.dataType;
-    if (dataType?.type !== 'object') throw new Error(`${parameterId} is not an object parameter`);
-    const typeName = String(dataType.objectTypeApiName);
-    const type = store.type(typeName);
-    const property = type.properties[propertyTypeId];
-    if (!property) throw new Error(`${typeName} has no property ${propertyTypeId}`);
-    const pk = values[parameterId] as PrimaryKey | undefined;
-    const value = pk === undefined ? undefined : store.get(typeName, pk)?.[propertyTypeId];
-    return property.dataType.type === 'timestamp' ? parseSqlTimestamp(value) ?? value : value;
-  };
-  const criterionValues = action.criteria.length ? Object.fromEntries(Object.entries(values).map(([name, value]) =>
-    [name, action.parameters[name]?.dataType.type === 'timestamp' ? parseSqlTimestamp(value) ?? value : value])) : values;
   const submissionCriteria = action.criteria.map((criterion) => {
     let ok: boolean;
     try {
@@ -214,16 +351,27 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     if (!ok) valid = false;
     return { ...(criterion.failureMessage ? { configuredFailureMessage: criterion.failureMessage } : {}), result: ok ? 'VALID' as const : 'INVALID' as const };
   });
-  return { validation: { result: valid ? 'VALID' : 'INVALID', submissionCriteria, parameters }, values };
+  return { validation: { result: valid ? 'VALID' : 'INVALID', submissionCriteria, parameters }, values, omitted, generated };
 }
 
 export function* actionEdits<ScenarioEdits = Edit>(
-  action: ActionTypeModel, values: Record<string, unknown>,
+  action: ActionTypeModel, { values, omitted, generated }: ActionArguments,
   planScenario?: (rule: ApplyScenarioRuleModel, scenarioRid: string) => Iterable<ScenarioEdits>,
   planLink?: (rule: LinkActionRuleModel, values: Record<string, unknown>) => ScenarioEdits,
 ): Iterable<Edit | ScenarioEdits> {
-  const resolve = (source: { type: string; parameterId?: string; value?: unknown }) =>
-    source.type === 'parameterId' ? values[source.parameterId!] : source.value;
+  // Scope generated values to one Action item across all of its object rules.
+  const ids = new Map(generated?.ids);
+  let time = generated?.time;
+  const resolve = (source: ValueSource) => {
+    switch (source.type) {
+      case 'parameterId': return values[source.parameterId];
+      case 'staticValue': return source.value;
+      case 'currentTime': return time ??= new Date().toISOString();
+      case 'uniqueIdentifier':
+        if (!ids.has(source.linkId)) ids.set(source.linkId, crypto.randomUUID());
+        return ids.get(source.linkId);
+    }
+  };
   for (const rule of action.rules) {
     if (rule.type === 'applyScenario') {
       const rid = values[rule.scenarioParameter];
@@ -240,9 +388,16 @@ export function* actionEdits<ScenarioEdits = Edit>(
     }
     const assigned: Row = {};
     for (const [prop, source] of Object.entries(rule.propertyValues)) {
+      if (rule.type === 'modifyObject' && source.type === 'parameterId') {
+        // Every mapped parameter writes its resolved value, including null and [].
+        // A configured copy from this same property is an identity operation on
+        // the current row, even when an earlier batch item just changed it.
+        const fallback = omitted.get(source.parameterId);
+        if (fallback?.type === 'objectParameterPropertyValue'
+            && fallback.parameterId === rule.objectParameter && fallback.propertyTypeId === prop) continue;
+      }
       const value = resolve(source);
-      if (rule.type === 'addObject') { if (value !== undefined) assigned[prop] = value; }
-      else assigned[prop] = value === undefined ? null : value;
+      if (value !== undefined && (value !== null || rule.type === 'modifyObject')) assigned[prop] = value;
     }
     if (rule.type === 'addObject') {
       yield { type: 'addObject', objectType: rule.objectType, row: assigned };
@@ -253,20 +408,18 @@ export function* actionEdits<ScenarioEdits = Edit>(
       yield { type: 'deleteObject', objectType: rule.objectType, primaryKey: pk };
       continue;
     }
-    // An omitted optional parameter leaves the property unchanged.
-    for (const [prop, source] of Object.entries(rule.propertyValues)) {
-      if (source.type === 'parameterId' && values[source.parameterId] === undefined) delete assigned[prop];
-    }
     yield { type: 'modifyObject', objectType: rule.objectType, primaryKey: pk, values: assigned };
   }
 }
 
-export function planEdits(_store: OntologyStore, action: ActionTypeModel, values: Record<string, unknown>): Edit[] {
-  return [...actionEdits(action, values)];
+export function planEdits(_store: OntologyStore, action: ActionTypeModel, args: ActionArguments): Edit[] {
+  return [...actionEdits(action, args)];
 }
 
 export function relationDirections(model: OntologyModel, rid: string) {
-  const [forward, reverse] = model.links.filter(link => link.linkTypeId === rid);
+  const sides = model.links.filter(link => link.linkTypeId === rid);
+  const forward = sides.find(side => side.pairSide === 'A') ?? sides[0];
+  const reverse = sides.find(side => side !== forward);
   if (!forward || !reverse) throw new StoreError(404, 'NOT_FOUND', 'LinkTypeNotFound', { linkType: rid });
   return { forward, reverse };
 }
@@ -328,6 +481,8 @@ export function actionTypeV2(model: OntologyModel, action: ActionTypeModel) {
       dataType: actionParameterDataType(param.dataType),
       required: param.required,
       displayName: param.displayName || name,
+      typeClasses: (param.typeClasses ?? []).map(({ kind, name }) => ({ kind, name })),
+      ...parameterValidation(param),
       ...(param.description ? { description: param.description } : {}),
     }])),
     rid: actionTypeRid(model, action.apiName),

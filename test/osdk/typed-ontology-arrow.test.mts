@@ -12,7 +12,7 @@ import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontolog
 import { datasetSqlTable } from '../../src/foundry-dataset-tables.mts';
 import { fromMakerIr } from '../../src/osdk/model.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
-import { assertOntologySqlParameterTransport } from '../foundry/ontology-sql-parameter-fixture.mts';
+import { assertOntologySqlMediaNegotiation, assertOntologySqlParameterTransport } from '../foundry/ontology-sql-parameter-fixture.mts';
 import { deleteProbe } from './load.mts';
 
 test('Ontology SQL publishes declared Arrow types for rows, nulls, and empty Object Sets', async (t) => {
@@ -615,6 +615,10 @@ test('Maker Struct declarations and SQL constructors retain ordered nested Arrow
   const client = createClient(server.url, model.rid, async () => token);
   const object = await client({ type: 'object', apiName: 'Probe' }).fetchOne('c');
   assert.deepEqual(object.profile, sample);
+  const profileKeys = async (name: unknown) => (await client({ type: 'object', apiName: 'Probe' })
+    .where({ profile: { name } }).fetchPage({ $orderBy: { id: 'asc' } })).data.map(row => row.$primaryKey);
+  assert.deepEqual(await profileKeys('example'), ['c']);
+  assert.deepEqual(await profileKeys({ $isNull: true }), ['a', 'b']);
 
   const platform = createPlatformClient(server.url, async () => token);
   const run = async (query: string, extra = {}) => {
@@ -1070,6 +1074,12 @@ test('Ontology SQL preserves the official SDK parameter types over loopback HTTP
   const platform = createPlatformClient(server.url, async () => token);
   await assertOntologySqlParameterTransport((query, options) =>
     SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true }));
+  await assertOntologySqlMediaNegotiation((accept, query) => fetch(`${server.url}api/v2/sqlQueries/executeOntology?preview=true`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json',
+      ...(accept === undefined ? {} : { accept }) },
+    body: JSON.stringify({ query, ontologyIdentifier: model.rid }),
+  }));
 });
 
 test('Ontology SQL allows execution before 20 seconds and classifies deadline exhaustion', t => {

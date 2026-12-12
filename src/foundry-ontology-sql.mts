@@ -100,7 +100,9 @@ export function executeFoundryOntologySql(
         nestedObjectSetSize: scannedRows, maxAllowedNestedObjectSetSize: maxScanRows,
       });
     }
-    const syntax = ['sql-syntax-error', 'sql-write-refused', 'sql-unsupported-construct', 'sql-query-too-large'].includes(err.code);
+    const invalidPagination = err.code === 'result-limit-exceeded' && err.parameters?.paginationLimit !== undefined;
+    const syntax = invalidPagination
+      || ['sql-syntax-error', 'sql-write-refused', 'sql-unsupported-construct', 'sql-query-too-large', 'sql-unbound-parameter'].includes(err.code);
     throw new StoreError(
       syntax ? 400 : 500,
       syntax ? 'INVALID_ARGUMENT' : 'INTERNAL',

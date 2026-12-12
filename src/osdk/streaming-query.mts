@@ -59,13 +59,33 @@ export function parseStreamingQueryRequest(value: unknown, allowsOntology = true
   }
   const { ontology, branch, version, parameters, includePrerelease } = value;
   const latestVersionResolution = value.latestVersionResolution === undefined ? 'SEMANTIC_VERSION' : value.latestVersionResolution;
-  if (ontology !== undefined && (typeof ontology !== 'string' || !ontology.trim())) invalid('ontology');
-  if (branch !== undefined && (typeof branch !== 'string' || !branch.trim())) invalid('branch');
-  if (version !== undefined && (typeof version !== 'string' || !semanticVersion.test(version))) invalid('version');
-  if (parameters !== undefined && !record(parameters)) invalid('parameters');
+  const request: StreamingQueryRequest = {
+    ontology: undefined, branch: undefined, version: undefined, parameters: {},
+    latestVersionResolution: 'SEMANTIC_VERSION', includePrerelease: undefined,
+  };
+  if (ontology !== undefined) {
+    if (typeof ontology !== 'string' || !ontology.trim()) invalid('ontology');
+    request.ontology = ontology;
+  }
+  if (branch !== undefined) {
+    if (typeof branch !== 'string' || !branch.trim()) invalid('branch');
+    request.branch = branch;
+  }
+  if (version !== undefined) {
+    if (typeof version !== 'string' || !semanticVersion.test(version)) invalid('version');
+    request.version = version;
+  }
+  if (parameters !== undefined) {
+    if (!record(parameters)) invalid('parameters');
+    request.parameters = parameters;
+  }
   if (latestVersionResolution !== 'SEMANTIC_VERSION' && latestVersionResolution !== 'PUBLISH_TIME') invalid('latestVersionResolution');
-  if (includePrerelease !== undefined && (typeof includePrerelease !== 'boolean' || version !== undefined)) invalid('includePrerelease');
-  return { ontology, branch, version, parameters: parameters ?? {}, latestVersionResolution, includePrerelease };
+  request.latestVersionResolution = latestVersionResolution;
+  if (includePrerelease !== undefined) {
+    if (typeof includePrerelease !== 'boolean' || version !== undefined) invalid('includePrerelease');
+    request.includePrerelease = includePrerelease;
+  }
+  return request;
 }
 
 function numericCompare(a: string, b: string): number {

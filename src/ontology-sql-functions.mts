@@ -4,7 +4,7 @@
 // Zero external dependencies. Fail-closed on ReDoS-prone regex patterns and invalid casts.
 
 import { castDecimal, decimalIntegral, parseDecimalType, roundDecimal, SqlDecimal } from './ontology-sql-decimal.mts';
-import { formatSqlCalendar, parseSqlCalendar, parseSqlTimestamp, SqlTimestamp } from './ontology-sql-datetime.mts';
+import { formatSqlCalendar, isSqlTimestampType, parseSqlCalendar, parseSqlTimestamp, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { fitsInt64, parseInt64, stringifySqlJson } from './ontology-sql-int64.mts';
 import { listElementType, ontologyTypeName, parseOntologyType, validStructFieldNames, type SqlArrowType } from './ontology-sql-types.mts';
 import { isSqlFloatingType, sparkFloatText } from './ontology-sql-float-text.mts';
@@ -41,6 +41,7 @@ export const WINDOW_ONLY_FUNC_NAMES = new Set([
   'LEAD',
   'FIRST_VALUE',
   'LAST_VALUE',
+  'NTH_VALUE',
 ]);
 
 export const WINDOW_AGGREGATE_FUNC_NAMES = new Set([
@@ -150,7 +151,7 @@ export const CAST_TYPE_NAMES = new Set([
   'INT', 'INTEGER', 'SMALLINT', 'TINYINT', 'BIGINT', 'LONG',
   'DOUBLE', 'FLOAT', 'REAL', 'DECIMAL', 'NUMERIC',
   'BOOLEAN', 'BOOL',
-  'DATE', 'TIMESTAMP',
+  'DATE', 'TIMESTAMP', 'TIMESTAMP_NTZ',
 ]);
 
 const NESTED_QUANTIFIER_RE = /\([^)]*[+*?][^)]*\)[+*?]/;
@@ -231,7 +232,9 @@ const ISO_DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ISO_TS_SPACE_RE = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}(?:\.\d+)?)(Z|[+-]\d{2}:?\d{2})?$/;
 
 export function parseSqlDate(val) {
-  if (val instanceof SqlTimestamp) val = val.toString();
+  if (val instanceof SqlTimestamp) {
+    val = val.toString() + (val.type === 'TimestampMicrosecondNTZ' ? 'Z' : '');
+  }
   if (val === null || val === undefined) return null;
   if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val;
   if (typeof val === 'number') {
@@ -344,6 +347,9 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
       if (isSqlFloatingType(sourceType) && (typeof val === 'number' || typeof val === 'bigint' || val instanceof SqlDecimal)) {
         return sparkFloatText(Number(val), sourceType);
       }
+      if (val instanceof SqlTimestamp && val.type === 'TimestampMicrosecondNTZ') {
+        return val.toString().replace('T', ' ').replace(/\.?0+$/, '');
+      }
       if (val instanceof SqlDecimal || val instanceof SqlTimestamp) return val.toString();
       if (typeof val === 'object') return stringifySqlJson(val);
       return String(val);
@@ -412,6 +418,9 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
     case 'TIMESTAMP': {
       return parseSqlTimestamp(val) ?? parseSqlTimestamp(parseSqlDate(val)) ?? fail('invalid timestamp');
     }
+
+    case 'TIMESTAMP_NTZ':
+      return parseSqlTimestamp(val, 'TimestampMicrosecondNTZ', true) ?? fail('invalid timestamp without time zone');
 
     default:
       throw new ErrorCtor('sql-unsupported-type', `unsupported CAST target type "${targetType}"`);
@@ -678,7 +687,7 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
     }
     case 'QUARTER': {
       if (args[0] == null) return null;
-      const instant = parseSqlCalendar(args[0], sourceType !== 'TimestampMicrosecond');
+      const instant = parseSqlCalendar(args[0], !isSqlTimestampType(sourceType));
       if (!instant) throw new ErrorCtor('sql-invalid-argument', 'QUARTER requires a valid date or timestamp');
       return extractDateField('QUARTER', instant.date, ErrorCtor);
     }
@@ -1013,7 +1022,8 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
 
 // --- Extended Aggregate Evaluator ---
 
-function valueDedupeKey(v) {
+// Preserve nested field and element boundaries for grouping, partitions and aggregates.
+export function valueDedupeKey(v: unknown) {
   if (v !== null && typeof v === 'object') return `o:${stringifySqlJson(v)}`;
   return `${typeof v}:${String(v)}`;
 }

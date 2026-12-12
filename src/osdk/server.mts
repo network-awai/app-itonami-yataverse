@@ -1,3 +1,4 @@
+import { groupedEdges, pairSides, pairTable, wirePair, type GraphEdit, type GraphPlan, type LinkPair, type PairEdit } from './link-pairs.mts';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import {
@@ -31,9 +32,11 @@ import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { interfaceMetadata, interfaceScopes, requireInterface, requireInterfaceLink, type InterfaceDeclaration, type InterfaceScope } from './interface-sets.mts';
 import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
-import { OntologyStore, StoreError, pkKey, type Change, type EditPlanner, type PrimaryKey, type Row } from './store.mts';
+import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row, type Rows } from './store.mts';
+import { validateAggregateOptions } from './aggregation-validation.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
-import { actionEdits, editsResponse, validateAction } from './actions.mts';
+import { ACTION_RUN_MS } from './action-receipts.mts';
+import { actionEdits, actionRequest, editsResponse, linkTypeMappings, validateAction, type ActionArguments } from './actions.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from './action-metadata.mts';
 import {
   queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, queryTypeLookup, queryTypeMetadataEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
@@ -52,8 +55,10 @@ import { fullMetadata, linkTypeSide, objectNotFoundParameters, objectTypeV2, ont
 import { selection, loadObjectsPage, loadBulkObjectLinks, loadObjectLinksPage, objectListingQuery, parseBulkObjectLinks } from './object-set-reads.mts';
 import { localSnapshotPages, projectSnapshotRows, readSnapshotPage, wantsSnapshotPage } from './object-set-snapshot.mts';
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
-import { subscriptionKey, subscriptionSelection } from './subscription-wire.mts';
-import { OntologyScenarios, scenarioChanges, scenarioMergeEdits } from './scenarios.mts';
+import { TIME_SERIES_ROUTE, readTimeSeries } from './time-series-reads.mts';
+import type { PublishedSeries } from './time-series.mts';
+import { captureObjectMembership, diffObjectMembership, subscriptionFields, subscriptionKey } from './subscription-wire.mts';
+import { OntologyScenarios, scenarioChanges, scenarioLinkChanges, scenarioMergeEdits } from './scenarios.mts';
 import { scenarioQueryParameters } from './scenario-wire.mts';
 import { attachmentCardinality, attachmentReferences, rowAttachmentRids } from './attachment-values.mts';
 import { ATTACHMENT_UPLOAD_LIMIT, LocalAttachments, attachmentMissing, inactiveAttachmentReferences, localAttachmentMetadata } from './local-attachments.mts';
@@ -65,6 +70,7 @@ import {
 } from './temporary-object-set.mts';
 import { DEFAULT_SQL_LIMITS, executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlFunctionMetadata, sqlJsonRows, SqlError } from '../ontology-sql.mts';
 import { savedSqlFormat, serializeSavedSql, validateSavedSqlFormat, type SavedSqlFormat } from '../foundry-saved-sql.mts';
+import { foundrySqlContentType } from '../foundry-sql-media.mts';
 import {
   executeFoundryOntologySql, ONTOLOGY_SQL_CONTENT_TYPE, parseOntologySqlRequest, requireOntologySqlPreview,
 } from '../foundry-ontology-sql.mts';
@@ -103,8 +109,12 @@ export interface OsdkServerOptions {
   relations?: Json[];
   /** Optional interfaces projected into /api/v2/sqlQueries. */
   interfaces?: InterfaceDeclaration[];
-  /** Optional named branches (read-time overlays) for /api/v2/sqlQueries. */
+  /** Optional named overlays for SQL, object reads and subscriptions. */
   branches?: Record<string, Json>;
+  /** Isolated in-memory graph, installed before listening and never merged with a data directory. */
+  initialGraph?: { modelId: string; rows: Rows; links: LinkPair[] };
+  /** Verified series catalogs keyed by model ID, scoped to the rows served by this instance. */
+  timeSeriesByModel?: ReadonlyMap<string, ReadonlyMap<string, PublishedSeries>>;
   log?: (entry: Json) => void;
 }
 
@@ -162,17 +172,22 @@ function hostAllowed(request: IncomingMessage, port: number): boolean {
   return host === `${LOOPBACK}:${port}` || host === `localhost:${port}`;
 }
 
-async function readJson(request: IncomingMessage, allowArray = false): Promise<Json> {
+async function readJson(request: IncomingMessage, allowArray = false, requiredJsonLimit?: number): Promise<Json> {
+  if (requiredJsonLimit && request.headers['content-type']?.split(';')[0] !== 'application/json') {
+    throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
+  }
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
     size += (chunk as Buffer).length;
+    if (requiredJsonLimit && size > requiredJsonLimit) throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
     if (size > MAX_BODY_BYTES) throw new HttpError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
     chunks.push(chunk as Buffer);
   }
-  if (!size) return {};
+  if (!size && !requiredJsonLimit) return {};
   try {
-    const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const bytes = Buffer.concat(chunks);
+    const value = JSON.parse(requiredJsonLimit ? new TextDecoder('utf-8', { fatal: true }).decode(bytes) : bytes.toString('utf8'));
     if (!value || typeof value !== 'object' || (!allowArray && Array.isArray(value))) throw new Error('not an object');
     return value;
   } catch {
@@ -191,6 +206,10 @@ function queryList(url: URL, name: string): string[] {
 
 export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkServer> {
   if (!options.token || options.token.length < 32) throw new Error('a bearer token of at least 32 characters is required');
+  if (options.initialGraph && (options.dataDir !== undefined || options.seed || options.models.length !== 1
+      || options.models[0].id !== options.initialGraph.modelId)) {
+    throw new Error('initial graph requires a matching isolated model');
+  }
   const scenarios = new OntologyScenarios(options.dataDir, options.profile);
   try {
     return await listenOsdkServer(options, scenarios);
@@ -208,7 +227,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   const stores = new Map<string, OntologyStore>();
   for (const model of options.models) {
     const store = new OntologyStore(model, options.dataDir);
-    if (!store.load()) {
+    if (options.initialGraph) store.replaceAll(options.initialGraph.rows, options.initialGraph.links);
+    else if (!store.load()) {
       if (options.seed !== false) store.replaceAll(syntheticRows(model));
       else store.snapshot(); // an empty store still gets objects.json, so it can be backed up
     }
@@ -357,10 +377,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     };
     visit(objectSet, 0);
   };
-  const evaluate = (store: OntologyStore, objectSet: Json, allowDerivedProperties = true) => {
+  const evaluate = (store: OntologyStore, objectSet: Json, allowDerivedProperties = true, context = ctxFor(store)) => {
     const view = viewOf(store);
     guardObjectSet(view, objectSet);
-    const result = evaluateObjectSet(objectSet, { ...ctxFor(store), allowDerivedProperties });
+    const result = evaluateObjectSet(objectSet, { ...context, allowDerivedProperties });
     if (view.modes) {
       for (const type of result.types) typeIn(view, store, type);
     }
@@ -388,9 +408,14 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     return saved.definition;
   };
 
-  const ctxFor = (store: OntologyStore): EvalContext => {
+  const ctxFor = (store: OntologyStore, branch?: string): EvalContext => {
     const at = Date.now();
-    return { store, interfaces: viewOf(store).interfaces, temporary: { get: (rid) => temporaryFor(store, rid, at) } };
+    const temporary = { get: (rid: string) => temporaryFor(store, rid, at) };
+    const { model, interfaces } = viewOf(store);
+    const overlay = branchOverlay(branch);
+    return overlay
+      ? sqlObjectSetView(model, applyOverlayToTables(buildSqlSnapshot(store), overlay), temporary, interfaces).context
+      : { store, interfaces, temporary };
   };
 
   const listFromHits = async (store: OntologyStore, url: URL, resolve: () => { hits: Hit[]; typeNames: string[] }) => {
@@ -403,6 +428,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const sorted = order(hits, view, orderBy);
       const context = [url.pathname, select, orderBy ?? null, pageSize ?? null, store.model.id];
       if (url.searchParams.has('scenarioRid')) context.push(url.searchParams.get('scenarioRid')!);
+      const branch = url.searchParams.get('branch');
+      if (branch || excludeRid || body.derivedProperties !== null) {
+        context.push(JSON.stringify([branch, excludeRid, body.derivedProperties]));
+      }
       const transaction = viewOf(store).transaction;
       if (transaction) context.push(transaction.id);
       const result = materialize ? { data: sorted } : page(sorted, pageSize, pageToken, context);
@@ -424,6 +453,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const objectTypes: Json[] = [];
     const facts: Json[] = [];
     const interfaces: Json[] = [];
+    const pairRelations: Json[] = [];
 
     for (const st of targetStores) {
       const { model: vModel, interfaces: scopes } = viewOf(st);
@@ -487,9 +517,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
 
       // Project OSDK link types as Palantir relation tables
       for (const link of vModel.links) {
-        const relRid = `ri.ontology.yataverse.link-type.${vModel.id}.${link.linkTypeId}`;
-        const colA = `${link.sourceType}_${link.apiName}`;
-        const colB = `${link.targetType}_source`;
+        if (link.pairSide === 'B') continue;
+        const pair = link.pairSide && pairTable(vModel, link.linkTypeId);
+        const relRid = pair?.rid ?? `ri.ontology.yataverse.link-type.${vModel.id}.${link.linkTypeId}`;
+        const colA = pair?.target ?? `${link.sourceType}_${link.apiName}`;
+        const colB = pair?.source ?? `${link.targetType}_source`;
         const relRows: Json[] = [];
         const srcRows = schemaOnly ? [] : st.all(link.sourceType);
         const srcPk = vModel.objectTypes[link.sourceType]?.primaryKey;
@@ -518,6 +550,16 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           palantirDeclaredCols: Object.freeze(new Set([colA, colB])),
         };
         tables.set(relRid.toLowerCase(), relEntry);
+        // Branch reads rebuild tables from the registry. Reuse the projected
+        // rows so independently stored many-to-many links survive that rebuild.
+        if (pair) {
+          const { reverse } = pairSides(vModel, link.linkTypeId);
+          pairRelations.push({
+            rid: relRid, sourceObjectType: link.sourceType, sourceRelationApiName: link.apiName,
+            targetObjectType: link.targetType, targetRelationApiName: reverse.apiName,
+            links: relRows, requireVisibleLinkEndpoints: true,
+          });
+        }
       }
     }
 
@@ -556,7 +598,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         connectors: targetStores.flatMap((st) =>
           Object.keys(viewOf(st).model.objectTypes).map((ot) => ({ id: `osdk.${st.model.id}`, objectType: ot })),
         ),
-        relations: options.relations ?? [],
+        relations: [...pairRelations, ...(options.relations ?? [])],
         interfaces,
       },
       facts,
@@ -596,6 +638,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
   }
 
+  const pendingActions = new Set<Promise<void>>();
+  let draining = false;
   const localFunctionExecutions = createFunctionExecutions();
   const coordinator = options.executionCoordinator;
   const functionExecutions = coordinator ? remoteFunctionExecutions(coordinator.url, coordinator.key) : localFunctionExecutions;
@@ -645,15 +689,19 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
   };
 
-  async function invokeStagedAction(binding: StagedAction, transaction: StagedOntologyTransaction, values: Record<string, unknown>) {
+  async function invokeStagedAction(binding: StagedAction, transaction: StagedOntologyTransaction, values: Record<string, unknown>, bounded = false) {
     transaction.assertActive();
     const token = randomUUID() + randomUUID();
     const execution = { binding, transaction, active: true };
     stagedCredentials.set(token, execution);
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const output = await binding.execute({
+      const task = binding.execute({
         baseUrl: `http://${LOOPBACK}:${port}/`, ontologyRid: transaction.model.rid, transactionId: transaction.id, token,
       }, values);
+      const output = bounded ? await Promise.race([task, new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new HttpError(504, 'TIMEOUT', 'ActionExecutionTimedOut')), ACTION_RUN_MS);
+      })]) : await task;
       const wire = JSON.stringify(output);
       return wire === undefined ? undefined : JSON.parse(wire);
     } catch (failure) {
@@ -661,6 +709,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (failure instanceof StoreError) throw failure;
       throw new HttpError(500, 'INTERNAL', 'StagedActionExecutionFailed');
     } finally {
+      if (timer !== undefined) clearTimeout(timer);
       execution.active = false;
       stagedCredentials.delete(token);
     }
@@ -761,10 +810,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const hosted = hostedQueries.get(identities, streamingQuery[1], input.branch, input);
       if (hosted) {
         if (transaction) throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
-        const events = await hostedQueryEvents(hosted, input.parameters);
-        return typeof events === 'string'
-          ? [200, { __rawBody: new TextEncoder().encode(events), __contentType: FUNCTION_EVENT_STREAM }]
-          : [200, { __streamBody: events }];
+        return [200, { __streamBody: hostedQueryEvents(hosted, input.parameters) }];
       }
       if (!owner) throw queryNotFound(streamingQuery[1]);
       const query = selectStreamingQuery(sqlFunctionVersions.values(), streamingQuery[1], input);
@@ -784,11 +830,30 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
     const metadataOrQueryBranch = parts[0] === 'ontologies' && (
-      (method === 'GET' && (parts[2] === 'queryTypes' || (parts.length === 3 && parts[2] === 'fullMetadata')))
+      (method === 'GET' && (['queryTypes', 'objectTypes', 'interfaceTypes'].includes(parts[2]) || (parts.length === 3 && parts[2] === 'fullMetadata')))
       || actionMetadata?.method === method || queryCatalog?.method === method
       || (method === 'POST' && ((parts.length === 3 && parts[2] === 'metadata')
         || (parts.length === 5 && parts[2] === 'queries' && parts[4] === 'execute'))));
-    if (branchQuery && !scenarioQuery && !bulkLinks && !metadataOrQueryBranch) {
+    const asyncAction = method === 'POST' && parts.length === 5 && parts[0] === 'ontologies'
+      && parts[2] === 'actions' && parts[4] === 'applyAsync';
+    if (asyncAction) {
+      for (const [key, value] of url.searchParams) {
+        if (!['branch', 'preview', 'sdkPackageRid', 'sdkVersion'].includes(key) || !value
+            || url.searchParams.getAll(key).length !== 1 || (key === 'preview' && value !== 'true')
+            || (key === 'branch' && value !== 'main' && value !== 'master')) {
+          throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: key });
+        }
+      }
+    }
+    const objectSetRead = method === 'POST' && parts.length === 4 && parts[0] === 'ontologies'
+      && parts[2] === 'objectSets' && ['loadObjects', 'loadObjectsMultipleObjectTypes', 'loadObjectsOrInterfaces',
+        'aggregate', 'createTemporary', 'loadLinks'].includes(parts[3]);
+    const timeSeries = TIME_SERIES_ROUTE.exec(url.pathname);
+    const directObjectRead = parts[0] === 'ontologies' && parts[2] === 'objects' && (
+      (method === 'GET' && (parts.length === 4 || parts.length === 5
+        || (parts[5] === 'links' && (parts.length === 7 || parts.length === 8))))
+      || (method === 'POST' && parts.length === 5 && ['search', 'aggregate', 'count', 'loadLinks'].includes(parts[4])));
+    if (branchQuery && !scenarioQuery && !timeSeries && !directObjectRead && !objectSetRead && !metadataOrQueryBranch && !asyncAction) {
       throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'branch' });
     }
 
@@ -819,7 +884,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           }
           : undefined;
         const arrow = executeFoundryOntologySql(buildSqlSnapshot(store, sqlRequest.dryRun), effectiveRequest, undefined, providers);
-        return [200, { __rawBody: arrow, __contentType: ONTOLOGY_SQL_CONTENT_TYPE }];
+        return [200, { __rawBody: arrow,
+          __contentType: foundrySqlContentType(request.headers.accept, ONTOLOGY_SQL_CONTENT_TYPE), __varyAccept: true }];
       }
       if (parts.length === 2 && parts[1] === 'execute') {
         if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
@@ -921,7 +987,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           }
           if (url.searchParams.get('format') !== 'json') {
             const { bytes, contentType } = serializeSavedSql(entry.serializationFormat, entry);
-            return [200, { __rawBody: bytes, __contentType: contentType }];
+            return [200, { __rawBody: bytes,
+              __contentType: foundrySqlContentType(request.headers.accept, contentType), __varyAccept: true }];
           }
           const rows = sqlJsonRows(entry.rows);
           return [200, {
@@ -1002,7 +1069,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         || !['objectTypes', 'interfaceTypes', 'actionTypes', 'actionTypesFullMetadata', 'queryTypes', 'fullMetadata', 'metadata', 'objects', 'objectSets', 'queries', 'actions'].includes(collection ?? ''))) {
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
-    if (execution && collection === 'actions' && (!a || !execution.binding.invokeActions?.includes(a) || b !== 'apply')) {
+    if (execution && collection === 'actions' && (!a || !execution.binding.invokeActions?.includes(a) || (b !== 'apply' && b !== 'applyWithOverrides'))) {
       throw new HttpError(403, 'PERMISSION_DENIED', 'TransactionActionNotPermitted', { actionType: a });
     }
     const pagedList = (items: unknown[]) => {
@@ -1013,7 +1080,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     };
 
     if (collection === 'scenarios') {
-      scenarioQueryParameters(url.searchParams, get);
+      const listing = get && b === 'objects' && !!c && ((e === undefined && (d === 'edited' || d === 'conflicting'))
+        || (d === 'links' && !!e && f === 'edited' && parts.length === 9));
+      scenarioQueryParameters(url.searchParams, listing);
       if (post && a === 'create' && b === undefined) {
         const body = await readJson(request);
         const view = viewOf(owner);
@@ -1028,26 +1097,37 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           return [204, {}];
         }
         if (get && b === 'editedEntityTypes' && c === undefined) {
-          return [200, { objectTypes: [...new Set(scenarioChanges(scenario).map(edit => edit.objectType))], linkTypes: [] }];
+          return [200, { objectTypes: [...new Set(scenarioChanges(scenario).map(edit => edit.objectType))],
+            linkTypes: linkTypeMappings(scenario.store.model, scenarioLinkChanges(scenario).map(edit => edit.relationRid)) }];
         }
         if (get && b === 'objectTypes' && c === 'edited' && d === undefined) {
           return pagedList([...new Set(scenarioChanges(scenario).map(edit => edit.objectType))]);
         }
         if (get && b === 'objectTypes' && c && d === 'outgoingLinkTypes' && e === 'edited' && f === undefined) {
           scenario.store.type(c);
-          return [200, { data: [] }];
+          const changed = new Set(scenarioLinkChanges(scenario).map(edit => edit.relationRid));
+          return [200, { data: scenario.store.model.links.filter(side => side.sourceType === c && changed.has(side.linkTypeId))
+            .map(side => side.apiName).sort() }];
         }
-        if (get && b === 'objects' && c && e === undefined) {
-          if (d === 'edited') return pagedList(scenarioChanges(scenario, c).map(edit => ({
-            __apiName: edit.objectType, __primaryKey: edit.primaryKey,
-          })));
-          if (d === 'conflicting') return pagedList(scenarios.conflicts(scenario, c, readScenarioBase).map(edit => ({
-            objectTypeApiName: edit.objectType, primaryKeyValue: edit.primaryKey,
-          })));
-        }
-        if (get && b === 'objects' && c && d === 'links' && e && f === 'edited' && parts.length === 9) {
-          findLink(scenario.store.model, c, e);
-          return pagedList([]);
+        if (listing) {
+          const size = url.searchParams.get('pageSize');
+          const token = url.searchParams.get('pageToken');
+          const context = [url.pathname, size, scenario.revision];
+          if (d === 'links') {
+            const side = findLink(scenario.store.model, c, e);
+            const edits = scenarioLinkChanges(scenario).filter(edit => edit.relationRid === side.linkTypeId);
+            const selected = page(edits, size, token, context);
+            return [200, { ...selected, data: groupedEdges(selected.data, side.pairSide === 'A', c, side.targetType, e) }];
+          }
+          // The conflict page size counts examined candidates, including non-conflicts.
+          if (d === 'conflicting') context.push(String(owner.seq));
+          const selected = page(scenarioChanges(scenario, c), size, token, context);
+          const data = d === 'conflicting'
+            ? scenarios.conflicts(scenario, c, selected.data, readScenarioBase).map(edit => ({
+              objectTypeApiName: edit.objectType, primaryKeyValue: edit.primaryKey,
+            }))
+            : selected.data.map(edit => ({ __apiName: edit.objectType, __primaryKey: edit.primaryKey }));
+          return [200, { ...selected, data }];
         }
       }
       throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
@@ -1062,7 +1142,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const view = viewOf(store);
     const model = view.model;
     const scope = scenario ? `scenarioRid=${scenario.rid}` : transaction ? `transactionId=${transaction.id}` : '';
-    const pagePath = scope ? `${url.pathname}?${scope}` : url.pathname;
+    const pagePath = scope ? `${url.pathname}?${scope}`
+      : (objectSetRead || directObjectRead) && branchQuery ? JSON.stringify([url.pathname, branchQuery]) : url.pathname;
     // A fresh view after an awaited request body sees any intervening committed edits.
     const refreshScope = () => {
       if (scenario) scenarios.get(scenario.rid, owner);
@@ -1071,8 +1152,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         store = stagedView(transaction);
       }
     };
-    function loadObjectPage(body: Json, operation: Parameters<typeof loadObjectsPage>[4]) {
-      const load = (materialize: boolean) => loadObjectsPage(model, evaluate(store, body.objectSet), body, pagePath, operation, materialize);
+    function readContext() {
+      // A scenario already includes its pinned branch.
+      return ctxFor(store, scenario ? undefined : branchQuery ?? undefined);
+    }
+    function loadObjectPage(body: Json, operation: Parameters<typeof loadObjectsPage>[4], context = readContext()) {
+      const load = (materialize: boolean) => loadObjectsPage(model, evaluate(store, body.objectSet, true, context), body, pagePath, operation, materialize);
       if (!wantsSnapshotPage(body)) return load(false);
       return readSnapshotPage({
         body, scope: [pagePath, branchQuery, model.rid, options.profile], now: Date.now, store: snapshotPages,
@@ -1111,6 +1196,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         { actions: requested.includeActionTypeFullMetadata, datasources: true }, { queries }, requested)];
     }
     if (collection === 'objectTypes' && get) {
+      branchOverlay(branchQuery ?? undefined);
       if (a === undefined) return pagedList(Object.values(model.objectTypes).map((type) => objectTypeV2(model, type)));
       const type = typeIn(view, store, a);
       if (b === undefined) return [200, objectTypeV2(model, type)];
@@ -1132,6 +1218,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       return [200, readActionMetadata(actionMetadata, url, model, [], context, false, types, body)];
     }
     if (collection === 'interfaceTypes' && get) {
+      branchOverlay(branchQuery ?? undefined);
       if (a === undefined) return pagedList(view.interfaces.map(interfaceMetadata));
       const scope = requireInterface(view.interfaces, a);
       if (b === undefined) return [200, interfaceMetadata(scope)];
@@ -1184,6 +1271,22 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
     if (collection === 'objects' && a !== undefined) {
       const type = typeIn(view, store, a);
+      if (timeSeries) {
+        const stream = ['streamPoints', 'streamValues'].includes(timeSeries[5]);
+        if (stream ? !post : !get) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+        const allowed = ['branch', 'preview', 'sdkPackageRid', 'sdkVersion', ...(timeSeries[5] === 'streamPoints' ? ['format'] : [])];
+        for (const [key, value] of url.searchParams) {
+          if (!allowed.includes(key) || !value || url.searchParams.getAll(key).length !== 1
+              || (key === 'preview' && value !== 'true') || (key === 'format' && !['JSON', 'ARROW'].includes(value))) {
+            throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
+          }
+        }
+        const body = stream ? await readJson(request, false, 4096) : undefined;
+        refreshScope();
+        const result = readTimeSeries(readContext().store, options.timeSeriesByModel?.get(store.model.id),
+          timeSeries, body, new Date(), url.searchParams.get('format') === 'ARROW' ? 'ARROW' : 'JSON');
+        return [result.status, { __streamBody: result.body, __contentType: result.headers.get('content-type') }];
+      }
       if (post && c === undefined && b === 'search') {
         const body = await readJson(request);
         refreshScope();
@@ -1192,35 +1295,35 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
       if (post && c === undefined && b === 'aggregate') {
         const body = await readJson(request);
+        validateAggregateOptions(body, true);
         refreshScope();
         const objectSet = body.where ? { type: 'filter', objectSet: { type: 'base', objectType: a }, where: body.where } : { type: 'base', objectType: a };
-        return [200, aggregate(evaluate(store, objectSet), model, body)];
+        return [200, aggregate(evaluate(store, objectSet, true, readContext()), model, body)];
       }
-      if (post && c === undefined && b === 'count') return [200, { count: store.all(a).length }];
+      if (post && c === undefined && b === 'count') return [200, { count: readContext().store.all(a).length }];
       if (bulkLinks) {
         const params = new URL(url);
         params.searchParams.delete('scenarioRid');
         params.searchParams.delete('branch');
         const body = parseBulkObjectLinks(await readJson(request), params);
         refreshScope();
-        const overlay = scenario ? undefined : branchOverlay(branchQuery ?? undefined);
-        const branchStore = overlay ? sqlObjectSetView(model, applyOverlayToTables(buildSqlSnapshot(owner), overlay)).context.store : store;
-        return [200, loadBulkObjectLinks(model, branchStore, a, body, [pagePath, branchQuery, options.profile, store.version])];
+        return [200, loadBulkObjectLinks(model, readContext().store, a, body, [pagePath, branchQuery, options.profile, store.version])];
       }
       if (get && b === undefined) return [200, await listFromHits(store, url, () => ({
-        hits: store.all(a).map(row => ({ type: a, row })), typeNames: [a],
+        hits: readContext().store.all(a).map(row => ({ type: a, row })), typeNames: [a],
       }))];
       if (get && b !== undefined) {
+        const source = readContext().store;
         const findSource = () => {
-          const key = store.primaryKey(a, b);
-          const row = store.get(a, key);
+          const key = source.primaryKey(a, b);
+          const row = source.get(a, key);
           if (!row) throw new HttpError(404, 'NOT_FOUND', 'ObjectNotFound', objectNotFoundParameters(type, key));
           return row;
         };
         if (c === 'links' && d !== undefined && parts[7] === undefined) return [200, await listFromHits(store, url, () => {
           const row = findSource();
           const link = findLink(model, type.apiName, d);
-          return { hits: traverse(store, link, row).map(target => ({ type: link.targetType, row: target })), typeNames: [link.targetType] };
+          return { hits: traverse(source, link, row).map(target => ({ type: link.targetType, row: target })), typeNames: [link.targetType] };
         })];
         const row = findSource();
         if (c === undefined) {
@@ -1246,13 +1349,14 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         }
         if (c === 'links' && d !== undefined) {
           const link = findLink(model, type.apiName, d);
-          const targets = traverse(store, link, row).map((target) => ({ type: link.targetType, row: target }));
+          const select = selection(model, [link.targetType], { select: queryList(url, 'select') });
+          const targets = traverse(source, link, row).map((target) => ({ type: link.targetType, row: target }));
           const e = parts[7];
-          const wanted = pkKey(store.primaryKey(link.targetType, e));
+          const wanted = pkKey(source.primaryKey(link.targetType, e));
           const pkName = model.objectTypes[link.targetType].primaryKey;
           const hit = targets.find((item) => pkKey(item.row[pkName]) === wanted);
           if (!hit) throw new HttpError(404, 'NOT_FOUND', 'LinkedObjectNotFound', { linkType: d, primaryKey: e });
-          return [200, wireObject(model, hit.type, hit.row, queryList(url, 'select'), false)];
+          return [200, wireObject(model, hit.type, hit.row, select, url.searchParams.get('excludeRid') === 'true')];
         }
       }
     }
@@ -1268,18 +1372,20 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (collection === 'objectSets' && post && b === undefined) {
       const body = await readJson(request);
       refreshScope();
+      const context = readContext();
       switch (a) {
         case 'loadObjects': case 'loadObjectsMultipleObjectTypes': case 'loadObjectsOrInterfaces':
-          return [200, await loadObjectPage(body, a)];
+          return [200, await loadObjectPage(body, a, context)];
         case 'aggregate': {
-          return [200, aggregate(evaluate(store, body.objectSet), model, body)];
+          validateAggregateOptions(body);
+          return [200, aggregate(evaluate(store, body.objectSet, true, context), model, body)];
         }
         case 'createTemporary': {
           const params = new URL(url);
           params.searchParams.delete('scenarioRid');
           params.searchParams.delete('branch');
           validateTemporaryObjectSetQuery(params, true);
-          evaluate(store, body.objectSet);
+          evaluate(store, body.objectSet, true, context);
           const now = Date.now();
           for (const [rid, saved] of temporary) {
             if (saved.expiresAt > now) break;
@@ -1291,43 +1397,58 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           return [200, { objectSetRid: rid }];
         }
         case 'loadLinks': {
-          const result = evaluate(store, body.objectSet);
+          const result = evaluate(store, body.objectSet, true, context);
           if (result.scope) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
-          return [200, loadObjectLinksPage(model, store, result.hits, body, pagePath)];
+          return [200, loadObjectLinksPage(model, context.store, result.hits, body, pagePath, context.followLink)];
         }
       }
     }
-    if (collection === 'actions' && post && a !== undefined && (b === 'apply' || b === 'applyBatch') && c === undefined) {
-      const action = model.actionTypes[a];
+    if (collection === 'actions' && post && a !== undefined && ['apply', 'applyBatch', 'applyWithOverrides', 'applyBatchWithOverrides', 'applyAsync'].includes(b ?? '') && c === undefined) {
+      const action = Object.hasOwn(model.actionTypes, a) ? model.actionTypes[a] : undefined;
       if (!action) throw new HttpError(404, 'NOT_FOUND', 'ActionTypeNotFound', { actionType: a });
-      const body = await readJson(request);
+      const { body, batch } = actionRequest(b!, await readJson(request));
       refreshScope();
       const mode = view.modes?.[a];
-      if (mode === 'validate-only' && (b === 'applyBatch' || body.options?.mode !== 'VALIDATE_ONLY')) {
+      if (mode === 'validate-only' && (batch || body.options?.mode !== 'VALIDATE_ONLY')) {
         // Refused before validation, so nothing is planned or written.
         throw new HttpError(400, 'INVALID_ARGUMENT', 'ActionNotPermitted', {
           actionType: a,
           profile: 'resident',
           allowed: 'VALIDATE_ONLY',
-          reason: b === 'applyBatch' ? 'applyBatch is not served by the resident profile' : 'this action is validate-only on the resident server',
+          reason: batch ? 'applyBatch is not served by the resident profile' : 'this action is validate-only on the resident server',
         });
       }
       const staged = stagedActions.get(owner)?.get(a);
-      if (staged && (scenario || b === 'applyBatch')) {
+      if (staged && (scenario || batch)) {
         throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedStagedActionScope');
       }
-      const executeActions = (requests: Record<string, unknown>[], validateOnly = false) => {
-        const plan: EditPlanner = function* (read) {
+      const linkChanges: PairEdit[] = [];
+      const executeActions = (requests: ActionArguments[], validateOnly = false, operationId?: string) => {
+        const plan: GraphPlan = function* (read) {
           const existingRids = new Set<string>();
-          for (const values of requests) {
-            const edits = actionEdits(action, values, (rule, rid) => {
+          for (const args of requests) {
+            const edits = actionEdits<GraphEdit>(action, args, function* (rule, rid) {
               const source = scenarios.get(rid, owner);
-              if (!rule.objectTypes.length || rule.objectTypes.some(type => !Object.hasOwn(model.objectTypes, type))) {
+              const relations = new Set(rule.linkTypes);
+              if ((!rule.objectTypes.length && !relations.size) || rule.objectTypes.some(type => !Object.hasOwn(model.objectTypes, type))
+                || [...relations].some(id => !model.links.some(side => side.pairSide && side.linkTypeId === id))) {
                 throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioMergeScope', { actionType: a });
               }
-              return scenarioMergeEdits(source, rule.objectTypes, read);
-            });
+              yield* scenarioMergeEdits(source, rule.objectTypes, read);
+              if (relations.size) yield* scenarioLinkChanges(source).filter(edit => relations.has(edit.relationRid));
+            }, (rule, values) => ({
+              type: rule.type, relationRid: rule.relationRid,
+              sourceKey: values[rule.sourceParameter] as PrimaryKey, targetKey: values[rule.targetParameter] as PrimaryKey,
+            }));
             for (const edit of edits) {
+              if ('relationRid' in edit) {
+                if (execution) {
+                  const { forward } = pairSides(model, edit.relationRid);
+                  allowStagedLink(execution.binding, forward.sourceType, forward.apiName);
+                }
+                yield edit;
+                continue;
+              }
               if (execution) allowStagedObject(execution.binding, edit.objectType);
               const type = store.type(edit.objectType);
               const properties = edit.type === 'addObject' ? edit.row : edit.type === 'modifyObject' ? edit.values : {};
@@ -1345,11 +1466,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           // fails, their existing object references still govern access.
           if (existingRids.size) attachments.markLinked(existingRids);
         };
-        if (transaction && !validateOnly) return transaction.stage(plan);
-        return scenario && !validateOnly ? scenarios.commit(scenario, plan) : store.commit(plan, { validateOnly });
+        if (transaction && !validateOnly) return transaction.stage(plan, linkChanges);
+        return scenario && !validateOnly ? scenarios.commit(scenario, plan, linkChanges) : store.commit(plan, { validateOnly, operationId, linkChanges });
       };
-      if (b === 'apply') {
-        const { validation, values } = validateAction(store, action, body.parameters ?? {}, canReadAttachment);
+      const applyOne = async (operationId?: string): Promise<[number, Json]> => {
+        const checked = validateAction(store, action, body.parameters ?? {}, canReadAttachment, body.overrides);
+        const { validation, values } = checked;
         // A value outside a closed oneOf set is refused with 400 when the
         // caller asked to execute (Spec Gap #3); VALIDATE_ONLY still answers
         // 200 INVALID so ActionForm can show the issue. Nothing is written.
@@ -1358,7 +1480,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         }
         if (validation.result === 'INVALID') return [200, { validation }];
         if (body.options?.mode === 'VALIDATE_ONLY') {
-          if (action.rules.some(rule => rule.type === 'applyScenario')) executeActions([values], true);
+          if (action.rules.some(rule => rule.type === 'applyScenario' || rule.type === 'addLink' || rule.type === 'deleteLink')) executeActions([checked], true);
           return [200, { validation }];
         }
         if (staged) {
@@ -1369,8 +1491,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           const run = new StagedOntologyTransaction(owner, model);
           activeTransactions.add(run);
           try {
-            const returnValue = await invokeStagedAction(staged, run, values);
-            const edits = editsResponse(run.commit(), body.options?.returnEdits, run.linkEdits);
+            const returnValue = await invokeStagedAction(staged, run, values, operationId !== undefined);
+            const edits = editsResponse(run.commit(operationId), body.options?.returnEdits, run.linkEdits);
             return [200, { validation, returnValue, ...(edits ? { edits } : {}) }];
           } finally {
             run.close();
@@ -1378,19 +1500,37 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             for (const [rid, entry] of temporary) if (entry.store === run) temporary.delete(rid);
           }
         }
-        const changes = executeActions([values]);
-        const edits = editsResponse(changes, body.options?.returnEdits);
+        const changes = executeActions([checked], false, operationId);
+        const edits = editsResponse(changes, body.options?.returnEdits, linkChanges.map(edit => wirePair(model, edit)));
         return [200, { validation, ...(edits ? { edits } : {}) }];
+      };
+      if (asyncAction) {
+        if (draining) throw new HttpError(503, 'UNAVAILABLE', 'ActionExecutionUnavailable');
+        const operationId = owner.beginAction();
+        // Cross an event-loop boundary before running user code. Do not retain its return value.
+        const task = new Promise<void>(resolve => setImmediate(resolve)).then(async () => {
+          try {
+            const [, output] = await applyOne(operationId);
+            if (output.validation?.result !== 'VALID') owner.failAction(operationId);
+          } catch {
+            owner.failAction(operationId);
+          }
+        }).catch(() => log({ level: 'error', message: 'Failed to record Action failure' }));
+        pendingActions.add(task);
+        void task.finally(() => pendingActions.delete(task));
+        return [200, { operationId }];
       }
+      if (!batch) return applyOne();
       const requests: Json[] = Array.isArray(body.requests) ? body.requests : [];
       if (!requests.length || requests.length > 20) throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidBatchSize');
       const validated = requests.map((item, index) => {
-        const { validation, values } = validateAction(store, action, item.parameters ?? {}, canReadAttachment);
+        const checked = validateAction(store, action, item.parameters ?? {}, canReadAttachment, item.overrides);
+        const { validation } = checked;
         if (validation.result === 'INVALID') throw new HttpError(400, 'INVALID_ARGUMENT', 'ActionValidationFailed', { actionType: a, requestIndex: index, validation });
-        return values;
+        return checked;
       });
       const changes = executeActions(validated);
-      const edits = editsResponse(changes, body.options?.returnEdits);
+      const edits = editsResponse(changes, body.options?.returnEdits, linkChanges.map(edit => wirePair(model, edit)));
       return [200, edits ? { edits } : {}];
     }
     throw new HttpError(get || post ? 404 : 405, get || post ? 'NOT_FOUND' : 'METHOD_NOT_ALLOWED', get || post ? 'RouteNotFound' : 'MethodNotAllowed');
@@ -1472,7 +1612,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       } else if (body?.__streamBody instanceof ReadableStream) {
         status = code;
         response.writeHead(code, {
-          'content-type': FUNCTION_EVENT_STREAM,
+          'content-type': body.__contentType ?? FUNCTION_EVENT_STREAM,
           'cache-control': 'no-store',
           'x-content-type-options': 'nosniff',
           ...cors,
@@ -1487,6 +1627,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           'x-content-type-options': 'nosniff',
           ...(body.__download ? { 'content-disposition': 'attachment', 'content-security-policy': 'sandbox' } : {}),
           ...cors,
+          ...(body.__varyAccept ? { vary: 'Origin, Accept' } : {}),
         });
         response.end(body.__rawBody);
       } else {
@@ -1521,28 +1662,37 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   interface ObjectSubscription {
     kind: 'objects';
     id: string;
-    requestKey: string;
     store: OntologyStore;
     objectSet: Json;
-    propertySet: string[];
-    includeRids: boolean;
-    members: Map<string, Hit>;
+    fields: ReturnType<typeof subscriptionFields>;
+    members: ReturnType<typeof captureObjectMembership>;
   }
-  type Subscription = ObjectSubscription | LinkSubscription;
+  type Subscription = (ObjectSubscription | LinkSubscription) & { requestKey: string; branch?: string };
   const sockets = new Map<WebSocket, Map<string, Subscription>>();
 
   const memberKey = (type: string, pk: PrimaryKey) => `${type}\0${pkKey(pk)}`;
-  const membership = (model: OntologyModel, hits: Hit[]) =>
-    new Map(hits.map(hit => [memberKey(hit.type, hit.row[model.objectTypes[hit.type].primaryKey] as PrimaryKey), hit]));
+  const membership = (store: OntologyStore, result: ReturnType<typeof evaluate>, fields: ReturnType<typeof subscriptionFields>) =>
+    captureObjectMembership(viewOf(store).model, result, fields, options.timeSeriesByModel?.get(store.model.id));
 
   function broadcastChanges(store: OntologyStore, changes: Change[]): void {
-    const model = viewOf(store).model;
     const changedKeys = new Set(changes.map(change => memberKey(change.objectType, change.primaryKey)));
+    // A branch follows the latest commit. Share its projection only within this broadcast.
+    const views = new Map<string | undefined, EvalContext>();
+    function current(branch?: string) {
+      if (!views.has(branch)) views.set(branch, ctxFor(store, branch));
+      return views.get(branch)!;
+    }
     for (const [socket, subs] of sockets) {
       for (const sub of subs.values()) {
         if (sub.store !== store || socket.readyState !== 1) continue;
         if (sub.kind === 'links') {
-          const updates = sub.changes(changes);
+          let updates: ReturnType<LinkSubscription['changes']>;
+          try {
+            updates = sub.changes(changes, current(sub.branch));
+          } catch {
+            socket.close(1013, 'Link subscription requires resynchronization');
+            continue;
+          }
           if (updates.length) {
             const message = JSON.stringify({ type: 'updates', id: sub.id, updates });
             if (Buffer.byteLength(message) + socket.bufferedAmount > MAX_BODY_BYTES) {
@@ -1554,32 +1704,20 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           }
           continue;
         }
-        let result: ReturnType<typeof evaluate>;
+        let next: ObjectSubscription['members'];
         try {
-          result = evaluate(store, sub.objectSet);
+          const result = evaluate(store, sub.objectSet, false, current(sub.branch));
+          next = membership(store, result, sub.fields);
         } catch {
           socket.close(1013, 'Object subscription requires resynchronization');
           continue;
         }
-        const next = membership(model, result.hits);
-        const updates: Json[] = [];
-        // Edits to a filter or link source can change membership without
-        // editing any of the subscribed objects themselves.
-        for (const [key, before] of sub.members) {
-          if (!next.has(key)) {
-            const object = wireObject(model, before.type, before.row, [model.objectTypes[before.type].primaryKey], !sub.includeRids);
-            updates.push({ type: 'object', state: 'REMOVED', object });
-          }
-        }
-        for (const [key, hit] of next) {
-          if (sub.members.has(key) && !changedKeys.has(key)) continue;
-          const select = subscriptionSelection(model, hit.type, sub.propertySet, result.scope);
-          const object = wireObject(model, hit.type, hit.row, select, !sub.includeRids);
-          updates.push({ type: 'object', state: 'ADDED_OR_UPDATED', object });
-        }
+        // Branch edits may mask the changed row. A reference can also update independently.
+        const change = diffObjectMembership(sub.members, next,
+          sub.branch || sub.fields.references.length ? undefined : changedKeys);
         sub.members = next;
-        if (!updates.length) continue;
-        const message = JSON.stringify({ type: 'objectSetChanged', id: sub.id, updates });
+        if (!change) continue;
+        const message = JSON.stringify({ ...change, id: sub.id });
         if (Buffer.byteLength(message) + socket.bufferedAmount > MAX_BODY_BYTES) {
           socket.close(1013, 'Object subscription requires resynchronization');
         } else {
@@ -1610,7 +1748,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (!tokenMatches(expected, presented)) return reject(401, 'Unauthorized');
     if (!store) return reject(404, 'Not Found');
     const scope = url.searchParams.get('scenarioRid');
-    if (url.searchParams.getAll('scenarioRid').length > 1 || scope === '') return reject(400, 'Invalid Scenario Subscription');
+    const urlBranch = url.searchParams.get('branch');
+    if (url.searchParams.getAll('scenarioRid').length > 1 || scope === ''
+        || url.searchParams.getAll('branch').length > 1 || urlBranch === '') return reject(400, 'Invalid Scenario Subscription');
     if (scope) {
       try { scenarios.get(scope, store); } catch { return reject(404, 'Scenario Not Found'); }
     }
@@ -1625,10 +1765,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         try { message = JSON.parse(String(data)); } catch { ws.close(1003, 'invalid json'); return; }
         if (!Array.isArray(message?.requests)) return;
         // Match repeated definitions one-for-one in previous request order.
-        const existing = Map.groupBy(
-          [...subs.values()].reverse().filter(sub => sub.kind === 'objects'),
-          sub => sub.requestKey,
-        );
+        const existing = Map.groupBy([...subs.values()].reverse(), sub => sub.requestKey);
         const next = new Map<string, Subscription>();
         const responses = message.requests.map((item: Json) => {
           try {
@@ -1638,25 +1775,31 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
               throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidScenarioSubscription');
             }
             const scenario = selector ? scenarios.get(selector, store) : undefined;
-            const branch = item.branch ?? url.searchParams.get('branch') ?? undefined;
-            if (scenario) checkScenarioBranch(scenario, branch);
-            else if (branch && branch !== 'main' && branch !== 'master') {
-              throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'branch' });
+            const selected = Object.hasOwn(item, 'branch') ? item.branch : urlBranch ?? undefined;
+            if (selected !== undefined && (typeof selected !== 'string' || !selected)) {
+              throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidScenarioSubscription');
             }
+            if (scenario) checkScenarioBranch(scenario, selected);
+            const branch = scenario ? undefined : selected;
             const scopedStore = scenario?.store ?? store!;
             if (linkStream) {
-              const id = randomUUID();
-              const sub = createLinkSubscription(id, scopedStore, viewOf(scopedStore).model, item);
-              next.set(id, sub);
-              return { type: 'success', id };
+              if (!Array.isArray(item.linkTypes) || item.linkTypes.some(name => typeof name !== 'string')) {
+                throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidLinkSubscription');
+              }
+              const requestKey = subscriptionKey([selector, selected, item.selectedObjects, [...new Set(item.linkTypes)].sort()]);
+              const retained = existing.get(requestKey)?.pop();
+              const sub = retained ?? {
+                ...createLinkSubscription(randomUUID(), scopedStore, viewOf(scopedStore).model, item, ctxFor(scopedStore, branch)),
+                requestKey, branch,
+              };
+              next.set(sub.id, sub);
+              return { type: 'success', id: sub.id };
             }
-            const propertySet = Array.isArray(item.propertySet) ? item.propertySet : [];
-            const includeRids = item.objectLoadingResponseOptions?.shouldLoadObjectRids === true;
+            const fields = subscriptionFields(item);
             const requestKey = subscriptionKey([
-              selector ?? null, item.objectSet, [...new Set(propertySet)].sort(), item.referenceSet ?? [],
-              includeRids, item.objectLoadingResponseOptions?.includePropertySecurities === true,
+              selector ?? null, selected, item.objectSet, fields, item.objectLoadingResponseOptions?.includePropertySecurities === true,
             ]);
-            const result = evaluate(scopedStore, item.objectSet, false);
+            const result = evaluate(scopedStore, item.objectSet, false, ctxFor(scopedStore, branch));
             const retained = existing.get(requestKey)?.pop();
             if (retained) {
               next.set(retained.id, retained);
@@ -1664,8 +1807,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             }
             const id = randomUUID();
             next.set(id, {
-              kind: 'objects', id, requestKey, store: scopedStore, objectSet: item.objectSet,
-              propertySet, includeRids, members: membership(viewOf(scopedStore).model, result.hits),
+              kind: 'objects', id, requestKey, branch, store: scopedStore, objectSet: item.objectSet,
+              fields, members: membership(scopedStore, result, fields),
             });
             return { type: 'success', id };
           } catch (error) {
@@ -1677,15 +1820,13 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         subs = next;
         sockets.set(ws, next);
         ws.send(JSON.stringify({ type: 'subscribeResponses', id: message.id, responses }));
-        if (!linkStream) {
-          const activeRequests = new Set([...next.values()].filter(sub => sub.kind === 'objects').map(sub => sub.requestKey));
-          for (const sub of previous.values()) {
-            // Identical requests have no client-provided identity. The acknowledgement
-            // accounts for duplicate slots; closing a remapped ID would confuse OSDK.
-            if (sub.kind === 'objects' && !activeRequests.has(sub.requestKey)) ws.send(JSON.stringify({
-              type: 'subscriptionClosed', id: sub.id, cause: { type: 'reason', reason: 'USER_CLOSED' },
-            }));
-          }
+        const activeRequests = new Set([...next.values()].map(sub => sub.requestKey));
+        for (const sub of previous.values()) {
+          // Identical requests have no client-provided identity. The acknowledgement
+          // accounts for duplicate slots; closing a remapped ID would confuse OSDK.
+          if (!activeRequests.has(sub.requestKey)) ws.send(JSON.stringify({
+            type: 'subscriptionClosed', id: sub.id, cause: { type: 'reason', reason: 'USER_CLOSED' },
+          }));
         }
       });
     });
@@ -1701,6 +1842,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   let closed: Promise<void> | undefined;
   const close = async () => {
     try {
+      draining = true;
+      await Promise.allSettled([...pendingActions]);
       clearInterval(attachmentSweep);
       localFunctionExecutions.close();
       for (const execution of stagedCredentials.values()) execution.active = false;

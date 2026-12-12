@@ -1,3 +1,5 @@
+export const TIME_SERIES_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)\/timeseries\/([^/]+)\/(firstPoint|lastPoint|streamPoints|latestValue|streamValues)$/;
+
 export type SeriesKind = 'numeric' | 'string' | 'sensor' | 'geo';
 export type SeriesValue = number | string | { type: 'Point'; coordinates: number[] };
 export type SeriesPoint = { time: string; value: SeriesValue };
@@ -24,11 +26,20 @@ export function timeSeriesMetadataType<T extends { type: string }>(dataType: T) 
   }
 }
 
+export function geotimeReference(value: unknown) {
+  if (!isRecord(value) || Object.keys(value).length !== 2 || !Object.hasOwn(value, 'geotimeSeriesId')
+      || !Object.hasOwn(value, 'geotimeSeriesIntegrationRid')) return undefined;
+  const { geotimeSeriesId, geotimeSeriesIntegrationRid } = value;
+  if (!isSeriesId(geotimeSeriesId) || !isSeriesId(geotimeSeriesIntegrationRid)) return undefined;
+  return { geotimeSeriesId, geotimeSeriesIntegrationRid };
+}
+
 export function seriesForProperty(type: string, value: unknown, series: ReadonlyMap<string, PublishedSeries> | undefined) {
   if (type === 'geotimeSeriesReference') {
-    if (!isRecord(value) || Object.keys(value).length !== 2 || !isSeriesId(value.geotimeSeriesId)) return undefined;
-    const found = series?.get(value.geotimeSeriesId);
-    return found?.kind === 'geo' && found.integrationRid === value.geotimeSeriesIntegrationRid ? found : undefined;
+    const ref = geotimeReference(value);
+    if (!ref) return undefined;
+    const found = series?.get(ref.geotimeSeriesId);
+    return found?.kind === 'geo' && found.integrationRid === ref.geotimeSeriesIntegrationRid ? found : undefined;
   }
   const found = isSeriesId(value) ? series?.get(value) : undefined;
   if (type === 'numericTimeseries' && found?.kind === 'numeric') return found;

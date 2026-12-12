@@ -1,4 +1,5 @@
-import { isLinkActionRule, type ActionRuleModel, type ActionTypeModel } from './model.mts';
+import { checkActionConstraints } from './action-constraints.mts';
+import { isLinkActionRule, type WireDataType, type ActionRuleModel, type ActionTypeModel } from './model.mts';
 import { parseOntologyType } from '../ontology-sql-types.mts';
 
 type CarObjectType = { key: string[]; attributes?: Record<string, unknown> };
@@ -34,6 +35,12 @@ export function validateCarActionTypes(input: unknown, objectTypes: ReadonlyMap<
             || parameter.allowedValues.some(value => !['string', 'number', 'boolean'].includes(typeof value))))) {
         throw new Error(`invalid Action parameter ${name}.${key}`);
       }
+    }
+    const earlier = new Map<string, WireDataType>();
+    for (const key of action.parameterOrdering) {
+      const entry = action.parameters[key];
+      checkActionConstraints(entry, earlier, name + '.' + key);
+      earlier.set(key, entry.dataType);
     }
     const parameter = (name: string) => safeName(name) && Object.hasOwn(action.parameters, name) && action.parameters[name];
     const supportedRelation = (rid: string) => {
@@ -92,7 +99,10 @@ export function validateCarActionTypes(input: unknown, objectTypes: ReadonlyMap<
       for (const [property, source] of Object.entries(rule.propertyValues)) {
         if (!safeName(property) || property === 'connectorId' || !(type.key.includes(property) || Object.hasOwn(type.attributes ?? {}, property))
             || !record(source) || !((source.type === 'parameterId' && Object.hasOwn(action.parameters, source.parameterId))
-            || (source.type === 'staticValue' && Object.hasOwn(source, 'value')))) {
+            || (source.type === 'staticValue' && Object.hasOwn(source, 'value'))
+            || (source.type === 'uniqueIdentifier' && typeof source.linkId === 'string' && source.linkId.length > 0
+              && (type.attributes?.[property] ?? 'string') === 'string')
+            || (source.type === 'currentTime' && type.attributes?.[property] === 'timestamp'))) {
           throw new Error(`invalid Action property assignment ${name}.${property}`);
         }
       }

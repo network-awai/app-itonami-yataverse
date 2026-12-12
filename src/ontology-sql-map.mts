@@ -1,4 +1,4 @@
-import { parseSqlTimestamp, SqlTimestamp } from './ontology-sql-datetime.mts';
+import { isSqlTimestampType, parseSqlTimestamp, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { castDecimal } from './ontology-sql-decimal.mts';
 import { int64ToJson, parseInt64 } from './ontology-sql-int64.mts';
 import { needsSqlValueDecoding, type ScalarArrowType, type SqlArrowType } from './ontology-sql-types.mts';
@@ -51,7 +51,7 @@ export function sqlMapEntries(value: unknown, Error: ErrorCtor = InvalidMapValue
 
 export function checkSqlMapKey(key: unknown, type: ScalarArrowType, Error: ErrorCtor): asserts key is SqlMapKey {
   const valid = type === 'Bool' ? typeof key === 'boolean'
-    : type === 'Utf8' || type === 'Date32' || type === 'TimestampMicrosecond' ? typeof key === 'string'
+    : type === 'Utf8' || type === 'Date32' || isSqlTimestampType(type) ? typeof key === 'string'
     : type.startsWith('Int') ? typeof key === 'bigint' || (typeof key === 'number' && Number.isSafeInteger(key))
     : (type === 'Float32' || type === 'Float64') && typeof key === 'number' && Number.isFinite(key);
   if (!valid) throw new Error('sql-invalid-map-key', `result key does not match ${type}`);
@@ -68,8 +68,8 @@ export function lookupSqlMapKey(map: Map<unknown, unknown>, key: unknown): unkno
 /** Restore typed values lazily when reading a declared column from stored JSON. */
 export function readTypedSqlValue(value: unknown, type: SqlArrowType | undefined, Error: ErrorCtor): unknown {
   if (value == null) return value;
-  if (type === 'TimestampMicrosecond') {
-    const timestamp = parseSqlTimestamp(value);
+  if (isSqlTimestampType(type)) {
+    const timestamp = parseSqlTimestamp(value, type);
     if (!timestamp) throw new Error('sql-invalid-timestamp', 'stored value is not a timestamp');
     return timestamp;
   }
@@ -87,7 +87,7 @@ export function readTypedSqlValue(value: unknown, type: SqlArrowType | undefined
   if (type.kind === 'Map') {
     if (value instanceof SqlMap) return value;
     const entries = Array.from(sqlMapEntries(value, Error), ([storedKey, entry]) => {
-      const key = type.key === 'TimestampMicrosecond' ? parseSqlTimestamp(storedKey)?.toString()
+      const key = isSqlTimestampType(type.key) ? parseSqlTimestamp(storedKey, type.key)?.toString()
         : type.key === 'Int64' ? readTypedSqlValue(storedKey, type.key, Error) : storedKey;
       checkSqlMapKey(key, type.key, Error);
       return [key, readTypedSqlValue(entry, type.value, Error)] as const;

@@ -104,7 +104,7 @@ function linkDefinitions(model: OntologyModel): LinkDefinition[] {
     definitions.set(rid, group);
   }
   return [...definitions].map(([rid, group]) => {
-    const reverse = group.find(link => link.cardinality === 'ONE');
+    const reverse = group.find(link => link.pairSide === 'B' || link.cardinality === 'ONE');
     const forward = group.find(link => link !== reverse);
     return { rid, forward, reverse: reverse ?? group[1] };
   });

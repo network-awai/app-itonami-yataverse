@@ -4,6 +4,9 @@
 // model. `fromMakerIr` is deterministic, so a model file can be regenerated
 // from the same IR and compared byte for byte.
 
+import type { ParameterArraySize } from '@osdk/foundry.ontologies';
+import { datetimeConstraint } from './action-datetime.mts';
+import { checkActionConstraints, type ActionConstraint } from './action-constraints.mts';
 import { validStructFieldNames } from '../ontology-sql-types.mts';
 import { vectorDimension, vectorMetric } from '../ontology-vector-types.mts';
 
@@ -46,11 +49,15 @@ export interface LinkModel {
   cardinality: 'ONE' | 'MANY';
   sourceKey: string;
   targetKey: string;
+  /** Orientation of an independent many-to-many key pair. */
+  pairSide?: 'A' | 'B';
   /** Property on the many side that stores the foreign key. */
   foreignKeyProperty: string;
 }
 
 export type ValueSource =
+  | { type: 'uniqueIdentifier'; linkId: string }
+  | { type: 'currentTime' }
   | { type: 'parameterId'; parameterId: string }
   | { type: 'staticValue'; value: unknown };
 
@@ -82,7 +89,30 @@ export function isLinkActionRule(rule: ActionRuleModel): rule is LinkActionRuleM
   return rule.type === 'addLink' || rule.type === 'deleteLink';
 }
 
+export type ActionDefault =
+  | { type: 'staticValue'; value: unknown }
+  | { type: 'objectParameterPropertyValue'; parameterId: string; propertyTypeId: string };
+
+export interface ParameterOverride {
+  arraySize?: ParameterArraySize;
+  optionLabels?: string[];
+  condition: IrCondition;
+  defaultValue?: ActionDefault;
+  required?: boolean;
+  constraint?: ActionConstraint;
+  /** null opens allowed values, replacing any base restriction. */
+  allowedValues?: Array<string | number | boolean> | null;
+  visibility?: 'editable' | 'disabled' | 'hidden';
+}
+
 export interface ActionParameterModel {
+  arraySize?: ParameterArraySize;
+  typeClasses?: Array<{ kind: string; name: string }>;
+  suggestedValues?: Array<string | number | boolean>;
+  optionLabels?: string[];
+  constraint?: ActionConstraint;
+  conditionalOverrides?: ParameterOverride[];
+  defaultValue?: ActionDefault;
   dataType: WireDataType;
   required: boolean;
   /** Values from a maker `oneOf` allowedValues list that does not allow other values; enforced by validateAction. */
@@ -187,11 +217,40 @@ function wireType(irType: Json, path: string): WireDataType {
 
 function staticValue(value: Json): unknown {
   const inner = value?.[value?.type];
+  if (value?.type === 'date' && typeof inner?.dateValue === 'string') return inner.dateValue;
   if (inner && typeof inner === 'object' && value.type in inner) return inner[value.type];
   return inner;
 }
 
+// Maker encodes list constants in named containers (e.g. stringList.strings).
+// Restrict defaults to ordinary values. Resource references require separate authorization.
+function actionDefault(prefill: Json, type: WireDataType, path: string): ActionDefault {
+  const list = type.type === 'array';
+  const kind = list ? (type.subType as WireDataType).type : type.type;
+  if (!['string', 'boolean', 'integer', 'double', 'date', 'timestamp'].includes(kind)) {
+    throw new Error(`unsupported default type at ${path}`);
+  }
+  if (prefill?.type === 'objectParameterPropertyValue') {
+    const ref = prefill.objectParameterPropertyValue;
+    if (typeof ref?.parameterId === 'string' && typeof ref.propertyTypeId === 'string' && ref.structFieldApiName === undefined) {
+      return { type: prefill.type, parameterId: ref.parameterId, propertyTypeId: ref.propertyTypeId };
+    }
+  }
+  if (prefill?.type === 'staticValue' && prefill.staticValue?.type === (list ? kind + 'List' : kind)) {
+    const inner = staticValue(prefill.staticValue);
+    const value = list ? inner?.[kind + 's'] : inner;
+    if (value != null && Array.isArray(value) === list) return { type: 'staticValue', value };
+  }
+  throw new Error(`invalid or unsupported default at ${path}`);
+}
+
 function valueSource(value: Json): ValueSource {
+  if (value?.type === 'currentTime' && value.currentTime && typeof value.currentTime === 'object' && !Array.isArray(value.currentTime)) {
+    return { type: 'currentTime' };
+  }
+  if (value?.type === 'uniqueIdentifier' && typeof value.uniqueIdentifier?.linkId === 'string' && value.uniqueIdentifier.linkId) {
+    return { type: 'uniqueIdentifier', linkId: value.uniqueIdentifier.linkId };
+  }
   if (value?.type === 'parameterId') return { type: 'parameterId', parameterId: value.parameterId };
   if (value?.type === 'staticValue') return { type: 'staticValue', value: staticValue(value.staticValue) };
   throw new Error(`unsupported logic rule value ${JSON.stringify(value)}`);
@@ -201,20 +260,162 @@ function sortRecord<T>(record: Record<string, T>): Record<string, T> {
   return Object.fromEntries(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
-/**
- * The closed value list of a maker `oneOf` allowedValues block
- * ({ type: 'oneOf', oneOf: { type: 'oneOf', oneOf: { labelledValues, otherValueAllowed } } }),
- * or undefined when there is none or other values are allowed.
- */
-export function oneOfValues(allowed: Json | undefined): Array<string | number | boolean> | undefined {
-  if (allowed?.type !== 'oneOf') return undefined;
+type Option = string | number | boolean;
+
+function oneOfSettings(allowed: Json | undefined): {
+  allowedValues?: Option[]; suggestedValues?: Option[]; optionLabels?: string[];
+} {
+  if (allowed?.type !== 'oneOf') return {};
   const body = allowed.oneOf?.oneOf ?? allowed.oneOf;
-  if (body?.otherValueAllowed?.allowed === true || !Array.isArray(body?.labelledValues)) return undefined;
-  const values = body.labelledValues.map((item: Json) => {
-    const value = item?.value;
-    return value && typeof value === 'object' && typeof value.type === 'string' ? value[value.type] : value;
-  }).filter((value: unknown) => ['string', 'number', 'boolean'].includes(typeof value));
-  return values.length ? values : undefined;
+  if (!Array.isArray(body?.labelledValues)) return {};
+  const values: Option[] = [];
+  const labels: string[] = [];
+  for (const item of body.labelledValues) {
+    const value = item?.value && typeof item.value === 'object' ? staticValue(item.value) : item?.value;
+    if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') continue;
+    values.push(value);
+    labels.push(typeof item.label === 'string' ? item.label : String(value));
+  }
+  const open = body.otherValueAllowed?.allowed === true;
+  if (!open && !values.length) return {};
+  return {
+    ...(open ? { suggestedValues: values } : { allowedValues: values }),
+    ...(labels.some((label, i) => label !== String(values[i])) ? { optionLabels: labels } : {}),
+  };
+}
+
+/** Only a closed list restricts submitted values. */
+export function oneOfValues(allowed: Json | undefined) {
+  return oneOfSettings(allowed).allowedValues;
+}
+
+// Maker represents list cardinality as an alternative to a boolean requirement.
+function parameterRequirement(config: Json | undefined, type: WireDataType, path: string) {
+  if (config?.type !== 'listLengthValidation') return { required: config?.type === 'required' };
+  const body = config.listLengthValidation;
+  if (type.type !== 'array' || !body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new Error('invalid list requirement at ' + path);
+  }
+  const { minLength: gte, maxLength: lte } = body;
+  if (gte == null && lte == null) return { required: false };
+  return { required: gte > 0, arraySize: { ...(gte != null ? { gte } : {}), ...(lte != null ? { lte } : {}) } };
+}
+
+// Maker also emits empty text/range bodies for unrestricted parameters.
+// In an override they explicitly clear the base allowed-values block.
+function actionConstraint(allowed: Json | undefined, type: WireDataType, path: string): ActionConstraint | null | undefined {
+  const fail = (): never => { throw new Error('invalid Action constraint at ' + path); };
+  if (allowed?.type === 'datetime') return datetimeConstraint(allowed.datetime?.datetime, type, path);
+  if (allowed?.type === 'text') {
+    const text = allowed.text?.text;
+    if (!text || (text.regex !== undefined && typeof text.regex?.regex !== 'string')) return fail();
+    if (typeof text !== 'object' || Array.isArray(text)) return fail();
+    if (!Object.keys(text).length) return null;
+    return {
+      type: 'text',
+      ...(text.minLength !== undefined ? { minLength: text.minLength } : {}),
+      ...(text.maxLength !== undefined ? { maxLength: text.maxLength } : {}),
+      ...(text.regex ? { regex: text.regex.regex } : {}),
+      ...(text.regex?.failureMessage !== undefined ? { configuredFailureMessage: text.regex.failureMessage } : {}),
+    };
+  }
+  if (allowed?.type === 'range') {
+    const range = allowed.range?.range;
+    if (!range || typeof range !== 'object' || Array.isArray(range)) return fail();
+    if (!Object.keys(range).length) return null;
+    const bound = (entry: Json) => {
+      const source = entry?.value;
+      const inclusive = entry?.inclusive;
+      if (source?.type === 'parameterId' && typeof source.parameterId === 'string') {
+        return { inclusive, parameterId: source.parameterId };
+      }
+      if (source?.type === 'parameterLength' && source.parameterLength?.type === 'parameterId') {
+        return { inclusive, parameterId: source.parameterLength.parameterId, length: true as const };
+      }
+      if (source?.type === 'staticValue' && ['integer', 'double'].includes(source.staticValue?.type)) {
+        const value = staticValue(source.staticValue);
+        if (typeof value === 'number') return { inclusive, value };
+      }
+      return fail();
+    };
+    return { type: 'range',
+      ...(range.minimum !== undefined ? { minimum: bound(range.minimum) } : {}),
+      ...(range.maximum !== undefined ? { maximum: bound(range.maximum) } : {}),
+    };
+  }
+}
+
+/** Validate dependencies at import, including branches short-circuited at runtime. */
+function checkOverrideCondition(condition: Json, earlier: ReadonlyMap<string, WireDataType>, path: string): void {
+  const body = condition?.[condition?.type];
+  switch (condition?.type) {
+    case 'true': case 'false': return;
+    case 'and': case 'or':
+      if (!Array.isArray(body?.conditions) || !body.conditions.length) break;
+      for (const part of body.conditions) checkOverrideCondition(part, earlier, path);
+      return;
+    case 'not':
+      checkOverrideCondition(body?.condition ?? body, earlier, path);
+      return;
+    case 'comparison':
+      if (!body?.operator) break;
+      for (const side of [body.left, body.right]) {
+        if (side?.type === 'staticValue' && staticValue(side.staticValue) !== undefined) continue;
+        if (side?.type === 'parameterLength' && side.parameterLength?.type === 'parameterId'
+            && earlier.get(side.parameterLength.parameterId)?.type === 'array') continue;
+        const id = side?.type === 'parameterId' ? side.parameterId
+          : side?.type === 'objectParameterPropertyValue' ? side.objectParameterPropertyValue?.parameterId : undefined;
+        if (!earlier.has(id)) throw new Error(`expected earlier parameter in condition at ${path}`);
+      }
+      return;
+  }
+  throw new Error(`unsupported override condition at ${path}`);
+}
+
+function parameterOverride(entry: Json, type: WireDataType, earlier: ReadonlyMap<string, WireDataType>, path: string): ParameterOverride {
+  checkOverrideCondition(entry?.condition, earlier, path);
+  const override: ParameterOverride = { condition: entry.condition };
+  const seen = new Set<string>();
+  if (!Array.isArray(entry.parameterBlockOverrides) || !entry.parameterBlockOverrides.length) {
+    throw new Error(`empty parameter override at ${path}`);
+  }
+  for (const block of entry.parameterBlockOverrides) {
+    if (seen.has(block.type)) throw new Error(`duplicate parameter override at ${path}`);
+    seen.add(block.type);
+    switch (block.type) {
+      case 'prefill':
+        override.defaultValue = actionDefault(block.prefill?.prefill, type, path);
+        break;
+      case 'parameterRequired': {
+        const config = block.parameterRequired?.required;
+        if (!['required', 'notRequired', 'listLengthValidation'].includes(config?.type)) {
+          throw new Error(`unsupported required override at ${path}`);
+        }
+        Object.assign(override, parameterRequirement(config, type, path));
+        break;
+      }
+      case 'allowedValues': {
+        const allowed = block.allowedValues?.allowedValues;
+        const options = oneOfSettings(allowed);
+        const constraint = actionConstraint(allowed, type, path);
+        if (constraint) override.constraint = constraint;
+        else if (constraint === null) override.allowedValues = null;
+        else if (options.allowedValues) Object.assign(override, options);
+        else if (allowed?.type === 'oneOf' && allowed.oneOf?.oneOf?.otherValueAllowed?.allowed === true) override.allowedValues = null;
+        else throw new Error(`unsupported constraint override at ${path}`);
+        break;
+      }
+      case 'visibility': {
+        // A form-only block still participates in first-match selection.
+        const visibility = block.visibility?.visibility?.type;
+        if (!['editable', 'disabled', 'hidden'].includes(visibility)) throw new Error(`invalid visibility at ${path}`);
+        override.visibility = visibility;
+        break;
+      }
+      default: throw new Error(`unsupported parameter override at ${path}`);
+    }
+  }
+  return override;
 }
 
 export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; description: string; source?: OntologySourceReceipt }): OntologyModel {
@@ -248,7 +449,32 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
   const links: LinkModel[] = [];
   for (const [id, block] of Object.entries<Json>(ontology.linkTypes ?? {})) {
     const def = block.linkType.definition;
-    if (def.type !== 'oneToMany') throw new Error(`link ${id}: only oneToMany links are supported, got ${def.type}`);
+    if (def.type === 'manyToMany') {
+      const pair = def.manyToMany;
+      const side = (key: 'A' | 'B') => {
+        const name = pair['objectTypeRid' + key];
+        const mapping = pair['objectType' + key + 'PrimaryKeyPropertyMapping'];
+        const primary = objectTypes[name]?.primaryKey;
+        if (!Object.hasOwn(objectTypes, name) || !primary || !Array.isArray(mapping) || mapping.length !== 1
+          || ![mapping[0]?.from, mapping[0]?.to].every(field => field?.apiName === primary && field.object === name)) {
+          throw new Error(`link ${id}: invalid ${key} primary key mapping`);
+        }
+        return name;
+      };
+      const a = side('A'), b = side('B');
+      const direction = (sourceType: string, targetType: string, metadata: Json, pairSide: 'A' | 'B') => {
+        if (typeof metadata?.apiName !== 'string' || !metadata.apiName) throw new Error(`link ${id}: missing side API name`);
+        links.push({
+          apiName: metadata.apiName, displayName: metadata.displayMetadata?.displayName ?? metadata.apiName,
+          linkTypeId: id, sourceType, targetType, cardinality: 'MANY', pairSide,
+          sourceKey: objectTypes[sourceType].primaryKey, targetKey: objectTypes[targetType].primaryKey, foreignKeyProperty: '',
+        });
+      };
+      direction(a, b, pair.objectTypeAToBLinkMetadata, 'A');
+      direction(b, a, pair.objectTypeBToALinkMetadata, 'B');
+      continue;
+    }
+    if (def.type !== 'oneToMany') throw new Error(`link ${id}: expected oneToMany or manyToMany, got ${def.type}`);
     const o = def.oneToMany;
     const mapping = o.oneSidePrimaryKeyToManySidePropertyMapping?.[0];
     if (!mapping) throw new Error(`link ${id} has no key mapping`);
@@ -277,6 +503,14 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
       foreignKeyProperty: mapping.to.apiName,
     });
   }
+  // Legacy FK definitions can have repeated side names. Reject ambiguity involving an independent pair.
+  const sideNames = new Map<string, LinkModel>();
+  for (const link of links) {
+    const side = JSON.stringify([link.sourceType, link.apiName]);
+    if (sideNames.has(side) && (link.pairSide || sideNames.get(side)?.pairSide)) throw new Error(`duplicate link ${link.sourceType}.${link.apiName}`);
+    sideNames.set(side, link);
+  }
+  const pairs = new Map(links.filter(link => link.pairSide === 'A').map(link => [link.linkTypeId, link]));
   links.sort((a, b) => (a.sourceType + '\0' + a.apiName < b.sourceType + '\0' + b.apiName ? -1 : 1));
 
   const actionTypes: Record<string, ActionTypeModel> = {};
@@ -284,17 +518,50 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     const at = block.actionType;
     const validations = at.actionTypeLogic?.validation ?? {};
     const parameters: Record<string, ActionParameterModel> = {};
-    for (const [id, param] of Object.entries<Json>(at.metadata.parameters ?? {})) {
-      const validation = validations.parameterValidations?.[id]?.defaultValidation?.validation;
-      const required = validation?.required?.type === 'required';
-      const allowedValues = oneOfValues(validation?.allowedValues);
+    const declared = at.metadata.parameters ?? {};
+    const ids = Object.keys(declared);
+    const order: string[] = at.metadata.parameterOrdering ?? ids;
+    const earlier = new Map<string, WireDataType>();
+    if (!Array.isArray(order) || new Set(order).size !== order.length || order.length !== ids.length
+        || order.some(id => typeof id !== 'string' || !Object.hasOwn(declared, id))) {
+      throw new Error(`action ${apiName}: invalid parameter ordering`);
+    }
+    const kind = (t: WireDataType) => t.type === 'array' ? (t.subType as WireDataType).type + 'List' : t.type;
+    for (const id of order) {
+      const param = declared[id];
+      const definition = validations.parameterValidations?.[id];
+      const validation = definition?.defaultValidation?.validation;
+      const prefill = definition?.defaultValidation?.display?.prefill;
+      const path = `${meta.id}.actions.${apiName}.${id}`;
+      const dataType = wireType(param.type, path);
+      const conditionalOverrides: ParameterOverride[] = (definition?.conditionalOverrides ?? []).map((entry: Json) =>
+        parameterOverride(entry, dataType, earlier, path));
+      const defaultValue = prefill === undefined ? undefined : actionDefault(prefill, dataType, path);
+      for (const ref of [defaultValue, ...conditionalOverrides.map(entry => entry.defaultValue)]) {
+        if (ref?.type !== 'objectParameterPropertyValue') continue;
+        if (!earlier.has(ref.parameterId)) throw new Error(`expected earlier parameter in default at ${path}`);
+        const target = parameters[ref.parameterId].dataType;
+        const type = target.type === 'object' ? objectTypes[String(target.objectTypeApiName)] : undefined;
+        if (!type?.properties || !Object.hasOwn(type.properties, ref.propertyTypeId)
+            || kind(type.properties[ref.propertyTypeId].dataType) !== kind(dataType)) {
+          throw new Error(`action ${apiName}: invalid default property for ${id}`);
+        }
+      }
+      const typeClasses = param.displayMetadata?.typeClasses;
+      const constraint = actionConstraint(validation?.allowedValues, dataType, path);
       parameters[id] = {
-        dataType: wireType(param.type, `${meta.id}.actions.${apiName}.${id}`),
-        required,
-        ...(allowedValues ? { allowedValues } : {}),
+        dataType,
+        ...(constraint ? { constraint } : {}),
+        ...(defaultValue ? { defaultValue } : {}),
+        ...(conditionalOverrides.length ? { conditionalOverrides } : {}),
+        ...parameterRequirement(validation?.required, dataType, path),
+        ...oneOfSettings(validation?.allowedValues),
+        ...(typeClasses?.length ? { typeClasses } : {}),
         ...(param.displayMetadata?.displayName ? { displayName: param.displayMetadata.displayName } : {}),
         ...(param.displayMetadata?.description ? { description: param.displayMetadata.description } : {}),
       };
+      checkActionConstraints(parameters[id], earlier, path);
+      earlier.set(id, dataType);
     }
     const objectTypeOfParameter = (id: string) => {
       const dataType = parameters[id]?.dataType;
@@ -304,18 +571,28 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     };
     const rules: ActionRuleModel[] = (at.actionTypeLogic?.logic?.rules ?? []).map((rule: Json) => {
       const body = rule[rule.type];
+      if (rule.type === 'addLinkRule' || rule.type === 'deleteLinkRule') {
+        const pair = pairs.get(body?.linkTypeId);
+        if (!pair || objectTypeOfParameter(body.sourceObject) !== pair.sourceType
+          || objectTypeOfParameter(body.targetObject) !== pair.targetType) {
+          throw new Error('action ' + apiName + ': invalid link rule');
+        }
+        return { type: rule.type === 'addLinkRule' ? 'addLink' : 'deleteLink', relationRid: pair.linkTypeId,
+          sourceParameter: body.sourceObject, targetParameter: body.targetObject };
+      }
       if (rule.type === 'scenarioRule') {
         const scenarioParameter = body?.scenario;
         if (typeof scenarioParameter !== 'string' || parameters[scenarioParameter]?.dataType.type !== 'scenarioReference') {
           throw new Error(`action ${apiName}: scenarioRule must refer to a scenarioReference parameter`);
         }
         const scope = body.scope;
-        if (!Array.isArray(scope?.objectTypes) || !scope.objectTypes.length
+        if (!Array.isArray(scope?.objectTypes) || !Array.isArray(scope.linkTypes) || !(scope.objectTypes.length || scope.linkTypes.length)
             || !scope.objectTypes.every((name: unknown) => typeof name === 'string' && Object.hasOwn(objectTypes, name))
-            || !Array.isArray(scope.linkTypes) || scope.linkTypes.length !== 0) {
-          throw new Error(`action ${apiName}: scenarioRule must name supported object types and have no independent link scope`);
+            || !scope.linkTypes.every((id: string) => pairs.has(id))) {
+          throw new Error(`action ${apiName}: scenarioRule must name supported object types or a valid independent link scope`);
         }
-        return { type: 'applyScenario', scenarioParameter, objectTypes: [...new Set<string>(scope.objectTypes)] };
+        return { type: 'applyScenario', scenarioParameter, objectTypes: [...new Set<string>(scope.objectTypes)],
+          ...(scope.linkTypes.length ? { linkTypes: [...new Set<string>(scope.linkTypes)] } : {}) };
       }
       const propertyValues = Object.fromEntries(Object.entries<Json>(body.propertyValues ?? {}).map(([prop, value]) => [prop, valueSource(value)]));
       switch (rule.type) {
@@ -338,7 +615,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
       apiName,
       displayName: at.metadata.displayMetadata?.displayName ?? apiName,
       ...(at.metadata.displayMetadata?.description ? { description: at.metadata.displayMetadata.description } : {}),
-      parameterOrdering: at.metadata.parameterOrdering ?? Object.keys(parameters),
+      parameterOrdering: order,
       parameters: sortRecord(parameters),
       rules,
       criteria,

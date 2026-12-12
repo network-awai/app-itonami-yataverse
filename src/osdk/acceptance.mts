@@ -8,7 +8,7 @@
 // the ontologies already registered. Pure functions; the CLI is
 // scripts/osdk/accept-ontology.mts.
 import path from 'node:path';
-import { fromMakerIr, oneOfValues, projectResident, type OntologyModel, type ResidentProfile } from './model.mts';
+import { fromMakerIr, projectResident, type OntologyModel, type ResidentProfile } from './model.mts';
 import type { RegistryEntry } from './sources.mts';
 
 type Json = Record<string, any>;
@@ -222,6 +222,7 @@ export function validateIr(ir: unknown, id: string): { findings: Finding[]; mode
     }
   }
 
+  const declared: Array<{ apiName: string; param: string; kind: string }> = [];
   for (const [apiName, block] of Object.entries<Json>(actionTypes)) {
     const at = block?.actionType;
     if (!at?.metadata) { error('ir-shape', `action ${apiName} has no actionType.metadata`); continue; }
@@ -232,12 +233,8 @@ export function validateIr(ir: unknown, id: string): { findings: Finding[]; mode
       const constraint = at.actionTypeLogic?.validation?.parameterValidations?.[param]?.defaultValidation?.validation?.allowedValues;
       // text/boolean/range/objectQuery with an empty body are maker's unconstrained defaults.
       const body = constraint?.[constraint?.type]?.[constraint?.type] ?? constraint?.[constraint?.type];
-      // A closed oneOf list is enforced by validateAction (oneOfValues); anything else is not.
-      const enforced = oneOfValues(constraint) !== undefined;
       const constrained = constraint?.type === 'oneOf' || (body && typeof body === 'object' && Object.keys(body).length > 0);
-      if (constrained && !enforced) {
-        warn('parameter-allowed-values', `${apiName}.${param} declares allowedValues (${constraint.type}) that the server does not enforce; it checks type, required and closed oneOf lists only, so a value outside it is accepted`);
-      }
+      if (constrained) declared.push({ apiName, param, kind: constraint.type });
     }
     for (const rule of at.actionTypeLogic?.logic?.rules ?? []) {
       const body = rule?.[rule?.type] ?? {};
@@ -252,6 +249,12 @@ export function validateIr(ir: unknown, id: string): { findings: Finding[]; mode
   let model: OntologyModel | undefined;
   try {
     model = fromMakerIr(ir as Json, { id, displayName: id, description: id });
+    for (const { apiName, param, kind } of declared) {
+      const p = model.actionTypes[apiName]?.parameters[param];
+      if (!p?.constraint && !p?.allowedValues && !p?.suggestedValues) {
+        warn('parameter-allowed-values', apiName + '.' + param + ' declares unsupported allowedValues (' + kind + ')');
+      }
+    }
   } catch (reason) {
     error('ir-convert', `the server cannot load this IR: ${(reason as Error).message}`);
   }

@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:f
 import os from 'node:os';
 import path from 'node:path';
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
-import { OntologyScenarios } from '@osdk/foundry.ontologies';
+import { Actions, OntologyScenarios } from '@osdk/foundry.ontologies';
 import { list as listObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
@@ -690,4 +690,64 @@ test('resident Scenario merge Actions remain validate-only', async (t) => {
   await assert.rejects(client(mergeScenario).applyAction(params), { errorName: 'ActionNotPermitted' });
   await assert.rejects(client(mergeScenario).applyAction([params]), { errorName: 'ActionNotPermitted' });
   assert.equal(store.version, version);
+});
+
+test('Scenario conflict pages bound candidates and remember edits after values are restored', async t => {
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), 'osdk-conflict-pages-'));
+  const model = modelForScenario();
+  const token = randomBytes(32).toString('base64url');
+  const start = () => startOsdkServer({ models: [model], dataDir, seed: false, token });
+  let server = await start();
+  t.after(async () => {
+    await server.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+  const live = server.stores.get(model.id)!;
+  live.replaceAll({ ProbeItem: ['a', 'b', 'c'].map(itemId => ({ itemId, label: 'initial' })) });
+  const client = () => createClient(server.url, model.rid, async () => token);
+  const scenario = await createScenario(client());
+  const rid = scenario.getScenarioReference();
+  const change = (id: string, label: string) => ({ type: 'modifyObject' as const, objectType: 'ProbeItem',
+    primaryKey: id, values: { label } });
+  const platform = createPlatformClient(server.url, async () => token);
+  const edit = (id: string, label: string) => Actions.apply(platform, model.rid, rename.apiName,
+    { parameters: { objectToDeleteParameter: id, label } }, { scenarioRid: rid });
+  for (const id of ['a', 'b', 'c']) await edit(id, 'draft');
+  live.commit([change('a', 'not-committed')], { validateOnly: true });
+  assert.throws(() => live.commit([change('a', 'rolled-back'), change('absent', 'error')]));
+  live.commit([change('b', 'changed')]);
+  const limit = { pageSize: 1 };
+  const first = await scenario.EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item, limit);
+  assert.deepEqual(first.data, []);
+  assert.ok(first.nextPageToken);
+  const next = { ...limit, pageToken: first.nextPageToken };
+  const second = await scenario.EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item, next);
+  const b = { $apiName: 'ProbeItem', $primaryKey: 'b' };
+  assert.deepEqual(second.data, [b]);
+  assert.ok(second.nextPageToken);
+  const badToken = { statusCode: 400, errorName: 'InvalidPageToken' };
+  await assert.rejects(scenario.getEditedObjects(item, next), badToken);
+  const edited = await scenario.getEditedObjects(item, limit);
+  assert.ok(edited.nextPageToken);
+  live.commit([change('b', 'initial')]);
+  await assert.rejects(scenario.EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item, next), badToken);
+  const old = { ...limit, pageToken: edited.nextPageToken };
+  assert.deepEqual((await scenario.getEditedObjects(item, old)).data, [b]);
+  await edit('b', 'again');
+  await assert.rejects(scenario.getEditedObjects(item, old), badToken);
+  const hits = [];
+  for await (const hit of scenario.EXPERIMENTAL_DO_NOT_USE_conflictingObjectsAsyncIter(item, limit)) hits.push(hit);
+  assert.deepEqual(hits, [b]);
+
+  live.snapshot();
+  await server.close();
+  server = await start();
+  const restored = withScenario(client(), rid);
+  assert.deepEqual((await restored.EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item)).data, [b]);
+  const page = await restored.getEditedObjects(item, limit);
+  assert.ok(page.nextPageToken);
+  await restored.EXPERIMENTAL_DO_NOT_USE_rebase();
+  await assert.rejects(restored.getEditedObjects(item, { ...limit, pageToken: page.nextPageToken }), badToken);
+  assert.deepEqual((await restored.EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item)).data, []);
+  assert.partialDeepStrictEqual(await restored(item).fetchOne('b'), { label: 'again' });
 });

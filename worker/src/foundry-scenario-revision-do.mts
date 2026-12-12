@@ -1,3 +1,4 @@
+import { ACTION_RUN_MS, admitAction, finishAction, interruptActions, type ActionReceipt } from '../../src/osdk/action-receipts.mts';
 import { DurableObject } from 'cloudflare:workers';
 import type { MainPublicationState, PublicationRevision } from './foundry-publication.mts';
 import {
@@ -6,6 +7,9 @@ import {
 
 const revisionKey = 'revision';
 const publicationKey = 'publication';
+const actionKey = 'action-receipts';
+// Fence a late writer if a request is interrupted and its waitUntil never finishes.
+const active = (items: ActionReceipt[] = []) => interruptActions(items, Date.now() - ACTION_RUN_MS);
 
 /** One SQLite-backed object per Scenario RID or main ontology. The Worker encrypts records before RPC. */
 export class FoundryScenarioRevision extends DurableObject {
@@ -22,26 +26,53 @@ export class FoundryScenarioRevision extends DurableObject {
     socket.close(1008, 'Revision feed is receive-only');
   }
 
+  get #storage() { return this.ctx.storage; }
+
   async getRevision(): Promise<ScenarioRevision | null> {
-    return (await this.ctx.storage.get(revisionKey)) ?? null;
+    return (await this.#storage.get(revisionKey)) ?? null;
   }
 
   async getMainState(): Promise<MainPublicationState> {
-    const records = await this.ctx.storage.get([publicationKey, revisionKey]);
+    const records = await this.#storage.get([publicationKey, revisionKey]);
     return {
       publication: (records.get(publicationKey) as PublicationRevision | undefined) ?? null,
       revision: (records.get(revisionKey) as ScenarioRevision | undefined) ?? null,
     };
   }
 
-  async compareAndSet(expected: string | null, next: ScenarioRevision, expectedPublication: string | null = null):
+  async beginAction(): Promise<string | null> {
+    const id = crypto.randomUUID();
+    return this.#storage.transaction(async txn => {
+      const next = admitAction(active(await txn.get(actionKey) as ActionReceipt[] | undefined), id, Date.now());
+      if (!next) return null;
+      await txn.put(actionKey, next);
+      return id;
+    });
+  }
+
+  // Internal coordinator RPC only. No user, bearer, parameters or function output in the receipt.
+  async actionStatus(id: string) {
+    return active(await this.#storage.get(actionKey) as ActionReceipt[] | undefined).find(item => item.id === id)?.status;
+  }
+
+  async finishAction(id: string, status: 'succeeded' | 'failed') {
+    if (status !== 'succeeded' && status !== 'failed') throw new Error('Invalid Action state');
+    return this.#storage.transaction(async txn => {
+      const next = finishAction(active(await txn.get(actionKey) as ActionReceipt[] | undefined), id, status);
+      if (!next) return false;
+      await txn.put(actionKey, next);
+      return true;
+    });
+  }
+
+  async compareAndSet(expected: string | null, next: ScenarioRevision, expectedPublication: string | null = null, operationId?: string):
     Promise<'committed' | 'conflict' | 'expired'> {
     const cap = next.expiresAt === null ? WORKER_MAIN_ENVELOPE_CAP : WORKER_PINNED_SCENARIO_ENVELOPE_CAP;
     if (typeof next.envelope !== 'string' || next.envelope.length === 0 || next.envelope.length > cap
         || typeof next.revision !== 'string' || (next.expiresAt !== null && !Number.isSafeInteger(next.expiresAt))) {
       throw new Error('Invalid ontology revision');
     }
-    const result = await this.ctx.storage.transaction(async txn => {
+    const result = await this.#storage.transaction(async txn => {
       const current = await txn.get(revisionKey) as ScenarioRevision | undefined;
       if ((current?.revision ?? null) !== expected) return 'conflict';
       if (next.expiresAt === null) {
@@ -51,6 +82,12 @@ export class FoundryScenarioRevision extends DurableObject {
       if (next.expiresAt !== null && next.expiresAt <= Date.now()) return 'expired';
       if (current && (next.expiresAt !== current.expiresAt || next.revision === current.revision)) {
         throw new Error('Invalid ontology revision transition');
+      }
+      if (operationId !== undefined) {
+        if (next.expiresAt !== null) throw new Error('Async Action requires a main revision');
+        const done = finishAction(active(await txn.get(actionKey) as ActionReceipt[] | undefined), operationId, 'succeeded');
+        if (!done) return 'expired';
+        await txn.put(actionKey, done);
       }
       await txn.put(revisionKey, next);
       if (next.expiresAt !== null) await txn.setAlarm(next.expiresAt);
@@ -68,7 +105,7 @@ export class FoundryScenarioRevision extends DurableObject {
         || (next.parentBasisCid !== undefined && (typeof next.parentBasisCid !== 'string' || next.parentBasisCid.length > 128))) {
       throw new Error('Invalid publication revision');
     }
-    const result = await this.ctx.storage.transaction(async txn => {
+    const result = await this.#storage.transaction(async txn => {
       const records = await txn.get([publicationKey, revisionKey]);
       const publication = records.get(publicationKey) as PublicationRevision | undefined;
       const revision = records.get(revisionKey) as ScenarioRevision | undefined;
@@ -90,7 +127,7 @@ export class FoundryScenarioRevision extends DurableObject {
   }
 
   async alarm(): Promise<void> {
-    const expired = await this.ctx.storage.transaction(async txn => {
+    const expired = await this.#storage.transaction(async txn => {
       const current = await txn.get(revisionKey) as ScenarioRevision | undefined;
       if (!current || current.expiresAt === null) return false;
       if (current.expiresAt > Date.now()) {

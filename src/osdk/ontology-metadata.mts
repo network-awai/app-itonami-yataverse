@@ -1,3 +1,4 @@
+import type { ActionTypeV2 } from '@osdk/foundry.ontologies';
 import { actionTypeFullMetadata, actionTypeV2 } from './actions.mts';
 import { interfaceMetadata, type InterfaceScope } from './interface-sets.mts';
 import type { OntologyModel } from './model.mts';
@@ -58,7 +59,7 @@ export function ontologyFullMetadata(
   options: ReturnType<typeof metadataOptions>,
   extras: {
     objects?: Record<string, ReturnType<typeof fullMetadata>>;
-    actions?: Record<string, ReturnType<typeof actionTypeV2>>;
+    actions?: Record<string, ActionTypeV2>;
     queries?: Record<string, unknown>;
   } = {},
   selection?: MetadataSelection,

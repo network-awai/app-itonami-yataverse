@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -12,23 +12,32 @@ import { on, once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { request as requestHttp } from 'node:http';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream, degrees, rgb } from 'pdf-lib';
+import { decode as decodePng, encode as encodePng } from 'fast-png';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
+import type { GeotimeSeriesProperty, TimeSeriesProperty } from '@osdk/api';
+import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
-import { OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
+import { createMediaFromReference } from '@osdk/client/internal';
+import { Actions, OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
 import { execute as executeOntologyQuery } from '@osdk/foundry.ontologies/Query';
 import { get as getOntologyQueryType, getByRidBatch as getOntologyQueryTypeBatch, list as listOntologyQueryTypes } from '@osdk/foundry.ontologies/QueryType';
 import { aggregate as aggregateObjects, list as listObjects, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
-import { search as searchActionTypes } from '@osdk/foundry.ontologies/ActionTypeV2';
+import { get as getActionMetadata, search as searchActionTypes } from '@osdk/foundry.ontologies/ActionTypeV2';
 import { search as searchActionDetails } from '@osdk/foundry.ontologies/ActionTypeFullMetadata';
 import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
+import { tableFromIPC } from 'apache-arrow';
 import WebSocket from 'ws';
-import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction } from '@osdk/api/unstable';
-import { SqlQueries } from '@osdk/foundry.sqlqueries';
+import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction, transformAndWait, type MediaTransformation } from '@osdk/api/unstable';
+import { SqlQueries, type ExecuteOntologySqlQueryRequest } from '@osdk/foundry.sqlqueries';
 import { Branches, Datasets, Files, Transactions } from '@osdk/foundry.datasets';
-import { assertOntologySqlParameterTransport } from '../../test/foundry/ontology-sql-parameter-fixture.mts';
+import { assertOntologySqlMediaNegotiation, assertOntologySqlParameterTransport } from '../../test/foundry/ontology-sql-parameter-fixture.mts';
 import { assertSavedSqlFormats } from '../../test/foundry/saved-sql-fixture.mts';
+import { adminDirectoryFixture, adminReader, alternateAdminReader, assertAdminUsers } from '../../test/foundry/admin-users-fixture.mts';
+import { adminMarkingFixture, assertAdminMarkings } from '../../test/foundry/admin-markings-fixture.mts';
+import { assertLmsProtocol, lmsBackend, lmsConfiguration, lmsOrigin, lmsPrincipal, lmsScope } from '../../test/foundry/chat-completions-fixture.mts';
 import { startFunctionExecutionCoordinator } from '../../src/osdk/function-execution-coordinator.mts';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
@@ -36,6 +45,7 @@ import { page } from '../../src/osdk/query.mts';
 import { assertAsyncFunctionsV2, assertFunctionsV2, assertGeneratedQuerySdk, assertOntologyQueryCatalog, assertOntologyQueryVersions, branchRid, deferredName, Execution, globalName, preview, Query, sqlName, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
 import { assertFunctionValueTypes, ValueType, VersionId } from '../../test/foundry/function-value-types-fixture.mts';
 import { previousValueType, valueTypeCatalog, valueTypeRid } from '../../test/foundry/function-value-types-model.mts';
+import { assertGroupedItems, groupedItems } from '../../test/foundry/grouped-items.mts';
 import { fakeB2, start } from './harness.mts';
 import { assertPrivateCarRoutes, carReader, privateCarFixture } from '../../test/foundry/private-ontology-car-fixture.mts';
 import { accessScopes, assertPrivateAccessView, privateAccessFixture, restrictedReader } from '../../test/foundry/private-access-view-fixture.mts';
@@ -65,6 +75,50 @@ async function watchWire(origin: string, ontology: string, token: string, stream
     next: async () => JSON.parse(String((await messages.next()).value[0])),
   };
 }
+
+// A clean checkout has no scratch directory before the first isolated store.
+await mkdir(join(process.cwd(), '.agent-output'), { recursive: true });
+
+test('Foundry Chat Completions serves authorized JSON and live SSE in Workerd', async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (scope: string, clientId = lmsPrincipal.clientId) => new SignJWT({ scope, client_id: clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'lms-chat', typ: 'at+jwt' })
+    .setIssuer(lmsPrincipal.issuer).setAudience(lmsOrigin).setSubject(lmsPrincipal.subject)
+    .setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const backend = lmsBackend();
+  const { mf } = await start({
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'lms-chat' }] }),
+    FOUNDRY_LMS_ROUTES: lmsConfiguration, FOUNDRY_LMS_UPSTREAM_BEARER: 'fixture-upstream-service-secret',
+  }, undefined, undefined, false, undefined, { FOUNDRY_LMS_UPSTREAM: backend.fetch });
+  t.after(() => mf.dispose());
+  const [bearer, reader, unlisted] = await Promise.all([issue(lmsScope), issue('api:ontologies-read'), issue(lmsScope, 'unlisted')]);
+  await assertLmsProtocol((input, init) => mf.dispatchFetch(input, init), bearer, reader, unlisted, backend);
+});
+
+test('official Platform Admin SDK reads Users and CBAC directories in Workerd', async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (principal: typeof adminReader, scope: string) => new SignJWT({ scope, client_id: principal.clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'admin-directory', typ: 'at+jwt' })
+    .setIssuer(principal.issuer).setAudience('https://yataverse.com').setSubject(principal.subject)
+    .setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const { mf } = await start({
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'admin-directory' }] }),
+    FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify(adminDirectoryFixture()),
+  });
+  t.after(() => mf.dispose());
+  const [bearer, alternate, ontologyOnly] = await Promise.all([
+    issue(adminReader, 'api:admin-read'),
+    issue(alternateAdminReader, 'api:admin-read'),
+    issue(adminReader, 'api:ontologies-read'),
+  ]);
+  await assertAdminUsers((input, init) => mf.dispatchFetch(input, init), bearer, alternate, ontologyOnly);
+  const { mf: markings } = await start({
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'admin-directory' }] }),
+    FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify(adminMarkingFixture()),
+  });
+  t.after(() => markings.dispose());
+  await assertAdminMarkings((input, init) => markings.dispatchFetch(input, init), bearer, alternate, ontologyOnly);
+});
 
 test('official SDKs read encrypted private Ontology CARs without publishing their blocks', { timeout: 15000 }, async t => {
   const { privateKey, publicKey } = await generateKeyPair('ES256');
@@ -252,7 +306,9 @@ test('private publication subscriptions emit only current authorized object and 
     if (request.method === 'GET') {
       // The publisher reads the encrypted candidate first. The next read evaluates the subscription.
       if (path.endsWith(hidden.storeKey) && ++hiddenReads === 2) hiddenRead.resolve();
-      if (path.endsWith(stale.storeKey) && ++staleReads === 2) {
+      // The SDK may still be processing an unsubscribe when the revision changes.
+      // Hold every subscriber read so a different socket cannot take the barrier.
+      if (path.endsWith(stale.storeKey) && ++staleReads >= 2) {
         refreshEntered.resolve();
         await releaseRefresh.promise;
       }
@@ -384,7 +440,10 @@ test('workerd scopes stored SQL results and cancellation to the OAuth client', {
   t.after(() => mf.dispose());
   const sdk = (bearer: string) => createPlatformClient('https://yataverse.com', async () => bearer, undefined,
     (input, init) => mf.dispatchFetch(input, init));
-  await assertSavedSqlFormats(sdk(executeOnly), sdk(readOnly), "FROM Child WHERE id = 'old'");
+  await assertSavedSqlFormats(sdk(executeOnly), sdk(readOnly), "FROM Child WHERE id = 'old'", (id, accept) =>
+    mf.dispatchFetch(`https://yataverse.com/api/v2/sqlQueries/${id}/getResults`, {
+      headers: { authorization: `Bearer ${readOnly}`, accept },
+    }));
   const sql = (path, bearer, options: RequestInit = {}) => mf.dispatchFetch('https://yataverse.com/api/v2/sqlQueries/' + path, {
     ...options, headers: { authorization: `Bearer ${bearer}`, ...options.headers },
   });
@@ -2333,17 +2392,25 @@ test('workerd streams hosted Function batches to the official SDK and cancels di
     assert.equal(error.parameters.queryApiName, query.apiName);
     return true;
   });
-  const failedEvents = await Query.streamingExecuteEvents(platform, query.apiName, {
-    ontology, parameters: { mode: 'error' },
-  }, preview);
-  assert.deepEqual(await failedEvents.next(), { done: false, value: { type: 'data', value: ['first'] } });
-  await assert.rejects(failedEvents.next(), error => {
-    assert.equal(error.statusCode, 200);
-    assert.equal(error.errorName, 'QueryRuntimeError');
-    assert.match(error.errorInstanceId, /^[a-f0-9-]{36}$/);
-    assert.doesNotMatch(JSON.stringify(error), /private producer diagnostic/);
-    return true;
-  });
+  for (const run of [Query.streamingExecute, Query.streamingExecuteEvents]) {
+    const failedEvents = await run(platform, query.apiName, { ontology, parameters: { mode: 'error' } }, preview);
+    assert.deepEqual(await failedEvents.next(), { done: false, value: { type: 'data', value: ['first'] } });
+    const failedSingle = await run(platform, deferredName, { parameters: { price: -1 } }, preview);
+    for (const source of [failedEvents, failedSingle]) {
+      await assert.rejects(source.next(), error => {
+        assert.ok(error && typeof error === 'object' && 'errorInstanceId' in error);
+        assert.ok('statusCode' in error && 'errorCode' in error && 'errorName' in error && 'parameters' in error);
+        assert.equal(error.statusCode, 200);
+        assert.equal(error.errorName, 'QueryRuntimeError');
+        assert.equal(error.errorCode, 'INVALID_ARGUMENT');
+        assert.deepEqual(error.parameters, {});
+        assert.match(String(error.errorInstanceId), /^[a-f0-9-]{36}$/);
+        assert.doesNotMatch(JSON.stringify(error), /private producer diagnostic|private function error/);
+        return true;
+      });
+      assert.equal((await source.next()).done, true);
+    }
+  }
 
   const stream = (mode: string, bearer = token, signal?: AbortSignal) =>
     fetcher(base + '/api/v2/functions/queries/sampleBatches/streamingExecute?preview=true', {
@@ -2379,6 +2446,123 @@ test('workerd streams hosted Function batches to the official SDK and cancels di
     await delay(50);
   }
   assert.fail('workerd did not cancel the active Function producer after the HTTP client aborted: ' + JSON.stringify(status));
+});
+
+test('official SDK groups Object Sets and reports exclusions across Workerd CAR reads', async t => {
+  const snapshot = buildOntologySnapshot({
+    id: 'grouped-probes',
+    objectTypes: [{ id: 'ProbeItem', key: ['itemId'],
+      attributes: { itemId: 'string', parentId: 'string', label: 'string', weight: 'integer' } }],
+    connectors: [{ id: 'items', objectType: 'ProbeItem' }],
+    facts: groupedItems.map(row => ({ connectorId: 'items', ...row })),
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const ontology = 'ri.ontology.main.ontology.58f7f206-d0f6-41df-9606-5e649bde00f7';
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const bearer = await new SignJWT({ scope: 'api:ontologies-read' })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'grouped-items' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject('group-reader').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const { mf } = await start({
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'grouped-items' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  const platform = createPlatformClient('https://yataverse.com', async () => bearer, undefined, async (input, init) => {
+    const res = await mf.dispatchFetch(input, init);
+    return new Response(await res.arrayBuffer(), { status: res.status, headers: Object.fromEntries(res.headers) });
+  });
+  await assertGroupedItems(platform, ontology);
+});
+
+test('official Ontology SQL SDK enforces final pagination without truncating input rows', async t => {
+  const sideRows = 101;
+  const inputRows = sideRows * sideRows;
+  const snapshot = buildOntologySnapshot({
+    id: 'sql-pagination-car',
+    objectTypes: [{ id: 'SampleRow', key: ['sequence'], attributes: { sequence: 'int' } }],
+    connectors: [{ id: 'rows', objectType: 'SampleRow' }],
+    facts: Array.from({ length: sideRows }, (_, sequence) => ({ connectorId: 'rows', sequence })),
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const ontology = 'ri.ontology.main.ontology.58f7f206-d0f6-41df-9606-5e649bde00f7';
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const bearer = await new SignJWT({ scope: 'api:ontologies-read api:sql-queries-execute' })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'sql-pagination' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject('sql-reader').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const { mf } = await start({
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'sql-pagination' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+
+  const platform = createPlatformClient('https://yataverse.com', async () => bearer, undefined,
+    (input, init) => mf.dispatchFetch(input, init));
+  const call = (body: ExecuteOntologySqlQueryRequest) =>
+    SqlQueries.executeOntology(platform, { ontologyIdentifier: ontology, ...body }, { preview: true });
+  const read = async (query: string, rowLimit?: number) =>
+    decodeArrowIpcStream(new Uint8Array(await (await call({ query, rowLimit })).arrayBuffer()), { strictTypes: true });
+
+  const joined = `SELECT CAST(a.sequence * ${sideRows} + b.sequence AS INT) AS sequence
+    FROM SampleRow a CROSS JOIN SampleRow b`;
+  const query = joined + ' ORDER BY a.sequence, b.sequence';
+  for (const limit of [undefined, 20_000]) {
+    const result = await read(query, limit);
+    assert.deepEqual(result.schema.map(field => field.type), ['Int32']);
+    assert.equal(result.rows.length, 10_000);
+    assert.deepEqual(result.rows.at(-1), { sequence: 9_999 });
+  }
+  const empty = await read(query, 0);
+  assert.deepEqual(empty.rows, []);
+  assert.deepEqual(empty.schema.map(field => field.type), ['Int32']);
+
+  const page = await read(query + ' OFFSET 9998 LIMIT 2');
+  assert.deepEqual(page.rows, [{ sequence: 9_998 }, { sequence: 9_999 }]);
+  assert.deepEqual((await read(query + ' OFFSET 9998 LIMIT 2', 1)).rows, [{ sequence: 9_998 }]);
+  assert.deepEqual((await read(query + ' OFFSET 10000')).rows, []);
+  assert.deepEqual((await read(
+    `WITH base AS (${joined}) SELECT COUNT(*) AS total FROM base`, 1,
+  )).rows, [{ total: inputRows }]);
+  assert.deepEqual((await read(
+    `SELECT COUNT(*) AS total FROM (${joined}) AS base`, 1,
+  )).rows, [{ total: inputRows }]);
+
+  const counts = await read('SELECT COUNT() AS n, COUNT(DISTINCT a.sequence) AS unique_count ' +
+    'FROM SampleRow a CROSS JOIN SampleRow b', 1);
+  assert.deepEqual(counts.schema.map(field => field.type), ['Int64', 'Int64']);
+  assert.deepEqual(counts.rows, [{ n: inputRows, unique_count: sideRows }]);
+  for (const dryRun of [true, false]) {
+    await assert.rejects(call({ query: 'SELECT COUNT(DISTINCT *) FROM SampleRow', dryRun }),
+      { statusCode: 400, errorCode: 'INVALID_ARGUMENT', errorName: 'QueryParseError' });
+  }
+
+  const stats = await read('SELECT STDDEV(sequence) AS s, STDDEV_SAMP(sequence) AS sample, ' +
+    'STDDEV_POP(sequence) AS pop FROM SampleRow WHERE sequence = 0');
+  assert.deepEqual(stats.schema.map(field => field.type), ['Float64', 'Float64', 'Float64']);
+  assert.deepEqual(stats.rows, [{ s: null, sample: null, pop: 0 }]);
+  for (const dryRun of [true, false]) {
+    await assert.rejects(call({ query: 'SELECT SUM(sequence, 1) FROM SampleRow', dryRun }),
+      { statusCode: 400, errorCode: 'INVALID_ARGUMENT', errorName: 'QueryParseError' });
+  }
+
+  const invalidPages: ExecuteOntologySqlQueryRequest[] = [
+    { query: query + ' OFFSET 9000 LIMIT 2000' },
+    { query: 'SELECT sequence FROM SampleRow UNION ALL SELECT sequence FROM SampleRow OFFSET 9000 LIMIT 2000' },
+    { query: query + ' OFFSET ? LIMIT ?', parameters: { type: 'unnamedParameterValues', values: [
+      { type: 'integer', value: 9_000 }, { type: 'integer', value: 2_000 },
+    ] } },
+  ];
+  for (const dryRun of [true, false]) {
+    for (const body of invalidPages) {
+      await assert.rejects(call({ ...body, rowLimit: 1, dryRun }), {
+        statusCode: 400, errorCode: 'INVALID_ARGUMENT', errorName: 'QueryParseError',
+        parameters: { errorMessage: 'result-limit-exceeded: OFFSET (9000) + LIMIT (2000) exceeds Palantir maximum of 10000' },
+      });
+    }
+  }
 });
 
 test('Worker preserves typed SQL scalars from a verified CAR and Foundry parameters', async t => {
@@ -2417,6 +2601,41 @@ test('Worker preserves typed SQL scalars from a verified CAR and Foundry paramet
   const result = decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
   assert.deepEqual(result.schema.map(field => field.type), ['Int64', 'Int64']);
   assert.deepEqual(result.rows, [{ reading: low, plusOne: '-9223372036854775807' }]);
+
+  for (const [kind, expected] of [['SEMI', [{ id: 'high', reading: high }]], ['ANTI', [
+    { id: 'low', reading: low }, { id: 'same-ms', reading: 0 },
+  ]]] as const) {
+    const joined = await SqlQueries.executeOntology(platform, {
+      ontologyIdentifier: ontology,
+      query: 'SELECT id, reading FROM Measurement m LEFT ' + kind +
+        " JOIN (SELECT reading FROM Measurement WHERE id = 'high') r ON m.reading = r.reading ORDER BY id",
+    }, { preview: true });
+    const decoded = decodeArrowIpcStream(new Uint8Array(await joined.arrayBuffer()));
+    assert.deepEqual(decoded.schema.map(field => field.type), ['Utf8', 'Int64']);
+    assert.deepEqual(decoded.rows, expected);
+  }
+
+  const inline = await SqlQueries.executeOntology(platform, {
+    ontologyIdentifier: ontology,
+    query: "SELECT ALL tags.label, m.reading FROM (VALUES (:low, 'low'), (9223372036854775807L, 'high'), (NULL, 'skip')) " +
+      "AS tags(reading, label) CROSS JOIN Measurement m ON tags.reading = m.reading ORDER BY tags.label",
+    parameters: { type: 'namedParameterMapping', mapping: { low: { type: 'long', value: low } } },
+  }, { preview: true });
+  const lookup = decodeArrowIpcStream(new Uint8Array(await inline.arrayBuffer()));
+  assert.deepEqual(lookup.schema.map(field => field.type), ['Utf8', 'Int64']);
+  assert.deepEqual(lookup.rows, [{ label: 'high', reading: high }, { label: 'low', reading: low }]);
+
+  const renamed = await SqlQueries.executeOntology(platform, {
+    ontologyIdentifier: ontology,
+    query: `WITH readings(key, reading) AS (
+      WITH source AS (SELECT id, reading FROM Measurement)
+      SELECT id AS repeated, reading AS repeated FROM source
+    ) SELECT key, reading FROM readings WHERE reading = :low`,
+    parameters: { type: 'namedParameterMapping', mapping: { low: { type: 'long', value: low } } },
+  }, { preview: true });
+  const renamedReading = decodeArrowIpcStream(new Uint8Array(await renamed.arrayBuffer()), { strictTypes: true });
+  assert.deepEqual(renamedReading.schema.map(({ name, type }) => [name, type]), [['key', 'Utf8'], ['reading', 'Int64']]);
+  assert.deepEqual(renamedReading.rows, [{ key: 'low', reading: low }]);
 
   const exact = await SqlQueries.executeOntology(platform, {
     ontologyIdentifier: ontology,
@@ -2508,6 +2727,95 @@ test('Worker preserves typed SQL scalars from a verified CAR and Foundry paramet
   ]);
   await assertOntologySqlParameterTransport((query, options) =>
     SqlQueries.executeOntology(platform, { query, ontologyIdentifier: ontology, ...options }, { preview: true }));
+  await assertOntologySqlMediaNegotiation((accept, query) =>
+    mf.dispatchFetch('https://yataverse.com/api/v2/sqlQueries/executeOntology?preview=true', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json',
+        ...(accept === undefined ? {} : { accept }) },
+      body: JSON.stringify({ query, ontologyIdentifier: ontology }),
+    }));
+});
+
+test('official applyAsync uses authorized main writes and durable single-use Action receipts', { timeout: 30000 }, async t => {
+  const snapshot = stagedSnapshot();
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const ontology = 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222';
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const writer = 'async-writer';
+  const jwt = (subject: string, scope = 'api:ontologies-read api:ontologies-write') => new SignJWT({ scope, client_id: writer })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'async' }).setIssuer('https://auth.awai.network')
+    .setAudience('https://yataverse.com').setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const bearer = await jwt(writer);
+  const env = {
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'async' }] }),
+    FOUNDRY_MAIN_WRITER_CLIENT_ID: writer, FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SQL_FUNCTIONS: stagedSqlFunctions,
+  };
+  const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
+  await mkdir(output, { recursive: true });
+  const root = await mkdtemp(join(output, 'async-worker-'));
+  let running = await start(env, b2, root);
+  t.after(async () => { await running.mf.dispose(); await rm(root, { recursive: true, force: true }); });
+  const fetcher: typeof fetch = (input, init) => running.mf.dispatchFetch(input, init);
+  const base = 'https://yataverse.com';
+  const sdk = (token = bearer) => createPlatformClient(base, async () => token, undefined, fetcher);
+  const main = createClient(base, ontology, async () => bearer, undefined, fetcher);
+  const coordinator = async () => (await running.mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS')).getByName('main:' + ontology);
+  const saved = await coordinator();
+  const submit = (action, parameters, token = bearer) =>
+    Actions.applyAsync(sdk(token), ontology, action, { parameters }, { preview: true, branch: 'main' });
+  const wait = async (id: string) => {
+    for (let i = 0; i < 200; i++) {
+      const status = await saved.actionStatus(id);
+      if (status !== 'running') return status;
+      await delay(25);
+    }
+    assert.fail('Action did not finish');
+  };
+  const update = { id: 'other', label: 'updated' };
+  for (const token of [await jwt(writer, 'api:ontologies-read'), await jwt('delegated'), await jwt(writer, 'api:ontologies-write')]) {
+    await assert.rejects(submit(stagedSetLabel.apiName, update, token), { statusCode: 403 });
+  }
+  const endpoint = base + '/api/v2/ontologies/' + ontology + '/actions/set-child-label/applyAsync';
+  const post = (suffix, body, headers = {}) => fetcher(endpoint + suffix, {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + bearer, ...headers },
+    body: JSON.stringify(body),
+  });
+  const browser = await post('', { parameters: update }, { origin: 'http://localhost:3000' });
+  assert.equal(browser.status, 403);
+  assert.equal((await browser.json()).errorName, 'BrowserActionNotAllowed');
+  assert.equal((await post('?branch=lab', { parameters: update })).status, 400);
+  assert.equal((await post('', { parameters: update, overrides: {} })).status, 400);
+  await assert.rejects(submit('unknown-action', {}), { statusCode: 404 });
+  assert.equal(await readRevision(saved), null);
+  const invalid = await submit(stagedSetLabel.apiName, {});
+  assert.equal(await wait(invalid.operationId), 'failed');
+  const failed = await submit(staged.apiName, { mode: 'fail' });
+  assert.equal(await wait(failed.operationId), 'failed');
+  assert.equal(await readRevision(saved), null);
+  assert.equal((await main(stagedChild).fetchOne('old')).label, 'before');
+  const first = await submit(stagedSetLabel.apiName, update);
+  assert.deepEqual(Object.keys(first), ['operationId']);
+  assert.equal(await wait(first.operationId), 'succeeded');
+  assert.equal((await main(stagedChild).fetchOne('other')).label, 'updated');
+  const revision = await readRevision(saved);
+  assert.equal(await saved.finishAction(first.operationId, 'failed'), false);
+  assert.equal(await saved.compareAndSet(revision.revision,
+    { revision: randomUUID(), envelope: 'duplicate', expiresAt: null }, null, first.operationId), 'expired');
+  assert.equal((await readRevision(saved)).revision, revision.revision);
+  const second = await submit(staged.apiName, { mode: 'commit' });
+  assert.equal(await wait(second.operationId), 'succeeded');
+  assert.equal((await main(stagedChild).fetchOne('new')).label, 'staged');
+  await running.mf.dispose();
+  running = await start(env, b2, root);
+  const restored = await coordinator();
+  assert.equal(await restored.actionStatus(first.operationId), 'succeeded');
+  assert.equal(await restored.actionStatus(second.operationId), 'succeeded');
+  assert.equal(await restored.actionStatus(failed.operationId), 'failed');
+  assert.equal((await main(stagedChild).fetchOne('new')).label, 'staged');
+  assert.equal((await main(stagedChild).fetchOne('other')).label, 'updated');
 });
 
 test('Worker runs the official WriteableClient inside an authorized staged Action', { timeout: 30_000 }, async t => {
@@ -2610,6 +2918,24 @@ test('Worker runs the official WriteableClient inside an authorized staged Actio
   assert.equal((await browser.json()).errorName, 'BrowserActionNotAllowed');
   const revisions = await mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS');
   const saved = revisions.get(revisions.idFromName('main:' + ontology));
+  const denied = await fetcher('https://yataverse.com/api/v2/ontologies/yataverse/actions/stage-children/apply', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + bearer },
+    body: JSON.stringify({ parameters: { mode: 'nested-denied' } }),
+  });
+  assert.equal(denied.status, 200);
+  assert.deepEqual((await denied.json()).returnValue, {
+    statusCode: 403, errorName: 'TransactionActionNotPermitted', parameters: { actionType: stagedSetLabel.apiName },
+  });
+  assert.equal(await readRevision(saved), null, 'nested denial must leave no revision');
+  const missing = await fetcher('https://yataverse.com/api/v2/ontologies/yataverse/actions/stage-children/apply', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + bearer },
+    body: JSON.stringify({ parameters: { mode: 'missing-endpoint' } }),
+  });
+  assert.equal(missing.status, 200);
+  assert.deepEqual((await missing.json()).returnValue, {
+    statusCode: 404, errorName: 'LinkedObjectNotFound', parameters: { objectType: 'Parent', linkType: 'children' },
+  });
+  assert.equal(await readRevision(saved), null, 'the failed link batch must have no committed effects');
   assert.equal((await main(staged).applyAction({ mode: 'commit' }, { $validateOnly: true })).result, 'VALID');
   assert.equal(await readRevision(saved), null);
   await assert.rejects(main(staged).applyAction({ mode: 'fail' }), { statusCode: 500, errorName: 'StagedActionExecutionFailed' });
@@ -2655,6 +2981,114 @@ test('Scenario revision has one winner under concurrency and its expiry alarm re
   while ((await coordinator.getRevision()) !== null && Date.now() < deadline) await delay(50);
   assert.equal(await coordinator.getRevision(), null);
   assert.equal(await coordinator.compareAndSet(null, next), 'expired');
+});
+
+test('official Platform SDK applies generated value overrides only to authorized Worker scenario items', async t => {
+  const b2 = fakeB2();
+  const identifier = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = scope => new SignJWT({ scope })
+    .setProtectedHeader({ alg: 'ES256', kid: 'override-test', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject('owner').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const write = await issue('api:ontologies-read api:ontologies-write');
+  const read = await issue('api:ontologies-read');
+  const name = 'add-entry';
+  const uid = { type: 'uniqueIdentifier', linkId: 'new-key' };
+  const snapshot = buildOntologySnapshot({
+    id: 'generated-action', connectors: [{ id: 'events', objectType: 'Entry' }],
+    objectTypes: [{ id: 'Entry', name: 'Entry', key: ['id'],
+      attributes: { id: 'string', copyId: 'string', label: 'string', created: 'timestamp' } }],
+    facts: [{ connectorId: 'events', id: 'base', label: 'seed', copyId: 'base', created: '2025-01-01T00:00:00Z' }],
+    actionTypes: { [name]: { apiName: name, displayName: 'Add', criteria: [],
+      parameters: {
+        label: { dataType: { type: 'string' }, required: true },
+        earliest: { dataType: { type: 'timestamp' }, required: false,
+          constraint: { type: 'datetime', kind: 'timestamp', bounds: { lte: { type: 'now' } } } },
+      }, parameterOrdering: ['label', 'earliest'],
+      rules: [{ type: 'addObject', objectType: 'Entry', propertyValues: {
+        id: uid, copyId: uid, created: { type: 'currentTime' }, label: { type: 'parameterId', parameterId: 'label' },
+      } }],
+    }, 'update-entry': { apiName: 'update-entry', displayName: 'Update', criteria: [],
+      parameters: {
+        target: { dataType: { type: 'object', objectTypeApiName: 'Entry' }, required: true },
+        copy: { dataType: { type: 'string' }, required: false, constraint: { type: 'text', regex: '[A-Z]+' } },
+        quantity: { dataType: { type: 'integer' }, required: false,
+          constraint: { type: 'range', minimum: { inclusive: true, value: 1 } } },
+        tags: { dataType: { type: 'array', subType: { type: 'string' } }, required: false, arraySize: { lte: 2 } },
+      }, parameterOrdering: ['target', 'copy', 'quantity', 'tags'],
+      rules: [{ type: 'modifyObject', objectType: 'Entry', objectParameter: 'target',
+        propertyValues: { copyId: { type: 'parameterId', parameterId: 'copy' } } }],
+    } },
+  });
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: identifier, FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'override-test' }] }),
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+  }, b2);
+  t.after(() => mf.dispose());
+  const fetcher = (input, init) => mf.dispatchFetch(input, init);
+  const base = 'https://yataverse.com';
+  const client = createClient(base, identifier, async () => write, undefined, fetcher);
+  const sdk = createPlatformClient(base, async () => write, undefined, fetcher);
+  const scenario = await createScenario(client, { expireAfter: new Date(Date.now() + 120_000) });
+  const scenarioRid = scenario.getScenarioReference();
+  const entries = withScenario(client, scenarioRid)({ type: 'object', apiName: 'Entry' } as const);
+  const query = { scenarioRid, preview: true };
+  const parameters = { label: 'event' };
+  const actionExecutionTime = '2025-10-25T13:00:00Z';
+  const overrides = (id: string) => ({ uniqueIdentifierLinkIdValues: { 'new-key': id }, actionExecutionTime });
+  for (const operation of ['applyWithOverrides', 'applyBatchWithOverrides']) {
+    const url = base + '/api/v2/ontologies/' + identifier + '/actions/' + name + '/' + operation + '?preview=true&scenarioRid=' + scenarioRid;
+    const post = headers => mf.dispatchFetch(url, { method: 'POST', headers, body: '{}' });
+    const browser = await post({ origin: 'http://localhost:3000', authorization: 'Bearer ' + write });
+    assert.equal(browser.status, 403);
+    assert.equal((await browser.json()).errorName, 'BrowserActionNotAllowed');
+    assert.equal((await post({ authorization: 'Bearer ' + read })).status, 403);
+  }
+  await Actions.applyWithOverrides(sdk, identifier, name, {
+    request: { parameters, options: { mode: 'VALIDATE_ONLY' } }, overrides: overrides('custom'),
+  }, query);
+  assert.equal((await entries.fetchPage()).data.length, 1);
+  const future = await Actions.applyWithOverrides(sdk, identifier, name, {
+    request: { parameters: { ...parameters, earliest: '2025-10-25T13:00:00.000001Z' } }, overrides: overrides('custom'),
+  }, query);
+  assert.deepEqual(future.validation?.parameters.earliest.evaluatedConstraints,
+    [{ type: 'range', lte: '2025-10-25T13:00:00.000Z' }]);
+  assert.equal((await entries.fetchPage()).data.length, 1);
+  await Actions.applyWithOverrides(sdk, identifier, name, {
+    request: { parameters: { ...parameters, earliest: actionExecutionTime } }, overrides: overrides('custom'),
+  }, query);
+  const saved = await entries.fetchOne('custom');
+  assert.equal(saved.copyId, 'custom');
+  assert.equal(Date.parse(saved.created), Date.parse(actionExecutionTime));
+  const first = { parameters, overrides: overrides('second') };
+  await assert.rejects(Actions.applyBatchWithOverrides(sdk, identifier, name, {
+    requests: [first, { parameters, overrides: overrides('custom') }],
+  }, query));
+  assert.equal((await entries.fetchPage()).data.length, 2);
+  await Actions.applyBatchWithOverrides(sdk, identifier, name, { requests: [first, { parameters }] }, query);
+  assert.equal((await entries.fetchOne('second')).copyId, 'second');
+  const meta = await getActionMetadata(sdk, identifier, 'update-entry');
+  assert.deepEqual(meta.parameters.copy.typeClasses, []);
+  assert.deepEqual(meta.parameters.copy.validation?.defaultValidation.allowedValues, { type: 'text', regex: '[A-Z]+' });
+  assert.deepEqual(meta.parameters.quantity.validation?.defaultValidation.allowedValues,
+    { type: 'range', gte: { type: 'static', value: 1 } });
+  assert.deepEqual(meta.parameters.tags.validation?.defaultValidation, { arraySize: { lte: 2 } });
+  const invalidCopy = await Actions.apply(sdk, identifier, 'update-entry', {
+    parameters: { target: 'second', copy: 'bad', quantity: 0, tags: ['a', 'b', 'c'] }, options: { mode: 'VALIDATE_ONLY' },
+  }, { scenarioRid });
+  assert.equal(invalidCopy.validation?.result, 'INVALID');
+  assert.deepEqual(invalidCopy.validation?.parameters.tags.evaluatedConstraints, [{ type: 'arraySize', lte: 2 }]);
+  assert.deepEqual(invalidCopy.validation?.parameters.copy.evaluatedConstraints, [{ type: 'stringRegexMatch', regex: '[A-Z]+' }]);
+  assert.deepEqual(invalidCopy.validation?.parameters.quantity.evaluatedConstraints, [{ type: 'range', gte: 1 }]);
+  assert.equal((await entries.fetchOne('second')).copyId, 'second');
+  await Actions.apply(sdk, identifier, 'update-entry', { parameters: { target: 'second' } }, { scenarioRid });
+  const updated = await entries.fetchOne('second');
+  assert.equal(updated.copyId, undefined);
+  assert.equal(updated.label, 'event');
+  assert.equal((await entries.fetchPage()).data.length, 4);
 });
 
 test('official SDK edits, subscribes to and rebases Worker Ontology views', { timeout: 25000 }, async (t) => {
@@ -3054,6 +3488,13 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       assert.equal((await preEdit(item).fetchOne('a')).version, 0);
       assert.equal((await preEdit(item).fetchOne('b')).label, 'second');
       assert.equal((await client(read, branch)(item).fetchOne('a')).version, 7);
+      const undone = await createScenario(client(write));
+      for (const version of [27, 20]) {
+        await Actions.apply(platform, identifier, setVersion.apiName, { parameters: { device: 'a', version } },
+          { scenarioRid: undone.getScenarioReference() });
+      }
+      assert.deepEqual((await undone.getEditedObjects(item)).data, []);
+      assert.deepEqual(await undone.getEditedEntityTypes(), { objectTypes: [], linkTypes: [] });
       const afterEdit = await createScenario(client(write), { expireAfter: expiresAt });
       assert.equal((await afterEdit(item).fetchOne('a')).version, 20);
       assert.deepEqual(await afterEdit.getEditedEntityTypes(), { objectTypes: [], linkTypes: [] });
@@ -3608,6 +4049,20 @@ test('official SDK persists Worker link Actions and merges an explicit Scenario 
     { data: ['parents'] });
   const grouped = await createScenario(main);
   await grouped(add).applyAction([{ parent: 1, child: 'c1' }, { parent: 1, child: 'c2' }]);
+  const cancelled = await createScenario(main);
+  const cancelledRid = cancelled.getScenarioReference();
+  const requests = [1, 2].map(parent => ({ parameters: { parent, child: 'c1' } }));
+  const readLinks = (pageToken?: string) => OntologyScenarios.listScenarioEditedLinks(platform, ontology,
+    cancelledRid, 'Parent', 'children', { pageSize: 1, pageToken });
+  await Actions.applyBatch(platform, ontology, add.apiName, { requests }, { scenarioRid: cancelledRid });
+  const tokenPage = await readLinks();
+  assert.ok(tokenPage.nextPageToken);
+  const reverse = await OntologyScenarios.listScenarioEditedLinks(platform, ontology, cancelledRid, 'Child', 'parents');
+  assert.deepEqual(reverse.data[0].linkedObjects.map(link => link.targetObject.__primaryKey), [1, 2]);
+  await Actions.applyBatch(platform, ontology, drop.apiName, { requests }, { scenarioRid: cancelledRid });
+  await assert.rejects(readLinks(tokenPage.nextPageToken), { statusCode: 400, errorName: 'InvalidPageToken' });
+  assert.deepEqual((await readLinks()).data, []);
+  assert.deepEqual(await cancelled.getEditedEntityTypes(), { objectTypes: [], linkTypes: [] });
   const firstLinkPage = await grouped.getEditedLinks(parent, 'children', { pageSize: 1 });
   assert.deepEqual(firstLinkPage.data, [firstLink]);
   assert.ok(firstLinkPage.nextPageToken);
@@ -3685,6 +4140,11 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   const endpoint = `https://yataverse.com/api/v2/ontologies/${ontology}/publications/main`;
   const snapshot = (id: string, parentBasisCid?: string) => buildOntologySnapshot({
     id: 'publication-workerd', basisCid: parentBasisCid,
+    branches: { lab: { rid: 'ri.branch..branch.lab',
+      ...(parentBasisCid
+        ? { modifies: [{ objectType: 'Child', primaryKey: id, properties: { label: 'changed on lab' } }] }
+        : { deletes: [{ objectType: 'Child', primaryKey: id }] }),
+    } },
     objectTypes: [
       { id: 'Parent', name: 'Parent', key: ['id'], attributes: { id: 'string' } },
       { id: 'Child', name: 'Child', key: ['id'], attributes: { id: 'string', label: 'string' } },
@@ -3758,7 +4218,8 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   let { mf } = await start(config, b2, dir);
   t.after(async () => { await mf.dispose(); await rm(dir, { recursive: true, force: true }); });
   const fetcher = (input, init) => mf.dispatchFetch(input, init);
-  const sdk = (token: string, base = 'https://yataverse.com') => createClient(base, ontology, async () => token, undefined, fetcher);
+  const sdk = (token: string, base = 'https://yataverse.com', branch?: string) =>
+    createClient(base, ontology, async () => token, { UNSTABLE_DO_NOT_USE_BRANCH: branch }, fetcher);
   const put = (basisCid: string, expectedRevision: string | null, token = publish, origin?: string) => fetcher(endpoint, {
     method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(origin ? { origin } : {}) },
     body: JSON.stringify({ basisCid, expectedRevision }),
@@ -3929,13 +4390,37 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
       onError({ error }) { (linkOpen ? linkChanged : linkReady).reject(error); },
     },
   });
+  // The SDK supplies branch on object requests. Link requests need an explicit wire selector.
+  const branch = 'ri.branch..branch.lab';
+  const branchClient = sdk(read, (await mf.ready).origin, branch);
+  const branchReady = Promise.withResolvers<void>();
+  const branchChanged = Promise.withResolvers<void>();
+  const branchEvents: unknown[] = [];
+  let branchOpen = false;
+  const branchWatch = branchClient(child).subscribe({
+    onSuccessfulSubscription() { branchOpen = true; branchReady.resolve(); },
+    onChange(event) {
+      branchEvents.push([event.state, event.object.$primaryKey, Reflect.get(event.object, 'label')]);
+      branchChanged.resolve();
+    },
+    onError(error) { (branchOpen ? branchChanged : branchReady).reject(error); },
+  });
+  const branchLinks = await watchWire((await mf.ready).origin, ontology, read, 'linkTypeSubscriptions', { branch });
   let publication;
   try {
-    await Promise.all([objectReady.promise, linkReady.promise]);
+    branchLinks.send('lab', [{ linkTypes: ['children'], selectedObjects: [{ objectType: 'Parent', primaryKey: { id: 'p' } }] }]);
+    const [ack] = (await branchLinks.next()).responses;
+    assert.equal(ack.type, 'success');
+    await Promise.all([objectReady.promise, linkReady.promise, branchReady.promise]);
     const attempts = await Promise.all([put(replacement.basisCid, null), put(replacement.basisCid, null)]);
     assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
     publication = await attempts.find(r => r.ok)!.json();
     await Promise.all([objectChanged.promise, linkChanged.promise]);
+    await branchChanged.promise;
+    const update = await branchLinks.next();
+    assert.equal(update.id, ack.id);
+    assert.deepEqual(update.updates.map(edge => [edge.state, edge.linkedSide.primaryKey.id]), [['ADDED', 'new']]);
+    assert.deepEqual(branchEvents, [['ADDED_OR_UPDATED', 'new', 'changed on lab']]);
     assert.deepEqual(objects, [['REMOVED', 'old'], ['ADDED_OR_UPDATED', 'new']]);
     assert.deepEqual(links, [['REMOVED', 'old'], ['ADDED', 'new']]);
     assert.deepEqual(await put(replacement.basisCid, publication.revision).then(r => r.json()), publication);
@@ -3943,6 +4428,8 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
     assert.equal(objects.length, 2);
     assert.equal(links.length, 2);
   } finally {
+    branchLinks.socket.terminate();
+    await branchWatch.unsubscribe();
     await objectWatch.unsubscribe();
     await linkWatch.unsubscribe();
   }
@@ -4293,7 +4780,12 @@ test('official SDK reads media references from verified Worker CARs', async (t) 
       mediaType: 'image/gif', path: 'lab.gif',
       metadata: { type: 'imagery', format: 'GIF', dimensions: { width: 1, height: 1 } },
       bytes: Uint8Array.from(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')),
-    } : { mediaType: 'application/octet-stream', path: name + '.bin', bytes: Uint8Array.of(0, 255, i) }),
+    } : {
+      mediaType: 'application/octet-stream', path: name + '.bin', bytes: Uint8Array.of(0, 255, i),
+      mediaSetViewRids: ['ri.mio.main.view.alias', mediaSetViewRid], viewRid: mediaSetViewRid,
+      logicalTimestamp: '9007199254740993', originallyUploadedFileMimeType: 'image/png',
+      attribution: { creatorId: 'fixture-uploader', creationTimestamp: '2026-12-10T00:00:00Z' },
+    }),
   }));
   const [main, lab] = items;
   const reference = ({ mediaItemRid, mediaType }: typeof main) => ({
@@ -4319,8 +4811,25 @@ test('official SDK reads media references from verified Worker CARs', async (t) 
   blocks.delete(snapshot.blockCids.mediaItems);
   assert.throws(() => verifyOntologySnapshot(blocks, { rootCid: snapshot.basisCid }), { code: 'closure-incomplete' });
   assert.throws(() => buildOntologySnapshot({
-    ...input, mediaItems: [{ ...main, mediaSetViewRids: ['ri.mio.main.view.elsewhere'] }, lab],
+    ...input, mediaItems: [{
+      ...main, viewRid: 'ri.mio.main.view.elsewhere', mediaSetViewRids: ['ri.mio.main.view.elsewhere'],
+    }, lab],
   }), { code: 'invalid-media-reference' });
+  assert.throws(() => buildOntologySnapshot({
+    ...input, mediaItems: [{ ...main, viewRid: 'ri.mio.main.view.elsewhere' }, lab],
+  }), { code: 'invalid-media-view' });
+  assert.throws(() => buildOntologySnapshot({
+    ...input, mediaItems: [{ ...main, logicalTimestamp: -1 }, lab],
+  }), { code: 'invalid-media-logical-timestamp' });
+  assert.throws(() => buildOntologySnapshot({
+    ...input, mediaItems: [{ ...main, logicalTimestamp: '9223372036854775808' }, lab],
+  }), { code: 'invalid-media-logical-timestamp' });
+  assert.throws(() => buildOntologySnapshot({
+    ...input, mediaItems: [{ ...main, originallyUploadedFileMimeType: 'not-a-mime-type' }, lab],
+  }), { code: 'invalid-media-original-type' });
+  assert.throws(() => buildOntologySnapshot({
+    ...input, mediaItems: [{ ...main, attribution: { creatorId: 'fixture-uploader' } }, lab],
+  }), { code: 'invalid-media-attribution' });
   const tokenReference = reference(main);
   Object.assign(tokenReference.reference.mediaSetViewItem, { token: 'example-token' });
   assert.throws(() => buildOntologySnapshot({ ...input, facts: [{ ...input.facts[0], media: tokenReference }] }),
@@ -4353,6 +4862,8 @@ test('official SDK reads media references from verified Worker CARs', async (t) 
   });
   const report = await sdk(both)(type).fetchOne(key);
   assert.deepEqual(report.media.getMediaReference(), reference(main));
+  const directMedia = createMediaFromReference(sdk(sets), report.media.getMediaReference());
+  assert.deepEqual(await directMedia.fetchMetadata(), { path: main.path, mediaType: main.mediaType, sizeBytes: 3 });
   assert.deepEqual(await report.media.fetchMetadata(), { path: main.path, mediaType: main.mediaType, sizeBytes: 3 });
   const response = await report.media.fetchContents();
   assert.equal(response.headers.get('content-type'), main.mediaType);
@@ -4371,6 +4882,20 @@ test('official SDK reads media references from verified Worker CARs', async (t) 
   const property = (id = key, name = 'media') => `/api/v2/ontologies/${ontology}/objects/Report/${encodeURIComponent(id)}/media/${name}`;
   const propertyContent = property() + '/content?preview=true';
   const item = `/api/v2/mediasets/${mediaSetRid}/items/${main.mediaItemRid}`;
+  assert.deepEqual(await get(item, sets).then(r => r.json()), {
+    viewRid: mediaSetViewRid, path: main.path, logicalTimestamp: main.logicalTimestamp,
+    attribution: main.attribution, originallyUploadedFileMimeType: main.originallyUploadedFileMimeType,
+    mimeType: main.mediaType, sizeBytes: main.bytes.length, sizeBytesLong: String(main.bytes.length),
+  });
+  const old = await get(item.replace(main.mediaItemRid, lab.mediaItemRid), sets);
+  assert.equal(old.status, 200);
+  assert.deepEqual(await old.json(), {
+    viewRid: mediaSetViewRid, path: lab.path, mimeType: lab.mediaType,
+    sizeBytes: lab.bytes.length, sizeBytesLong: String(lab.bytes.length),
+  });
+  assert.equal((await get(item, read)).status, 403);
+  assert.equal((await dispatch(host + item)).status, 401);
+  assert.equal((await get(item.replace(mediaSetRid, 'ri.mio.main.media-set.unknown'), sets)).status, 404);
   assert.deepEqual(await get(item + '/metadata', sets).then(r => r.json()), full);
   assert.deepEqual(new Uint8Array(await get(item + '/content', sets).then(r => r.arrayBuffer())), main.bytes);
   assert.equal((await get(item + '/metadata', read)).status, 403);
@@ -4404,7 +4929,7 @@ test('official SDK reads media references from verified Worker CARs', async (t) 
 
   const denied = await start({ ...config, READ_DENY_CIDS: snapshot.blockCids.mediaItems }, b2);
   t.after(() => denied.mf.dispose());
-  for (const [path, token] of [[propertyContent, read], [item + '/metadata', sets]]) {
+  for (const [path, token] of [[propertyContent, read], [item + '/metadata', sets], [item, sets]]) {
     const deniedRead = await denied.mf.dispatchFetch(host + path, { headers: { authorization: 'Bearer ' + token } });
     assert.equal(deniedRead.status, 451);
   }
@@ -4419,7 +4944,7 @@ test('official SDK reads media references from verified Worker CARs', async (t) 
   assert.equal(inactiveRead.status, 404);
 });
 
-test('official SDK reads and streams time series across approved Worker CAR publications', async (t) => {
+test('official SDK reads and streams time series across approved Worker CAR publications', { timeout: 20000 }, async (t) => {
   const ontology = 'ri.ontology.main.ontology.4355861a-8d09-4878-9292-8c32fdb4f552';
   const type = { type: 'object', apiName: 'Instrument' } as const;
   const id = 'station/42';
@@ -4476,9 +5001,11 @@ test('official SDK reads and streams time series across approved Worker CAR publ
   assert.throws(() => buildOntologySnapshot({ ...input, timeSeries: [{ ...records[0], points: [{ time: '2026-02-30T12:00:00Z', value: 1 }] }] }),
     { code: 'invalid-time-series-point' });
 
+  const latest = { time: stamp(day).replace('Z', '123456Z'), value: { type: 'Point', coordinates: [139.8, 35.7, 23] } };
   const updated = { time: points[0].time, value: 777 };
   const revision = (value: number) => buildOntologySnapshot({ ...input, basisCid: snapshot.basisCid, timeSeries: [
-    { ...records[0], points: [{ ...updated, value }] }, ...records.slice(1),
+    { ...records[0], points: [{ ...updated, value }] },
+    ...records.slice(1).map(series => series.id === 'track' ? { ...series, points: [...positions, latest] } : series),
   ] });
   const replacement = revision(updated.value);
   const unapproved = revision(999);
@@ -4505,9 +5032,15 @@ test('official SDK reads and streams time series across approved Worker CAR publ
   t.after(() => mf.dispose());
   const host = 'https://yataverse.com';
   const fetcher = (url, init) => mf.dispatchFetch(url, init);
-  const sdk = (branch?: string) => createClient(host, ontology, async () => read,
+  const sdk = (branch?: string, base = host) => createClient(base, ontology, async () => read,
     { UNSTABLE_DO_NOT_USE_BRANCH: branch }, fetcher);
-  const station = await sdk()(type).fetchOne(id);
+  type Station = {
+    temperature: TimeSeriesProperty<number>; status: TimeSeriesProperty<string>;
+    sensor: TimeSeriesProperty<string | number>; mixed: TimeSeriesProperty<string | number>;
+    track: GeotimeSeriesProperty<{ type: 'Point'; coordinates: number[] }>;
+    idleTrack: GeotimeSeriesProperty<{ type: 'Point'; coordinates: number[] }>;
+  };
+  const station = await sdk()(type).fetchOne(id) as unknown as Station;
   assert.deepEqual(await station.temperature.getFirstPoint(), points[0]);
   assert.deepEqual(await station.temperature.getLastPoint(), points.at(-1));
   assert.deepEqual(await station.temperature.getAllPoints(), points);
@@ -4522,8 +5055,21 @@ test('official SDK reads and streams time series across approved Worker CAR publ
   assert.deepEqual(await station.track.getAllValues(), positions);
   assert.deepEqual(await station.track.getLatestValue(), positions[0]);
   assert.equal(await station.idleTrack.getLatestValue(), undefined);
-  const branch = await sdk('lab')(type).fetchOne(id);
+  const branch = await sdk('lab')(type).fetchOne(id) as unknown as Station;
   assert.deepEqual(await branch.track.getAllValues(), []);
+  let seriesToken = read;
+  const lab = createClient(...branchClientArgs(host, ontology, async () => seriesToken,
+    { UNSTABLE_DO_NOT_USE_BRANCH: 'lab' }, fetcher as unknown as typeof fetch));
+  const labStation = await lab(type).fetchOne(id) as unknown as Station;
+  assert.deepEqual(await Promise.all([
+    station.temperature.getLastPoint(), labStation.temperature.getFirstPoint(),
+    labStation.temperature.getLastPoint(), labStation.temperature.getAllPoints(),
+    station.temperature.getAllPoints(), labStation.track.getAllValues(),
+  ]), [points.at(-1), records[1].points[0], records[1].points[0], records[1].points, points, []]);
+  seriesToken = noRead;
+  await assert.rejects(labStation.temperature.getLastPoint(), { statusCode: 403 });
+  seriesToken = read;
+  assert.deepEqual(await labStation.temperature.getLastPoint(), records[1].points[0]);
 
   const root = `${host}/api/v2/ontologies/${ontology}`;
   const path = (property: string, method: string) => `${root}/objects/Instrument/${encodeURIComponent(id)}/timeseries/${property}/${method}`;
@@ -4538,6 +5084,23 @@ test('official SDK reads and streams time series across approved Worker CAR publ
   assert.equal((await call(path('id', 'lastPoint'))).status, 404);
   assert.equal((await call(path('track', 'lastPoint'))).status, 404);
   assert.equal((await call(path('temperature', 'streamPoints'))).status, 405);
+  const platform = sdk();
+  const arrow = async (property: string) => {
+    const result = await streamPoints(platform, ontology, type.apiName, id, property, {}, { format: 'ARROW' });
+    assert.equal(result.headers.get('content-type'), 'application/vnd.apache.arrow.stream');
+    return tableFromIPC(new Uint8Array(await result.arrayBuffer()));
+  };
+  const strings = await arrow('status');
+  assert.deepEqual(Array.from(strings.getChild('value')!), categories.map(point => point.value));
+  assert.ok(strings.batches.length > 1);
+  const mixed = await arrow('mixed');
+  assert.deepEqual(Array.from(mixed.getChild('value')!), [42, 'offline']);
+  assert.equal((await arrow('sensor')).numRows, 0);
+  assert.equal((await call(path('track', 'streamPoints') + '?format=ARROW', {})).status, 404);
+  assert.equal((await call(path('track', 'streamValues') + '?format=ARROW', {})).status, 400);
+  assert.equal((await call(path('temperature', 'streamPoints') + '?format=ARROW', {}, noRead)).status, 403);
+  assert.equal((await call(path('temperature', 'streamPoints') + '?format=CSV', {})).status, 400);
+  assert.equal((await call(path('temperature', 'streamPoints') + '?format=ARROW&format=JSON', {})).status, 400);
   const invalidRange = await call(path('temperature', 'streamPoints'), { range: {
     type: 'absolute', startTime: points[3].time, endTime: points[0].time,
   } });
@@ -4548,9 +5111,50 @@ test('official SDK reads and streams time series across approved Worker CAR publ
   t.after(() => denied.mf.dispose());
   assert.equal((await denied.mf.dispatchFetch(at, { headers: { authorization: `Bearer ${read}` } })).status, 451);
   const publishSnapshot = (basisCid: string) => call(root + '/publications/main', { basisCid, expectedRevision: null }, publish, 'PUT');
-  assert.equal((await publishSnapshot(unapproved.basisCid)).status, 404);
-  assert.equal((await publishSnapshot(replacement.basisCid)).status, 200);
+  const wire = await watchWire((await mf.ready).origin, ontology, read, 'streamSubscriptions');
+  const blocked = await watchWire((await denied.mf.ready).origin, ontology, read, 'streamSubscriptions');
+  const request = { objectSet: { type: 'base', objectType: type.apiName }, propertySet: [], referenceSet: ['track'] };
+  const ready = Promise.withResolvers<void>();
+  const changed = Promise.withResolvers<void>();
+  const events: unknown[] = [];
+  let active = false;
+  const watch = sdk(undefined, (await mf.ready).origin)(type).subscribe({
+    onSuccessfulSubscription() { active = true; ready.resolve(); },
+    onChange({ state, object }) {
+      events.push([state, object.$primaryKey, Reflect.get(object, 'track')?.lastFetchedValue, Reflect.get(object, 'temperature')]);
+      changed.resolve();
+    },
+    onError(error) { (active ? changed : ready).reject(error); },
+  });
+  try {
+    blocked.send('blocked', [request]);
+    assert.equal((await blocked.next()).responses[0].type, 'error');
+    wire.send('start', [request, { ...request, referenceSet: ['temperature'] }, { ...request, branch: 'lab' }]);
+    const [main, invalid, lab] = (await wire.next()).responses;
+    assert.equal(main.type, 'success');
+    assert.equal(lab.type, 'success');
+    assert.notEqual(main.id, lab.id);
+    assert.equal(invalid.errors[0].error, 'UnsupportedReferenceSet');
+    await ready.promise;
+    assert.equal((await publishSnapshot(unapproved.basisCid)).status, 404);
+    assert.equal((await publishSnapshot(replacement.basisCid)).status, 200);
+    await changed.promise;
+    assert.deepEqual(events, [['ADDED_OR_UPDATED', id, latest, undefined]]);
+    assert.deepEqual(await wire.next(), { type: 'objectSetChanged', id: main.id, updates: [{
+      type: 'reference', objectType: type.apiName, primaryKey: { id }, property: 'track',
+      value: { type: 'geotimeSeriesValue', position: latest.value.coordinates, timestamp: latest.time },
+    }] });
+    wire.send('again', [{ ...request, branch: 'lab' }, request]);
+    assert.deepEqual((await wire.next()).responses, [lab, main]);
+    assert.deepEqual(await Reflect.get(station, 'track').getLatestValue(), latest);
+    assert.equal(await Reflect.get(branch, 'track').getLatestValue(), undefined);
+  } finally {
+    wire.socket.terminate();
+    blocked.socket.terminate();
+    await watch.unsubscribe();
+  }
   assert.deepEqual(await station.temperature.getAllPoints(), [updated]);
+  assert.deepEqual(Array.from((await arrow('temperature')).getChild('value')!), [updated.value]);
 });
 
 test('official Platform SDK aggregates approved Worker time series', async (t) => {
@@ -4563,16 +5167,22 @@ test('official Platform SDK aggregates approved Worker time series', async (t) =
     { time: beforeEpoch, value: 1 }, { time: time(0), value: 2 }, { time: time(2), value: 4 },
     { time: time(3), value: 8 }, { time: time(4), value: 16 }, { time: time(11), value: 32 },
   ];
+  const outside = [
+    '1677-09-21T00:12:43.145224191Z', '1677-09-21T00:12:43.145224192Z',
+    '2262-04-11T23:47:16.854775807Z', '2262-04-11T23:47:16.854775808Z',
+  ];
   const snapshot = buildOntologySnapshot({
     id: 'time-series-aggregate-workerd',
     objectTypes: [{ id: 'Station', key: ['id'], attributes: {
       id: 'string', reading: 'numericTimeseries', state: 'stringTimeseries', zero: 'numericTimeseries', empty: 'numericTimeseries',
+      edges: 'numericTimeseries',
     } }],
     connectors: [{ id: 'stations', objectType: 'Station' }],
-    facts: [{ connectorId: 'stations', id, reading: 'reading', state: 'state', zero: 'zero', empty: 'empty' }],
+    facts: [{ connectorId: 'stations', id, reading: 'reading', state: 'state', zero: 'zero', empty: 'empty', edges: 'edges' }],
     branches: { alternate: { modifies: [{ objectType: 'Station', primaryKey: id, properties: { reading: 'zero' } }] } },
     timeSeries: [
       { id: 'reading', kind: 'numeric', points },
+      { id: 'edges', kind: 'numeric', points: outside.map((time, value) => ({ time, value })) },
       { id: 'zero', kind: 'numeric', points: [{ ...points[0], value: 0 }, points[1]] },
       { id: 'state', kind: 'string', points: [{ time: time(0), value: 'inactive' }] },
       { id: 'empty', kind: 'numeric', points: [] },
@@ -4607,6 +5217,30 @@ test('official Platform SDK aggregates approved Worker time series', async (t) =
 
   const sums = await stream({ method: 'SUM', strategy: cumulative });
   assert.deepEqual(sums.data.map(point => point.value), [1, 3, 7, 15, 31, 63]);
+  const arrow = async (body: RequestBody, property = 'reading') => {
+    const response = await streamPoints(api, ontology, 'Station', id, property, body, { format: 'ARROW' });
+    const table = tableFromIPC(new Uint8Array(await response.arrayBuffer()));
+    assert.deepEqual(table.schema.fields.map(field => field.name), ['time', 'value']);
+    assert.equal(table.schema.fields[0].type.unit, 3);
+    assert.equal(table.schema.fields[0].type.timezone, 'UTC');
+    // The convenience accessor returns milliseconds. Inspect raw nanoseconds instead.
+    const times = table.getChild('time')!.data.flatMap(chunk => Array.from(chunk.values as BigInt64Array).slice(0, chunk.length));
+    return { times, values: Array.from(table.getChild('value')!) };
+  };
+  assert.deepEqual(await arrow({}), { times: [-1n, 0n, 2n, 3n, 4n, 11n], values: [1, 2, 4, 8, 16, 32] });
+  assert.deepEqual(await arrow({ aggregate: { method: 'SUM', strategy: cumulative },
+    range: { type: 'absolute', startTime: time(0), endTime: time(3) } }), { times: [0n, 2n], values: [3, 7] });
+  assert.deepEqual(await arrow({ range: { type: 'absolute', startTime: time(2), endTime: time(2) } }),
+    { times: [], values: [] });
+  assert.deepEqual(await arrow({}, 'empty'), { times: [], values: [] });
+  assert.deepEqual(await arrow({ range: { type: 'absolute', startTime: outside[1], endTime: outside[3] } }, 'edges'),
+    { times: [-(1n << 63n), (1n << 63n) - 1n], values: [1, 2] });
+  for (const range of [{ endTime: outside[1] }, { startTime: outside[3] }]) {
+    await assert.rejects(arrow({ range: { type: 'absolute', ...range } }, 'edges'),
+      { statusCode: 400, errorName: 'TimeSeriesTimestampOutOfRange' });
+  }
+  const json = await streamPoints(api, ontology, 'Station', id, 'edges', {}, { format: 'JSON' });
+  assert.deepEqual((await json.json()).data.map(point => point.time), outside);
   const clipped = await stream({ method: 'SUM', strategy: cumulative }, { type: 'absolute', startTime: time(0), endTime: time(3) });
   assert.deepEqual(clipped.data, [{ time: time(0), value: 3 }, { time: time(2), value: 7 }]);
   const rolling = await stream({ method: 'DIFFERENCE', strategy: { type: 'rolling', windowSize: { type: 'duration', ...duration } } });
@@ -4714,4 +5348,2264 @@ test('nonce sweep (Dev 6224993701 item 3): rows read per alarm are the nonces it
     assert.ok(sweeps <= Math.ceil((300 * 7_000) / 60_000) + 2, `sweeps: ${sweeps}`);
     assert.equal(await w.post('/bench/rows', { prefix: 'd:' }), 2 * 2000 + 2);   // ID, network, service and nonce counters untouched until the day close
   } finally { await w.mf.dispose(); }
+});
+
+test('official OSDK loads a published Agent version with subject and client isolation', { timeout: 15000 }, async t => {
+  const origin = 'https://yataverse.com';
+  const ontology = 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222';
+  const agent = { type: 'agent' as const, apiName: 'supportAgent', version: '1.2.3-rc.1' };
+  const fields = [{ name: 'customer', dataType: { type: 'string' }, requirement: { type: 'required' } }];
+  const version = {
+    version: agent.version, createdTime: '2026-12-12T00:00:00Z', createdBy: 'fixture-author',
+    argumentDefinitions: fields, agentStateType: { type: 'struct', fields },
+    eventDefinitions: [{ eventType: 'message', payloadType: { type: 'string' } }],
+    contextItemDefinitions: [{ contextItemType: 'note', dataType: { type: 'string' } }],
+  };
+  const path = '/api/v2/agents/agentDefinitions/' + agent.apiName + '/versions/' + version.version;
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (subject = carReader.subject, clientId = carReader.clientId, scope = 'api:agents-read') =>
+    new SignJWT({ scope, client_id: clientId }).setProtectedHeader({ alg: 'ES256', kid: 'agent-catalog', typ: 'at+jwt' })
+      .setIssuer('https://auth.awai.network').setAudience(origin).setSubject(subject)
+      .setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const b2 = fakeB2();
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'agent-catalog' }] }),
+    FOUNDRY_AGENT_DEFINITIONS: JSON.stringify([
+      { ontology, apiName: agent.apiName, readers: [carReader], versions: [{ ...version, internal: 'private-config-field' }] },
+    ]),
+  }, b2);
+  t.after(() => mf.dispose());
+  const token = await issue();
+  const fetchVersion = (suffix: string, authorization?: string, method = 'GET', versionPath = path) =>
+    mf.dispatchFetch(origin + versionPath + suffix, {
+      method, headers: authorization ? { authorization: 'Bearer ' + authorization } : {},
+    });
+  const query = '?preview=true&ontology=' + ontology;
+  for (const [response, status, errorName] of [
+    [await fetchVersion(query), 401, 'Unauthorized'],
+    [await fetchVersion(query, await issue(undefined, undefined, 'api:ontologies-read')), 403, 'GetAgentDefinitionVersionPermissionDenied'],
+    [await fetchVersion(query, await issue('other-subject')), 404, 'AgentDefinitionNotFound'],
+    [await fetchVersion(query, await issue(undefined, 'other-client')), 404, 'AgentDefinitionNotFound'],
+    [await fetchVersion('?ontology=' + ontology, token), 400, 'PreviewModeRequired'],
+    [await fetchVersion('?preview=true&ontology=other', token), 404, 'OntologyNotFound'],
+    [await fetchVersion(query, token, 'GET', path.replace(agent.version, '9.0.0')), 404, 'AgentDefinitionVersionNotFound'],
+    [await fetchVersion(query, token, 'POST'), 405, 'MethodNotAllowed'],
+  ] as const) {
+    assert.equal(response.status, status, errorName);
+    assert.equal((await response.json()).errorName, errorName);
+  }
+  const byName = await fetchVersion('?preview=true&ontology=yataverse', token);
+  assert.equal(byName.status, 200);
+  assert.deepEqual(await byName.json(), version);
+  assert.match(byName.headers.get('cache-control') ?? '', /no-store/);
+
+  const wire: { path: string; status?: number; payload?: unknown }[] = [];
+  const sdk = createClient(origin, ontology, async () => token, undefined, async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.pathname === '/api/v2/agents/agentSessions') {
+      wire.push({ path: url.pathname, payload: await request.json() });
+      throw new Error('Stop after the SDK prepares the session request');
+    }
+    const response = await mf.dispatchFetch(url, { headers: Object.fromEntries(request.headers) });
+    wire.push({ path: url.pathname, status: response.status });
+    return response;
+  });
+  await assert.rejects(sdk(agent).experimental_createSession({ customer: 'Ada' }), /Stop after the SDK prepares the session request/);
+  assert.deepEqual(wire, [
+    { path, status: 200 },
+    { path: '/api/v2/agents/agentSessions', payload: {
+      agent: { type: 'agentApiName', ontology, agentApiName: agent.apiName },
+      agentVersion: agent.version, arguments: { customer: 'Ada' },
+    } },
+  ]);
+  assert.deepEqual(b2.calls, { get: 0, put: 0, head: 0 });
+});
+
+test('official OSDK creates and resumes persisted Agent sessions and sends events', { timeout: 20000 }, async t => {
+  const origin = 'https://yataverse.com';
+  const ontology = 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222';
+  const agent = { type: 'agent' as const, apiName: 'counterAgent', version: '1.0.0' };
+  const string = { type: 'string' };
+  const integer = { type: 'integer' };
+  const name = { name: 'name', dataType: string, requirement: { type: 'required' } };
+  const version = {
+    version: agent.version, createdTime: '2026-12-12T00:00:00Z', createdBy: 'fixture-author',
+    argumentDefinitions: [name], agentStateType: { type: 'struct', fields: [name, { name: 'count', dataType: integer }] },
+    eventDefinitions: [{ eventType: 'add', payloadType: integer }, { eventType: 'complete', payloadType: { type: 'nullable', wrappedType: integer } }],
+    contextItemDefinitions: [{ contextItemType: 'increment', dataType: integer }],
+  };
+  const readonly = { ...carReader, clientId: 'readonly-agent' };
+  const catalog = (writers = [carReader]) => JSON.stringify([
+    { ontology, apiName: agent.apiName, readers: [carReader, readonly], writers, versions: [version] },
+  ]);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (identity = carReader, scope = 'api:agents-read api:agents-write') =>
+    new SignJWT({ scope, client_id: identity.clientId })
+      .setProtectedHeader({ alg: 'ES256', kid: 'agent-session', typ: 'at+jwt' }).setIssuer('https://auth.awai.network')
+      .setAudience(origin).setSubject(identity.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const token = await issue();
+  const other = await issue({ ...carReader, clientId: 'cross-client' });
+  const readScope = await issue(carReader, 'api:agents-read');
+  const readerToken = await issue(readonly);
+  const store = await mkdtemp(join(process.cwd(), '.agent-output', 'agent-session-store-'));
+  t.after(() => rm(store, { recursive: true, force: true }));
+  const key = randomBytes(32).toString('base64url');
+  const bindings = {
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'agent-session' }] }),
+    FOUNDRY_AGENT_DEFINITIONS: catalog(),
+    FOUNDRY_AGENT_SESSION_KEY: key,
+  };
+  const b2 = fakeB2();
+  let { mf } = await start(bindings, b2, undefined, false, store);
+  t.after(() => mf.dispose());
+  const fetcher: typeof fetch = (input, init) => mf.dispatchFetch(input, init);
+  const sdk = (accessToken: string) => createClient(origin, ontology, async () => accessToken, undefined, fetcher)(agent);
+  const raw = (path: string, bearer: string, body?: unknown, query = '?preview=true') =>
+    mf.dispatchFetch(origin + '/api/v2/agents/agentSessions' + path + query, {
+      headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
+      ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
+    });
+  const create = { agent: { type: 'agentApiName', ontology, agentApiName: agent.apiName }, agentVersion: agent.version, arguments: { name: 'Ada' } };
+  for (const bearer of [readScope, readerToken]) {
+    const denied = await raw('', bearer, create);
+    assert.equal(denied.status, 403);
+    assert.equal((await denied.json()).errorName, 'CreateAgentSessionPermissionDenied');
+  }
+
+  const badStart = await raw('', token, { ...create, arguments: { name: 1 } });
+  assert.equal(badStart.status, 500);
+  const startError = await badStart.json() as { errorName: string; parameters: unknown };
+  assert.equal(startError.errorName, 'CreateAgentSessionFailed');
+  assert.deepEqual(startError.parameters, { ontology, agentApiName: agent.apiName, agentVersion: agent.version });
+
+  const created = await sdk(token).experimental_createSession({ name: 'private test name' });
+  assert.match(created.id, /^[a-f0-9-]{36}$/);
+  const stateOptions = { $pollIntervalMs: 5, $timeoutMs: 1500 };
+  const first = await created.experimental_getState(stateOptions);
+  assert.deepEqual(first.agentState.data, { name: 'private test name', count: 0 });
+  await created.experimental_sendEvent({ add: 2 }, stateOptions);
+  const second = await created.experimental_getState(stateOptions);
+  assert.deepEqual(second.agentState.data, { name: 'private test name', count: 2 });
+  assert.deepEqual(second.contextItems, { last: { type: 'increment', data: 2 } });
+  assert.deepEqual(second.contextItemOrder, ['last']);
+
+  const path = '/' + created.id;
+  const eventPath = path + '/sendEvent';
+  const statePath = path + '/getSessionState';
+  const malformed = await raw(statePath, token, undefined, '?preview=true&consistencyKey=malformed');
+  assert.equal(malformed.status, 400);
+  assert.equal((await malformed.json()).errorName, 'InvalidConsistencyKey');
+  const ahead = Buffer.from(JSON.stringify({ sequenceNumber: 42 })).toString('base64url');
+  const unavailable = await raw(statePath, token, undefined, '?preview=true&consistencyKey=cK_v1_' + ahead);
+  assert.deepEqual(await unavailable.json(), { type: 'behind' });
+  for (const hiddenPath of [path, statePath, eventPath]) {
+    const hidden = await raw(hiddenPath, other, hiddenPath === eventPath ? { event: { id: 'x', eventType: 'add', payload: 3 } } : undefined);
+    assert.equal(hidden.status, 404);
+    assert.equal((await hidden.json()).errorName, 'AgentSessionNotFound');
+  }
+  const writeDenied = await raw(eventPath, readScope, { event: { id: 'read-only', eventType: 'add', payload: 1 } });
+  assert.equal(writeDenied.status, 403);
+  assert.equal((await writeDenied.json()).errorName, 'SendEventPermissionDenied');
+
+  const event = (id: string, payload: number) => ({ event: { id, eventType: 'add', payload } });
+  const failure = await raw(eventPath, token, { event: { id: 'repeat', eventType: 'add', payload: 'invalid' } });
+  assert.equal(failure.status, 500);
+  assert.equal((await failure.json()).errorName, 'SendEventFailed');
+  assert.equal((await created.experimental_getState(stateOptions)).agentState.data.count, 2);
+  const accept = async (id: string, payload: number) => {
+    const response = await raw(eventPath, token, event(id, payload));
+    assert.equal(response.status, 200);
+    const value = await response.json() as { result: { type: string; consistencyKey: string } };
+    assert.equal(value.result.type, 'accepted');
+    assert.match(value.result.consistencyKey, /^cK_v1_/);
+    return value;
+  };
+  const [once, duplicate] = await Promise.all([accept('repeat', 5), accept('repeat', 5)]);
+  assert.deepEqual(duplicate, once);
+  assert.deepEqual(await accept('repeat', 99), once);
+  const simultaneous = await Promise.all([accept('left', 1), accept('right', 1)]);
+  const keys = [once, ...simultaneous].map(value => value.result.consistencyKey);
+  assert.equal(new Set(keys).size, 3);
+  for (const key of keys) {
+    const response = await raw(statePath, token, undefined, '?preview=true&consistencyKey=' + key);
+    const beforeRestart = await response.json() as { type: string; agentState: { data: { count: number } } };
+    assert.equal(beforeRestart.type, 'available');
+    assert.equal(beforeRestart.agentState.data.count, 9);
+  }
+  const bucket = await mf.getR2Bucket('FOUNDRY_AGENT_SESSIONS');
+  const record = await bucket.get('agents/sessions/' + created.id);
+  assert.ok(record);
+  const ciphertext = await record.text();
+  assert.equal(ciphertext.split('.').length, 5);
+  assert.doesNotMatch(ciphertext, /private test name|cross-client|car-reader/);
+  await mf.dispose();
+
+  ({ mf } = await start(bindings, b2, undefined, false, store));
+  const reopened = await sdk(readScope).experimental_getSession(created.id);
+  assert.equal((await reopened.experimental_getState(stateOptions)).agentState.data.count, 9);
+  assert.deepEqual(await (await raw(eventPath, token, event('repeat', 5))).json(), once);
+  assert.deepEqual(b2.calls, { get: 0, put: 0, head: 0 });
+  await mf.dispose();
+
+  ({ mf } = await start({ ...bindings, FOUNDRY_AGENT_DEFINITIONS: catalog([]) }, b2, undefined, false, store));
+  assert.equal((await raw(path, token)).status, 200);
+  for (const id of ['revoked', 'repeat']) {
+    const denied = await raw(eventPath, token, event(id, 1));
+    assert.equal(denied.status, 403);
+    const error = await denied.json() as { errorName: string; parameters: unknown };
+    assert.equal(error.errorName, 'SendEventPermissionDenied');
+    assert.deepEqual(error.parameters, { agentSessionId: created.id });
+  }
+  await mf.dispose();
+
+  ({ mf } = await start(bindings, b2, undefined, false, store));
+  const resumed = await sdk(token).experimental_getSession(created.id);
+  const nullable = await sdk(token).experimental_createSession({ name: 'nullable' });
+  await nullable.experimental_sendEvent({ complete: undefined }, stateOptions);
+  assert.equal((await nullable.experimental_getState(stateOptions)).status, 'completed');
+  await resumed.experimental_sendEvent({ complete: null }, stateOptions);
+  assert.equal((await resumed.experimental_getState(stateOptions)).status, 'completed');
+  const rejected = await raw(eventPath, token, event('after-completion', 1));
+  assert.equal(rejected.status, 409);
+  assert.equal((await rejected.json()).errorName, 'AgentSessionNotLive');
+});
+
+test('official OSDK renders PDF and handles multilingual OCR and text extraction', { timeout: 20000 }, async t => {
+  const origin = 'https://yataverse.com';
+  const ontology = 'ri.ontology.main.ontology.22223333-4444-5555-6666-777788889999';
+  const mediaSetRid = 'ri.mio.main.media-set.pdf-slice';
+  const mediaSetViewRid = 'ri.mio.main.view.pdf-slice';
+  const mediaItemRid = 'ri.mio.main.media-item.pdf-slice';
+  const reference = {
+    mimeType: 'application/pdf',
+    reference: { type: 'mediaSetViewItem' as const, mediaSetViewItem: { mediaSetRid, mediaSetViewRid, mediaItemRid } },
+  };
+  const source = await PDFDocument.create();
+  const colors = [rgb(1, 0, 0), rgb(0, 0, 1), rgb(0, 1, 0), rgb(1, 0, 1)];
+  for (const [index, color] of colors.entries()) {
+    const page = source.addPage([300 + index, 400]);
+    page.drawRectangle({ x: 0, y: 0, width: 100, height: 100, color });
+    page.drawText('Page ' + index, { x: 30, y: 50 });
+  }
+  source.getPage(1).drawText('Café — "façade"', { x: 30, y: 20 });
+  // Use a ToUnicode map for portable CJK and non-BMP text without a system font dependency.
+  const mappedFont = await source.embedFont(StandardFonts.Helvetica);
+  source.getPage(2).drawText('AB', { x: 30, y: 20, font: mappedFont });
+  await mappedFont.embed();
+  const unicode = source.context.flateStream(
+    '/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n' +
+    '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n' +
+    '/CMapName /FixtureUnicode def /CMapType 2 def\n' +
+    '1 begincodespacerange <00> <FF> endcodespacerange\n' +
+    '2 beginbfchar <41> <65E5> <42> <D83DDE00> endbfchar\n' +
+    'endcmap CMapName currentdict /CMap defineresource pop end end\n',
+  );
+  source.context.lookup(mappedFont.ref, PDFDict).set(PDFName.of('ToUnicode'), source.context.register(unicode));
+  const graphicsOnly = source.addPage([80, 120]);
+  graphicsOnly.setRotation(degrees(90));
+  graphicsOnly.drawRectangle({ x: 10, y: 10, width: 20, height: 20, color: rgb(0, 0, 0) });
+  const original = await source.save();
+  const rasterLabel = 'HELLO WORLD';
+  const glyphs: Record<string, string[]> = {
+    H: ['10001', '10001', '10001', '11111', '10001', '10001', '10001'],
+    E: ['11111', '10000', '10000', '11110', '10000', '10000', '11111'],
+    L: ['10000', '10000', '10000', '10000', '10000', '10000', '11111'],
+    O: ['01110', '10001', '10001', '10001', '10001', '10001', '01110'],
+    W: ['10001', '10001', '10001', '10101', '10101', '10101', '01010'],
+    R: ['11110', '10001', '10001', '11110', '10100', '10010', '10001'],
+    D: ['11110', '10001', '10001', '10001', '10001', '10001', '11110'],
+  };
+  const pixel = 7;
+  const margin = 21;
+  const ocrWidth = rasterLabel.length * 6 * pixel + margin * 2;
+  const ocrHeight = 7 * pixel + margin * 2;
+  const rasterizeLabel = (label: string) => {
+    const gray = new Uint8Array(ocrWidth * ocrHeight).fill(255);
+    [...label].forEach((letter, at) => {
+      glyphs[letter]?.forEach((line, y) => {
+        [...line].forEach((pixelValue, x) => {
+          if (pixelValue !== '1') return;
+          const left = at * 6 * pixel + x * pixel + margin;
+          for (let row = 0; row < pixel; row++) {
+            const offset = (y * pixel + row + margin) * ocrWidth + left;
+            gray.fill(0, offset, offset + pixel);
+          }
+        });
+      });
+    });
+    return Uint8Array.from(encodePng({ width: ocrWidth, height: ocrHeight, channels: 1, data: gray }));
+  };
+  const addScanPage = async (document: PDFDocument, pixels: Uint8Array<ArrayBuffer>) => {
+    // Match the document OCR raster scale so the image can be compared pixel-for-pixel.
+    const page = document.addPage([ocrWidth / 2.5, ocrHeight / 2.5]);
+    page.drawImage(await document.embedPng(pixels), { width: page.getWidth(), height: page.getHeight() });
+  };
+  const rasterPng = rasterizeLabel(rasterLabel);
+  const scan = await PDFDocument.create();
+  await addScanPage(scan, rasterPng);
+  const scannedPdf = await scan.save();
+
+  const secondRasterLabel = 'HELLO HELLO';
+  const mixed = await PDFDocument.create();
+  await addScanPage(mixed, rasterPng);
+  const [electronicPage] = await mixed.copyPages(source, [2]);
+  mixed.addPage(electronicPage).drawText('READABLE TEXT', { x: 24, y: 280, size: 27 });
+  await addScanPage(mixed, rasterizeLabel(secondRasterLabel));
+  const mixedPdf = await mixed.save();
+
+  const bilingualPng = Uint8Array.from(await readFile(new URL('../../test/fixtures/foundry-ocr-ja.png', import.meta.url)));
+  const bilingualRaster = decodePng(bilingualPng);
+  const japaneseHeight = 90;
+  const japanesePng = Uint8Array.from(encodePng({
+    width: bilingualRaster.width, height: japaneseHeight, channels: 1,
+    data: bilingualRaster.data.subarray(0, bilingualRaster.width * japaneseHeight),
+  }));
+  const bilingual = await PDFDocument.create();
+  const bilingualPage = bilingual.addPage([bilingualRaster.width / 2.5, bilingualRaster.height / 2.5]);
+  bilingualPage.drawImage(await bilingual.embedPng(bilingualPng), {
+    width: bilingualPage.getWidth(), height: bilingualPage.getHeight(),
+  });
+  const bilingualPdf = await bilingual.save();
+  const brokenRid = 'ri.mio.main.media-item.corrupt-pdf';
+  const scanRid = 'ri.mio.main.media-item.ocr-scan';
+  const mixedRid = 'ri.mio.main.media-item.ocr-mixed';
+  const imageRid = 'ri.mio.main.media-item.ocr-image';
+  const japaneseRid = 'ri.mio.main.media-item.ocr-japanese-image';
+  const bilingualRid = 'ri.mio.main.media-item.ocr-bilingual-pdf';
+  const ocrReference = (rid: string, mimeType: string) => ({
+    mimeType, reference: { type: 'mediaSetViewItem' as const, mediaSetViewItem: { mediaSetRid, mediaSetViewRid, mediaItemRid: rid } },
+  });
+  const snapshot = buildOntologySnapshot({
+    id: 'pdf-slice',
+    objectTypes: [{ id: 'Document', key: ['id'], attributes: { id: 'string', media: 'mediaReference' } }],
+    connectors: [{ id: 'documents', objectType: 'Document' }],
+    facts: [
+      { connectorId: 'documents', id: 'document', media: reference },
+      { connectorId: 'documents', id: 'ocr-document', media: ocrReference(scanRid, 'application/pdf') },
+      { connectorId: 'documents', id: 'ocr-mixed', media: ocrReference(mixedRid, 'application/pdf') },
+      { connectorId: 'documents', id: 'ocr-image', media: ocrReference(imageRid, 'image/png') },
+      { connectorId: 'documents', id: 'ocr-japanese', media: ocrReference(japaneseRid, 'image/png') },
+      { connectorId: 'documents', id: 'ocr-bilingual', media: ocrReference(bilingualRid, 'application/pdf') },
+      { connectorId: 'documents', id: 'corrupt', media: {
+        ...reference, reference: { type: 'mediaSetViewItem', mediaSetViewItem: { mediaSetRid, mediaSetViewRid, mediaItemRid: brokenRid } },
+      } },
+    ],
+    mediaItems: [
+      { mediaSetRid, mediaItemRid, mediaSetViewRids: [mediaSetViewRid], mediaType: 'application/pdf', bytes: original },
+      { mediaSetRid, mediaItemRid: scanRid, mediaSetViewRids: [mediaSetViewRid], mediaType: 'application/pdf', bytes: scannedPdf },
+      { mediaSetRid, mediaItemRid: mixedRid, mediaSetViewRids: [mediaSetViewRid], mediaType: 'application/pdf', bytes: mixedPdf },
+      { mediaSetRid, mediaItemRid: imageRid, mediaSetViewRids: [mediaSetViewRid], mediaType: 'image/png', bytes: rasterPng },
+      { mediaSetRid, mediaItemRid: japaneseRid, mediaSetViewRids: [mediaSetViewRid], mediaType: 'image/png', bytes: japanesePng },
+      { mediaSetRid, mediaItemRid: bilingualRid, mediaSetViewRids: [mediaSetViewRid], mediaType: 'application/pdf', bytes: bilingualPdf },
+      { mediaSetRid, mediaItemRid: brokenRid, mediaSetViewRids: [mediaSetViewRid], mediaType: 'application/pdf', bytes: Uint8Array.of(1, 2, 3) },
+    ],
+  });
+  const fixture = await privateCarFixture(ontology, snapshot);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const token = await new SignJWT({ scope: 'api:mediasets-read api:mediasets-transform', client_id: carReader.clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'pdf-slice', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience(origin).setSubject(carReader.subject)
+    .setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const b2 = fakeB2();
+  b2.objects.set('/bucket/ipld/' + fixture.storeKey, fixture.encrypted);
+  const { mf } = await start({
+    ...fixture.configuration,
+    FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify({ [snapshot.basisCid]: [carReader] }),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'pdf-slice' }] }),
+    FOUNDRY_MEDIA_TRANSFORM_KEY: randomBytes(32).toString('base64url'),
+  }, b2);
+  t.after(() => mf.dispose());
+  const client = createClient(origin, ontology, async () => token, undefined, async (input, init) => {
+    const req = new Request(input, init);
+    return mf.dispatchFetch(req.url, {
+      method: req.method, headers: Object.fromEntries(req.headers), body: await req.text() || undefined,
+    });
+  });
+  const media = createMediaFromReference(client, reference);
+  const run = (start: number, end: number, strict?: boolean) => client(transformAndWait).transformAndWait({
+    media, transformation: { $documentToDocument: { $encoding: 'pdf', $operation: {
+      $slicePdfRange: { $startPageInclusive: start, $endPageExclusive: end, $strictlyEnforceEndPage: strict },
+    } } },
+  });
+  const content = ({ node }: ReturnType<PDFDocument['getPage']>) => {
+    const streams = node.Contents();
+    if (streams === undefined) return [];
+    assert.ok(streams instanceof PDFArray);
+    return Array.from({ length: streams.size() }, (_, index) =>
+      decodePDFRawStream(streams.lookup(index, PDFRawStream)).decode());
+  };
+  const expected = (await PDFDocument.load(original)).getPages();
+  for (const [start, end, strict, pageNumbers] of [
+    [1, 3, true, [1, 2]],
+    [0, 1, true, [0]],
+    [2, 10, false, [2, 3, 4]],
+    [3, 4, undefined, [3]],
+  ] as const) {
+    const output = await run(start, end, strict);
+    assert.equal(output.status, 200);
+    assert.equal(output.headers.get('content-type'), 'application/pdf');
+    assert.equal(output.headers.get('content-disposition'), 'attachment');
+    assert.match(output.headers.get('cache-control') ?? '', /no-store/);
+    const pages = (await PDFDocument.load(await output.arrayBuffer())).getPages();
+    assert.deepEqual(pages.map(page => page.getSize()), pageNumbers.map(index => expected[index].getSize()));
+    assert.deepEqual(pages.map(content), pageNumbers.map(index => content(expected[index])));
+  }
+
+  for (const [operation, width, height, color] of [
+    [{ $renderPage: {} }, 300, 400, [255, 0, 0, 255]],
+    [{ $renderPage: { $width: 150, $pageNumber: 0 } }, 150, 200, [255, 0, 0, 255]],
+    [{ $renderPage: { $height: 200, $pageNumber: 2 } }, 151, 200, [0, 255, 0, 255]],
+    [{ $renderPage: { $width: 100, $height: 80, $pageNumber: 1 } }, 100, 80, [0, 0, 255, 255]],
+    [{ $renderPageToFitBoundingBox: { $width: 160, $height: 120, $pageNumber: 1 } }, 90, 120, [0, 0, 255, 255]],
+  ] as const) {
+    const output = await client(transformAndWait).transformAndWait({
+      media, transformation: { $documentToImage: { $encoding: 'png', $operation: operation } },
+    });
+    assert.equal(output.status, 200);
+    assert.equal(output.headers.get('content-type'), 'image/png');
+    const png = decodePng(await output.arrayBuffer(), { checkCrc: true });
+    assert.deepEqual([png.width, png.height, png.channels], [width, height, 4]);
+    const painted = ((height - 8) * width + 4) * 4;
+    assert.deepEqual([...png.data.subarray(painted, painted + 4)], color);
+    assert.deepEqual([...png.data.subarray(0, 4)], [255, 255, 255, 255]);
+  }
+
+  for (const [encoding, mimeType] of [['jpg', 'image/jpeg'], ['webp', 'image/webp']] as const) {
+    const output = await client(transformAndWait).transformAndWait({
+      media, transformation: { $documentToImage: { $encoding: encoding, $operation: { $renderPage: { $width: 40 } } } },
+    });
+    assert.equal(output.status, 200);
+    assert.equal(output.headers.get('content-type'), mimeType);
+    const bytes = Buffer.from(await output.arrayBuffer());
+    if (encoding === 'jpg') assert.deepEqual([...bytes.subarray(0, 3)], [0xff, 0xd8, 0xff]);
+    else assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
+  }
+
+  const extract = async (range?: { $startPageInclusive?: number; $endPageExclusive?: number }, format?: 'TEXT') => {
+    const output = await client(transformAndWait).transformAndWait({
+      media, transformation: { $documentToText: { $operation: { $extractTextV2: {
+        $pageRange: range, $config: { $mode: 'ELECTRONIC', $format: format, $languages: [] },
+      } } } },
+    });
+    assert.equal(output.status, 200);
+    assert.equal(output.headers.get('content-type'), 'application/json');
+    assert.match(output.headers.get('cache-control') ?? '', /no-store/);
+    return output.json();
+  };
+  const texts = ['Page 0', 'Page 1\nCafé — "façade"', 'Page 2\n日😀', 'Page 3', ''];
+  assert.deepEqual(await extract(undefined, 'TEXT'), texts);
+  assert.deepEqual(await extract({ $startPageInclusive: 1, $endPageExclusive: 3 }, 'TEXT'), texts.slice(1, 3));
+  assert.deepEqual(await extract({ $startPageInclusive: 3 }), texts.slice(3));
+  assert.deepEqual(await extract({ $endPageExclusive: 1 }), texts.slice(0, 1));
+  assert.deepEqual(await extract({ $startPageInclusive: 5, $endPageExclusive: 5 }), []);
+
+  const dimensions = await client(transformAndWait).transformAndWait({
+    media, transformation: { $documentToText: { $operation: { $getPdfPageDimensions: {} } } },
+  });
+  assert.equal(dimensions.status, 200);
+  assert.equal(dimensions.headers.get('content-type'), 'application/json');
+  assert.deepEqual(await dimensions.json(), [
+    { width: 300, height: 400 }, { width: 301, height: 400 }, { width: 302, height: 400 },
+    { width: 303, height: 400 }, { width: 120, height: 80 },
+  ]);
+
+  const scanMedia = createMediaFromReference(client, ocrReference(scanRid, 'application/pdf'));
+  const imageMedia = createMediaFromReference(client, ocrReference(imageRid, 'image/png'));
+  const scanText = await client(transformAndWait).transformAndWait({
+    media: scanMedia, transformation: { $documentToText: { $operation: { $extractTextV2: {
+      $config: { $mode: 'ELECTRONIC', $format: 'TEXT', $languages: [] },
+    } } } },
+  });
+  assert.deepEqual(await scanText.json(), ['']);
+
+  const mixedMedia = createMediaFromReference(client, ocrReference(mixedRid, 'application/pdf'));
+  const extractMode = async (mode: 'ELECTRONIC' | 'AUTO' | 'SCAN' | undefined,
+                             range?: { $startPageInclusive?: number; $endPageExclusive?: number }) => {
+    const output = await client(transformAndWait).transformAndWait({
+      media: mixedMedia, transformation: { $documentToText: { $operation: { $extractTextV2: {
+        $pageRange: range, $config: { $mode: mode, $format: 'TEXT', $languages: [{ $language: 'ENG' }] },
+      } } } },
+    });
+    assert.equal(output.headers.get('content-type'), 'application/json');
+    const pages: string[] = await output.json();
+    return pages.map(page => page.trim());
+  };
+  const embedded = 'Page 2\n日😀\nREADABLE TEXT';
+  assert.deepEqual(await extractMode('ELECTRONIC'), ['', embedded, '']);
+  assert.deepEqual(await extractMode('AUTO'), [rasterLabel, embedded, secondRasterLabel]);
+  assert.deepEqual(await extractMode(undefined), [rasterLabel, embedded, secondRasterLabel]);
+  assert.deepEqual(await extractMode('AUTO', { $startPageInclusive: 1, $endPageExclusive: 3 }), [embedded, secondRasterLabel]);
+  assert.deepEqual(await Promise.all([
+    extractMode('SCAN', { $endPageExclusive: 1 }),
+    extractMode('SCAN', { $startPageInclusive: 2 }),
+  ]), [[rasterLabel], [secondRasterLabel]]);
+  assert.deepEqual(await extractMode('SCAN', { $startPageInclusive: 2, $endPageExclusive: 2 }), []);
+  const scanned = await extractMode('SCAN');
+  assert.equal(scanned.length, 3);
+  assert.equal(scanned[0], rasterLabel);
+  assert.equal(scanned[2], secondRasterLabel);
+  assert.match(scanned[1], /READABLE TEXT/i);
+  assert.doesNotMatch(scanned[1], /日|😀/u);
+
+
+  for (const format of ['text', 'hocr'] as const) {
+    const parameters = { $outputFormat: format === 'text' ? { $text: {} } : { $hocr: {} }, $languages: [{ $language: 'ENG' as const }] };
+    const transforms = [
+      () => client(transformAndWait).transformAndWait({
+        media: scanMedia, transformation: { $documentToText: {
+          $operation: { $ocrOnPage: { $pageNumber: 0, $parameters: parameters } },
+        } },
+      }),
+      () => client(transformAndWait).transformAndWait({
+        media: imageMedia, transformation: { $imageToText: { $operation: { $ocr: { $parameters: parameters } } } },
+      }),
+    ];
+    // Consume each response before dispatching the next transform through Miniflare.
+    for (const transform of transforms) {
+      const output = await transform();
+      assert.equal(output.bodyUsed, false);
+      assert.equal(output.status, 200);
+      assert.match(output.headers.get('cache-control') ?? '', /no-store/);
+      const body = await output.text();
+      if (format === 'text') {
+        assert.equal(output.headers.get('content-type'), 'text/plain; charset=utf-8');
+        assert.equal(body.trim(), rasterLabel);
+      } else {
+        assert.equal(output.headers.get('content-type'), 'text/html; charset=utf-8');
+        assert.equal(output.headers.get('content-security-policy'), 'sandbox');
+        assert.match(body, /class='ocr_page'/);
+        const words = [...body.matchAll(/class='ocrx_word'[^>]+bbox (\d+) (\d+) (\d+) (\d+)[^>]*>([^<]+)<\/span>/g)];
+        assert.deepEqual(words.map(word => word[5]), ['HELLO', 'WORLD']);
+        for (const [, x1, y1, x2, y2] of words) {
+          assert.ok(Number(x1) < Number(x2) && Number(x2) <= ocrWidth);
+          assert.ok(Number(y1) < Number(y2) && Number(y2) <= ocrHeight);
+        }
+      }
+    }
+  }
+
+  const japaneseMedia = createMediaFromReference(client, ocrReference(japaneseRid, 'image/png'));
+  const bilingualMedia = createMediaFromReference(client, ocrReference(bilingualRid, 'application/pdf'));
+  const japanese = { $language: 'JPN' as const };
+  const english = { $language: 'ENG' as const };
+  const combinedExpected = '日本語の読み取りHELLOWORLD';
+  const compactText = (value: string) => value.replace(/\s+/gu, '');
+  const japaneseOutput = await client(transformAndWait).transformAndWait({
+    media: japaneseMedia, transformation: { $imageToText: { $operation: {
+      $ocr: { $parameters: { $languages: [japanese], $outputFormat: { $text: {} } } },
+    } } },
+  });
+  assert.equal(japaneseOutput.headers.get('content-type'), 'text/plain; charset=utf-8');
+  assert.equal(compactText(await japaneseOutput.text()), '日本語の読み取り');
+
+  for (const languages of [[japanese, english], [english, japanese, english]]) {
+    const output = await client(transformAndWait).transformAndWait({
+      media: bilingualMedia, transformation: { $documentToText: { $operation: {
+        $ocrOnPage: { $pageNumber: 0, $parameters: { $languages: languages, $outputFormat: { $hocr: {} } } },
+      } } },
+    });
+    assert.equal(output.headers.get('content-type'), 'text/html; charset=utf-8');
+    const body = await output.text();
+    const words = [...body.matchAll(/class='ocrx_word'[^>]+bbox (\d+) (\d+) (\d+) (\d+)[^>]*>([^<]+)<\/span>/g)];
+    assert.equal(compactText(words.map(word => word[5]).join('')), combinedExpected);
+    for (const [, x1, y1, x2, y2] of words) {
+      assert.ok(Number(x1) < Number(x2) && Number(x2) <= bilingualRaster.width);
+      assert.ok(Number(y1) < Number(y2) && Number(y2) <= bilingualRaster.height);
+    }
+  }
+
+  for (const mode of ['SCAN', 'AUTO'] as const) {
+    const output = await client(transformAndWait).transformAndWait({
+      media: bilingualMedia, transformation: { $documentToText: { $operation: {
+        $extractTextV2: { $config: { $mode: mode, $format: 'TEXT', $languages: [japanese, english] } },
+      } } },
+    });
+    assert.equal(output.headers.get('content-type'), 'application/json');
+    const pages: string[] = await output.json();
+    assert.deepEqual(pages.map(compactText), [combinedExpected]);
+  }
+
+  const item = (rid: string) => origin + '/api/v2/mediasets/' + mediaSetRid + '/items/' + rid;
+  const headers = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
+  for (const [rid, type, operation, status, state] of [
+    [scanRid, 'documentToText', { type: 'ocrOnPage', pageNumber: 1, parameters: { outputFormat: { type: 'text' }, languages: [] } }, 200, 'FAILED'],
+    [scanRid, 'documentToText', { type: 'ocrOnPage', pageNumber: 0, parameters: { outputFormat: { type: 'text' }, languages: [{ type: 'language', language: 'KOR' }] } }, 400, 'UnsupportedMediaTransformation'],
+    [scanRid, 'imageToText', { type: 'ocr', parameters: { outputFormat: { type: 'text' }, languages: [] } }, 400, 'UnsupportedMediaTransformation'],
+  ] as const) {
+    const output = await mf.dispatchFetch(item(rid) + '/transform?preview=true', {
+      method: 'POST', headers, body: JSON.stringify({ transformation: { type, operation } }),
+    });
+    assert.equal(output.status, status);
+    const info = await output.json();
+    assert.equal(info.status ?? info.errorName, state);
+  }
+
+  for (const [rid, operation, expectedStatus, jobState] of [
+    [mediaItemRid, { type: 'renderPage', pageNumber: 5 }, 200, 'FAILED'],
+    [brokenRid, { type: 'renderPage' }, 200, 'FAILED'],
+    [mediaItemRid, { type: 'renderPage', width: 4096, height: 4096 }, 200, 'FAILED'],
+    [mediaItemRid, { type: 'renderPage', pageNumber: -1 }, 400, 'InvalidArgument'],
+    [mediaItemRid, { type: 'renderPageToFitBoundingBox', width: 50 }, 400, 'InvalidArgument'],
+  ] as const) {
+    const output = await mf.dispatchFetch(item(rid) + '/transform?preview=true', {
+      method: 'POST', headers, body: JSON.stringify({ transformation: { type: 'documentToImage', encoding: { type: 'png' }, operation } }),
+    });
+    assert.equal(output.status, expectedStatus);
+    const info = await output.json();
+    assert.equal(info.status ?? info.errorName, jobState);
+  }
+  for (const [rid, range, config, status, state] of [
+    [mediaItemRid, { startPageInclusive: 0, endPageExclusive: 6 }, { mode: 'ELECTRONIC', languages: [] }, 200, 'FAILED'],
+    [brokenRid, undefined, { mode: 'ELECTRONIC', languages: [] }, 200, 'FAILED'],
+    [mediaItemRid, { startPageInclusive: 3, endPageExclusive: 1 }, { mode: 'ELECTRONIC', languages: [] }, 400, 'InvalidArgument'],
+    [mediaItemRid, { startPageInclusive: -1 }, { mode: 'ELECTRONIC', languages: [] }, 400, 'InvalidArgument'],
+    [mediaItemRid, undefined, { mode: 'SCAN', format: 'TEXT', languages: [{ type: 'language', language: 'KOR' }] }, 400, 'UnsupportedMediaTransformation'],
+    [mediaItemRid, undefined, { mode: 'ELECTRONIC', format: 'MARKDOWN', languages: [] }, 400, 'UnsupportedMediaTransformation'],
+  ] as const) {
+    const output = await mf.dispatchFetch(item(rid) + '/transform?preview=true', {
+      method: 'POST', headers, body: JSON.stringify({ transformation: {
+        type: 'documentToText', operation: { type: 'extractTextV2', pageRange: range, config },
+      } }),
+    });
+    assert.equal(output.status, status);
+    const info = await output.json();
+    assert.equal(info.status ?? info.errorName, state);
+  }
+
+  const raw = (rid: string, startPageInclusive: number, endPageExclusive: number, strictlyEnforceEndPage: unknown) =>
+    mf.dispatchFetch(item(rid) + '/transform?preview=true', {
+      method: 'POST', headers, body: JSON.stringify({ transformation: {
+        type: 'documentToDocument', encoding: { type: 'pdf' },
+        operation: { type: 'slicePdfRange', startPageInclusive, endPageExclusive, strictlyEnforceEndPage },
+      } }),
+    });
+  for (const [start, end, strict] of [[-1, 2, false], [1, 1, false], [1, 2.5, false], [1, 2, 'true']] as const) {
+    const output = await raw(mediaItemRid, start, end, strict);
+    assert.equal(output.status, 400);
+    assert.equal((await output.json()).errorName, 'InvalidArgument');
+  }
+  for (const [rid, start, end, strict] of [[mediaItemRid, 1, 6, true], [mediaItemRid, 5, 6, false], [brokenRid, 0, 1, true]] as const) {
+    const output = await raw(rid, start, end, strict);
+    assert.equal(output.status, 200);
+    const job = await output.json();
+    assert.equal(job.status, 'FAILED');
+    const result = await mf.dispatchFetch(item(rid) + '/transformationJobs/' + job.jobId + '/result?preview=true', { headers });
+    assert.equal(result.status, 400);
+    assert.equal((await result.json()).errorName, 'TransformationJobNotSuccessful');
+  }
+});
+
+test('official OSDK transforms authorized Media Set images and reopens results after restart', { timeout: 20000 }, async t => {
+  const origin = 'https://yataverse.com';
+  const ontology = 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222';
+  const mediaSetRid = 'ri.mio.main.media-set.transform-fixture';
+  const mediaSetViewRid = 'ri.mio.main.view.transform-fixture';
+  const pixels = [
+    [255, 0, 0, 255], [0, 255, 0, 128], [0, 0, 255, 255], [255, 255, 0, 255],
+    [0, 255, 255, 255], [255, 0, 255, 255], [65, 75, 85, 255], [15, 20, 25, 255],
+  ];
+  const png = Uint8Array.from(encodePng({ width: 4, height: 2, data: Uint8Array.from(pixels.flat()), channels: 4 }));
+  const itemRid = (name: string) => 'ri.mio.main.media-item.' + name;
+  const reference = (name: string) => ({
+    mimeType: 'image/png', reference: { type: 'mediaSetViewItem' as const,
+      mediaSetViewItem: { mediaSetRid, mediaSetViewRid, mediaItemRid: itemRid(name) } },
+  });
+  const snapshot = buildOntologySnapshot({
+    id: 'transform-media',
+    objectTypes: [{ id: 'Picture', key: ['id'], attributes: { id: 'string', media: 'mediaReference' } }],
+    connectors: [{ id: 'images', objectType: 'Picture' }],
+    facts: ['source', 'corrupt'].map(id => ({ connectorId: 'images', id, media: reference(id) })),
+    mediaItems: ['source', 'corrupt'].map(name => ({
+      mediaSetRid, mediaItemRid: itemRid(name), mediaSetViewRids: [mediaSetViewRid],
+      mediaType: 'image/png', bytes: name === 'source' ? png : Uint8Array.of(1, 2, 3),
+    })),
+  });
+  const second = { ...carReader, clientId: 'transform-other' };
+  const restricted = { ...carReader, clientId: 'transform-restricted' };
+  const noSource = { view: { rows: [{ objectType: 'Picture', primaryKey: 'corrupt', properties: ['media'] }] } };
+  const fixture = await privateCarFixture(ontology, snapshot);
+  const acl = (reader = carReader) => JSON.stringify({
+    [snapshot.basisCid]: [reader, second, { ...restricted, ...noSource }],
+  });
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (identity = carReader, scope = 'api:mediasets-read api:mediasets-transform') =>
+    new SignJWT({ scope, client_id: identity.clientId }).setProtectedHeader({ alg: 'ES256', kid: 'media-transform', typ: 'at+jwt' })
+      .setIssuer('https://auth.awai.network').setAudience(origin).setSubject(identity.subject)
+      .setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const token = await issue();
+  const otherToken = await issue(second);
+  const restrictedToken = await issue(restricted);
+  const readOnly = await issue(carReader, 'api:mediasets-read');
+  const transformOnly = await issue(carReader, 'api:mediasets-transform');
+  const b2 = fakeB2();
+  b2.objects.set('/bucket/ipld/' + fixture.storeKey, fixture.encrypted);
+  const jobPrefix = '/bucket/ipld/foundry-media-transformations/';
+  const signedWrites: { path: string; size: number }[] = [];
+  const outbound = b2.outbound;
+  let corruptReadback = false;
+  b2.outbound = async request => {
+    const path = new URL(request.url).pathname;
+    if (!path.startsWith(jobPrefix)) return outbound(request);
+    if (request.method === 'PUT') {
+      assert.equal(request.headers.get('content-type'), 'application/jose');
+      assert.equal(request.headers.get('cache-control'), 'no-store');
+      assert.match(request.headers.get('authorization') ?? '', /^AWS4-HMAC-SHA256 /);
+      const encrypted = Buffer.from(await request.clone().arrayBuffer());
+      assert.equal(request.headers.get('x-amz-content-sha256'), createHash('sha256').update(encrypted).digest('hex'));
+      signedWrites.push({ path, size: encrypted.length });
+    }
+    if (request.method === 'GET' && corruptReadback) return new Response('corrupted fixture');
+    return outbound(request);
+  };
+  const bindings = {
+    ...fixture.configuration, FOUNDRY_PRIVATE_SNAPSHOTS: acl(),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'media-transform' }] }),
+    FOUNDRY_MEDIA_TRANSFORM_KEY: randomBytes(32).toString('base64url'),
+  };
+  let { mf } = await start(bindings, b2);
+  t.after(() => mf.dispose());
+  const item = (name: string) => '/api/v2/mediasets/' + mediaSetRid + '/items/' + itemRid(name);
+  const calls: { path: string; json?: { jobId: string; status: string } }[] = [];
+  const sdk = createClient(origin, ontology, async () => token, undefined, async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    const response = await mf.dispatchFetch(url, {
+      method: request.method, headers: Object.fromEntries(request.headers),
+      ...(request.method === 'POST' ? { body: await request.text() } : {}),
+    });
+    calls.push({
+      path: url.pathname, ...(url.pathname.endsWith('/transform') ? { json: await response.clone().json() } : {}),
+    });
+    return response;
+  });
+  const raw = (path: string, bearer: string, body?: unknown, preview = true) =>
+    mf.dispatchFetch(origin + path + (preview ? '?preview=true' : ''), {
+      headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
+      ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
+    });
+  const startPath = item('source') + '/transform';
+  const image = { transformation: { type: 'image', encoding: { type: 'png' }, operations: [{ type: 'resize', width: 2, height: 3 }] } };
+  for (const bearer of [readOnly, transformOnly]) {
+    assert.equal((await raw(startPath, bearer, image)).status, 403);
+  }
+  assert.equal((await raw(startPath, restrictedToken, image)).status, 404);
+  assert.equal((await raw(startPath, token, image, false)).status, 400);
+  const unsupported = await raw(startPath, token, { transformation: { type: 'audioToText', operation: { type: 'transcribe' } } });
+  assert.equal(unsupported.status, 400);
+  assert.equal((await unsupported.json()).errorName, 'UnsupportedMediaTransformation');
+
+  const result = await sdk(transformAndWait).transformAndWait({
+    media: createMediaFromReference(sdk, reference('source')),
+    transformation: { $image: { $encoding: 'png', $operations: [{ $resize: { $width: 2, $height: 3 } }] } },
+  });
+  assert.equal(result.headers.get('content-type'), 'image/png');
+  assert.match(result.headers.get('cache-control') ?? '', /no-store/);
+  const bytes = Buffer.from(await result.arrayBuffer());
+  assert.deepEqual(bytes.subarray(0, 8), Buffer.from(png).subarray(0, 8));
+  assert.equal(bytes.readUInt32BE(16), 2);
+  assert.equal(bytes.readUInt32BE(20), 3);
+  assert.notDeepEqual(bytes, Buffer.from(png));
+  const started = calls[0].json!;
+  assert.equal(started.status, 'SUCCESSFUL');
+  const statusPath = item('source') + '/transformationJobs/' + started.jobId;
+  assert.deepEqual(calls.map(call => call.path), [startPath, statusPath + '/result']);
+  assert.deepEqual(await (await raw(statusPath, transformOnly)).json(), started);
+  assert.equal((await raw(statusPath + '/result', readOnly)).status, 403);
+  assert.equal((await raw(statusPath, otherToken)).status, 404);
+  assert.equal((await raw(statusPath + '/result', restrictedToken)).status, 404);
+  assert.equal((await raw(statusPath.replace(itemRid('source'), itemRid('corrupt')) + '/result', token)).status, 404);
+
+  const failure = await (await raw(item('corrupt') + '/transform', token, image)).json();
+  assert.equal(failure.status, 'FAILED');
+  const failurePath = item('corrupt') + '/transformationJobs/' + failure.jobId;
+  assert.deepEqual(await (await raw(failurePath, token)).json(), failure);
+  assert.equal((await raw(failurePath + '/result', token)).status, 400);
+
+  const rotateResult = await sdk(transformAndWait).transformAndWait({
+    media: createMediaFromReference(sdk, reference('source')),
+    transformation: { $image: { $encoding: 'png', $operations: [{ $rotate: { $angle: 'DEGREE_90' } }] } },
+  });
+  const rotated = Buffer.from(await rotateResult.arrayBuffer());
+  assert.equal(rotated.readUInt32BE(16), 2);
+  assert.equal(rotated.readUInt32BE(20), 4);
+
+  const crop = { $crop: { $xOffset: 1, $yOffset: 0, $width: 2, $height: 2 } };
+  const rotate = { $rotate: { $angle: 'DEGREE_90' as const } };
+  for (const [operations, expected, size] of [
+    [[crop], [1, 2, 5, 6], [2, 2]],
+    [[crop, rotate], [5, 1, 6, 2], [2, 2]],
+    [[rotate, { $crop: { $xOffset: 0, $yOffset: 1, $width: 1, $height: 2 } }], [5, 6], [1, 2]],
+    [[crop, { $crop: { $xOffset: 1, $yOffset: 1, $width: 1, $height: 1 } }], [6], [1, 1]],
+  ] as const) {
+    const output = await sdk(transformAndWait).transformAndWait({
+      media: createMediaFromReference(sdk, reference('source')),
+      transformation: { $image: { $encoding: 'png', $operations: [...operations] } },
+    });
+    assert.equal(output.status, 200);
+    const decoded = decodePng(await output.arrayBuffer(), { checkCrc: true });
+    assert.deepEqual([decoded.width, decoded.height], size);
+    assert.deepEqual([...decoded.data], expected.flatMap(index => pixels[index]));
+  }
+  const croppedWebp = await sdk(transformAndWait).transformAndWait({
+    media: createMediaFromReference(sdk, reference('source')),
+    transformation: { $image: { $encoding: 'webp', $operations: [crop] } },
+  });
+  assert.equal(croppedWebp.headers.get('content-type'), 'image/webp');
+  assert.equal(Buffer.from(await croppedWebp.arrayBuffer()).toString('ascii', 8, 12), 'WEBP');
+
+  const cropRequest = (xOffset: number, width: number) => ({
+    transformation: { type: 'image', encoding: { type: 'png' }, operations: [
+      { type: 'crop', xOffset, yOffset: 0, width, height: 2 },
+    ] },
+  });
+  for (const xOffset of [-1, 0.5, 2 ** 31]) {
+    const response = await raw(startPath, token, cropRequest(xOffset, 2));
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).errorName, 'InvalidArgument');
+  }
+  const outside = await raw(startPath, token, cropRequest(3, 2));
+  assert.equal(outside.status, 200);
+  const outsideJob = await outside.json();
+  assert.equal(outsideJob.status, 'FAILED');
+  assert.equal((await raw(item('source') + '/transformationJobs/' + outsideJob.jobId + '/result', token)).status, 400);
+
+  const compound = await sdk(transformAndWait).transformAndWait({
+    media: createMediaFromReference(sdk, reference('source')),
+    transformation: { $image: { $encoding: 'png', $operations: [
+      { $resize: { $width: 2, $height: 3 } },
+      { $resizeToFitBoundingBox: { $width: 4, $height: 3 } },
+    ] } },
+  });
+  const ordered = Buffer.from(await compound.arrayBuffer());
+  assert.equal(ordered.readUInt32BE(16), 2);
+  assert.equal(ordered.readUInt32BE(20), 3);
+  for (const [encoding, mime] of [['jpg', 'image/jpeg'], ['webp', 'image/webp']] as const) {
+    const encoded = await sdk(transformAndWait).transformAndWait({
+      media: createMediaFromReference(sdk, reference('source')),
+      transformation: { $image: { $encoding: encoding, $operations: [] } },
+    });
+    assert.equal(encoded.headers.get('content-type'), mime);
+    const output = Buffer.from(await encoded.arrayBuffer());
+    if (encoding === 'jpg') assert.deepEqual([...output.subarray(0, 3)], [0xff, 0xd8, 0xff]);
+    else assert.equal(output.toString('ascii', 8, 12), 'WEBP');
+  }
+
+  const { decode: decodeToneTiff } = await import('tiff');
+  const grayPixels = [76, 150, 29, 226, 179, 105, 73, 19];
+  const alpha = pixels.map(pixel => pixel[3]);
+  const pixelPairs = (samples: number[]) => samples.flatMap((sample, index) => [sample, alpha[index]]);
+  const gray = { $grayscale: {} } as const;
+  const binary = { $contrast: { $contrastType: { $binarize: { $threshold: 150 } } } } as const;
+  const equalize = { $contrast: { $contrastType: { $equalize: {} } } } as const;
+  const rayleigh = { $contrast: { $contrastType: { $rayleigh: { $sigma: 0.5 } } } } as const;
+  const tones = async ($operations: (typeof gray | typeof binary | typeof equalize | typeof rayleigh)[],
+    $encoding: 'png' | 'tiff' = 'png') => sdk(transformAndWait).transformAndWait({
+      media: createMediaFromReference(sdk, reference('source')),
+      transformation: { $image: { $encoding, $operations } },
+    });
+  const grayResult = decodePng(await (await tones([gray])).arrayBuffer());
+  assert.deepEqual([grayResult.width, grayResult.height, grayResult.channels], [4, 2, 2]);
+  assert.deepEqual([...grayResult.data], pixelPairs(grayPixels));
+  const binaryResult = decodePng(await (await tones([gray, binary])).arrayBuffer());
+  assert.deepEqual([...binaryResult.data], pixelPairs([0, 255, 0, 255, 255, 0, 0, 0]));
+  const equalized = decodePng(await (await tones([equalize])).arrayBuffer());
+  assert.deepEqual([...equalized.data], pixelPairs([109, 182, 36, 255, 219, 146, 73, 0]));
+  const rayleighResult = decodePng(await (await tones([rayleigh])).arrayBuffer());
+  assert.deepEqual([...rayleighResult.data], pixelPairs([135, 202, 71, 255, 252, 166, 105, 0]));
+
+  const tiffReply = await tones([gray], 'tiff');
+  assert.equal(tiffReply.headers.get('content-type'), 'image/tiff');
+  const [grayTiff] = decodeToneTiff(await tiffReply.arrayBuffer());
+  assert.deepEqual([grayTiff.width, grayTiff.height, grayTiff.samplesPerPixel, grayTiff.alpha], [4, 2, 2, true]);
+  assert.deepEqual([...grayTiff.data], pixelPairs(grayPixels));
+
+  const invalidTone = (contrastType: unknown) => raw(startPath, token, {
+    transformation: { type: 'image', encoding: { type: 'png' }, operations: [{ type: 'contrast', contrastType }] },
+  });
+  for (const value of [
+    { type: 'binarize', threshold: -1 }, { type: 'binarize', threshold: 256 }, { type: 'binarize', threshold: 1.5 },
+    { type: 'rayleigh', sigma: 0 }, { type: 'rayleigh', sigma: 1.01 },
+  ]) {
+    const response = await invalidTone(value);
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).errorName, 'InvalidArgument');
+  }
+
+  const storedKey = jobPrefix + started.jobId;
+  const stored = b2.objects.get(storedKey);
+  assert.ok(stored);
+  const envelope = Buffer.from(stored).toString('utf8');
+  assert.equal(envelope.split('.').length, 5);
+  assert.doesNotMatch(envelope, /transform-fixture|car-reader|image\/png/);
+  assert.deepEqual(signedWrites[0], { path: storedKey, size: stored.byteLength });
+
+  const parallel = await Promise.all([raw(startPath, token, image), raw(startPath, token, image)]);
+  const completed = await Promise.all(parallel.map(response => response.json()));
+  assert.ok(completed.every(job => job.status === 'SUCCESSFUL'));
+  assert.equal(new Set([started.jobId, ...completed.map(job => job.jobId)]).size, 3);
+
+  corruptReadback = true;
+  const corrupted = await raw(startPath, token, image);
+  assert.equal(corrupted.status, 503);
+  assert.equal((await corrupted.json()).errorName, 'MediaTransformationStorageUnavailable');
+  corruptReadback = false;
+  assert.equal((await (await raw(startPath, token, image)).json()).status, 'SUCCESSFUL');
+
+  // A ciphertext copied to another job key must not be opened as that job.
+  const otherKey = jobPrefix + completed[0].jobId;
+  const other = b2.objects.get(otherKey);
+  assert.ok(other);
+  b2.objects.set(otherKey, stored);
+  const substituted = await raw(item('source') + '/transformationJobs/' + completed[0].jobId, token);
+  assert.equal(substituted.status, 503);
+  assert.equal((await substituted.json()).errorName, 'MediaTransformationStorageUnavailable');
+  b2.objects.set(otherKey, other);
+  assert.ok(!b2.objects.has('/bucket/ipld/' + started.jobId));
+  await mf.dispose();
+
+  ({ mf } = await start(bindings, b2));
+  assert.deepEqual(Buffer.from(await (await raw(statusPath + '/result', transformOnly)).arrayBuffer()), bytes);
+  await mf.dispose();
+
+  ({ mf } = await start({ ...bindings, FOUNDRY_PRIVATE_SNAPSHOTS: acl({ ...carReader, ...noSource }) }, b2));
+  assert.equal((await raw(statusPath, token)).status, 404);
+  assert.equal((await raw(statusPath + '/result', token)).status, 404);
+});
+
+test('official OSDK extracts EML bodies and MIME attachments by the full metadata index', { timeout: 20000 }, async t => {
+  const origin = 'https://yataverse.com';
+  const ontology = 'ri.ontology.main.ontology.abcd7777-8888-4444-aaaa-bbbbccccdddd';
+  const mediaSetRid = 'ri.mio.main.media-set.email-fixture';
+  const mediaSetViewRid = 'ri.mio.main.view.email-fixture';
+  const mediaItemRid = (name: string) => 'ri.mio.main.media-item.email-' + name;
+  const reference = (name: string) => ({
+    mimeType: 'message/rfc822', reference: {
+      type: 'mediaSetViewItem' as const, mediaSetViewItem: { mediaSetRid, mediaSetViewRid, mediaItemRid: mediaItemRid(name) },
+    },
+  });
+  const enc = new TextEncoder();
+  const attachment = Uint8Array.of(0, 2, 127, 128, 250, 255, 10);
+  const forwarded = 'From: nested@example.invalid\r\nSubject: Nested\r\n\r\nThis is the attached email.\r\n';
+  const eml = [
+    'From: =?UTF-8?Q?Jos=C3=A9_Example?= <sender@example.invalid>',
+    'To: Team: Alice <alice@example.invalid>, bob@example.invalid;',
+    'Cc: Carol <carol@example.invalid>',
+    'Date: Sat, 12 Dec 2026 10:25:00 +0900',
+    'Subject: =?UTF-8?Q?Caf=C3=A9_mail?=',
+    'MIME-Version: 1.0',
+    'Content-Type: multipart/mixed; boundary=outer',
+    '',
+    '--outer',
+    'Content-Type: multipart/alternative; boundary=alternative',
+    '',
+    '--alternative',
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: quoted-printable',
+    '',
+    'Plain caf=C3=A9.',
+    '--alternative',
+    'Content-Type: text/html; charset=UTF-8',
+    '',
+    '<p>HTML <b>日本語</b></p>',
+    '--alternative--',
+    '--outer',
+    'Content-Type: application/octet-stream',
+    "Content-Disposition: attachment; filename*=UTF-8''%E8%B3%87%E6%96%99.bin",
+    'Content-Transfer-Encoding: base64',
+    '',
+    Buffer.from(attachment).toString('base64'),
+    '--outer',
+    'Content-Type: text/plain',
+    'Content-Disposition: attachment; filename=small.txt',
+    'Content-Transfer-Encoding: base64',
+    '',
+    Buffer.from('second part').toString('base64'),
+    '--outer',
+    'Content-Type: message/rfc822',
+    'Content-Disposition: attachment; filename=forwarded.eml',
+    'Content-Transfer-Encoding: base64',
+    '',
+    Buffer.from(forwarded).toString('base64'),
+    '--outer--',
+    '',
+  ].join('\r\n');
+  const files = {
+    main: enc.encode(eml),
+    html: enc.encode('From: sender@example.invalid\r\nContent-Type: text/html\r\n\r\n<p>HTML <b>only</b></p>\r\n'),
+    plain: enc.encode('From: sender@example.invalid\r\nContent-Type: text/plain\r\n\r\n1 < 2 & 3 > 2\r\n'),
+    invalid: enc.encode('This is not an EML document.'),
+  };
+  const snapshot = buildOntologySnapshot({
+    id: 'email-fixture',
+    objectTypes: [{ id: 'Email', key: ['id'], attributes: { id: 'string', media: 'mediaReference' } }],
+    connectors: [{ id: 'mail', objectType: 'Email' }],
+    facts: Object.keys(files).map(id => ({ connectorId: 'mail', id, media: reference(id) })),
+    mediaItems: Object.entries(files).map(([name, bytes]) => ({
+      mediaSetRid, mediaItemRid: mediaItemRid(name), mediaSetViewRids: [mediaSetViewRid], mediaType: 'message/rfc822', bytes,
+    })),
+  });
+  const fixture = await privateCarFixture(ontology, snapshot);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const token = await new SignJWT({ scope: 'api:mediasets-read api:mediasets-transform', client_id: carReader.clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'email-fixture', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience(origin).setSubject(carReader.subject)
+    .setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const b2 = fakeB2();
+  b2.objects.set('/bucket/ipld/' + fixture.storeKey, fixture.encrypted);
+  const { mf } = await start({
+    ...fixture.configuration,
+    FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify({ [snapshot.basisCid]: [carReader] }),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'email-fixture' }] }),
+    FOUNDRY_MEDIA_TRANSFORM_KEY: randomBytes(32).toString('base64url'),
+  }, b2);
+  t.after(() => mf.dispose());
+  const client = createClient(origin, ontology, async () => token, undefined, async (input, init) => {
+    const req = new Request(input, init);
+    return mf.dispatchFetch(req.url, {
+      method: req.method, headers: Object.fromEntries(req.headers), body: await req.text() || undefined,
+    });
+  });
+
+  const media = createMediaFromReference(client, reference('main'));
+  const { itemMetadata } = await media.fetchFullMetadata!();
+  assert.equal(itemMetadata.type, 'email');
+  assert.equal(itemMetadata.format, 'EML');
+  assert.equal(itemMetadata.date, '2026-12-12T01:25:00.000Z');
+  assert.equal(itemMetadata.subject, 'Café mail');
+  assert.deepEqual(itemMetadata.sender, [{ emailAddress: 'sender@example.invalid', displayName: 'José Example' }]);
+  assert.deepEqual(itemMetadata.to, [{
+    type: 'group', group: { groupName: 'Team', mailboxes: [
+      { emailAddress: 'alice@example.invalid', displayName: 'Alice' }, { emailAddress: 'bob@example.invalid' },
+    ] },
+  }]);
+  assert.equal(itemMetadata.attachmentCount, 3);
+  assert.deepEqual(itemMetadata.attachments, [
+    { attachmentIndex: 0, mimeType: 'application/octet-stream', fileName: '資料.bin' },
+    { attachmentIndex: 1, mimeType: 'text/plain', fileName: 'small.txt' },
+    { attachmentIndex: 2, mimeType: 'message/rfc822', fileName: 'forwarded.eml' },
+  ]);
+
+  for (const [name, format, expected] of [
+    ['main', 'TEXT', 'Plain café.'],
+    ['main', 'HTML', '<p>HTML <b>日本語</b></p>'],
+    ['html', 'TEXT', 'HTML only'],
+    ['plain', 'HTML', '<pre>1 &lt; 2 &amp; 3 &gt; 2\n</pre>'],
+  ] as const) {
+    const output = await client(transformAndWait).transformAndWait({
+      media: createMediaFromReference(client, reference(name)),
+      transformation: { $emailToText: { $operation: { $getEmailBody: { $outputFormat: format } } } },
+    });
+    assert.equal(output.headers.get('content-type'), format === 'HTML' ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8');
+    assert.equal(output.headers.get('content-security-policy'), 'sandbox');
+    const body = (await output.text()).trimEnd();
+    assert.equal(body, expected);
+    assert.doesNotMatch(body, /attached email|second part/);
+  }
+
+  for (const [part, expected] of [
+    [itemMetadata.attachments[0], attachment],
+    [itemMetadata.attachments[1], enc.encode('second part')],
+    [itemMetadata.attachments[2], enc.encode(forwarded)],
+  ] as const) {
+    const output = await client(transformAndWait).transformAndWait({
+      media, transformation: { $emailToAttachment: { $operation: { $getEmailAttachment: {
+        $attachmentIndex: part.attachmentIndex, $mimeType: part.mimeType.toUpperCase(),
+      } } } },
+    });
+    assert.equal(output.headers.get('content-type'), part.mimeType);
+    assert.equal(output.headers.get('content-disposition'), 'attachment');
+    assert.deepEqual(new Uint8Array(await output.arrayBuffer()), expected);
+  }
+
+  for (const [index, mimeType, status, state] of [
+    [-1, 'application/octet-stream', 400, 'InvalidArgument'],
+    [0, 'text/plain', 200, 'FAILED'],
+    [3, 'text/plain', 200, 'FAILED'],
+  ] as const) {
+    const output = await mf.dispatchFetch(origin + '/api/v2/mediasets/' + mediaSetRid + '/items/' + mediaItemRid('main') + '/transform?preview=true', {
+      method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ transformation: { type: 'emailToAttachment', operation: { type: 'getEmailAttachment', attachmentIndex: index, mimeType } } }),
+    });
+    assert.equal(output.status, status);
+    const result = await output.json();
+    assert.equal(result.status ?? result.errorName, state);
+  }
+  const invalid = await createMediaFromReference(client, reference('invalid')).fetchFullMetadata!();
+  assert.equal(invalid.itemMetadata.type, 'untyped');
+});
+
+test('official OSDK converts a named spreadsheet sheet to JSON', { timeout: 20000 }, async t => {
+  const origin = 'https://yataverse.com';
+  const ontology = 'ri.ontology.main.ontology.9548de38-836d-4082-b872-4e4acd5da78f';
+  const mediaSetRid = 'ri.mio.main.media-set.sheet-json-fixture';
+  const mediaSetViewRid = 'ri.mio.main.view.sheet-json-fixture';
+  const workbookMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const mediaItemRid = (name: string) => 'ri.mio.main.media-item.sheet-json-' + name;
+  const reference = (name: string, mimeType = workbookMime) => ({
+    mimeType, reference: {
+      type: 'mediaSetViewItem' as const, mediaSetViewItem: { mediaSetRid, mediaSetViewRid, mediaItemRid: mediaItemRid(name) },
+    },
+  });
+  const { utils, write } = await import('xlsx-republish');
+  const book = utils.book_new();
+  book.Props = { Title: 'Published sheet', Author: 'Fixture author' };
+  const sheetName = '売上 明細';
+  const date = new Date('2026-11-10T00:00:00Z');
+  const sheet = utils.aoa_to_sheet([
+    [null, '項目', '値'],
+    [null, '0012', true, 42.25],
+    [],
+    [null, 0, false, date],
+    [null, '結合ヘッダー'],
+  ], { cellDates: true });
+  sheet.E4 = { t: 'n', f: '2+3', v: 5 };
+  sheet['!ref'] = 'B1:E5';
+  sheet['!merges'] = [utils.decode_range('B5:D5')];
+  utils.book_append_sheet(book, sheet, sheetName);
+  utils.book_append_sheet(book, utils.aoa_to_sheet([['decoy']]), 'Other');
+  const workbook = new Uint8Array(write(book, { type: 'array', bookType: 'xlsx', compression: true, cellDates: true }));
+  const csv = new TextEncoder().encode('Label,ID,Note\r\n"comma,field",0012,"first\r\nsecond"\r\nShort\r\n');
+  const snapshot = buildOntologySnapshot({
+    id: 'sheet-json-fixture',
+    objectTypes: [{ id: 'Spreadsheet', key: ['id'], attributes: { id: 'string', media: 'mediaReference' } }],
+    connectors: [{ id: 'sheets', objectType: 'Spreadsheet' }],
+    facts: [
+      { connectorId: 'sheets', id: 'workbook', media: reference('workbook') },
+      { connectorId: 'sheets', id: 'csv', media: reference('csv', 'text/csv') },
+    ],
+    mediaItems: [
+      { mediaSetRid, mediaItemRid: mediaItemRid('workbook'), mediaSetViewRids: [mediaSetViewRid], mediaType: workbookMime, bytes: workbook },
+      { mediaSetRid, mediaItemRid: mediaItemRid('csv'), mediaSetViewRids: [mediaSetViewRid], mediaType: 'text/csv', bytes: csv },
+    ],
+  });
+  const fixture = await privateCarFixture(ontology, snapshot);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const token = await new SignJWT({ scope: 'api:mediasets-read api:mediasets-transform', client_id: carReader.clientId })
+    .setProtectedHeader({ alg: 'ES256', kid: 'sheets', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience(origin).setSubject(carReader.subject)
+    .setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const b2 = fakeB2();
+  b2.objects.set('/bucket/ipld/' + fixture.storeKey, fixture.encrypted);
+  const { mf } = await start({
+    ...fixture.configuration,
+    FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify({ [snapshot.basisCid]: [carReader] }),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'sheets' }] }),
+    FOUNDRY_MEDIA_TRANSFORM_KEY: randomBytes(32).toString('base64url'),
+  }, b2);
+  t.after(() => mf.dispose());
+  const client = createClient(origin, ontology, async () => token, undefined, async (input, init) => {
+    const req = new Request(input, init);
+    return mf.dispatchFetch(req.url, {
+      method: req.method, headers: Object.fromEntries(req.headers), body: await req.text() || undefined,
+    });
+  });
+  const excelMedia = createMediaFromReference(client, reference('workbook'));
+  const csvMedia = createMediaFromReference(client, reference('csv', 'text/csv'));
+  const { itemMetadata: xlsxMetadata } = await excelMedia.fetchFullMetadata!();
+  assert.equal(xlsxMetadata.type, 'spreadsheet');
+  assert.equal(xlsxMetadata.format, 'XLSX');
+  assert.deepEqual(xlsxMetadata.sheetNames, [sheetName, 'Other']);
+  assert.equal(xlsxMetadata.title, 'Published sheet');
+  const { itemMetadata: csvMetadata } = await csvMedia.fetchFullMetadata!();
+  assert.equal(csvMetadata.type, 'spreadsheet');
+  assert.equal(csvMetadata.format, 'CSV');
+  assert.deepEqual(csvMetadata.sheetNames, ['Sheet1']);
+
+  const convert = async (media: typeof excelMedia, name: string) => {
+    const output = await client(transformAndWait).transformAndWait({
+      media, transformation: { $spreadsheetToText: { $operation: { $convertSheetToJson: { $sheetName: name } } } },
+    });
+    assert.equal(output.headers.get('content-type'), 'application/json');
+    assert.match(output.headers.get('cache-control') ?? '', /no-store/);
+    return await output.json();
+  };
+  assert.deepEqual(await convert(excelMedia, sheetName), {
+    table: [
+      [null, '項目', '値', null, null],
+      [null, '0012', true, 42.25, null],
+      [null, null, null, null, null],
+      [null, 0, false, date.toISOString(), 5],
+      [null, '結合ヘッダー', null, null, null],
+    ],
+    merged_cells: ['B5:D5'],
+  });
+  assert.deepEqual(await convert(excelMedia, 'Other'), { table: [['decoy']], merged_cells: [] });
+  assert.deepEqual(await convert(csvMedia, 'Sheet1'), {
+    table: [['Label', 'ID', 'Note'], ['comma,field', '0012', 'first\r\nsecond'], ['Short', null, null]],
+    merged_cells: [],
+  });
+
+  for (const [name, status, state] of [['', 400, 'InvalidArgument'], ['missing', 200, 'FAILED']] as const) {
+    const output = await mf.dispatchFetch(origin + '/api/v2/mediasets/' + mediaSetRid + '/items/' + mediaItemRid('workbook') + '/transform?preview=true', {
+      method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ transformation: {
+        type: 'spreadsheetToText', operation: { type: 'convertSheetToJson', sheetName: name },
+      } }),
+    });
+    assert.equal(output.status, status);
+    const result = await output.json();
+    assert.equal(result.status ?? result.errorName, state);
+  }
+});
+
+test('official OSDK uploads Media Set bytes through Actions and keeps committed references after expiry', { timeout: 25000 }, async t => {
+  const origin = 'https://yataverse.com';
+  const ontology = 'ri.ontology.main.ontology.8f6154b4-9b65-42d7-a0f0-ef0402f63960';
+  const type = { type: 'object', apiName: 'Picture' } as const;
+  const add = { type: 'action', apiName: 'add-picture' } as const;
+  const merge = { type: 'action', apiName: 'merge-pictures' } as const;
+  const snapshot = buildOntologySnapshot({
+    id: 'upload-media',
+    objectTypes: [{ id: type.apiName, key: ['id'], attributes: { id: 'string', media: 'mediaReference' } }],
+    connectors: [{ id: 'images', objectType: type.apiName }],
+    facts: [{ connectorId: 'images', id: 'baseline', media: null }],
+    actionTypes: {
+      [add.apiName]: {
+        apiName: add.apiName, displayName: 'Add picture', criteria: [], parameterOrdering: ['id', 'media'],
+        parameters: { id: { dataType: { type: 'string' }, required: true }, media: { dataType: { type: 'mediaReference' }, required: true } },
+        rules: [{ type: 'addObject', objectType: type.apiName, propertyValues: {
+          id: { type: 'parameterId', parameterId: 'id' }, media: { type: 'parameterId', parameterId: 'media' },
+        } }],
+      },
+      [merge.apiName]: {
+        apiName: merge.apiName, displayName: 'Merge pictures', criteria: [], parameterOrdering: ['scenario'],
+        parameters: { scenario: { dataType: { type: 'scenarioReference' }, required: true } },
+        rules: [{ type: 'applyScenario', scenarioParameter: 'scenario', objectTypes: [type.apiName] }],
+      },
+    },
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (subject: string, clientId: string, scope: string) => new SignJWT({ scope, client_id: clientId })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'media-upload' })
+    .setIssuer('https://auth.awai.network').setAudience(origin).setSubject(subject)
+    .setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const read = 'api:ontologies-read api:mediasets-read';
+  const writer = await issue('writer', 'writer', read + ' api:ontologies-write');
+  const alternate = await issue('writer', 'alternate', read + ' api:ontologies-write');
+  const reader = await issue('reader', 'reader', read + ' api:mediasets-transform');
+  const uploadKey = randomBytes(32).toString('base64url');
+  const config = {
+    FOUNDRY_ONTOLOGY_RID: ontology, FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'media-upload' }] }),
+    FOUNDRY_MAIN_WRITER_CLIENT_ID: 'writer', FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'), FOUNDRY_MEDIA_UPLOAD_KEY: uploadKey,
+    FOUNDRY_MEDIA_TRANSFORM_KEY: randomBytes(32).toString('base64url'),
+  };
+  const dir = await mkdtemp(join(process.cwd(), '.agent-output', 'media-upload-store-'));
+  let { mf } = await start(config, b2, dir, false, dir);
+  t.after(async () => { await mf.dispose(); await rm(dir, { recursive: true, force: true }); });
+
+  const uploadPath = '/api/v2/mediasets/media/upload';
+  const bytes = Uint8Array.from(Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAE0lEQVR4nGP4z8AARGAChv6DAQB1pAv148sEswAAAABJRU5ErkJggg==', 'base64'));
+  const raw = (path: string, bearer: string, init: RequestInit = {}) =>
+    mf.dispatchFetch(origin + path, { ...init, headers: { authorization: 'Bearer ' + bearer, ...init.headers } });
+  const upload = (bearer: string, filename: string, rid?: string, headers = {}) =>
+    raw(uploadPath + '?' + new URLSearchParams({ filename, ...(rid ? { mediaItemRid: rid } : {}) }), bearer,
+      { method: 'PUT', headers: { 'content-type': 'application/octet-stream', ...headers }, body: bytes });
+  const paths: string[] = [];
+  const sdk = (bearer: string) => createClient(origin, ontology, async () => bearer, undefined, (input, init) => {
+    paths.push(new URL(input instanceof Request ? input.url : String(input)).pathname);
+    return mf.dispatchFetch(input, init);
+  });
+  const parts = (reference: { reference: { mediaSetViewItem: { mediaSetRid: string; mediaItemRid: string } } }) => reference.reference.mediaSetViewItem;
+  const contents = (reference: Parameters<typeof parts>[0]) => {
+    const { mediaSetRid, mediaItemRid } = parts(reference);
+    return '/api/v2/mediasets/' + mediaSetRid + '/items/' + mediaItemRid + '/content';
+  };
+  assert.equal((await upload(reader, 'denied.png')).status, 403);
+  assert.equal((await upload(writer, 'browser.png', undefined, { origin: 'http://localhost:5173' })).status, 403);
+  assert.equal((await upload(writer, '../bad.png')).status, 400);
+  assert.equal((await upload(writer, 'bad.png', 'ri.mio.elsewhere.media-item.' + randomUUID())).status, 400);
+  assert.equal((await upload(writer, 'bad.png', undefined, { 'content-type': 'image/png' })).status, 415);
+  const supplied = 'ri.mio.main.media-item.' + randomUUID();
+  const parallel = await Promise.all([upload(writer, 'same.png', supplied), upload(writer, 'same.png', supplied)]);
+  assert.deepEqual(parallel.map(response => response.status).sort(), [200, 409]);
+  const pending = await parallel.find(response => response.ok)!.json();
+  assert.equal(parts(pending).mediaItemRid, supplied);
+  assert.deepEqual(new Uint8Array(await (await raw(contents(pending), writer)).arrayBuffer()), bytes);
+  for (const bearer of [reader, alternate]) assert.equal((await raw(contents(pending), bearer)).status, 404);
+  const otherScenario = await createScenario(sdk(alternate));
+  await assert.rejects(otherScenario(add).applyAction({
+    id: 'blocked', media: pending,
+  }), { statusCode: 404, errorName: 'MediaItemNotFound' });
+
+  const before = paths.length;
+  await sdk(writer)(add).applyAction({ id: 'committed', media: { fileName: 'photos/表紙.png', data: new Blob([bytes]) } });
+  assert.ok(paths.slice(before).includes(uploadPath));
+  assert.ok(paths.slice(before).some(path => path.endsWith('/actions/add-picture/apply')));
+  const picture = await sdk(reader)(type).fetchOne('committed');
+  const committed = picture.media.getMediaReference();
+  assert.equal(committed.mimeType, 'image/png');
+  assert.equal((await picture.media.fetchMetadata()).path, 'photos/表紙.png');
+  assert.deepEqual(new Uint8Array(await (await picture.media.fetchContents()).arrayBuffer()), bytes);
+
+  const { sealedR2 } = await import('../../worker/src/foundry-r2-envelope.mts');
+  const bucket = await mf.getR2Bucket('FOUNDRY_MEDIA_UPLOADS');
+  const scope = ontology.split('.').at(-1);
+  const records = sealedR2<Record<string, unknown>>(bucket, uploadKey, {
+    prefix: 'media/uploads/' + scope + '/', type: 'yataverse-media-upload-v1', limit: 12 * 1024 * 1024,
+    unavailable: 'MediaUploadStorageUnavailable', tooLarge: 'MediaUploadTooLarge',
+  });
+  const expire = async (reference: Parameters<typeof parts>[0]) => {
+    const id = parts(reference).mediaItemRid;
+    const entry = await records.get(id);
+    assert.ok(entry);
+    assert.ok(await records.save(id, { ...entry.value, pendingUntil: 0 }, entry.etag));
+  };
+  await expire(pending);
+  await expire(committed);
+  assert.equal((await raw(contents(pending), writer)).status, 404);
+  assert.deepEqual(new Uint8Array(await (await raw(contents(committed), reader)).arrayBuffer()), bytes);
+  const readerSdk = sdk(reader);
+  const transformed = await readerSdk(transformAndWait).transformAndWait({
+    media: createMediaFromReference(readerSdk, committed),
+    transformation: { $image: { $encoding: 'png', $operations: [{ $resize: { $width: 2 } }] } },
+  });
+  assert.equal(Buffer.from(await transformed.arrayBuffer()).readUInt32BE(16), 2);
+
+  const emailBytes = new TextEncoder().encode('From: test@example.invalid\r\nSubject: Uploaded EML\r\n\r\nUploaded email body.\r\n');
+  await sdk(writer)(add).applyAction({ id: 'email', media: { fileName: 'mail/source.EML', data: new Blob([emailBytes]) } });
+  const email = (await readerSdk(type).fetchOne('email')).media;
+  assert.equal(email.getMediaReference().mimeType, 'message/rfc822');
+  const metadata = (await email.fetchFullMetadata()).itemMetadata;
+  assert.equal(metadata.type, 'email');
+  assert.equal(metadata.subject, 'Uploaded EML');
+  const emailResult = await readerSdk(transformAndWait).transformAndWait({
+    media: email, transformation: { $emailToText: { $operation: { $getEmailBody: { $outputFormat: 'TEXT' } } } },
+  });
+  assert.equal((await emailResult.text()).trim(), 'Uploaded email body.');
+  await sdk(writer)(add).applyAction({ id: 'non-email', media: { fileName: 'mail/not-an-email.eml', data: new Blob(['no headers']) } });
+  const nonEmail = (await readerSdk(type).fetchOne('non-email')).media;
+  assert.equal(nonEmail.getMediaReference().mimeType, 'application/octet-stream');
+
+  const csvUpload = new Blob(['Header,値\r\n001,2\r\n']);
+  await sdk(writer)(add).applyAction({ id: 'csv', media: { fileName: 'uploads/Sheet.CSV', data: csvUpload } });
+  const sheet = (await readerSdk(type).fetchOne('csv')).media;
+  assert.equal(sheet.getMediaReference().mimeType, 'text/csv');
+  const sheetOutput = await readerSdk(transformAndWait).transformAndWait({
+    media: sheet, transformation: { $spreadsheetToText: { $operation: { $convertSheetToJson: { $sheetName: 'Sheet1' } } } },
+  });
+  assert.deepEqual(await sheetOutput.json(), { table: [['Header', '値'], ['001', '2']], merged_cells: [] });
+
+  const { utils: xlsxUtils, write: writeWorkbook } = await import('xlsx-republish');
+  const uploadBook = xlsxUtils.book_new();
+  xlsxUtils.book_append_sheet(uploadBook, xlsxUtils.aoa_to_sheet([['セル', true, 3.5]]), '公開');
+  const xlsxUpload = new Uint8Array(writeWorkbook(uploadBook, { type: 'array', bookType: 'xlsx', compression: true }));
+  await sdk(writer)(add).applyAction({ id: 'xlsx', media: { fileName: 'uploads/Sheet.XLSX', data: new Blob([xlsxUpload]) } });
+  const xlsxMedia = (await readerSdk(type).fetchOne('xlsx')).media;
+  assert.equal(xlsxMedia.getMediaReference().mimeType, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  const xlsxOutput = await readerSdk(transformAndWait).transformAndWait({
+    media: xlsxMedia, transformation: { $spreadsheetToText: { $operation: { $convertSheetToJson: { $sheetName: '公開' } } } },
+  });
+  assert.deepEqual(await xlsxOutput.json(), { table: [['セル', true, 3.5]], merged_cells: [] });
+
+  const createPdf = (media: typeof picture.media) =>
+    readerSdk(transformAndWait).transformAndWait({
+      media, transformation: { $imageToDocument: { $operation: { $createPdf: {} } } },
+    });
+  const pdfResponse = await createPdf(picture.media);
+  assert.equal(pdfResponse.headers.get('content-type'), 'application/pdf');
+  const pdf = await PDFDocument.load(await pdfResponse.arrayBuffer());
+  assert.deepEqual(pdf.getPages().map(page => page.getSize()), [{ width: 4, height: 2 }]);
+  for (const [encoding, mimeType] of [['jpg', 'image/jpeg'], ['webp', 'image/webp']] as const) {
+    const image = await readerSdk(transformAndWait).transformAndWait({
+      media: picture.media, transformation: { $image: { $encoding: encoding, $operations: [] } },
+    });
+    await sdk(writer)(add).applyAction({
+      id: encoding, media: { fileName: 'scans/page.' + encoding, data: new Blob([await image.arrayBuffer()]) },
+    });
+    const media = (await readerSdk(type).fetchOne(encoding)).media;
+    assert.equal(media.getMediaReference().mimeType, mimeType);
+    const output = await createPdf(media);
+    assert.equal(output.headers.get('content-type'), 'application/pdf');
+    const document = await PDFDocument.load(await output.arrayBuffer());
+    assert.deepEqual(document.getPages().map(page => page.getSize()), [{ width: 4, height: 2 }]);
+  }
+
+  const tiffBytes = await readFile(new URL('../../test/fixtures/foundry-multipage-tiff.tif', import.meta.url));
+  await sdk(writer)(add).applyAction({ id: 'tiff', media: { fileName: 'scans/2-pages.tiff', data: new Blob([tiffBytes]) } });
+  const tiffMedia = (await readerSdk(type).fetchOne('tiff')).media;
+  assert.equal(tiffMedia.getMediaReference().mimeType, 'image/tiff');
+  const result = await createPdf(tiffMedia);
+  assert.equal(result.headers.get('content-type'), 'application/pdf');
+  const tiffPdf = await result.arrayBuffer();
+  assert.deepEqual((await PDFDocument.load(tiffPdf)).getPages().map(page => page.getSize()),
+    [{ width: 12, height: 8 }, { width: 8, height: 12 }]);
+  await sdk(writer)(add).applyAction({ id: 'tiff-pdf', media: { fileName: 'scans/render.pdf', data: new Blob([tiffPdf]) } });
+  const converted = (await readerSdk(type).fetchOne('tiff-pdf')).media;
+  for (const [pageNumber, width, height, first, center] of [
+    [0, 24, 16, [255, 0, 0], [255, 0, 0]],
+    [1, 16, 24, [0, 0, 0], [255, 255, 255]],
+  ] as const) {
+    const rendered = await readerSdk(transformAndWait).transformAndWait({
+      media: converted, transformation: { $documentToImage: {
+        $encoding: 'png', $operation: { $renderPage: { $pageNumber: pageNumber, $width: width, $height: height } },
+      } },
+    });
+    const image = decodePng(new Uint8Array(await rendered.arrayBuffer()));
+    assert.deepEqual([image.width, image.height], [width, height]);
+    assert.deepEqual([...image.data.subarray(0, 3)], first);
+    const middle = (width * Math.floor(height / 2) + Math.floor(width / 2) + 1) * image.channels;
+    assert.deepEqual([...image.data.subarray(middle, middle + 3)], center);
+  }
+
+  const badTiff = Buffer.from(tiffBytes);
+  const firstDirectory = badTiff.readUInt32LE(4);
+  const nextDirectory = firstDirectory + 2 + badTiff.readUInt16LE(firstDirectory) * 12;
+  badTiff.writeUInt32LE(firstDirectory, nextDirectory);
+  await sdk(writer)(add).applyAction({ id: 'tiff-cycle', media: { fileName: 'scans/cycle.tiff', data: new Blob([badTiff]) } });
+  const cyclic = (await readerSdk(type).fetchOne('tiff-cycle')).media.getMediaReference();
+  const brokenPath = contents(cyclic).replace(/\/content$/, '');
+  const failed = await raw(brokenPath + '/transform?preview=true', reader, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ transformation: { type: 'imageToDocument', operation: { type: 'createPdf' } } }),
+  });
+  assert.equal(failed.status, 200);
+  const badJob = await failed.json();
+  assert.equal(badJob.status, 'FAILED');
+  const missingOutput = await raw(brokenPath + '/transformationJobs/' + badJob.jobId + '/result?preview=true', reader);
+  assert.equal(missingOutput.status, 400);
+  assert.equal((await missingOutput.json()).errorName, 'TransformationJobNotSuccessful');
+
+  const sampleRate = 8000;
+  const blockFrames = 2000;
+  const samples = [[0, 8192], [-16384, 4096], [24576, 0], [32767, -32768], [8192, -4096]] as const;
+  const wav = Buffer.alloc(44 + samples.length * blockFrames * 4);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(2, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * 4, 28);
+  wav.writeUInt16LE(4, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(wav.length - 44, 40);
+  for (const [i, [left, right]] of samples.entries()) {
+    for (let frame = i * blockFrames; frame < (i + 1) * blockFrames; frame++) {
+      wav.writeInt16LE(left, 44 + frame * 4);
+      wav.writeInt16LE(right, 46 + frame * 4);
+    }
+  }
+
+  await sdk(writer)(add).applyAction({ id: 'wav', media: { fileName: 'sounds/stereo.wav', data: new Blob([wav]) } });
+  const audio = (await readerSdk(type).fetchOne('wav')).media;
+  assert.equal(audio.getMediaReference().mimeType, 'audio/wav');
+  const fullAudio = (await audio.fetchFullMetadata()).itemMetadata;
+  assert.equal(fullAudio.type, 'audio');
+  assert.equal(fullAudio.format, 'WAV');
+  assert.equal(fullAudio.sizeBytes, wav.length);
+  assert.deepEqual(fullAudio.specification, { bitRate: 256000, durationSeconds: 1.25, numberOfChannels: 2 });
+  const transformAudio = (transformation: MediaTransformation) =>
+    readerSdk(transformAndWait).transformAndWait({ media: audio, transformation });
+  const waveform = await transformAudio({ $audioToText: { $operation: { $waveform: { $peaksPerSecond: 4 } } } });
+  assert.equal(waveform.headers.get('content-type'), 'application/json');
+  assert.deepEqual(await waveform.json(), { peaks: [0.25, 0.5, 0.75, 1, 0.25] });
+
+  const readWav = async (response: Response, channels: number, rate: number, frames: number) => {
+    assert.equal(response.headers.get('content-type'), 'audio/wav');
+    const data = Buffer.from(await response.arrayBuffer());
+    assert.equal(data.toString('ascii', 0, 4), 'RIFF');
+    assert.equal(data.toString('ascii', 8, 16), 'WAVEfmt ');
+    assert.equal(data.readUInt32LE(4), data.length - 8);
+    assert.equal(data.readUInt16LE(20), 1);
+    assert.equal(data.readUInt16LE(22), channels);
+    assert.equal(data.readUInt32LE(24), rate);
+    assert.equal(data.readUInt16LE(34), 16);
+    assert.equal(data.readUInt32LE(40), channels * frames * 2);
+    assert.equal(data.length, 44 + channels * frames * 2);
+    return data;
+  };
+  const encoding = { $wav: { $sampleRate: sampleRate } };
+  const channel = await readWav(await transformAudio({ $audio: { $operation: { $channel: {
+    $encodeFormat: encoding, $channel: 1,
+  } } } }), 1, sampleRate, 10000);
+  for (let frame = 0; frame < 10000; frame++) {
+    assert.equal(channel.readInt16LE(44 + 2 * frame), samples[Math.floor(frame / blockFrames)][1]);
+  }
+  const chunk = await readWav(await transformAudio({ $audio: { $operation: { $chunk: {
+    $encodeFormat: encoding, $chunkDurationMilliseconds: 500, $chunkIndex: 2,
+  } } } }), 2, sampleRate, 2000);
+  assert.deepEqual(chunk.subarray(44), wav.subarray(44 + 8000 * 4));
+  const mixed = await readWav(await transformAudio({ $audio: { $operation: { $convert: {
+    $encodeFormat: { $wav: { $sampleRate: 4000, $audioChannelLayout: { $numberOfChannels: 1 } } },
+  } } } }), 1, 4000, 5000);
+  for (let frame = 0; frame < 5000; frame++) {
+    assert.equal(mixed.readInt16LE(44 + 2 * frame), [4096, -6144, 12288, 0, 2048][Math.floor(frame / 1000)]);
+  }
+  await readWav(await transformAudio({ $audio: { $operation: { $convert: { $encodeFormat: { $wav: {} } } } } }),
+    2, 44100, 55125);
+
+  const tones = Buffer.from(wav);
+  for (let frame = 0; frame < 10000; frame++) {
+    tones.writeInt16LE(Math.round(16384 * Math.sin(2 * Math.PI * 440 * frame / sampleRate)), 44 + frame * 4);
+    tones.writeInt16LE(Math.round(8192 * Math.sin(2 * Math.PI * 880 * frame / sampleRate)), 46 + frame * 4);
+  }
+  await sdk(writer)(add).applyAction({ id: 'tones', media: { fileName: 'sounds/stereo-tones.wav', data: new Blob([tones]) } });
+  const toneMedia = (await readerSdk(type).fetchOne('tones')).media;
+  const toMp3 = await readerSdk(transformAndWait).transformAndWait({
+    media: toneMedia, transformation: { $audio: { $operation: { $channel: { $encodeFormat: 'mp3', $channel: 1 } } } },
+  });
+  assert.equal(toMp3.headers.get('content-type'), 'audio/mpeg');
+  const mp3Bytes = new Uint8Array(await toMp3.arrayBuffer());
+  assert.equal(mp3Bytes[0], 0xff);
+  assert.ok(mp3Bytes.byteLength > 1000 && mp3Bytes.byteLength < tones.length);
+  await sdk(writer)(add).applyAction({ id: 'mp3', media: { fileName: 'sounds/right.mp3', data: new Blob([mp3Bytes]) } });
+  const mp3Media = (await readerSdk(type).fetchOne('mp3')).media;
+  assert.equal(mp3Media.getMediaReference().mimeType, 'audio/mpeg');
+  const mp3Info = (await mp3Media.fetchFullMetadata()).itemMetadata;
+  assert.equal(mp3Info.type, 'audio');
+  assert.equal(mp3Info.format, 'MP3');
+  assert.equal(mp3Info.specification.numberOfChannels, 1);
+  assert.ok(Math.abs(mp3Info.specification.durationSeconds - 1.25) < 0.1);
+
+  const mp3Waveform = await readerSdk(transformAndWait).transformAndWait({
+    media: mp3Media, transformation: { $audioToText: { $operation: { $waveform: { $peaksPerSecond: 4 } } } },
+  });
+  const { peaks } = await mp3Waveform.json();
+  assert.ok(peaks.length >= 5);
+  assert.ok(peaks.slice(0, 5).every(peak => peak > 0.15 && peak < 0.4));
+
+  const toWave = await readerSdk(transformAndWait).transformAndWait({
+    media: mp3Media, transformation: { $audio: { $operation: { $convert: { $encodeFormat: { $wav: { $sampleRate: 8000 } } } } } },
+  });
+  assert.equal(toWave.headers.get('content-type'), 'audio/wav');
+  const decoded = Buffer.from(await toWave.arrayBuffer());
+  assert.equal(decoded.readUInt16LE(22), 1);
+  assert.equal(decoded.readUInt32LE(24), 8000);
+  let positiveCrossings = 0;
+  for (let i = 2000; i < 6000; i++) {
+    if (decoded.readInt16LE(44 + (i - 1) * 2) < 0 && decoded.readInt16LE(44 + i * 2) >= 0) positiveCrossings++;
+  }
+  assert.ok(Math.abs(positiveCrossings - 440) < 4, String(positiveCrossings)); // 880 Hz over 500 ms.
+
+  const { BufferSource, EncodedPacketSink, Input, MPEG_TS } = await import('mediabunny');
+  const readTransportAudio = async (response: Response, codec: 'mp3' | 'aac', duration: number) => {
+    assert.equal(response.headers.get('content-type'), 'video/mp2t');
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    assert.equal(bytes.length % 188, 0);
+    for (let offset = 0; offset < bytes.length; offset += 188) assert.equal(bytes[offset], 0x47);
+    const ts = new Input({ formats: [MPEG_TS], source: new BufferSource(bytes) });
+    try {
+      assert.equal((await ts.getVideoTracks()).length, 0);
+      const tracks = await ts.getAudioTracks();
+      assert.equal(tracks.length, 1);
+      assert.equal(await tracks[0].getCodec(), codec);
+      assert.ok(Math.abs(await ts.computeDuration() - duration) < 0.15);
+      const packet = await new EncodedPacketSink(tracks[0]).getFirstPacket();
+      assert.ok(packet?.data.byteLength);
+      assert.equal(packet.timestamp, 0);
+    } finally {
+      ts.dispose();
+    }
+    return bytes;
+  };
+  const chunkedTransport = await readerSdk(transformAndWait).transformAndWait({
+    media: toneMedia, transformation: { $audio: { $operation: { $chunk: {
+      $encodeFormat: 'ts', $chunkDurationMilliseconds: 500, $chunkIndex: 1,
+    } } } },
+  });
+  await readTransportAudio(chunkedTransport, 'mp3', 0.5);
+
+  for (const [codec, ext, mimeType] of [['mp3', 'mkv', 'video/x-matroska'], ['aac', 'mp4', 'video/mp4']] as const) {
+    const video = await readFile(new URL('../../test/fixtures/foundry-audio-' + codec + '-video.' + ext, import.meta.url));
+    const id = 'video-' + codec;
+    await sdk(writer)(add).applyAction({ id, media: { fileName: 'video/' + id + '.' + ext, data: new Blob([video]) } });
+    const media = (await readerSdk(type).fetchOne(id)).media;
+    assert.equal(media.getMediaReference().mimeType, mimeType);
+    const extract = (encoding: 'ts' | 'mp3' | { $wav: { $sampleRate: number } }) =>
+      readerSdk(transformAndWait).transformAndWait({
+        media, transformation: { $videoToAudio: { $encoding: encoding, $operation: { $extractAudio: {} } } },
+      });
+    await readTransportAudio(await extract('ts'), codec, 1.2);
+
+    if (codec === 'aac') {
+      const { MP4, QTFF, MATROSKA } = await import('mediabunny');
+      const convert = ($encoding: 'mp4' | 'mov' | 'mkv' | 'ts', chunkIndex?: number) =>
+        readerSdk(transformAndWait).transformAndWait({
+          media, transformation: { $video: { $encoding, $operation: chunkIndex === undefined
+            ? { $transcode: {} }
+            : { $chunk: { $chunkDurationMilliseconds: 500, $chunkIndex: chunkIndex } },
+          } },
+        });
+      for (const [encoding, contentType, format] of [
+        ['mp4', 'video/mp4', MP4], ['mov', 'video/quicktime', QTFF],
+        ['mkv', 'video/x-matroska', MATROSKA], ['ts', 'video/mp2t', MPEG_TS],
+      ] as const) {
+        const response = await convert(encoding);
+        assert.equal(response.headers.get('content-type'), contentType);
+        const parsed = new Input({ formats: [format], source: new BufferSource(await response.arrayBuffer()) });
+        try {
+          assert.equal(await (await parsed.getPrimaryVideoTrack())?.getCodec(), 'avc');
+          assert.equal(await (await parsed.getPrimaryAudioTrack())?.getCodec(), 'aac');
+        } finally {
+          parsed.dispose();
+        }
+      }
+      for (const [index, duration] of [[1, 0.5], [2, 0.2]] as const) {
+        const response = await convert('mkv', index);
+        const parsed = new Input({ formats: [MATROSKA], source: new BufferSource(await response.arrayBuffer()) });
+        try {
+          const [videoTrack, audioTrack] = await Promise.all([parsed.getPrimaryVideoTrack(), parsed.getPrimaryAudioTrack()]);
+          assert.ok(videoTrack && audioTrack);
+          assert.equal(await videoTrack.getCodec(), 'vp8');
+          assert.equal(await audioTrack.getCodec(), 'aac');
+          assert.equal((await new EncodedPacketSink(videoTrack).getFirstPacket())?.type, 'key');
+          assert.ok(Math.abs(await videoTrack.computeDuration() - duration) < 0.021);
+        } finally {
+          parsed.dispose();
+        }
+      }
+      await assert.rejects(convert('mkv', 5), { name: 'MediaTransformationFailedError' });
+    }
+
+    const extractedMp3 = await extract('mp3');
+    assert.equal(extractedMp3.headers.get('content-type'), 'audio/mpeg');
+    const encoded = new Uint8Array(await extractedMp3.arrayBuffer());
+    assert.equal(encoded[0], 0xff);
+    assert.equal(encoded[1] & 0xe0, 0xe0);
+
+    const extractedWave = await extract({ $wav: { $sampleRate: 8000 } });
+    assert.equal(extractedWave.headers.get('content-type'), 'audio/wav');
+    const output = Buffer.from(await extractedWave.arrayBuffer());
+    assert.equal(output.readUInt16LE(22), 1);
+    assert.equal(output.readUInt32LE(24), 8000);
+    const expected = codec === 'mp3' ? 220 : 330;
+    let crossings = 0;
+    for (let i = 2000; i < 6000; i++) {
+      if (output.readInt16LE(44 + (i - 1) * 2) < 0 && output.readInt16LE(44 + i * 2) >= 0) crossings++;
+    }
+    assert.ok(Math.abs(crossings - expected) < 4, String(crossings));
+    if (codec === 'aac') assert.equal(output.readUInt32LE(40), 9600 * 2); // 1.2 s after AAC preroll and tail trim.
+  }
+
+  const m4aBytes = await readFile(new URL('../../test/fixtures/foundry-audio-aac.m4a', import.meta.url));
+  await sdk(writer)(add).applyAction({ id: 'm4a', media: { fileName: 'sounds/tone.m4a', data: new Blob([m4aBytes]) } });
+  const m4a = (await readerSdk(type).fetchOne('m4a')).media;
+  assert.equal(m4a.getMediaReference().mimeType, 'audio/mp4');
+  const m4aInfo = (await m4a.fetchFullMetadata()).itemMetadata;
+  assert.equal(m4aInfo.type, 'audio');
+  assert.equal(m4aInfo.format, 'MP4');
+  assert.equal(m4aInfo.specification.numberOfChannels, 1);
+  assert.equal(m4aInfo.specification.durationSeconds, 1.2);
+  const aacWaveform = await readerSdk(transformAndWait).transformAndWait({
+    media: m4a, transformation: { $audioToText: { $operation: { $waveform: { $peaksPerSecond: 5 } } } },
+  });
+  const aacPeaks = (await aacWaveform.json()).peaks;
+  assert.equal(aacPeaks.length, 6);
+  assert.ok(aacPeaks.every(peak => peak > 0.08 && peak < 0.25));
+  const aacChunk = await readerSdk(transformAndWait).transformAndWait({
+    media: m4a, transformation: { $audio: { $operation: { $chunk: {
+      $encodeFormat: { $wav: { $sampleRate: 8000 } }, $chunkDurationMilliseconds: 500, $chunkIndex: 2,
+    } } } },
+  });
+  await readWav(aacChunk, 1, 8000, 1600);
+
+  const { decode: decodeTiffFrame } = await import('tiff');
+  for (const [codec, extension, mimeType] of [['avc', 'mp4', 'video/mp4'], ['vp8', 'webm', 'video/webm']] as const) {
+    const source = await readFile(new URL('../../test/fixtures/foundry-frame-colors-' + codec + '.' + extension, import.meta.url));
+    const id = 'frame-video-' + codec;
+    await sdk(writer)(add).applyAction({ id, media: { fileName: 'video/' + id + '.' + extension, data: new Blob([source]) } });
+    const media = (await readerSdk(type).fetchOne(id)).media;
+    assert.equal(media.getMediaReference().mimeType, mimeType);
+
+    const first = await readerSdk(transformAndWait).transformAndWait({
+      media, transformation: { $videoToImage: { $encoding: 'png', $operation: { $extractFirstFrame: {} } } },
+    });
+    assert.equal(first.headers.get('content-type'), 'image/png');
+    const red = decodePng(new Uint8Array(await first.arrayBuffer()));
+    assert.deepEqual([red.width, red.height], [80, 48]);
+    assert.ok(red.data[0] > 245 && red.data[1] < 5 && red.data[2] < 5);
+
+    const extract = (timestamp: number, encoding: 'png' | 'jpg' | 'webp' | 'tiff', width?: number, height?: number) =>
+      readerSdk(transformAndWait).transformAndWait({
+        media, transformation: { $videoToImage: { $encoding: encoding,
+          $operation: { $extractFramesAtTimestamps: { $timestamp: timestamp, $width: width, $height: height } },
+        } },
+      });
+    const resized = await extract(0.75, 'tiff', 40);
+    assert.equal(resized.headers.get('content-type'), 'image/tiff');
+    const [green] = decodeTiffFrame(new Uint8Array(await resized.arrayBuffer()));
+    assert.deepEqual([green.width, green.height], [40, 24]);
+    assert.ok(green.data[0] < 5 && green.data[1] > 245 && green.data[2] < 5);
+    const blue = decodePng(new Uint8Array(await (await extract(1.25, 'png', undefined, 36)).arrayBuffer()));
+    assert.deepEqual([blue.width, blue.height], [60, 36]);
+    assert.ok(blue.data[0] < 5 && blue.data[1] < 5 && blue.data[2] > 245);
+    await assert.rejects(extract(4, 'png'), { name: 'MediaTransformationFailedError' });
+
+    if (codec === 'vp8') {
+      const { MATROSKA } = await import('mediabunny');
+      const response = await readerSdk(transformAndWait).transformAndWait({
+        media, transformation: { $video: { $encoding: 'mkv',
+          $operation: { $chunk: { $chunkDurationMilliseconds: 500, $chunkIndex: 1 } },
+        } },
+      });
+      const parsed = new Input({ formats: [MATROSKA], source: new BufferSource(await response.arrayBuffer()) });
+      try {
+        const track = await parsed.getPrimaryVideoTrack();
+        assert.ok(track);
+        assert.equal(await track.getCodec(), 'vp8');
+        const packet = await new EncodedPacketSink(track).getFirstPacket();
+        assert.equal(packet?.timestamp, 0);
+        assert.equal(packet?.type, 'key');
+        assert.equal(await track.computeDuration(), 0.5);
+      } finally {
+        parsed.dispose();
+      }
+    }
+
+    const sceneTimes = await readerSdk(transformAndWait).transformAndWait({
+      media, transformation: { $videoToText: { $operation: { $getTimestampsForSceneFrames: {} } } },
+    });
+    assert.equal(sceneTimes.headers.get('content-type'), 'application/json');
+    const { frames } = await sceneTimes.json() as { frames: { timestamp: number; sceneScore: number }[] };
+    assert.deepEqual(frames.map(({ timestamp }) => timestamp), [0.5, 1]);
+    assert.ok(frames.every(({ sceneScore }) => sceneScore > 0.6 && sceneScore < 0.7));
+
+    const sceneArchive = await readerSdk(transformAndWait).transformAndWait({
+      media, transformation: { $videoToArchive: { $encoding: 'tar', $operation: {
+        $extractSceneFrames: { $encoding: codec === 'avc' ? 'png' : 'tiff', $sceneScore: 'LESS_SENSITIVE' },
+      } } },
+    });
+    assert.equal(sceneArchive.headers.get('content-type'), 'application/x-tar');
+    const tar = Buffer.from(await sceneArchive.arrayBuffer());
+    let offset = 0;
+    for (const [index, timestamp] of [0.5, 1].entries()) {
+      const ext = codec === 'avc' ? 'png' : 'tiff';
+      const name = 'scene-000' + (index + 1) + '-' + timestamp.toFixed(6) + '.' + ext;
+      assert.equal(tar.toString('ascii', offset, offset + name.length), name);
+      const size = Number.parseInt(tar.toString('ascii', offset + 124, offset + 135), 8);
+      const encoded = tar.subarray(offset + 512, offset + 512 + size);
+      const image = codec === 'avc' ? decodePng(encoded) : decodeTiffFrame(new Uint8Array(encoded))[0];
+      assert.deepEqual([image.width, image.height], [80, 48]);
+      assert.ok(image.data[0] < 5 && image.data[index + 1] > 245);
+      offset += 512 * (1 + Math.ceil(size / 512));
+    }
+    assert.equal(tar.length - offset, 1024);
+    assert.ok(tar.subarray(offset).every(byte => byte === 0));
+
+    if (codec === 'avc') {
+      const jpeg = await extract(0.75, 'jpg', 30, 30);
+      assert.equal(jpeg.headers.get('content-type'), 'image/jpeg');
+      assert.deepEqual([...new Uint8Array(await jpeg.arrayBuffer()).subarray(0, 3)], [0xff, 0xd8, 0xff]);
+      const webp = await extract(1.25, 'webp', 30, 30);
+      assert.equal(webp.headers.get('content-type'), 'image/webp');
+      assert.equal(Buffer.from(await webp.arrayBuffer()).toString('ascii', 8, 12), 'WEBP');
+    }
+  }
+
+  const dicomMiddle = [0, 63, 128, 191, 255, 160, 96, 127];
+  for (const name of ['deflated','rle','jpeg']) {
+    const bytes = await readFile(new URL('../../test/fixtures/foundry-dicom-' + name + '.dcm', import.meta.url));
+    const id = 'dicom-' + name;
+    await sdk(writer)(add).applyAction({ id, media: { fileName: 'scans/' + id + '.dcm', data: new Blob([bytes]) } });
+    const media = (await readerSdk(type).fetchOne(id)).media;
+    assert.equal(media.getMediaReference().mimeType, 'application/dicom');
+    const render = (encoding: 'png' | 'tiff' | 'jpg' | 'webp', layerNumber?: number, width?: number) =>
+      readerSdk(transformAndWait).transformAndWait({
+        media, transformation: { $dicomToImage: { $encoding: encoding,
+          $operation: { $renderImageLayer: { $layerNumber: layerNumber, $width: width } },
+        } },
+      });
+    const response = await render('png');
+    assert.equal(response.headers.get('content-type'), 'image/png');
+    const image = decodePng(new Uint8Array(await response.arrayBuffer()));
+    if (name === 'jpeg') {
+      assert.deepEqual([image.width, image.height, image.channels], [16, 8, 3]);
+      assert.ok(image.data[0] < 5 && image.data[1] < 5 && image.data[2] > 245);
+      const resized = await render('tiff', 0, 8);
+      assert.equal(resized.headers.get('content-type'), 'image/tiff');
+      const [tiff] = decodeTiffFrame(new Uint8Array(await resized.arrayBuffer()));
+      assert.deepEqual([tiff.width, tiff.height], [8, 4]);
+      assert.ok(tiff.data[0] < 5 && tiff.data[1] > 245 && tiff.data[2] < 5);
+      const jpg = await render('jpg', 1);
+      assert.equal(jpg.headers.get('content-type'), 'image/jpeg');
+      assert.deepEqual([...new Uint8Array(await jpg.arrayBuffer()).subarray(0, 3)], [0xff, 0xd8, 0xff]);
+      const webp = await render('webp', 1);
+      assert.equal(webp.headers.get('content-type'), 'image/webp');
+      assert.equal(Buffer.from(await webp.arrayBuffer()).toString('ascii', 8, 12), 'WEBP');
+      continue;
+    }
+
+    assert.deepEqual([image.width, image.height, image.channels], [4, 2, 1]);
+    assert.deepEqual([...image.data], name === 'rle' ? dicomMiddle.map(value => 255 - value) : dicomMiddle);
+    const first = decodePng(new Uint8Array(await (await render('png', 0)).arrayBuffer()));
+    assert.deepEqual([...first.data], (name === 'rle' ? [255, 255, 255, 255, 227, 177, 127, 77] : [0, 0, 0, 0, 28, 78, 128, 178]));
+    await assert.rejects(render('png', 3), { name: 'MediaTransformationFailedError' });
+  }
+
+  const transformPath = contents(audio.getMediaReference()).replace(/\/content$/, '') + '/transform?preview=true';
+  for (const peaksPerSecond of [0, 1.5, 1001]) {
+    const invalid = await raw(transformPath, reader, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ transformation: { type: 'audioToText', operation: { type: 'waveform', peaksPerSecond } } }),
+    });
+    assert.equal(invalid.status, 400);
+    assert.equal((await invalid.json()).errorName, 'InvalidArgument');
+  }
+  const missing = await raw(transformPath, reader, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ transformation: { type: 'audio', operation: { type: 'channel', encodeFormat: { type: 'wav' }, channel: 2 } } }),
+  });
+  assert.equal(missing.status, 200);
+  assert.equal((await missing.json()).status, 'FAILED');
+  await sdk(writer)(add).applyAction({ id: 'truncated-wav', media: { fileName: 'sounds/truncated.wav', data: new Blob([wav.subarray(0, 45)]) } });
+  const brokenAudio = (await readerSdk(type).fetchOne('truncated-wav')).media;
+  assert.equal((await brokenAudio.fetchFullMetadata()).itemMetadata.type, 'untyped');
+  await assert.rejects(readerSdk(transformAndWait).transformAndWait({
+    media: brokenAudio, transformation: { $audioToText: { $operation: { $waveform: { $peaksPerSecond: 4 } } } },
+  }));
+
+  const scenario = await createScenario(sdk(writer));
+  const scenarioSdk = scenario;
+  const scenarioRid = scenario.getScenarioReference();
+  await scenarioSdk(add).applyAction({ id: 'scenario', media: { fileName: 'scenario.png', data: new Blob([bytes]) } });
+  const draft = await scenarioSdk(type).fetchOne('scenario');
+  const draftRef = draft.media.getMediaReference();
+  await expire(draftRef);
+  assert.equal((await raw(contents(draftRef), reader)).status, 404);
+  // A branch-aware property request can still read a committed Scenario reference.
+  const draftPath = '/api/v2/ontologies/' + ontology + '/objects/Picture/scenario/media/media/content?preview=true&scenarioRid=' + scenarioRid;
+  assert.deepEqual(new Uint8Array(await (await raw(draftPath, writer)).arrayBuffer()), bytes);
+  await sdk(writer)(merge).applyAction({ scenario: scenarioRid });
+  assert.deepEqual(new Uint8Array(await (await raw(contents(draftRef), reader)).arrayBuffer()), bytes);
+
+  await mf.dispose();
+  ({ mf } = await start(config, b2, dir, false, dir));
+  const reopened = await sdk(reader)(type).fetchOne('committed');
+  assert.deepEqual(new Uint8Array(await (await reopened.media.fetchContents()).arrayBuffer()), bytes);
+});
+
+test('official OSDK decrypts CipherText through the licensed key holder and respects row visibility', { timeout: 15000 }, async t => {
+  const { CompactEncrypt, compactDecrypt } = await import('jose');
+  const origin = 'https://yataverse.com';
+  const ontology = 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222';
+  const object = { type: 'object', apiName: 'ProtectedPerson' } as const;
+  const channelRid = 'ri.bellaso.main.cipher-channel.test-channel';
+  const unlicensedChannel = 'ri.bellaso.main.cipher-channel.other-channel';
+  const key = randomBytes(32);
+  const encode = new TextEncoder();
+  const utf8 = new TextDecoder('utf-8', { fatal: true });
+  const encrypt = async (plaintext: string, id: string, branch: string, channel = channelRid) => {
+    const sealed = await new CompactEncrypt(encode.encode(plaintext)).setProtectedHeader({
+      alg: 'dir', enc: 'A256GCM', typ: 'authoritative-cipher-fixture', id, branch, channel,
+    }).encrypt(key);
+    return 'CIPHER::' + channel + '::' + sealed + '::CIPHER';
+  };
+  const main = await encrypt('main secret 復号', 'é/read', 'main');
+  const lab = await encrypt('branch secret', 'é/read', 'lab');
+  const input = {
+    id: 'ciphertext-fixture',
+    objectTypes: [{ id: object.apiName, key: ['id'], attributes: { id: 'string', label: 'string', secure: 'cipherText' } }],
+    connectors: [{ id: 'rows', objectType: object.apiName }],
+    facts: [
+      { connectorId: 'rows', id: 'é/read', label: 'ordinary text', secure: main },
+      { connectorId: 'rows', id: 'copied', label: 'same wire value elsewhere', secure: main },
+      { connectorId: 'rows', id: 'other-channel', label: 'other channel', secure: await encrypt('another secret', 'other-channel', 'main', unlicensedChannel) },
+      { connectorId: 'rows', id: 'empty', label: 'no value', secure: null },
+    ],
+    branches: { lab: { modifies: [{ objectType: object.apiName, primaryKey: 'é/read', properties: { secure: lab } }] } },
+  };
+  assert.throws(() => buildOntologySnapshot({
+    ...input, facts: [{ ...input.facts[0], secure: 'plaintext must not be stored as ciphertext' }],
+  }), { code: 'invalid-ciphertext' });
+  const snapshot = buildOntologySnapshot(input);
+  assert.deepEqual(verifyOntologySnapshot(snapshot.carBytes).facts.find(fact => fact.id === 'é/read').secure, main);
+
+  const noLicense = { ...carReader, clientId: 'unlicensed-cipher-app' };
+  const hidden = { ...carReader, clientId: 'cipher-cell-hidden', view: {
+    rows: [{ objectType: object.apiName, primaryKey: 'é/read', properties: ['label'] }],
+  } };
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (reader: typeof carReader, scope = 'api:ontologies-read') => new SignJWT({ scope, client_id: reader.clientId })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'cipher-read' }).setIssuer('https://auth.awai.network')
+    .setAudience(origin).setSubject(reader.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const fixture = await privateCarFixture(ontology, snapshot);
+  const b2 = fakeB2();
+  b2.objects.set('/bucket/ipld/' + fixture.storeKey, fixture.encrypted);
+  const bindings = {
+    ...fixture.configuration, FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify({ [snapshot.basisCid]: [carReader, noLicense, hidden] }),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'cipher-read' }] }),
+  };
+  const calls: { channel: string; subject: string; clientId: string; branch: string }[] = [];
+  let revoked = false;
+  let malformedResponse = false;
+  let redirectResponse = false;
+  const { mf } = await start(bindings, b2, undefined, false, undefined, {
+    FOUNDRY_CIPHER_AUTHORITY: async request => {
+      assert.equal(request.url, 'https://cipher-authority.invalid/v1/decrypt');
+      assert.equal(request.method, 'POST');
+      assert.equal(request.headers.get('authorization'), null);
+      const body = await request.json();
+      calls.push({ channel: body.channelRid, subject: body.subject, clientId: body.clientId, branch: body.branch });
+      if (revoked || body.issuer !== 'https://auth.awai.network' || body.subject !== carReader.subject
+          || body.clientId !== carReader.clientId || body.channelRid !== channelRid) {
+        return Response.json({ internal: 'private license diagnostic' }, { status: 403 });
+      }
+      if (malformedResponse) return Response.json({ internal: 'private diagnostic' });
+      if (redirectResponse) return Response.redirect('https://other.invalid/decrypt');
+      const sealed = body.ciphertext.split('::')[2];
+      const { protectedHeader, plaintext } = await compactDecrypt(sealed, key);
+      if (body.ontologyRid !== ontology || body.objectType !== object.apiName || body.property !== 'secure'
+          || protectedHeader.id !== body.primaryKey || protectedHeader.branch !== body.branch
+          || protectedHeader.channel !== body.channelRid) return new Response(null, { status: 403 });
+      return Response.json({ plaintext: utf8.decode(plaintext), internal: 'private holder metadata' });
+    },
+  });
+  t.after(() => mf.dispose());
+  const [token, denied, masked, missingScope] = await Promise.all([
+    issue(carReader), issue(noLicense), issue(hidden), issue(carReader, 'api:mediasets-read'),
+  ]);
+  const sdk = (bearer: string, branch?: string) => createClient(origin, ontology, async () => bearer,
+    { UNSTABLE_DO_NOT_USE_BRANCH: branch }, (input, init) => mf.dispatchFetch(input, init));
+  const raw = (credential?: string, id = 'é/read', property = 'secure', query = '') => mf.dispatchFetch(
+    origin + '/api/v2/ontologies/' + ontology + '/objects/' + object.apiName + '/' + encodeURIComponent(id)
+      + '/ciphertexts/' + property + '/decrypt' + query,
+    { headers: credential ? { authorization: 'Bearer ' + credential } : {} },
+  );
+
+  assert.equal((await raw()).status, 401);
+  assert.equal((await raw(missingScope)).status, 403);
+  assert.equal((await raw(token, 'é/read', 'label')).status, 404);
+  assert.equal((await raw(token, 'empty')).status, 404);
+  assert.equal((await raw(masked)).status, 404);
+  assert.equal((await raw(masked, 'copied')).status, 404);
+  assert.equal(calls.length, 0);
+
+  const row = await sdk(token)(object).fetchOne('é/read');
+  assert.equal(row.secure.getValue(), main);
+  assert.equal(await row.secure.decrypt(), 'main secret 復号');
+  const branch = await sdk(token, 'lab')(object).fetchOne('é/read');
+  assert.equal(branch.secure.getValue(), lab);
+  assert.equal(await branch.secure.decrypt(), 'branch secret');
+  assert.deepEqual(calls.map(entry => entry.branch), ['main', 'lab']);
+  const result = await raw(token, 'é/read', 'secure', '?sdkPackageRid=ri.sdk.main.package.example&sdkVersion=1.0.0');
+  assert.equal(result.status, 200);
+  assert.match(result.headers.get('cache-control') ?? '', /no-store/);
+  assert.deepEqual(await result.json(), { plaintext: 'main secret 復号' });
+
+  const unlicensed = await sdk(denied)(object).fetchOne('é/read');
+  assert.equal(unlicensed.secure.getValue(), main);
+  await assert.rejects(unlicensed.secure.decrypt(), { statusCode: 403, errorName: 'DecryptCipherTextPermissionDenied' });
+  assert.equal((await raw(token, 'other-channel')).status, 403);
+  assert.equal((await raw(token, 'copied')).status, 403);
+  revoked = true;
+  const refused = await raw(token);
+  assert.equal(refused.status, 403);
+  assert.doesNotMatch(await refused.text(), /private license diagnostic/);
+  revoked = false;
+  malformedResponse = true;
+  const malformed = await raw(token);
+  assert.equal(malformed.status, 503);
+  assert.doesNotMatch(await malformed.text(), /private diagnostic/);
+  malformedResponse = false;
+  redirectResponse = true;
+  const callsBeforeRedirect = calls.length;
+  assert.equal((await raw(token)).status, 503);
+  assert.equal(calls.length, callsBeforeRedirect + 1);
+  const unbound = await start(bindings, b2);
+  try {
+    const response = await unbound.mf.dispatchFetch(origin + '/api/v2/ontologies/' + ontology + '/objects/'
+      + object.apiName + '/' + encodeURIComponent('é/read') + '/ciphertexts/secure/decrypt', {
+        headers: { authorization: 'Bearer ' + token },
+      });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).errorName, 'CipherAuthorityUnavailable');
+  } finally {
+    await unbound.mf.dispose();
+  }
+});
+
+test('official OSDK redeems media read tokens for only the authorized principal and cell', { timeout: 20000 }, async t => {
+  const { base64url, CompactEncrypt, compactDecrypt } = await import('jose');
+  const host = 'https://yataverse.com';
+  const ontology = 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222';
+  const picture = { type: 'object', apiName: 'Picture' } as const;
+  const add = { type: 'action', apiName: 'add-picture-reference' } as const;
+  const set = 'ri.mio.main.media-set.read-token';
+  const view = 'ri.mio.main.view.read-token';
+  const item = (name: string) => 'ri.mio.main.media-item.' + name;
+  const rawReference = (name: string) => ({
+    mimeType: 'image/png', reference: { type: 'mediaSetViewItem' as const,
+      mediaSetViewItem: { mediaSetRid: set, mediaSetViewRid: view, mediaItemRid: item(name) } },
+  });
+  const png = Uint8Array.from(Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAE0lEQVR4nGP4z8AARGAChv6DAQB1pAv148sEswAAAABJRU5ErkJggg==', 'base64'));
+  const snapshot = buildOntologySnapshot({
+    id: 'media-read-token',
+    objectTypes: [{ id: picture.apiName, key: ['id'], attributes: { id: 'string', media: 'mediaReference' } }],
+    connectors: [{ id: 'images', objectType: picture.apiName }],
+    facts: ['source', 'z-other'].map(id => ({ connectorId: 'images', id, media: rawReference('main') })),
+    branches: { lab: { modifies: [{ objectType: picture.apiName, primaryKey: 'source', properties: { media: rawReference('lab') } }] } },
+    mediaItems: ['main', 'lab'].map(name => ({
+      mediaSetRid: set, mediaItemRid: item(name), mediaSetViewRids: [view], mediaType: 'image/png', path: name + '.png', bytes: png,
+    })),
+    actionTypes: { [add.apiName]: {
+      apiName: add.apiName, displayName: 'Add picture reference', criteria: [], parameterOrdering: ['id', 'media'],
+      parameters: { id: { dataType: { type: 'string' }, required: true }, media: { dataType: { type: 'mediaReference' }, required: true } },
+      rules: [{ type: 'addObject', objectType: picture.apiName, propertyValues: {
+        id: { type: 'parameterId', parameterId: 'id' }, media: { type: 'parameterId', parameterId: 'media' },
+      } }],
+    } },
+  });
+  const other = { ...carReader, clientId: 'other-media-app' };
+  const revoked = { ...carReader, view: { rows: [{ objectType: picture.apiName, primaryKey: 'source', properties: [] }] } };
+  const fixture = await privateCarFixture(ontology, snapshot);
+  const b2 = fakeB2();
+  b2.objects.set('/bucket/ipld/' + fixture.storeKey, fixture.encrypted);
+  const acl = (owner = carReader) => JSON.stringify({ [snapshot.basisCid]: [owner, other] });
+  const encodedKey = randomBytes(32).toString('base64url');
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (identity = carReader, scope = 'api:ontologies-read api:mediasets-transform api:ontologies-write') =>
+    new SignJWT({ scope, client_id: identity.clientId }).setProtectedHeader({ alg: 'ES256', kid: 'media-read-token', typ: 'at+jwt' })
+      .setIssuer('https://auth.awai.network').setAudience(host).setSubject(identity.subject)
+      .setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const [token, otherToken, noReadScope] = await Promise.all([issue(), issue(other), issue(carReader, 'api:mediasets-transform')]);
+  const config = {
+    ...fixture.configuration, FOUNDRY_PRIVATE_SNAPSHOTS: acl(), FOUNDRY_MEDIA_READ_TOKEN_KEY: encodedKey,
+    FOUNDRY_MEDIA_TRANSFORM_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_TEMPORARY_OBJECT_SET_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'media-read-token' }] }),
+  };
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'read-token-workerd-'));
+  let { mf } = await start(config, b2, directory, false, directory);
+  t.after(async () => { await mf.dispose(); await rm(directory, { recursive: true, force: true }); });
+  const wire: { path: string; capability?: string; jobId?: string }[] = [];
+  const sdk = (bearer: string, branch?: string) => createClient(host, ontology, async () => bearer,
+    { UNSTABLE_DO_NOT_USE_BRANCH: branch }, async (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      const response = await mf.dispatchFetch(url, {
+        method: request.method, headers: Object.fromEntries(request.headers),
+        ...(request.method === 'POST' ? { body: await request.text() } : {}),
+      });
+      const capability = request.headers.get('ReadToken') ?? request.headers.get('Token') ?? undefined;
+      const jobId = url.pathname.endsWith('/transform') && response.ok ? (await response.clone().json()).jobId : undefined;
+      wire.push({ path: url.pathname, capability, jobId });
+      return response;
+    });
+  const path = (name: string) => '/api/v2/mediasets/' + set + '/items/' + item(name);
+  const raw = (mediaPath: string, bearer?: string, capability?: string, header = 'ReadToken') => mf.dispatchFetch(host + mediaPath, {
+    headers: { ...(bearer ? { authorization: 'Bearer ' + bearer } : {}), ...(capability ? { [header]: capability } : {}) },
+  });
+
+  const client = sdk(token);
+  const selected = await client(picture).fetchOne('source');
+  const ref = selected.media.getMediaReference();
+  const readToken = ref.reference.mediaSetViewItem.token;
+  assert.equal(typeof readToken, 'string');
+  assert.equal(readToken.split('.').length, 5);
+  for (const [mediaPath, method, header] of [
+    [path('main') + '/content', 'GET', 'readtoken'], [path('main') + '/transform', 'POST', 'token'],
+  ]) {
+    const preflight = await mf.dispatchFetch(host + mediaPath, { method: 'OPTIONS', headers: {
+      origin: 'http://localhost:5173', 'access-control-request-method': method,
+      'access-control-request-headers': 'authorization,' + header,
+    } });
+    assert.equal(preflight.status, 204);
+    assert.ok(preflight.headers.get('access-control-allow-headers')?.split(', ').includes(header));
+  }
+
+  assert.equal((await raw(path('main') + '/content', token)).status, 403);
+  const media = createMediaFromReference(client, ref);
+  assert.deepEqual(new Uint8Array(await (await media.fetchContents()).arrayBuffer()), png);
+  assert.equal((await media.fetchMetadata()).path, 'main.png');
+  const search = (requested: unknown) => mf.dispatchFetch(host + '/api/v2/ontologies/' + ontology + '/objects/Picture/search', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify({ referenceSigningOptions: { signMediaReferences: requested } }),
+  });
+  const explicitlySigned = await (await search(true)).json();
+  assert.equal(typeof explicitlySigned.data[0].media.reference.mediaSetViewItem.token, 'string');
+  const unsigned = await (await search(false)).json();
+  assert.deepEqual(unsigned.data[0].media, rawReference('main'));
+  assert.equal((await search('true')).status, 400);
+  const snapshotOptions = { $snapshot: true, $pageSize: 1, $orderBy: { id: 'asc' } } as const;
+  const first = await client(picture).fetchPage(snapshotOptions);
+  assert.equal(first.data[0].$primaryKey, 'source');
+  assert.ok(first.data[0].media.getMediaReference().reference.mediaSetViewItem.token);
+  const second = await client(picture).fetchPage({ ...snapshotOptions, $nextPageToken: first.nextPageToken });
+  assert.equal(second.data[0].$primaryKey, 'z-other');
+  assert.equal((await createMediaFromReference(client, second.data[0].media.getMediaReference()).fetchMetadata()).path, 'main.png');
+  assert.equal((await selected.media.fetchFullMetadata()).itemMetadata.type, 'untyped');
+  assert.equal((await raw(path('main') + '/content', undefined, readToken)).status, 401);
+  for (const [name, bearer, capability] of [
+    ['lab', token, readToken], ['main', otherToken, readToken], ['main', noReadScope, readToken],
+    ['main', token, readToken + '.bad'],
+  ]) assert.equal((await raw(path(name) + '/content', bearer, capability)).status, 403);
+
+  const key = base64url.decode(encodedKey);
+  const { plaintext, protectedHeader } = await compactDecrypt(readToken, key);
+  const claims = JSON.parse(new TextDecoder().decode(plaintext));
+  const expired = await new CompactEncrypt(new TextEncoder().encode(JSON.stringify({ ...claims, expires: 0 })))
+    .setProtectedHeader(protectedHeader).encrypt(key);
+  assert.equal((await raw(path('main'), token, expired)).status, 403);
+
+  const lab = sdk(token, 'lab');
+  const branch = await lab(picture).fetchOne('source');
+  const branchMedia = createMediaFromReference(lab, branch.media.getMediaReference());
+  assert.equal((await branchMedia.fetchMetadata()).path, 'lab.png');
+
+  const transformed = await client(transformAndWait).transformAndWait({
+    media, transformation: { $image: { $encoding: 'png', $operations: [{ $resize: { $width: 2 } }] } },
+  });
+  assert.equal(Buffer.from(await transformed.arrayBuffer()).readUInt32BE(16), 2);
+  const startCall = wire.find(call => call.path === path('main') + '/transform')!;
+  assert.equal(startCall.capability, readToken);
+  const result = path('main') + '/transformationJobs/' + startCall.jobId + '/result?preview=true';
+  assert.equal((await raw(result, token)).status, 404);
+  assert.equal((await raw(result, token, readToken, 'Token')).status, 200);
+
+  const scenario = await createScenario(client);
+  await scenario(add).applyAction({ id: 'copy', media: ref });
+  const copy = await scenario(picture).fetchOne('copy');
+  const copyToken = copy.media.getMediaReference().reference.mediaSetViewItem.token;
+  assert.ok(copyToken && copyToken !== readToken);
+  const copyClaims = JSON.parse(new TextDecoder().decode((await compactDecrypt(copyToken, key)).plaintext));
+  assert.equal(copyClaims.key, 'copy');
+  assert.deepEqual(copyClaims.reference, rawReference('main'));
+  assert.equal((await raw(path('main'), token, copyToken)).status, 200);
+
+  await mf.dispose();
+  ({ mf } = await start({ ...config, FOUNDRY_PRIVATE_SNAPSHOTS: acl(revoked) }, b2, directory, false, directory));
+  assert.equal((await raw(path('main') + '/content', token, readToken)).status, 403);
+  assert.equal((await raw(result, token, readToken, 'Token')).status, 403);
+  await mf.dispose();
+  const { FOUNDRY_MEDIA_READ_TOKEN_KEY: _unusedKey, ...withoutSigning } = config;
+  ({ mf } = await start(withoutSigning, b2, directory, false, directory));
+  const unavailable = await search(true);
+  assert.equal(unavailable.status, 503);
+  assert.equal((await unavailable.json()).errorName, 'MediaReferenceSigningUnavailable');
+});
+
+test('official Object Set projections and modifiers preserve typed identities and pagination', { timeout: 30000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.4355861a-8d09-4878-9292-8c32fdb4f552';
+  const parent = { type: 'base', objectType: 'Parent' } as const;
+  const child = { type: 'base', objectType: 'Child' } as const;
+  const union = { type: 'union' as const, objectSets: [parent, child, parent] };
+  const car = buildOntologySnapshot({
+    branches: { lab: { deletes: [{ objectType: 'Parent', primaryKey: '999' }] } },
+    id: 'worker-set-projections',
+    objectTypes: [
+      { id: 'Parent', key: ['id'], attributes: { id: 'string', name: 'string', note: 'string',
+        scores: 'array<long>', ranked: 'array<struct<rank:integer,label:string>>', entry: 'struct<rank:integer,label:string>' },
+        propertyModifiers: {
+          scores: { reducers: [{ direction: 'ASCENDING_NULLS_LAST' }] },
+          ranked: { reducers: [{ field: 'rank', direction: 'DESCENDING_NULLS_LAST' }], mainValue: { fields: ['label'] } },
+          entry: { mainValue: { fields: ['label'] } },
+        } },
+      { id: 'Child', key: ['code'], attributes: { code: 'string', note: 'string' } },
+      { id: 'Assignment', key: ['id'], attributes: { id: 'string', parentId: 'string', childId: 'string' } },
+    ],
+    connectors: [
+      { id: 'parents', objectType: 'Parent' }, { id: 'children', objectType: 'Child' },
+      { id: 'assignments', objectType: 'Assignment' },
+    ],
+    facts: [
+      ...Array.from({ length: 1001 }, (_, i) => ({ connectorId: 'parents', id: String(i), name: 'P' + i, note: 'parent only',
+        ...(i ? { scores: [], ranked: [], entry: { rank: 0, label: 'other' } } : { scores: ['9007199254740993', '9007199254740992'], entry: { rank: 2, label: 'single' },
+          ranked: [{ rank: null, label: 'missing' }, { rank: 1, label: 'one' }, { rank: 3, label: 'three' }] }) })),
+      { connectorId: 'children', code: '0', note: 'child only' },
+      { connectorId: 'assignments', id: 'a', parentId: '0', childId: '0' },
+      { connectorId: 'assignments', id: 'b', parentId: '999', childId: '0' },
+    ],
+    relations: [{
+      sourceObjectType: 'Parent', targetObjectType: 'Child', sourceRelationApiName: 'children', targetRelationApiName: 'parents',
+      backingObjectType: 'Assignment', sourceKeyColumn: 'parentId', targetKeyColumn: 'childId',
+    }],
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (scope: string, client = 'sets', subject = 'reader') => new SignJWT({ scope, client_id: client })
+    .setProtectedHeader({ alg: 'ES256', kid: 'sets', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const read = await issue('api:ontologies-read');
+  const write = await issue('api:ontologies-read api:ontologies-write');
+  const other = await issue('api:ontologies-read', 'other');
+  const { mf } = await start({
+    MAX_BLOCK_BYTES: '16777216', FOUNDRY_ONTOLOGY_RID: ontology, FOUNDRY_SNAPSHOT_CID: car.basisCid,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'sets' }] }),
+    FOUNDRY_TEMPORARY_OBJECT_SET_KEY: randomBytes(32).toString('base64url'),
+  }, b2);
+  const host = 'https://yataverse.com';
+  const preview = { preview: true } as const;
+
+  t.after(() => mf.dispose());
+  const fetcher = ((url, init) => mf.dispatchFetch(url, init)) as unknown as typeof fetch;
+  const platform = (token: string) => createPlatformClient(host, async () => token, undefined, fetcher);
+  const sets = OntologyObjectSets;
+  const ref = await sets.createTemporary(platform(write), ontology, { objectSet: union }, preview);
+  const query = { objectSet: { type: 'reference' as const, reference: ref.objectSetRid }, select: [], selectV2: [], pageSize: 333 };
+  await assert.rejects(sets.createTemporary(platform(read), ontology, { objectSet: parent }, preview), { statusCode: 403 });
+  assert.equal((await sets.loadMultipleObjectTypes(platform(other), ontology, query, preview)).data.length, 333);
+  const stranger = await issue('api:ontologies-read', 'sets', 'another-reader');
+  await assert.rejects(sets.loadMultipleObjectTypes(platform(stranger), ontology, query, preview), { statusCode: 404 });
+  for (const selector of [{ type: 'titleProperty' }, { type: 'primaryKeyProperty' }] as const) {
+    let pageToken: string | undefined;
+    const seen = new Set<string>();
+    const sizes = [];
+    do {
+      const result = await sets.loadMultipleObjectTypes(platform(read), ontology, {
+        ...query, pageToken, selectV2: [selector], snapshot: selector.type === 'primaryKeyProperty',
+      }, preview);
+      sizes.push(result.data.length);
+      assert.equal(result.totalCount, '1002');
+      assert.ok(sizes.length <= 4);
+      for (const row of result.data) {
+        seen.add(row.$apiName + ':' + row.$primaryKey);
+        const keys = row.$apiName === 'Child' ? ['code'] : selector.type === 'titleProperty' ? ['id', 'name'] : ['id'];
+        assert.deepEqual(Object.keys(row).filter(key => !key.startsWith('$')).sort(), keys);
+        if (keys.includes('name')) assert.equal(row.name, 'P' + row.$primaryKey);
+      }
+      pageToken = result.nextPageToken;
+    } while (pageToken);
+    assert.deepEqual(sizes, [333, 333, 333, 3]);
+    assert.equal(seen.size, 1002);
+    assert.ok(seen.has('Parent:0') && seen.has('Child:0'));
+  }
+  const lab = { ...preview, branch: 'lab' };
+  const branchRef = await sets.createTemporary(platform(write), ontology, { objectSet: parent }, lab);
+  const selection = { type: 'reference' as const, reference: branchRef.objectSetRid };
+  const branchLinks = await sets.loadLinks(platform(read), ontology, { objectSet: selection, links: ['children'] }, lab);
+  assert.equal(branchLinks.data.length, 1000);
+  assert.equal(branchLinks.nextPageToken, undefined);
+  assert.deepEqual(branchLinks.data.filter(row => row.linkedObjects.length).map(row => row.sourceObject.__primaryKey), ['0']);
+  const links = (pageToken?: string) => sets.loadLinks(platform(read), ontology, { objectSet: parent, links: ['children'], pageToken }, preview);
+  const first = await links();
+  assert.ok(first.nextPageToken);
+  const next = { objectSet: parent, links: ['children'], pageToken: first.nextPageToken };
+  const invalid = { statusCode: 400, errorName: 'InvalidPageToken' };
+  await assert.rejects(sets.loadLinks(platform(other), ontology, next, preview), invalid);
+  await assert.rejects(sets.loadLinks(platform(stranger), ontology, next, preview), invalid);
+  await assert.rejects(sets.loadLinks(platform(read), ontology, next, lab), invalid);
+  await assert.rejects(sets.loadLinks(platform(read), ontology, { ...next, objectSet: selection }, preview), invalid);
+  const last = await links(first.nextPageToken);
+  assert.deepEqual([first.data.length, last.data.length, last.nextPageToken], [1000, 1, undefined]);
+  const sources = [...first.data, ...last.data];
+  assert.equal(new Set(sources.map(row => row.sourceObject.__primaryKey)).size, 1001);
+  assert.deepEqual(sources.filter(row => row.linkedObjects.length).map(row => row.sourceObject.__primaryKey).sort(), ['0', '999']);
+  const load = (body: object) => sets.load(platform(read), ontology, { objectSet: parent, select: [], selectV2: [], pageSize: 1, ...body });
+  const level = (apiName: string, type: string) => ({
+    type: 'propertyWithLoadLevel', propertyIdentifier: { type: 'property', apiName }, loadLevel: { type },
+  });
+  const modified = await load({ defaultLoadLevel: { type: 'applyReducersAndExtractMainValue' },
+    selectV2: [level('scores', 'applyReducers'), level('entry', 'extractMainValue'), { type: 'property', apiName: 'ranked' }] });
+  assert.equal(modified.data[0].scores, '9007199254740992');
+  assert.equal(modified.data[0].entry, 'single');
+  assert.equal(modified.data[0].ranked, 'three');
+  const original = await load({ defaultLoadLevel: { type: 'applyReducers' }, selectV2: [level('ranked', 'noLoadLevel')] });
+  assert.deepEqual(original.data[0].ranked, [{ rank: null, label: 'missing' }, { rank: 1, label: 'one' }, { rank: 3, label: 'three' }]);
+  await assert.rejects(load({ selectV2: [level('ranked', 'unknown')] }), { statusCode: 400 });
+  await assert.rejects(load({ selectV2: [{ type: 'propertyWithLoadLevel', loadLevel: { type: 'applyReducers' } }] }), { statusCode: 400 });
+  await assert.rejects(load({ defaultLoadLevel: { type: 'unknown' } }), { statusCode: 400 });
+  await assert.rejects(load({ pageToken: modified.nextPageToken, select: ['name'] }), { statusCode: 400 });
 });

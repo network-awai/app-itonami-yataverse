@@ -6,6 +6,12 @@ const fixedOffset = /^([+-])(?:(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?|(\d{1,6}))$/;
 const utcMillisPerDay = 86_400_000;
 
 type CalendarInstant = { date: Date; micros: string };
+type CalendarZone = 'instant' | 'local' | 'local-cast';
+export type SqlTimestampType = 'TimestampMicrosecond' | 'TimestampMicrosecondNTZ';
+
+export function isSqlTimestampType(type: unknown): type is SqlTimestampType {
+  return type === 'TimestampMicrosecond' || type === 'TimestampMicrosecondNTZ';
+}
 
 function offsetSeconds(zone: string): number | undefined {
   if (zone === 'Z' || zone === 'UTC' || zone === 'UT' || zone === 'GMT') return 0;
@@ -45,7 +51,7 @@ function millisInZone(wallClock: number, zone: string): number | undefined {
   }
 }
 
-export function parseSqlCalendar(value: unknown, dateOnly = false): CalendarInstant | undefined {
+export function parseSqlCalendar(value: unknown, dateOnly = false, zoneMode: CalendarZone = 'instant'): CalendarInstant | undefined {
   if (value instanceof SqlTimestamp) value = value.toString();
   if (value instanceof Date && Number.isFinite(value.getTime())) {
     return { date: value, micros: String(value.getUTCMilliseconds()).padStart(3, '0') + '000' };
@@ -63,10 +69,14 @@ export function parseSqlCalendar(value: unknown, dateOnly = false): CalendarInst
 
   const time = clockWithZone.exec(input.slice(prefix[0].length));
   if (!time) return undefined;
-  const [, hourPart, minutePart = '0', secondPart = '0', fraction = '', zone = 'UTC'] = time;
+  const [, hourPart, minutePart = '0', secondPart = '0', fraction = '', zone] = time;
   const hour = Number(hourPart), minute = Number(minutePart), second = Number(secondPart);
   if (hour > 23 || minute > 59 || second > 59) return undefined;
-  const instant = millisInZone(date.setUTCHours(hour, minute, second), zone);
+  if (zone && zoneMode === 'local') return undefined;
+  const wall = date.setUTCHours(hour, minute, second);
+  const zoned = zone ? millisInZone(wall, zone) : wall;
+  // To cast a string to TIMESTAMP_NTZ, validate a zone suffix and preserve the wall clock.
+  const instant = zoned === undefined ? undefined : zoneMode === 'instant' ? zoned : wall;
   if (instant === undefined || !Number.isFinite(instant)) return undefined;
   const utc = new Date(instant);
   if (!Number.isFinite(utc.getTime())) return undefined;
@@ -83,26 +93,33 @@ export function sqlCalendarText(value: CalendarInstant, dateOnly: boolean): stri
 export class SqlTimestamp {
   readonly microsSinceEpoch: bigint;
   readonly #iso: string;
+  readonly type: SqlTimestampType;
 
-  constructor(instant: CalendarInstant) {
+  constructor(instant: CalendarInstant, type: SqlTimestampType = 'TimestampMicrosecond') {
+    this.type = type;
     const wholeSecondMs = instant.date.getTime() - instant.date.getUTCMilliseconds();
     this.microsSinceEpoch = BigInt(wholeSecondMs) * 1000n + BigInt(instant.micros);
-    this.#iso = sqlCalendarText(instant, false);
+    const iso = sqlCalendarText(instant, false);
+    this.#iso = type === 'TimestampMicrosecondNTZ' ? iso.slice(0, -1) : iso;
   }
 
   toString(): string { return this.#iso; }
   toJSON(): string { return this.#iso; }
 }
 
-export function parseSqlTimestamp(value: unknown): SqlTimestamp | undefined {
-  if (value instanceof SqlTimestamp) return value;
-  const instant = parseSqlCalendar(value);
-  return instant && new SqlTimestamp(instant);
+export function parseSqlTimestamp(value: unknown, type: SqlTimestampType = 'TimestampMicrosecond',
+  allowZoneInLocalString = false): SqlTimestamp | undefined {
+  if (value instanceof SqlTimestamp && value.type === type) return value;
+  // The current SQL session uses UTC for casts between timestamp kinds.
+  const zoneMode = type === 'TimestampMicrosecond' || value instanceof SqlTimestamp ? 'instant'
+    : allowZoneInLocalString ? 'local-cast' : 'local';
+  const instant = parseSqlCalendar(value, false, zoneMode);
+  return instant && new SqlTimestamp(instant, type);
 }
 
 export function compareSqlTimestamps(left: unknown, right: unknown): number | undefined {
-  const a = parseSqlTimestamp(left)?.microsSinceEpoch;
-  const b = parseSqlTimestamp(right)?.microsSinceEpoch;
+  const a = left instanceof SqlTimestamp ? left.microsSinceEpoch : parseSqlTimestamp(left)?.microsSinceEpoch;
+  const b = right instanceof SqlTimestamp ? right.microsSinceEpoch : parseSqlTimestamp(right)?.microsSinceEpoch;
   return a === undefined || b === undefined ? undefined : a < b ? -1 : a > b ? 1 : 0;
 }
 

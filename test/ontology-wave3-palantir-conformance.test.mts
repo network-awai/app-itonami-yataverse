@@ -9,11 +9,13 @@ import assert from 'node:assert/strict';
 import { createPlatformClient } from '@osdk/client';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { assertSavedSqlFormats } from './foundry/saved-sql-fixture.mts';
+import { FOUNDRY_SQL_BINARY_MIME } from '../src/foundry-sql-media.mts';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import http2 from 'node:http2';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../src/ontology.mts';
 import {
   executeSql,
+  validateSql,
   explainSql,
   defineOntologySqlFunction,
   executeOntologySqlFunction,
@@ -506,6 +508,408 @@ test('Wave 3A.3: CTEs, derived/scalar/IN/EXISTS/correlated subqueries, UNION/INT
     { employeeId: 'emp-2', departmentId: 'dept-eng', salary: 90000, rn: 2, rnk: 2, drnk: 2, tile: 1, prev_sal: 120000, next_sal: 90000, top_emp: 'emp-1', last_emp: 'emp-3', dept_total: 300000, dept_avg: 100000 },
     { employeeId: 'emp-3', departmentId: 'dept-eng', salary: 90000, rn: 3, rnk: 2, drnk: 2, tile: 2, prev_sal: 90000, next_sal: -1, top_emp: 'emp-1', last_emp: 'emp-3', dept_total: 300000, dept_avg: 100000 },
   ]);
+});
+
+test('Ontology SQL COUNT() includes NULL rows, preserves BIGINT and rejects ambiguous DISTINCT inputs', () => {
+  const snapshot = makeEnterpriseSnapshot();
+  const options = { dialect: 'palantir', describeResult: true } as const;
+  const run = (sql: string) => {
+    validateSql(snapshot, sql, options);
+    return decodeArrowIpcStream(encodeArrowIpcStream(executeSql(snapshot, sql, options)), { strictTypes: true });
+  };
+  const counts = 'COUNT() AS total, COUNT(*) AS stars, COUNT(a) AS present, COUNT(DISTINCT a) AS unique_count';
+  const source = " FROM VALUES ('x', 1), ('x', NULL), ('x', 1), ('y', NULL) AS v(grp, a)";
+  const result = run('SELECT ' + counts + source);
+  assert.deepEqual(result.schema.map(field => field.type), Array(4).fill('Int64'));
+  assert.deepEqual(result.rows, [{ total: 4, stars: 4, present: 2, unique_count: 1 }]);
+  assert.deepEqual(run('SELECT ' + counts + source + ' WHERE FALSE').rows,
+    [{ total: 0, stars: 0, present: 0, unique_count: 0 }]);
+  assert.deepEqual(run('SELECT grp, ' + counts + source + ' GROUP BY grp HAVING COUNT() > 1').rows,
+    [{ grp: 'x', total: 3, stars: 3, present: 2, unique_count: 1 }]);
+  assert.deepEqual(run('SELECT COUNT() + 5 AS adjusted' + source).rows, [{ adjusted: 9 }]);
+  assert.deepEqual(run('SELECT COUNT() AS n').rows, [{ n: 1 }]);
+  for (const expr of ['COUNT(DISTINCT)', 'COUNT(DISTINCT *)', 'COUNT(a, grp)', 'COUNT(DISTINCT a, grp)',
+    'COUNT(DISTINCT a, grp) OVER ()', 'SUM()', 'AVG()']) {
+    const query = 'SELECT ' + expr + ' AS n' + source;
+    assert.throws(() => validateSql(snapshot, query, options), { code: 'sql-syntax-error' });
+    assert.throws(() => executeSql(snapshot, query, options), { code: 'sql-syntax-error' });
+  }
+});
+
+test('COUNT DISTINCT compares nested fields and array boundaries without string coercion', () => {
+  const snapshot = makeEnterpriseSnapshot();
+  const options = { dialect: 'palantir' } as const;
+  const inputs = [
+    "(ARRAY('x,y')), (ARRAY('x', 'y')), (ARRAY('x,y')), (NULL)",
+    "(ARRAY('')), (ARRAY(NULL)), (ARRAY(NULL))",
+    '(STRUCT(1 AS id)), (STRUCT(2 AS id)), (STRUCT(1 AS id))',
+    '(ARRAY(9223372036854775806L)), (ARRAY(9223372036854775807L))',
+  ];
+  for (const values of inputs) {
+    const from = ' FROM VALUES ' + values + ' AS v(a)';
+    assert.deepEqual(executeSql(snapshot, 'SELECT COUNT(DISTINCT a) AS n' + from, options).rows, [{ n: 2 }]);
+    const rows = executeSql(snapshot, 'SELECT COUNT(DISTINCT a) OVER () AS n' + from, options).rows;
+    assert.ok(rows.length && rows.every(row => row.n === 2));
+  }
+  for (const values of [
+    "(ARRAY('x,y')), (ARRAY('x', 'y')), (ARRAY('x,y'))",
+    '(STRUCT(1 AS id)), (STRUCT(2 AS id)), (STRUCT(1 AS id))',
+  ]) {
+    const from = ' FROM VALUES ' + values + ' AS v(a)';
+    assert.deepEqual(executeSql(snapshot, 'SELECT COUNT() AS n' + from + ' GROUP BY a ORDER BY n', options).rows,
+      [{ n: 1 }, { n: 2 }]);
+    assert.deepEqual(executeSql(snapshot, 'SELECT COUNT() OVER (PARTITION BY a) AS n' + from + ' ORDER BY n', options).rows,
+      [{ n: 1 }, { n: 2 }, { n: 2 }]);
+  }
+  for (const suffix of ['', ' OVER ()']) {
+    const query = "SELECT COUNT(DISTINCT a)" + suffix + " AS n FROM VALUES (ARRAY(MAP('x', 1))) AS v(a)";
+    assert.throws(() => validateSql(snapshot, query, options), { code: 'sql-unsupported-construct' });
+    assert.throws(() => executeSql(snapshot, query, options), { code: 'sql-unsupported-construct' });
+  }
+});
+
+test('window counts track duplicates, NULLs and empty frames as their boundaries move', () => {
+  const snapshot = makeEnterpriseSnapshot();
+  const input = [1, 1, null, 2, 2, 1, null, null, 3, null, 4];
+  const values = input.map((val, i) => '(' + i + ',' + (val ?? 'NULL') + ')').join(',');
+  for (const [start, end] of [[-2, 0], [0, 2], [-3, -1], [1, 1], [-1, 3]]) {
+    const bound = (n: number) => n === 0 ? 'CURRENT ROW' : Math.abs(n) + (n < 0 ? ' PRECEDING' : ' FOLLOWING');
+    const query = 'SELECT COUNT() OVER w AS n, COUNT(a) OVER w AS present, COUNT(DISTINCT a) OVER w AS d ' +
+      'FROM VALUES ' + values + ' AS v(i,a) WINDOW w AS (ORDER BY i ROWS BETWEEN ' +
+      bound(start) + ' AND ' + bound(end) + ') ORDER BY i';
+    const rows = executeSql(snapshot, query, { dialect: 'palantir' }).rows;
+    assert.deepEqual(rows, input.map((_value, i) => {
+      const frame = input.slice(Math.max(0, i + start), Math.max(0, i + end + 1));
+      const nonNull = frame.filter(value => value != null);
+      return { n: frame.length, present: nonNull.length, d: new Set(nonNull).size };
+    }));
+  }
+});
+
+test('Foundry aggregates reject ignored arguments and standard deviations always return Arrow doubles', () => {
+  const snapshot = makeEnterpriseSnapshot();
+  const options = { dialect: 'palantir', describeResult: true } as const;
+  const from = ' FROM VALUES (3, 8), (5, 9) AS v(a,b)';
+  for (const fn of ['COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'STDDEV', 'STDDEV_SAMP', 'STDDEV_POP']) {
+    for (const args of ['a, b', 'DISTINCT a, b']) {
+      const sql = 'SELECT ' + fn + '(' + args + ') AS n' + from;
+      assert.throws(() => validateSql(snapshot, sql, options), { code: 'sql-syntax-error' });
+      assert.throws(() => executeSql(snapshot, sql, options), { code: 'sql-syntax-error' });
+    }
+  }
+  for (const fn of ['SUM', 'AVG', 'MIN', 'MAX']) {
+    const sql = 'SELECT ' + fn + '(a,b) OVER () AS n' + from;
+    assert.throws(() => validateSql(snapshot, sql, options), { code: 'sql-syntax-error' });
+  }
+  const select = 'SELECT STDDEV(a) AS s, STDDEV_SAMP(a) AS sample, STDDEV_POP(a) AS pop';
+  const cases = [
+    [from, Math.SQRT2, 1],
+    [from + ' WHERE FALSE', null, null],
+    [from + ' WHERE a = 3', null, 0],
+    [' FROM VALUES (7), (7), (NULL) AS v(a)', 0, 0],
+    [' FROM VALUES (CAST(1 AS DECIMAL(16,2))), (CAST(3 AS DECIMAL(16,2))) AS v(a)', Math.SQRT2, 1],
+  ] as const;
+  for (const [source, sample, pop] of cases) {
+    const result = executeSql(snapshot, select + source, options);
+    const arrow = decodeArrowIpcStream(encodeArrowIpcStream(result), { strictTypes: true });
+    assert.deepEqual(arrow.schema.map(field => field.type), ['Float64', 'Float64', 'Float64']);
+    assert.deepEqual(arrow.rows, [{ s: sample, sample, pop }]);
+  }
+  const empty = executeSql(snapshot, select + from + ' WHERE FALSE GROUP BY b', options);
+  const arrow = decodeArrowIpcStream(encodeArrowIpcStream(empty), { strictTypes: true });
+  assert.deepEqual(arrow.schema.map(field => field.type), ['Float64', 'Float64', 'Float64']);
+  assert.deepEqual(arrow.rows, []);
+});
+
+test('Foundry inline VALUES supports aliases, SELECT ALL, ANSI types and conditional CROSS JOIN', () => {
+  const snapshot = makeEnterpriseSnapshot();
+  const options = { dialect: 'palantir', describeResult: true } as const;
+  const run = (query: string) => {
+    validateSql(snapshot, query, options);
+    const result = executeSql(snapshot, query, options);
+    return decodeArrowIpcStream(encodeArrowIpcStream(result));
+  };
+
+  const rows = run("SELECT ALL * FROM (VALUES (1, true), (2, NULL), (2, NULL)) AS v(id, active) ORDER BY id");
+  assert.deepEqual(rows.schema.map(field => [field.name, field.type]), [['id', 'Int32'], ['active', 'Bool']]);
+  assert.deepEqual(rows.rows, [{ id: 1, active: true }, { id: 2, active: null }, { id: 2, active: null }]);
+  assert.deepEqual(run("SELECT col1, col2 FROM VALUES (3, 'label')").rows, [{ col1: 3, col2: 'label' }]);
+
+  const types = run("SELECT * FROM VALUES (1, 1L, DATE '2024-01-02', ARRAY(1, 2)), " +
+    "(2.50, '9223372036854775807', TIMESTAMP '2024-01-03 01:02:03.000004Z', ARRAY(3L)) AS v(n, k, stamp, tags)");
+  assert.deepEqual(types.schema.map(field => field.type), ['Decimal', 'Int64', 'TimestampMicrosecond', 'List']);
+  assert.deepEqual(types.rows, [
+    { n: '1.00', k: 1, stamp: '2024-01-02T00:00:00.000Z', tags: [1, 2] },
+    { n: '2.50', k: '9223372036854775807', stamp: '2024-01-03T01:02:03.000004Z', tags: [3] },
+  ]);
+  const mixedFloat = run('SELECT * FROM VALUES (1), (CAST(0.1 AS FLOAT)) AS v(n)');
+  assert.deepEqual(mixedFloat.schema.map(field => field.type), ['Float64']);
+  assert.deepEqual(mixedFloat.rows, [{ n: 1 }, { n: Math.fround(0.1) }]);
+
+  const inlineJoin = "WITH scope AS (SELECT * FROM VALUES ('emp-2'), ('emp-1'), ('missing') AS chosen(id)) " +
+    "SELECT s.id FROM scope s CROSS JOIN employee e ON s.id = e.employeeId ORDER BY s.id";
+  assert.deepEqual(run(inlineJoin).rows, [{ id: 'emp-1' }, { id: 'emp-2' }]);
+  assert.equal(executeSql(snapshot, 'SELECT l.col1 FROM (VALUES (1), (2)) l CROSS JOIN (VALUES (3), (4)) r', options).rowCount, 4);
+  assert.equal(executeSql(snapshot, 'SELECT l.col1 FROM (VALUES (1), (2)) l CROSS JOIN (VALUES (3), (4)) r ON FALSE', options).rowCount, 0);
+
+  for (const query of [
+    'SELECT DISTINCT ALL 1',
+    'SELECT ALL DISTINCT 1',
+    'SELECT * FROM (VALUES (1), (2, 3)) v',
+    'SELECT * FROM (VALUES (1, 2)) v(x)',
+    'SELECT * FROM (VALUES (1, 2)) v(x, X)',
+    'SELECT * FROM (VALUES (true), (2)) v',
+    'SELECT * FROM (VALUES (unbound)) v',
+    'SELECT * FROM (VALUES (COUNT(*))) v',
+  ]) {
+    assert.throws(() => validateSql(snapshot, query, options),
+      error => error instanceof SqlError && error.code === 'sql-syntax-error', query);
+  }
+  assert.throws(() => executeSql(snapshot, 'SELECT * FROM VALUES (1), (2)', { ...options, maxScanRows: 3 }),
+    error => error instanceof SqlError && error.code === 'scan-limit-exceeded');
+});
+
+test('Foundry CTE aliases rename columns by position and nested CTEs have statement scope', () => {
+  const snapshot = makeEnterpriseSnapshot();
+  const options = { dialect: 'palantir', describeResult: true };
+  const query = `WITH base(key, label) AS (
+    SELECT 9223372036854775807L AS oldKey, 'outer' AS oldLabel
+  ), nested(otherKey, otherLabel) AS (
+    WITH base(code, caption) AS (SELECT -9223372036854775808L, 'inner')
+    SELECT code, caption FROM base
+  ), combined(renamedKey, renamedLabel) AS (
+    SELECT key, label FROM base UNION ALL SELECT otherKey, otherLabel FROM nested
+  ) SELECT renamedLabel, renamedKey FROM combined ORDER BY renamedKey`;
+  validateSql(snapshot, query, options);
+  const result = executeSql(snapshot, query, options);
+  assert.deepEqual(result.columns, ['renamedLabel', 'renamedKey']);
+  assert.deepEqual([...result.columnTypes], [['renamedLabel', 'Utf8'], ['renamedKey', 'Int64']]);
+  assert.deepEqual(result.rows, [
+    { renamedLabel: 'inner', renamedKey: -9223372036854775808n },
+    { renamedLabel: 'outer', renamedKey: 9223372036854775807n },
+  ]);
+
+  const empty = 'WITH t(`New Key`) AS (SELECT 1L AS original WHERE FALSE) SELECT * FROM t';
+  validateSql(snapshot, empty, options);
+  const noRows = executeSql(snapshot, empty, options);
+  assert.deepEqual(noRows.rows, []);
+  assert.deepEqual([...noRows.columnTypes], [['New Key', 'Int64']]);
+  const badAliases: [string, RegExp][] = [
+    ['WITH t(a,b) AS (SELECT 1) SELECT a FROM t', /column alias count 2 does not match its 1 projected columns/],
+    ['WITH t(a) AS (SELECT 1,2) SELECT a FROM t', /column alias count 1 does not match its 2 projected columns/],
+    ['WITH t(a,A) AS (SELECT 1,2) SELECT a FROM t', /duplicate CTE column alias/],
+    ['WITH t(a) AS (SELECT 1 AS z,2 AS z) SELECT a FROM t', /column alias count 1 does not match its 2 projected columns/],
+    ['WITH t(a,b) AS (SELECT 1 AS z,2 AS z ORDER BY z) SELECT a FROM t', /sql-ambiguous-column/],
+    ['WITH t(a,b) AS (SELECT 1 AS z,2 AS Z UNION ALL SELECT 3,4 ORDER BY z) SELECT a FROM t', /sql-ambiguous-column/],
+    ['WITH t(a) AS (SELECT 1 AS old) SELECT old FROM t', /sql-unknown-column/],
+  ];
+  for (const [sql, error] of badAliases) assert.throws(() => validateSql(snapshot, sql, options), error);
+});
+
+test('Foundry CTE aliases bind repeated projection labels by position and preserve their values and types', () => {
+  const snapshot = makeEnterpriseSnapshot();
+  const options = { dialect: 'palantir', describeResult: true };
+  const query = `WITH t(a,b,c) AS (
+    SELECT 9223372036854775807L AS same, 'label' AS SAME, true AS __cte_column_2
+  ) SELECT * FROM t`;
+  validateSql(snapshot, query, options);
+  const result = executeSql(snapshot, query, options);
+  assert.deepEqual(result.rows, [{ a: 9223372036854775807n, b: 'label', c: true }]);
+  assert.deepEqual([...result.columnTypes], [['a', 'Int64'], ['b', 'Utf8'], ['c', 'Bool']]);
+  assert.deepEqual(executeSql(snapshot, query, { dialect: 'palantir' }).rows, [
+    { a: '9223372036854775807', b: 'label', c: true },
+  ]);
+
+  const empty = executeSql(snapshot, query + ' WHERE FALSE', options);
+  assert.deepEqual(empty.rows, []);
+  assert.deepEqual(empty.columnTypes, result.columnTypes);
+
+  const orderedSet = `WITH t(a,b,c) AS (
+    SELECT 1 AS repeat, 3 AS repeat, 2 AS rankKey
+    UNION ALL SELECT 4 AS other, 5 AS other, 1 AS ignored
+    ORDER BY rankKey LIMIT 1
+  ) SELECT * FROM t`;
+  validateSql(snapshot, orderedSet, options);
+  assert.deepEqual(executeSql(snapshot, orderedSet, options).rows, [{ a: 4, b: 5, c: 1 }]);
+
+  const distinct = `WITH t(a,b) AS (
+    SELECT DISTINCT p AS repeat, q AS repeat FROM VALUES (1,2), (1,3), (1,2) AS entries(p,q)
+  ) SELECT * FROM t ORDER BY b`;
+  validateSql(snapshot, distinct, options);
+  assert.deepEqual(executeSql(snapshot, distinct, options).rows, [{ a: 1, b: 2 }, { a: 1, b: 3 }]);
+
+  const star = `WITH t(a,b) AS (
+    SELECT x.*, y.*
+    FROM (SELECT 1 AS shared) x CROSS JOIN (SELECT 2 AS shared) y
+    ORDER BY y.shared
+  ) SELECT * FROM t`;
+  validateSql(snapshot, star, options);
+  assert.deepEqual(executeSql(snapshot, star, options).rows, [{ a: 1, b: 2 }]);
+});
+
+test('LEFT SEMI and LEFT ANTI expose only the left input and honor matching predicates', () => {
+  const snapshot = makeEnterpriseSnapshot();
+  const options = { dialect: 'palantir' } as const;
+  const ids = (query: string) => executeSql(snapshot, query, options).rows.map(row => row.employeeId);
+  const query = (kind: 'SEMI' | 'ANTI', on: string, where = '') => [
+    'SELECT employeeId FROM employee e LEFT', kind,
+    'JOIN (SELECT departmentId, salary FROM employee WHERE employeeId IN (\'emp-1\',\'emp-2\')) r',
+    'ON', on, where, 'ORDER BY employeeId',
+  ].join(' ');
+
+  const on = 'e.departmentId = r.departmentId AND e.salary < r.salary';
+  assert.deepEqual(ids(query('SEMI', on)), ['emp-2', 'emp-3']);
+  assert.deepEqual(ids(query('ANTI', on)), ['emp-1', 'emp-4', 'emp-5']);
+  assert.deepEqual(ids(query('SEMI', 'e.departmentId = r.departmentId')), ['emp-1', 'emp-2', 'emp-3']);
+  assert.deepEqual(ids(query('ANTI', 'e.salary > r.salary', "WHERE e.departmentId = 'dept-ghost'")), ['emp-5']);
+
+  const columns = executeSql(snapshot, 'SELECT * FROM employee e LEFT SEMI JOIN department d ON e.departmentId = d.departmentId', {
+    ...options, describeResult: true,
+  });
+  assert.ok(columns.columns.includes('departmentId'));
+  assert.ok(!columns.columns.includes('deptName'));
+  assert.ok(columns.rows.every(row => !('d_departmentId' in row)));
+
+  const chain = "SELECT e.employeeId FROM employee e LEFT SEMI JOIN department d ON d.departmentId = e.departmentId " +
+    "LEFT ANTI JOIN employee m ON m.employeeId = e.managerId AND m.salary > 110000 ORDER BY e.employeeId";
+  assert.deepEqual(ids(chain), ['emp-1']);
+  const correlated = 'SELECT e.employeeId FROM employee e LEFT SEMI JOIN department d ON e.departmentId = d.departmentId ' +
+    "AND EXISTS (SELECT 1 FROM employee m WHERE m.departmentId = d.departmentId AND m.salary > 110000) ORDER BY e.employeeId";
+  validateSql(snapshot, correlated, options);
+  assert.deepEqual(ids(correlated), ['emp-1', 'emp-2', 'emp-3']);
+
+  const hidden = ' FROM employee e LEFT SEMI JOIN department d ON d.departmentId = e.departmentId';
+  for (const invalid of ['SELECT d.departmentId' + hidden, 'SELECT d.*' + hidden, 'SELECT deptName' + hidden,
+    "SELECT e.employeeId" + hidden + " JOIN employee m ON d.departmentId = m.departmentId"]) {
+    assert.throws(() => executeSql(snapshot, invalid, options),
+      error => error instanceof SqlError && ['sql-unknown-table-alias', 'sql-unknown-column'].includes(error.code));
+  }
+  const allEmpty = 'SELECT e.employeeId FROM (SELECT employeeId, departmentId FROM employee WHERE 1=0) e';
+  assert.deepEqual(ids(allEmpty + ' LEFT ANTI JOIN department d ON e.departmentId = d.departmentId'), []);
+  assert.deepEqual(ids(allEmpty + ' LEFT SEMI JOIN department d ON e.departmentId = d.departmentId'), []);
+
+  const report = explainSql(snapshot, 'SELECT e.employeeId FROM employee e LEFT ANTI JOIN department d ON e.departmentId = d.departmentId', options);
+  assert.equal(report.plan.joins[0].kind, 'anti');
+  assert.equal(report.plan.joins[0].strategy, 'hash-join');
+});
+
+test('NTH_VALUE respects partition and RANGE peers, and validates offset in an empty query', () => {
+  const snapshot = makeEnterpriseSnapshot();
+  const sql = `
+    SELECT employeeId,
+      NTH_VALUE(salary, 2) OVER (PARTITION BY departmentId ORDER BY salary ASC) AS nth
+    FROM Employee ORDER BY employeeId`;
+  const result = executeSql(snapshot, sql, { dialect: 'palantir' });
+  assert.deepEqual(result.rows.filter(row => ['emp-1', 'emp-2', 'emp-3'].includes(row.employeeId)), [
+    { employeeId: 'emp-1', nth: 90000 }, { employeeId: 'emp-2', nth: 90000 }, { employeeId: 'emp-3', nth: 90000 },
+  ]);
+  for (const expression of [
+    'NTH_VALUE(salary)', 'NTH_VALUE(salary, 0)', 'NTH_VALUE(salary, 1.5)', 'NTH_VALUE(salary, 2147483648)',
+    'NTH_VALUE(salary, LENGTH(employeeId))', 'NTH_VALUE(salary, 1, 2)',
+  ]) {
+    assert.throws(() => executeSql(snapshot, `SELECT ${expression} OVER (ORDER BY salary) FROM Employee WHERE FALSE`, {
+      dialect: 'palantir',
+    }), error => error instanceof SqlError && error.code === 'sql-syntax-error');
+  }
+});
+
+test('Foundry named windows reuse partitions and frames within each SELECT', () => {
+  const snapshot = makeEnterpriseSnapshot();
+  const run = query => executeSql(snapshot, query, { dialect: 'palantir' });
+  const result = run(`
+    WITH ranked AS (
+      SELECT employeeId, salary, ROW_NUMBER() OVER w AS position
+      FROM employee WHERE departmentId = 'dept-eng' WINDOW w AS (ORDER BY employeeId)
+    )
+    SELECT employeeId, position, SUM(salary) OVER running AS total,
+      NTH_VALUE(salary, 2) OVER (\`current and next\`) AS followingSalary
+    FROM ranked
+    WINDOW running AS base,
+      base AS (ORDER BY position ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW),
+      \`current and next\` AS (ORDER BY position ROWS BETWEEN CURRENT ROW AND 1 FOLLOWING)
+    ORDER BY position`);
+  assert.deepEqual(result.rows, [
+    { employeeId: 'emp-1', position: 1, total: 120000, followingSalary: 90000 },
+    { employeeId: 'emp-2', position: 2, total: 210000, followingSalary: 90000 },
+    { employeeId: 'emp-3', position: 3, total: 300000, followingSalary: null },
+  ]);
+  assert.deepEqual(run(`
+    SELECT employeeId, SUM(salary) OVER w AS amount FROM employee WHERE employeeId = 'emp-1'
+    ORDER BY employeeId WINDOW w AS () LIMIT 1`).rows, [{ employeeId: 'emp-1', amount: 120000 }]);
+  assert.deepEqual(run('SELECT 1 window').rows, [{ window: 1 }]);
+  assert.deepEqual(run(`
+    SELECT ROW_NUMBER() OVER w AS number WINDOW w AS (ORDER BY 1)
+    UNION ALL SELECT ROW_NUMBER() OVER w AS number WINDOW w AS (ORDER BY 1)`).rows, [
+    { number: 1 }, { number: 1 },
+  ]);
+
+  for (const invalid of [
+    'SELECT SUM(salary) OVER absent FROM employee',
+    'SELECT 1 WINDOW w AS (), w AS (ORDER BY 1)',
+    'SELECT 1 WINDOW w AS absent',
+    'SELECT 1 WINDOW w AS another, another AS w',
+    'SELECT 1 WINDOW w AS (ORDER BY ROW_NUMBER() OVER w)',
+    'SELECT * FROM (SELECT ROW_NUMBER() OVER w AS rn) nested WINDOW w AS (ORDER BY 1)',
+  ]) {
+    assert.throws(() => run(invalid), error => error instanceof SqlError && error.code === 'sql-syntax-error');
+  }
+});
+
+test('analytic window functions honor IGNORE and RESPECT NULLS within partitions and frames', () => {
+  const values = [null, 'x', null, null, 'y', null, 'z', null];
+  const snap = buildOntologySnapshot({
+    id: 'analytic-null-modes',
+    objectTypes: [{ id: 'sample', key: ['i'], attributes: { i: 'int', bucket: 'string', value: 'string' } }],
+    connectors: [{ id: 'samples', objectType: 'sample' }],
+    facts: values.map((value, i) => ({ connectorId: 'samples', i, bucket: i === 7 ? 'b' : 'a', value })),
+  });
+  const run = query => executeSql(snap, query, { dialect: 'palantir' });
+  const result = run(`
+    SELECT i, value, LAG(value, 1, '-') IGNORE NULLS OVER w AS previous,
+      LEAD(value, 2, '-') IGNORE NULLS OVER w AS ahead,
+      LAG(value, -1, '-') IGNORE NULLS OVER w AS negative,
+      LEAD(value, 0, '-') IGNORE NULLS OVER w AS atRow,
+      LAG(value, 1, '-') RESPECT NULLS OVER w AS respect,
+      LAG(value, 1, '-') OVER w AS defaultMode,
+      LAG(value, 1, '-', TRUE) OVER w AS booleanLag,
+      FIRST_VALUE(value) IGNORE NULLS OVER w AS firstValue,
+      LAST_VALUE(value, TRUE) OVER w AS lastValue,
+      NTH_VALUE(value, 2) IGNORE NULLS OVER w AS secondValue,
+      LAST_VALUE(value) IGNORE NULLS OVER sliding AS slidingValue
+    FROM sample
+    WINDOW w AS (PARTITION BY bucket ORDER BY i),
+      sliding AS (PARTITION BY bucket ORDER BY i ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)
+    ORDER BY i`).rows;
+  const expected = {
+    previous: ['-', '-', 'x', 'x', 'x', 'y', 'y', '-'],
+    ahead: ['y', 'z', 'z', 'z', '-', '-', '-', '-'],
+    negative: ['x', 'y', 'y', 'y', 'z', 'z', '-', '-'],
+    atRow: values,
+    respect: ['-', null, 'x', null, null, 'y', null, '-'],
+    firstValue: [null, 'x', 'x', 'x', 'x', 'x', 'x', null],
+    lastValue: [null, 'x', 'x', 'x', 'y', 'y', 'z', null],
+    secondValue: [null, null, null, null, 'y', 'y', 'y', null],
+    slidingValue: [null, 'x', 'x', null, 'y', 'y', 'z', null],
+  };
+  assert.deepEqual(result.map(row => row.value), values);
+  for (const [column, expectedValues] of Object.entries(expected)) {
+    assert.deepEqual(result.map(row => row[column]), expectedValues, column);
+  }
+  assert.deepEqual(result.map(row => row.defaultMode), expected.respect);
+  assert.deepEqual(result.map(row => row.booleanLag), expected.previous);
+
+  for (const invalid of [
+    'LAG(value, i) IGNORE NULLS OVER (ORDER BY i)',
+    'LAG(value, 1.1) IGNORE NULLS OVER (ORDER BY i)',
+    'LEAD(value, 2147483648) OVER (ORDER BY i)',
+    'LEAD(value) IGNORE NULLS OVER ()',
+    'FIRST_VALUE(value, 1) OVER ()',
+    'LAST_VALUE() IGNORE NULLS OVER ()',
+    'COUNT(value) IGNORE NULLS OVER ()',
+    'ROW_NUMBER() IGNORE NULLS OVER (ORDER BY i)',
+  ]) {
+    assert.throws(() => run(`SELECT ${invalid} FROM sample WHERE FALSE`), SqlError);
+  }
 });
 
 // --- 4. Full Spark SQL Function Library (Aggregation, String, Date/Time, Math, Array) ---
@@ -1016,7 +1420,21 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
 
   // The Platform SDK receives the Arrow stream directly from executeOntology.
   const localSql = createPlatformClient(srv.url, async () => osdkToken);
-  await assertSavedSqlFormats(localSql, localSql, "FROM Employee WHERE employeeId = 'e1'");
+  await assertSavedSqlFormats(localSql, localSql, "FROM Employee WHERE employeeId = 'e1'", (id, accept) =>
+    fetch(`${srv.url}api/v2/sqlQueries/${id}/getResults`, { headers: { ...authH, accept } }));
+  const countInput = { ontologyIdentifier: model.rid, query:
+    'SELECT COUNT() AS n, COUNT(DISTINCT deptId) AS departments FROM Employee' };
+  const counted = await SqlQueries.executeOntology(localSql, countInput, { preview: true });
+  const decodedCounts = decodeArrowIpcStream(new Uint8Array(await counted.arrayBuffer()), { strictTypes: true });
+  assert.deepEqual(decodedCounts.schema.map(field => field.type), ['Int64', 'Int64']);
+  assert.deepEqual(decodedCounts.rows, [{ n: 2, departments: 1 }]);
+  const dryCounts = await SqlQueries.executeOntology(localSql, { ...countInput, dryRun: true }, { preview: true });
+  assert.equal(decodeArrowIpcStream(new Uint8Array(await dryCounts.arrayBuffer())).rowCount, 0);
+  for (const dryRun of [true, false]) {
+    await assert.rejects(SqlQueries.executeOntology(localSql, {
+      ...countInput, dryRun, query: 'SELECT COUNT(DISTINCT deptId, employeeId) FROM Employee',
+    }, { preview: true }), { statusCode: 400, errorName: 'QueryParseError' });
+  }
   const direct = await SqlQueries.executeOntology(localSql, {
     ontologyIdentifier: model.rid,
     query: "SELECT employeeId, ':floor ?' AS marker FROM Employee WHERE salary >= :floor ORDER BY employeeId",
@@ -1026,7 +1444,7 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
     },
     rowLimit: 1,
   }, { preview: true });
-  assert.equal(direct.headers.get('content-type'), ARROW_IPC_MIME);
+  assert.equal(direct.headers.get('content-type'), FOUNDRY_SQL_BINARY_MIME);
   assert.equal(direct.headers.get('cache-control'), 'no-store');
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await direct.arrayBuffer())).rows,
     [{ employeeId: 'e1', marker: ':floor ?' }]);
@@ -1043,6 +1461,13 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   await assert.rejects(SqlQueries.executeOntology(localSql, { query: 'SELECT * FROM unknown_table' }, { preview: true }), {
     statusCode: 500, errorCode: 'INTERNAL', errorName: 'OntologyQueryFailed',
   });
+
+  for (const dryRun of [true, false]) {
+    await assert.rejects(SqlQueries.executeOntology(localSql, {
+      ontologyIdentifier: model.rid, query: 'SELECT employeeId FROM Employee OFFSET 9000 LIMIT 2000',
+      dryRun, rowLimit: 1,
+    }, { preview: true }), { statusCode: 400, errorCode: 'INVALID_ARGUMENT', errorName: 'QueryParseError' });
+  }
 
   const positional = await SqlQueries.executeOntology(localSql, {
     ontologyIdentifier: model.apiName,
@@ -1266,8 +1691,18 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   const workerDirect = await SqlQueries.executeOntology(workerSql, {
     ...directSqlBody, query: `SELECT e.employeeId FROM ${EMP_RID} e ORDER BY e.employeeId`,
   }, { preview: true });
-  assert.equal(workerDirect.headers.get('content-type'), ARROW_IPC_MIME);
+  assert.equal(workerDirect.headers.get('content-type'), FOUNDRY_SQL_BINARY_MIME);
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await workerDirect.arrayBuffer())).rows, [{ employeeId: 'emp-1' }]);
+  for (const [join, expected] of [['SEMI', ['emp-1', 'emp-2', 'emp-3', 'emp-4']], ['ANTI', ['emp-5']]] as const) {
+    const joined = await SqlQueries.executeOntology(workerSql, {
+      ontologyIdentifier: ontRid,
+      query: 'SELECT employeeId FROM employee e LEFT ' + join +
+        ' JOIN department d ON e.departmentId = d.departmentId ORDER BY employeeId',
+    }, { preview: true });
+    const result = decodeArrowIpcStream(new Uint8Array(await joined.arrayBuffer()));
+    assert.deepEqual(result.schema.map(field => field.type), ['Utf8']);
+    assert.deepEqual(result.rows, expected.map(employeeId => ({ employeeId })));
+  }
   await assert.rejects(SqlQueries.executeOntology(workerSql, {
     ontologyIdentifier: ontRid, query: `SELECT * FROM ${MISSING_RID}`,
   }, { preview: true }), {
@@ -1313,6 +1748,39 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
     ['9007199254740993.125', '9007199254740993.1250000'],
     ...Array.from({ length: 4 }, () => [null, '9007199254740993.1250000']),
   ]);
+  const namedWorkerWindow = await SqlQueries.executeOntology(workerSql, {
+    ontologyIdentifier: ontRid,
+    query: `SELECT employeeId, SUM(preciseAmount) OVER peers AS total,
+      AVG(preciseAmount) OVER cumulative AS average FROM employee
+      WINDOW peers AS (ORDER BY salary RANGE BETWEEN CURRENT ROW AND CURRENT ROW),
+             cumulative AS (ORDER BY employeeId ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
+      ORDER BY employeeId`,
+  }, { preview: true });
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await namedWorkerWindow.arrayBuffer())), decodedWindow);
+  await assert.rejects(SqlQueries.executeOntology(workerSql, {
+    ontologyIdentifier: ontRid,
+    query: 'SELECT SUM(salary) OVER absent FROM employee',
+  }, { preview: true }), { statusCode: 400, errorName: 'QueryParseError' });
+  const nullableWindow = await SqlQueries.executeOntology(workerSql, {
+    ontologyIdentifier: ontRid,
+    query: `SELECT employeeId,
+      LAG(preciseAmount, 1, CAST(0 AS DECIMAL(38,3))) IGNORE NULLS OVER w AS previous,
+      LAST_VALUE(preciseAmount) IGNORE NULLS OVER w AS latest
+      FROM employee WHERE employeeId IN ('emp-1', 'emp-2', 'emp-3')
+      WINDOW w AS (ORDER BY employeeId) ORDER BY employeeId`,
+  }, { preview: true });
+  const nullResult = decodeArrowIpcStream(new Uint8Array(await nullableWindow.arrayBuffer()));
+  assert.deepEqual(nullResult.schema.slice(1).map(field => [field.type, field.precision, field.scale]),
+    [['Decimal', 38, 3], ['Decimal', 38, 3]]);
+  assert.deepEqual(nullResult.rows.map(row => [row.previous, row.latest]), [
+    ['0.000', '9007199254740993.125'],
+    ['9007199254740993.125', '9007199254740993.125'],
+    ['9007199254740993.125', '9007199254740993.125'],
+  ]);
+  await assert.rejects(SqlQueries.executeOntology(workerSql, {
+    ontologyIdentifier: ontRid,
+    query: 'SELECT LEAD(employeeId, LENGTH(employeeId)) IGNORE NULLS OVER (ORDER BY employeeId) FROM employee',
+  }, { preview: true }), { statusCode: 400, errorName: 'QueryParseError' });
   const workerProviderBody = {
     ontologyIdentifier: ontRid,
     tableProviders: {
