@@ -4138,6 +4138,11 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   const endpoint = `https://yataverse.com/api/v2/ontologies/${ontology}/publications/main`;
   const snapshot = (id: string, parentBasisCid?: string) => buildOntologySnapshot({
     id: 'publication-workerd', basisCid: parentBasisCid,
+    branches: { lab: { rid: 'ri.branch..branch.lab',
+      ...(parentBasisCid
+        ? { modifies: [{ objectType: 'Child', primaryKey: id, properties: { label: 'changed on lab' } }] }
+        : { deletes: [{ objectType: 'Child', primaryKey: id }] }),
+    } },
     objectTypes: [
       { id: 'Parent', name: 'Parent', key: ['id'], attributes: { id: 'string' } },
       { id: 'Child', name: 'Child', key: ['id'], attributes: { id: 'string', label: 'string' } },
@@ -4211,7 +4216,8 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
   let { mf } = await start(config, b2, dir);
   t.after(async () => { await mf.dispose(); await rm(dir, { recursive: true, force: true }); });
   const fetcher = (input, init) => mf.dispatchFetch(input, init);
-  const sdk = (token: string, base = 'https://yataverse.com') => createClient(base, ontology, async () => token, undefined, fetcher);
+  const sdk = (token: string, base = 'https://yataverse.com', branch?: string) =>
+    createClient(base, ontology, async () => token, { UNSTABLE_DO_NOT_USE_BRANCH: branch }, fetcher);
   const put = (basisCid: string, expectedRevision: string | null, token = publish, origin?: string) => fetcher(endpoint, {
     method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(origin ? { origin } : {}) },
     body: JSON.stringify({ basisCid, expectedRevision }),
@@ -4382,13 +4388,37 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
       onError({ error }) { (linkOpen ? linkChanged : linkReady).reject(error); },
     },
   });
+  // The SDK supplies branch on object requests. Link requests need an explicit wire selector.
+  const branch = 'ri.branch..branch.lab';
+  const branchClient = sdk(read, (await mf.ready).origin, branch);
+  const branchReady = Promise.withResolvers<void>();
+  const branchChanged = Promise.withResolvers<void>();
+  const branchEvents: unknown[] = [];
+  let branchOpen = false;
+  const branchWatch = branchClient(child).subscribe({
+    onSuccessfulSubscription() { branchOpen = true; branchReady.resolve(); },
+    onChange(event) {
+      branchEvents.push([event.state, event.object.$primaryKey, Reflect.get(event.object, 'label')]);
+      branchChanged.resolve();
+    },
+    onError(error) { (branchOpen ? branchChanged : branchReady).reject(error); },
+  });
+  const branchLinks = await watchWire((await mf.ready).origin, ontology, read, 'linkTypeSubscriptions', { branch });
   let publication;
   try {
-    await Promise.all([objectReady.promise, linkReady.promise]);
+    branchLinks.send('lab', [{ linkTypes: ['children'], selectedObjects: [{ objectType: 'Parent', primaryKey: { id: 'p' } }] }]);
+    const [ack] = (await branchLinks.next()).responses;
+    assert.equal(ack.type, 'success');
+    await Promise.all([objectReady.promise, linkReady.promise, branchReady.promise]);
     const attempts = await Promise.all([put(replacement.basisCid, null), put(replacement.basisCid, null)]);
     assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
     publication = await attempts.find(r => r.ok)!.json();
     await Promise.all([objectChanged.promise, linkChanged.promise]);
+    await branchChanged.promise;
+    const update = await branchLinks.next();
+    assert.equal(update.id, ack.id);
+    assert.deepEqual(update.updates.map(edge => [edge.state, edge.linkedSide.primaryKey.id]), [['ADDED', 'new']]);
+    assert.deepEqual(branchEvents, [['ADDED_OR_UPDATED', 'new', 'changed on lab']]);
     assert.deepEqual(objects, [['REMOVED', 'old'], ['ADDED_OR_UPDATED', 'new']]);
     assert.deepEqual(links, [['REMOVED', 'old'], ['ADDED', 'new']]);
     assert.deepEqual(await put(replacement.basisCid, publication.revision).then(r => r.json()), publication);
@@ -4396,6 +4426,8 @@ test('authorized CAR publication updates live SDK object and link subscriptions 
     assert.equal(objects.length, 2);
     assert.equal(links.length, 2);
   } finally {
+    branchLinks.socket.terminate();
+    await branchWatch.unsubscribe();
     await objectWatch.unsubscribe();
     await linkWatch.unsubscribe();
   }

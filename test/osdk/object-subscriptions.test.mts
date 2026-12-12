@@ -120,3 +120,114 @@ test('official OSDK keeps independent identical subscriptions through an unsubsc
   assert.deepEqual(events.sort(), ['first:before:true', 'second:after:true', 'second:before:true']);
   assert.deepEqual(unexpected, []);
 });
+
+const branch = 'ri.branch..branch.lab';
+async function branchFixture() {
+  const model = deleteProbe();
+  const token = randomBytes(32).toString('base64url');
+  const objectType = item.apiName;
+  const server = await startOsdkServer({
+    models: [model], token, seed: false, branches: { lab: {
+      rid: branch,
+      deletes: [{ objectType, primaryKey: 'a' }],
+      modifies: [{ objectType, primaryKey: 'b', properties: { label: 'branch', parentId: 'q' } }],
+    } },
+  });
+  const store = server.stores.get(model.id)!;
+  store.replaceAll({
+    ProbeParent: [{ parentId: 'p' }, { parentId: 'q' }],
+    ProbeItem: ['a', 'b'].map(itemId => ({ itemId, parentId: 'p', label: itemId, weight: 1 })),
+  });
+  return { model, server, store, token };
+}
+
+test('official OSDK branch events reflect visible values and ignore masked edits', { timeout: 8000 }, async t => {
+  const { server, model, token, store } = await branchFixture();
+  t.after(() => server.close());
+  const client = createClient(server.url, model.rid, async () => token, { UNSTABLE_DO_NOT_USE_BRANCH: branch });
+  const ready = Promise.withResolvers<void>();
+  const done = Promise.withResolvers<void>();
+  const events: unknown[] = [];
+  let active = false;
+  const watch = client(item).subscribe({
+    onSuccessfulSubscription() { active = true; ready.resolve(); },
+    onChange({ state, object }) {
+      events.push([state, object.$primaryKey, Reflect.get(object, 'label'), Reflect.get(object, 'parentId')]);
+      if (state === 'REMOVED' && object.$primaryKey === 'c') done.resolve();
+    },
+    onError: error => (active ? done : ready).reject(error),
+  });
+  t.after(() => watch.unsubscribe());
+  await ready.promise;
+  const objectType = item.apiName;
+  store.commit([{ type: 'deleteObject', objectType, primaryKey: 'a' }]);
+  store.commit([{ type: 'modifyObject', objectType, primaryKey: 'b', values: { label: 'only main' } }]);
+  store.commit([{ type: 'modifyObject', objectType, primaryKey: 'b', values: { weight: 2 } }]);
+  store.commit([{ type: 'deleteObject', objectType, primaryKey: 'b' }]);
+  store.commit([{ type: 'addObject', objectType, row: { itemId: 'c', parentId: 'p', label: 'new' } }]);
+  store.commit([{ type: 'deleteObject', objectType, primaryKey: 'c' }]);
+  await done.promise;
+  assert.deepEqual(events, [
+    ['ADDED_OR_UPDATED', 'b', 'branch', 'q'], ['REMOVED', 'b', undefined, undefined],
+    ['ADDED_OR_UPDATED', 'c', 'new', 'p'], ['REMOVED', 'c', undefined, undefined],
+  ]);
+});
+
+for (const stream of ['streamSubscriptions', 'linkTypeSubscriptions']) {
+  test(stream + ' keeps branch and main IDs separate across reorder, updates and unsubscribe', { timeout: 8000 }, async t => {
+    const { server, model, token, store } = await branchFixture();
+    t.after(() => server.close());
+    const links = stream === 'linkTypeSubscriptions';
+    const url = 'ws://127.0.0.1:' + server.port + '/api/v2/ontologySubscriptions/ontologies/' + model.rid + '/' + stream;
+    const socket = new WebSocket(url, ['Bearer-' + token]);
+    t.after(() => socket.terminate());
+    const messages = on(socket, 'message', { close: ['close'] });
+    const receive = async () => JSON.parse(String((await messages.next()).value?.[0]));
+    await once(socket, 'open');
+    const send = async (requests: object[]) => {
+      const id = randomUUID();
+      socket.send(JSON.stringify({ id, requests }));
+      const response = await receive();
+      assert.equal(response.id, id);
+      assert.equal(response.type, 'subscribeResponses');
+      return response.responses;
+    };
+    const main = links
+      ? { selectedObjects: ['p', 'q'].map(parentId => ({ objectType: 'ProbeParent', primaryKey: { parentId } })), linkTypes: ['items'] }
+      : { objectSet: { type: 'base', objectType: item.apiName } };
+    const lab = { ...main, branch };
+    const scenario = await createScenario(createClient(server.url, model.rid, async () => token));
+    const [absent, invalid, mismatch] = await send([
+      { ...main, branch: 'absent' }, { ...main, branch: '' }, { ...lab, scenarioRid: scenario.getScenarioReference() },
+    ]);
+    assert.deepEqual([absent, invalid, mismatch].map(r => r.errors[0].errorName),
+      ['OntologyBranchNotFound', 'InvalidScenarioSubscription', 'ScenarioBranchMismatch']);
+    const [first, second] = await send([main, lab]);
+    assert.equal(first.type, 'success');
+    assert.equal(second.type, 'success');
+    assert.notEqual(first.id, second.id);
+    assert.deepEqual(await send([lab, main]), [second, first]);
+    const remove = (primaryKey: string) => store.commit([{ type: 'deleteObject', objectType: item.apiName, primaryKey }]);
+    const removed = async (id: string, key: string, source: string) => {
+      const event = await receive();
+      assert.equal(event.id, id);
+      assert.equal(event.updates.length, 1);
+      const [update] = event.updates;
+      assert.equal(update.state, 'REMOVED');
+      if (links) {
+        assert.equal(update.selectedSide.primaryKey.parentId, source);
+        assert.equal(update.linkedSide.primaryKey.itemId, key);
+      } else assert.equal(update.object.__primaryKey, key);
+    };
+    remove('a');
+    await removed(first.id, 'a', 'p');
+    remove('b');
+    await removed(second.id, 'b', 'q');
+    await removed(first.id, 'b', 'p');
+    assert.deepEqual(await send([lab]), [second]);
+    const closed = (id: string) => ({ type: 'subscriptionClosed', id, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+    assert.deepEqual(await receive(), closed(first.id));
+    assert.deepEqual(await send([]), []);
+    assert.deepEqual(await receive(), closed(second.id));
+  });
+}

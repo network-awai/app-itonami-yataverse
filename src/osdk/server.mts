@@ -107,7 +107,7 @@ export interface OsdkServerOptions {
   relations?: Json[];
   /** Optional interfaces projected into /api/v2/sqlQueries. */
   interfaces?: InterfaceDeclaration[];
-  /** Optional named branches (read-time overlays) for /api/v2/sqlQueries. */
+  /** Optional named overlays for SQL, object reads and subscriptions. */
   branches?: Record<string, Json>;
   log?: (entry: Json) => void;
 }
@@ -392,9 +392,14 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     return saved.definition;
   };
 
-  const ctxFor = (store: OntologyStore): EvalContext => {
+  const ctxFor = (store: OntologyStore, branch?: string): EvalContext => {
     const at = Date.now();
-    return { store, interfaces: viewOf(store).interfaces, temporary: { get: (rid) => temporaryFor(store, rid, at) } };
+    const temporary = { get: (rid: string) => temporaryFor(store, rid, at) };
+    const { model, interfaces } = viewOf(store);
+    const overlay = branchOverlay(branch);
+    return overlay
+      ? sqlObjectSetView(model, applyOverlayToTables(buildSqlSnapshot(store), overlay), temporary, interfaces).context
+      : { store, interfaces, temporary };
   };
 
   const listFromHits = async (store: OntologyStore, url: URL, resolve: () => { hits: Hit[]; typeNames: string[] }) => {
@@ -1131,13 +1136,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
     };
     function readContext() {
-      // Scenarios already contain their pinned branch. Temporary sets hold a
-      // definition, so resolve them against the current request's overlay.
-      const overlay = scenario ? undefined : branchOverlay(branchQuery ?? undefined);
-      const base = ctxFor(store);
-      return overlay
-        ? sqlObjectSetView(model, applyOverlayToTables(buildSqlSnapshot(store), overlay), base.temporary, view.interfaces).context
-        : base;
+      // A scenario already includes its pinned branch.
+      return ctxFor(store, scenario ? undefined : branchQuery ?? undefined);
     }
     function loadObjectPage(body: Json, operation: Parameters<typeof loadObjectsPage>[4], context = readContext()) {
       const load = (materialize: boolean) => loadObjectsPage(model, evaluate(store, body.objectSet, true, context), body, pagePath, operation, materialize);
@@ -1629,14 +1629,13 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   interface ObjectSubscription {
     kind: 'objects';
     id: string;
-    requestKey: string;
     store: OntologyStore;
     objectSet: Json;
     propertySet: string[];
     includeRids: boolean;
     members: Map<string, Hit>;
   }
-  type Subscription = ObjectSubscription | LinkSubscription;
+  type Subscription = (ObjectSubscription | LinkSubscription) & { requestKey: string; branch?: string };
   const sockets = new Map<WebSocket, Map<string, Subscription>>();
 
   const memberKey = (type: string, pk: PrimaryKey) => `${type}\0${pkKey(pk)}`;
@@ -1646,11 +1645,23 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   function broadcastChanges(store: OntologyStore, changes: Change[]): void {
     const model = viewOf(store).model;
     const changedKeys = new Set(changes.map(change => memberKey(change.objectType, change.primaryKey)));
+    // A branch follows the latest commit. Share its projection only within this broadcast.
+    const views = new Map<string | undefined, EvalContext>();
+    function current(branch?: string) {
+      if (!views.has(branch)) views.set(branch, ctxFor(store, branch));
+      return views.get(branch)!;
+    }
     for (const [socket, subs] of sockets) {
       for (const sub of subs.values()) {
         if (sub.store !== store || socket.readyState !== 1) continue;
         if (sub.kind === 'links') {
-          const updates = sub.changes(changes);
+          let updates: ReturnType<LinkSubscription['changes']>;
+          try {
+            updates = sub.changes(changes, current(sub.branch));
+          } catch {
+            socket.close(1013, 'Link subscription requires resynchronization');
+            continue;
+          }
           if (updates.length) {
             const message = JSON.stringify({ type: 'updates', id: sub.id, updates });
             if (Buffer.byteLength(message) + socket.bufferedAmount > MAX_BODY_BYTES) {
@@ -1664,7 +1675,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         }
         let result: ReturnType<typeof evaluate>;
         try {
-          result = evaluate(store, sub.objectSet);
+          result = evaluate(store, sub.objectSet, false, current(sub.branch));
         } catch {
           socket.close(1013, 'Object subscription requires resynchronization');
           continue;
@@ -1680,7 +1691,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           }
         }
         for (const [key, hit] of next) {
-          if (sub.members.has(key) && !changedKeys.has(key)) continue;
+          const previous = sub.members.get(key);
+          // A branch can mask an edit to a main row, or change a derived value on another row.
+          if (previous && (sub.branch
+            ? subscriptionKey(previous.row) === subscriptionKey(hit.row)
+            : !changedKeys.has(key))) continue;
           const select = subscriptionSelection(model, hit.type, sub.propertySet, result.scope);
           const object = wireObject(model, hit.type, hit.row, select, !sub.includeRids);
           updates.push({ type: 'object', state: 'ADDED_OR_UPDATED', object });
@@ -1718,7 +1733,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (!tokenMatches(expected, presented)) return reject(401, 'Unauthorized');
     if (!store) return reject(404, 'Not Found');
     const scope = url.searchParams.get('scenarioRid');
-    if (url.searchParams.getAll('scenarioRid').length > 1 || scope === '') return reject(400, 'Invalid Scenario Subscription');
+    const urlBranch = url.searchParams.get('branch');
+    if (url.searchParams.getAll('scenarioRid').length > 1 || scope === ''
+        || url.searchParams.getAll('branch').length > 1 || urlBranch === '') return reject(400, 'Invalid Scenario Subscription');
     if (scope) {
       try { scenarios.get(scope, store); } catch { return reject(404, 'Scenario Not Found'); }
     }
@@ -1733,10 +1750,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         try { message = JSON.parse(String(data)); } catch { ws.close(1003, 'invalid json'); return; }
         if (!Array.isArray(message?.requests)) return;
         // Match repeated definitions one-for-one in previous request order.
-        const existing = Map.groupBy(
-          [...subs.values()].reverse().filter(sub => sub.kind === 'objects'),
-          sub => sub.requestKey,
-        );
+        const existing = Map.groupBy([...subs.values()].reverse(), sub => sub.requestKey);
         const next = new Map<string, Subscription>();
         const responses = message.requests.map((item: Json) => {
           try {
@@ -1746,25 +1760,33 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
               throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidScenarioSubscription');
             }
             const scenario = selector ? scenarios.get(selector, store) : undefined;
-            const branch = item.branch ?? url.searchParams.get('branch') ?? undefined;
-            if (scenario) checkScenarioBranch(scenario, branch);
-            else if (branch && branch !== 'main' && branch !== 'master') {
-              throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'branch' });
+            const selected = Object.hasOwn(item, 'branch') ? item.branch : urlBranch ?? undefined;
+            if (selected !== undefined && (typeof selected !== 'string' || !selected)) {
+              throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidScenarioSubscription');
             }
+            if (scenario) checkScenarioBranch(scenario, selected);
+            const branch = scenario ? undefined : selected;
             const scopedStore = scenario?.store ?? store!;
             if (linkStream) {
-              const id = randomUUID();
-              const sub = createLinkSubscription(id, scopedStore, viewOf(scopedStore).model, item);
-              next.set(id, sub);
-              return { type: 'success', id };
+              if (!Array.isArray(item.linkTypes) || item.linkTypes.some(name => typeof name !== 'string')) {
+                throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidLinkSubscription');
+              }
+              const requestKey = subscriptionKey([selector, selected, item.selectedObjects, [...new Set(item.linkTypes)].sort()]);
+              const retained = existing.get(requestKey)?.pop();
+              const sub = retained ?? {
+                ...createLinkSubscription(randomUUID(), scopedStore, viewOf(scopedStore).model, item, ctxFor(scopedStore, branch)),
+                requestKey, branch,
+              };
+              next.set(sub.id, sub);
+              return { type: 'success', id: sub.id };
             }
             const propertySet = Array.isArray(item.propertySet) ? item.propertySet : [];
             const includeRids = item.objectLoadingResponseOptions?.shouldLoadObjectRids === true;
             const requestKey = subscriptionKey([
-              selector ?? null, item.objectSet, [...new Set(propertySet)].sort(), item.referenceSet ?? [],
+              selector ?? null, selected, item.objectSet, [...new Set(propertySet)].sort(), item.referenceSet ?? [],
               includeRids, item.objectLoadingResponseOptions?.includePropertySecurities === true,
             ]);
-            const result = evaluate(scopedStore, item.objectSet, false);
+            const result = evaluate(scopedStore, item.objectSet, false, ctxFor(scopedStore, branch));
             const retained = existing.get(requestKey)?.pop();
             if (retained) {
               next.set(retained.id, retained);
@@ -1772,7 +1794,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             }
             const id = randomUUID();
             next.set(id, {
-              kind: 'objects', id, requestKey, store: scopedStore, objectSet: item.objectSet,
+              kind: 'objects', id, requestKey, branch, store: scopedStore, objectSet: item.objectSet,
               propertySet, includeRids, members: membership(viewOf(scopedStore).model, result.hits),
             });
             return { type: 'success', id };
@@ -1785,15 +1807,13 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         subs = next;
         sockets.set(ws, next);
         ws.send(JSON.stringify({ type: 'subscribeResponses', id: message.id, responses }));
-        if (!linkStream) {
-          const activeRequests = new Set([...next.values()].filter(sub => sub.kind === 'objects').map(sub => sub.requestKey));
-          for (const sub of previous.values()) {
-            // Identical requests have no client-provided identity. The acknowledgement
-            // accounts for duplicate slots; closing a remapped ID would confuse OSDK.
-            if (sub.kind === 'objects' && !activeRequests.has(sub.requestKey)) ws.send(JSON.stringify({
-              type: 'subscriptionClosed', id: sub.id, cause: { type: 'reason', reason: 'USER_CLOSED' },
-            }));
-          }
+        const activeRequests = new Set([...next.values()].map(sub => sub.requestKey));
+        for (const sub of previous.values()) {
+          // Identical requests have no client-provided identity. The acknowledgement
+          // accounts for duplicate slots; closing a remapped ID would confuse OSDK.
+          if (!activeRequests.has(sub.requestKey)) ws.send(JSON.stringify({
+            type: 'subscriptionClosed', id: sub.id, cause: { type: 'reason', reason: 'USER_CLOSED' },
+          }));
         }
       });
     });

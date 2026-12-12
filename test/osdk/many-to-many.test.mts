@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { on, once } from 'node:events';
+import WebSocket from 'ws';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -122,6 +124,34 @@ test('a loopback branch preserves independent links and hides removed endpoints 
   assert.deepEqual(await sql('SELECT id FROM chosen'), [{ id: 'y' }]);
   assert.deepEqual(await sql('SELECT Project_members AS id FROM "ri.ontology.yataverse.link-type.projects.project-members"'), [{ id: 'y' }]);
   assert.deepEqual(server.stores.get(model.id)!.linkPairs().map(row => row.targetKey).sort(), ['x', 'y']);
+});
+
+test('branch link subscriptions track pair-only commits and hide deleted endpoints', { timeout: 5000 }, async t => {
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false, branches: {
+    lab: { deletes: [{ objectType: 'Employee', primaryKey: 'x' }] },
+  } });
+  t.after(() => server.close());
+  const store = server.stores.get(model.id)!;
+  store.replaceAll(rows);
+  const path = '/api/v2/ontologySubscriptions/ontologies/' + model.rid + '/linkTypeSubscriptions?branch=lab';
+  const socket = new WebSocket('ws://127.0.0.1:' + server.port + path, ['Bearer-' + token]);
+  t.after(() => socket.terminate());
+  const messages = on(socket, 'message', { close: ['close'] });
+  const next = async () => JSON.parse(String((await messages.next()).value?.[0]));
+  await once(socket, 'open');
+  const request = { linkTypes: ['members'], selectedObjects: [{ objectType: 'Project', primaryKey: { id: 1 } }] };
+  socket.send(JSON.stringify({ id: 'watch', requests: [request] }));
+  const [ack] = (await next()).responses;
+  assert.equal(ack.type, 'success');
+  store.commit([add]);
+  store.commit([{ ...add, targetKey: 'y' }]);
+  store.commit([{ ...pair, targetKey: 'y', type: 'deleteLink' }]);
+  for (const state of ['ADDED', 'REMOVED']) {
+    const message = await next();
+    assert.equal(message.id, ack.id);
+    assert.deepEqual(message.updates.map(edge => [edge.state, edge.linkedSide.primaryKey.id]), [[state, 'y']]);
+  }
 });
 
 test('scenario pair edits share a view across SDK, SQL, restart, rebase and scoped merge', async t => {

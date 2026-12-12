@@ -26,7 +26,7 @@ export interface LinkSubscription {
   kind: 'links';
   id: string;
   store: OntologyStore;
-  changes: (changes: Change[]) => LinkUpdate[];
+  changes: (changes: Change[], context: EvalContext) => LinkUpdate[];
 }
 
 const bad = () => new StoreError(400, 'INVALID_ARGUMENT', 'InvalidLinkSubscription');
@@ -109,19 +109,19 @@ export function diffLinkMembership(previous: LinkMembership, next: LinkMembershi
 }
 
 export function createLinkSubscription(
-  id: string, store: OntologyStore, visible: OntologyModel, request: Record<string, unknown>,
+  id: string, store: OntologyStore, visible: OntologyModel, request: Record<string, unknown>, context: EvalContext,
 ): LinkSubscription {
   const selections = selectLinks(store, visible, request);
   const independent = selections.some(({ link }) => link.pairSide);
   const observedTypes = new Set(selections.flatMap(({ link }) => [link.sourceType, link.targetType]));
-  let previous = membership({ store }, visible, selections);
+  let previous = membership(context, visible, selections);
   return {
     kind: 'links',
     id,
     store,
-    changes(changes) {
+    changes(changes, current) {
       if (!independent && !changes.some((change) => observedTypes.has(change.objectType))) return [];
-      const next = membership({ store }, visible, selections);
+      const next = membership(current, visible, selections);
       const updates = diffLinkMembership(previous, next);
       previous = next;
       return updates;
