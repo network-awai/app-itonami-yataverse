@@ -1,3 +1,4 @@
+import { groupedEdges, pairTable, wirePair, type GraphEdit, type GraphPlan, type PairEdit } from './link-pairs.mts';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import {
@@ -31,11 +32,11 @@ import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { interfaceMetadata, interfaceScopes, requireInterface, requireInterfaceLink, type InterfaceDeclaration, type InterfaceScope } from './interface-sets.mts';
 import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
-import { OntologyStore, StoreError, pkKey, type Change, type EditPlanner, type PrimaryKey, type Row } from './store.mts';
+import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row } from './store.mts';
 import { validateAggregateOptions } from './aggregation-validation.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
 import { ACTION_RUN_MS } from './action-receipts.mts';
-import { actionEdits, actionRequest, editsResponse, validateAction, type ActionArguments } from './actions.mts';
+import { actionEdits, actionRequest, editsResponse, linkTypeMappings, validateAction, type ActionArguments } from './actions.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from './action-metadata.mts';
 import {
   queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, queryTypeLookup, queryTypeMetadataEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
@@ -55,7 +56,7 @@ import { selection, loadObjectsPage, loadBulkObjectLinks, loadObjectLinksPage, o
 import { localSnapshotPages, projectSnapshotRows, readSnapshotPage, wantsSnapshotPage } from './object-set-snapshot.mts';
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
 import { subscriptionKey, subscriptionSelection } from './subscription-wire.mts';
-import { OntologyScenarios, scenarioChanges, scenarioMergeEdits } from './scenarios.mts';
+import { OntologyScenarios, scenarioChanges, scenarioLinkChanges, scenarioMergeEdits } from './scenarios.mts';
 import { scenarioQueryParameters } from './scenario-wire.mts';
 import { attachmentCardinality, attachmentReferences, rowAttachmentRids } from './attachment-values.mts';
 import { ATTACHMENT_UPLOAD_LIMIT, LocalAttachments, attachmentMissing, inactiveAttachmentReferences, localAttachmentMetadata } from './local-attachments.mts';
@@ -490,9 +491,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
 
       // Project OSDK link types as Palantir relation tables
       for (const link of vModel.links) {
-        const relRid = `ri.ontology.yataverse.link-type.${vModel.id}.${link.linkTypeId}`;
-        const colA = `${link.sourceType}_${link.apiName}`;
-        const colB = `${link.targetType}_source`;
+        if (link.pairSide === 'B') continue;
+        const pair = link.pairSide && pairTable(vModel, link.linkTypeId);
+        const relRid = pair?.rid ?? `ri.ontology.yataverse.link-type.${vModel.id}.${link.linkTypeId}`;
+        const colA = pair?.target ?? `${link.sourceType}_${link.apiName}`;
+        const colB = pair?.source ?? `${link.targetType}_source`;
         const relRows: Json[] = [];
         const srcRows = schemaOnly ? [] : st.all(link.sourceType);
         const srcPk = vModel.objectTypes[link.sourceType]?.primaryKey;
@@ -1050,22 +1053,27 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           return [204, {}];
         }
         if (get && b === 'editedEntityTypes' && c === undefined) {
-          return [200, { objectTypes: [...new Set(scenarioChanges(scenario).map(edit => edit.objectType))], linkTypes: [] }];
+          return [200, { objectTypes: [...new Set(scenarioChanges(scenario).map(edit => edit.objectType))],
+            linkTypes: linkTypeMappings(scenario.store.model, scenarioLinkChanges(scenario).map(edit => edit.relationRid)) }];
         }
         if (get && b === 'objectTypes' && c === 'edited' && d === undefined) {
           return pagedList([...new Set(scenarioChanges(scenario).map(edit => edit.objectType))]);
         }
         if (get && b === 'objectTypes' && c && d === 'outgoingLinkTypes' && e === 'edited' && f === undefined) {
           scenario.store.type(c);
-          return [200, { data: [] }];
+          const changed = new Set(scenarioLinkChanges(scenario).map(edit => edit.relationRid));
+          return [200, { data: scenario.store.model.links.filter(side => side.sourceType === c && changed.has(side.linkTypeId))
+            .map(side => side.apiName).sort() }];
         }
         if (listing) {
           const size = url.searchParams.get('pageSize');
           const token = url.searchParams.get('pageToken');
           const context = [url.pathname, size, scenario.revision];
           if (d === 'links') {
-            findLink(scenario.store.model, c, e);
-            return [200, page([], size, token, context)];
+            const side = findLink(scenario.store.model, c, e);
+            const edits = scenarioLinkChanges(scenario).filter(edit => edit.relationRid === side.linkTypeId);
+            const selected = page(edits, size, token, context);
+            return [200, { ...selected, data: groupedEdges(selected.data, side.pairSide === 'A', c, side.targetType, e) }];
           }
           // The conflict page size counts examined candidates, including non-conflicts.
           if (d === 'conflicting') context.push(String(owner.seq));
@@ -1346,18 +1354,30 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (staged && (scenario || batch)) {
         throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedStagedActionScope');
       }
+      const linkChanges: PairEdit[] = [];
       const executeActions = (requests: ActionArguments[], validateOnly = false, operationId?: string) => {
-        const plan: EditPlanner = function* (read) {
+        const plan: GraphPlan = function* (read) {
           const existingRids = new Set<string>();
           for (const args of requests) {
-            const edits = actionEdits(action, args, (rule, rid) => {
+            const edits = actionEdits<GraphEdit>(action, args, function* (rule, rid) {
               const source = scenarios.get(rid, owner);
-              if (!rule.objectTypes.length || rule.objectTypes.some(type => !Object.hasOwn(model.objectTypes, type))) {
+              const relations = new Set(rule.linkTypes);
+              if ((!rule.objectTypes.length && !relations.size) || rule.objectTypes.some(type => !Object.hasOwn(model.objectTypes, type))
+                || [...relations].some(id => !model.links.some(side => side.pairSide && side.linkTypeId === id))) {
                 throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioMergeScope', { actionType: a });
               }
-              return scenarioMergeEdits(source, rule.objectTypes, read);
-            });
+              yield* scenarioMergeEdits(source, rule.objectTypes, read);
+              if (relations.size) yield* scenarioLinkChanges(source).filter(edit => relations.has(edit.relationRid));
+            }, (rule, values) => ({
+              type: rule.type, relationRid: rule.relationRid,
+              sourceKey: values[rule.sourceParameter] as PrimaryKey, targetKey: values[rule.targetParameter] as PrimaryKey,
+            }));
             for (const edit of edits) {
+              if ('relationRid' in edit) {
+                if (execution) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedTransactionLink');
+                yield edit;
+                continue;
+              }
               if (execution) allowStagedObject(execution.binding, edit.objectType);
               const type = store.type(edit.objectType);
               const properties = edit.type === 'addObject' ? edit.row : edit.type === 'modifyObject' ? edit.values : {};
@@ -1375,8 +1395,13 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           // fails, their existing object references still govern access.
           if (existingRids.size) attachments.markLinked(existingRids);
         };
-        if (transaction && !validateOnly) return transaction.stage(plan);
-        return scenario && !validateOnly ? scenarios.commit(scenario, plan) : store.commit(plan, { validateOnly, operationId });
+        if (transaction && !validateOnly) return transaction.stage(function* (read) {
+          for (const edit of plan(read)) {
+            if ('relationRid' in edit) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedTransactionLink');
+            yield edit;
+          }
+        });
+        return scenario && !validateOnly ? scenarios.commit(scenario, plan, linkChanges) : store.commit(plan, { validateOnly, operationId, linkChanges });
       };
       const applyOne = async (operationId?: string): Promise<[number, Json]> => {
         const checked = validateAction(store, action, body.parameters ?? {}, canReadAttachment, body.overrides);
@@ -1389,7 +1414,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         }
         if (validation.result === 'INVALID') return [200, { validation }];
         if (body.options?.mode === 'VALIDATE_ONLY') {
-          if (action.rules.some(rule => rule.type === 'applyScenario')) executeActions([checked], true);
+          if (action.rules.some(rule => rule.type === 'applyScenario' || rule.type === 'addLink' || rule.type === 'deleteLink')) executeActions([checked], true);
           return [200, { validation }];
         }
         if (staged) {
@@ -1410,7 +1435,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           }
         }
         const changes = executeActions([checked], false, operationId);
-        const edits = editsResponse(changes, body.options?.returnEdits);
+        const edits = editsResponse(changes, body.options?.returnEdits, linkChanges.map(edit => wirePair(model, edit)));
         return [200, { validation, ...(edits ? { edits } : {}) }];
       };
       if (asyncAction) {
@@ -1439,7 +1464,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return checked;
       });
       const changes = executeActions(validated);
-      const edits = editsResponse(changes, body.options?.returnEdits);
+      const edits = editsResponse(changes, body.options?.returnEdits, linkChanges.map(edit => wirePair(model, edit)));
       return [200, edits ? { edits } : {}];
     }
     throw new HttpError(get || post ? 404 : 405, get || post ? 'NOT_FOUND' : 'METHOD_NOT_ALLOWED', get || post ? 'RouteNotFound' : 'MethodNotAllowed');

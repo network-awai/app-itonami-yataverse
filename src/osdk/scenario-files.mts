@@ -1,3 +1,4 @@
+import type { LinkPair } from './link-pairs.mts';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
@@ -14,6 +15,8 @@ export interface ScenarioFile {
   expiresAt: number;
   baseSeq?: number;
   revision?: string;
+  baseLinks?: LinkPair[];
+  links?: LinkPair[];
   base: Rows;
   objects: Rows;
 }

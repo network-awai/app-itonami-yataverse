@@ -112,6 +112,7 @@ export function createLinkSubscription(
   id: string, store: OntologyStore, visible: OntologyModel, request: Record<string, unknown>,
 ): LinkSubscription {
   const selections = selectLinks(store, visible, request);
+  const independent = selections.some(({ link }) => link.pairSide);
   const observedTypes = new Set(selections.flatMap(({ link }) => [link.sourceType, link.targetType]));
   let previous = membership({ store }, visible, selections);
   return {
@@ -119,7 +120,7 @@ export function createLinkSubscription(
     id,
     store,
     changes(changes) {
-      if (!changes.some((change) => observedTypes.has(change.objectType))) return [];
+      if (!independent && !changes.some((change) => observedTypes.has(change.objectType))) return [];
       const next = membership({ store }, visible, selections);
       const updates = diffLinkMembership(previous, next);
       previous = next;

@@ -1,3 +1,4 @@
+import { LinkPairs, pairTable, type LinkPair } from './link-pairs.mts';
 import { declaredColumnTypes, type SqlArrowType } from '../ontology-sql-types.mts';
 import { interfaceRow, type InterfaceScope } from './interface-sets.mts';
 import type { ObjectTypeModel, OntologyModel, PropertyModel } from './model.mts';
@@ -78,11 +79,28 @@ export function sqlObjectSetView(
     return rows;
   }
 
+  let pairs: LinkPairs | undefined;
+  function loadPairs() {
+    const edges: LinkPair[] = [];
+    for (const link of model.links) {
+      if (link.pairSide !== 'A') continue;
+      const { rid, source, target } = pairTable(model, link.linkTypeId);
+      const table = tables.get(rid.toLowerCase());
+      if (table?.ontologyKind !== 'relation') continue;
+      for (const row of table.rows) {
+        edges.push({ relationRid: link.linkTypeId, sourceKey: modelStore.primaryKey(link.sourceType, row[source]),
+          targetKey: modelStore.primaryKey(link.targetType, row[target]) });
+      }
+    }
+    return new LinkPairs(edges);
+  }
+
   return {
     context: {
       temporary, interfaces,
       store: {
         model, type: modelStore.type.bind(modelStore), primaryKey: modelStore.primaryKey.bind(modelStore),
+        linkTargets: (link, key) => (pairs ??= loadPairs()).targets(link, key),
         all: type => [...load(type).values()],
         get: (type, pk) => load(type).get(pkKey(pk)),
       },

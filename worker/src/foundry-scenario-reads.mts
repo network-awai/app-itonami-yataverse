@@ -1,8 +1,9 @@
+import { groupedEdges } from '../../src/osdk/link-pairs.mts';
 import { isDeepStrictEqual } from 'node:util';
 import { linkTypeMappings, relationDirections } from '../../src/osdk/actions.mts';
 import { findLink, page, type EvalContext } from '../../src/osdk/query.mts';
 import { StoreError, type PrimaryKey } from '../../src/osdk/store.mts';
-import { objectEditKey, type CarLinkEdit } from './foundry-car-link-edits.mts';
+import { objectEditKey } from './foundry-car-link-edits.mts';
 import { carScenarioChanges } from './foundry-scenario-actions.mts';
 import type { ScenarioBasis } from './foundry-scenarios.mts';
 
@@ -83,22 +84,4 @@ export async function readScenarioListing(
     return !isDeepStrictEqual(base.store.get(apiName, primaryKey), row);
   }).map(({ primaryKey }) => ({ objectTypeApiName: apiName, primaryKeyValue: primaryKey }));
   return { ...selected, data };
-}
-
-function groupedEdges(edges: CarLinkEdit[], forward: boolean, sourceType: string, targetType: string, linkType: string) {
-  const groups = new Map<PrimaryKey, {
-    sourceObject: ReturnType<typeof locator>;
-    linkedObjects: Array<{ targetObject: ReturnType<typeof locator>; linkType: string }>;
-  }>();
-  for (const edge of edges) {
-    const source = forward ? edge.sourceKey : edge.targetKey;
-    const target = forward ? edge.targetKey : edge.sourceKey;
-    let group = groups.get(source);
-    if (!group) {
-      group = { sourceObject: locator(sourceType, source), linkedObjects: [] };
-      groups.set(source, group);
-    }
-    group.linkedObjects.push({ targetObject: locator(targetType, target), linkType });
-  }
-  return [...groups.values()];
 }

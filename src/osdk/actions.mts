@@ -417,7 +417,9 @@ export function planEdits(_store: OntologyStore, action: ActionTypeModel, args: 
 }
 
 export function relationDirections(model: OntologyModel, rid: string) {
-  const [forward, reverse] = model.links.filter(link => link.linkTypeId === rid);
+  const sides = model.links.filter(link => link.linkTypeId === rid);
+  const forward = sides.find(side => side.pairSide === 'A') ?? sides[0];
+  const reverse = sides.find(side => side !== forward);
   if (!forward || !reverse) throw new StoreError(404, 'NOT_FOUND', 'LinkTypeNotFound', { linkType: rid });
   return { forward, reverse };
 }

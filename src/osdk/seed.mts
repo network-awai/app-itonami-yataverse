@@ -54,7 +54,7 @@ export function syntheticRows(model: OntologyModel, perType = 12): Record<string
   }
   // Point foreign keys at existing rows on the one side, in model order.
   for (const link of model.links) {
-    if (link.cardinality !== 'MANY') continue;
+    if (link.pairSide || link.cardinality !== 'MANY') continue;
     const sources = out[link.sourceType];
     const targets = out[link.targetType];
     const targetType = model.objectTypes[link.targetType];

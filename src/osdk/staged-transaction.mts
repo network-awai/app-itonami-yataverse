@@ -1,3 +1,4 @@
+import { visiblePairs } from './link-pairs.mts';
 import { randomUUID } from 'node:crypto';
 import type { LinkModel, OntologyModel } from './model.mts';
 import { record, scalar } from './object-set-validation.mts';
@@ -86,7 +87,7 @@ export class StagedOntologyTransaction {
     this.assertActive();
     if (this.#view && this.#ownerVersion === this.owner.version) return this.#view;
     const view = new TransactionView(this.model, (type, key) => this.observe(type, key));
-    view.replaceAll(Object.fromEntries(Object.values(this.model.objectTypes).map(type => {
+    const snapshot = Object.fromEntries(Object.values(this.model.objectTypes).map(type => {
       const name = type.apiName;
       const rows = new Map(this.owner.all(name).map(row => [pkKey(row[type.primaryKey]), row]));
       for (const [key, { after }] of this.#writes.get(name) ?? []) {
@@ -94,7 +95,8 @@ export class StagedOntologyTransaction {
         else rows.delete(key);
       }
       return [name, [...rows.values()]];
-    })));
+    }));
+    view.replaceAll(snapshot, visiblePairs(this.model, snapshot, this.owner.linkPairs()));
     view.version = this.owner.version + this.#stageRevision;
     this.#view = view;
     this.#ownerVersion = this.owner.version;

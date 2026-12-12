@@ -70,6 +70,13 @@ export function traverse(store: ReadOntologyStore, link: LinkModel, source: Row)
   const key = source[link.sourceKey];
   if (key === undefined) return [];
   const target = store.model.objectTypes[link.targetType];
+  if (link.pairSide) {
+    const targets = store.linkTargets?.(link, key as PrimaryKey) ?? [];
+    return targets.flatMap(id => {
+      const row = store.get(link.targetType, id);
+      return row ? [row] : [];
+    });
+  }
   if (link.targetKey === target.primaryKey) {
     const row = store.get(link.targetType, key as PrimaryKey);
     return row ? [row] : [];
@@ -239,7 +246,7 @@ function matchesPropertyValue(where: Json, actual: unknown, dataType: WireDataTy
 
 // ---------------------------------------------------------------- object sets
 
-export type ReadOntologyStore = Pick<OntologyStore, 'model' | 'type' | 'all' | 'get' | 'primaryKey'>;
+export type ReadOntologyStore = Pick<OntologyStore, 'model' | 'type' | 'all' | 'get' | 'primaryKey'> & Partial<Pick<OntologyStore, 'linkTargets'>>;
 
 export interface EvalContext {
   store: ReadOntologyStore;

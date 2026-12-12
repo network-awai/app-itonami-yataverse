@@ -15,6 +15,7 @@ import { mediaReferenceFromWire } from './media-references.mts';
 // without stopping the server (see backup.mts).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { LinkPairs, type GraphEdit, type GraphPlan, type LinkPair, type PairEdit } from './link-pairs.mts';
 import { ObjectRevisions } from './object-revisions.mts';
 import { parseSqlTimestamp } from '../ontology-sql-datetime.mts';
 import { castDecimal, decimalType } from '../ontology-sql-decimal.mts';
@@ -176,6 +177,7 @@ export class OntologyStore {
   #receipts: ActionReceipt[] = [];
   #journalLines = 0;
   #seq = 0;
+  #pairs = new LinkPairs();
   #revisions = new ObjectRevisions();
   version = 0;
 
@@ -221,6 +223,21 @@ export class OntologyStore {
 
   editedSince(type: string, id: PrimaryKey, seq: number): boolean {
     return this.#revisions.editedSince(type, id, seq);
+  }
+
+  linkPairs(): LinkPair[] {
+    return this.#pairs.rows();
+  }
+
+  linkTargets(link: OntologyModel['links'][number], source: PrimaryKey) {
+    return this.#pairs.targets(link, source);
+  }
+
+  #restorePairs(rows: LinkPair[], data = this.#rows) {
+    if (!Array.isArray(rows)) throw new Error('Invalid link pairs');
+    const next = new LinkPairs();
+    for (const pair of rows) next.apply(this.model, { ...pair, type: 'addLink' }, (type, key) => data.get(type)?.get(pkKey(key)));
+    this.#pairs = next;
   }
 
   count(): number {
@@ -279,12 +296,13 @@ export class OntologyStore {
   }
 
   /** Apply edits atomically. Returns the changes, in order. */
-  commit(edits: Edit[] | EditPlanner, { persist = true, writeSnapshot, validateOnly = false, operationId }: {
+  commit(edits: GraphEdit[] | GraphPlan, { persist = true, writeSnapshot, validateOnly = false, operationId, linkChanges }: {
     operationId?: string;
     persist?: boolean;
     validateOnly?: boolean;
     /** Replace the journal write with a snapshot of the staged rows. */
-    writeSnapshot?: (objects: Rows) => void;
+    linkChanges?: PairEdit[];
+    writeSnapshot?: (objects: Rows, links: LinkPair[]) => void;
   } = {}): Change[] {
     const completed = operationId === undefined ? undefined : finishAction(this.#receipts, operationId, 'succeeded');
     if (operationId !== undefined && (!completed || !persist || validateOnly || writeSnapshot)) {
@@ -302,9 +320,15 @@ export class OntologyStore {
     };
     const changes: Change[] = [];
     const journal = Array.isArray(edits) ? edits : [];
+    let pendingPairs: LinkPairs | undefined;
+    const pairs = () => pendingPairs ??= new LinkPairs(this.#pairs.rows());
     const planned = typeof edits === 'function' ? edits((typeName, pk) => read(typeName, pkKey(pk))) : edits;
     for (const edit of planned) {
       if (journal !== edits) journal.push(edit);
+      if ('relationRid' in edit) {
+        pairs().apply(this.model, edit, (name, id) => read(name, pkKey(id)));
+        continue;
+      }
       const type = this.type(edit.objectType);
       if (edit.type === 'addObject') {
         const row = this.normalizeRow(edit.objectType, edit.row);
@@ -320,6 +344,9 @@ export class OntologyStore {
         const before = read(edit.objectType, key);
         if (!before) throw new StoreError(404, 'NOT_FOUND', 'ObjectNotFound', { objectType: edit.objectType, primaryKey: edit.primaryKey });
         if (edit.type === 'deleteObject') {
+          if (this.model.links.some(side => side.pairSide && side.sourceType === edit.objectType)) {
+            pairs().removeIncident(this.model, edit.objectType, edit.primaryKey);
+          }
           write(edit.objectType, key, undefined);
           changes.push({ objectType: edit.objectType, primaryKey: edit.primaryKey, before, after: undefined });
         } else {
@@ -338,6 +365,7 @@ export class OntologyStore {
       }
     }
     if (validateOnly) return changes;
+    const pairChanges = pendingPairs ? this.#pairs.changesTo(pendingPairs) : [];
     if (persist) {
       if (writeSnapshot) {
         const objects = Object.fromEntries([...this.#rows].map(([type, rows]) => {
@@ -347,7 +375,7 @@ export class OntologyStore {
           applyChanges(next, pending);
           return [type, [...next.values()]];
         }));
-        writeSnapshot(objects);
+        writeSnapshot(objects, (pendingPairs ?? this.#pairs).rows());
       } else if (this.dir) {
         this.#appendJournal(this.#seq + 1, journal, completed?.find(item => item.id === operationId));
       }
@@ -356,7 +384,11 @@ export class OntologyStore {
       if (!writeSnapshot) this.#revisions.record(changes, this.#seq);
     }
     for (const [type, pending] of staged) applyChanges(this.#rows.get(type)!, pending);
-    if (changes.length) {
+    if (pendingPairs && pairChanges.length) {
+      this.#pairs = pendingPairs;
+      if (linkChanges) for (const edit of pairChanges) linkChanges.push(edit);
+    }
+    if (changes.length || pairChanges.length) {
       this.version += 1;
       for (const listener of this.#listeners) {
         try { listener(changes); } catch { /* a listener failure must not undo a commit */ }
@@ -379,16 +411,19 @@ export class OntologyStore {
   }
 
   /** Replace all rows (seeding / import). Persists a fresh snapshot. */
-  replaceAll(rowsByType: Rows): void {
-    for (const name of Object.keys(this.model.objectTypes)) this.#rows.set(name, new Map());
+  replaceAll(rowsByType: Rows, links: LinkPair[] = []): void {
+    const data = new Map<string, Map<string, Row>>();
+    for (const name of Object.keys(this.model.objectTypes)) data.set(name, new Map());
     for (const [typeName, rows] of Object.entries(rowsByType)) {
       const type = this.type(typeName);
-      const target = this.#rows.get(typeName)!;
+      const target = data.get(typeName)!;
       for (const raw of rows) {
         const row = this.normalizeRow(typeName, raw);
         target.set(pkKey(row[type.primaryKey]), row);
       }
     }
+    this.#restorePairs(links, data);
+    this.#rows = data;
     this.version += 1;
     this.#revisions = new ObjectRevisions();
     this.#seq += 1;
@@ -407,6 +442,7 @@ export class OntologyStore {
     const temp = `${file}.${process.pid}.tmp`;
     writeFileSync(temp, JSON.stringify({ ontology: this.model.id, source: this.model.source?.sha256 ?? null, seq: this.#seq, objects: this.snapshotData(),
       objectRevisions: this.#revisions.snapshot(),
+      ...(this.model.links.some(link => link.pairSide) ? { linkPairs: this.linkPairs() } : {}),
       ...(this.#receipts.length ? { actionReceipts: this.#receipts } : {}) }));
     renameSync(temp, file);
     writeFileSync(path.join(this.dir, 'edits.jsonl'), '');
@@ -435,6 +471,7 @@ export class OntologyStore {
       const target = this.#rows.get(typeName)!;
       for (const row of rows) target.set(pkKey(row[type.primaryKey]), row);
     }
+    this.#restorePairs(saved.linkPairs ?? []);
     this.#receipts = saved.actionReceipts ?? [];
     const legacy = typeof saved.seq !== 'number';
     this.#seq = legacy ? 0 : saved.seq;
@@ -482,7 +519,7 @@ export class OntologyStore {
     return true;
   }
 
-  #appendJournal(seq: number, edits: Edit[], receipt?: ActionReceipt): void {
+  #appendJournal(seq: number, edits: GraphEdit[], receipt?: ActionReceipt): void {
     mkdirSync(this.dir!, { recursive: true });
     appendFileSync(path.join(this.dir!, 'edits.jsonl'), JSON.stringify({ seq, at: new Date().toISOString(), edits, receipt }) + '\n');
     this.#journalLines += 1;

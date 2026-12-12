@@ -49,6 +49,8 @@ export interface LinkModel {
   cardinality: 'ONE' | 'MANY';
   sourceKey: string;
   targetKey: string;
+  /** Orientation of an independent many-to-many key pair. */
+  pairSide?: 'A' | 'B';
   /** Property on the many side that stores the foreign key. */
   foreignKeyProperty: string;
 }
@@ -447,7 +449,32 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
   const links: LinkModel[] = [];
   for (const [id, block] of Object.entries<Json>(ontology.linkTypes ?? {})) {
     const def = block.linkType.definition;
-    if (def.type !== 'oneToMany') throw new Error(`link ${id}: only oneToMany links are supported, got ${def.type}`);
+    if (def.type === 'manyToMany') {
+      const pair = def.manyToMany;
+      const side = (key: 'A' | 'B') => {
+        const name = pair['objectTypeRid' + key];
+        const mapping = pair['objectType' + key + 'PrimaryKeyPropertyMapping'];
+        const primary = objectTypes[name]?.primaryKey;
+        if (!Object.hasOwn(objectTypes, name) || !primary || !Array.isArray(mapping) || mapping.length !== 1
+          || ![mapping[0]?.from, mapping[0]?.to].every(field => field?.apiName === primary && field.object === name)) {
+          throw new Error(`link ${id}: invalid ${key} primary key mapping`);
+        }
+        return name;
+      };
+      const a = side('A'), b = side('B');
+      const direction = (sourceType: string, targetType: string, metadata: Json, pairSide: 'A' | 'B') => {
+        if (typeof metadata?.apiName !== 'string' || !metadata.apiName) throw new Error(`link ${id}: missing side API name`);
+        links.push({
+          apiName: metadata.apiName, displayName: metadata.displayMetadata?.displayName ?? metadata.apiName,
+          linkTypeId: id, sourceType, targetType, cardinality: 'MANY', pairSide,
+          sourceKey: objectTypes[sourceType].primaryKey, targetKey: objectTypes[targetType].primaryKey, foreignKeyProperty: '',
+        });
+      };
+      direction(a, b, pair.objectTypeAToBLinkMetadata, 'A');
+      direction(b, a, pair.objectTypeBToALinkMetadata, 'B');
+      continue;
+    }
+    if (def.type !== 'oneToMany') throw new Error(`link ${id}: expected oneToMany or manyToMany, got ${def.type}`);
     const o = def.oneToMany;
     const mapping = o.oneSidePrimaryKeyToManySidePropertyMapping?.[0];
     if (!mapping) throw new Error(`link ${id} has no key mapping`);
@@ -476,6 +503,14 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
       foreignKeyProperty: mapping.to.apiName,
     });
   }
+  // Legacy FK definitions can have repeated side names. Reject ambiguity involving an independent pair.
+  const sideNames = new Map<string, LinkModel>();
+  for (const link of links) {
+    const side = JSON.stringify([link.sourceType, link.apiName]);
+    if (sideNames.has(side) && (link.pairSide || sideNames.get(side)?.pairSide)) throw new Error(`duplicate link ${link.sourceType}.${link.apiName}`);
+    sideNames.set(side, link);
+  }
+  const pairs = new Map(links.filter(link => link.pairSide === 'A').map(link => [link.linkTypeId, link]));
   links.sort((a, b) => (a.sourceType + '\0' + a.apiName < b.sourceType + '\0' + b.apiName ? -1 : 1));
 
   const actionTypes: Record<string, ActionTypeModel> = {};
@@ -536,18 +571,28 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     };
     const rules: ActionRuleModel[] = (at.actionTypeLogic?.logic?.rules ?? []).map((rule: Json) => {
       const body = rule[rule.type];
+      if (rule.type === 'addLinkRule' || rule.type === 'deleteLinkRule') {
+        const pair = pairs.get(body?.linkTypeId);
+        if (!pair || objectTypeOfParameter(body.sourceObject) !== pair.sourceType
+          || objectTypeOfParameter(body.targetObject) !== pair.targetType) {
+          throw new Error('action ' + apiName + ': invalid link rule');
+        }
+        return { type: rule.type === 'addLinkRule' ? 'addLink' : 'deleteLink', relationRid: pair.linkTypeId,
+          sourceParameter: body.sourceObject, targetParameter: body.targetObject };
+      }
       if (rule.type === 'scenarioRule') {
         const scenarioParameter = body?.scenario;
         if (typeof scenarioParameter !== 'string' || parameters[scenarioParameter]?.dataType.type !== 'scenarioReference') {
           throw new Error(`action ${apiName}: scenarioRule must refer to a scenarioReference parameter`);
         }
         const scope = body.scope;
-        if (!Array.isArray(scope?.objectTypes) || !scope.objectTypes.length
+        if (!Array.isArray(scope?.objectTypes) || !Array.isArray(scope.linkTypes) || !(scope.objectTypes.length || scope.linkTypes.length)
             || !scope.objectTypes.every((name: unknown) => typeof name === 'string' && Object.hasOwn(objectTypes, name))
-            || !Array.isArray(scope.linkTypes) || scope.linkTypes.length !== 0) {
-          throw new Error(`action ${apiName}: scenarioRule must name supported object types and have no independent link scope`);
+            || !scope.linkTypes.every((id: string) => pairs.has(id))) {
+          throw new Error(`action ${apiName}: scenarioRule must name supported object types or a valid independent link scope`);
         }
-        return { type: 'applyScenario', scenarioParameter, objectTypes: [...new Set<string>(scope.objectTypes)] };
+        return { type: 'applyScenario', scenarioParameter, objectTypes: [...new Set<string>(scope.objectTypes)],
+          ...(scope.linkTypes.length ? { linkTypes: [...new Set<string>(scope.linkTypes)] } : {}) };
       }
       const propertyValues = Object.fromEntries(Object.entries<Json>(body.propertyValues ?? {}).map(([prop, value]) => [prop, valueSource(value)]));
       switch (rule.type) {

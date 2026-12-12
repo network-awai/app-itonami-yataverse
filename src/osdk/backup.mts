@@ -96,6 +96,8 @@ export function stateDigest(store: OntologyStore): { rowCount: number; rowsByTyp
     hash.update(`${typeName}\n`);
     for (const row of rows) hash.update(`${row}\n`);
   }
+  const pairs = store.linkPairs().map(canonical).sort();
+  if (pairs.length) hash.update(JSON.stringify(['independent-links', pairs]));
   return { rowCount, rowsByType, stateSha256: hash.digest('hex') };
 }
 
